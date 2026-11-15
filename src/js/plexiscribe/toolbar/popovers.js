@@ -1,0 +1,580 @@
+// Popovers used by the ribbon: symbols, equations, proofing, thesaurus,
+// table of contents, mail merge, header/footer and date-time.
+
+import { replaceSelectionHtml, replaceSelectionText } from '../format.js';
+import { EQUATION_SECTIONS, renderEquation } from '../equations.js';
+import { SYMBOL_CATEGORIES, escapeForHtml } from '../symbols.js';
+import { spellcheckText, suggest } from '../spellcheck.js';
+import { findSynonyms } from '../thesaurus.js';
+import { buildTocHtml } from '../toc.js';
+import { parseCsv, parseJson, extractFields, mergeAll, missingFields } from '../merge.js';
+
+var _popoverEl = null;
+var _ignoredWords = {};
+
+export function closePopover() {
+    if (_popoverEl) {
+        if (_popoverEl._cleanup) _popoverEl._cleanup();
+        if (_popoverEl.parentNode) _popoverEl.parentNode.removeChild(_popoverEl);
+    }
+    _popoverEl = null;
+}
+
+export function showPopover(anchor, contentNode) {
+    closePopover();
+    var pop = document.createElement("div");
+    pop.className = "plexiscribe-popover";
+    pop.setAttribute("role", "dialog");
+    pop.appendChild(contentNode);
+    document.body.appendChild(pop);
+
+    var rect = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
+    pop.style.position = "fixed";
+    pop.style.top = ((rect ? rect.bottom : 120) + 6) + "px";
+    var left = rect ? rect.left : 120;
+    pop.style.left = Math.max(8, Math.min(left, window.innerWidth - 340)) + "px";
+
+    function onOutsideClick(e) {
+        if (pop.contains(e.target)) return;
+        if (anchor && anchor.contains(e.target)) return;
+        closePopover();
+    }
+    function onEscape(e) {
+        if (e.key === "Escape") closePopover();
+    }
+    // Defer so the opening click does not immediately close it.
+    setTimeout(function () {
+        document.addEventListener("mousedown", onOutsideClick);
+        document.addEventListener("keydown", onEscape);
+    }, 0);
+    pop._cleanup = function () {
+        document.removeEventListener("mousedown", onOutsideClick);
+        document.removeEventListener("keydown", onEscape);
+    };
+    _popoverEl = pop;
+    return pop;
+}
+
+function buildSymbolButton(symbol, onClick) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "plexiscribe-symbol-btn";
+    btn.textContent = symbol;
+    btn.title = symbol;
+    btn.addEventListener("click", onClick);
+    return btn;
+}
+
+export function openSymbolPalette(anchor) {
+    var container = document.createElement("div");
+    container.className = "plexiscribe-symbol-palette";
+    SYMBOL_CATEGORIES.forEach(function (cat) {
+        var title = document.createElement("div");
+        title.className = "plexiscribe-symbol-cat";
+        title.textContent = cat.label;
+        container.appendChild(title);
+        var grid = document.createElement("div");
+        grid.className = "plexiscribe-symbol-grid";
+        cat.symbols.forEach(function (symbol) {
+            grid.appendChild(buildSymbolButton(symbol, function () {
+                replaceSelectionHtml(escapeForHtml(symbol));
+                closePopover();
+            }));
+        });
+        container.appendChild(grid);
+    });
+    showPopover(anchor, container);
+}
+
+export function openEquationPopover(anchor) {
+    var container = document.createElement("div");
+    container.className = "plexiscribe-equation-popover";
+
+    var title = document.createElement("div");
+    title.className = "plexiscribe-popover-title";
+    title.textContent = "Insert equation";
+    container.appendChild(title);
+
+    var input = document.createElement("input");
+    input.type = "text";
+    input.className = "plexiscribe-equation-input";
+    input.placeholder = "e.g. x^2 + sqrt(y), frac(a,b), pi";
+    container.appendChild(input);
+
+    var insertBtn = document.createElement("button");
+    insertBtn.type = "button";
+    insertBtn.className = "ribbon-btn";
+    insertBtn.textContent = "Insert";
+    container.appendChild(insertBtn);
+
+    function doInsert() {
+        var expr = input.value.trim();
+        if (!expr) return;
+        replaceSelectionHtml(renderEquation(expr));
+        closePopover();
+    }
+    insertBtn.addEventListener("click", doInsert);
+    input.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") doInsert();
+    });
+
+    EQUATION_SECTIONS.forEach(function (section) {
+        var catTitle = document.createElement("div");
+        catTitle.className = "plexiscribe-symbol-cat";
+        catTitle.textContent = section.label;
+        container.appendChild(catTitle);
+        var grid = document.createElement("div");
+        grid.className = "plexiscribe-symbol-grid";
+        section.symbols.forEach(function (symbol) {
+            grid.appendChild(buildSymbolButton(symbol, function () {
+                input.value += symbol;
+                input.focus();
+            }));
+        });
+        container.appendChild(grid);
+    });
+
+    showPopover(anchor, container);
+    setTimeout(function () { input.focus(); }, 0);
+}
+
+function wrapMisspellingsInNode(node) {
+    var text = node.textContent || "";
+    if (!text.trim()) return;
+    var results = spellcheckText(text).filter(function (r) {
+        return !_ignoredWords[r.word.toLowerCase()];
+    });
+    if (!results.length) return;
+    var parent = node.parentNode;
+    if (!parent) return;
+    var fragment = document.createDocumentFragment();
+    var cursor = 0;
+    results.forEach(function (r) {
+        if (r.start < cursor || r.end <= r.start) return;
+        if (r.start > cursor) {
+            fragment.appendChild(document.createTextNode(text.slice(cursor, r.start)));
+        }
+        var span = document.createElement("span");
+        span.className = "plexiscribe-misspelled";
+        span.textContent = text.slice(r.start, r.end);
+        fragment.appendChild(span);
+        cursor = r.end;
+    });
+    if (cursor < text.length) {
+        fragment.appendChild(document.createTextNode(text.slice(cursor)));
+    }
+    parent.replaceChild(fragment, node);
+}
+
+function clearMisspellings(editor) {
+    editor.querySelectorAll(".plexiscribe-misspelled").forEach(function (span) {
+        var parent = span.parentNode;
+        if (!parent) return;
+        span.replaceWith(document.createTextNode(span.textContent));
+        parent.normalize();
+    });
+}
+
+function highlightMisspellings(editor) {
+    clearMisspellings(editor);
+    var textNodes = [];
+    var walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT, null);
+    var node;
+    while ((node = walker.nextNode())) textNodes.push(node);
+    textNodes.forEach(wrapMisspellingsInNode);
+}
+
+function replaceMisspelled(editor, word, replacement) {
+    editor.querySelectorAll(".plexiscribe-misspelled").forEach(function (span) {
+        if (span.textContent.toLowerCase() === word.toLowerCase()) {
+            span.replaceWith(document.createTextNode(replacement));
+        }
+    });
+    editor.normalize();
+}
+
+function ignoreMisspelled(editor, word) {
+    _ignoredWords[word.toLowerCase()] = true;
+    editor.querySelectorAll(".plexiscribe-misspelled").forEach(function (span) {
+        if (span.textContent.toLowerCase() === word.toLowerCase()) {
+            span.replaceWith(document.createTextNode(span.textContent));
+        }
+    });
+    editor.normalize();
+}
+
+export function openSpellCheckPanel(anchor, editor) {
+    highlightMisspellings(editor);
+    var container = document.createElement("div");
+    container.className = "plexiscribe-spell-panel";
+
+    var byWord = {};
+    editor.querySelectorAll(".plexiscribe-misspelled").forEach(function (span) {
+        var key = span.textContent.toLowerCase();
+        if (!byWord[key]) byWord[key] = { word: span.textContent, count: 0 };
+        byWord[key].count++;
+    });
+
+    var title = document.createElement("div");
+    title.className = "plexiscribe-popover-title";
+    var keys = Object.keys(byWord);
+    title.textContent = keys.length ? ("Spelling: " + keys.length + " distinct issue(s)") : "No misspellings found";
+    container.appendChild(title);
+
+    keys.sort().forEach(function (key) {
+        var entry = byWord[key];
+        var suggestions = suggest(entry.word);
+        var row = document.createElement("div");
+        row.className = "plexiscribe-spell-row";
+
+        var wordEl = document.createElement("span");
+        wordEl.className = "plexiscribe-spell-word";
+        wordEl.textContent = entry.word;
+        row.appendChild(wordEl);
+
+        var actions = document.createElement("div");
+        actions.className = "plexiscribe-spell-actions";
+
+        if (suggestions.length) {
+            suggestions.forEach(function (s) {
+                var b = document.createElement("button");
+                b.type = "button";
+                b.className = "plexiscribe-spell-fix";
+                b.textContent = s;
+                b.addEventListener("click", function () {
+                    replaceMisspelled(editor, entry.word, s);
+                    openSpellCheckPanel(anchor, editor);
+                });
+                actions.appendChild(b);
+            });
+        } else {
+            var none = document.createElement("span");
+            none.className = "plexiscribe-spell-no-suggest";
+            none.textContent = "No suggestions";
+            actions.appendChild(none);
+        }
+
+        var ignore = document.createElement("button");
+        ignore.type = "button";
+        ignore.className = "plexiscribe-spell-ignore";
+        ignore.textContent = "Ignore";
+        ignore.addEventListener("click", function () {
+            ignoreMisspelled(editor, entry.word);
+            openSpellCheckPanel(anchor, editor);
+        });
+        actions.appendChild(ignore);
+
+        row.appendChild(actions);
+        container.appendChild(row);
+    });
+
+    var done = document.createElement("button");
+    done.type = "button";
+    done.className = "ribbon-btn plexiscribe-spell-done";
+    done.textContent = "Done";
+    done.addEventListener("click", function () {
+        clearMisspellings(editor);
+        closePopover();
+    });
+    container.appendChild(done);
+
+    showPopover(anchor, container);
+}
+
+function expandSelectionToWord(range) {
+    if (!range.collapsed) return range;
+    var node = range.startContainer;
+    if (node.nodeType !== 3) return range;
+    var text = node.textContent;
+    var start = range.startOffset;
+    var end = range.endOffset;
+    while (start > 0 && /[A-Za-z']/.test(text[start - 1])) start--;
+    while (end < text.length && /[A-Za-z']/.test(text[end])) end++;
+    if (start !== end) {
+        range.setStart(node, start);
+        range.setEnd(node, end);
+    }
+    return range;
+}
+
+function replaceRangeWithText(range, text) {
+    if (!range) return;
+    var sel = window.getSelection();
+    range.deleteContents();
+    var node = document.createTextNode(text);
+    range.insertNode(node);
+    range.setStartAfter(node);
+    range.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(range);
+}
+
+export function openThesaurus(anchor) {
+    var sel = window.getSelection();
+    var range = sel && sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+    if (range) expandSelectionToWord(range);
+    var raw = range ? range.toString().trim() : "";
+    var word = raw.replace(/^[^A-Za-z']+|[^A-Za-z']+$/g, "");
+
+    var container = document.createElement("div");
+    container.className = "plexiscribe-thesaurus-popover";
+
+    var title = document.createElement("div");
+    title.className = "plexiscribe-popover-title";
+    title.textContent = "Thesaurus: " + (word || "(no word selected)");
+    container.appendChild(title);
+
+    var synonyms = word ? findSynonyms(word) : [];
+    if (!synonyms.length) {
+        var empty = document.createElement("div");
+        empty.className = "plexiscribe-popover-empty";
+        empty.textContent = word ? ("No synonyms found for \"" + word + "\".") : "Select or place the caret in a word first.";
+        container.appendChild(empty);
+    } else {
+        var list = document.createElement("div");
+        list.className = "plexiscribe-thesaurus-list";
+        synonyms.forEach(function (syn) {
+            var btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "plexiscribe-thesaurus-item";
+            btn.textContent = syn;
+            btn.addEventListener("click", function () {
+                replaceRangeWithText(range, syn);
+                closePopover();
+            });
+            list.appendChild(btn);
+        });
+        container.appendChild(list);
+    }
+
+    showPopover(anchor, container);
+}
+
+export function insertToc(editor) {
+    if (!editor) return;
+    var headings = [];
+    var seen = {};
+    editor.querySelectorAll("h1,h2,h3,h4,h5,h6").forEach(function (h) {
+        var text = (h.textContent || "").trim();
+        if (!text) return;
+        var level = Number(h.tagName.charAt(1));
+        var base = text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "section";
+        var id = base;
+        var n = 2;
+        while (seen[id]) id = base + "-" + n++;
+        seen[id] = true;
+        h.id = id;
+        headings.push({ level: level, text: text, id: id });
+    });
+    if (!headings.length) {
+        if (typeof window.showToast === "function") window.showToast("No headings found — add Heading 1–6 first.", "info");
+        return;
+    }
+    replaceSelectionHtml(buildTocHtml(headings, "Contents"));
+    if (typeof window.showToast === "function") window.showToast("Table of contents inserted.", "success");
+}
+
+export function openMailMergePopover(anchor, editor) {
+    var container = document.createElement("div");
+    container.className = "plexiscribe-mailmerge-popover";
+
+    var title = document.createElement("div");
+    title.className = "plexiscribe-popover-title";
+    title.textContent = "Mail merge";
+    container.appendChild(title);
+
+    var label = document.createElement("div");
+    label.className = "plexiscribe-symbol-cat";
+    label.textContent = "Paste CSV or JSON data source";
+    container.appendChild(label);
+
+    var textarea = document.createElement("textarea");
+    textarea.className = "plexiscribe-mailmerge-input";
+    textarea.rows = 6;
+    textarea.placeholder = "Name,City\nAlice,Paris\nBob,London";
+    container.appendChild(textarea);
+
+    var btnRow = document.createElement("div");
+    btnRow.className = "plexiscribe-mailmerge-actions";
+    var previewBtn = document.createElement("button");
+    previewBtn.type = "button";
+    previewBtn.className = "ribbon-btn";
+    previewBtn.textContent = "Preview";
+    btnRow.appendChild(previewBtn);
+    var applyBtn = document.createElement("button");
+    applyBtn.type = "button";
+    applyBtn.className = "ribbon-btn";
+    applyBtn.textContent = "Insert merged results";
+    btnRow.appendChild(applyBtn);
+    container.appendChild(btnRow);
+
+    var result = document.createElement("div");
+    result.className = "plexiscribe-mailmerge-result";
+    container.appendChild(result);
+
+    function parseSource(raw) {
+        var trimmed = String(raw == null ? "" : raw).trim();
+        if (!trimmed) return [];
+        if (trimmed.charAt(0) === "[" || trimmed.charAt(0) === "{") return parseJson(trimmed);
+        return parseCsv(trimmed);
+    }
+
+    function renderPreview() {
+        var rows = parseSource(textarea.value);
+        if (rows === null) {
+            result.textContent = "Invalid JSON.";
+            return;
+        }
+        if (!rows.length) {
+            result.textContent = "No rows parsed. Paste CSV or JSON first.";
+            return;
+        }
+        var bodyText = editor ? (editor.textContent || "") : "";
+        var fields = extractFields(bodyText);
+        var missing = missingFields(bodyText, rows);
+        var merged = mergeAll(bodyText, rows, 3);
+
+        result.innerHTML = "";
+        var meta = document.createElement("div");
+        meta.className = "plexiscribe-mailmerge-meta";
+        meta.textContent = rows.length + " row(s). Fields: " + (fields.length ? fields.join(", ") : "(none — add {{Field}} tokens)") +
+            (missing.length ? ". Missing from data: " + missing.join(", ") : "");
+        result.appendChild(meta);
+
+        merged.forEach(function (doc, i) {
+            var block = document.createElement("div");
+            block.className = "plexiscribe-mailmerge-preview";
+            var label2 = document.createElement("div");
+            label2.className = "plexiscribe-mailmerge-preview-label";
+            label2.textContent = "Record " + (i + 1);
+            block.appendChild(label2);
+            block.appendChild(document.createTextNode(doc));
+            result.appendChild(block);
+        });
+    }
+
+    previewBtn.addEventListener("click", renderPreview);
+
+    applyBtn.addEventListener("click", function () {
+        if (!editor) return;
+        var rows = parseSource(textarea.value);
+        if (!rows || !rows.length) {
+            if (typeof window.showToast === "function") window.showToast("No rows to merge.", "warning");
+            return;
+        }
+        var merged = mergeAll(editor.innerHTML, rows, 200);
+        editor.innerHTML = merged.map(function (html) {
+            return "<div>" + html + "</div>";
+        }).join('<div style="page-break-after: always;"></div>');
+        closePopover();
+        if (typeof window.showToast === "function") window.showToast("Merged " + merged.length + " record(s).", "success");
+    });
+
+    showPopover(anchor, container);
+}
+
+export function openHeaderFooterDialog(anchor) {
+    var mgr = (typeof window.PlexiscribeManager === "object" && window.PlexiscribeManager) || {};
+    var current = typeof mgr.getHeaderFooter === "function" ? mgr.getHeaderFooter() : { header: "", footer: "" };
+
+    var container = document.createElement("div");
+    container.className = "plexiscribe-headerfooter-popover";
+
+    var title = document.createElement("div");
+    title.className = "plexiscribe-popover-title";
+    title.textContent = "Header & footer";
+    container.appendChild(title);
+
+    function field(labelText, value) {
+        var label = document.createElement("div");
+        label.className = "plexiscribe-symbol-cat";
+        label.textContent = labelText;
+        container.appendChild(label);
+        var input = document.createElement("input");
+        input.type = "text";
+        input.className = "plexiscribe-equation-input";
+        input.value = value || "";
+        input.placeholder = "Repeats on every printed page";
+        container.appendChild(input);
+        return input;
+    }
+
+    var headerInput = field("Header text", current.header);
+    var footerInput = field("Footer text", current.footer);
+
+    var actions = document.createElement("div");
+    actions.className = "plexiscribe-mailmerge-actions";
+
+    var pageNumber = document.createElement("button");
+    pageNumber.type = "button";
+    pageNumber.className = "ribbon-btn";
+    pageNumber.textContent = "Page number";
+    pageNumber.title = "Insert {PAGE} into the footer";
+    pageNumber.addEventListener("click", function () {
+        var existing = footerInput.value;
+        footerInput.value = existing ? existing + "  {PAGE}" : "{PAGE}";
+        footerInput.focus();
+    });
+    actions.appendChild(pageNumber);
+
+    var save = document.createElement("button");
+    save.type = "button";
+    save.className = "ribbon-btn";
+    save.textContent = "Save";
+    save.addEventListener("click", function () {
+        if (typeof mgr.setHeaderFooter === "function") {
+            mgr.setHeaderFooter(headerInput.value, footerInput.value);
+        }
+        closePopover();
+    });
+    actions.appendChild(save);
+
+    var clear = document.createElement("button");
+    clear.type = "button";
+    clear.className = "ribbon-btn";
+    clear.textContent = "Clear";
+    clear.addEventListener("click", function () {
+        headerInput.value = "";
+        footerInput.value = "";
+        if (typeof mgr.setHeaderFooter === "function") {
+            mgr.setHeaderFooter("", "");
+        }
+        closePopover();
+    });
+    actions.appendChild(clear);
+    container.appendChild(actions);
+
+    showPopover(anchor, container);
+    setTimeout(function () { headerInput.focus(); }, 0);
+}
+
+export function openDateTimePopover(anchor) {
+    var container = document.createElement("div");
+    container.className = "plexiscribe-headerfooter-popover";
+
+    var title = document.createElement("div");
+    title.className = "plexiscribe-popover-title";
+    title.textContent = "Date & time";
+    container.appendChild(title);
+
+    var now = new Date();
+    var formats = [
+        now.toLocaleDateString(),
+        now.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" }),
+        now.toLocaleTimeString(),
+        now.toLocaleString(),
+    ];
+    formats.forEach(function (value) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ribbon-btn";
+        btn.textContent = value;
+        btn.addEventListener("click", function () {
+            replaceSelectionText(value);
+            closePopover();
+        });
+        container.appendChild(btn);
+    });
+
+    showPopover(anchor, container);
+}

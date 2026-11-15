@@ -1,0 +1,404 @@
+// Ribbon click/change wiring: maps data-action elements to editor commands.
+
+import {
+    applyInlineStyle,
+    formatBlock,
+    indentBlock,
+    insertHorizontalRule,
+    outdentBlock,
+    replaceSelectionHtml,
+    setBlockAlign,
+    toggleInlineElement,
+    toggleList,
+    unlinkSelection,
+    wrapSelectionInLink,
+} from '../format.js';
+import {
+    insertToc,
+    openDateTimePopover,
+    openEquationPopover,
+    openHeaderFooterDialog,
+    openMailMergePopover,
+    openSpellCheckPanel,
+    openSymbolPalette,
+    openThesaurus,
+} from './popovers.js';
+
+function sanitizeImageUrl(url) {
+    if (typeof url !== 'string') return null;
+    var trimmed = url.trim();
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    if (/^\//i.test(trimmed)) return trimmed;
+    if (/^data:image\//i.test(trimmed)) return trimmed;
+    return null;
+}
+
+// Paste the system clipboard as plain text (escaped + newlines preserved),
+// falling back to a text prompt when clipboard read permission is denied.
+function pasteClipboardText(editor) {
+    if (!editor) return;
+    var insert = function (text) {
+        if (!text) return;
+        replaceSelectionHtml(window.escapeHtml(text).replace(/\n/g, "<br>"));
+    };
+    var promptFallback = function () {
+        var text = window.prompt("Paste text:");
+        if (text) insert(text);
+    };
+    if (window.navigator && window.navigator.clipboard &&
+        typeof window.navigator.clipboard.readText === "function") {
+        window.navigator.clipboard.readText().then(insert).catch(promptFallback);
+    } else {
+        promptFallback();
+    }
+}
+
+function manager() {
+    return (typeof window.PlexiscribeManager === "object" && window.PlexiscribeManager) || null;
+}
+
+export function wireRibbonActions() {
+    var container = document.querySelector(".plexiscribe-ribbon");
+    if (!container) return;
+
+    function editorElement() {
+        var el = document.querySelector(".plexiscribe-editor");
+        return el || null;
+    }
+
+    // Wire ribbon tab switching (Home / Insert / Layout / Review) so the
+    // non-default tabs (including the Revision History action) are reachable.
+    container.querySelectorAll(".plexiscribe-ribbon-tab").forEach(function (tab) {
+        tab.addEventListener("click", function () {
+            var target = tab.getAttribute("data-tab");
+            container.querySelectorAll(".plexiscribe-ribbon-tab").forEach(function (t) {
+                t.classList.toggle("active", t === tab);
+            });
+            container.querySelectorAll(".plexiscribe-ribbon-panel").forEach(function (panel) {
+                panel.classList.toggle("active", panel.getAttribute("data-panel") === target);
+            });
+        });
+    });
+
+    container.querySelectorAll("[data-action]").forEach(function (el) {
+        el.addEventListener("click", function (_e) {
+            var action = el.dataset.action;
+            var mgr = manager();
+            switch (action) {
+                case "undo":
+                    if (mgr && typeof mgr.undo === "function") mgr.undo();
+                    break;
+                case "redo":
+                    if (mgr && typeof mgr.redo === "function") mgr.redo();
+                    break;
+                case "bold":
+                    toggleInlineElement("bold", editorElement());
+                    break;
+                case "italic":
+                    toggleInlineElement("italic", editorElement());
+                    break;
+                case "underline":
+                    toggleInlineElement("underline", editorElement());
+                    break;
+                case "strikethrough":
+                    toggleInlineElement("strikeThrough", editorElement());
+                    break;
+                case "superscript":
+                    toggleInlineElement("superscript", editorElement());
+                    break;
+                case "subscript":
+                    toggleInlineElement("subscript", editorElement());
+                    break;
+                case "align-left":
+                    setBlockAlign("left", editorElement());
+                    break;
+                case "align-center":
+                    setBlockAlign("center", editorElement());
+                    break;
+                case "align-right":
+                    setBlockAlign("right", editorElement());
+                    break;
+                case "align-justify":
+                    setBlockAlign("justify", editorElement());
+                    break;
+                case "bullet-list":
+                    toggleList("ul", editorElement());
+                    break;
+                case "numbered-list":
+                    toggleList("ol", editorElement());
+                    break;
+                case "indent":
+                    indentBlock(editorElement());
+                    break;
+                case "outdent":
+                    outdentBlock(editorElement());
+                    break;
+                case "insert-hr":
+                    insertHorizontalRule();
+                    break;
+                case "insert-code":
+                    formatBlock("pre", editorElement());
+                    break;
+                case "insert-quote":
+                    formatBlock("blockquote", editorElement());
+                    break;
+                case "insert-link": {
+                    var url = prompt("Enter URL:");
+                    if (url) {
+                        var trimmedUrl = url.trim();
+                        if (/^https?:\/\//i.test(trimmedUrl) || /^\//i.test(trimmedUrl) || /^mailto:/i.test(trimmedUrl)) {
+                            wrapSelectionInLink(trimmedUrl);
+                        } else {
+                            if (typeof window.showToast === "function") {
+                                window.showToast("Invalid URL protocol. Only http, https, mailto, and relative paths are allowed.", "error");
+                            }
+                        }
+                    }
+                    break;
+                }
+                case "insert-image": {
+                    var imgUrl = prompt("Enter image URL:");
+                    if (imgUrl) {
+                        var safeUrl = sanitizeImageUrl(imgUrl);
+                        if (safeUrl) {
+                            replaceSelectionHtml('<img src="' + window.escapeHtml(safeUrl) + '" alt=""/>');
+                        } else {
+                            if (typeof window.showToast === "function") {
+                                window.showToast("Invalid image URL.", "error");
+                            }
+                        }
+                    }
+                    break;
+                }
+                case "insert-table": {
+                    var cols = prompt("Number of columns:", "3");
+                    var rows = prompt("Number of rows:", "3");
+                    if (cols && rows) {
+                        var tableHtml = "<table>";
+                        for (var r = 0; r < parseInt(rows); r++) {
+                            tableHtml += "<tr>";
+                            for (var c = 0; c < parseInt(cols); c++) {
+                                tableHtml += r === 0 ? "<th>Header</th>" : "<td>Cell</td>";
+                            }
+                            tableHtml += "</tr>";
+                        }
+                        tableHtml += "</table>";
+                        replaceSelectionHtml(tableHtml);
+                    }
+                    break;
+                }
+                case "insert-page-break":
+                    replaceSelectionHtml('<div style="page-break-before: always; margin: 0; padding: 0;"></div>');
+                    break;
+                case "insert-equation":
+                    openEquationPopover(el);
+                    break;
+                case "insert-special-char":
+                    openSymbolPalette(el);
+                    break;
+                case "insert-toc":
+                    insertToc(editorElement());
+                    break;
+                case "mail-merge":
+                    openMailMergePopover(el, editorElement());
+                    break;
+                case "insert-comment":
+                case "add-comment":
+                    if (mgr && typeof mgr.addComment === "function") {
+                        mgr.addComment();
+                    } else {
+                        replaceSelectionHtml('<span style="background: rgba(99,102,241,0.2); border-bottom: 2px solid #6366f1; padding: 0 2px;" contenteditable="false">[Comment]</span>&nbsp;');
+                    }
+                    break;
+                case "textcolor":
+                    applyInlineStyle("foreColor", el.value, editorElement());
+                    break;
+                case "highlight":
+                    applyInlineStyle("hiliteColor", el.value, editorElement());
+                    break;
+                case "export-html":
+                    if (mgr && typeof mgr.exportDocument === "function") mgr.exportDocument("html");
+                    break;
+                case "export-pdf":
+                    if (mgr && typeof mgr.exportDocument === "function") mgr.exportDocument("pdf");
+                    break;
+                case "export-md":
+                    if (mgr && typeof mgr.exportDocument === "function") mgr.exportDocument("md");
+                    break;
+                case "export-txt":
+                    if (mgr && typeof mgr.exportDocument === "function") mgr.exportDocument("txt");
+                    break;
+                case "print":
+                    if (mgr && typeof mgr.printDocument === "function") mgr.printDocument();
+                    break;
+                case "zoom-in":
+                    if (mgr && typeof mgr.changeZoom === "function") mgr.changeZoom(10);
+                    break;
+                case "zoom-out":
+                    if (mgr && typeof mgr.changeZoom === "function") mgr.changeZoom(-10);
+                    break;
+                case "toggle-ruler":
+                    var ruler = document.getElementById("plexiscribe-modal-ruler");
+                    if (ruler) ruler.classList.toggle("hidden");
+                    break;
+                case "columns": {
+                    var colInput = prompt("Number of columns (1-4):", "1");
+                    var colCount = parseInt(colInput, 10);
+                    if (isNaN(colCount) || colCount < 1) colCount = 1;
+                    if (colCount > 4) colCount = 4;
+                    var colEditor = editorElement();
+                    if (colEditor) {
+                        colEditor.style.columnCount = colCount > 1 ? String(colCount) : "auto";
+                        colEditor.style.columnGap = "24px";
+                    }
+                    break;
+                }
+                case "print-layout":
+                case "web-layout": {
+                    var pageContainer = document.querySelector(".plexiscribe-page-container");
+                    if (pageContainer) pageContainer.classList.toggle("plexiscribe-web-layout", action === "web-layout");
+                    break;
+                }
+                case "header-footer":
+                    openHeaderFooterDialog(el);
+                    break;
+                case "word-count":
+                    if (mgr && typeof mgr.showWordCount === "function") mgr.showWordCount();
+                    break;
+                case "spell-check": {
+                    var spellEditor = editorElement();
+                    if (spellEditor) openSpellCheckPanel(el, spellEditor);
+                    break;
+                }
+                case "history":
+                    if (mgr && typeof mgr.openHistory === "function") mgr.openHistory();
+                    break;
+                case "track-changes":
+                    if (mgr && typeof mgr.toggleTrackChanges === "function") mgr.toggleTrackChanges();
+                    break;
+                case "accept-all":
+                    if (mgr && typeof mgr.acceptAllChanges === "function") mgr.acceptAllChanges();
+                    break;
+                case "reject-all":
+                    if (mgr && typeof mgr.rejectAllChanges === "function") mgr.rejectAllChanges();
+                    break;
+                case "thesaurus":
+                    openThesaurus(el);
+                    break;
+                case "portrait":
+                case "landscape":
+                    if (mgr && typeof mgr.setOrientation === "function") mgr.setOrientation(action);
+                    break;
+                case "margins": {
+                    var mm = prompt("Margins (mm):", "20");
+                    if (mm != null && mgr && typeof mgr.setMargins === "function") {
+                        mgr.setMargins(mm);
+                    }
+                    break;
+                }
+                case "page-size":
+                    // Handled by the dedicated change listener below.
+                    break;
+                case "paste":
+                    pasteClipboardText(editorElement());
+                    break;
+                case "find":
+                    if (mgr && typeof mgr.findReplace === "function") mgr.findReplace(false);
+                    break;
+                case "replace":
+                    if (mgr && typeof mgr.findReplace === "function") mgr.findReplace(true);
+                    break;
+                case "format-painter":
+                    if (mgr && typeof mgr.formatPainter === "function") mgr.formatPainter();
+                    break;
+                case "clear-format":
+                    if (mgr && typeof mgr.clearFormatting === "function") mgr.clearFormatting();
+                    break;
+                case "page-number":
+                    if (mgr && typeof mgr.insertPageNumber === "function") mgr.insertPageNumber();
+                    break;
+                case "unlink":
+                    unlinkSelection();
+                    break;
+                case "insert-date-time":
+                    openDateTimePopover(el);
+                    break;
+                case "insert-footnote":
+                    if (mgr && typeof mgr.insertNote === "function") mgr.insertNote("footnote");
+                    break;
+                case "insert-endnote":
+                    if (mgr && typeof mgr.insertNote === "function") mgr.insertNote("endnote");
+                    break;
+                case "next-note":
+                    if (mgr && typeof mgr.nextNote === "function") mgr.nextNote();
+                    break;
+                case "prev-note":
+                    if (mgr && typeof mgr.prevNote === "function") mgr.prevNote();
+                    break;
+                case "show-notes":
+                    if (mgr && typeof mgr.showNotes === "function") mgr.showNotes();
+                    break;
+            }
+        });
+    });
+
+    container.querySelectorAll('[data-action="font"]').forEach(function (sel) {
+        sel.addEventListener("change", function () {
+            applyInlineStyle("fontName", sel.value, editorElement());
+        });
+    });
+    container.querySelectorAll('[data-action="fontsize"]').forEach(function (sel) {
+        sel.addEventListener("change", function () {
+            applyInlineStyle("fontSize", sel.value + "pt", editorElement());
+        });
+    });
+    container.querySelectorAll('[data-action="style"]').forEach(function (sel) {
+        sel.addEventListener("change", function () {
+            var tag = "p";
+            if (sel.value.indexOf("Heading 1") === 0) tag = "h1";
+            else if (sel.value.indexOf("Heading 2") === 0) tag = "h2";
+            else if (sel.value.indexOf("Heading 3") === 0) tag = "h3";
+            else if (sel.value.indexOf("Heading 4") === 0) tag = "h4";
+            else if (sel.value.indexOf("Heading 5") === 0) tag = "h5";
+            else if (sel.value.indexOf("Heading 6") === 0) tag = "h6";
+            else if (sel.value === "Quote") tag = "blockquote";
+            else if (sel.value === "Code Block") tag = "pre";
+            else if (sel.value === "Bullet List" || sel.value === "List Item") formatBlock("ul", editorElement());
+            else if (sel.value === "Numbered List") formatBlock("ol", editorElement());
+            if (tag === "p" || tag !== "ul" && tag !== "ol") {
+                formatBlock(tag, editorElement());
+            }
+        });
+    });
+    container.querySelectorAll('[data-action="zoom"]').forEach(function (sel) {
+        sel.addEventListener("change", function () {
+            var level = parseInt(sel.value);
+            if (!isNaN(level)) {
+                var editor = document.querySelector(".plexiscribe-editor");
+                if (editor) {
+                    editor.style.transform = "scale(" + (level / 100) + ")";
+                    editor.style.transformOrigin = "top center";
+                }
+            }
+        });
+    });
+    container.querySelectorAll('[data-action="page-size"]').forEach(function (sel) {
+        sel.addEventListener("change", function () {
+            var mgr = manager();
+            if (mgr && typeof mgr.setPageSize === "function") mgr.setPageSize(sel.value);
+        });
+    });
+    container.querySelectorAll('[data-action="case-change"]').forEach(function (sel) {
+        sel.addEventListener("change", function () {
+            var mgr = manager();
+            if (mgr && typeof mgr.changeCase === "function") mgr.changeCase(sel.value);
+            sel.value = "sentence";
+        });
+    });
+    container.querySelectorAll('[data-action="line-spacing"]').forEach(function (sel) {
+        sel.addEventListener("change", function () {
+            var mgr = manager();
+            if (mgr && typeof mgr.setLineSpacing === "function") mgr.setLineSpacing(sel.value);
+        });
+    });
+}
