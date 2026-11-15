@@ -17,6 +17,22 @@ document.addEventListener("DOMContentLoaded", initLoginPage);
 let _challengeToken = null;
 let _capabilityDebounce = null;
 
+/**
+ * OAuth authorization URLs come from the server, but they are handed straight
+ * to `window.location.href`. A `javascript:` (or `data:`) URL would execute in
+ * the login page's origin, so allow only real web origins.
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+function isSafeRedirectUrl(value) {
+  try {
+    const url = new URL(String(value), window.location.origin);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 // ─── init ─────────────────────────────────────────────────────────────────────
 async function initLoginPage() {
   const serverInput = document.getElementById("server-address");
@@ -241,7 +257,13 @@ async function startOAuth(provider) {
   // receives only the S256 challenge sent with the request above.
   sessionStorage.setItem("plexichat_oauth_code_verifier", pkce.verifier);
   const authorizationUrl = result.url || result.auth_url;
-  if (authorizationUrl) window.location.href = authorizationUrl;
+  if (authorizationUrl) {
+    if (!isSafeRedirectUrl(authorizationUrl)) {
+      showStatus("OAuth provider returned an invalid redirect URL");
+      return;
+    }
+    window.location.href = authorizationUrl;
+  }
 }
 
 // ─── login form ───────────────────────────────────────────────────────────────
