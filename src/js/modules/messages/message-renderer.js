@@ -6,6 +6,7 @@
 
 import { escapeAttribute, escapeHtml, sanitizeUrl } from '../../ui/sanitize.js';
 import { normalizeTimestampMs } from '../../ui/format.js';
+import { readStorage, writeStorage, removeStorage } from '../../storage.js';
 
 const REACTION_GROUP_LABEL = "Reactions";
 
@@ -182,7 +183,7 @@ const MessageRenderer = {
             lastReadIndex = messages.findIndex(m => String(m.id) === String(lastReadInfo.messageId));
         }
 
-        const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (localStorage.getItem('plexichat-compact-messages-enabled') !== 'false');
+        const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (readStorage('plexichat-compact-messages-enabled') !== 'false');
         const COMPACT_THRESHOLD = 5 * 60 * 1000;
 
         const html = [];
@@ -268,7 +269,7 @@ const MessageRenderer = {
      * Create a DOM element for a single message.
      */
     createMessageElement(msg, messages, globalIndex, handlers) {
-        const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (localStorage.getItem('plexichat-compact-messages-enabled') !== 'false');
+        const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (readStorage('plexichat-compact-messages-enabled') !== 'false');
         let shouldCompact = false;
         const COMPACT_THRESHOLD = 5 * 60 * 1000;
         if (compactEnabled && globalIndex > 0) {

@@ -18,6 +18,7 @@ import {
 import {
   updateUnreadUI,
 } from './server-unread-create.js';
+import { readStorage, writeStorage, removeStorage } from '../../../storage.js';
 
 const PREFETCH_QUEUE = [];
 let _prefetchRunning = false;
@@ -115,8 +116,8 @@ async function selectChannel(channelId) {
         if (isDM) {
             startupBtn.classList.remove('hidden');
             // Highlight if already set as startup
-            const currentStartupId = localStorage.getItem('plexichat-fixed-dm-id');
-            const currentBehavior = localStorage.getItem('plexichat-default-dm-behavior');
+            const currentStartupId = readStorage('plexichat-fixed-dm-id');
+            const currentBehavior = readStorage('plexichat-default-dm-behavior');
             if (currentBehavior === 'fixed' && String(currentStartupId) === String(channelId)) {
                 startupBtn.classList.add('active');
                 startupBtn.title = 'Current startup conversation';
@@ -131,7 +132,7 @@ async function selectChannel(channelId) {
 
     if (isDM) {
         console.log('[selectChannel] Updating last_dm_id:', channelId);
-        localStorage.setItem('plexichat-last-dm', String(channelId));
+        writeStorage('plexichat-last-dm', String(channelId));
         if (typeof syncSettingToCloud === 'function') {
             syncSettingToCloud('last_dm_id', String(channelId));
         }
@@ -140,7 +141,7 @@ async function selectChannel(channelId) {
     // Always store absolute last active channel regardless of type
     // This is used for universal restoration - UPDATE ON EVERY VIEW
     console.log('[selectChannel] Updating last_channel_id:', channelId);
-    localStorage.setItem('plexichat-last-channel-id', String(channelId));
+    writeStorage('plexichat-last-channel-id', String(channelId));
     if (typeof syncSettingToCloud === 'function') {
         syncSettingToCloud('last_channel_id', String(channelId));
     }
@@ -204,10 +205,10 @@ async function selectChannel(channelId) {
     
     // Track recent DMs for eager prefetching
     if (isDM) {
-        let recent = JSON.parse(localStorage.getItem('plexichat-recent-dms') || '[]');
+        let recent = JSON.parse(readStorage('plexichat-recent-dms') || '[]');
         // Store the exact decimal string; a numeric id would round in JSON.
         recent = [String(channelId), ...recent.filter(id => String(id) !== String(channelId))].slice(0, 20);
-        localStorage.setItem('plexichat-recent-dms', JSON.stringify(recent));
+        writeStorage('plexichat-recent-dms', JSON.stringify(recent));
     }
 
     // Load immediately so cached/prefetched channels paint instantly (no debounce).
@@ -218,7 +219,7 @@ async function selectChannel(channelId) {
     if (window._selectChannelTimer) clearTimeout(window._selectChannelTimer);
     window._selectChannelTimer = setTimeout(() => {
         window._selectChannelTimer = null;
-        const recentDMs = JSON.parse(localStorage.getItem('plexichat-recent-dms') || '[]');
+        const recentDMs = JSON.parse(readStorage('plexichat-recent-dms') || '[]');
         const toPrefetch = recentDMs
             .filter(id => String(id) !== String(channelId))
             .slice(0, 5);

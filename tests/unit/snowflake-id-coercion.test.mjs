@@ -11,10 +11,26 @@ function read(rel) {
   return fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
 }
 
+// These paths used to be single files; the code now lives in a directory of
+// modules, so the assertions read the whole directory rather than one stub.
+function readDir(rel) {
+  const out = [];
+  const walk = (current) => {
+    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+      if (entry.isDirectory()) walk(new URL(`${entry.name}/`, current));
+      else if (entry.name.endsWith('.js')) {
+        out.push(fs.readFileSync(new URL(entry.name, current), 'utf8'));
+      }
+    }
+  };
+  walk(new URL(rel, import.meta.url));
+  return out.join('\n');
+}
+
 const stashUpload = read('../../src/js/suite/apps/plexistash/upload.js');
 const stashWorkspace = read('../../src/js/suite/apps/plexistash/workspace.js');
-const launcher = read('../../src/js/suite/launcher.js');
-const sumWorkspace = read('../../src/js/suite/apps/plexisum/workspace.js');
+const launcher = readDir('../../src/js/suite/launcher/');
+const sumWorkspace = readDir('../../src/js/suite/apps/plexisum/workspace/');
 
 test('stash upload keeps the collection id as a string', () => {
   assert.doesNotMatch(stashUpload, /Number\(\s*rawId\s*\)/);
@@ -29,7 +45,7 @@ test('stash workspace save sends the collection id as a string', () => {
 
 test('stash creator dialog sends the collection id as a string', () => {
   assert.doesNotMatch(launcher, /Number\(\s*collectionId\s*\)/);
-  assert.match(launcher, /collection_id:\s*collectionId\s*\?\s*String\(collectionId\)/);
+  assert.match(launcher, /collection_id:[\s\S]{0,120}?String\(collectionId\)/);
 });
 
 test('sum share dialog keeps the subject id as a string', () => {

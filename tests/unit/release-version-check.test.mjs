@@ -46,11 +46,14 @@ function fixture(files) {
 
 function check(files, args = []) {
     const dir = fixture(files);
+    // A tag pipeline exports CI_COMMIT_TAG, which the script honours even with
+    // --root; leaving it set made the consistent fixture look like a stale tag.
+    const { CI_COMMIT_TAG: _tag, ...env } = process.env;
     try {
         return spawnSync(
             process.execPath,
             [SCRIPT, '--root', dir, ...args],
-            { encoding: 'utf8' },
+            { encoding: 'utf8', env },
         );
     } finally {
         rmSync(dir, { recursive: true, force: true });

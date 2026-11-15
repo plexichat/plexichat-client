@@ -11,6 +11,7 @@ import { createDebounceGate } from '../../suite/shared/search.js';
 // never depends on the window-global bridge installed at app runtime.
 import { escapeAttribute, escapeHtml } from '../../ui/sanitize.js';
 import { normalizeTimestampMs } from '../../ui/format.js';
+import { readStorage, writeStorage, removeStorage } from '../../storage.js';
 
 window.MessageUI = window.MessageUI || (function () {
     return {
@@ -122,7 +123,7 @@ window.MessageUI = window.MessageUI || (function () {
             const messages = AppState.messages[channelId] || [];
             if (!list || messages.length === 0) return;
 
-            const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (localStorage.getItem('plexichat-compact-messages-enabled') !== 'false');
+            const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (readStorage('plexichat-compact-messages-enabled') !== 'false');
             const COMPACT_THRESHOLD = 5 * 60 * 1000;
 
             const lastReadInfo = AppState.lastRead[String(channelId)];
@@ -212,7 +213,7 @@ window.MessageUI = window.MessageUI || (function () {
         },
 
         createMessageElement(msg, messages, globalIndex, handlers) {
-            const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (localStorage.getItem('plexichat-compact-messages-enabled') !== 'false');
+            const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (readStorage('plexichat-compact-messages-enabled') !== 'false');
             let shouldCompact = false;
             const COMPACT_THRESHOLD = 5 * 60 * 1000;
             if (compactEnabled && globalIndex > 0) {

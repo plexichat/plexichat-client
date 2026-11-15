@@ -57,8 +57,9 @@ variables:
     7ec4b68ff180a3e3a06dca7a520e8b72a6db747109c1d9960c4e9de42e92a0cc  scripts/bench-sum.cjs
     574e433de998432f311eb7d32967236e3771efeb0e8df219ed0030be386d13bc  scripts/bench-univer.mjs
     840380170f4f47fe1d6b8998d1893e90c2fc361523b0414fadcce348d80c11f3  scripts/bench.cjs
-    5ab5f3acc1ff2c71b16dd1d8dabd2b8cb13d8cb214c0481241a647a1c09df26b  scripts/check-release-version.mjs
+    8d0868d1e087461c5a8569218dfd83e6a83e23daf08d535c01b82b4c6afdc812  scripts/check-import-paths.mjs
     5118503212e0c4c1fb9b02866219defb3d985b8bcca067cc7df9807fc1e488a6  scripts/check-precompressed.cjs
+    5ab5f3acc1ff2c71b16dd1d8dabd2b8cb13d8cb214c0481241a647a1c09df26b  scripts/check-release-version.mjs
     fa38ec367f5d4e365040cb1a0c7eae64387cd9c3b8d77773a251ee466ca280bb  scripts/check-slow-tests.cjs
     cf81e3f3f4a4b83b7d25f5d80039539f30920c2aefb1af52f3e77177a603c3ff  scripts/license-audit.cjs
     ba3b77632f559156b36029e7aa703617c0ff6d81bf422077756bf9812e145895  scripts/precompress.cjs
@@ -197,6 +198,9 @@ lint:pre-commit:
     - *apt_cache
   script:
     - source .venv/bin/activate
+    # A relative import that resolves nowhere is a bundle failure; resolve them
+    # here, where it costs a second, instead of at `vite build`.
+    - node scripts/check-import-paths.mjs
     # Lint this pipeline's changes, not the whole tree.
     #
     # --all-files re-lints every JS, CSS and HTML file and re-runs both build

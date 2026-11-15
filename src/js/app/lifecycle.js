@@ -404,3 +404,6 @@ export function hideServerStatusNotice() {
   }
 }
 
+// websocket.js is a classic consumer of these two; bridge them for its guards.
+window.showServerStatusNotice = showServerStatusNotice;
+window.hideServerStatusNotice = hideServerStatusNotice;

@@ -199,3 +199,5 @@ export async function setUserStatus(status) {
   window.showToast("Status updated", "success");
 }
 
+// live-update.js is a classic script and reaches the panel through the window.
+window.updateUserPanel = updateUserPanel;
