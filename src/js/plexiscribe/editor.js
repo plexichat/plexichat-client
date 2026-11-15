@@ -335,8 +335,19 @@ function createEditor(container, options) {
     }
 
     if (options.onChange) {
-        editorEl.addEventListener("input", function () {
+        // getContent() walks the block DOM; coalesce input events so a burst of
+        // keystrokes produces one change notification.
+        var changeTimer = null;
+        var flushChange = function () {
+            if (changeTimer) {
+                clearTimeout(changeTimer);
+                changeTimer = null;
+            }
             options.onChange(getContent());
+        };
+        editorEl.addEventListener("input", function () {
+            if (changeTimer) clearTimeout(changeTimer);
+            changeTimer = setTimeout(flushChange, 60);
         });
     }
 
