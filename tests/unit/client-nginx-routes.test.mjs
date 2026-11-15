@@ -85,6 +85,25 @@ test('every HTML route the example serves has a location in the template', () =>
     }
 });
 
+test('invite links and friend QR links redirect into the app', () => {
+    // These two are redirects rather than entry files: the app reads the code or
+    // the user id out of the query string. Without the locations the request
+    // falls to `location /` and is answered with index.html -- a 200 that opens
+    // the login page and drops the invite.
+    assert.match(
+        TEMPLATE,
+        /location ~ \^\/invite\/\(\.\+\)\$ \{\s*return 302 \/app\.html\?invite=\$1;/,
+    );
+    assert.match(
+        TEMPLATE,
+        /location ~ \^\/add-friend\/\(\[0-9\]\+\)\/\?\$ \{\s*return 302 \/app\.html\?add_friend=\$1;/,
+    );
+    // The example is the reference deployment; it must not drift from the image.
+    const example = readFileSync(join(ROOT, 'nginx.conf.example'), 'utf8');
+    assert.match(example, /\/app\.html\?invite=\$1/);
+    assert.match(example, /\/app\.html\?add_friend=\$1/);
+});
+
 test('the example config and the container template agree on /suite', () => {
     // The example is the non-container reference deployment. It had the route
     // while the image did not, which is how /suite shipped broken.

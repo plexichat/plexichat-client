@@ -3,6 +3,11 @@
  * @module friends/qr
  */
 
+// Bundled from npm, not loaded from a CDN: the page used to pull jsQR from
+// jsdelivr, so scanning did nothing whenever that host was blocked or the
+// browser was offline.
+import jsQR from 'jsqr';
+
 /**
  * QR Code Scanner for adding friends
  * @type {Object}
@@ -107,46 +112,14 @@ const QRScanner = {
         // Get image data
         const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
 
-        // Try to decode QR code using jsQR library if available
-        if (typeof jsQR !== 'undefined') {
-            const code = jsQR(imageData.data, imageData.width, imageData.height);
-            if (code) {
-                this.handleQRCode(code.data);
-                return;
-            }
-        } else {
-            // Fallback: Try to use BarcodeDetector API if available
-            if ('BarcodeDetector' in window) {
-                this.scanWithBarcodeDetector(video);
-                return;
-            }
+        const code = jsQR(imageData.data, imageData.width, imageData.height);
+        if (code) {
+            this.handleQRCode(code.data);
+            return;
         }
 
         // Continue scanning
         this.animationFrame = requestAnimationFrame(() => this.scan());
-    },
-
-    /**
-     * Scan using BarcodeDetector API
-     * @param {HTMLVideoElement} video - Video element
-     */
-    async scanWithBarcodeDetector(video) {
-        try {
-            const detector = new BarcodeDetector({ formats: ['qr_code'] });
-            const codes = await detector.detect(video);
-
-            if (codes.length > 0) {
-                this.handleQRCode(codes[0].rawValue);
-                return;
-            }
-        } catch (err) {
-            console.warn('BarcodeDetector error:', err);
-        }
-
-        // Continue scanning
-        if (this.scanning) {
-            this.animationFrame = requestAnimationFrame(() => this.scan());
-        }
     },
 
     /**
@@ -230,7 +203,8 @@ export async function generateFriendQRCode() {
     const baseUrl = window.location.origin;
     const friendUrl = `${baseUrl}/add-friend/${AppState.currentUser.id}`;
 
-    // Use QR Server API to generate QR code
+    // Rendered by this deployment's own backend (src/api/routes/qr.py), which
+    // encodes the PNG locally; the old build pointed at qrserver.com.
     const qrApiUrl = `${PlexiAPI.baseUrl}/qr?size=180x180&data=${encodeURIComponent(friendUrl)}`;
 
     qrContainer.innerHTML = `

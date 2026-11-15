@@ -53,7 +53,7 @@ server {
     add_header X-Frame-Options "SAMEORIGIN" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-    add_header Permissions-Policy "geolocation=(), microphone=(self), camera=()" always;
+    add_header Permissions-Policy "geolocation=(), microphone=(self), camera=(self)" always;
     add_header Content-Security-Policy "default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src ${PLEXICHAT_CONNECT_SRC}; img-src 'self' data: blob:; media-src 'self' blob:; worker-src blob:; manifest-src 'self'; frame-ancestors 'none'" always;
 
     # ---------------------------------------------------------------------------
@@ -161,7 +161,7 @@ server {
         add_header X-Frame-Options "SAMEORIGIN" always;
         add_header X-Content-Type-Options "nosniff" always;
         add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-        add_header Permissions-Policy "geolocation=(), microphone=(self), camera=()" always;
+        add_header Permissions-Policy "geolocation=(), microphone=(self), camera=(self)" always;
         add_header Content-Security-Policy "default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src ${PLEXICHAT_CONNECT_SRC}; img-src 'self' data: blob:; media-src 'self' blob:; worker-src blob:; manifest-src 'self'; frame-ancestors 'none'" always;
     }
 
@@ -201,7 +201,7 @@ server {
         add_header X-Frame-Options "SAMEORIGIN" always;
         add_header X-Content-Type-Options "nosniff" always;
         add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-        add_header Permissions-Policy "geolocation=(), microphone=(self), camera=()" always;
+        add_header Permissions-Policy "geolocation=(), microphone=(self), camera=(self)" always;
         add_header Content-Security-Policy "default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src ${PLEXICHAT_CONNECT_SRC}; img-src 'self' data: blob:; media-src 'self' blob:; worker-src blob:; manifest-src 'self'; frame-ancestors 'none'" always;
     }
 
@@ -211,7 +211,7 @@ server {
         add_header X-Frame-Options "SAMEORIGIN" always;
         add_header X-Content-Type-Options "nosniff" always;
         add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-        add_header Permissions-Policy "geolocation=(), microphone=(self), camera=()" always;
+        add_header Permissions-Policy "geolocation=(), microphone=(self), camera=(self)" always;
         add_header Content-Security-Policy "default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src ${PLEXICHAT_CONNECT_SRC}; img-src 'self' data: blob:; media-src 'self' blob:; worker-src blob:; manifest-src 'self'; frame-ancestors 'none'" always;
     }
 
@@ -279,6 +279,19 @@ server {
 
     location ^~ /oauth-callback/ {
         try_files /oauth-callback.html =404;
+    }
+
+    # Invite links and friend QR codes are redirects, not entry files: the app
+    # reads the code or the user id out of the query string (see
+    # handleInitialRoute in src/js/app.js). Without these two, /invite/<code>
+    # and /add-friend/<id> fall to `location /` and are answered with
+    # index.html, so the link opens the login page and the invite is lost.
+    location ~ ^/invite/(.+)$ {
+        return 302 /app.html?invite=$1;
+    }
+
+    location ~ ^/add-friend/([0-9]+)/?$ {
+        return 302 /app.html?add_friend=$1;
     }
 
     location / {

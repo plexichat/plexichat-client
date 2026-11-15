@@ -102,7 +102,7 @@ server {
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 
     # Permissions policy — restrict access to browser features we don't use
-    add_header Permissions-Policy "geolocation=(), microphone=(self), camera=()" always;
+    add_header Permissions-Policy "geolocation=(), microphone=(self), camera=(self)" always;
 
     # Content Security Policy
     # - script-src 'self'           : Only load scripts from this origin (no inline scripts, no CDN)
@@ -203,6 +203,12 @@ server {
     # Invite links — redirect to app (JS handles the invite code in the URL hash/query)
     location ~ ^/invite/(.+)$ {
         return 302 /app.html?invite=$1;
+    }
+
+    # Friend QR codes encode /add-friend/<id>; app.js reads the id from the
+    # query string the same way it reads an invite code.
+    location ~ ^/add-friend/([0-9]+)/?$ {
+        return 302 /app.html?add_friend=$1;
     }
 
     # ---------------------------------------------------------------------------

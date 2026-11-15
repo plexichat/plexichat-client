@@ -7,7 +7,7 @@
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <link rel="apple-touch-icon" href="/favicon.svg" />
         <link rel="preload" href="/fonts/inter/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
-        <script src="/config.js?v=1.0.0a139"></script>
+        <script src="/config.js?v=1.0.0a140"></script>
         <script src="/js/theme-init.js"></script>
         <link rel="stylesheet" href="/css/entry-main.css" />
         <script src="/js/suite-hash-capture.js"></script>
@@ -847,6 +847,13 @@
                     <h2>Add Friend</h2>
                     <button class="icon-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
+                <div class="friend-modal-tabs">
+                    <button type="button" class="friend-tab active" data-tab="search">Search</button>
+                    <button type="button" class="friend-tab" data-tab="scan">Scan QR</button>
+                    <button type="button" class="friend-tab" data-tab="qr">My QR Code</button>
+                </div>
+                <!-- Search tab -->
+                <div class="friend-tab-content active" id="friend-search-tab">
                 <form id="add-friend-form">
                     <div class="form-group">
                         <label for="friend-identifier"
@@ -886,6 +893,39 @@
                         </button>
                     </div>
                 </form>
+                </div>
+                <!-- Scan QR tab -->
+                <div class="friend-tab-content" id="friend-scan-tab">
+                    <p class="form-help">Scan a friend's QR code to add them.</p>
+                    <div class="qr-scanner-container">
+                        <div id="qr-scanner-preview" class="qr-scanner-preview">
+                            <video id="qr-scanner-video" autoplay playsinline muted></video>
+                            <div class="qr-scanner-overlay">
+                                <div class="qr-scanner-frame"></div>
+                            </div>
+                        </div>
+                        <div id="qr-scanner-status" class="qr-scanner-status">
+                            <span class="status-text">Click to start camera</span>
+                        </div>
+                        <div class="qr-scanner-actions">
+                            <button type="button" class="btn btn-primary" id="start-qr-scanner">
+                                <i class="ph ph-qr-code"></i> Start Scanner
+                            </button>
+                            <button type="button" class="btn btn-secondary hidden" id="stop-qr-scanner">
+                                Stop Scanner
+                            </button>
+                        </div>
+                        <div class="error-message" id="qr-scanner-error"></div>
+                    </div>
+                </div>
+                <!-- My QR Code tab -->
+                <div class="friend-tab-content" id="friend-qr-tab">
+                    <p class="form-help">Share your QR code to let others add you as a friend.</p>
+                    <div class="friend-qr-container">
+                        <div id="friend-qr-code" class="qr-code-display"></div>
+                        <p class="qr-username" id="qr-username"></p>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -1113,9 +1153,6 @@
         ></div>
 
         <!-- Artifact Code/Text Editor Modal (created dynamically by artifact-editor.js) -->
-
-        <!-- Third Party -->
-        <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
 
         <!-- Main App — Vite bundled -->
         <script type="module" src="/js/entry-main.js"></script>

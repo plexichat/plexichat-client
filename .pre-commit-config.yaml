@@ -48,6 +48,19 @@ repos:
         pass_filenames: false
         files: ^src/.*$
 
+  #  Version literals: package.json, the lockfile, the shipped runtime config
+  #  and every page's /config.js cache buster must name one version. The tag
+  #  itself is asserted by CI (test:version_consistency), because a hook cannot
+  #  see a tag that does not exist yet.
+  - repo: local
+    hooks:
+      - id: version-consistency
+        name: version consistency
+        entry: node scripts/check-release-version.mjs
+        language: system
+        pass_filenames: false
+        files: ^(package\.json|package-lock\.json|public/config\.js|src/js/api/core\.js|src/[^/]+\.html)$
+
   #  Secret scanning
   - repo: https://github.com/Yelp/detect-secrets
     rev: v1.4.0
