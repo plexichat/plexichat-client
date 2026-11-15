@@ -42,8 +42,17 @@ var MobileManager = window.MobileManager || {
     },
 
     shouldUseMobileLayout() {
-        const forcedMobile = document.body?.dataset.layoutMode === 'mobile' ||
-            localStorage.getItem('plexichat-layout-mode') === 'mobile';
+        let forcedMobile = document.body?.dataset.layoutMode === 'mobile';
+        if (!forcedMobile) {
+            try {
+                forcedMobile = localStorage.getItem('plexichat-layout-mode') === 'mobile';
+            } catch {
+                // Storage can be blocked (private mode, embedded webview).
+                // Throwing here aborted init(), which left the keyboard and
+                // overlay handlers unattached, so fall back to the viewport.
+                forcedMobile = false;
+            }
+        }
         const touchViewport = window.innerWidth <= this.breakpoint ||
             ('ontouchstart' in window && window.innerWidth <= 1024);
         return forcedMobile || touchViewport;

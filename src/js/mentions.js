@@ -161,6 +161,8 @@ var MentionAutocomplete = window.MentionAutocomplete || {
             return;
         }
         
+        const escHtml = typeof escapeHtml === 'function' ? escapeHtml : (typeof window.escapeHtml === 'function' ? window.escapeHtml : (v) => String(v ?? ''));
+
         dropdown.innerHTML = this.matches.map((user, i) => {
             const rawAvatarUrl = getAuthenticatedMediaUrl(user.avatar_url);
             const escAttr = typeof escapeAttribute === 'function' ? escapeAttribute : (typeof window.escapeAttribute === 'function' ? window.escapeAttribute : escapeHtml);
@@ -175,7 +177,7 @@ var MentionAutocomplete = window.MentionAutocomplete || {
                 <div class="mention-item ${i === this.selectedIndex ? 'selected' : ''}" 
                      data-index="${i}" data-user-id="${escAttr(String(user.id ?? ''))}" data-username="${escAttr(String(user.username ?? ''))}">
                     <div class="mention-avatar" style="${escAttr(avatarStyle)}"></div>
-                    <span class="mention-username">${window.escapeHtml(user.username)}</span>
+                    <span class="mention-username">${escHtml(user.username)}</span>
                 </div>
             `;
         }).join('');
@@ -229,9 +231,17 @@ var MentionAutocomplete = window.MentionAutocomplete || {
         const user = this.matches[this.selectedIndex];
         if (!user) return;
         
-        const value = input.value;
-        const beforeMention = value.substring(0, this.mentionStart);
-        const afterCursor = value.substring(input.selectionStart);
+        const value = input.value || '';
+        // mentionStart is reset to -1 by hide(). A click that lands after the
+        // dropdown closed (blur hides it) used to slice with substring(0, -1),
+        // which drops the last typed character and appends the mention to the
+        // end of the message instead of replacing the typed query.
+        const mentionStart = this.mentionStart;
+        if (!Number.isInteger(mentionStart) || mentionStart < 0 || mentionStart > value.length) return;
+
+        const beforeMention = value.substring(0, mentionStart);
+        const cursor = input.selectionStart == null ? value.length : Math.max(mentionStart, input.selectionStart);
+        const afterCursor = value.substring(cursor);
         
         // Insert mention format: <@user_id>
         const mention = `<@${user.id}> `;
@@ -302,6 +312,8 @@ window.MentionAutocomplete = MentionAutocomplete;
  */
 function renderMentions(content) {
     if (!content) return content;
+
+    const escHtml = typeof escapeHtml === 'function' ? escapeHtml : (typeof window.escapeHtml === 'function' ? window.escapeHtml : (v) => String(v ?? ''));
     
     // Match <@user_id>, <@!user_id>, <@&role_id> patterns
     // Supports both escaped (&lt;...&gt;) and unescaped (<...>) tags
@@ -318,7 +330,7 @@ function renderMentions(content) {
             }
             
             const displayName = roleName || `Role ${roleId}`;
-            return `<span class="mention role-mention" data-role-id="${roleId}">@${window.escapeHtml(displayName)}</span>`;
+            return `<span class="mention role-mention" data-role-id="${roleId}">@${escHtml(displayName)}</span>`;
         }
 
         // Otherwise it's a user mention (prefix is null or '!')
@@ -346,7 +358,7 @@ function renderMentions(content) {
         const displayName = username || `User ${userId}`;
         const isMe = String(AppState.currentUser?.id) === userId;
         
-        return `<span class="mention ${isMe ? 'mention-me' : ''}" data-user-id="${userId}">@${window.escapeHtml(displayName)}</span>`;
+        return `<span class="mention ${isMe ? 'mention-me' : ''}" data-user-id="${userId}">@${escHtml(displayName)}</span>`;
     });
 }
 
