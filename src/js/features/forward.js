@@ -43,14 +43,16 @@ export async function showForwardModal(message) {
     `;
 
     const select = modal.querySelector('#forward-target');
-    select.innerHTML = '<option value="">Select a channel...</option>';
+    // Collect every option first and parse the <select> once; appending with
+    // innerHTML += re-parsed the growing list on every channel.
+    const options = ['<option value="">Select a channel...</option>'];
 
     try {
         const dmResult = await PlexiAPI.getDMChannels();
         if (!dmResult.error && Array.isArray(dmResult)) {
             dmResult.forEach(ch => {
                 const name = ch.name || ch.recipient?.username || 'DM';
-                select.innerHTML += `<option value="${window.escapeHtml(String(ch.id))}">${window.escapeHtml(name)}</option>`;
+                options.push(`<option value="${window.escapeHtml(String(ch.id))}">${window.escapeHtml(name)}</option>`);
             });
         }
     } catch {}
@@ -60,10 +62,12 @@ export async function showForwardModal(message) {
             const server = AppState.servers.find(s => String(s.id) === String(serverId));
             const serverName = server?.name || 'Server';
             channels.filter(c => c.channel_type === 'text').forEach(ch => {
-                select.innerHTML += `<option value="${window.escapeHtml(String(ch.id))}"># ${window.escapeHtml(serverName)} / ${window.escapeHtml(ch.name)}</option>`;
+                options.push(`<option value="${window.escapeHtml(String(ch.id))}"># ${window.escapeHtml(serverName)} / ${window.escapeHtml(ch.name)}</option>`);
             });
         }
     });
+
+    select.innerHTML = options.join('');
 
     modal.querySelector('#confirm-forward-btn').onclick = async () => {
         const targetId = select.value;
