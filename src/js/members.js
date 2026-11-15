@@ -219,9 +219,13 @@ function createMemberItem(member) {
     const userId = member.user_id || member.id;
     const displayName = member.nickname || member.username || 'Unknown';
     const initials = typeof getAvatarInitials === 'function' ? getAvatarInitials(displayName) : displayName.charAt(0).toUpperCase();
+    // escapeHtml protects the text nodes, not attributes: the avatar colour
+    // goes into a style attribute, so it has to be a sanitised colour value
+    // rather than whatever the helper returns for an odd user id.
+    const avatarColor = sanitizeCssColor(getAvatarColor(userId));
     
     item.innerHTML = `
-        <div class="member-avatar" style="background: ${getAvatarColor(userId)}">
+        <div class="member-avatar" style="background: ${avatarColor}">
             <span class="avatar-initials">${window.escapeHtml(initials)}</span>
             <span class="presence-dot ${presenceClass}"></span>
         </div>
@@ -380,7 +384,7 @@ async function openMemberRolesModal(member) {
             const roleColor = getSafeRoleColor(role.color);
             const colorStyle = roleColor ? `border-left: 4px solid ${roleColor}` : '';
             return `
-                <div class="role-selection-item ${hasRole ? 'active' : ''}" data-role-id="${role.id}" style="${colorStyle}">
+                <div class="role-selection-item ${hasRole ? 'active' : ''}" data-role-id="${window.escapeAttribute(String(role.id))}" style="${colorStyle}">
                     <span>${window.escapeHtml(role.name)}</span>
                     <input type="checkbox" ${hasRole ? 'checked' : ''}>
                 </div>

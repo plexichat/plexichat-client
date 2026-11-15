@@ -123,7 +123,7 @@ export async function loadFeedbackStatus() {
                 status.innerHTML = `<span class="status-limited">You've reached the feedback limit. Try again later.</span>`;
                 document.getElementById('submit-feedback-btn').disabled = true;
             } else {
-                status.innerHTML = `<span class="status-ok">Submissions today: ${result.submissions_today}/${result.max_per_day}</span>`;
+                status.innerHTML = `<span class="status-ok">Submissions today: ${Number(result.submissions_today) || 0}/${Number(result.max_per_day) || 0}</span>`;
             }
         }
     } catch (err) {
