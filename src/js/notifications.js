@@ -40,9 +40,19 @@ var NotificationManager = window.NotificationManager || {
         if (this._initialized) return;
         this._initialized = true;
 
-        // Load settings from localStorage
-        this.soundEnabled = localStorage.getItem('plexichat-sound-enabled') !== 'false';
-        this.browserEnabled = localStorage.getItem('plexichat-browser-notif') !== 'false';
+        // Load settings from localStorage. A blocked storage area used to
+        // throw here, aborting init() before the UI handlers, the notification
+        // load and the sound setup ran; the documented defaults apply instead.
+        let soundPref;
+        let browserPref;
+        try {
+            soundPref = localStorage.getItem('plexichat-sound-enabled');
+            browserPref = localStorage.getItem('plexichat-browser-notif');
+        } catch {
+            // Both stay undefined, which reads as enabled below.
+        }
+        this.soundEnabled = soundPref !== 'false';
+        this.browserEnabled = browserPref !== 'false';
         
         // Load muted channels
         this.loadMutedChannels();

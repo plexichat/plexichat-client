@@ -2,6 +2,8 @@
  * Plexichat UI Utilities - Theme, layout, accent, cloud settings
  */
 
+import { readStorage, writeStorage } from '../storage.js';
+
 // F7: cloud settings arrive through the generic stringly-typed KV store,
 // but structured endpoints (and older clients) can deliver real booleans.
 // A bare `value === 'true'` silently dropped boolean true/false, leaving
@@ -14,7 +16,7 @@ export function settingFlag(value) {
 
 export function applyTheme(theme, syncToCloud = false) {
     document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('plexichat-theme', theme);
+    writeStorage('plexichat-theme', theme);
 
     // Sync to cloud if requested via the canonical debounced writer. Returns
     // the write outcome (a promise resolving {ok, error}) so a caller can
@@ -38,7 +40,7 @@ export function applyLayoutMode(mode, syncToCloud = false) {
     }
 
     document.documentElement.setAttribute('data-layout-mode', mode);
-    localStorage.setItem('plexichat-layout-mode', mode);
+    writeStorage('plexichat-layout-mode', mode);
     setupSidebarToggle();
     document.dispatchEvent(new CustomEvent('layoutModeChange', { detail: { mode } }));
 
@@ -53,7 +55,7 @@ export function applyAccentColor(color, syncToCloud = false) {
     const normalized = window.PlexiTheme && typeof window.PlexiTheme.applyAccentVariables === 'function'
         ? window.PlexiTheme.applyAccentVariables(color)
         : color;
-    localStorage.setItem('plexichat-accent', normalized);
+    writeStorage('plexichat-accent', normalized);
 
     // Sync to cloud if requested. Returns the write outcome; see applyTheme.
     if (syncToCloud && window.PlexiAPI) {
@@ -72,20 +74,20 @@ export function loadSavedTheme() {
         (window.PlexiTheme && window.PlexiTheme.getDefaultAccent && window.PlexiTheme.getDefaultAccent()) || '#54a98c';
     const fallbackLayout =
         (window.PlexiTheme && window.PlexiTheme.getDefaultLayoutMode && window.PlexiTheme.getDefaultLayoutMode()) || 'next';
-    const theme = localStorage.getItem('plexichat-theme') || fallbackTheme;
-    const accent = localStorage.getItem('plexichat-accent') || fallbackAccent;
-    const layoutMode = localStorage.getItem('plexichat-layout-mode') || fallbackLayout;
+    const theme = readStorage('plexichat-theme', fallbackTheme);
+    const accent = readStorage('plexichat-accent', fallbackAccent);
+    const layoutMode = readStorage('plexichat-layout-mode', fallbackLayout);
 
     applyTheme(theme);
     applyAccentColor(accent);
     applyLayoutMode(layoutMode);
 
     // Load timestamp visibility setting
-    const hideTimestamps = localStorage.getItem('plexichat-hide-timestamps') === 'true';
+    const hideTimestamps = readStorage('plexichat-hide-timestamps') === 'true';
     document.body.classList.toggle('hide-timestamps', hideTimestamps);
 
     // Load compact mode
-    const isCompact = localStorage.getItem('plexichat-compact') === 'true';
+    const isCompact = readStorage('plexichat-compact') === 'true';
     document.body.classList.toggle('compact-mode', isCompact);
 
     // Setup sidebar toggle if enabled
@@ -109,13 +111,13 @@ export function setupSidebarToggle() {
         return;
     }
 
-    const collapsibleEnabled = localStorage.getItem('plexichat-collapsible-sidebar') === 'true';
+    const collapsibleEnabled = readStorage('plexichat-collapsible-sidebar') === 'true';
 
     if (collapsibleEnabled) {
         toggleBtn.classList.remove('hidden');
 
         // Load saved collapsed state
-        const isCollapsed = localStorage.getItem('plexichat-sidebar-collapsed') === 'true';
+        const isCollapsed = readStorage('plexichat-sidebar-collapsed') === 'true';
         if (isCollapsed) {
             channelSidebar.classList.add('compact');
             toggleBtn.classList.add('collapsed');
@@ -125,7 +127,7 @@ export function setupSidebarToggle() {
         toggleBtn.onclick = () => {
             const isCompact = channelSidebar.classList.toggle('compact');
             toggleBtn.classList.toggle('collapsed', isCompact);
-            localStorage.setItem('plexichat-sidebar-collapsed', isCompact.toString());
+            writeStorage('plexichat-sidebar-collapsed', isCompact.toString());
             syncSettingToCloud('sidebar_collapsed', isCompact.toString());
         };
     } else {
@@ -149,29 +151,29 @@ export async function loadCloudSettings() {
             const settings = result.settings || {};
 
             // Apply cloud theme if different from local
-            if (settings.theme && settings.theme !== localStorage.getItem('plexichat-theme')) {
+            if (settings.theme && settings.theme !== readStorage('plexichat-theme')) {
                 applyTheme(settings.theme);
-                localStorage.setItem('plexichat-theme', settings.theme);
+                writeStorage('plexichat-theme', settings.theme);
             }
 
             // Apply cloud accent color if different from local
-            if (settings.accent_color && settings.accent_color !== localStorage.getItem('plexichat-accent')) {
+            if (settings.accent_color && settings.accent_color !== readStorage('plexichat-accent')) {
                 applyAccentColor(settings.accent_color);
-                localStorage.setItem('plexichat-accent', settings.accent_color);
+                writeStorage('plexichat-accent', settings.accent_color);
             }
 
             // Apply cloud font size if different from local
-            if (settings.font_size && settings.font_size !== localStorage.getItem('plexichat-font-size')) {
+            if (settings.font_size && settings.font_size !== readStorage('plexichat-font-size')) {
                 document.documentElement.style.setProperty('--font-size-base', settings.font_size + 'px');
-                localStorage.setItem('plexichat-font-size', settings.font_size);
+                writeStorage('plexichat-font-size', settings.font_size);
             }
 
             // Apply cloud compact mode if different from local
             if (settings.compact_mode !== undefined) {
                 const isCompact = settingFlag(settings.compact_mode);
-                if (isCompact !== (localStorage.getItem('plexichat-compact') === 'true')) {
+                if (isCompact !== (readStorage('plexichat-compact') === 'true')) {
                     document.body.classList.toggle('compact-mode', isCompact);
-                    localStorage.setItem('plexichat-compact', isCompact);
+                    writeStorage('plexichat-compact', isCompact);
                 }
             }
 
@@ -179,40 +181,40 @@ export async function loadCloudSettings() {
             if (settings.always_show_timestamps !== undefined) {
                 const showTimestamps = settingFlag(settings.always_show_timestamps);
                 document.body.classList.toggle('hide-timestamps', !showTimestamps);
-                localStorage.setItem('plexichat-hide-timestamps', (!showTimestamps).toString());
+                writeStorage('plexichat-hide-timestamps', (!showTimestamps).toString());
             }
 
             // Apply cloud collapsible sidebar setting
             if (settings.collapsible_sidebar !== undefined) {
-                localStorage.setItem('plexichat-collapsible-sidebar', settings.collapsible_sidebar);
+                writeStorage('plexichat-collapsible-sidebar', settings.collapsible_sidebar);
                 setupSidebarToggle();
             }
 
             // Apply cloud layout mode
-            if (settings.layout_mode && settings.layout_mode !== localStorage.getItem('plexichat-layout-mode')) {
+            if (settings.layout_mode && settings.layout_mode !== readStorage('plexichat-layout-mode')) {
                 applyLayoutMode(settings.layout_mode);
-                localStorage.setItem('plexichat-layout-mode', settings.layout_mode);
+                writeStorage('plexichat-layout-mode', settings.layout_mode);
             }
 
             // Store any other settings for later use
             if (settings.sidebar_collapsed) {
-                localStorage.setItem('plexichat-sidebar-collapsed', settings.sidebar_collapsed);
+                writeStorage('plexichat-sidebar-collapsed', settings.sidebar_collapsed);
             }
 
             // Apply cloud DM behavior
             if (settings.default_dm_behavior) {
-                localStorage.setItem('plexichat-default-dm-behavior', settings.default_dm_behavior);
+                writeStorage('plexichat-default-dm-behavior', settings.default_dm_behavior);
             }
             // Snowflake ids must be stored as their exact decimal string; a
             // numeric value would be rounded once it passed through JSON.
             if (settings.fixed_dm_id) {
-                localStorage.setItem('plexichat-fixed-dm-id', String(settings.fixed_dm_id));
+                writeStorage('plexichat-fixed-dm-id', String(settings.fixed_dm_id));
             }
             if (settings.last_dm_id) {
-                localStorage.setItem('plexichat-last-dm', String(settings.last_dm_id));
+                writeStorage('plexichat-last-dm', String(settings.last_dm_id));
             }
             if (settings.last_channel_id) {
-                localStorage.setItem('plexichat-last-channel-id', String(settings.last_channel_id));
+                writeStorage('plexichat-last-channel-id', String(settings.last_channel_id));
             }
 
             console.log('Cloud settings loaded');

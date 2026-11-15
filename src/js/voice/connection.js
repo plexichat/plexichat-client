@@ -1,21 +1,22 @@
 import { } from '../app/init.js';
+import { readStorage } from '../storage.js';
 // Voice state and the method groups merged onto VoiceManager by voice.js.
 // Peer connections and the SFU session.
 export function createConnectionMethods() {
     return {
 _getAudioConstraints() {
+       const mic = readStorage('plexichat-voice-mic', '');
        return {
-         deviceId: localStorage.getItem('plexichat-voice-mic')
-           ? { exact: localStorage.getItem('plexichat-voice-mic') } : undefined,
-         echoCancellation: localStorage.getItem('plexichat-echo-cancellation') !== 'false',
-         noiseSuppression: localStorage.getItem('plexichat-noise-suppression') !== 'false',
+         deviceId: mic ? { exact: mic } : undefined,
+         echoCancellation: readStorage('plexichat-echo-cancellation', 'true') !== 'false',
+         noiseSuppression: readStorage('plexichat-noise-suppression', 'true') !== 'false',
          autoGainControl: true,
          acousticDefense: this._acousticDefenseEnabled,
        };
      },
 
 init() {
-         this._acousticDefenseEnabled = localStorage.getItem('plexichat-acoustic-defense') === 'true';
+         this._acousticDefenseEnabled = readStorage('plexichat-acoustic-defense', 'false') === 'true';
          this._setupVoiceUI();
          this._setupWebSocketHandlers();
      },

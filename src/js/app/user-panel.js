@@ -3,6 +3,7 @@
 import {
 } from '../suite/shared/navigation.js';
 import { reconcileUserScopedCache } from './lifecycle.js';
+import { readStorage, writeStorage } from '../storage.js';
 import { } from './init.js';
 
 
@@ -110,8 +111,7 @@ export async function updateUserPanel() {
   if (username) username.textContent = AppState.currentUser.username;
 
   // Get preferred connected status from localStorage (set by user in settings)
-  const preferredStatus =
-    localStorage.getItem("plexichat-connected-status") || "online";
+  const preferredStatus = readStorage("plexichat-connected-status", "online");
   const displayStatus =
     preferredStatus === "invisible" ? "offline" : preferredStatus;
 
@@ -181,7 +181,7 @@ export async function setUserStatus(status) {
   }
 
   // Persist the chosen status and keep state in sync
-  localStorage.setItem("plexichat-connected-status", status);
+  writeStorage("plexichat-connected-status", status);
   AppState.currentUserStatus = status;
 
   if (typeof WebSocketManager !== "undefined" && WebSocketManager.isConnected?.()) {

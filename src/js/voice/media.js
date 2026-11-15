@@ -1,5 +1,7 @@
 // Voice state and the method groups merged onto VoiceManager by voice.js.
 // Media capture, video surfaces and device controls.
+import { readStorage, writeStorage } from '../storage.js';
+
 export function createMediaMethods() {
     return {
 _showScreenShare(stream) {
@@ -372,10 +374,10 @@ async setOutputDevice(deviceId) {
 
 setNoiseSuppression(enabled) {
         this._getAudioConstraints = function() {
+            const mic = readStorage('plexichat-voice-mic', '');
             return {
-                deviceId: localStorage.getItem('plexichat-voice-mic')
-                    ? { exact: localStorage.getItem('plexichat-voice-mic') } : undefined,
-                echoCancellation: localStorage.getItem('plexichat-echo-cancellation') !== 'false',
+                deviceId: mic ? { exact: mic } : undefined,
+                echoCancellation: readStorage('plexichat-echo-cancellation', 'true') !== 'false',
                 noiseSuppression: enabled,
                 autoGainControl: true
             };
@@ -384,11 +386,11 @@ setNoiseSuppression(enabled) {
 
 setEchoCancellation(enabled) {
         this._getAudioConstraints = function() {
+            const mic = readStorage('plexichat-voice-mic', '');
             return {
-                deviceId: localStorage.getItem('plexichat-voice-mic')
-                    ? { exact: localStorage.getItem('plexichat-voice-mic') } : undefined,
+                deviceId: mic ? { exact: mic } : undefined,
                 echoCancellation: enabled,
-                noiseSuppression: localStorage.getItem('plexichat-noise-suppression') !== 'false',
+                noiseSuppression: readStorage('plexichat-noise-suppression', 'true') !== 'false',
                 autoGainControl: true
             };
         };
@@ -396,7 +398,7 @@ setEchoCancellation(enabled) {
 
 setAcousticDefenseEnabled(enabled) {
          this._acousticDefenseEnabled = enabled;
-         localStorage.setItem('plexichat-acoustic-defense', enabled ? 'true' : 'false');
+         writeStorage('plexichat-acoustic-defense', enabled ? 'true' : 'false');
          this._sendVoiceMessage(this.OPCODES.VOICE_SPEAKING, {
              channel_id: this.currentChannelId,
              acoustic_defense: enabled,

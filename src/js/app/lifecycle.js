@@ -4,6 +4,7 @@
 import {
 } from '../suite/shared/navigation.js';
 import { loadCurrentUser } from './user-panel.js';
+import { readStorage } from '../storage.js';
 
 
 export let statusPollRate = 60000; // 60 seconds normal
@@ -165,15 +166,16 @@ export async function autoOpenLastChat(onlyDMs = false) {
     await Promise.all(loadingPromises);
   }
 
-  // Prioritize keys based on mode
-  let lastChannelId = localStorage.getItem("plexichat-last-channel-id");
+  // Prioritize keys based on mode. A blocked storage area used to throw here,
+  // rejecting the whole startup restoration promise and leaving the app on an
+  // empty shell; the defaults simply mean "nothing to restore".
+  let lastChannelId = readStorage("plexichat-last-channel-id");
   if (onlyDMs) {
-    lastChannelId = localStorage.getItem("plexichat-last-dm");
+    lastChannelId = readStorage("plexichat-last-dm");
   }
 
-  const dmBehavior =
-    localStorage.getItem("plexichat-default-dm-behavior") || "last";
-  const fixedDmId = localStorage.getItem("plexichat-fixed-dm-id");
+  const dmBehavior = readStorage("plexichat-default-dm-behavior", "last");
+  const fixedDmId = readStorage("plexichat-fixed-dm-id");
 
   console.log(
     `[autoOpenLastChat] State: target=${lastChannelId}, mode=${onlyDMs ? "DMs-only" : "Any"}, behavior=${dmBehavior}`,
