@@ -233,8 +233,13 @@ var NotificationManager = window.NotificationManager || {
 
     _messageFromLink(link) {
         if (!link) return null;
-        const m = link.match(/\/([^/]+)\/?$/);
-        return m ? m[1] : null;
+        // `/channels/{server}/{channel}/{message}` ends in the message id.
+        // The channel-less `/channels/{server}/{channel}` form ends in a
+        // *channel* id, and returning that as the message id scrolled to
+        // nothing (or to an unrelated message that happened to share the id).
+        const parts = String(link).split(/[?#]/)[0].split('/').filter(Boolean);
+        if (parts.length !== 4 || parts[0] !== 'channels') return null;
+        return parts[3];
     },
 
     addServerNotification(notif) {
@@ -398,7 +403,13 @@ var NotificationManager = window.NotificationManager || {
     // Show browser notification. ``target`` (optional) carries the source
     // { channel_id, message_id, link } so a click can navigate (F10).
     showBrowserNotification(title, body, icon = null, tag = null, target = null) {
-        if (!this.browserEnabled || Notification.permission !== 'granted') return;
+        // `Notification` is missing in some webviews and older iOS Safari, and
+        // in any page served over plain http off-localhost. Touching it
+        // unguarded threw a ReferenceError on every incoming message, which
+        // also aborted the caller before the in-app path ran.
+        if (!this.browserEnabled) return;
+        if (typeof window.Notification === 'undefined') return;
+        if (window.Notification.permission !== 'granted') return;
         if (document.hasFocus()) return; // Don't show if window is focused
         
         const options = {
@@ -613,16 +624,28 @@ var NotificationManager = window.NotificationManager || {
     // Settings
     setSoundEnabled(enabled) {
         this.soundEnabled = enabled;
-        localStorage.setItem('plexichat-sound-enabled', enabled);
+        // Safari's private mode and a full quota both throw on write; the
+        // setting still applies to this session, it just will not persist.
+        try {
+            localStorage.setItem('plexichat-sound-enabled', enabled);
+        } catch (err) {
+            console.warn('Failed to persist sound setting:', err);
+        }
     },
     
     setBrowserEnabled(enabled) {
         this.browserEnabled = enabled;
-        localStorage.setItem('plexichat-browser-notif', enabled);
-        
-        if (enabled && this.permission === 'default') {
-            Notification.requestPermission().then(p => this.permission = p);
+        try {
+            localStorage.setItem('plexichat-browser-notif', enabled);
+        } catch (err) {
+            console.warn('Failed to persist notification setting:', err);
         }
+        if (!enabled) return;
+        if (typeof window.Notification === 'undefined') return;
+        if (this.permission !== 'default') return;
+        window.Notification.requestPermission()
+            .then((p) => { this.permission = p; })
+            .catch((err) => console.warn('Notification permission request failed:', err));
     }
 };
 window.NotificationManager = NotificationManager;
