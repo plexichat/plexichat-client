@@ -18,7 +18,7 @@ import {
 import {
   updateUnreadUI,
 } from './server-unread-create.js';
-import { readStorage, writeStorage, removeStorage } from '../../storage.js';
+import { readStorage, writeStorage, removeStorage } from '../../../storage.js';
 
 const PREFETCH_QUEUE = [];
 let _prefetchRunning = false;

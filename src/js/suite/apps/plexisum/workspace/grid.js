@@ -15,7 +15,7 @@ import {
 } from '../../../../api/sum.js';
 import { renderConflictBanner } from '../workspace-conflict.js';
 import { namedRangesFromFeatures } from '../presets.js';
-import { readStorage, writeStorage, removeStorage } from '../../../storage.js';
+import { readStorage, writeStorage, removeStorage } from '../../../../storage.js';
 
 export function installGrid(ctx) {
         const { state, root, revision, formulaBar, columnHeaders, sheetTabs, gridHostEl, statusEl, gridLoading, api, live } = ctx;
