@@ -42,8 +42,13 @@ for (const root of ROOTS) {
       if (/\.innerHTML\s*\+=/.test(line)) {
         failures.push(`${file}:${index + 1} innerHTML += (build a string and assign once)`);
       }
-      if (/target\s*=\s*["']_blank["']/.test(line) && !/rel\s*=\s*["'][^"']*(noopener|noreferrer)/.test(line)) {
-        failures.push(`${file}:${index + 1} target="_blank" without rel="noopener noreferrer"`);
+      if (/target\s*=\s*["']_blank["']/.test(line)) {
+        // DOM property assignment usually sets .rel on the following line, so
+        // check a small window instead of the single line.
+        const window = lines.slice(Math.max(0, index - 2), index + 3).join("\n");
+        if (!/rel\s*=\s*["'][^"']*(noopener|noreferrer)/.test(window)) {
+          failures.push(`${file}:${index + 1} target="_blank" without rel="noopener noreferrer"`);
+        }
       }
     });
   }
