@@ -1,0 +1,345 @@
+// Event listener wiring for the composer and the shell.
+
+import {
+} from '../suite/shared/navigation.js';
+import { showStatusMenu } from './user-panel.js';
+import { renderAttachmentPreviews } from './attachments.js';
+
+
+
+export function setupShellListeners() {
+  // Regenerate the invite when expiry/max-uses change so the settings shown
+  // in this modal actually apply. Previously they were only read at creation
+  // time, so a first-time user always got defaults and their selection took
+  // effect on the NEXT invite.
+  const regenerateInviteWithSettings = () => {
+    if (AppState.currentInviteServerId) {
+      window.createServerInvite(AppState.currentInviteServerId);
+    } else if (AppState.currentChannel) {
+      window.createChannelInvite(AppState.currentChannel.id);
+    }
+  };
+  document
+    .getElementById("invite-max-age")
+    ?.addEventListener("change", regenerateInviteWithSettings);
+  document
+    .getElementById("invite-max-uses")
+    ?.addEventListener("change", regenerateInviteWithSettings);
+
+  document.getElementById("copy-code-btn")?.addEventListener("click", () => {
+    const codeEl = document.getElementById("invite-code-value");
+    if (codeEl) {
+      window.copyToClipboard(codeEl.textContent, "Invite code copied!");
+    }
+  });
+
+  document
+    .getElementById("generate-new-invite-btn")
+    ?.addEventListener("click", () => {
+      if (AppState.currentInviteServerId) {
+        window.createServerInvite(AppState.currentInviteServerId);
+      } else if (AppState.currentServer) {
+        window.createServerInvite(AppState.currentServer.id);
+      }
+    });
+
+  document.getElementById("settings-btn")?.addEventListener("click", () => {
+    window.location.href = "/settings";
+  });
+
+  // User avatar click - show status menu
+  document.getElementById("user-avatar")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    showStatusMenu(e);
+  });
+
+  // Search and pinned messages
+  document.getElementById("search-btn")?.addEventListener("click", () => {
+    if (typeof showSearchModal === "function") window.showSearchModal();
+  });
+
+  document.getElementById("pinned-btn")?.addEventListener("click", () => {
+    if (typeof showPinnedMessages === "function") window.showPinnedMessages();
+  });
+
+  // Server settings button in header
+  document
+    .getElementById("server-settings-btn")
+    ?.addEventListener("click", () => {
+      if (AppState.currentServer && typeof openServerSettings === "function") {
+        window.openServerSettings(AppState.currentServer);
+      }
+    });
+
+  // Set as startup conversation button
+  document
+    .getElementById("set-startup-dm-btn")
+    ?.addEventListener("click", (e) => {
+      if (!AppState.currentChannel) return;
+
+      const channelId = AppState.currentChannel.id;
+      const currentBehavior = localStorage.getItem(
+        "plexichat-default-dm-behavior",
+      );
+      const currentStartupId = localStorage.getItem("plexichat-fixed-dm-id");
+
+      // If already set, unset it (toggle)
+      if (
+        currentBehavior === "fixed" &&
+        String(currentStartupId) === String(channelId)
+      ) {
+        localStorage.setItem("plexichat-default-dm-behavior", "last");
+        e.currentTarget.classList.remove("active");
+        e.currentTarget.title = "Set as startup conversation";
+        window.showToast('Startup behavior reset to "last conversation"', "info");
+      } else {
+        // Set as startup
+        localStorage.setItem("plexichat-default-dm-behavior", "fixed");
+        localStorage.setItem("plexichat-fixed-dm-id", String(channelId));
+        e.currentTarget.classList.add("active");
+        e.currentTarget.title = "Current startup conversation";
+        window.showToast("Current conversation set as startup default", "success");
+      }
+    });
+
+  // Keyboard shortcuts
+  document.addEventListener("keydown", (e) => {
+    // Ctrl/Cmd + K for search
+    if ((e.ctrlKey || e.metaKey) && e.key === "k") {
+      e.preventDefault();
+      if (typeof showSearchModal === "function") window.showSearchModal();
+    }
+    // Ctrl/Cmd + P for pinned messages
+    if ((e.ctrlKey || e.metaKey) && e.key === "p") {
+      e.preventDefault();
+      if (typeof showPinnedMessages === "function") window.showPinnedMessages();
+    }
+  });
+
+  document.querySelector(".server-item.home")?.addEventListener("click", () => {
+    window.selectServer("home");
+  });
+
+  document.getElementById("add-dm-btn")?.addEventListener("click", (e) => {
+    if (typeof showHomeHeaderMenu === "function") {
+      window.showHomeHeaderMenu(e);
+    } else {
+      window.openModal("add-friend-modal");
+    }
+  });
+
+  // Channel header menu button (shown when viewing a server)
+  document
+    .getElementById("channel-header-menu-btn")
+    ?.addEventListener("click", (e) => {
+      const current = AppState.currentServer;
+      const serverObj =
+        current && typeof current === "object"
+          ? current
+          : AppState.servers.find((s) => String(s.id) === String(current));
+
+      if (serverObj) {
+        const isOwner =
+          String(serverObj.owner_id) === String(AppState.currentUser?.id);
+        const canManage =
+          isOwner ||
+          window.hasPermission(serverObj.id, "server.manage") ||
+          window.hasPermission(serverObj.id, "administrator");
+
+        // Primary intent for this button is server settings access.
+        // Open settings directly for users who can manage the server.
+        if (canManage && typeof openServerSettings === "function") {
+          window.openServerSettings(serverObj);
+          return;
+        }
+
+        // Non-admin members still get the server context menu.
+        if (typeof showServerHeaderMenu === "function") {
+          window.showServerHeaderMenu(e, serverObj);
+        }
+      } else {
+        // Fallback for stale state: if we have one server selected in UI, try opening its settings directly.
+        const activeServerEl = document.querySelector(
+          ".server-item.active[data-server-id]",
+        );
+        const activeServerId = activeServerEl?.getAttribute("data-server-id");
+        const activeServer = AppState.servers.find(
+          (s) => String(s.id) === String(activeServerId),
+        );
+        if (activeServer && typeof openServerSettings === "function") {
+          window.openServerSettings(activeServer);
+        }
+      }
+    });
+
+  // Welcome screen quick action buttons
+  document
+    .getElementById("welcome-add-friend")
+    ?.addEventListener("click", () => {
+      window.openModal("add-friend-modal");
+    });
+
+  document
+    .getElementById("welcome-join-server")
+    ?.addEventListener("click", () => {
+      window.openModal("create-server-modal");
+    });
+
+  // Emoji trigger in composer
+  document
+    .getElementById("emoji-trigger-btn")
+    ?.addEventListener("click", (e) => {
+      const rect = e.target.getBoundingClientRect();
+      EmojiPicker.show(
+        rect.left,
+        rect.top,
+        (emoji) => {
+          const input = document.getElementById("message-input");
+          if (input) {
+            input.value += emoji;
+            input.focus();
+          }
+        },
+        AppState.currentServer?.id,
+      );
+    });
+
+  // Sticker trigger in composer
+  document
+    .getElementById("sticker-trigger-btn")
+    ?.addEventListener("click", (e) => {
+      const rect = e.target.getBoundingClientRect();
+      StickerPicker.show(
+        rect.left,
+        rect.top,
+        async (sticker) => {
+          if (!AppState.currentChannel) return;
+
+          // Send message with sticker embed.
+          // Signature: window.sendMessage(content, replyToId, attachments, embeds, poll)
+          // — the embed array belongs in the embeds slot so the request
+          // posts to the current channel as an embed, not an attachment.
+          const result = await window.sendMessage("", null, null, null, [
+            {
+              type: "sticker",
+              url: sticker.url,
+              title: sticker.name,
+            },
+          ]);
+
+          if (result && result.id) {
+            // Track usage
+            PlexiAPI.trackStickerUsage(sticker.id, result.id);
+          }
+        },
+        AppState.currentServer?.id,
+      );
+    });
+
+  // File attachment button - now queues files instead of auto-sending
+  const attachBtn = document.getElementById("attach-btn");
+  if (attachBtn) {
+    // Get max file size from user features
+    let maxFileSizeMB = 10; // Default
+    PlexiAPI.getMyFeatures()
+      .then((features) => {
+        if (
+          features &&
+          features.tier_limits &&
+          features.tier_limits.max_file_size_mb
+        ) {
+          maxFileSizeMB = features.tier_limits.max_file_size_mb;
+          AppState.maxFileSizeMB = maxFileSizeMB;
+          // Update tooltip dynamically
+          attachBtn.title = `Attach a file (images, videos, documents up to ${maxFileSizeMB}MB)`;
+        }
+      })
+      .catch(() => {});
+
+    let fileInput = document.getElementById("file-input");
+    if (!fileInput) {
+      fileInput = document.createElement("input");
+      fileInput.type = "file";
+      fileInput.id = "file-input";
+      fileInput.style.display = "none";
+      fileInput.accept = "image/*,video/*,audio/*,.pdf,.doc,.docx,.txt,.zip";
+      fileInput.multiple = true;
+      document.body.appendChild(fileInput);
+
+      fileInput.addEventListener("change", (e) => {
+        const files = Array.from(e.target.files);
+        if (!files.length) return;
+
+        if (!AppState.currentChannel) {
+          window.showToast("Select a channel first", "error");
+          fileInput.value = "";
+          return;
+        }
+
+        // Initialize pending attachments array
+        if (!AppState.pendingAttachments) {
+          AppState.pendingAttachments = [];
+        }
+
+        // Use dynamic max file size from user tier
+        const maxSize = (AppState.maxFileSizeMB || 10) * 1024 * 1024;
+
+        files.forEach((file) => {
+          if (file.size > maxSize) {
+            window.showToast(
+              `${file.name} is too large (max ${AppState.maxFileSizeMB || 10}MB)`,
+              "error",
+            );
+            return;
+          }
+
+          // Add to pending attachments
+          AppState.pendingAttachments.push(file);
+        });
+
+        renderAttachmentPreviews();
+        fileInput.value = "";
+        document.getElementById("message-input")?.focus();
+      });
+    }
+
+    attachBtn.addEventListener("click", () => {
+      fileInput.click();
+    });
+  }
+
+  // Initialize pending attachments
+  AppState.pendingAttachments = [];
+
+  window.addEventListener("beforeunload", () => {
+    WebSocketManager.disconnect();
+  });
+
+  // Handle browser back/forward navigation
+  window.addEventListener("popstate", (e) => {
+    if (e.state?.server) {
+      window.selectServer(e.state.server);
+      if (e.state.channel) {
+        window.selectChannel(e.state.channel);
+      }
+    }
+  });
+
+  // Mark current channel as read when window is focused
+  window.addEventListener("focus", () => {
+    if (AppState.currentChannel && AppState.currentChannel.id) {
+      const channelTypeForAck = AppState.currentChannel.channel_type;
+      if (channelTypeForAck !== "voice" && channelTypeForAck !== "stage") {
+        PlexiAPI.acknowledgeMessages(AppState.currentChannel.id).catch(
+          () => {},
+        );
+      }
+      // Also fetch last read for current channel
+      PlexiAPI.getLastRead(AppState.currentChannel.id).then(lr => {
+        if (!lr.error) {
+          AppState.lastRead[String(AppState.currentChannel.id)] = { messageId: lr.last_read_message_id, timestamp: lr.last_read_at };
+        }
+      }).catch(() => {});
+    }
+  });
+}

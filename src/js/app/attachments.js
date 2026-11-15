@@ -1,0 +1,103 @@
+// Attachment preview rendering and the pending-attachment list.
+
+import {
+} from '../suite/shared/navigation.js';
+import { autoOpenLastChat } from './lifecycle.js';
+
+
+export function renderAttachmentPreviews() {
+  let container = document.getElementById("attachment-preview-container");
+  // Revoke URLs from the previous render before replacing its HTML. This
+  // prevents repeated renders/removals from retaining File blobs.
+  for (const url of AppState._attachmentPreviewUrls || []) URL.revokeObjectURL(url);
+  AppState._attachmentPreviewUrls?.clear();
+  const inputContainer = document.getElementById("message-input-container");
+
+  if (!inputContainer) return;
+
+  if (!container) {
+    container = document.createElement("div");
+    container.id = "attachment-preview-container";
+    container.className = "attachment-preview-container";
+    container.addEventListener("click", (event) => {
+      const button = event.target.closest(".remove-attachment");
+      if (!button) return;
+      removeAttachment(button.dataset.removeIndex);
+    });
+    inputContainer.insertBefore(container, inputContainer.firstChild);
+  }
+
+  if (
+    !AppState.pendingAttachments ||
+    AppState.pendingAttachments.length === 0
+  ) {
+    for (const url of AppState._attachmentPreviewUrls || []) URL.revokeObjectURL(url);
+    AppState._attachmentPreviewUrls?.clear();
+    container.remove();
+    return;
+  }
+
+  container.innerHTML = AppState.pendingAttachments
+    .map((file, index) => {
+      const isImage = file.type.startsWith("image/");
+      const fileSize = formatFileSize(file.size);
+
+      if (isImage) {
+        const url = URL.createObjectURL(file);
+        if (!AppState._attachmentPreviewUrls) AppState._attachmentPreviewUrls = new Set();
+        AppState._attachmentPreviewUrls.add(url);
+        return `
+                <div class="attachment-preview-item" data-index="${index}">
+                    <div class="preview-image-wrapper">
+                        <img src="${window.sanitizeUrl(url)}" alt="${window.escapeAttribute(file.name)}">
+                    </div>
+                    <div class="file-info">
+                        <span class="file-name" title="${window.escapeAttribute(file.name)}">${window.escapeHtml(file.name)}</span>
+                        <span class="file-size">${fileSize}</span>
+                    </div>
+                    <button class="remove-attachment" type="button" data-remove-index="${index}" title="Remove attachment">&times;</button>
+                </div>
+            `;
+      } else {
+        return `
+                <div class="attachment-preview-item" data-index="${index}">
+                    <div class="file-icon">
+                        <svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
+                    </div>
+                    <div class="file-info">
+                        <span class="file-name" title="${window.escapeAttribute(file.name)}">${window.escapeHtml(file.name)}</span>
+                        <span class="file-size">${fileSize}</span>
+                    </div>
+                    <button class="remove-attachment" type="button" data-remove-index="${index}" title="Remove attachment">&times;</button>
+                </div>
+            `;
+      }
+    })
+    .join("");
+}
+
+export function removeAttachment(index) {
+  const attachmentIndex = Number.parseInt(index, 10);
+  if (AppState.pendingAttachments && Number.isInteger(attachmentIndex)) {
+    AppState.pendingAttachments.splice(attachmentIndex, 1);
+    renderAttachmentPreviews();
+  }
+}
+
+export function clearAttachmentPreviews() {
+  AppState.pendingAttachments = [];
+  for (const url of AppState._attachmentPreviewUrls || []) URL.revokeObjectURL(url);
+  AppState._attachmentPreviewUrls?.clear();
+  const container = document.getElementById("attachment-preview-container");
+  if (container) container.remove();
+}
+
+export function formatFileSize(bytes) {
+  if (bytes < 1024) return bytes + " B";
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+  return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+}
+
+window.removeAttachment = removeAttachment;
+window.clearAttachmentPreviews = clearAttachmentPreviews;
+window.autoOpenLastChat = autoOpenLastChat;
