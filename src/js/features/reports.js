@@ -136,9 +136,17 @@ export async function showUserAuditLogsModal(serverId = null) {
         modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => modal.classList.add('hidden')));
 
         const filter = modal.querySelector('#audit-log-server-filter');
-        AppState.servers.forEach(s => {
-            filter.innerHTML += `<option value="${escapeHtml(String(s.id))}">${escapeHtml(s.name)}</option>`;
-        });
+        // Build the option list in one parse instead of re-parsing the whole
+        // <select> once per server.
+        filter.insertAdjacentHTML(
+            'beforeend',
+            AppState.servers
+                .map(
+                    (s) =>
+                        `<option value="${escapeHtml(String(s.id))}">${escapeHtml(s.name)}</option>`,
+                )
+                .join(''),
+        );
 
         filter.addEventListener('change', async () => {
             const sid = filter.value || null;

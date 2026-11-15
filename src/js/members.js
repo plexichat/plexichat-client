@@ -6,6 +6,16 @@ function getSafeRoleColor(color) {
     return typeof color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(color) ? color : '';
 }
 
+// Web storage can be refused (private mode, policy). Reading the last chosen
+// status must not abort the member list that is being enriched.
+function readStoredStatus() {
+    try {
+        return localStorage.getItem('plexichat-connected-status');
+    } catch {
+        return null;
+    }
+}
+
 async function loadMembers(serverId) {
     // Load roles first for proper member display
     await loadRolesForMembers(serverId);
@@ -39,7 +49,7 @@ async function loadMembers(serverId) {
         // Check if this is the current user - use their known status
         if (memberId === String(AppState.currentUser?.id)) {
             const currentStatus = AppState.currentUserStatus || 
-                                  localStorage.getItem('plexichat-connected-status') || 
+                                  readStoredStatus() || 
                                   'online';
             member.presence = { status: currentStatus };
             return;

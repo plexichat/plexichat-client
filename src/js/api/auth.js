@@ -9,6 +9,7 @@ import {
   _setAccessToken,
 } from './core.js';
 import { state } from './state.js';
+import { safeStorageRemove } from './storage.js';
 
 /**
  * Register a new user account.
@@ -104,7 +105,7 @@ async function refreshToken() {
     if (result && result.status === "success" && result.token) {
       state.token = result.token;
       _setAccessToken(result.token);
-      localStorage.removeItem("plexichat_user");
+      safeStorageRemove(localStorage, "plexichat_user");
       return result;
     }
     return result;
