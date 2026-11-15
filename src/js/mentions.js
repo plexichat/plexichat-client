@@ -259,10 +259,13 @@ var MentionAutocomplete = window.MentionAutocomplete || {
 /**
  * Handle input changes for mention detection
  */
+let _mentionSearchTimer = null;
+let _lastMentionQuery = null;
+
 function handleMentionInput(input) {
     const value = input.value;
     const cursorPos = input.selectionStart;
-    
+
     // Find @ before cursor
     let atPos = -1;
     for (let i = cursorPos - 1; i >= 0; i--) {
@@ -276,33 +279,39 @@ function handleMentionInput(input) {
         // Stop if we hit whitespace before finding @
         if (/\s/.test(value[i])) break;
     }
-    
+
     if (atPos === -1) {
         // No log here to avoid noise on every keystroke
         MentionAutocomplete.hide();
+        _lastMentionQuery = null;
         return;
     }
-    
+
     // Get the query after @
     const query = value.substring(atPos + 1, cursorPos);
-    console.log(`[handleMentionInput] Detected '@' at ${atPos}, query: '${query}'`);
-    
+
     // Don't show if query contains space
     if (query.includes(' ')) {
-        console.log('[handleMentionInput] Query contains space, hiding');
         MentionAutocomplete.hide();
+        _lastMentionQuery = null;
         return;
     }
-    
-    MentionAutocomplete.mentionStart = atPos;
-    const matches = MentionAutocomplete.search(query);
-    console.log(`[handleMentionInput] Search results for '${query}': ${matches.length} matches`);
-    
-    if (matches.length > 0) {
-        MentionAutocomplete.show(input, matches);
-    } else {
-        MentionAutocomplete.hide();
-    }
+
+    // search() scans the loaded member list; coalesce bursts of keystrokes and
+    // skip the work when the query has not changed.
+    if (query === _lastMentionQuery) return;
+    _lastMentionQuery = query;
+    if (_mentionSearchTimer !== null) clearTimeout(_mentionSearchTimer);
+    _mentionSearchTimer = setTimeout(() => {
+        _mentionSearchTimer = null;
+        MentionAutocomplete.mentionStart = atPos;
+        const matches = MentionAutocomplete.search(query);
+        if (matches.length > 0) {
+            MentionAutocomplete.show(input, matches);
+        } else {
+            MentionAutocomplete.hide();
+        }
+    }, 60);
 }
 window.MentionAutocomplete = MentionAutocomplete;
 
