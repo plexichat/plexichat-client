@@ -735,9 +735,14 @@ var ArtifactsPane = (function () {
 
     const search = $("artifacts-search");
     if (search) {
+      // renderList() walks every loaded artifact and rebuilds the DOM. On a
+      // large library that is far more work than a keystroke needs, so coalesce
+      // bursts of input into one render.
+      let searchTimer = null;
       search.addEventListener("input", () => {
         uiState.search = search.value.trim();
-        renderList();
+        window.clearTimeout(searchTimer);
+        searchTimer = window.setTimeout(() => renderList(), 150);
       });
     }
 
