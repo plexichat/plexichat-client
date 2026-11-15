@@ -89,7 +89,16 @@ export function createFindReplace(ctx) {
       if (countEl) countEl.textContent = String(count);
     };
 
-    input.addEventListener("input", newInput);
+    // highlightMatches() re-marks the document; coalesce keystrokes so a fast
+    // typist does not trigger one full highlight pass per character.
+    var inputTimer = null;
+    input.addEventListener("input", function () {
+      if (inputTimer) clearTimeout(inputTimer);
+      inputTimer = setTimeout(function () {
+        inputTimer = null;
+        newInput();
+      }, 80);
+    });
 
     if (prevBtn) {
       prevBtn.addEventListener("click", function () {
