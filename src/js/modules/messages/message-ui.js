@@ -612,8 +612,19 @@ window.MessageUI = window.MessageUI || (function () {
         showReportImageModal(message, attachmentIndex) { this.showReportContentModal(message, attachmentIndex); },
 
         async submitContentReport(modal, message) {
-            const idx = parseInt(document.getElementById("report-attachment").value), reason = document.getElementById("report-reason").value, det = document.getElementById("report-details").value.trim(), block = document.getElementById("report-block-uploader").checked;
-            const atts = JSON.parse(modal.dataset.attachments), att = atts[idx];
+            const idx = parseInt(document.getElementById("report-attachment").value, 10), reason = document.getElementById("report-reason").value, det = document.getElementById("report-details").value.trim(), block = document.getElementById("report-block-uploader").checked;
+            // dataset.attachments is serialized by showReportContentModal; a
+            // truncated or missing value used to throw here, outside the try
+            // below, so the click produced no toast and no reset at all.
+            let atts = [];
+            try {
+                const parsed = JSON.parse(modal.dataset.attachments || "[]");
+                if (Array.isArray(parsed)) atts = parsed;
+            } catch {
+                // A truncated dataset must not abort the submit before the
+                // toast/disabled-button handling below runs.
+            }
+            const att = atts[idx];
             if (!att) { window.showToast("Please select an attachment to report", "error"); return; }
             // The server requires hash_value >= 16 chars; the old 10-char
             // "URL_REPORT" fallback always 422'd. This constant keeps the
