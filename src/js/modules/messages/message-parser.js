@@ -49,7 +49,7 @@ const MessageParser = {
                 // execution in chat rendering).
                 if (!this._isSafeUrl(resolvedUrl)) return `:${name}:`;
                 const safeSrc = window.escapeHtml(resolvedUrl);
-                return `<img class="custom-emoji${animated ? " animated" : ""}" src="${safeSrc}" alt=":${name}:" title=":${name}:">`;
+                return `<img class="custom-emoji${animated ? " animated" : ""}" src="${safeSrc}" alt=":${window.escapeHtml(name)}:" title=":${window.escapeHtml(name)}:">`;
             }
             return `:${name}:`;
         }
@@ -169,7 +169,7 @@ const MessageParser = {
                     : "";
                 if (!safeUrl) return `:${name}:`;
                 const safeEmojiSrc = window.escapeHtml(safeUrl);
-                return `<img class="custom-emoji inline${animated ? " animated" : ""}" src="${safeEmojiSrc}" alt=":${name}:" title=":${name}:">`;
+                return `<img class="custom-emoji inline${animated ? " animated" : ""}" src="${safeEmojiSrc}" alt=":${window.escapeHtml(name)}:" title=":${window.escapeHtml(name)}:">`;
             }
             return `:${name}:`;
         });
@@ -435,7 +435,7 @@ const MessageParser = {
         const serverId = embed.server_id || '';
         const color = this._embedColorHex(embed.color);
         const serverInitials = serverName.split(' ').map(w => w[0]).join('').substring(0, 2).toUpperCase();
-        const fallbackColor = typeof getAvatarColor === 'function' ? getAvatarColor(serverId) : '#5865f2';
+        const fallbackColor = getAvatarColor(serverId);
         const isJoined = serverId && window.AppState?.servers?.some(s => String(s.id) === String(serverId));
         const safeServerId = window.escapeHtml(String(serverId));
         const safeInviteCode = window.escapeHtml(embed.invite_code);

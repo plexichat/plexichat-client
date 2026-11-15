@@ -316,9 +316,10 @@ window.MessageUI = window.MessageUI || (function () {
             }
             // Defensive fallback if the renderer module is not loaded yet (e.g.
             // in a minimal embed): render a safe plain-text message.
-            const escape = (typeof escapeHtml === 'function') ? escapeHtml : (value) => String(value ?? '');
+            const escape = (typeof escapeHtml === "function") ? escapeHtml : (value) => String(value ?? "");
+            const escapeAttr = (typeof escapeAttribute === "function") ? escapeAttribute : (typeof window.escapeAttribute === "function" ? window.escapeAttribute : escape);
             return `
-            <div class="message" role="article" aria-roledescription="Message" tabindex="0" data-message-id="${message.id}" data-author-id="${message.author_id}">
+            <div class="message" role="article" aria-roledescription="Message" tabindex="0" data-message-id="${escapeAttr(String(message.id ?? ""))}" data-author-id="${escapeAttr(String(message.author_id ?? ""))}">
                 <div class="message-content">
                     <div class="message-header">
                         <span class="message-author">${escape(message.author_username || "Unknown User")}</span>
