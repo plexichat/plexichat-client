@@ -1,3 +1,14 @@
+// Web storage can be refused (private mode, policy). This read happens inside
+// the submit handler, so a throw meant the request was never sent and the
+// button stayed enabled with no message at all.
+function readStored(key) {
+    try {
+        return localStorage.getItem(key);
+    } catch {
+        return null;
+    }
+}
+
 (function () {
     // Token arrives ONLY via the URL fragment (#token=...): a fragment is
     // NEVER sent to the server, so it stays out of access logs, proxy logs,
@@ -36,8 +47,8 @@
             document.getElementById("confirm-password").value;
         var serverAddress =
             (window.PLEXICHAT_CONFIG?.serverUrl || "").trim() ||
-            localStorage.getItem("plexichat_server_url") ||
-            localStorage.getItem("plexichat_server_address") ||
+            readStored("plexichat_server_url") ||
+            readStored("plexichat_server_address") ||
             window.PLEXICHAT_DEFAULT_SERVER ||
             window.location.origin;
 

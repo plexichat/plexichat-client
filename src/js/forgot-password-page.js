@@ -1,3 +1,14 @@
+// Web storage can be refused (private mode, policy). This read happens inside
+// the submit handler, so a throw meant the request was never sent and the
+// button stayed enabled with no message at all.
+function readStored(key) {
+    try {
+        return localStorage.getItem(key);
+    } catch {
+        return null;
+    }
+}
+
 (function () {
     var form = document.getElementById("forgot-password-form");
     var errorMessage = document.getElementById("error-message");
@@ -18,8 +29,8 @@
         var email = document.getElementById("email").value;
         var serverAddress =
             (window.PLEXICHAT_CONFIG?.serverUrl || "").trim() ||
-            localStorage.getItem("plexichat_server_url") ||
-            localStorage.getItem("plexichat_server_address") ||
+            readStored("plexichat_server_url") ||
+            readStored("plexichat_server_address") ||
             window.PLEXICHAT_DEFAULT_SERVER ||
             window.location.origin;
 
