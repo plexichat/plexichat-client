@@ -19,6 +19,11 @@ import { namedRangesFromFeatures } from '../presets.js';
 export function installGrid(ctx) {
         const { state, root, revision, formulaBar, columnHeaders, sheetTabs, gridHostEl, statusEl, gridLoading, api, live } = ctx;
 
+    // Render caches: loadViewport() runs after presence/remote deltas too, and
+    // rebuilding the column strip or sheet tabs on every pass is wasted DOM work.
+    let columnHeaderKey = null;
+    let sheetTabsKey = null;
+
     function setBusy(busy, message) {
         state.busy = busy;
         gridHostEl.setAttribute('aria-busy', String(busy));
@@ -204,6 +209,12 @@ export function installGrid(ctx) {
 }
 
 function renderColumnHeaderStrip() {
+    const filteredKey = (Array.isArray(state.filters) ? state.filters : [])
+        .map((f) => Number(f.column))
+        .join(',');
+    const key = `${state.columnCount}|${filteredKey}`;
+    if (key === columnHeaderKey) return;
+    columnHeaderKey = key;
     columnHeaders.innerHTML = '';
     const filteredColumns = new Set(
         (Array.isArray(state.filters) ? state.filters : []).map((f) => Number(f.column)),
@@ -235,6 +246,11 @@ function renderColumnHeaderStrip() {
 }
 
 function renderSheetTabs() {
+    const key = `${state.activeSheetId}|${state.sheets
+        .map((sheet) => `${sheet.id}:${sheet.name}`)
+        .join('|')}`;
+    if (key === sheetTabsKey) return;
+    sheetTabsKey = key;
     sheetTabs.innerHTML = '';
     for (const sheet of state.sheets) {
         const tab = document.createElement('button');
