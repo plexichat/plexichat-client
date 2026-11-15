@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const app = fs.readFileSync(new URL('../../src/js/app.js', import.meta.url), 'utf8');
+const attachments = fs.readFileSync(new URL('../../src/js/app/attachments.js', import.meta.url), 'utf8');
+const lifecycle = fs.readFileSync(new URL('../../src/js/app/lifecycle.js', import.meta.url), 'utf8');
 const modal = fs.readFileSync(new URL('../../src/js/ui/modal.js', import.meta.url), 'utf8');
 const mobile = fs.readFileSync(new URL('../../src/js/mobile.js', import.meta.url), 'utf8');
 const cache = fs.readFileSync(new URL('../../src/js/api/cache.js', import.meta.url), 'utf8');
@@ -12,9 +14,9 @@ test('poll submission has no out-of-scope message composer variable', () => {
 });
 
 test('attachment preview URLs are revoked before rerender and clear', () => {
-  assert.match(app, /AppState\._attachmentPreviewUrls/);
-  assert.match(app, /URL\.revokeObjectURL\(url\)/);
-  assert.match(app, /function clearAttachmentPreviews[\s\S]{0,300}revokeObjectURL/);
+  assert.match(attachments, /AppState\._attachmentPreviewUrls/);
+  assert.match(attachments, /URL\.revokeObjectURL\(url\)/);
+  assert.match(attachments, /function clearAttachmentPreviews[\s\S]{0,300}revokeObjectURL/);
 });
 
 test('modal handlers are idempotently bound', () => {
@@ -32,6 +34,6 @@ test('full cache invalidation clears persistent storage and ETags', () => {
 });
 
 test('deep-link async callbacks attach rejection handlers', () => {
-  assert.match(app, /Deep-link friend request failed/);
-  assert.match(app, /Deep-link invite handling failed/);
+  assert.match(lifecycle, /Deep-link friend request failed/);
+  assert.match(lifecycle, /Deep-link invite handling failed/);
 });

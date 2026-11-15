@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-const app = fs.readFileSync(new URL('../../src/js/app.js', import.meta.url), 'utf8');
+const app = fs.readFileSync(
+  new URL('../../src/js/app/listeners-composer.js', import.meta.url),
+  'utf8',
+);
 const cloud = fs.readFileSync(
   new URL('../../src/js/friends/notes/cloud.js', import.meta.url),
   'utf8',

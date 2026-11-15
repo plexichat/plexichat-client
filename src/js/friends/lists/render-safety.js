@@ -26,14 +26,18 @@ export function safePresence(status) {
 }
 
 /**
- * Coerce a user id to the numeric value the avatar palette expects.
- * Non-numeric input falls back to 0 instead of reaching the CSS value.
+ * Reduce a user id to the index the avatar palette expects.
+ *
+ * A 64-bit snowflake is past Number's exact range, so coercing the id picked
+ * the palette entry from a rounded value (two ids one apart could collide).
+ * The last nine decimal digits are always exact, and the palette only needs a
+ * stable, non-negative index. Non-numeric input falls back to 0.
  * @param {unknown} userId
  * @returns {number}
  */
 export function safeUserIdNumber(userId) {
-    const value = Number(userId);
-    return Number.isFinite(value) && value >= 0 ? value : 0;
+    const digits = String(userId ?? '').replace(/\D/g, '');
+    return digits ? Number(digits.slice(-9)) : 0;
 }
 
 /**
