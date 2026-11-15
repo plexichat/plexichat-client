@@ -47,8 +47,13 @@ export async function openPersonalNotes() {
     document.getElementById('message-input-container')?.classList.remove('hidden');
     document.getElementById('members-sidebar')?.classList.add('hidden');
 
-    // Track as last channel for restoration
-    localStorage.setItem('plexichat-last-channel-id', localNotesId);
+    // Track as last channel for restoration. Blocked storage must not abort
+    // the open, which has already switched the view to the notes channel.
+    try {
+        localStorage.setItem('plexichat-last-channel-id', localNotesId);
+    } catch {
+        // Session-only channel selection; nothing else depends on the write.
+    }
 
     await loadPersonalNotes();
 }

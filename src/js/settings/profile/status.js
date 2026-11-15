@@ -4,6 +4,7 @@
  */
 
 import { currentUser } from '../state.js';
+import { writeLocalSetting } from '../storage.js';
 import { PlexiAPI } from '../../api.js';
 
 /**
@@ -21,7 +22,7 @@ export async function handleStatusSubmit(e) {
     const customEmoji = document.getElementById('custom-emoji')?.value.trim();
     const status = document.getElementById('presence-status')?.value || 'online';
 
-    localStorage.setItem('plexichat-connected-status', status);
+    writeLocalSetting('plexichat-connected-status', status);
 
     const result = await PlexiAPI.updatePresence(status, customStatus || null, customEmoji || null);
 
@@ -51,7 +52,7 @@ export async function handlePresenceSubmit(e) {
     const status = document.getElementById('presence-status')?.value;
     if (!status) return;
 
-    localStorage.setItem('plexichat-connected-status', status);
+    writeLocalSetting('plexichat-connected-status', status);
 
     const result = await PlexiAPI.updatePresence(status);
 

@@ -30,6 +30,7 @@ import { initWhiteboardSettings } from './artifacts/whiteboard.js';
 import { initPlexisumSettings } from './artifacts/plexisum.js';
 import { initPlexistashSettings } from './artifacts/plexistash.js';
 import { renderInlineLoading } from '../ui/loading.js';
+import { readLocalSetting } from './storage.js';
 
 function paintLoadingPlaceholders(root = document) {
     root.querySelectorAll('[data-loading-label]').forEach((element) => {
@@ -52,7 +53,7 @@ export async function init() {
     const configUrl = (cfg.serverUrl || "").trim();
     const savedApiUrl =
         configUrl ||
-        localStorage.getItem("plexichat_server_url") ||
+        readLocalSetting("plexichat_server_url") ||
         window.PLEXICHAT_DEFAULT_SERVER ||
         window.location.origin;
     if (!window.PLEXICHAT_API_READY) {
@@ -109,7 +110,7 @@ export async function init() {
     }
 
     try {
-        const savedStatus = localStorage.getItem('plexichat-connected-status') || 'online';
+        const savedStatus = readLocalSetting('plexichat-connected-status', 'online');
         const presenceSelect = document.getElementById('presence-status');
         if (presenceSelect) {
             presenceSelect.value = savedStatus;

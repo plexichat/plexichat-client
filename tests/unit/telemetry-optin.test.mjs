@@ -86,3 +86,47 @@ test('the settings toggle defaults to unchecked (opt-in parity)', () => {
   assert.doesNotMatch(togglesSrc, /storedSetting === null \? true/);
   assert.match(togglesSrc, /const isEnabled = storedSetting === 'true';/);
 });
+
+test('a rejected flush puts the buffered entries back', async () => {
+  const { telemetry } = loadTelemetry('true');
+  telemetry.stopFlushTimer();
+  telemetry.record('/api/ping', 'GET', 12, 200);
+  telemetry.record('/api/me', 'GET', 20, 200);
+  const endpoints = telemetry.buffer.map((entry) => entry.endpoint);
+  assert.equal(endpoints.length, 2);
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    throw new Error('offline');
+  };
+  try {
+    await telemetry.flush();
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  // flush() splices the entries out before the request. A rejected fetch used
+  // to throw away that batch, so an offline client lost up to maxBufferSize
+  // measurements on every failed attempt.
+  assert.deepEqual(
+    telemetry.buffer.map((entry) => entry.endpoint),
+    endpoints,
+  );
+});
+
+test('a non-2xx flush also keeps the entries for the next attempt', async () => {
+  const { telemetry } = loadTelemetry('true');
+  telemetry.stopFlushTimer();
+  telemetry.record('/api/ping', 'GET', 12, 200);
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: false, status: 503 });
+  try {
+    await telemetry.flush();
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  assert.equal(telemetry.buffer.length, 1);
+  assert.equal(telemetry.buffer[0].endpoint, '/api/ping');
+});

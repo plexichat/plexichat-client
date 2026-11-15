@@ -59,7 +59,11 @@ export function setupDeleteAccount() {
                 modal.classList.add('hidden');
 
                 setTimeout(() => {
-                    localStorage.removeItem('plexichat-token');
+                    try {
+                        localStorage.removeItem('plexichat-token');
+                    } catch {
+                        // Blocked storage must not stop the post-deletion redirect.
+                    }
                     window.location.replace('/login?deleted=1');
                 }, 2000);
             }

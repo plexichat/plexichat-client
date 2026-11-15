@@ -4,6 +4,7 @@
  */
 
 import { PlexiAPI } from '../../api.js';
+import { readLocalSetting, writeLocalSetting, removeLocalSetting } from '../storage.js';
 
 /**
  * Initializes the connection section
@@ -31,14 +32,14 @@ export function loadServerConfig() {
     const cfg = window.PLEXICHAT_CONFIG || {};
     const configuredUrl = (cfg.serverUrl || '').trim();
     const hideField = cfg.hideServerField === true;
-    const savedAddress = localStorage.getItem('plexichat-server-address');
+    const savedAddress = readLocalSetting('plexichat-server-address');
     const currentApiUrl = window.PLEXICHAT_API_URL || 'http://localhost:8000';
 
     serverAddressInput.placeholder = currentApiUrl.replace('/api/v1', '');
     serverAddressInput.value = configuredUrl || savedAddress || '';
 
     if (configuredUrl) {
-        localStorage.setItem('plexichat_server_url', configuredUrl);
+        writeLocalSetting('plexichat_server_url', configuredUrl);
     }
 
     if (hideField) {
@@ -93,11 +94,11 @@ export function setupServerConfigForm() {
                 }
             }
 
-            localStorage.setItem('plexichat-server-address', address);
+            writeLocalSetting('plexichat-server-address', address);
             window.showToast('Server address saved. Reconnecting...', 'success');
             setTimeout(() => window.location.reload(), 1000);
         } else {
-            localStorage.removeItem('plexichat-server-address');
+            removeLocalSetting('plexichat-server-address');
             window.showToast('Server address cleared.', 'success');
         }
     });

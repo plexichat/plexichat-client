@@ -3,6 +3,8 @@
  * @module settings/utils
  */
 
+import { writeLocalSetting } from './storage.js';
+
 /**
  * Escapes HTML special characters in a string
  * @param {string} text - Text to escape
@@ -215,7 +217,7 @@ export function applyTheme(theme, save = true) {
         window.applyTheme(theme);
     } else {
         document.documentElement.setAttribute('data-theme', theme);
-        if (save) localStorage.setItem('plexichat-theme', theme);
+        if (save) writeLocalSetting('plexichat-theme', theme);
     }
 }
 
@@ -237,7 +239,7 @@ export function applyAccentColor(color, save = true) {
         window.applyAccentColor(color);
     } else {
         document.documentElement.style.setProperty('--accent-color', color);
-        if (save) localStorage.setItem('plexichat-accent', color);
+        if (save) writeLocalSetting('plexichat-accent', color);
     }
 }
 
@@ -260,7 +262,7 @@ export function applyLayoutMode(mode, save = true) {
     } else {
         document.body.classList.remove('layout-next', 'layout-classic', 'layout-compact');
         document.body.classList.add(`layout-${mode}`);
-        if (save) localStorage.setItem('plexichat-layout-mode', mode);
+        if (save) writeLocalSetting('plexichat-layout-mode', mode);
     }
 }
 

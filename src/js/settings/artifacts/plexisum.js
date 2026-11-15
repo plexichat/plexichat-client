@@ -37,7 +37,15 @@ export async function initPlexisumSettings() {
     const select = document.getElementById('plexisum-render-quality');
     if (!select) return;
 
-    let selected = qualityForRatio(window.localStorage.getItem('plexisum.maxPixelRatio'));
+    // A blocked storage area used to throw before the change handler was
+    // attached, leaving the quality select inert; start from the auto default.
+    let storedRatio = null;
+    try {
+        storedRatio = window.localStorage.getItem('plexisum.maxPixelRatio');
+    } catch {
+        // Blocked storage: qualityForRatio(null) falls back to auto.
+    }
+    let selected = qualityForRatio(storedRatio);
     try {
         if (window.PlexiAPI && window.PlexiAPI.getSettings) {
             const result = await window.PlexiAPI.getSettings();
