@@ -216,8 +216,19 @@ async _attemptReconnect() {
         }
     },
 
-_showCertificateInstructions(serverUrl) {
+    _showCertificateInstructions(serverUrl) {
         if (document.getElementById('voice-cert-modal')) return;
+
+        // The URL is interpolated into an href in a new tab. Only allow real
+        // web origins so a javascript:/data: value cannot execute, and pair the
+        // new tab with noopener/noreferrer.
+        let safeServerUrl = '';
+        try {
+            const parsed = new URL(String(serverUrl || ''), window.location.origin);
+            if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+                safeServerUrl = parsed.toString().replace(/\/$/, '');
+            }
+        } catch {}
 
         const modal = document.createElement('div');
         modal.id = 'voice-cert-modal';
@@ -239,7 +250,7 @@ _showCertificateInstructions(serverUrl) {
                     </ol>
                 </div>
                 <div class="modal-actions">
-                    ${serverUrl ? `<a href="${serverUrl}/docs" target="_blank" class="btn btn-primary">Open Server</a>` : ''}
+                    ${safeServerUrl ? `<a href="${safeServerUrl}/docs" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Open Server</a>` : ''}
                     <button class="btn btn-secondary" data-close>Close</button>
                 </div>
             </div>
