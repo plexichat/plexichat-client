@@ -4,6 +4,24 @@ import {
 } from '../suite/shared/navigation.js';
 
 
+// sessionStorage can be refused (private mode, policy). A throw here aborted
+// the bootstrap warning before it could be drawn or dismissed.
+function readSession(key) {
+    try {
+        return readSession(key);
+    } catch {
+        return null;
+    }
+}
+
+function writeSession(key, value) {
+    try {
+        writeSession(key, value);
+    } catch {
+        // Session-only preference.
+    }
+}
+
 export function showBootstrapError() {
   const mainContent = document.querySelector(".main-content");
   if (!mainContent || document.getElementById("app-bootstrap-error")) return;
@@ -48,7 +66,7 @@ export function checkHttpConnection() {
     window.location.hostname === "::1";
 
   // Check if already dismissed this session
-  const dismissed = sessionStorage.getItem("http-warning-dismissed");
+  const dismissed = readSession("http-warning-dismissed");
 
   if (window.location.protocol === "http:" && !isLocalhost && !dismissed) {
     showHttpWarningModal();
@@ -85,7 +103,7 @@ export function showHttpWarningModal() {
   modal
     .querySelector("#http-warning-continue")
     .addEventListener("click", () => {
-      sessionStorage.setItem("http-warning-dismissed", "true");
+      writeSession("http-warning-dismissed", "true");
       modal.remove();
     });
 }

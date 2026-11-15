@@ -1,3 +1,4 @@
+import { readStorage, writeStorage, removeStorage } from '../../storage.js';
 /**
  * Channels Module
  * Channels rendering, category toggle, and category grouping logic.
@@ -227,8 +228,8 @@ async function selectChannel(channelId) {
     if (startupBtn) {
         if (isDM) {
             startupBtn.classList.remove('hidden');
-            const currentStartupId = localStorage.getItem('plexichat-fixed-dm-id');
-            const currentBehavior = localStorage.getItem('plexichat-default-dm-behavior');
+            const currentStartupId = readStorage('plexichat-fixed-dm-id');
+            const currentBehavior = readStorage('plexichat-default-dm-behavior');
             if (currentBehavior === 'fixed' && String(currentStartupId) === String(channelId)) {
                 startupBtn.classList.add('active');
                 startupBtn.title = 'Current startup conversation';
@@ -242,13 +243,13 @@ async function selectChannel(channelId) {
     }
 
     if (isDM) {
-        localStorage.setItem('plexichat-last-dm', String(channelId));
+        writeStorage('plexichat-last-dm', String(channelId));
         if (typeof syncSettingToCloud === 'function') {
             syncSettingToCloud('last_dm_id', String(channelId));
         }
     }
 
-    localStorage.setItem('plexichat-last-channel-id', String(channelId));
+    writeStorage('plexichat-last-channel-id', String(channelId));
     if (typeof syncSettingToCloud === 'function') {
         syncSettingToCloud('last_channel_id', String(channelId));
     }

@@ -15,6 +15,7 @@ import {
 } from '../../../../api/sum.js';
 import { renderConflictBanner } from '../workspace-conflict.js';
 import { namedRangesFromFeatures } from '../presets.js';
+import { readStorage, writeStorage, removeStorage } from '../../../storage.js';
 
 export function installGrid(ctx) {
         const { state, root, revision, formulaBar, columnHeaders, sheetTabs, gridHostEl, statusEl, gridLoading, api, live } = ctx;
@@ -449,13 +450,13 @@ async function mountUniver() {
     gridHostEl.innerHTML = '';
     try {
         const { mountUniverRenderer } = await import('../univer-renderer.js');
-        const testHookEnabled = window.localStorage.getItem('plexisum.test-hook') === '1';
+        const testHookEnabled = readStorage('plexisum.test-hook') === '1';
         // Render-quality preference: cap the engine's devicePixelRatio so
         // large workbooks can trade fidelity for GPU/CPU headroom. 0 (or
         // absent) disables the cap and renders at the device's native
         // ratio. The render bench sets the same key, so it still works.
         let maxPixelRatio;
-        const pixelRatioSetting = window.localStorage.getItem('plexisum.maxPixelRatio');
+        const pixelRatioSetting = readStorage('plexisum.maxPixelRatio');
         if (pixelRatioSetting !== null) {
             const override = Number(pixelRatioSetting);
             if (Number.isFinite(override) && override >= 0) maxPixelRatio = override;
