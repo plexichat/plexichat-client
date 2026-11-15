@@ -3,6 +3,7 @@
 import {
 } from '../suite/shared/navigation.js';
 import { showStatusMenu } from './user-panel.js';
+import { readStorage, writeStorage } from '../storage.js';
 import { renderAttachmentPreviews } from './attachments.js';
 
 
@@ -78,24 +79,22 @@ export function setupShellListeners() {
       if (!AppState.currentChannel) return;
 
       const channelId = AppState.currentChannel.id;
-      const currentBehavior = localStorage.getItem(
-        "plexichat-default-dm-behavior",
-      );
-      const currentStartupId = localStorage.getItem("plexichat-fixed-dm-id");
+      const currentBehavior = readStorage("plexichat-default-dm-behavior");
+      const currentStartupId = readStorage("plexichat-fixed-dm-id");
 
       // If already set, unset it (toggle)
       if (
         currentBehavior === "fixed" &&
         String(currentStartupId) === String(channelId)
       ) {
-        localStorage.setItem("plexichat-default-dm-behavior", "last");
+        writeStorage("plexichat-default-dm-behavior", "last");
         e.currentTarget.classList.remove("active");
         e.currentTarget.title = "Set as startup conversation";
         window.showToast('Startup behavior reset to "last conversation"', "info");
       } else {
         // Set as startup
-        localStorage.setItem("plexichat-default-dm-behavior", "fixed");
-        localStorage.setItem("plexichat-fixed-dm-id", String(channelId));
+        writeStorage("plexichat-default-dm-behavior", "fixed");
+        writeStorage("plexichat-fixed-dm-id", String(channelId));
         e.currentTarget.classList.add("active");
         e.currentTarget.title = "Current startup conversation";
         window.showToast("Current conversation set as startup default", "success");

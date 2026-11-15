@@ -34,7 +34,15 @@ export function handleGatewayDispatch(manager, eventType, data) {
                 updateUserPanel();
             }
             // Update the user panel status display based on server-provided data or local fallback
-            const status = data.user?.presence?.status || localStorage.getItem('plexichat-connected-status') || 'online';
+            // Storage can be refused (private mode, policy). A throw here aborted
+            // the rest of the READY dispatch, so read the fallback defensively.
+            let savedStatus = 'online';
+            try {
+                savedStatus = localStorage.getItem('plexichat-connected-status') || 'online';
+            } catch {
+                // Keep the online default.
+            }
+            const status = data.user?.presence?.status || savedStatus;
             const displayStatus = status === 'invisible' ? 'offline' : status;
 
             const statusDisplay = document.getElementById('status-display');

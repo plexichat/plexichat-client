@@ -1,4 +1,5 @@
 import './api';
+import { readStorage, removeStorage } from './storage.js';
 
 // Provider allow-list (M5): `provider` arrives from URL params and used to
 // be spliced straight into the callback fetch URL, so ?provider=../../admin
@@ -10,8 +11,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const params = new URLSearchParams(window.location.search);
     const code = params.get('code');
     const state = params.get('state');
-    const provider = params.get('provider') || localStorage.getItem('plexichat_oauth_provider');
-    const redirectUri = params.get('redirect_uri') || localStorage.getItem('plexichat_oauth_redirect_uri');
+    const provider = params.get('provider') || readStorage('plexichat_oauth_provider');
+    const redirectUri = params.get('redirect_uri') || readStorage('plexichat_oauth_redirect_uri');
     const statusEl = document.getElementById('oauth-status');
 
     if (!code || !state || !provider || !OAUTH_PROVIDERS.has(String(provider).toLowerCase())) {
@@ -21,7 +22,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     const safeProvider = String(provider).toLowerCase();
 
-    const apiUrl = (window.PLEXICHAT_CONFIG?.serverUrl || '').trim() || window.PLEXICHAT_DEFAULT_SERVER || localStorage.getItem('plexichat_server_url') || localStorage.getItem('plexichat_server_address') || '';
+    const apiUrl = (window.PLEXICHAT_CONFIG?.serverUrl || '').trim() || window.PLEXICHAT_DEFAULT_SERVER || readStorage('plexichat_server_url') || readStorage('plexichat_server_address') || '';
     if (window.PlexiAPI) {
         window.PlexiAPI.init(apiUrl, null);
     }
@@ -46,8 +47,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         const result = await response.json();
 
         // Clean up OAuth state
-        localStorage.removeItem('plexichat_oauth_provider');
-        localStorage.removeItem('plexichat_oauth_redirect_uri');
+        removeStorage('plexichat_oauth_provider');
+        removeStorage('plexichat_oauth_redirect_uri');
         sessionStorage.removeItem('plexichat_oauth_code_verifier');
 
         if (result.error) {
