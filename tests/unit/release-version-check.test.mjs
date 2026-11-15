@@ -58,13 +58,13 @@ function check(files, args = []) {
 }
 
 test('a consistent tree passes, reporting every claim it checked', () => {
-    const result = check(tree('1.0.0a140'));
+    const result = check(tree('1.0.0a141'));
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /1\.0\.0a140 agrees across \d+ claim/);
+    assert.match(result.stdout, /1\.0\.0a141 agrees across \d+ claim/);
 });
 
 test('a page left on the previous version fails and names the page', () => {
-    const files = tree('1.0.0a140');
+    const files = tree('1.0.0a141');
     files['src/app.html'] = '<script src="/config.js?v=1.0.0a139"></script>\n';
     const result = check(files);
     assert.equal(result.status, 1);
@@ -73,7 +73,7 @@ test('a page left on the previous version fails and names the page', () => {
 });
 
 test('a shipped config left on the previous version fails', () => {
-    const files = tree('1.0.0a140');
+    const files = tree('1.0.0a141');
     files['public/config.js'] = 'window.PLEXICHAT_CONFIG = {\n  version: "1.0.0a139"\n};\n';
     const result = check(files);
     assert.equal(result.status, 1);
@@ -81,36 +81,36 @@ test('a shipped config left on the previous version fails', () => {
 });
 
 test('the API client fallback and the lockfile are checked too', () => {
-    const staleFallback = tree('1.0.0a140');
+    const staleFallback = tree('1.0.0a141');
     staleFallback['src/js/api/core.js'] =
         '  state.clientVersion = window.PLEXICHAT_VERSION || "1.0.0a138";\n';
     assert.match(check(staleFallback).stderr, /api\/core\.js/);
 
-    const staleLock = tree('1.0.0a140');
+    const staleLock = tree('1.0.0a141');
     staleLock['package-lock.json'] = JSON.stringify({ version: '1.0.0a139' });
     assert.match(check(staleLock).stderr, /package-lock\.json/);
 });
 
 test('a tag naming the tree version passes', () => {
-    const result = check(tree('1.0.0a140'), ['--tag', '1.0.0a140']);
+    const result = check(tree('1.0.0a141'), ['--tag', '1.0.0a141']);
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /matches tag 1\.0\.0a140/);
+    assert.match(result.stdout, /matches tag 1\.0\.0a141/);
 });
 
 test('a tag naming a different version fails', () => {
-    const result = check(tree('1.0.0a140'), ['--tag', '1.0.0a139']);
+    const result = check(tree('1.0.0a141'), ['--tag', '1.0.0a139']);
     assert.equal(result.status, 1);
     assert.match(result.stderr, /tag 1\.0\.0a139 does not match/);
 });
 
 test('a tag that is not a release tag fails', () => {
-    const result = check(tree('1.0.0a140'), ['--tag', 'release-140']);
+    const result = check(tree('1.0.0a141'), ['--tag', 'release-140']);
     assert.equal(result.status, 1);
     assert.match(result.stderr, /is not a release tag/);
 });
 
 test('CI_COMMIT_TAG is honoured without --tag', () => {
-    const dir = fixture(tree('1.0.0a140'));
+    const dir = fixture(tree('1.0.0a141'));
     try {
         const result = spawnSync(
             process.execPath,
