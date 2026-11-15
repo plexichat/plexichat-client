@@ -1,5 +1,6 @@
 
 import { retryWhenTransient } from '../api/retry.js';
+import { readStorage, writeStorage, removeStorage } from '../storage.js';
 
 export async function registerPushNotifications() {
     if (!('Notification' in window)) {
@@ -29,9 +30,9 @@ export async function registerPushNotifications() {
 
         const sub = subscription.toJSON();
         const deviceId =
-            localStorage.getItem('plexi_device_id') ||
+            readStorage('plexi_device_id') ||
             ('web-' + (crypto.randomUUID ? crypto.randomUUID() : Date.now()));
-        localStorage.setItem('plexi_device_id', deviceId);
+        writeStorage('plexi_device_id', deviceId);
 
         const res = await PlexiAPI.registerPushToken(
             sub.endpoint,
@@ -43,7 +44,7 @@ export async function registerPushNotifications() {
         );
         if (res && res.success) {
             // Persist the endpoint so the Disable flow can find it later.
-            localStorage.setItem('plexi_push_token', sub.endpoint);
+            writeStorage('plexi_push_token', sub.endpoint);
             window.showToast('Push token registered!', 'success');
         } else {
             window.showToast('Failed to register push notifications', 'error');
@@ -136,7 +137,7 @@ export async function showPushSettingsModal() {
             disableBtn.disabled = true;
             disableBtn.textContent = 'Disabling...';
             try {
-                const token = localStorage.getItem('plexi_push_token');
+                const token = readStorage('plexi_push_token');
                 if (token) {
                     // Unregistering is idempotent, so a transient failure is
                     // retried once before the flow reports it.
@@ -154,7 +155,7 @@ export async function showPushSettingsModal() {
                         disableBtn.textContent = 'Disable Push Notifications';
                         return;
                     }
-                    localStorage.removeItem('plexi_push_token');
+                    removeStorage('plexi_push_token');
                 }
                 if (typeof showToast === 'function') window.showToast('Push notifications disabled', 'success');
                 showPushSettingsModal();

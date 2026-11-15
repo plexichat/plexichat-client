@@ -259,7 +259,13 @@ async function handleStatusSubmit(e) {
     const customEmoji = document.getElementById('custom-emoji')?.value.trim();
     const status = document.getElementById('presence-status')?.value || 'online';
 
-    localStorage.setItem('plexichat-connected-status', status);
+    // Persisting the last chosen status is a convenience for the next session;
+    // a refused write must not abort the presence update itself.
+    try {
+        localStorage.setItem('plexichat-connected-status', status);
+    } catch {
+        // Session-only preference.
+    }
 
     const result = await PlexiAPI.updatePresence(status, customStatus || null, customEmoji || null);
 
@@ -281,7 +287,13 @@ async function handlePresenceSubmit(e) {
     const status = document.getElementById('presence-status')?.value;
     if (!status) return;
 
-    localStorage.setItem('plexichat-connected-status', status);
+    // Persisting the last chosen status is a convenience for the next session;
+    // a refused write must not abort the presence update itself.
+    try {
+        localStorage.setItem('plexichat-connected-status', status);
+    } catch {
+        // Session-only preference.
+    }
 
     const result = await PlexiAPI.updatePresence(status);
 

@@ -35,8 +35,8 @@ async function initRegisterPage() {
 
   // Priority: config.js serverUrl > localStorage saved value
   const saved =
-    localStorage.getItem("plexichat_server_url") ||
-    localStorage.getItem("plexichat_server_address") ||
+    readStored("plexichat_server_url") ||
+    readStored("plexichat_server_address") ||
     "";
   const initial = configuredUrl || saved;
 
@@ -46,7 +46,7 @@ async function initRegisterPage() {
   }
 
   if (configuredUrl) {
-    localStorage.setItem("plexichat_server_url", configuredUrl);
+    writeStored("plexichat_server_url", configuredUrl);
   }
   if (serverGroup && hideField) {
     serverGroup.style.display = "none";
@@ -220,6 +220,25 @@ function setServerDot(state, tooltip = "") {
 }
 
 // ─── register form ────────────────────────────────────────────────────────────
+// Web storage can be refused (private browsing, policy, quota). The page still
+// has to boot and submit, so both helpers swallow the refusal and the server
+// address falls back to config.js or an empty field.
+function readStored(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStored(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Best-effort persistence only.
+  }
+}
+
 async function handleRegisterSubmit() {
   const serverInput = document.getElementById("server-address");
   const url = (serverInput?.value || "").trim();
@@ -231,7 +250,7 @@ async function handleRegisterSubmit() {
   if (!base.startsWith("http")) base = "https://" + base;
 
   window.PlexiAPI.init(base, null);
-  localStorage.setItem("plexichat_server_url", base);
+  writeStored("plexichat_server_url", base);
 
   const username = document.getElementById("username")?.value?.trim() || "";
   const email = document.getElementById("email")?.value?.trim() || "";

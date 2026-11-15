@@ -8,6 +8,7 @@
 // so toggles like read receipts / typing indicators / message compaction go
 // to the validated messaging-settings API instead of the raw KV store.
 import { syncSettingToCloud, applyTheme, applyAccentColor, applyLayoutMode } from '../../ui/theme.js';
+import { readStorage, writeStorage } from '../../storage.js';
 
 /**
  * Await the cloud write for `key`, gate the success toast on its real outcome
@@ -27,10 +28,10 @@ async function persistSetting(key, value, successMessage, errorMessage, onRevert
 }
 
 function loadSavedTheme() {
-    const theme = localStorage.getItem('plexichat-theme') || (window.PlexiTheme?.getDefaultTheme?.() || 'ocean');
-    const accent = localStorage.getItem('plexichat-accent') || (window.PlexiTheme?.getDefaultAccent?.() || '#54a98c');
-    const fontSize = localStorage.getItem('plexichat-font-size') || '14';
-    const compact = localStorage.getItem('plexichat-compact') === 'true';
+    const theme = readStorage('plexichat-theme') || (window.PlexiTheme?.getDefaultTheme?.() || 'ocean');
+    const accent = readStorage('plexichat-accent') || (window.PlexiTheme?.getDefaultAccent?.() || '#54a98c');
+    const fontSize = readStorage('plexichat-font-size') || '14';
+    const compact = readStorage('plexichat-compact') === 'true';
 
     if (typeof applyTheme === 'function') {
         applyTheme(theme);
@@ -63,12 +64,12 @@ function setupTheme() {
     document.querySelectorAll('input[name="theme"]').forEach(input => {
         input.addEventListener('change', (e) => {
             const requested = e.target.value;
-            const previous = localStorage.getItem('plexichat-theme');
+            const previous = readStorage('plexichat-theme');
             applyTheme(requested, false);
-            localStorage.setItem('plexichat-theme', requested);
+            writeStorage('plexichat-theme', requested);
             void persistSetting('theme', requested, 'Theme updated', 'Failed to update theme', () => {
                 if (previous) applyTheme(previous);
-                localStorage.setItem('plexichat-theme', previous || '');
+                writeStorage('plexichat-theme', previous || '');
                 const prevInput = document.querySelector(`input[name="theme"][value="${previous}"]`);
                 if (prevInput) prevInput.checked = true;
             });
@@ -78,12 +79,12 @@ function setupTheme() {
     document.querySelectorAll('input[name="accent"]').forEach(input => {
         input.addEventListener('change', (e) => {
             const requested = e.target.value;
-            const previous = localStorage.getItem('plexichat-accent');
+            const previous = readStorage('plexichat-accent');
             applyAccentColor(requested, false);
-            localStorage.setItem('plexichat-accent', requested);
+            writeStorage('plexichat-accent', requested);
             void persistSetting('accent_color', requested, 'Accent color updated', 'Failed to update accent color', () => {
                 if (previous) applyAccentColor(previous);
-                localStorage.setItem('plexichat-accent', previous || '');
+                writeStorage('plexichat-accent', previous || '');
                 const prevInput = document.querySelector(`input[name="accent"][value="${previous}"]`);
                 if (prevInput) prevInput.checked = true;
             });
@@ -92,13 +93,13 @@ function setupTheme() {
 
     const fontSizeInput = document.getElementById('font-size');
     const fontSizeValue = document.getElementById('font-size-value');
-    let lastSavedFontSize = localStorage.getItem('plexichat-font-size') || '14';
+    let lastSavedFontSize = readStorage('plexichat-font-size') || '14';
     let pendingFontSizeSync = null;
     fontSizeInput?.addEventListener('input', (e) => {
         const size = e.target.value;
         if (fontSizeValue) fontSizeValue.textContent = size + 'px';
         document.documentElement.style.setProperty('--font-size-base', size + 'px');
-        localStorage.setItem('plexichat-font-size', size);
+        writeStorage('plexichat-font-size', size);
         pendingFontSizeSync = syncSettingToCloud('font_size', size);
     });
 
@@ -109,7 +110,7 @@ function setupTheme() {
             if (fontSizeInput) fontSizeInput.value = lastSavedFontSize;
             if (fontSizeValue) fontSizeValue.textContent = lastSavedFontSize + 'px';
             document.documentElement.style.setProperty('--font-size-base', lastSavedFontSize + 'px');
-            localStorage.setItem('plexichat-font-size', lastSavedFontSize);
+            writeStorage('plexichat-font-size', lastSavedFontSize);
             window.showToast('Failed to update font size', 'error');
             return;
         }
@@ -120,7 +121,7 @@ function setupTheme() {
     document.getElementById('compact-mode')?.addEventListener('change', (e) => {
         const requested = e.target.checked;
         document.body.classList.toggle('compact-mode', requested);
-        localStorage.setItem('plexichat-compact', requested);
+        writeStorage('plexichat-compact', requested);
         void persistSetting(
             'compact_mode',
             requested.toString(),
@@ -128,7 +129,7 @@ function setupTheme() {
             'Failed to update compact mode',
             () => {
                 document.body.classList.toggle('compact-mode', !requested);
-                localStorage.setItem('plexichat-compact', (!requested).toString());
+                writeStorage('plexichat-compact', (!requested).toString());
                 e.target.checked = !requested;
             },
         );
@@ -136,7 +137,7 @@ function setupTheme() {
 
     // Notification settings
     document.getElementById('desktop-notifications')?.addEventListener('change', (e) => {
-        localStorage.setItem('plexichat-browser-notif', e.target.checked);
+        writeStorage('plexichat-browser-notif', e.target.checked);
         if (e.target.checked && 'Notification' in window && Notification.permission === 'default') {
             Notification.requestPermission();
         }
@@ -144,15 +145,15 @@ function setupTheme() {
     });
 
     document.getElementById('notification-sounds')?.addEventListener('change', (e) => {
-        localStorage.setItem('plexichat-sound-enabled', e.target.checked);
+        writeStorage('plexichat-sound-enabled', e.target.checked);
         window.showToast('Notification sounds ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });
 
     // Load notification settings
     const desktopNotif = document.getElementById('desktop-notifications');
     const soundNotif = document.getElementById('notification-sounds');
-    if (desktopNotif) desktopNotif.checked = localStorage.getItem('plexichat-browser-notif') !== 'false';
-    if (soundNotif) soundNotif.checked = localStorage.getItem('plexichat-sound-enabled') !== 'false';
+    if (desktopNotif) desktopNotif.checked = readStorage('plexichat-browser-notif') !== 'false';
+    if (soundNotif) soundNotif.checked = readStorage('plexichat-sound-enabled') !== 'false';
 
     // Privacy settings
     document.getElementById('allow-friend-requests')?.addEventListener('change', (e) => {
@@ -177,9 +178,9 @@ function setupTheme() {
 
     document.getElementById('compact-messages')?.addEventListener('change', (e) => {
         const requested = e.target.checked;
-        localStorage.setItem('plexichat-compact-messages-enabled', requested.toString());
+        writeStorage('plexichat-compact-messages-enabled', requested.toString());
         void persistSetting('compact_messages_enabled', requested.toString(), 'Message compaction ' + (requested ? 'enabled' : 'disabled'), 'Failed to update message compaction', () => {
-            localStorage.setItem('plexichat-compact-messages-enabled', (!requested).toString());
+            writeStorage('plexichat-compact-messages-enabled', (!requested).toString());
             e.target.checked = !requested;
         });
     });
@@ -205,15 +206,15 @@ function setupTheme() {
     document.getElementById('always-show-timestamps')?.addEventListener('change', (e) => {
         const requested = e.target.checked;
         document.body.classList.toggle('hide-timestamps', !requested);
-        localStorage.setItem('plexichat-hide-timestamps', (!requested).toString());
+        writeStorage('plexichat-hide-timestamps', (!requested).toString());
         void persistSetting('always_show_timestamps', requested.toString(), 'Timestamp visibility updated', 'Failed to update timestamp visibility', () => {
             document.body.classList.toggle('hide-timestamps', requested);
-            localStorage.setItem('plexichat-hide-timestamps', requested.toString());
+            writeStorage('plexichat-hide-timestamps', requested.toString());
             e.target.checked = !requested;
         });
     });
 
-    const hideTimestamps = localStorage.getItem('plexichat-hide-timestamps') === 'true';
+    const hideTimestamps = readStorage('plexichat-hide-timestamps') === 'true';
     document.body.classList.toggle('hide-timestamps', hideTimestamps);
     const timestampToggle = document.getElementById('always-show-timestamps');
     if (timestampToggle) timestampToggle.checked = !hideTimestamps;
@@ -221,14 +222,14 @@ function setupTheme() {
     // Collapsible sidebar setting
     document.getElementById('collapsible-sidebar')?.addEventListener('change', (e) => {
         const requested = e.target.checked;
-        localStorage.setItem('plexichat-collapsible-sidebar', requested.toString());
+        writeStorage('plexichat-collapsible-sidebar', requested.toString());
         void persistSetting('collapsible_sidebar', requested.toString(), 'Sidebar toggle ' + (requested ? 'enabled' : 'disabled') + '. Refresh to apply.', 'Failed to update sidebar toggle', () => {
-            localStorage.setItem('plexichat-collapsible-sidebar', (!requested).toString());
+            writeStorage('plexichat-collapsible-sidebar', (!requested).toString());
             e.target.checked = !requested;
         });
     });
 
-    const collapsibleSidebar = localStorage.getItem('plexichat-collapsible-sidebar') === 'true';
+    const collapsibleSidebar = readStorage('plexichat-collapsible-sidebar') === 'true';
     const sidebarToggle = document.getElementById('collapsible-sidebar');
     if (sidebarToggle) sidebarToggle.checked = collapsibleSidebar;
 
@@ -236,19 +237,19 @@ function setupTheme() {
     document.querySelectorAll('input[name="layout-mode"]').forEach(input => {
         input.addEventListener('change', (e) => {
             const requested = e.target.value;
-            const previous = localStorage.getItem('plexichat-layout-mode');
+            const previous = readStorage('plexichat-layout-mode');
             applyLayoutMode(requested, false);
-            localStorage.setItem('plexichat-layout-mode', requested);
+            writeStorage('plexichat-layout-mode', requested);
             void persistSetting('layout_mode', requested, 'Layout mode updated', 'Failed to update layout mode', () => {
                 if (previous) applyLayoutMode(previous);
-                localStorage.setItem('plexichat-layout-mode', previous || '');
+                writeStorage('plexichat-layout-mode', previous || '');
                 const prevInput = document.querySelector(`input[name="layout-mode"][value="${previous}"]`);
                 if (prevInput) prevInput.checked = true;
             });
         });
     });
 
-    const layoutMode = localStorage.getItem('plexichat-layout-mode') || 'next';
+    const layoutMode = readStorage('plexichat-layout-mode') || 'next';
     const layoutModeInput = document.querySelector(`input[name="layout-mode"][value="${layoutMode}"]`);
     if (layoutModeInput) layoutModeInput.checked = true;
     if (typeof applyLayoutMode === 'function') {

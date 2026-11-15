@@ -10,6 +10,7 @@
  */
 import "./api";
 import "./state";
+import { readStorage, writeStorage } from "./storage.js";
 
 document.addEventListener("DOMContentLoaded", initLoginPage);
 
@@ -47,8 +48,8 @@ async function initLoginPage() {
   // (plexichat_server_url is the current key; plexichat_server_address is
   // the legacy fallback so an old saved address still restores).
   const saved =
-    localStorage.getItem("plexichat_server_url") ||
-    localStorage.getItem("plexichat_server_address") ||
+    readStorage("plexichat_server_url") ||
+    readStorage("plexichat_server_address") ||
     "";
   const initial = configuredUrl || saved;
 
@@ -56,7 +57,7 @@ async function initLoginPage() {
 
   // When a server URL is locked in config, save it and hide the field
   if (configuredUrl) {
-    localStorage.setItem("plexichat_server_url", configuredUrl);
+    writeStorage("plexichat_server_url", configuredUrl);
   }
   if (serverGroup && hideField) {
     serverGroup.style.display = "none";
@@ -232,8 +233,8 @@ async function generatePkcePair() {
 
 async function startOAuth(provider) {
   const redirectUri = window.location.origin + "/oauth-callback.html";
-  localStorage.setItem("plexichat_oauth_provider", provider);
-  localStorage.setItem("plexichat_oauth_redirect_uri", redirectUri);
+  writeStorage("plexichat_oauth_provider", provider);
+  writeStorage("plexichat_oauth_redirect_uri", redirectUri);
 
   // SECURITY: generate the PKCE verifier here so the server never sees the
   // secret half of the pair (code interception defense per RFC 7636).
@@ -280,7 +281,7 @@ async function handleLoginSubmit() {
   if (!base.startsWith("http")) base = "https://" + base;
 
   window.PlexiAPI.init(base, null);
-  localStorage.setItem("plexichat_server_url", base);
+  writeStorage("plexichat_server_url", base);
 
   const username = document.getElementById("username")?.value?.trim();
   const password = document.getElementById("password")?.value;
