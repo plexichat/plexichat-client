@@ -1,3 +1,10 @@
+import { isAppOpenable } from './ui.js';
+import { syncEvaluationNotice } from './ui.js';
+import { appAvailabilityLabel } from './ui.js';
+import { createIcon } from './ui.js';
+import { safeIconName } from './ui.js';
+import { setStatus } from './ui.js';
+import { elements } from './ui.js';
 // Suite home and feed rendering: the app grid, jump-back-in, recents, the
 // activity feeds, and the per-card Stash action menu.
 
@@ -48,13 +55,6 @@ import {
 import {
 } from '../launcher/filters.js';
 import {
-    elements,
-    setStatus,
-    safeIconName,
-    createIcon,
-    appAvailabilityLabel,
-    syncEvaluationNotice,
-    isAppOpenable,
 } from '../launcher/ui.js';
 import {
 } from '../shared/search.js';
