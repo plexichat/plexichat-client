@@ -476,11 +476,18 @@ export function setupComposerListeners() {
     }
   });
 
+  // Auto-growing the textarea reads scrollHeight right after writing height,
+  // which forces a synchronous layout on every keystroke. Coalesce to one
+  // measurement per animation frame.
+  let composerResizeFrame = null;
   messageInput?.addEventListener("input", (e) => {
-    // Auto-grow the textarea (Slack-style multi-line composer)
     if (typeof messageInput.style !== "undefined") {
-      messageInput.style.height = "auto";
-      messageInput.style.height = Math.min(messageInput.scrollHeight, 220) + "px";
+      if (composerResizeFrame !== null) cancelAnimationFrame(composerResizeFrame);
+      composerResizeFrame = requestAnimationFrame(() => {
+        composerResizeFrame = null;
+        messageInput.style.height = "auto";
+        messageInput.style.height = Math.min(messageInput.scrollHeight, 220) + "px";
+      });
     }
     // If input is empty, stop typing indicator
     if (!e.target.value.trim()) {
