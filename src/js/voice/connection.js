@@ -1,0 +1,626 @@
+import { } from '../app/init.js';
+// Voice state and the method groups merged onto VoiceManager by voice.js.
+// Peer connections and the SFU session.
+export function createConnectionMethods() {
+    return {
+_getAudioConstraints() {
+       return {
+         deviceId: localStorage.getItem('plexichat-voice-mic')
+           ? { exact: localStorage.getItem('plexichat-voice-mic') } : undefined,
+         echoCancellation: localStorage.getItem('plexichat-echo-cancellation') !== 'false',
+         noiseSuppression: localStorage.getItem('plexichat-noise-suppression') !== 'false',
+         autoGainControl: true,
+         acousticDefense: this._acousticDefenseEnabled,
+       };
+     },
+
+init() {
+         this._acousticDefenseEnabled = localStorage.getItem('plexichat-acoustic-defense') === 'true';
+         this._setupVoiceUI();
+         this._setupWebSocketHandlers();
+     },
+
+async joinChannel(channelId) {
+        if (this.currentChannelId === channelId) {
+            return;
+        }
+
+        // Check if we're on localhost (always allowed)
+        const isLocalhost = window.location.hostname === 'localhost' ||
+            window.location.hostname === '127.0.0.1' ||
+            window.location.hostname === '::1';
+
+        // Check if we're on HTTPS or localhost
+        const isSecure = window.location.protocol === 'https:' || isLocalhost;
+
+        if (!isSecure) {
+            window.showToast('Voice chat requires HTTPS. Please access the site via HTTPS.', 'error');
+            return;
+        }
+
+        // Check if mediaDevices is available
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            // On HTTPS but mediaDevices not available - likely self-signed cert issue
+            // or browser doesn't support WebRTC
+            const apiUrl = window.PLEXICHAT_API_URL || '';
+
+            if (window.location.protocol === 'https:') {
+                window.showToast('Voice chat requires accepting the server certificate first.', 'warning');
+                this._showCertificateInstructions(apiUrl ? new URL(apiUrl).origin : window.location.origin);
+            } else {
+                window.showToast('Voice chat is not available. Your browser may not support WebRTC.', 'error');
+            }
+            return;
+        }
+
+        // Additional check for secure context
+        if (!window.isSecureContext && !isLocalhost) {
+            window.showToast('Voice chat requires a secure context (HTTPS or localhost).', 'error');
+            return;
+        }
+
+        // Leave current channel if in one
+        if (this.currentChannelId) {
+            await this.leaveChannel();
+        }
+
+        try {
+            // Fetch ICE servers from server (includes TURN credentials). The
+            // request is time-boxed: with the uplink down this fetch used to
+            // hang, so clicking a voice channel did nothing at all for a
+            // minute or more before the join even started.
+            try {
+                const iceResponse = await fetch(`${PlexiAPI.baseUrl}/voice/ice-servers`, {
+                    headers: {
+                        'Authorization': `Bearer ${PlexiAPI?.token || window.PLEXICHAT_TOKEN || ''}`
+                    },
+                    signal: this._iceFetchSignal(5000)
+                });
+                if (iceResponse.ok) {
+                    const iceData = await iceResponse.json();
+                    if (iceData.ice_servers && iceData.ice_servers.length > 0) {
+                        this.iceServers = iceData.ice_servers;
+                        this.iceServersFetched = true;
+                        console.log('Fetched ICE servers from server:', this.iceServers.length);
+                    }
+                }
+            } catch (iceErr) {
+                console.warn('Failed to fetch ICE servers, using fallback:', iceErr);
+                // Keep fallback ICE servers
+            }
+
+            // Request microphone access
+            this.localStream = await navigator.mediaDevices.getUserMedia({
+                audio: this._getAudioConstraints(),
+                video: false
+            });
+
+            this.currentChannelId = channelId;
+
+            // The join is signalled over the gateway socket; if that is not
+            // open there is nothing to connect to, and waiting would just
+            // leave the panel on "Connecting...".
+            if (!AppState.ws || AppState.ws.readyState !== WebSocket.OPEN) {
+                throw new Error('Not connected to the server yet');
+            }
+
+            // Send voice connect to server
+            this._sendVoiceMessage(this.OPCODES.VOICE_CONNECT, {
+                channel_id: channelId
+            });
+
+            // Start the watchdog before the UI shows "Connecting..." so a
+            // silent voice server cannot leave it there indefinitely.
+            this._startConnectWatchdog();
+
+            // Setup speaking detection
+            this._setupSpeakingDetection();
+
+            // Start connection quality polling
+            this._startConnectionStatsPolling();
+
+            // Start TURN credential refresh
+            this.startTurnRefresh();
+
+            // Update UI
+            this._updateVoiceUI();
+            this._updateVoiceParticipants();
+            window.showToast('Joined voice channel', 'success');
+
+        } catch (err) {
+            console.error('Failed to join voice channel:', err);
+            if (err.name === 'NotAllowedError') {
+                window.showToast('Microphone access denied. Please allow microphone access to use voice chat.', 'error');
+            } else if (err.name === 'NotFoundError') {
+                window.showToast('No microphone found. Please connect a microphone to use voice chat.', 'error');
+            } else {
+                window.showToast('Failed to join voice channel: ' + err.message, 'error');
+            }
+            this._cleanup();
+        }
+    },
+
+async leaveChannel() {
+        if (!this.currentChannelId) return;
+
+        this._sendVoiceMessage(this.OPCODES.VOICE_DISCONNECT, {
+            channel_id: this.currentChannelId
+        });
+
+        this._cleanup();
+        this._updateVoiceUI();
+        window.showToast('Left voice channel', 'info');
+    },
+
+toggleMute() {
+        this.isMuted = !this.isMuted;
+        if (this.localStream) {
+            this.localStream.getAudioTracks().forEach(track => {
+                track.enabled = !this.isMuted;
+            });
+        }
+
+        this._sendVoiceStateUpdate();
+        this._updateVoiceUI();
+        this._emitVoiceState();
+    },
+
+toggleDeafen() {
+        this.isDeafened = !this.isDeafened;
+
+        // Mute all remote audio
+        this.remoteStreams.forEach((stream, peerId) => {
+            const safePeerId = this._sanitizePeerId(peerId);
+            const audioEl = document.getElementById(`voice-audio-${safePeerId}`);
+            if (audioEl) {
+                audioEl.muted = this.isDeafened;
+            }
+        });
+
+        // Also mute self when deafened
+        if (this.isDeafened && !this.isMuted) {
+            this.isMuted = true;
+            if (this.localStream) {
+                this.localStream.getAudioTracks().forEach(track => {
+                    track.enabled = false;
+                });
+            }
+        }
+
+        this._sendVoiceStateUpdate();
+        this._updateVoiceUI();
+        this._emitVoiceState();
+    },
+
+async toggleVideo() {
+        if (!this.currentChannelId) return;
+
+        try {
+            if (this.isVideoEnabled) {
+                // Stop video
+                const tracksToRemove = this.localVideoStream ? this.localVideoStream.getTracks() : [];
+                // Remove senders from all peer connections (only camera tracks)
+                this.peerConnections.forEach((pc) => {
+                    pc.getSenders().forEach(sender => {
+                        if (sender.track && tracksToRemove.includes(sender.track)) {
+                            try { pc.removeTrack(sender); } catch { }
+                        }
+                    });
+                });
+                if (this.localVideoStream) {
+                    this.localVideoStream.getTracks().forEach(track => track.stop());
+                    this.localVideoStream = null;
+                }
+                this.isVideoEnabled = false;
+            } else {
+                // Start video
+                const videoStream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 },
+                        frameRate: { ideal: 30 }
+                    }
+                });
+
+                this.localVideoStream = videoStream;
+                videoStream.getVideoTracks().forEach(track => {
+                    // Add to all peer connections
+                    this.peerConnections.forEach((pc) => pc.addTrack(track, videoStream));
+                });
+
+                this.isVideoEnabled = true;
+                this._showLocalVideo(videoStream);
+            }
+
+            this._sendVoiceStateUpdate();
+            this._updateVoiceUI();
+
+        } catch (err) {
+            console.error('Failed to toggle video:', err);
+            if (err.name === 'NotAllowedError') {
+                window.showToast('Camera access denied', 'error');
+            } else {
+                window.showToast('Failed to access camera: ' + err.message, 'error');
+            }
+        }
+    },
+
+async toggleScreenShare() {
+        if (!this.currentChannelId) return;
+
+        try {
+            if (this.isScreenSharing) {
+                // Stop screen share
+                if (this.screenStream) {
+                    this.screenStream.getTracks().forEach(track => {
+                        track.stop();
+                        this.peerConnections.forEach((pc) => {
+                            const sender = pc.getSenders().find(s => s.track === track);
+                            if (sender) {
+                                try { pc.removeTrack(sender); } catch { }
+                            }
+                        });
+                    });
+                    this.screenStream = null;
+                }
+                this.isScreenSharing = false;
+                this._hideScreenShare();
+            } else {
+                // Start screen share
+                this.screenStream = await navigator.mediaDevices.getDisplayMedia({
+                    video: {
+                        cursor: 'always',
+                        displaySurface: 'monitor'
+                    },
+                    audio: true
+                });
+
+                // Handle user stopping share via browser UI
+                this.screenStream.getVideoTracks()[0].onended = () => {
+                    this.toggleScreenShare();
+                };
+
+                this.screenStream.getTracks().forEach(track => {
+                    this.peerConnections.forEach((pc) => pc.addTrack(track, this.screenStream));
+                });
+
+                this.isScreenSharing = true;
+                this._showScreenShare(this.screenStream);
+            }
+
+            this._sendVoiceStateUpdate();
+            this._updateVoiceUI();
+
+        } catch (err) {
+            console.error('Failed to toggle screen share:', err);
+            if (err.name === 'NotAllowedError') {
+                // User cancelled - not an error
+            } else {
+                window.showToast('Failed to share screen: ' + err.message, 'error');
+            }
+        }
+    },
+
+_getLocalUserId() {
+        return String(AppState.currentUser?.id || '');
+    },
+
+_isPoliteFor(peerUserId) {
+        // Perfect negotiation: arbitrarily pick "polite" side to resolve glare.
+        // Higher user_id becomes polite (will rollback on collision), lower becomes impolite.
+        // Snowflake ids exceed Number.MAX_SAFE_INTEGER, so compare as strings.
+        const me = this._getLocalUserId() || '0';
+        const peer = String(peerUserId || '0');
+        if (!me || !peer || me === '0' || peer === '0') return true;
+        if (me.length !== peer.length) return me.length > peer.length;
+        return me > peer;
+    },
+
+_ensurePeerConnection(peerUserId) {
+        const peerId = String(peerUserId);
+        if (!peerId || peerId === this._getLocalUserId()) return null;
+        if (this.peerConnections.has(peerId)) return this.peerConnections.get(peerId);
+
+        const pc = new RTCPeerConnection({
+            iceServers: this.iceServers,
+            iceCandidatePoolSize: 10
+        });
+
+        pc.__makingOffer = false;
+
+        pc.onicecandidate = (event) => {
+            if (event.candidate) {
+                this._sendVoiceMessage(this.OPCODES.VOICE_ICE_CANDIDATE, {
+                    channel_id: this.currentChannelId,
+                    target_user_id: peerId,
+                    candidate: event.candidate.candidate,
+                    sdp_mid: event.candidate.sdpMid,
+                    sdp_mline_index: event.candidate.sdpMLineIndex
+                });
+            }
+        };
+
+        pc.ontrack = (event) => {
+            const stream = event.streams && event.streams[0] ? event.streams[0] : new MediaStream([event.track]);
+            this.remoteStreams.set(peerId, stream);
+            this._addRemoteAudio(peerId, stream);
+            if (event.track.kind === 'video') {
+                this._showRemoteVideo(peerId, stream);
+            }
+            this._updateVoiceParticipants();
+        };
+
+        pc.onconnectionstatechange = () => {
+            const state = pc.connectionState;
+            console.log('Voice peer connection state:', peerId, state);
+            if (state === 'failed' || state === 'disconnected') {
+                this._updateVoiceParticipants();
+                this._attemptReconnect();
+            }
+        };
+
+        pc.onnegotiationneeded = async () => {
+            try {
+                pc.__makingOffer = true;
+                const offer = await pc.createOffer();
+                await pc.setLocalDescription(offer);
+                this._sendVoiceMessage(this.OPCODES.VOICE_SDP_OFFER, {
+                    channel_id: this.currentChannelId,
+                    target_user_id: peerId,
+                    type: offer.type,
+                    sdp: offer.sdp
+                });
+            } catch (e) {
+                console.warn('Negotiation failed for', peerId, e);
+            } finally {
+                pc.__makingOffer = false;
+            }
+        };
+
+        // Add local tracks (mic always, plus optional video/screen)
+        if (this.localStream) {
+            this.localStream.getAudioTracks().forEach(track => pc.addTrack(track, this.localStream));
+        }
+        if (this.localVideoStream) {
+            this.localVideoStream.getVideoTracks().forEach(track => pc.addTrack(track, this.localVideoStream));
+        }
+        if (this.screenStream) {
+            this.screenStream.getTracks().forEach(track => pc.addTrack(track, this.screenStream));
+        }
+
+        this.peerConnections.set(peerId, pc);
+        this.peers.add(peerId);
+        return pc;
+    },
+
+_isSfuSessionMessage(data) {
+        if (data && data.renegotiation === true) return true;
+        const fromUserId = String((data && (data.from_user_id || data.user_id)) || '');
+        const me = this._getLocalUserId();
+        return !!fromUserId && !!me && fromUserId === me;
+    },
+
+_ensureSfuSession() {
+        if (this._sfuSession) return this._sfuSession;
+        if (typeof RTCPeerConnection === 'undefined') return null;
+
+        const pc = new RTCPeerConnection({
+            iceServers: this.iceServers,
+            iceCandidatePoolSize: 10
+        });
+        pc.__makingOffer = false;
+
+        pc.onicecandidate = (event) => {
+            if (event.candidate) {
+                this._sendVoiceMessage(this.OPCODES.VOICE_ICE_CANDIDATE, {
+                    channel_id: this.currentChannelId,
+                    candidate: event.candidate.candidate,
+                    sdp_mid: event.candidate.sdpMid,
+                    sdp_mline_index: event.candidate.sdpMLineIndex
+                });
+            }
+        };
+
+        pc.ontrack = (event) => {
+            const stream = event.streams && event.streams[0]
+                ? event.streams[0]
+                : new MediaStream([event.track]);
+            const key = `sfu-${event.track.kind}`;
+            this._sfuRemoteStreams.set(key, stream);
+            if (event.track.kind === 'audio') {
+                this._addRemoteAudio(key, stream);
+            } else if (event.track.kind === 'video') {
+                this._showRemoteVideo(key, stream);
+            }
+        };
+
+        pc.onconnectionstatechange = () => {
+            console.log('Voice SFU session state:', pc.connectionState);
+        };
+
+        pc.onnegotiationneeded = async () => {
+            try {
+                pc.__makingOffer = true;
+                const offer = await pc.createOffer();
+                await pc.setLocalDescription(offer);
+                this._sendVoiceMessage(this.OPCODES.VOICE_SDP_OFFER, {
+                    channel_id: this.currentChannelId,
+                    type: offer.type,
+                    sdp: offer.sdp
+                });
+            } catch (e) {
+                console.warn('SFU negotiation failed:', e);
+            } finally {
+                pc.__makingOffer = false;
+            }
+        };
+
+        // The SFU forwards this client's media to the other members, so its
+        // local tracks (mic, plus optional video/screen) are published here.
+        if (this.localStream) {
+            this.localStream.getAudioTracks().forEach((track) => pc.addTrack(track, this.localStream));
+        }
+        if (this.localVideoStream) {
+            this.localVideoStream.getVideoTracks().forEach((track) => pc.addTrack(track, this.localVideoStream));
+        }
+        if (this.screenStream) {
+            this.screenStream.getTracks().forEach((track) => pc.addTrack(track, this.screenStream));
+        }
+
+        this._sfuSession = pc;
+        return pc;
+    },
+
+async _answerServerOffer(data) {
+        const pc = this._ensureSfuSession();
+        if (!pc) return;
+        const run = () => this._applyServerOffer(pc, data);
+        const previous = this._sfuOfferChain || Promise.resolve();
+        this._sfuOfferChain = previous.then(run, run);
+        return this._sfuOfferChain;
+    },
+
+async _applyServerOffer(pc, data) {
+        // A queued offer whose session was torn down while it waited has no
+        // connection left to negotiate on.
+        if (this._sfuSession !== pc) return;
+        try {
+            if (pc.signalingState === 'have-local-offer') {
+                // Glare: the server initiated while we had our own offer out.
+                // Roll back and take theirs (the server is the authority on
+                // the media plane). Rollback is only legal in this state -- in
+                // `have-remote-offer` an earlier offer is mid-answer, which
+                // the chain above prevents but a reset session can still
+                // produce.
+                await pc.setLocalDescription({ type: 'rollback' });
+            }
+            await pc.setRemoteDescription(new RTCSessionDescription({
+                type: data.type || 'offer',
+                sdp: data.sdp
+            }));
+            const answer = await pc.createAnswer();
+            await pc.setLocalDescription(answer);
+            this._sendVoiceMessage(this.OPCODES.VOICE_SDP_ANSWER, {
+                channel_id: this.currentChannelId,
+                type: answer.type,
+                sdp: answer.sdp
+            });
+        } catch (err) {
+            console.error('Failed to answer server SDP offer:', err);
+        }
+    },
+
+async handleSDPOffer(data) {
+        try {
+            // A server-initiated renegotiation (a track newly forwarded to an
+            // already-connected client) is addressed to this client's own SFU
+            // session, not to a mesh peer.
+            if (this._isSfuSessionMessage(data)) {
+                await this._answerServerOffer(data);
+                return;
+            }
+
+            const fromUserId = String(data.from_user_id || data.user_id || '');
+            if (!fromUserId) return;
+            const pc = this._ensurePeerConnection(fromUserId);
+            if (!pc) return;
+
+            const polite = this._isPoliteFor(fromUserId);
+            const offerCollision = pc.__makingOffer || pc.signalingState !== 'stable';
+            if (offerCollision) {
+                if (!polite) {
+                    // Impolite side ignores glare.
+                    return;
+                }
+                // Polite side rolls back and accepts remote offer.
+                await pc.setLocalDescription({ type: 'rollback' });
+            }
+
+            await pc.setRemoteDescription(new RTCSessionDescription({
+                type: data.type || 'offer',
+                sdp: data.sdp
+            }));
+
+            const answer = await pc.createAnswer();
+            await pc.setLocalDescription(answer);
+
+            this._sendVoiceMessage(this.OPCODES.VOICE_SDP_ANSWER, {
+                channel_id: this.currentChannelId,
+                target_user_id: fromUserId,
+                type: answer.type,
+                sdp: answer.sdp
+            });
+        } catch (err) {
+            console.error('Failed to handle SDP offer:', err);
+        }
+    },
+
+async handleSDPAnswer(data) {
+        try {
+            // The server's answer to this client's own offer is addressed to
+            // the client itself, so it belongs on the SFU session; the per-peer
+            // mesh lookup would never find a connection for it.
+            if (this._isSfuSessionMessage(data)) {
+                const sfu = this._ensureSfuSession();
+                if (!sfu) return;
+                // A late or duplicated answer (the offer it belongs to was
+                // already rolled back) would throw and leave the session
+                // wedged, so apply it only where an answer is expected.
+                if (sfu.signalingState !== 'have-local-offer') {
+                    console.warn('Ignoring stale SFU answer in state:', sfu.signalingState);
+                    return;
+                }
+                await sfu.setRemoteDescription(new RTCSessionDescription({
+                    type: data.type || 'answer',
+                    sdp: data.sdp
+                }));
+                return;
+            }
+
+            const fromUserId = String(data.from_user_id || data.user_id || '');
+            if (!fromUserId) return;
+            const pc = this.peerConnections.get(fromUserId);
+            if (!pc) return;
+            await pc.setRemoteDescription(new RTCSessionDescription({
+                type: data.type || 'answer',
+                sdp: data.sdp
+            }));
+        } catch (err) {
+            console.error('Failed to set remote description:', err);
+        }
+    },
+
+async handleICECandidate(data) {
+        try {
+            // Candidates for this client's own SFU session are self-addressed.
+            if (this._isSfuSessionMessage(data)) {
+                const sfu = this._ensureSfuSession();
+                if (!sfu) return;
+                if (sfu.remoteDescription) {
+                    await sfu.addIceCandidate(new RTCIceCandidate({
+                        candidate: data.candidate,
+                        sdpMid: data.sdp_mid,
+                        sdpMLineIndex: data.sdp_mline_index
+                    }));
+                }
+                return;
+            }
+
+            const fromUserId = String(data.from_user_id || data.user_id || '');
+            if (!fromUserId) return;
+            const pc = this.peerConnections.get(fromUserId) || this._ensurePeerConnection(fromUserId);
+            if (!pc) return;
+
+            await pc.addIceCandidate(
+                new RTCIceCandidate({
+                    candidate: data.candidate,
+                    sdpMid: data.sdp_mid,
+                    sdpMLineIndex: data.sdp_mline_index
+                })
+            );
+        } catch (err) {
+            console.error('Failed to add ICE candidate:', err);
+        }
+    }
+    };
+}
