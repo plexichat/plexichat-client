@@ -89,8 +89,15 @@ export function createFindReplace(ctx) {
 
     if (!input) return;
 
+    // findInCode() scans and scrolls the editor; coalesce input events so a
+    // fast typist does not run one search per character.
+    var inputTimer = null;
     var newHandler = function () {
-      findInCode(1);
+      if (inputTimer) clearTimeout(inputTimer);
+      inputTimer = setTimeout(function () {
+        inputTimer = null;
+        findInCode(1);
+      }, 80);
     };
 
     input.removeEventListener("input", newHandler);
