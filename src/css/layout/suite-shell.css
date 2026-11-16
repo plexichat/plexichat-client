@@ -1043,3 +1043,24 @@
         animation: none !important;
     }
 }
+
+/* ---------- Aggregated app status chip ---------- */
+
+.suite-status-chip {
+    display: inline-flex;
+    align-items: center;
+    max-width: 240px;
+    padding: 3px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-full);
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    font-size: var(--text-2xs);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.suite-status-chip.hidden { display: none; }
+.suite-status-chip[data-status='error'] { color: var(--error, var(--danger)); border-color: var(--error, var(--danger)); }
+.suite-status-chip[data-status='offline'] { color: var(--warning); border-color: var(--warning); }

@@ -15,7 +15,7 @@ import { createRovingFocus } from './shared/roving-tabindex.js';
 import { announceSuiteStatus, ensureLiveRegion } from './shared/status.js';
 import { wireSearchAnnouncements } from './shared/search-a11y.js';
 import { createPickerNavigation } from './shared/picker-navigation.js';
-import { createPickerNavigation } from './shared/picker-navigation.js';
+import { createAggregatedStatusRegion } from './shared/status-aggregate.js';
 import {
     ensureAccessibleName,
     nameInteractiveElements,
@@ -554,8 +554,29 @@ function initEditorAdapters() {
     }
 }
 
+// One aggregate for every app's save/sync/offline/error state. Apps
+// report through `suitestatus` CustomEvents; connectivity comes from
+// the window online/offline events. The visible chip mirrors the same
+// priority-ordered result for sighted users.
+function wireAggregatedStatus() {
+    let chip = document.getElementById('suite-status-chip');
+    const actions = document.querySelector('.suite-topbar-actions');
+    if (!chip && actions) {
+        chip = document.createElement('span');
+        chip.id = 'suite-status-chip';
+        chip.className = 'suite-status-chip hidden';
+        chip.setAttribute('role', 'status');
+        chip.setAttribute('aria-live', 'polite');
+        actions.prepend(chip);
+    }
+    const region = createAggregatedStatusRegion({ chip });
+    window.PlexiSuiteStatus = region;
+    return region;
+}
+
 async function boot() {
     ensureLiveRegion();
+    wireAggregatedStatus();
     registerSuiteCommands();
     wireCommandPalette();
     wireShortcutsOverlay();
