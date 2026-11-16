@@ -256,7 +256,18 @@ async function startOAuth(provider) {
   // Keep the verifier in sessionStorage (cleared when the tab closes) — it
   // must be presented at the OAuth callback. The server never sees it; it
   // receives only the S256 challenge sent with the request above.
-  sessionStorage.setItem("plexichat_oauth_code_verifier", pkce.verifier);
+  // Blocked storage used to throw here, so the provider redirect never
+  // happened and the click looked like a dead button. Let the redirect run;
+  // the callback reports the missing verifier instead.
+  try {
+    sessionStorage.setItem("plexichat_oauth_code_verifier", pkce.verifier);
+  } catch {
+    showStatus(
+      "This browser blocks storage, so sign-in cannot finish. Enable storage and retry.",
+      "error",
+    );
+    return;
+  }
   const authorizationUrl = result.url || result.auth_url;
   if (authorizationUrl) {
     if (!isSafeRedirectUrl(authorizationUrl)) {
