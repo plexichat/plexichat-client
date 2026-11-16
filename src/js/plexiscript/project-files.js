@@ -6,6 +6,7 @@ import { upsertFile, removeFile } from "../plexiscript/project.js";
 import { openFileFromDisk } from "../plexiscript/file-handlers.js";
 import { sanitizePath, detectBinary, MAX_FILE_SIZE } from "../plexiscript/security.js";
 import { validateFileNameInput } from "../plexiscript/file-name.js";
+import { setFileDirty, clearAllDirty } from "../plexiscript/tabs.js";
 import { getStashItems, uploadStashFile, createStashDownloadTicket, redeemStashDownloadTicket } from "../api/stash.js";
 
 export function createProjectFiles(ctx) {
@@ -75,7 +76,13 @@ export function createProjectFiles(ctx) {
           var fromId = e.dataTransfer.getData("text/plain");
           if (fromId && fromId !== file.id) reorderFiles(fromId, file.id);
         });
+        var dirty = document.createElement("span");
+        dirty.className = "plexiscript-file-tab-dirty" + (file.dirty ? " visible" : "");
+        dirty.title = "Unsaved changes";
+        dirty.setAttribute("aria-label", "Unsaved changes");
+        dirty.textContent = "\u25cf";
         tab.appendChild(label);
+        tab.appendChild(dirty);
         tab.appendChild(close);
         tabs.appendChild(tab);
       })(state.files[i]);
@@ -150,6 +157,43 @@ export function createProjectFiles(ctx) {
     if (!tabs) return;
     var target = tabs.querySelector('[data-file-id="' + id + '"]');
     if (target) beginInlineRename(id, target);
+  }
+
+  // Per-tab unsaved marker. Only the indicator DOM is touched on each keystroke
+  // so typing never rebuilds the tabs (and never disrupts inline rename).
+  function markFileDirty(id, dirty) {
+    var target = (state.files || []).find(function (f) { return f.id === id; });
+    if (!target || !!target.dirty === !!dirty) return;
+    state.files = setFileDirty(state.files, id, dirty);
+    var tabs = $(MODAL_ID + "-file-tabs");
+    if (!tabs) return;
+    var tab = tabs.querySelector('[data-file-id="' + id + '"]');
+    if (!tab) return;
+    var dot = tab.querySelector(".plexiscript-file-tab-dirty");
+    if (!dot) {
+      dot = document.createElement("span");
+      dot.className = "plexiscript-file-tab-dirty";
+      dot.title = "Unsaved changes";
+      dot.setAttribute("aria-label", "Unsaved changes");
+      dot.textContent = "\u25cf";
+      var closeBtn = tab.querySelector(".plexiscript-file-tab-close");
+      tab.insertBefore(dot, closeBtn);
+    }
+    dot.classList.toggle("visible", !!dirty);
+    tab.classList.toggle("dirty", !!dirty);
+  }
+
+  function markActiveFileDirty() { markFileDirty(state.activeFileId, true); }
+
+  function clearFileDirtyFlags() {
+    state.files = clearAllDirty(state.files);
+    var tabs = $(MODAL_ID + "-file-tabs");
+    if (!tabs) return;
+    tabs.querySelectorAll(".plexiscript-file-tab").forEach(function (tab) {
+      tab.classList.remove("dirty");
+      var dot = tab.querySelector(".plexiscript-file-tab-dirty");
+      if (dot) dot.classList.remove("visible");
+    });
   }
 
   function reorderFiles(fromId, toId) {

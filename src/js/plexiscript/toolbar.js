@@ -21,6 +21,7 @@ export function createToolbar(ctx) {
   function renderFileTabs(...a) { return ctx.renderFileTabs(...a); }
   function addNewFile(...a) { return ctx.addNewFile(...a); }
   function openQuickOpen(...a) { return ctx.openQuickOpen(...a); }
+  function toggleSplitView(...a) { return ctx.toggleSplitView(...a); }
   function openFileFromDiskAction(...a) { return ctx.openFileFromDiskAction(...a); }
   function saveToStash(...a) { return ctx.saveToStash(...a); }
   function openFromStash(...a) { return ctx.openFromStash(...a); }
@@ -72,6 +73,7 @@ export function createToolbar(ctx) {
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-lines" title="Line Numbers"><i class="ph ph-number-square-eight"></i></button>' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-wrap" title="Word Wrap"><i class="ph ph-text-aa"></i></button>' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-minimap" title="Minimap"><i class="ph ph-map-trifold"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-split-view" title="Split editor"><i class="ph ph-columns"></i></button>' +
         '</div>' +
         '<div class="plexiscript-toolbar-group">' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-find" title="Find (Ctrl+F)"><i class="ph ph-magnifying-glass"></i></button>' +
@@ -214,6 +216,8 @@ export function createToolbar(ctx) {
     if (newFileBtn) newFileBtn.addEventListener("click", addNewFile);
     var quickOpenBtn = $(MODAL_ID + "-quick-open");
     if (quickOpenBtn) quickOpenBtn.addEventListener("click", openQuickOpen);
+    var splitBtn = $(MODAL_ID + "-split-view");
+    if (splitBtn) splitBtn.addEventListener("click", toggleSplitView);
     var openFileBtn = $(MODAL_ID + "-open-file");
     if (openFileBtn) openFileBtn.addEventListener("click", openFileFromDiskAction);
     var openStashBtn = $(MODAL_ID + "-open-stash");

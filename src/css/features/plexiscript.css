@@ -833,3 +833,66 @@
 .plexiscript-quick-open-row:hover, .plexiscript-quick-open-row.active { background: rgb(99 102 241 / 0.2); }
 .plexiscript-quick-open-empty { padding: 12px; color: var(--text-muted); font-size: var(--text-xs); text-align: center; }
 .plexiscript-quick-open-hint { padding: 6px 10px; border-top: 1px solid var(--bg-tertiary); color: var(--text-muted); font-size: var(--text-2xs); }
+
+/* Unsaved-changes indicator on file tabs */
+.plexiscript-file-tab-dirty {
+  visibility: hidden;
+  color: var(--accent);
+  font-size: 0.7rem;
+  line-height: 1;
+}
+
+.plexiscript-file-tab-dirty.visible {
+  visibility: visible;
+}
+
+/* Split editor view */
+.plexiscript-split-pane {
+  display: none;
+  flex: 1 1 50%;
+  min-width: 0;
+  flex-direction: column;
+  border-left: 1px solid var(--bg-tertiary);
+  background: var(--plexiscript-bg, var(--bg-primary));
+}
+
+.plexiscript-split .plexiscript-split-pane {
+  display: flex;
+}
+
+.plexiscript-split .plexiscript-editor-main {
+  flex: 1 1 50%;
+}
+
+.plexiscript-split-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--bg-tertiary);
+}
+
+.plexiscript-split-select {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  border: 1px solid var(--bg-tertiary);
+  border-radius: 4px;
+  font-size: var(--text-xs);
+  padding: 2px 4px;
+}
+
+.plexiscript-split-editor {
+  flex: 1;
+  width: 100%;
+  resize: none;
+  border: 0;
+  padding: 8px;
+  background: var(--plexiscript-bg, var(--bg-primary));
+  color: var(--plexiscript-fg, var(--text-primary));
+  font-family: 'Fira Code', Consolas, monospace;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  outline: none;
+}

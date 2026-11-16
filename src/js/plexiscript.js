@@ -88,6 +88,9 @@ var PlexiscriptManager = (function () {
     minimapTimer: null,
     // Active snippet (tab-stop navigation after inserting a completion).
     activeSnippet: null,
+    // Split-editor view: secondary pane state.
+    splitView: false,
+    splitFileId: null,
   };
 
   var LANGUAGES = {
@@ -257,6 +260,11 @@ var PlexiscriptManager = (function () {
     minimap.style.display = "none";
     container.appendChild(minimap);
     state.minimapEl = minimap;
+
+    var splitPane = document.createElement("div");
+    splitPane.className = "plexiscript-split-pane";
+    splitPane.id = MODAL_ID + "-split-pane";
+    container.appendChild(splitPane);
 
     var view = createEditorModule(main, {
       language: state.language,
@@ -637,6 +645,7 @@ var PlexiscriptManager = (function () {
   // ---- Remote Operations + live collaboration ----------------------------
 
   function onLocalContentChange(newContent) {
+    __ctx.markActiveFileDirty(true);
     if (state.readOnly || state.closed || !state.artifactId) {
       state.lastEmittedContent = newContent;
       return;
@@ -835,6 +844,9 @@ var PlexiscriptManager = (function () {
   function loadFromPayload(...a) { return __ctx.loadFromPayload(...a); }
   function openFindReplace(...a) { return __ctx.openFindReplace(...a); }
   function openQuickOpen(...a) { return __ctx.openQuickOpen(...a); }
+  function markActiveFileDirty(...a) { return __ctx.markActiveFileDirty(...a); }
+  function toggleSplitView(...a) { return __ctx.toggleSplitView(...a); }
+  function renderSplitView(...a) { return __ctx.renderSplitView(...a); }
   function switchActiveFile(...a) { return __ctx.switchActiveFile(...a); }
   function persistSnapshot(...a) { return __ctx.persistSnapshot(...a); }
   function renderMinimap(...a) { return __ctx.renderMinimap(...a); }

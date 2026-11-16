@@ -17,6 +17,7 @@ export function createPersist(ctx) {
   function currentActiveFile(...a) { return ctx.currentActiveFile(...a); }
   function flushActiveFileContent(...a) { return ctx.flushActiveFileContent(...a); }
   function renderFileTabs(...a) { return ctx.renderFileTabs(...a); }
+  function clearFileDirtyFlags(...a) { return ctx.clearFileDirtyFlags(...a); }
   function updateUndoButtons(...a) { return ctx.updateUndoButtons(...a); }
   function updateStatusBar(...a) { return ctx.updateStatusBar(...a); }
 
@@ -127,9 +128,11 @@ export function createPersist(ctx) {
           window.showToast("Save failed: " + (res.error.message || "error"), "error");
         } else {
           state.dirty = false;
+          clearFileDirtyFlags();
         }
       } else {
         state.dirty = false;
+        clearFileDirtyFlags();
       }
     } catch {
       // best-effort; retry on the next interval while still dirty
