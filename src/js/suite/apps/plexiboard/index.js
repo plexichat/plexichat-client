@@ -39,3 +39,4 @@ export * from './search.js';
 export * from './capability.js';
 export * from './workspace.js';
 export * from './presence.js';
+export * from './tools.js';

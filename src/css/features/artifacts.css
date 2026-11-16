@@ -982,3 +982,58 @@
 .plexiboard-connection[data-connection="offline"] {
     color: var(--text-muted);
 }
+
+/* ==================== PlexiBoard tools ==================== */
+.plexiboard-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 4px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+}
+
+.plexiboard-tool {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-width: 52px;
+    padding: 6px 4px;
+    color: var(--text-muted);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.plexiboard-tool:hover:not(:disabled) {
+    color: var(--text-primary);
+    background: var(--bg-hover);
+}
+
+.plexiboard-tool.is-active {
+    color: #b78bff;
+    border-color: rgb(175 122 255 / 0.4);
+    background: rgb(175 122 255 / 0.12);
+}
+
+.plexiboard-tool:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.plexiboard-tool-icon {
+    font-size: var(--text-lg);
+}
+
+.plexiboard-tool-label {
+    font-size: var(--text-2xs);
+}
+
+.plexiboard-tool-shortcut {
+    font-size: var(--text-2xs);
+    color: var(--text-muted);
+}
