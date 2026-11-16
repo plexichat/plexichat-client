@@ -58,6 +58,13 @@ window.MessageScroller = window.MessageScroller || (function() {
         let scrollFrame = 0;
 
         const handleScroll = async () => {
+            // If a large channel is being window-rendered, swap the visible
+            // slice before any layout reads below. updateFromList is a no-op
+            // when the slice has not moved, so ordinary scroll frames are cheap.
+            if (window.MessageVirtualList) {
+                window.MessageVirtualList.updateFromList(list);
+            }
+
             const nearBottom = this.isNearBottom(container, 150);
             
             // nearTop: scrolled near the top of the content

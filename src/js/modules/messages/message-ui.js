@@ -11,7 +11,7 @@ import { createDebounceGate } from '../../suite/shared/search.js';
 // never depends on the window-global bridge installed at app runtime.
 import { escapeAttribute, escapeHtml } from '../../ui/sanitize.js';
 import { normalizeTimestampMs } from '../../ui/format.js';
-import { readStorage, writeStorage, removeStorage } from '../../storage.js';
+import { readStorage } from '../../storage.js';
 
 window.MessageUI = window.MessageUI || (function () {
     return {
@@ -50,11 +50,31 @@ window.MessageUI = window.MessageUI || (function () {
 
             const messages = AppState.messages[channelId] || [];
             if (messages.length === 0) {
+                if (window.MessageVirtualList) window.MessageVirtualList.clear(list);
                 list.innerHTML = typeof MessageRenderer !== 'undefined' && typeof MessageRenderer.emptyStateHTML === 'function'
                     ? MessageRenderer.emptyStateHTML()
                     : '<div class="no-messages">No messages yet. Start the conversation!</div>';
                 return;
             }
+
+            // Windowed rendering for large channels (see message-virtual-list).
+            const virtualOptions = handlers && handlers.virtual;
+            if (window.MessageVirtualList && typeof window.MessageVirtualList.shouldVirtualize === 'function'
+                && window.MessageVirtualList.shouldVirtualize(messages, virtualOptions || {})) {
+                const container = list.closest(".messages-container") || list.parentElement;
+                const lastRead = AppState.lastRead[String(channelId)];
+                const lastReadIndex = lastRead && lastRead.messageId
+                    ? messages.findIndex(m => String(m.id) === String(lastRead.messageId))
+                    : -1;
+                return window.MessageVirtualList.renderWindow(
+                    list,
+                    messages,
+                    (msg, all, index, h) => this.createMessageElement(msg, all, index, h),
+                    window.MessageVirtualList.measure(container),
+                    { handlers, lastReadIndex, channelId, container },
+                );
+            }
+            if (window.MessageVirtualList) window.MessageVirtualList.clear(list);
 
             const INITIAL_RENDER_COUNT = 100;
             const totalCount = messages.length;
