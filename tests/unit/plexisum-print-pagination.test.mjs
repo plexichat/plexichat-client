@@ -88,15 +88,17 @@ test('print panel paginates the preview and supports page navigation', () => {
   const panel = root.querySelector('[aria-label="Print layout"]');
   assert.ok(panel);
 
-  const label = panel.querySelector('.plexisum-print-page-label');
-  assert.match(label.textContent, /^Page 1 of 1$/, 'whole range fits one page by default');
+  // renderPage() rebuilds the nav on every change, so the label has to be
+  // re-queried: a captured node is detached the moment anything re-renders.
+  const pageLabel = () => panel.querySelector('.plexisum-print-page-label').textContent;
+  assert.match(pageLabel(), /^Page 1 of 1$/, 'whole range fits one page by default');
 
   panel.querySelector('[aria-label="Rows per page"]').value = '2';
   panel.querySelector('[aria-label="Rows per page"]').dispatchEvent(new window.Event('input', { bubbles: true }));
-  assert.match(label.textContent, /^Page 1 of 2$/, 'two row bands now');
+  assert.match(pageLabel(), /^Page 1 of 2$/, 'two row bands now');
 
   panel.querySelector('[aria-label="Next page"]').click();
-  assert.match(label.textContent, /^Page 2 of 2$/);
+  assert.match(pageLabel(), /^Page 2 of 2$/);
   assert.equal(panel.querySelector('[aria-label="Previous page"]').disabled, false);
   assert.equal(panel.querySelector('[aria-label="Next page"]').disabled, true);
 

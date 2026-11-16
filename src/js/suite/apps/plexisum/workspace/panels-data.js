@@ -76,17 +76,20 @@ export function paginateGrid(grid, options = {}) {
     const rowsPerPage = Math.max(1, Math.floor(Number(options.rowsPerPage) || 20));
     const colsPerPage = Math.max(1, Math.floor(Number(options.colsPerPage) || 8));
     const source = Array.isArray(grid) ? grid : [];
-    const rowCount = source.length;
     const colCount = source.reduce((max, row) => Math.max(max, row.length), 0);
+    // When the first row is a sheet header it repeats on every page and takes
+    // one of the `rowsPerPage` slots, so a page never grows past its budget.
+    const header = options.headerRow && source.length > 0 ? source[0] : null;
+    const body = header ? source.slice(1) : source;
+    const rowCount = body.length;
+    const dataPerPage = header ? Math.max(1, rowsPerPage - 1) : rowsPerPage;
     const pages = [];
-    for (let rowStart = 0; rowStart < rowCount; rowStart += rowsPerPage) {
+    for (let rowStart = 0; rowStart < rowCount; rowStart += dataPerPage) {
         for (let colStart = 0; colStart < colCount; colStart += colsPerPage) {
             const rows = [];
-            if (options.headerRow && rowStart > 0 && source.length) {
-                rows.push(source[0].slice(colStart, colStart + colsPerPage));
-            }
-            for (let r = rowStart; r < Math.min(rowStart + rowsPerPage, rowCount); r += 1) {
-                rows.push(source[r].slice(colStart, colStart + colsPerPage));
+            if (header) rows.push(header.slice(colStart, colStart + colsPerPage));
+            for (let r = rowStart; r < Math.min(rowStart + dataPerPage, rowCount); r += 1) {
+                rows.push(body[r].slice(colStart, colStart + colsPerPage));
             }
             pages.push({ rows, rowStart, colStart });
         }
@@ -859,7 +862,9 @@ export function installDataPanels(ctx) {
 
     const recompute = () => {
         const result = paginateGrid(buildGrid(), {
-            rowsPerPage: rowsPerPage.value,
+            // The sheet header repeats on every page and consumes one slot, so
+            // the control's value counts data rows and asks for one more.
+            rowsPerPage: Math.max(1, Math.floor(Number(rowsPerPage.value) || 20)) + 1,
             colsPerPage: colsPerPage.value,
             headerRow: true,
         });
