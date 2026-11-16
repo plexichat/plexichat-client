@@ -14,9 +14,13 @@
 import {
     safeStorageRemove,
 } from './storage.js';
+import { shallowClone } from './immutable.js';
 
 /** @type {string} */
 const cacheVersion = "1.1";
+
+/** Clone counters — cheap shallow clones vs opt-in full clones (perf telemetry). */
+const _cloneStats = { shallow: 0, deep: 0 };
 
 /**
  * Hard bound on the in-memory Maps. Keys are request URLs / server ETags;
@@ -90,18 +94,29 @@ function configureCacheTTL(config) {
 }
 
 /**
- * Deep-clone a cached value so callers cannot mutate the stored entry.
- * Uses structuredClone when available, JSON round-trip otherwise.
+ * Structural (shallow) clone of a cached value. Large responses are nested
+ * snapshots (arrays of messages/members); deep-cloning them on every read was
+ * O(total nested bytes) and the dominant allocation cost on cache hits. The
+ * top-level container is copied so callers can add/remove entries safely,
+ * while nested records are shared by reference (structural sharing). Cached
+ * snapshots are treated as immutable; callers that truly need a detached
+ * nested graph can pass { deepClone: true } to _getCached/_peekCached.
  * @param {*} value
  * @returns {*}
  */
 function _cloneCachedValue(value) {
     if (value === null || typeof value !== "object") return value;
+    _cloneStats.shallow += 1;
+    return shallowClone(value);
+}
+
+/** Full detachment for the rare caller that mutates nested cached records. */
+function _deepCloneCachedValue(value) {
+    _cloneStats.deep += 1;
+    if (value === null || typeof value !== "object") return value;
     try {
         if (typeof structuredClone === "function") return structuredClone(value);
-    } catch {
-        // Fall through to JSON clone
-    }
+    } catch {}
     try {
         return JSON.parse(JSON.stringify(value));
     } catch {
@@ -116,13 +131,14 @@ function _cloneCachedValue(value) {
  * @returns {*|null}
  */
 function _getCached(key, opts = {}) {
+    const clone = opts.deepClone ? _deepCloneCachedValue : _cloneCachedValue;
     const cached = _cache.get(key);
     if (!cached) return null;
     if (Date.now() < cached.expires) {
-        return _cloneCachedValue(cached.data);
+        return clone(cached.data);
     }
     if (opts.allowStale) {
-        return _cloneCachedValue(cached.data);
+        return clone(cached.data);
     }
     _cache.delete(key);
     return null;
@@ -136,10 +152,10 @@ function _getCached(key, opts = {}) {
  * @param {string} key
  * @returns {*|null}
  */
-function _peekCached(key) {
+function _peekCached(key, opts = {}) {
     const cached = _cache.get(key);
     if (!cached) return null;
-    return _cloneCachedValue(cached.data);
+    return (opts.deepClone ? _deepCloneCachedValue : _cloneCachedValue)(cached.data);
 }
 
 /**
@@ -335,6 +351,10 @@ function warmCache(endpoint, data, ttl = null) {
  * Get cache statistics.
  * @returns {CacheStats}
  */
+function getCloneStats() {
+    return { shallow: _cloneStats.shallow, deep: _cloneStats.deep };
+}
+
 function getCacheStats() {
     let totalSize = 0;
     let expiredCount = 0;
@@ -383,5 +403,6 @@ export {
     _savePersistentCache,
     warmCache,
     getCacheStats,
+    getCloneStats,
     cleanupCache,
 };
