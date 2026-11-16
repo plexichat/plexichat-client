@@ -31,6 +31,7 @@ import {
     promptPasteText,
     promptTable,
 } from '../prompt-dialogs.js';
+import { ensureAccessibleNames, setToggleActive, syncToggleState } from './a11y.js';
 
 function sanitizeImageUrl(url) {
     if (typeof url !== 'string') return null;
@@ -81,6 +82,17 @@ function manager() {
 export function wireRibbonActions() {
     var container = document.querySelector(".plexiscribe-ribbon");
     if (!container) return;
+    ensureAccessibleNames(document);
+
+    var tablist = container.querySelector(".plexiscribe-ribbon-tabs");
+    if (tablist) tablist.setAttribute("role", "tablist");
+    container.querySelectorAll(".plexiscribe-ribbon-tab").forEach(function (t) {
+        t.setAttribute("role", "tab");
+        t.setAttribute("aria-selected", t.classList.contains("active") ? "true" : "false");
+    });
+    container.querySelectorAll(".plexiscribe-ribbon-panel").forEach(function (p) {
+        p.setAttribute("role", "tabpanel");
+    });
 
     function editorElement() {
         var el = document.querySelector(".plexiscribe-editor");
@@ -94,6 +106,7 @@ export function wireRibbonActions() {
             var target = tab.getAttribute("data-tab");
             container.querySelectorAll(".plexiscribe-ribbon-tab").forEach(function (t) {
                 t.classList.toggle("active", t === tab);
+                t.setAttribute("aria-selected", t === tab ? "true" : "false");
             });
             container.querySelectorAll(".plexiscribe-ribbon-panel").forEach(function (panel) {
                 panel.classList.toggle("active", panel.getAttribute("data-panel") === target);
@@ -258,10 +271,12 @@ export function wireRibbonActions() {
                 case "zoom-out":
                     if (mgr && typeof mgr.changeZoom === "function") mgr.changeZoom(-10);
                     break;
-                case "toggle-ruler":
+                case "toggle-ruler": {
                     var ruler = document.getElementById("plexiscribe-modal-ruler");
-                    if (ruler) ruler.classList.toggle("hidden");
+                    var visible = ruler ? ruler.classList.toggle("hidden") === false : false;
+                    setToggleActive(el, visible);
                     break;
+                }
                 case "columns": {
                     var colCount = await promptColumns();
                     if (colCount == null) break;
@@ -276,6 +291,10 @@ export function wireRibbonActions() {
                 case "web-layout": {
                     var pageContainer = document.querySelector(".plexiscribe-page-container");
                     if (pageContainer) pageContainer.classList.toggle("plexiscribe-web-layout", action === "web-layout");
+                    setToggleActive(el, true);
+                    container.querySelectorAll('[data-action="print-layout"], [data-action="web-layout"]').forEach(function (btn) {
+                        if (btn !== el) setToggleActive(btn, false);
+                    });
                     break;
                 }
                 case "header-footer":
@@ -358,6 +377,7 @@ export function wireRibbonActions() {
                     if (mgr && typeof mgr.showNotes === "function") mgr.showNotes();
                     break;
             }
+            syncToggleState(action, document);
         });
     });
 

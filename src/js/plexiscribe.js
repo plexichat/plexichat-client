@@ -62,6 +62,9 @@ var PlexiscribeManager = (function () {
     charCount: 0,
     pageCount: 1,
     currentPage: 1,
+    language: (typeof navigator !== "undefined" && navigator.language) || "en-US",
+    saving: false,
+    saveFailed: false,
     zoom: 100,
     showRuler: true,
     darkMode: true,
@@ -167,6 +170,7 @@ var PlexiscribeManager = (function () {
     pushUndoSnapshot();
     if (!state.readOnly) {
       state.dirty = true;
+      updateStatusBar();
       clearTimeout(state.saveTimer);
       state.saveTimer = setTimeout(persistSnapshot, AUTO_SAVE_INTERVAL_MS);
       emitGranularOps();

@@ -1356,3 +1356,15 @@
 .pcx-dialog.plexiscribe-form-dialog .pcx-dialog-footer:empty {
   display: none;
 }
+
+.plexiscribe-statusbar [data-status="save"].save-saved {
+  color: var(--success, #4ade80);
+}
+
+.plexiscribe-statusbar [data-status="save"].save-pending {
+  color: var(--warning, #fbbf24);
+}
+
+.plexiscribe-statusbar [data-status="save"].save-error {
+  color: var(--error, #f87171);
+}

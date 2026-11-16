@@ -2,6 +2,7 @@
 // by W3-RFB refactor. Behavior-preserving: cross-section references
 // resolve late through `ctx` so initialization order never matters.
 import { diffText, renderTrackedHtml, acceptAll, rejectAll, toChangeRecords } from "../plexiscribe/track.js";
+import { setToggleActive } from "./toolbar/a11y.js";
 
 export function createAnnotations(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -178,8 +179,7 @@ export function createAnnotations(ctx) {
   }
 
   function setTrackButtonActive(active) {
-    var btn = document.querySelector('[data-action="track-changes"]');
-    if (btn) btn.classList.toggle("active", !!active);
+    setToggleActive(document.querySelector('[data-action="track-changes"]'), active);
   }
 
   function toggleTrackChanges() {
