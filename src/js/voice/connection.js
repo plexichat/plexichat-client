@@ -1,5 +1,6 @@
 import { } from '../app/init.js';
 import { readStorage } from '../storage.js';
+import { normalizeIceServers } from './ids.js';
 // Voice state and the method groups merged onto VoiceManager by voice.js.
 // Peer connections and the SFU session.
 export function createConnectionMethods() {
@@ -79,8 +80,9 @@ async joinChannel(channelId) {
                 });
                 if (iceResponse.ok) {
                     const iceData = await iceResponse.json();
-                    if (iceData.ice_servers && iceData.ice_servers.length > 0) {
-                        this.iceServers = iceData.ice_servers;
+                    const normalized = normalizeIceServers(iceData && iceData.ice_servers);
+                    if (normalized) {
+                        this.iceServers = normalized;
                         this.iceServersFetched = true;
                         console.log('Fetched ICE servers from server:', this.iceServers.length);
                     }

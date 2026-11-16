@@ -1,4 +1,4 @@
-import { stringifySnowflakeIds } from './ids.js';
+import { stringifySnowflakeIds, normalizeIceServers } from './ids.js';
 // Voice state and the method groups merged onto VoiceManager by voice.js.
 // Signalling, speaking detection and reconnects.
 export function createSessionMethods() {
@@ -47,9 +47,10 @@ handleVoiceServerUpdate(data) {
         // tear the channel down on a slow but working connection.
         this._clearConnectWatchdog();
 
-        // Update ICE servers if provided
-        if (data.ice_servers && data.ice_servers.length > 0) {
-            this.iceServers = data.ice_servers;
+        // Update ICE servers if provided, after bounding the list.
+        const normalizedIce = normalizeIceServers(data.ice_servers);
+        if (normalizedIce) {
+            this.iceServers = normalizedIce;
             this.iceServersFetched = true;
             console.log('Updated ICE servers from server:', this.iceServers.length);
         }

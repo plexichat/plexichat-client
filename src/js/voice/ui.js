@@ -1,5 +1,7 @@
 // Voice state and the method groups merged onto VoiceManager by voice.js.
 // Voice UI, recording and participant menus.
+import { normalizeIceServers } from './ids.js';
+
 export function createUiMethods() {
     return {
 _hideRecordingIndicator() {
@@ -265,8 +267,8 @@ startTurnRefresh() {
                 });
                 if (response.ok) {
                     const iceData = await response.json();
-                    if (iceData.ice_servers && iceData.ice_servers.length > 0) {
-                        const newIceServers = iceData.ice_servers;
+                    const newIceServers = normalizeIceServers(iceData && iceData.ice_servers);
+                    if (newIceServers) {
                         this.iceServers = newIceServers;
                         for (const [_, pc] of this.peerConnections) {
                             try {
