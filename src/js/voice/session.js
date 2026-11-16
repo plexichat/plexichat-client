@@ -7,6 +7,15 @@ import { stringifySnowflakeIds, normalizeIceServers } from './ids.js';
 const MAX_PEERS_PER_UPDATE = 64;
 const MAX_VOICE_ID_LENGTH = 64;
 
+// Quality / speaking frames are telemetry from the server, not trusted numbers.
+// A NaN, Infinity, negative or huge value used to be stored or written to an
+// inline width style. Clamp every field to its real-world range.
+function clampVoiceNumber(value, min, max) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return 0;
+    return Math.min(max, Math.max(min, n));
+}
+
 export function createSessionMethods() {
     return {
 handleVoiceStateUpdate(data) {
@@ -36,12 +45,14 @@ handleVoiceStateUpdate(data) {
     },
 
 handleQualityUpdate(data) {
-        const peerId = data.peer_id || data.from_user_id;
-        if (!peerId) return;
+        const rawId = data.peer_id || data.from_user_id;
+        if (typeof rawId !== 'string' && typeof rawId !== 'number') return;
+        const peerId = String(rawId);
+        if (!peerId || peerId.length > MAX_VOICE_ID_LENGTH) return;
         this._connectionQuality.set(peerId, {
-            rtt: data.rtt || 0,
-            packetLoss: data.packet_loss || 0,
-            jitter: data.jitter || 0
+            rtt: clampVoiceNumber(data.rtt, 0, 60000),
+            packetLoss: clampVoiceNumber(data.packet_loss, 0, 100),
+            jitter: clampVoiceNumber(data.jitter, 0, 60000)
         });
         this._updateParticipantQuality(peerId);
     },
@@ -94,17 +105,20 @@ handleVoiceServerUpdate(data) {
     },
 
 handleSpeakingUpdate(data) {
-        const userId = data.user_id;
-        const speaking = data.speaking;
-        const volume = data.volume;
+        const rawId = data.user_id;
+        if (typeof rawId !== 'string' && typeof rawId !== 'number') return;
+        const idStr = String(rawId);
+        if (!idStr || idStr.length > MAX_VOICE_ID_LENGTH) return;
+        const speaking = data.speaking === true;
 
-        const safePeerId = this._sanitizePeerId(userId);
+        const safePeerId = this._sanitizePeerId(idStr);
         const participantEl = document.querySelector(`[data-voice-user="${safePeerId}"]`);
         if (participantEl) {
             participantEl.classList.toggle('speaking', speaking);
             const fill = participantEl.querySelector('.voice-volume-fill');
-            if (fill && volume !== undefined) {
-                const pct = Math.min(100, Math.round(volume * 100));
+            if (fill && data.volume !== undefined) {
+                const volume = clampVoiceNumber(data.volume, 0, 1);
+                const pct = Math.round(volume * 100);
                 fill.style.width = pct + '%';
             }
         }
