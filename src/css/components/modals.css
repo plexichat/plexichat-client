@@ -541,3 +541,71 @@
         animation: none;
     }
 }
+
+/* ==================== Prompt / confirm dialogs ==================== */
+.pcx-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+
+.pcx-prompt-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+}
+
+.pcx-prompt-label {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.pcx-prompt-input {
+    width: 100%;
+    padding: 10px 12px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+}
+
+.pcx-prompt-input:focus-visible {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgb(var(--accent-rgb), 0.12);
+}
+
+.pcx-prompt-input[aria-invalid='true'] {
+    border-color: var(--danger);
+}
+
+.pcx-prompt-error {
+    min-height: 1em;
+    color: var(--danger);
+    font-size: var(--text-sm);
+}
+
+.pcx-prompt-error:empty {
+    display: none;
+}
+
+.pcx-confirm-message {
+    color: var(--text-secondary);
+    line-height: 1.5;
+}
+
+.pcx-dialog--destructive .pcx-dialog-panel {
+    border-color: var(--danger);
+}
+
+.pcx-dialog--destructive .pcx-dialog-title {
+    color: var(--danger);
+}

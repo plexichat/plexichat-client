@@ -15,6 +15,8 @@ export {
     closeActiveDialog,
 } from './dialog.js';
 
+export { showPrompt } from './prompt.js';
+
 export {
     PCX_LOADING_MESSAGES,
     getLoadingMessage,
