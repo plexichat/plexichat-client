@@ -15,6 +15,10 @@ import { createRovingFocus } from './shared/roving-tabindex.js';
 import { announceSuiteStatus, ensureLiveRegion } from './shared/status.js';
 import { wireSearchAnnouncements } from './shared/search-a11y.js';
 import { createPickerNavigation } from './shared/picker-navigation.js';
+import {
+    createRailToggle,
+    RAIL_COLLAPSE_QUERY,
+} from './shared/responsive-rail.js';
 import { createAggregatedStatusRegion } from './shared/status-aggregate.js';
 import {
     ensureAccessibleName,
@@ -574,9 +578,35 @@ function wireAggregatedStatus() {
     return region;
 }
 
+// Below the phone breakpoint the rail collapses by default; the toggle
+// in the top bar lets users override it and remembers the choice.
+function wireResponsiveRail() {
+    const frame = document.querySelector('.suite-frame');
+    const actions = document.querySelector('.suite-topbar-actions');
+    if (!frame || !actions) return null;
+    let toggle = document.getElementById('suite-rail-toggle');
+    if (!toggle) {
+        toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.id = 'suite-rail-toggle';
+        toggle.className = 'suite-rail-toggle';
+        toggle.innerHTML = '<i class="ph ph-list" aria-hidden="true"></i>';
+        actions.prepend(toggle);
+    }
+    const media = typeof window.matchMedia === 'function'
+        ? window.matchMedia(RAIL_COLLAPSE_QUERY)
+        : null;
+    let storage = null;
+    try { storage = window.sessionStorage; } catch { storage = null; }
+    const rail = createRailToggle({ frame, toggle, media, storage });
+    window.PlexiSuiteRail = rail;
+    return rail;
+}
+
 async function boot() {
     ensureLiveRegion();
     wireAggregatedStatus();
+    wireResponsiveRail();
     registerSuiteCommands();
     wireCommandPalette();
     wireShortcutsOverlay();
