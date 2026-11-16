@@ -20,6 +20,7 @@ export function createToolbar(ctx) {
   function showCompletions(...a) { return ctx.showCompletions(...a); }
   function renderFileTabs(...a) { return ctx.renderFileTabs(...a); }
   function addNewFile(...a) { return ctx.addNewFile(...a); }
+  function openQuickOpen(...a) { return ctx.openQuickOpen(...a); }
   function openFileFromDiskAction(...a) { return ctx.openFileFromDiskAction(...a); }
   function saveToStash(...a) { return ctx.saveToStash(...a); }
   function openFromStash(...a) { return ctx.openFromStash(...a); }
@@ -84,6 +85,7 @@ export function createToolbar(ctx) {
         '</div>' +
         '<div class="plexiscript-toolbar-group">' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-new-file" title="New file"><i class="ph ph-file-plus"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-quick-open" title="Quick open (Ctrl+P)"><i class="ph ph-magnifying-glass"></i></button>' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-open-file" title="Open file from disk"><i class="ph ph-folder-open"></i></button>' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-open-stash" title="Open file from PlexiStash"><i class="ph ph-archive"></i></button>' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-save-stash" title="Save to PlexiStash"><i class="ph ph-cloud-arrow-up"></i></button>' +
@@ -210,6 +212,8 @@ export function createToolbar(ctx) {
     // Multi-file project + local version control + debugger.
     var newFileBtn = $(MODAL_ID + "-new-file");
     if (newFileBtn) newFileBtn.addEventListener("click", addNewFile);
+    var quickOpenBtn = $(MODAL_ID + "-quick-open");
+    if (quickOpenBtn) quickOpenBtn.addEventListener("click", openQuickOpen);
     var openFileBtn = $(MODAL_ID + "-open-file");
     if (openFileBtn) openFileBtn.addEventListener("click", openFileFromDiskAction);
     var openStashBtn = $(MODAL_ID + "-open-stash");

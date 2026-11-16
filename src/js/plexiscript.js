@@ -8,6 +8,7 @@ import { createVcsPanel } from './plexiscript/vcs-panel.js';
 import { createDebugPanel } from './plexiscript/debug-panel.js';
 import { createRepl } from './plexiscript/repl.js';
 import { createFindReplace } from './plexiscript/findreplace.js';
+import { createQuickOpen } from './plexiscript/quick-open.js';
 import { createPersist } from './plexiscript/persist.js';
 import { createLifecycle } from './plexiscript/lifecycle.js';
 import { diffReplaceOp } from './plexiscript/vcs.js';
@@ -303,7 +304,7 @@ var PlexiscriptManager = (function () {
         }
         if ((e.ctrlKey || e.metaKey) && e.key === "p") {
           e.preventDefault();
-          $(MODAL_ID + "-print").click();
+          openQuickOpen();
         }
         if (e.key === "Escape") {
           closeFindReplace();
@@ -816,6 +817,7 @@ var PlexiscriptManager = (function () {
   Object.assign(__ctx, createToolbar(__ctx));
   Object.assign(__ctx, createRunPanel(__ctx));
   Object.assign(__ctx, createProjectFiles(__ctx));
+  Object.assign(__ctx, createQuickOpen(__ctx));
   Object.assign(__ctx, createVcsPanel(__ctx));
   Object.assign(__ctx, createDebugPanel(__ctx));
   Object.assign(__ctx, createRepl(__ctx));
@@ -832,6 +834,8 @@ var PlexiscriptManager = (function () {
   function jumpToNextSnippetStop(...a) { return __ctx.jumpToNextSnippetStop(...a); }
   function loadFromPayload(...a) { return __ctx.loadFromPayload(...a); }
   function openFindReplace(...a) { return __ctx.openFindReplace(...a); }
+  function openQuickOpen(...a) { return __ctx.openQuickOpen(...a); }
+  function switchActiveFile(...a) { return __ctx.switchActiveFile(...a); }
   function persistSnapshot(...a) { return __ctx.persistSnapshot(...a); }
   function renderMinimap(...a) { return __ctx.renderMinimap(...a); }
   function scheduleMinimapRefresh(...a) { return __ctx.scheduleMinimapRefresh(...a); }

@@ -804,3 +804,32 @@
     font-size: var(--text-2xs);
   }
 }
+
+/* Inline file-name editor */
+.plexiscript-file-tab.renaming { border-color: var(--accent); }
+
+.plexiscript-file-tab-input {
+  width: 10rem;
+  max-width: 24vw;
+  padding: 1px 4px;
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+  outline: none;
+}
+
+/* Quick Open (Ctrl+P) */
+.plexiscript-quick-open {
+  top: 12vh; left: 50%; transform: translateX(-50%);
+  width: min(560px, 92vw); max-height: 70vh; padding: 0;
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.plexiscript-quick-open-head { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--bg-tertiary); }
+.plexiscript-quick-open-input { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--accent); border-radius: 4px; background: var(--bg-primary); color: var(--text-primary); font: inherit; outline: none; }
+.plexiscript-quick-open-list { flex: 1; overflow-y: auto; padding: 4px; min-height: 3rem; }
+.plexiscript-quick-open-row { display: block; width: 100%; text-align: left; padding: 6px 8px; border: 0; border-radius: 4px; background: transparent; color: var(--text-primary); font-family: 'Fira Code', Consolas, monospace; font-size: var(--text-xs); cursor: pointer; }
+.plexiscript-quick-open-row:hover, .plexiscript-quick-open-row.active { background: rgb(99 102 241 / 0.2); }
+.plexiscript-quick-open-empty { padding: 12px; color: var(--text-muted); font-size: var(--text-xs); text-align: center; }
+.plexiscript-quick-open-hint { padding: 6px 10px; border-top: 1px solid var(--bg-tertiary); color: var(--text-muted); font-size: var(--text-2xs); }
