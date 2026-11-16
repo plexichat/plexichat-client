@@ -14,8 +14,15 @@ import { getRecentApps, recordRecentApp } from './shared/recents.js';
 import { createRovingFocus } from './shared/roving-tabindex.js';
 import { announceSuiteStatus, ensureLiveRegion } from './shared/status.js';
 import { wireSearchAnnouncements } from './shared/search-a11y.js';
+import { createPickerNavigation } from './shared/picker-navigation.js';
+import { createPickerNavigation } from './shared/picker-navigation.js';
+import {
+    ensureAccessibleName,
+    nameInteractiveElements,
+    setCompositeWidget,
+    setDisclosure,
+} from './shared/a11y.js';
 import { formatContextRestore, hasRestoreContext } from './shared/context-restore.js';
-import { setPickerLoading, setStageLoading } from './shared/picker-skeleton.js';
 import { createCommandPalette, isPaletteShortcut } from './shared/command-palette.js';
 import {
     createShortcutOverlay,
@@ -109,26 +116,8 @@ function installNavigationObserver() {
     window.addEventListener('popstate', syncRailActiveState);
 }
 
-let stageLoadFallback = null;
-function clearStageLoading() {
-    const stage = document.getElementById('suite-stage');
-    if (stageLoadFallback) {
-        clearTimeout(stageLoadFallback);
-        stageLoadFallback = null;
-    }
-    if (stage) setStageLoading(stage, false);
-}
-
 function openSuiteApp(appId) {
     recordRecentApp(appId);
-    const stage = document.getElementById('suite-stage');
-    if (stage) {
-        setStageLoading(stage, true, {
-            label: `Opening ${getSuiteAppManifest(appId)?.label || appId}`,
-        });
-        window.addEventListener('suitenavigate', clearStageLoading, { once: true });
-        stageLoadFallback = setTimeout(clearStageLoading, 2500);
-    }
     suiteStatus(`Opening ${getSuiteAppManifest(appId)?.label || appId}`);
     if (appId === 'plexichat') {
         window.location.href = '/app';
@@ -143,6 +132,10 @@ function wireAppPicker() {
     const button = document.getElementById('plexisuite-home-btn');
     const picker = document.getElementById('suite-app-picker');
     if (!button || !picker) return;
+
+    // Single composite widget: one tab stop, arrow keys move inside it.
+    const pickerNav = createPickerNavigation(picker);
+    setCompositeWidget(picker, { role: 'dialog', label: 'PlexiSuite apps' });
 
     const close = (restoreFocus = false) => {
         picker.classList.add('hidden');
@@ -190,7 +183,6 @@ function wireAppPicker() {
     };
 
     const build = () => {
-        setPickerLoading(picker, true, { count: 6 });
         if (picker.dataset.ready === 'true') {
             refreshRecentSection();
             return;
@@ -254,17 +246,19 @@ function wireAppPicker() {
         chat.textContent = 'Back to Chat';
         footer.append(home, settings, chat);
         picker.appendChild(footer);
+        // Icon-only tiles still get a name when responsive CSS hides text.
+        nameInteractiveElements(picker);
         picker.dataset.ready = 'true';
-        setTimeout(() => setPickerLoading(picker, false), 120);
     };
 
     button.addEventListener('click', (event) => {
         event.stopPropagation();
         build();
+        pickerNav.refresh();
         if (picker.classList.contains('hidden')) {
             picker.classList.remove('hidden');
             button.setAttribute('aria-expanded', 'true');
-            picker.querySelector('.suite-app-picker-app')?.focus();
+            pickerNav.focusFirst();
         } else {
             close();
         }
@@ -279,22 +273,12 @@ function wireAppPicker() {
             close(true);
         }
     });
-    picker.addEventListener('keydown', (event) => {
-        const items = [...picker.querySelectorAll('button, a')];
-        if (!items.length) return;
-        const index = items.indexOf(document.activeElement);
-        if (event.key === 'ArrowDown') {
-            event.preventDefault();
-            items[(index + 1 + items.length) % items.length]?.focus();
-        } else if (event.key === 'ArrowUp') {
-            event.preventDefault();
-            items[(index - 1 + items.length) % items.length]?.focus();
-        }
-    });
+    picker.addEventListener('keydown', (event) => pickerNav.handleKeydown(event));
 }
 
 function wireRail() {
     for (const item of railItems()) {
+        ensureAccessibleName(item, item.title || '');
         item.addEventListener('click', () => {
             const appId = item.dataset.suiteApp;
             recordRecentApp(appId);
@@ -473,14 +457,15 @@ function wireSettingsMenu() {
     const menu = document.getElementById('suite-settings-menu');
     if (!button || !menu) return;
 
+    setDisclosure(button, menu, false, { role: 'menu' });
     const close = (restoreFocus = false) => {
         menu.classList.add('hidden');
-        button.setAttribute('aria-expanded', 'false');
+        setDisclosure(button, menu, false, { role: 'menu' });
         if (restoreFocus) button.focus();
     };
     const open = () => {
         menu.classList.remove('hidden');
-        button.setAttribute('aria-expanded', 'true');
+        setDisclosure(button, menu, true, { role: 'menu' });
     };
 
     button.addEventListener('click', (event) => {
