@@ -58,6 +58,8 @@ function selectCell(row, column) {
     state.selectedColumn = column;
     const addressEl = root.querySelector('.plexisum-address');
     if (addressEl) addressEl.textContent = cellAddress(row, column);
+    const nameBox = root.querySelector('.plexisum-name-box');
+    if (nameBox && document.activeElement !== nameBox) nameBox.value = cellAddress(row, column);
     const cellData = state.cells.get(api.cellKey(row, column));
     const inputEl = root.querySelector('.plexisum-formula-input');
     if (inputEl) inputEl.value = displayValue(cellData);

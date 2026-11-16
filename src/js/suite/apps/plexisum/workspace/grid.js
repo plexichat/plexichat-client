@@ -4,7 +4,7 @@
  * local formula evaluation used for optimistic display.
  */
 
-import { FILTER_OPERATORS, MAX_COLUMNS, MAX_ROWS, clampIndex, classifyValue, columnLabel, createIcon, formatDisplay, newOperationId, parseCellAddress } from './helpers.js';
+import { FILTER_OPERATORS, MAX_COLUMNS, MAX_ROWS, cellAddress, clampIndex, classifyValue, columnLabel, createIcon, formatDisplay, newOperationId, parseCellAddress } from './helpers.js';
 import {
     createSumSheet,
     deleteSumValidation,
@@ -804,6 +804,63 @@ function formulaAtAddress(addressText) {
     return { row: addr.row, column: addr.column, formula: cell.formula };
 }
 
+    // ── Name box: jump to a cell or range by address ───────────────────────
+    function parseAddressRange(text) {
+        const raw = String(text ?? '').trim().toUpperCase();
+        if (!raw) return null;
+        const parts = raw.split(':');
+        if (parts.length > 2) return null;
+        const first = parseCellAddress(parts[0]);
+        if (!first) return null;
+        const second = parts.length === 2 ? parseCellAddress(parts[1]) : first;
+        if (!second) return null;
+        const inRange = (r, c) => r >= 0 && r <= MAX_ROWS - 1 && c >= 0 && c <= MAX_COLUMNS - 1;
+        if (!inRange(first.row, first.column) || !inRange(second.row, second.column)) return null;
+        return {
+            startRow: Math.min(first.row, second.row),
+            startColumn: Math.min(first.column, second.column),
+            endRow: Math.max(first.row, second.row),
+            endColumn: Math.max(first.column, second.column),
+            single: parts.length === 1,
+        };
+    }
+
+    function selectRange(startRow, startColumn, endRow, endColumn) {
+        const r0 = clampIndex(Math.min(startRow, endRow), 0, MAX_ROWS - 1);
+        const r1 = clampIndex(Math.max(startRow, endRow), 0, MAX_ROWS - 1);
+        const c0 = clampIndex(Math.min(startColumn, endColumn), 0, MAX_COLUMNS - 1);
+        const c1 = clampIndex(Math.max(startColumn, endColumn), 0, MAX_COLUMNS - 1);
+        state.selectedRange = { startRow: r0, startColumn: c0, endRow: r1, endColumn: c1 };
+        api.selectCell(r0, c0);
+        if (gridHostEl && typeof gridHostEl.setAttribute === 'function') {
+            gridHostEl.setAttribute('aria-rowindex', String(r0 + 1));
+            gridHostEl.setAttribute('aria-colindex', String(c0 + 1));
+        }
+        return state.selectedRange;
+    }
+
+    function jumpToAddress(text) {
+        let raw = String(text ?? '').trim();
+        if (!raw) return false;
+        // Named ranges resolve through the same formula engine that evaluates
+        // formulas, so the Name box understands workbook-defined names too.
+        const named = state.formulaRuntime?.engine?.namedRanges?.[raw.toUpperCase()];
+        if (!parseAddressRange(raw) && typeof named === 'string') raw = named;
+        const range = parseAddressRange(raw);
+        if (!range) {
+            api.setStatus(`"${raw}" is not a valid cell address`, 'error');
+            return false;
+        }
+        selectRange(range.startRow, range.startColumn, range.endRow, range.endColumn);
+        const label = range.single
+            ? cellAddress(range.startRow, range.startColumn)
+            : `${cellAddress(range.startRow, range.startColumn)}:${cellAddress(range.endRow, range.endColumn)}`;
+        const nameBox = root.querySelector('.plexisum-name-box');
+        if (nameBox) nameBox.value = label;
+        api.setStatus(`Selected ${label}`, 'success');
+        return true;
+    }
+
     // ── Keyboard navigation ────────────────────────────────────────────────
     // The renderer paints to a canvas, so there are no DOM cells to tab into.
     // The grid host itself is the focus target (see surface.js); these helpers
@@ -974,5 +1031,5 @@ function formulaAtAddress(addressText) {
 
     installKeyboardNavigation();
 
-    Object.assign(api, { setBusy, setStatus, updateRevisionLabel, surfaceConflict, dismissConflict, growGrid, loadViewport, fitBounds, renderColumnHeaderStrip, renderSheetTabs, usedRange, applyConditionalFormats, conditionalRuleMatches, parseFilterColumn, filterDescription, renderLoadMore, mountUniver, unmountUniver, stateToViewport, refreshNamedRanges, evaluateFormulaWithSubstitutions, classifyLiteral, applyCellValues, formulaAtAddress, clampIndex, cellIsBlank, findEdgeCell, setSelectionTo, moveSelection, collapseSelection, handleGridKeydown, installKeyboardNavigation });
+    Object.assign(api, { setBusy, setStatus, updateRevisionLabel, surfaceConflict, dismissConflict, growGrid, loadViewport, fitBounds, renderColumnHeaderStrip, renderSheetTabs, usedRange, applyConditionalFormats, conditionalRuleMatches, parseFilterColumn, filterDescription, renderLoadMore, mountUniver, unmountUniver, stateToViewport, refreshNamedRanges, evaluateFormulaWithSubstitutions, classifyLiteral, applyCellValues, formulaAtAddress, clampIndex, cellIsBlank, findEdgeCell, setSelectionTo, moveSelection, collapseSelection, handleGridKeydown, installKeyboardNavigation, parseAddressRange, selectRange, jumpToAddress });
 }

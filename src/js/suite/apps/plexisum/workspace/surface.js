@@ -535,6 +535,26 @@ export function createWorkspaceSurface(container, deps) {
     const address = document.createElement('span');
     address.className = 'plexisum-address';
     address.textContent = 'A1';
+    // Classic Name box: type A1 or A1:B10 and press Enter to jump/select.
+    const nameBox = document.createElement('input');
+    nameBox.type = 'text';
+    nameBox.className = 'plexisum-name-box';
+    nameBox.placeholder = 'A1';
+    nameBox.setAttribute('aria-label', 'Name box: jump to a cell or range by address');
+    nameBox.setAttribute('autocomplete', 'off');
+    nameBox.setAttribute('spellcheck', 'false');
+    nameBox.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            api.jumpToAddress(nameBox.value);
+            nameBox.blur();
+        } else if (event.key === 'Escape') {
+            event.preventDefault();
+            nameBox.value = address.textContent;
+            nameBox.blur();
+        }
+    });
+    nameBox.addEventListener('change', () => api.jumpToAddress(nameBox.value));
     const fx = document.createElement('span');
     fx.className = 'plexisum-fx';
     fx.textContent = 'fx';
@@ -563,7 +583,7 @@ export function createWorkspaceSurface(container, deps) {
         const cellData = state.cells.get(api.cellKey(state.selectedRow, state.selectedColumn));
         if (input.value !== displayValue(cellData)) api.commitFormulaInput();
     });
-    formulaBar.append(address, fx, input);
+    formulaBar.append(nameBox, address, fx, input);
     root.appendChild(formulaBar);
 
     // Column-header strip: a filter affordance per visible column. Rendered
@@ -674,6 +694,7 @@ export function createWorkspaceSurface(container, deps) {
         stylePlaceholder,
         formulaBar,
         address,
+        nameBox,
         fx,
         input,
         columnHeaders,
