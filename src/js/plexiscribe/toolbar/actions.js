@@ -19,7 +19,6 @@ import {
     openEquationPopover,
     openHeaderFooterDialog,
     openMailMergePopover,
-    openSpellCheckPanel,
     openSymbolPalette,
     openThesaurus,
 } from './popovers.js';
@@ -69,7 +68,7 @@ async function pasteClipboardText(editor) {
         typeof window.navigator.clipboard.readText === "function") {
         try {
             insert(await window.navigator.clipboard.readText());
-        } catch (_err) {
+        } catch {
             await dialogFallback();
         }
     } else {
@@ -321,6 +320,9 @@ export function wireRibbonActions() {
                     break;
                 case "track-changes":
                     if (mgr && typeof mgr.toggleTrackChanges === "function") mgr.toggleTrackChanges();
+                    break;
+                case "review-changes":
+                    if (mgr && typeof mgr.openChangeReview === "function") mgr.openChangeReview();
                     break;
                 case "accept-all":
                     if (mgr && typeof mgr.acceptAllChanges === "function") mgr.acceptAllChanges();

@@ -885,6 +885,7 @@ function clientSideExport(format) {
   // keep referencing extracted sections by their original names.
   function acceptAllChanges(...a) { return __ctx.acceptAllChanges(...a); }
   function addComment(...a) { return __ctx.addComment(...a); }
+  function openChangeReview(...a) { return __ctx.openChangeReview(...a); }
   function applyPageSetup(...a) { return __ctx.applyPageSetup(...a); }
   function changeCase(...a) { return __ctx.changeCase(...a); }
   function changeZoom(...a) { return __ctx.changeZoom(...a); }
@@ -962,6 +963,7 @@ function clientSideExport(format) {
     undo: undo,
     redo: redo,
     addComment: addComment,
+    openChangeReview: openChangeReview,
     toggleTrackChanges: toggleTrackChanges,
     acceptAllChanges: acceptAllChanges,
     rejectAllChanges: rejectAllChanges,
