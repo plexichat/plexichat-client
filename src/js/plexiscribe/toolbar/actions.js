@@ -32,6 +32,7 @@ import {
     promptTable,
 } from '../prompt-dialogs.js';
 import { ensureAccessibleNames, setToggleActive, syncToggleState } from './a11y.js';
+import { toggleOutline } from '../outline.js';
 
 function sanitizeImageUrl(url) {
     if (typeof url !== 'string') return null;
@@ -270,6 +271,9 @@ export function wireRibbonActions() {
                     break;
                 case "zoom-out":
                     if (mgr && typeof mgr.changeZoom === "function") mgr.changeZoom(-10);
+                    break;
+                case "document-map":
+                    toggleOutline();
                     break;
                 case "toggle-ruler": {
                     var ruler = document.getElementById("plexiscribe-modal-ruler");

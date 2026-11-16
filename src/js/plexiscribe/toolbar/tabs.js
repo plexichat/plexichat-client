@@ -149,6 +149,7 @@ export function buildLayoutTab(container, _editor) {
         createElement("button", { className: "ribbon-btn ribbon-btn-icon active", dataset: { action: "print-layout" }, title: "Print Layout", innerHTML: '<i class="ph ph-file-text"></i>' }),
         createElement("button", { className: "ribbon-btn ribbon-btn-icon", dataset: { action: "web-layout" }, title: "Web Layout", innerHTML: '<i class="ph ph-globe"></i>' }),
         createElement("button", { className: "ribbon-btn ribbon-btn-icon", dataset: { action: "toggle-ruler" }, title: "Ruler", innerHTML: '<i class="ph ph-ruler"></i>' }),
+        createElement("button", { className: "ribbon-btn ribbon-btn-icon", dataset: { action: "document-map" }, title: "Document Map", innerHTML: '<i class="ph ph-list-tree"></i>' }),
         createElement("button", { className: "ribbon-btn ribbon-btn-icon", dataset: { action: "zoom-in" }, title: "Zoom In", innerHTML: '<i class="ph ph-magnifying-glass-plus"></i>' }),
         createElement("button", { className: "ribbon-btn ribbon-btn-icon", dataset: { action: "zoom-out" }, title: "Zoom Out", innerHTML: '<i class="ph ph-magnifying-glass-minus"></i>' }),
         createElement("select", { className: "ribbon-select", dataset: { action: "zoom" }, title: "Zoom Level", innerHTML: zoomOptions }),
