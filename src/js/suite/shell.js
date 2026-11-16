@@ -11,6 +11,7 @@
 import { parseSuiteHash } from './shared/navigation.js';
 import { registerSuiteAction } from './shared/actions.js';
 import { getRecentApps, recordRecentApp } from './shared/recents.js';
+import { createRovingFocus } from './shared/roving-tabindex.js';
 import { createCommandPalette, isPaletteShortcut } from './shared/command-palette.js';
 import {
     createShortcutOverlay,
@@ -258,6 +259,25 @@ function wireRail() {
     }
 }
 
+// The rail and each ribbon group are composite widgets: one tab stop each,
+// arrow keys move inside them. Buttons keep their native Enter/Space activation.
+function wireRovingFocus() {
+    const rail = document.querySelector('.suite-rail');
+    if (rail) {
+        const items = [...rail.querySelectorAll('button, a')];
+        const activeIndex = items.findIndex((item) => item.classList.contains('active'));
+        const roving = createRovingFocus(items, { orientation: 'vertical' });
+        if (activeIndex >= 0) roving.focusAt(activeIndex);
+        rail.addEventListener('keydown', (event) => roving.handleKeydown(event));
+    }
+    for (const row of document.querySelectorAll('.suite-ribbon-row')) {
+        const items = [...row.querySelectorAll('button, a')];
+        if (!items.length) continue;
+        const roving = createRovingFocus(items, { orientation: 'horizontal' });
+        row.addEventListener('keydown', (event) => roving.handleKeydown(event));
+    }
+}
+
 // The top bar mirrors its search intent onto the launcher's control so the
 // existing search filtering keeps working unchanged.
 function wireTopbarForwarding() {
@@ -481,6 +501,7 @@ async function boot() {
     wireShortcutsOverlay();
     wireAppPicker();
     wireRail();
+    wireRovingFocus();
     wireTopbarForwarding();
     wireRibbon();
     wireSettingsMenu();
