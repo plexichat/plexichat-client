@@ -158,6 +158,28 @@ export function promptPasteText() {
     });
 }
 
+/** Ask for a comment body (replaces the old window.prompt). */
+export function promptCommentText(context = '') {
+    return openFormDialog({
+        title: 'Add comment',
+        description: context
+            ? 'Commenting on selected text: “' + String(context).slice(0, 120) + '”'
+            : 'Add a comment anchored to the current selection.',
+        fields: [{
+            name: 'body',
+            label: 'Comment',
+            multiline: true,
+            rows: 5,
+            required: true,
+        }],
+        confirmLabel: 'Add comment',
+        validate: (v, fail) => {
+            const body = String(v.body || '').trim().slice(0, 2000);
+            return body ? body : fail('Enter a comment.');
+        },
+    });
+}
+
 /** Ask for a link URL and optional display text. */
 export function promptLink(defaults = {}) {
     return openFormDialog({

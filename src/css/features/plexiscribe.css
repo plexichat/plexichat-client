@@ -1621,3 +1621,73 @@
   outline: 2px solid var(--accent);
   border-radius: 2px;
 }
+
+/* ==================== Comment threads ================================== */
+.plexiscribe-comment-thread {
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--border-subtle, rgb(255 255 255 / 0.08));
+}
+
+.plexiscribe-comment-thread.resolved {
+  opacity: 0.6;
+}
+
+.plexiscribe-comment-thread.resolved .plexiscribe-comment-body {
+  text-decoration: line-through;
+}
+
+.plexiscribe-comment-replies {
+  margin: 6px 0 0 12px;
+  padding-left: 8px;
+  border-left: 2px solid var(--accent);
+}
+
+.plexiscribe-comment-reply {
+  font-size: 0.78rem;
+  padding: 3px 0;
+  color: var(--text-secondary);
+}
+
+.plexiscribe-comment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.plexiscribe-comment-actions button {
+  padding: 2px 7px;
+  font-size: var(--text-2xs);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.plexiscribe-comment-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.plexiscribe-comment-composer.hidden {
+  display: none;
+}
+
+.plexiscribe-comment-reply-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  font: inherit;
+}
+
+.plexiscribe-comment-anchor {
+  outline: 2px solid var(--accent);
+  border-radius: 3px;
+}

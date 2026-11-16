@@ -3,6 +3,7 @@
 // resolve late through `ctx` so initialization order never matters.
 import { diffText, renderTrackedHtml, acceptAll, rejectAll, toChangeRecords } from "../plexiscribe/track.js";
 import { setToggleActive } from "./toolbar/a11y.js";
+import { promptCommentText } from "./prompt-dialogs.js";
 
 export function createAnnotations(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -105,23 +106,22 @@ export function createAnnotations(ctx) {
     }
   }
 
-  function addComment() {
+  async function addComment() {
     if (state.readOnly || !state.editor || !state.editor.element) {
       if (typeof window.showToast === "function") window.showToast("This document is read-only.", "info");
       return;
     }
-    var text = typeof window.prompt === "function" ? window.prompt("Comment text:") : null;
-    if (text == null) return;
-    var body = String(text).slice(0, 2000);
-    if (!body.trim()) return;
     // Anchor the comment to the current selection via a stable block id.
     var selection = window.getSelection && window.getSelection();
+    var selectedText = selection && selection.toString ? selection.toString() : "";
     var blockId = null;
     if (selection && selection.anchorNode) {
       var node = selection.anchorNode.nodeType === 3 ? selection.anchorNode.parentNode : selection.anchorNode;
       var blockEl = node && node.closest ? node.closest("[data-block-id]") : null;
       blockId = blockEl ? blockEl.getAttribute("data-block-id") : null;
     }
+    var body = await promptCommentText(selectedText.trim());
+    if (body == null) return;
     var comment = {
       id: nextCommentId(),
       block_id: blockId,
@@ -130,12 +130,60 @@ export function createAnnotations(ctx) {
       created_at: Date.now(),
       body: body,
       resolved: false,
+      replies: [],
     };
     state.comments.push(comment);
     state.dirty = true;
     renderComments();
     void persistSnapshot(true);
     if (typeof window.showToast === "function") window.showToast("Comment added", "success");
+  }
+
+  function findComment(id) {
+    for (var i = 0; i < state.comments.length; i++) {
+      if (String(state.comments[i].id) === String(id)) return state.comments[i];
+    }
+    return null;
+  }
+
+  function replyToComment(id, body) {
+    var comment = findComment(id);
+    var text = String(body == null ? "" : body).trim().slice(0, 2000);
+    if (!comment || !text) return false;
+    if (!Array.isArray(comment.replies)) comment.replies = [];
+    comment.replies.push({
+      id: nextCommentId(),
+      author_id: currentUserId(),
+      author_name: currentUserName(),
+      created_at: Date.now(),
+      body: text,
+    });
+    state.dirty = true;
+    renderComments();
+    void persistSnapshot(true);
+    return true;
+  }
+
+  function toggleResolved(id) {
+    var comment = findComment(id);
+    if (!comment) return false;
+    comment.resolved = !comment.resolved;
+    state.dirty = true;
+    renderComments();
+    void persistSnapshot(true);
+    return comment.resolved;
+  }
+
+  function jumpToComment(id) {
+    var comment = findComment(id);
+    var el = editorRoot();
+    if (!comment || !el || !comment.block_id) return false;
+    var target = el.querySelector('[data-block-id="' + String(comment.block_id).replace(/["\\]/g, '\\$&') + '"]');
+    if (!target) return false;
+    if (typeof target.scrollIntoView === "function") target.scrollIntoView({ block: "center" });
+    target.classList.add("plexiscribe-comment-anchor");
+    if (typeof target.focus === "function") target.focus();
+    return true;
   }
 
   function editorRoot() {
@@ -235,6 +283,8 @@ export function createAnnotations(ctx) {
     var panel = document.createElement("div");
     panel.id = "plexiscribe-comments-panel";
     panel.className = "plexiscribe-comments-panel";
+    panel.setAttribute("role", "complementary");
+    panel.setAttribute("aria-label", "Comments");
     var head = document.createElement("div");
     head.className = "plexiscribe-comments-head";
     var title = document.createElement("h4");
@@ -243,7 +293,8 @@ export function createAnnotations(ctx) {
     closeBtn.type = "button";
     closeBtn.className = "icon-btn";
     closeBtn.title = "Close";
-    closeBtn.innerHTML = '<i class="ph ph-x"></i>';
+    closeBtn.innerHTML = '<i class="ph ph-x" aria-hidden="true"></i>';
+    closeBtn.setAttribute("aria-label", "Close comments");
     closeBtn.addEventListener("click", closeComments);
     head.appendChild(title);
     head.appendChild(closeBtn);
@@ -253,12 +304,13 @@ export function createAnnotations(ctx) {
     if (!state.comments.length) {
       var empty = document.createElement("p");
       empty.className = "plexiscribe-comments-empty";
-      empty.textContent = "No comments yet.";
+      empty.textContent = "No comments yet. Use Comment in the ribbon to start a thread.";
       list.appendChild(empty);
     } else {
       state.comments.slice().reverse().forEach(function (c) {
-        var row = document.createElement("div");
-        row.className = "plexiscribe-comment-row";
+          var row = document.createElement("div");
+          row.className = "plexiscribe-comment-thread" + (c.resolved ? " resolved" : "");
+          row.setAttribute("data-comment-id", String(c.id));
         var meta = document.createElement("div");
         meta.className = "plexiscribe-comment-meta";
         var who = document.createElement("span");
@@ -274,6 +326,62 @@ export function createAnnotations(ctx) {
         body.textContent = c.body || "";
         row.appendChild(meta);
         row.appendChild(body);
+
+        var replies = document.createElement("div");
+        replies.className = "plexiscribe-comment-replies";
+        (Array.isArray(c.replies) ? c.replies : []).forEach(function (reply) {
+          var item = document.createElement("div");
+          item.className = "plexiscribe-comment-reply";
+          var author = document.createElement("span");
+          author.className = "plexiscribe-comment-author";
+          author.textContent = (reply.author_name || "User") + ": ";
+          var text = document.createElement("span");
+          text.textContent = reply.body || "";
+          item.append(author, text);
+          replies.appendChild(item);
+        });
+        if (replies.childNodes.length) row.appendChild(replies);
+
+        var actions = document.createElement("div");
+        actions.className = "plexiscribe-comment-actions";
+        var resolve = document.createElement("button");
+        resolve.type = "button";
+        resolve.className = "plexiscribe-comment-resolve";
+        resolve.textContent = c.resolved ? "Reopen" : "Resolve";
+        resolve.addEventListener("click", function () { toggleResolved(c.id); });
+        var jump = document.createElement("button");
+        jump.type = "button";
+        jump.className = "plexiscribe-comment-jump";
+        jump.textContent = "Go to text";
+        jump.addEventListener("click", function () { jumpToComment(c.id); });
+        var replyBtn = document.createElement("button");
+        replyBtn.type = "button";
+        replyBtn.className = "plexiscribe-comment-reply-btn";
+        replyBtn.textContent = "Reply";
+        replyBtn.setAttribute("aria-expanded", "false");
+        actions.append(resolve, jump, replyBtn);
+        row.appendChild(actions);
+
+        var composer = document.createElement("div");
+        composer.className = "plexiscribe-comment-composer hidden";
+        var input = document.createElement("textarea");
+        input.rows = 2;
+        input.className = "plexiscribe-comment-reply-input";
+        input.setAttribute("aria-label", "Reply to " + (c.author_name || "comment"));
+        var send = document.createElement("button");
+        send.type = "button";
+        send.className = "ribbon-btn";
+        send.textContent = "Send reply";
+        send.addEventListener("click", function () {
+          if (replyToComment(c.id, input.value)) renderComments();
+        });
+        composer.append(input, send);
+        replyBtn.addEventListener("click", function () {
+          composer.classList.toggle("hidden");
+          replyBtn.setAttribute("aria-expanded", composer.classList.contains("hidden") ? "false" : "true");
+          if (!composer.classList.contains("hidden")) input.focus();
+        });
+        row.appendChild(composer);
         list.appendChild(row);
       });
     }
@@ -308,5 +416,9 @@ export function createAnnotations(ctx) {
     rejectAllChanges,
     renderComments,
     closeComments,
+    replyToComment,
+    toggleResolved,
+    jumpToComment,
+    findComment,
   };
 }
