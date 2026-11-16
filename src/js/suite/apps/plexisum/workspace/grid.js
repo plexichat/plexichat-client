@@ -4,7 +4,7 @@
  * local formula evaluation used for optimistic display.
  */
 
-import { FILTER_OPERATORS, MAX_COLUMNS, MAX_ROWS, cellAddress, clampIndex, classifyValue, columnLabel, createIcon, formatDisplay, newOperationId, parseCellAddress } from './helpers.js';
+import { FILTER_OPERATORS, MAX_COLUMNS, MAX_ROWS, buildFillSeries, cellAddress, clampIndex, classifyValue, columnLabel, createIcon, formatDisplay, newOperationId, parseCellAddress } from './helpers.js';
 import {
     createSumSheet,
     deleteSumValidation,
@@ -832,6 +832,7 @@ function formulaAtAddress(addressText) {
         const c1 = clampIndex(Math.max(startColumn, endColumn), 0, MAX_COLUMNS - 1);
         state.selectedRange = { startRow: r0, startColumn: c0, endRow: r1, endColumn: c1 };
         api.selectCell(r0, c0);
+        renderFillHandle();
         if (gridHostEl && typeof gridHostEl.setAttribute === 'function') {
             gridHostEl.setAttribute('aria-rowindex', String(r0 + 1));
             gridHostEl.setAttribute('aria-colindex', String(c0 + 1));
@@ -897,6 +898,7 @@ function formulaAtAddress(addressText) {
         overlay.style.height = `${(r1 - r0 + 1) * GRID_ROW_HEIGHT}px`;
         overlay.classList.add('is-visible');
         overlay.classList.toggle('is-range', r0 !== r1 || c0 !== c1);
+        renderFillHandle();
     }
 
     function cellFromPoint(clientX, clientY) {
@@ -910,6 +912,7 @@ function formulaAtAddress(addressText) {
 
     function beginDragSelection(event) {
         if (!event || (event.button !== undefined && event.button !== 0)) return false;
+        if (event.target?.classList?.contains('plexisum-fill-handle')) return false;
         const cell = cellFromPoint(event.clientX, event.clientY);
         dragAnchor = cell;
         dragging = true;
@@ -954,6 +957,136 @@ function formulaAtAddress(addressText) {
     }
 
     installDragSelection();
+
+    // ── Fill handle ────────────────────────────────────────────────────────
+    let fillSource = null;
+    let fillTarget = null;
+    let filling = false;
+
+    function fillHandleEl() {
+        let handle = gridHostEl?.querySelector?.('.plexisum-fill-handle');
+        if (!handle && gridHostEl?.appendChild) {
+            handle = document.createElement('div');
+            handle.className = 'plexisum-fill-handle';
+            handle.setAttribute('role', 'button');
+            handle.setAttribute('aria-label', 'Drag to fill a series');
+            handle.setAttribute('tabindex', '-1');
+            gridHostEl.appendChild(handle);
+        }
+        return handle;
+    }
+
+    function renderFillHandle() {
+        const handle = fillHandleEl();
+        if (!handle) return;
+        const range = state.selectedRange;
+        if (!range || state.canEdit === false) {
+            handle.style.display = 'none';
+            return;
+        }
+        const r1 = Math.max(range.startRow, range.endRow);
+        const c1 = Math.max(range.startColumn, range.endColumn);
+        handle.style.left = `${GRID_ROW_HEADER_WIDTH + (c1 + 1) * GRID_COLUMN_WIDTH - 5}px`;
+        handle.style.top = `${GRID_COLUMN_HEADER_HEIGHT + (r1 + 1) * GRID_ROW_HEIGHT - 5}px`;
+        handle.style.display = 'block';
+    }
+
+    function beginFillDrag(event) {
+        if (!event || (event.button !== undefined && event.button !== 0)) return false;
+        const range = state.selectedRange;
+        if (!range || state.canEdit === false) return false;
+        const r0 = Math.min(range.startRow, range.endRow);
+        const r1 = Math.max(range.startRow, range.endRow);
+        const c0 = Math.min(range.startColumn, range.endColumn);
+        const c1 = Math.max(range.startColumn, range.endColumn);
+        const values = [];
+        for (let r = r0; r <= r1; r += 1) {
+            for (let c = c0; c <= c1; c += 1) {
+                const cell = state.cells.get(api.cellKey(r, c));
+                const raw = cell?.value_type === 'formula'
+                    ? (cell?.computed ?? cell?.formula ?? '')
+                    : (cell?.value ?? '');
+                values.push(raw);
+            }
+        }
+        fillSource = { r0, r1, c0, c1, values };
+        filling = true;
+        if (typeof event.preventDefault === 'function') event.preventDefault();
+        document.addEventListener?.('mousemove', updateFillDrag);
+        document.addEventListener?.('mouseup', endFillDrag);
+        return true;
+    }
+
+    function updateFillDrag(event) {
+        if (!filling || !fillSource) return false;
+        fillTarget = cellFromPoint(event.clientX, event.clientY);
+        selectionOverlayEl()?.classList.add('is-fill-preview');
+        return true;
+    }
+
+    function applyFill(source, target) {
+        const down = target.row > source.r1;
+        const right = target.column > source.c1;
+        const up = target.row < source.r0;
+        const left = target.column < source.c0;
+        if (!down && !right && !up && !left) return 0;
+        const positions = [];
+        if (down) {
+            for (let r = source.r1 + 1; r <= target.row; r += 1) {
+                for (let c = source.c0; c <= source.c1; c += 1) positions.push({ row: r, column: c });
+            }
+        } else if (right) {
+            for (let c = source.c1 + 1; c <= target.column; c += 1) {
+                for (let r = source.r0; r <= source.r1; r += 1) positions.push({ row: r, column: c });
+            }
+        } else if (up) {
+            for (let r = source.r0 - 1; r >= target.row; r -= 1) {
+                for (let c = source.c0; c <= source.c1; c += 1) positions.push({ row: r, column: c });
+            }
+        } else {
+            for (let c = source.c0 - 1; c >= target.column; c -= 1) {
+                for (let r = source.r0; r <= source.r1; r += 1) positions.push({ row: r, column: c });
+            }
+        }
+        if (!positions.length || positions.length > 10000) {
+            if (positions.length > 10000) window.showToast('Fill is limited to 10,000 cells at a time', 'warning');
+            return 0;
+        }
+        const reversed = up || left;
+        const seed = reversed ? [...source.values].reverse() : source.values;
+        const series = buildFillSeries(seed, positions.length);
+        const entries = positions.map((position, index) => ({
+            row: position.row,
+            column: position.column,
+            value: series[index],
+        }));
+        void api.applyCellValues(entries, { literal: true });
+        api.setStatus(`Filled ${entries.length} cell${entries.length === 1 ? '' : 's'}`, 'success');
+        return entries.length;
+    }
+
+    function endFillDrag() {
+        if (!filling) return false;
+        filling = false;
+        document.removeEventListener?.('mousemove', updateFillDrag);
+        document.removeEventListener?.('mouseup', endFillDrag);
+        selectionOverlayEl()?.classList.remove('is-fill-preview');
+        if (fillSource && fillTarget) applyFill(fillSource, fillTarget);
+        fillSource = null;
+        fillTarget = null;
+        return true;
+    }
+
+    function installFillHandle() {
+        if (!gridHostEl || gridHostEl.dataset?.fillHandleInstalled === '1') return;
+        if (gridHostEl.dataset) gridHostEl.dataset.fillHandleInstalled = '1';
+        renderFillHandle();
+        gridHostEl.addEventListener?.('mousedown', (event) => {
+            if (event.target === fillHandleEl()) beginFillDrag(event);
+        });
+    }
+
+    installFillHandle();
 
     // ── Keyboard navigation ────────────────────────────────────────────────
     // The renderer paints to a canvas, so there are no DOM cells to tab into.
@@ -1125,5 +1258,5 @@ function formulaAtAddress(addressText) {
 
     installKeyboardNavigation();
 
-    Object.assign(api, { setBusy, setStatus, updateRevisionLabel, surfaceConflict, dismissConflict, growGrid, loadViewport, fitBounds, renderColumnHeaderStrip, renderSheetTabs, usedRange, applyConditionalFormats, conditionalRuleMatches, parseFilterColumn, filterDescription, renderLoadMore, mountUniver, unmountUniver, stateToViewport, refreshNamedRanges, evaluateFormulaWithSubstitutions, classifyLiteral, applyCellValues, formulaAtAddress, clampIndex, cellIsBlank, findEdgeCell, setSelectionTo, moveSelection, collapseSelection, handleGridKeydown, installKeyboardNavigation, parseAddressRange, selectRange, jumpToAddress, cellFromPoint, beginDragSelection, updateDragSelection, endDragSelection, renderSelectionOverlay, installDragSelection });
+    Object.assign(api, { setBusy, setStatus, updateRevisionLabel, surfaceConflict, dismissConflict, growGrid, loadViewport, fitBounds, renderColumnHeaderStrip, renderSheetTabs, usedRange, applyConditionalFormats, conditionalRuleMatches, parseFilterColumn, filterDescription, renderLoadMore, mountUniver, unmountUniver, stateToViewport, refreshNamedRanges, evaluateFormulaWithSubstitutions, classifyLiteral, applyCellValues, formulaAtAddress, clampIndex, cellIsBlank, findEdgeCell, setSelectionTo, moveSelection, collapseSelection, handleGridKeydown, installKeyboardNavigation, parseAddressRange, selectRange, jumpToAddress, cellFromPoint, beginDragSelection, updateDragSelection, endDragSelection, renderSelectionOverlay, installDragSelection, fillHandleEl, renderFillHandle, beginFillDrag, updateFillDrag, applyFill, endFillDrag, installFillHandle });
 }

@@ -110,6 +110,23 @@
     z-index: 3;
 }
 
+.plexisum-fill-handle {
+    position: absolute;
+    z-index: 6;
+    display: none;
+    width: 10px;
+    height: 10px;
+    border: 2px solid var(--primary, #6c5ce7);
+    border-radius: 2px;
+    background: var(--surface, #1e2128);
+    cursor: crosshair;
+}
+
+.plexisum-selection-overlay.is-fill-preview {
+    border-style: dashed;
+    background: color-mix(in srgb, var(--primary, #6c5ce7) 22%, transparent);
+}
+
 .plexisum-selection-overlay {
     position: absolute;
     z-index: 5;

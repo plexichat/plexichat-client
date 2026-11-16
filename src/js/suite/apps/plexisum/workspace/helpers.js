@@ -36,6 +36,51 @@ export function parseCellAddress(address) {
     return { row: Number(match[2]) - 1, column: column - 1 };
 }
 
+/**
+ * Extend a source row/column into `count` new values using spreadsheet fill
+ * rules: constants repeat, numbers continue arithmetically, trailing numbers
+ * in text increment, and everything else cycles.
+ */
+export function buildFillSeries(values, count) {
+    const total = Math.max(0, Number(count) || 0);
+    const result = [];
+    const list = Array.isArray(values) ? values : [];
+    if (!total) return result;
+    if (!list.length) {
+        for (let i = 0; i < total; i += 1) result.push('');
+        return result;
+    }
+    const numeric = list.every((value) => typeof value === 'number' && Number.isFinite(value));
+    if (numeric) {
+        if (list.length === 1) {
+            for (let i = 0; i < total; i += 1) result.push(list[0]);
+            return result;
+        }
+        const step = list[list.length - 1] - list[list.length - 2];
+        let current = list[list.length - 1];
+        for (let i = 0; i < total; i += 1) {
+            current += step;
+            result.push(step ? Number(current.toFixed(10)) : current);
+        }
+        return result;
+    }
+    const tail = /^(.*?)(\d+)$/.exec(String(list[list.length - 1]));
+    if (tail && list.length >= 2) {
+        const prev = /^(.*?)(\d+)$/.exec(String(list[list.length - 2]));
+        if (prev && prev[1] === tail[1]) {
+            const step = Number(tail[2]) - Number(prev[2]);
+            let current = Number(tail[2]);
+            for (let i = 0; i < total; i += 1) {
+                current += step;
+                result.push(`${tail[1]}${current}`);
+            }
+            return result;
+        }
+    }
+    for (let i = 0; i < total; i += 1) result.push(list[i % list.length]);
+    return result;
+}
+
 export function formatDisplay(value) {
     if (value == null) return '';
     if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
