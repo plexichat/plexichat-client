@@ -55,6 +55,40 @@ export function buildConditionalPreview(grid, rule) {
     return { cells, matched };
 }
 
+
+/** Evaluate a candidate value against a validation rule's criteria. */
+export function evaluateValidation(type, criteria = {}, value) {
+    const raw = value == null ? '' : String(value);
+    if (raw.trim() === '') return { valid: true, message: 'Blank values are allowed.' };
+    const fail = (message) => ({ valid: false, message });
+    const pass = (message) => ({ valid: true, message });
+    if (type === 'list') {
+        const allowed = Array.isArray(criteria.allowed) ? criteria.allowed : [];
+        return allowed.some((entry) => String(entry).toLowerCase() === raw.toLowerCase())
+            ? pass('Value is in the allowed list.')
+            : fail('Value is not one of the allowed entries.');
+    }
+    if (type === 'length') {
+        const length = raw.length;
+        if (criteria.min != null && length < Number(criteria.min)) return fail(`Use at least ${criteria.min} characters.`);
+        if (criteria.max != null && length > Number(criteria.max)) return fail(`Use at most ${criteria.max} characters.`);
+        return pass('Text length is within bounds.');
+    }
+    if (type === 'date') {
+        const parsed = Date.parse(raw);
+        if (!Number.isFinite(parsed)) return fail('Enter a valid date.');
+        if (criteria.after != null && parsed < Number(criteria.after)) return fail('Date is before the allowed range.');
+        if (criteria.before != null && parsed > Number(criteria.before)) return fail('Date is after the allowed range.');
+        return pass('Date is within bounds.');
+    }
+    const number = Number(raw);
+    if (!Number.isFinite(number)) return fail('Enter a number.');
+    if (type === 'whole' && !Number.isInteger(number)) return fail('A whole number is required.');
+    if (criteria.min != null && number < Number(criteria.min)) return fail(`Value must be at least ${criteria.min}.`);
+    if (criteria.max != null && number > Number(criteria.max)) return fail(`Value must be at most ${criteria.max}.`);
+    return pass('Number is within bounds.');
+}
+
 export function installFormattingPanels(ctx) {
     const { state, root, api } = ctx;
 
@@ -440,6 +474,59 @@ export function installFormattingPanels(ctx) {
             const messageInput = panel.querySelector('.val-message');
             const rangeInput = panel.querySelector('.val-range');
 
+            // Live validation builder: the "test value" is checked against the
+            // rule currently described by the form without saving anything.
+            const body = panel.querySelector('.plexisum-panel-body');
+            const preview = document.createElement('div');
+            preview.className = 'plexisum-val-preview';
+            const testLabel = document.createElement('label');
+            testLabel.className = 'plexisum-val-test';
+            testLabel.textContent = 'Test value ';
+            const testInput = document.createElement('input');
+            testInput.type = 'text';
+            testInput.setAttribute('aria-label', 'Test value for validation rule');
+            testInput.placeholder = 'Try a value';
+            testLabel.appendChild(testInput);
+            const result = document.createElement('div');
+            result.className = 'plexisum-val-result';
+            result.setAttribute('role', 'status');
+            preview.append(testLabel, result);
+            body.appendChild(preview);
+
+            const readCriteria = () => {
+                const type = ruleType.value;
+                if (type === 'list') {
+                    return { allowed: String(listInput.value || '').split(',').map((s) => s.trim()).filter(Boolean) };
+                }
+                if (type === 'length') {
+                    const criteria = {};
+                    if (minInput.value !== '') criteria.min = Number(minInput.value);
+                    if (maxInput.value !== '' && operator.value === 'between') criteria.max = Number(maxInput.value);
+                    return criteria;
+                }
+                if (type === 'date') {
+                    const criteria = {};
+                    if (minInput.value !== '') criteria.after = Number(minInput.value);
+                    if (maxInput.value !== '' && operator.value === 'between') criteria.before = Number(maxInput.value);
+                    return criteria;
+                }
+                const criteria = {};
+                if (minInput.value !== '') criteria.min = Number(minInput.value);
+                if (maxInput.value !== '' && operator.value === 'between') criteria.max = Number(maxInput.value);
+                return criteria;
+            };
+            const renderResult = () => {
+                const outcome = evaluateValidation(ruleType.value, readCriteria(), testInput.value);
+                result.textContent = outcome.message;
+                result.classList.toggle('is-valid', outcome.valid);
+                result.classList.toggle('is-invalid', !outcome.valid);
+            };
+            const form = panel.querySelector('.plexisum-validation-form');
+            form.addEventListener('input', renderResult);
+            form.addEventListener('change', renderResult);
+            testInput.addEventListener('input', renderResult);
+            renderResult();
+
             const refresh = async () => {
                 const result = await listSumValidations(state.workbookId, state.activeSheetId);
                 if (result?.error) {
@@ -502,23 +589,7 @@ export function installFormattingPanels(ctx) {
                 const parts = String(rangeInput.value || '').split(':');
                 const start = parseCellAddress(parts[0]) || { row: 0, column: 0 };
                 const end = parseCellAddress(parts[1] || parts[0]) || start;
-                const criteria = {};
-                if (type === 'list') {
-                    criteria.allowed = String(listInput.value || '').split(',').map((s) => s.trim()).filter(Boolean);
-                } else if (type === 'length') {
-                    // Server enforces ``{min, max}`` character-count bounds.
-                    if (minInput.value !== '') criteria.min = Number(minInput.value);
-                    if (maxInput.value !== '' && operator.value === 'between') criteria.max = Number(maxInput.value);
-                } else if (type === 'date') {
-                    // Server enforces ``{after, before}`` epoch-ms bounds.
-                    if (minInput.value !== '') criteria.after = Number(minInput.value);
-                    if (maxInput.value !== '' && operator.value === 'between') criteria.before = Number(maxInput.value);
-                } else {
-                    // Server enforces ``{min, max}`` numeric bounds; the operator
-                    // select only controls whether a max bound is sent.
-                    if (minInput.value !== '') criteria.min = Number(minInput.value);
-                    if (maxInput.value !== '' && operator.value === 'between') criteria.max = Number(maxInput.value);
-                }
+                const criteria = readCriteria();
                 const payload = {
                     rule_type: type,
                     row_start: Math.min(start.row, end.row),

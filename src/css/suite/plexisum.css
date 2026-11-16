@@ -909,6 +909,41 @@
     color: var(--text-primary);
 }
 
+
+.plexisum-val-test {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+}
+
+.plexisum-val-test input {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 5px 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+}
+
+.plexisum-val-result {
+    padding: var(--space-xs) var(--space-sm);
+    border-radius: var(--radius-sm);
+    font-size: var(--text-sm);
+}
+
+.plexisum-val-result.is-valid {
+    border-left: 3px solid var(--success);
+    color: var(--success);
+}
+
+.plexisum-val-result.is-invalid {
+    border-left: 3px solid var(--error);
+    color: var(--error);
+}
+
 .plexisum-builder-form {
     display: flex;
     flex-wrap: wrap;
