@@ -66,6 +66,34 @@ export function buildSortFilterPreview(grid, config = {}) {
     return { headers, rows, total: data.length, hidden: data.length - rows.length };
 }
 
+
+/**
+ * Split a header-first grid into print pages. Pages are ordered top-to-bottom,
+ * then left-to-right; each new row band can repeat the header row. Hidden
+ * rows/columns are removed by the caller before this runs.
+ */
+export function paginateGrid(grid, options = {}) {
+    const rowsPerPage = Math.max(1, Math.floor(Number(options.rowsPerPage) || 20));
+    const colsPerPage = Math.max(1, Math.floor(Number(options.colsPerPage) || 8));
+    const source = Array.isArray(grid) ? grid : [];
+    const rowCount = source.length;
+    const colCount = source.reduce((max, row) => Math.max(max, row.length), 0);
+    const pages = [];
+    for (let rowStart = 0; rowStart < rowCount; rowStart += rowsPerPage) {
+        for (let colStart = 0; colStart < colCount; colStart += colsPerPage) {
+            const rows = [];
+            if (options.headerRow && rowStart > 0 && source.length) {
+                rows.push(source[0].slice(colStart, colStart + colsPerPage));
+            }
+            for (let r = rowStart; r < Math.min(rowStart + rowsPerPage, rowCount); r += 1) {
+                rows.push(source[r].slice(colStart, colStart + colsPerPage));
+            }
+            pages.push({ rows, rowStart, colStart });
+        }
+    }
+    return { pages, pageCount: pages.length };
+}
+
 export function installDataPanels(ctx) {
     const { state, api } = ctx;
 
@@ -729,67 +757,156 @@ export function installDataPanels(ctx) {
     margins.min = '0';
     margins.value = '15';
     margins.setAttribute('aria-label', 'Margins (mm)');
-    form.append(size, orientation, margins);
+    const rowsPerPage = document.createElement('input');
+    rowsPerPage.type = 'number';
+    rowsPerPage.min = '1';
+    rowsPerPage.value = '20';
+    rowsPerPage.setAttribute('aria-label', 'Rows per page');
+    const colsPerPage = document.createElement('input');
+    colsPerPage.type = 'number';
+    colsPerPage.min = '1';
+    colsPerPage.value = '8';
+    colsPerPage.setAttribute('aria-label', 'Columns per page');
+    const headerText = document.createElement('input');
+    headerText.type = 'text';
+    headerText.placeholder = 'Page header';
+    headerText.setAttribute('aria-label', 'Page header');
+    const footerText = document.createElement('input');
+    footerText.type = 'text';
+    footerText.placeholder = 'Page footer (use {page} and {pages})';
+    footerText.setAttribute('aria-label', 'Page footer');
+    form.append(size, orientation, margins, rowsPerPage, colsPerPage, headerText, footerText);
     body.appendChild(form);
 
+    const nav = document.createElement('div');
+    nav.className = 'plexisum-print-nav';
+    body.appendChild(nav);
     const preview = document.createElement('div');
     preview.className = 'plexisum-print-preview';
     body.appendChild(preview);
 
-    const renderPreview = () => {
-    const { minRow, maxRow, minCol, maxCol } = api.usedRange();
+    const hiddenRows = state.hiddenRows instanceof Set ? state.hiddenRows : new Set();
+    const hiddenColumns = state.hiddenColumns instanceof Set ? state.hiddenColumns : new Set();
+    const buildGrid = () => {
+        const { minRow, maxRow, minCol, maxCol } = api.usedRange();
         const grid = [];
         for (let r = minRow; r <= maxRow; r += 1) {
+            if (hiddenRows.has(r)) continue;
             const row = [];
             for (let c = minCol; c <= maxCol; c += 1) {
+                if (hiddenColumns.has(c)) continue;
                 const cell = state.cells.get(api.cellKey(r, c));
                 row.push(cell ? displayValue(cell) : '');
             }
             grid.push(row);
         }
-        preview.innerHTML = '';
-        preview.appendChild(api.renderTable(grid));
+        return grid;
     };
-    renderPreview();
+
+    let pages = [];
+    let pageIndex = 0;
+    const footerFor = (number) => String(footerText.value || '')
+        .replaceAll('{page}', String(number))
+        .replaceAll('{pages}', String(pages.length));
+
+    const renderPage = () => {
+        nav.innerHTML = '';
+        const makeNav = (label, ariaLabel, disabled, action) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn btn-secondary btn-sm';
+            button.textContent = label;
+            button.setAttribute('aria-label', ariaLabel);
+            button.disabled = disabled;
+            button.addEventListener('click', () => { action(); renderPage(); });
+            return button;
+        };
+        nav.append(
+            makeNav('«', 'First page', pageIndex === 0, () => { pageIndex = 0; }),
+            makeNav('‹', 'Previous page', pageIndex === 0, () => { pageIndex -= 1; }),
+        );
+        const label = document.createElement('strong');
+        label.className = 'plexisum-print-page-label';
+        label.setAttribute('aria-live', 'polite');
+        label.textContent = pages.length
+            ? `Page ${pageIndex + 1} of ${pages.length}`
+            : 'Page 0 of 0';
+        nav.appendChild(label);
+        nav.append(
+            makeNav('›', 'Next page', pageIndex >= pages.length - 1, () => { pageIndex += 1; }),
+            makeNav('»', 'Last page', pageIndex >= pages.length - 1, () => { pageIndex = pages.length - 1; }),
+        );
+
+        preview.innerHTML = '';
+        if (!pages.length) {
+            const empty = document.createElement('p');
+            empty.className = 'plexisum-panel-empty';
+            empty.textContent = 'Nothing to print in the used range.';
+            preview.appendChild(empty);
+            return;
+        }
+        const sheet = document.createElement('div');
+        sheet.className = 'plexisum-print-sheet';
+        const head = document.createElement('div');
+        head.className = 'plexisum-print-header';
+        head.textContent = headerText.value || state.title;
+        const foot = document.createElement('div');
+        foot.className = 'plexisum-print-footer';
+        foot.textContent = footerFor(pageIndex + 1);
+        sheet.append(head, api.renderTable(pages[pageIndex].rows), foot);
+        preview.appendChild(sheet);
+    };
+
+    const recompute = () => {
+        const result = paginateGrid(buildGrid(), {
+            rowsPerPage: rowsPerPage.value,
+            colsPerPage: colsPerPage.value,
+            headerRow: true,
+        });
+        pages = result.pages;
+        if (pageIndex >= pages.length) pageIndex = Math.max(0, pages.length - 1);
+        renderPage();
+    };
+    form.addEventListener('input', recompute);
+    form.addEventListener('change', recompute);
+    recompute();
 
     const print = document.createElement('button');
     print.type = 'button';
     print.className = 'btn btn-primary btn-sm';
     print.textContent = 'Print';
     print.addEventListener('click', () => {
-    const { minRow, maxRow, minCol, maxCol } = api.usedRange();
-        const rows = [];
-        for (let r = minRow; r <= maxRow; r += 1) {
-            const cells = [];
-            for (let c = minCol; c <= maxCol; c += 1) {
-                const cell = state.cells.get(api.cellKey(r, c));
-                const value = cell ? displayValue(cell) : '';
-                cells.push(`<td>${window.escapeHtml(String(value))}</td>`);
-            }
-            rows.push(`<tr>${cells.join('')}</tr>`);
-        }
         const pageSize = size.value;
         const orient = orientation.value;
         const marginMm = Number(margins.value) || 0;
+        const esc = (value) => window.escapeHtml(String(value));
+        const sections = pages.map((page, index) => `
+            <section class="print-page">
+                <header>${esc(headerText.value || state.title)}</header>
+                <table>${page.rows.map((row) => `<tr>${row.map((value) => `<td>${esc(value == null ? '' : value)}</td>`).join('')}</tr>`).join('')}</table>
+                <footer>${esc(footerFor(index + 1))}</footer>
+            </section>`).join('');
         const printWindow = window.open('', '_blank');
         if (!printWindow) {
             window.showToast('Pop-up blocked; allow pop-ups to print.', 'warning');
             return;
         }
         printWindow.document.write(`<!doctype html>
-    <html><head><meta charset="utf-8"><title>${window.escapeHtml(state.title)}</title>
+    <html><head><meta charset="utf-8"><title>${esc(state.title)}</title>
     <style>
     @page { size: ${pageSize} ${orient}; margin: ${marginMm}mm; }
     body { font-family: system-ui, sans-serif; }
+    .print-page { break-after: page; page-break-after: always; }
+    .print-page:last-child { break-after: auto; page-break-after: auto; }
     table { border-collapse: collapse; width: 100%; }
     td { border: 1px solid #d1d5db; padding: 4px 6px; font-size: 12px; white-space: pre; }
-    </style></head><body><h1>${window.escapeHtml(state.title)}</h1><table>${rows.join('')}</table>
+    header, footer { font-size: 11px; color: #555; padding: 4px 0; }
+    </style></head><body>${sections}
     <script>window.onload = function () { window.print(); }</script>
     </body></html>`);
         printWindow.document.close();
     });
     body.appendChild(print);
     }
-
     Object.assign(api, { openDataHubPanel, openNamedRangesPanel, renderNamedRangeList, openScenariosPanel, renderScenarioList, openGoalSeekPanel, openSolverPanel, openDataTablePanel, openSortFilterPanel, openPrintPanel });
 }

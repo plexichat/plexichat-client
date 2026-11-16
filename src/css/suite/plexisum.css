@@ -992,6 +992,50 @@
 }
 
 
+/* ── paginated print preview ───────────────────────────────────────────── */
+
+.plexisum-print-nav {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-xs);
+}
+
+.plexisum-print-page-label {
+    min-width: 92px;
+    text-align: center;
+    font-size: var(--text-sm);
+}
+
+.plexisum-print-sheet {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    padding: var(--space-md);
+    background: var(--bg-primary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+
+.plexisum-print-header,
+.plexisum-print-footer {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.plexisum-print-header {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: var(--space-xs);
+    font-weight: 600;
+}
+
+.plexisum-print-footer {
+    border-top: 1px solid var(--border);
+    padding-top: var(--space-xs);
+    text-align: center;
+}
+
+
 /* ── local .plexisum viewer ────────────────────────────────────────────── */
 
 .plexisum-local-viewer {
