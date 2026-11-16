@@ -110,6 +110,30 @@
     z-index: 3;
 }
 
+.plexisum-sheet-color {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: var(--plexisum-sheet-color, var(--text-muted, #8b93a7));
+}
+
+.plexisum-sheet-tab.is-drop-target {
+    outline: 2px dashed var(--primary, #6c5ce7);
+    outline-offset: -2px;
+}
+
+.plexisum-sheet-rename {
+    width: 90px;
+    padding: 1px 4px;
+    border: 1px solid var(--primary, #6c5ce7);
+    border-radius: 3px;
+    background: var(--surface, #1e2128);
+    color: var(--text, #e6e9f0);
+    font: inherit;
+}
+
 .plexisum-col-resize-grip,
 .plexisum-row-resize-grip {
     position: absolute;

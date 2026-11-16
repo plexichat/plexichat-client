@@ -7,6 +7,7 @@
 import { FILTER_OPERATORS, MAX_COLUMNS, MAX_ROWS, buildFillSeries, cellAddress, clampIndex, classifyValue, columnLabel, createIcon, formatDisplay, newOperationId, parseCellAddress } from './helpers.js';
 import {
     createSumSheet,
+    renameSumSheet,
     deleteSumValidation,
     listSumFeatures,
     getSumViewport,
@@ -23,6 +24,8 @@ export function installGrid(ctx) {
     // Per-column/row sizes from drag-resize, persisted for the session.
     state.columnWidths = state.columnWidths instanceof Map ? state.columnWidths : new Map();
     state.rowHeights = state.rowHeights instanceof Map ? state.rowHeights : new Map();
+
+    loadSheetPrefs();
 
     // Render caches: loadViewport() runs after presence/remote deltas too, and
     // rebuilding the column strip or sheet tabs on every pass is wasted DOM work.
@@ -260,33 +263,168 @@ function renderColumnHeaderStrip() {
     }
 }
 
+// ── Sheet tabs: drag reorder, inline rename and colour coding ─────────────
+const SHEET_COLORS = ['#6c5ce7', '#e17055', '#00b894', '#0984e3', '#fdcb6e', '#d63031', '#00cec9'];
+let sheetDragIndex = -1;
+
+function sheetPrefsKey() {
+    return `plexisum.sheetPrefs.${state.workbookId}`;
+}
+
+function loadSheetPrefs() {
+    let prefs = null;
+    try {
+        prefs = JSON.parse(readStorage(sheetPrefsKey(), 'null') || 'null');
+    } catch {
+        // Keep the null default when the stored preferences are corrupt.
+    }
+    state.sheetColors = new Map(
+        prefs && prefs.colors && typeof prefs.colors === 'object'
+            ? Object.entries(prefs.colors).map(([id, index]) => [id, Number(index)])
+            : [],
+    );
+    if (prefs && Array.isArray(prefs.order)) {
+        const byId = new Map(state.sheets.map((sheet) => [String(sheet.id), sheet]));
+        const ordered = prefs.order.map((id) => byId.get(String(id))).filter(Boolean);
+        const seen = new Set(ordered);
+        for (const sheet of state.sheets) if (!seen.has(sheet)) ordered.push(sheet);
+        state.sheets = ordered;
+    }
+}
+
+function saveSheetPrefs() {
+    writeStorage(sheetPrefsKey(), JSON.stringify({
+        order: state.sheets.map((sheet) => String(sheet.id)),
+        colors: Object.fromEntries(state.sheetColors || new Map()),
+    }));
+}
+
+function sheetColor(sheet) {
+    const index = state.sheetColors?.get(String(sheet.id));
+    return Number.isInteger(index) ? SHEET_COLORS[index % SHEET_COLORS.length] : null;
+}
+
+function cycleSheetColor(sheet) {
+    const id = String(sheet.id);
+    const current = state.sheetColors?.get(id);
+    const next = (Number.isInteger(current) ? current + 1 : 0) % SHEET_COLORS.length;
+    state.sheetColors.set(id, next);
+    saveSheetPrefs();
+    api.renderSheetTabs();
+    api.setStatus(`Changed colour of sheet ${sheet.name || 'Sheet'}`, 'success');
+    return SHEET_COLORS[next];
+}
+
+function reorderSheet(from, to) {
+    if (!Number.isInteger(from) || !Number.isInteger(to)
+        || from === to || from < 0 || to < 0
+        || from >= state.sheets.length || to >= state.sheets.length) return false;
+    const [moved] = state.sheets.splice(from, 1);
+    state.sheets.splice(to, 0, moved);
+    state.activeSheetId = moved.id;
+    saveSheetPrefs();
+    api.renderSheetTabs();
+    api.setStatus('Sheet order updated', 'success');
+    return true;
+}
+
+function beginSheetRename(event, sheet, label) {
+    event.stopPropagation();
+    event.preventDefault();
+    const editor = document.createElement('input');
+    editor.type = 'text';
+    editor.className = 'plexisum-sheet-rename';
+    editor.value = sheet.name || 'Sheet';
+    editor.setAttribute('aria-label', 'Rename sheet');
+    label.replaceWith(editor);
+    if (typeof editor.focus === 'function') editor.focus();
+    if (typeof editor.select === 'function') editor.select();
+    let done = false;
+    const finish = async (commit) => {
+        if (done) return;
+        done = true;
+        const name = String(editor.value || '').trim();
+        if (!commit || !name || name === sheet.name) {
+            api.renderSheetTabs();
+            return;
+        }
+        const previous = sheet.name;
+        sheet.name = name;
+        api.renderSheetTabs();
+        try {
+            const rename = typeof api.renameSheet === 'function' ? api.renameSheet : renameSumSheet;
+            const result = await rename(state.workbookId, sheet.id, name);
+            if (result?.error) throw new Error(result.error.message || 'request failed');
+            api.setStatus(`Renamed sheet to ${name}`, 'success');
+        } catch (error) {
+            sheet.name = previous;
+            api.renderSheetTabs();
+            window.showToast(`Could not rename sheet: ${error?.message || 'request failed'}`, 'error');
+        }
+    };
+    editor.addEventListener('keydown', (keyEvent) => {
+        if (keyEvent.key === 'Enter') { keyEvent.preventDefault(); void finish(true); }
+        else if (keyEvent.key === 'Escape') { keyEvent.preventDefault(); void finish(false); }
+    });
+    editor.addEventListener('blur', () => void finish(true));
+}
+
 function renderSheetTabs() {
     const key = `${state.activeSheetId}|${state.sheets
         .map((sheet) => `${sheet.id}:${sheet.name}`)
-        .join('|')}`;
+        .join('|')}|${JSON.stringify(Array.from(state.sheetColors || new Map()))}|drag`;
     if (key === sheetTabsKey) return;
     sheetTabsKey = key;
     sheetTabs.innerHTML = '';
-    for (const sheet of state.sheets) {
+    state.sheets.forEach((sheet, index) => {
         const tab = document.createElement('button');
         tab.type = 'button';
         tab.className = 'plexisum-sheet-tab';
+        tab.draggable = true;
+        tab.title = 'Drag to reorder · double-click to rename · click the dot to change colour';
+        const color = sheetColor(sheet);
+        if (color) tab.style.setProperty('--plexisum-sheet-color', color);
         if (String(sheet.id) === String(state.activeSheetId)) {
             tab.classList.add('is-active');
             tab.setAttribute('aria-selected', 'true');
         } else {
             tab.setAttribute('aria-selected', 'false');
         }
-        tab.textContent = sheet.name || 'Sheet';
+        const dot = document.createElement('span');
+        dot.className = 'plexisum-sheet-color';
+        dot.setAttribute('role', 'button');
+        dot.setAttribute('aria-label', `Change colour of sheet ${sheet.name || 'Sheet'}`);
+        dot.addEventListener('click', (event) => { event.stopPropagation(); cycleSheetColor(sheet); });
+        const label = document.createElement('span');
+        label.className = 'plexisum-sheet-label';
+        label.textContent = sheet.name || 'Sheet';
+        tab.append(dot, label);
         tab.setAttribute('aria-label', `Switch to sheet ${sheet.name || 'Sheet'}`);
         tab.addEventListener('click', () => {
             state.activeSheetId = sheet.id;
             api.renderSheetTabs();
             void api.loadViewport();
         });
+        tab.addEventListener('dblclick', (event) => beginSheetRename(event, sheet, label));
+        tab.addEventListener('dragstart', (event) => {
+            sheetDragIndex = index;
+            event.dataTransfer?.setData?.('text/plain', String(index));
+        });
+        tab.addEventListener('dragover', (event) => { event.preventDefault(); tab.classList.add('is-drop-target'); });
+        tab.addEventListener('dragleave', () => tab.classList.remove('is-drop-target'));
+        tab.addEventListener('drop', (event) => {
+            event.preventDefault();
+            tab.classList.remove('is-drop-target');
+            reorderSheet(sheetDragIndex, index);
+            sheetDragIndex = -1;
+        });
+        tab.addEventListener('dragend', () => {
+            tab.classList.remove('is-drop-target');
+            sheetDragIndex = -1;
+        });
         tab.addEventListener('contextmenu', (event) => api.openSheetMenu(event, sheet));
         sheetTabs.appendChild(tab);
-    }
+    });
     const add = document.createElement('button');
     add.type = 'button';
     add.className = 'plexisum-sheet-add';
@@ -1357,5 +1495,5 @@ function formulaAtAddress(addressText) {
 
     installKeyboardNavigation();
 
-    Object.assign(api, { setBusy, setStatus, updateRevisionLabel, surfaceConflict, dismissConflict, growGrid, loadViewport, fitBounds, renderColumnHeaderStrip, renderSheetTabs, usedRange, applyConditionalFormats, conditionalRuleMatches, parseFilterColumn, filterDescription, renderLoadMore, mountUniver, unmountUniver, stateToViewport, refreshNamedRanges, evaluateFormulaWithSubstitutions, classifyLiteral, applyCellValues, formulaAtAddress, clampIndex, cellIsBlank, findEdgeCell, setSelectionTo, moveSelection, collapseSelection, handleGridKeydown, installKeyboardNavigation, parseAddressRange, selectRange, jumpToAddress, cellFromPoint, beginDragSelection, updateDragSelection, endDragSelection, renderSelectionOverlay, installDragSelection, renderRowHeaderStrip, beginColumnResize, beginRowResize, applyResizeToEngine, fillHandleEl, renderFillHandle, beginFillDrag, updateFillDrag, applyFill, endFillDrag, installFillHandle });
+    Object.assign(api, { setBusy, setStatus, updateRevisionLabel, surfaceConflict, dismissConflict, growGrid, loadViewport, fitBounds, renderColumnHeaderStrip, renderSheetTabs, usedRange, applyConditionalFormats, conditionalRuleMatches, parseFilterColumn, filterDescription, renderLoadMore, mountUniver, unmountUniver, stateToViewport, refreshNamedRanges, evaluateFormulaWithSubstitutions, classifyLiteral, applyCellValues, formulaAtAddress, clampIndex, cellIsBlank, findEdgeCell, setSelectionTo, moveSelection, collapseSelection, handleGridKeydown, installKeyboardNavigation, parseAddressRange, selectRange, jumpToAddress, loadSheetPrefs, saveSheetPrefs, sheetColor, cycleSheetColor, reorderSheet, beginSheetRename, cellFromPoint, beginDragSelection, updateDragSelection, endDragSelection, renderSelectionOverlay, installDragSelection, renderRowHeaderStrip, beginColumnResize, beginRowResize, applyResizeToEngine, fillHandleEl, renderFillHandle, beginFillDrag, updateFillDrag, applyFill, endFillDrag, installFillHandle });
 }
