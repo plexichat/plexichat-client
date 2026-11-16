@@ -11,6 +11,13 @@ import { statusTone } from './catalog.js';
 import { artifactIconForApp } from './catalog.js';
 import { appLabelFor } from './catalog.js';
 import { setLauncherViewMode } from './preferences.js';
+import {
+    applySelectionClick,
+    getOrderedItemIds,
+    getSelectionAnchor,
+    isToggleModifier,
+    setSelectionAnchor,
+} from './selection.js';
 // Item rendering for the domain apps: the generic list, the per-app cards, the
 // artifact templates and onboarding, and the artifact domain view.
 
@@ -233,11 +240,26 @@ export function renderDomainCard(item, appId) {
         checkbox.dataset.itemId = itemId;
         checkbox.checked = state.stashSelection.has(itemId);
         checkbox.setAttribute('aria-label', `Select ${item.title || 'item'}`);
-        checkbox.addEventListener('click', (event) => event.stopPropagation());
-        checkbox.addEventListener('change', () => {
-            if (checkbox.checked) state.stashSelection.add(itemId);
-            else state.stashSelection.delete(itemId);
-            card.classList.toggle('is-selected', checkbox.checked);
+        // Plain click selects one item, Ctrl/Cmd toggles membership, and
+        // Shift selects the visible range from the previous anchor. Prevent the
+        // native checkbox toggle so the reducer is the single source of truth
+        // (updateStashSelectionUi syncs every checkbox from state afterwards).
+        checkbox.addEventListener('click', (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            const container = checkbox.closest('[data-stash-items]')
+                || checkbox.closest('.plexisuite-stash-home')
+                || document;
+            const result = applySelectionClick({
+                itemId,
+                orderedIds: getOrderedItemIds(container),
+                selection: state.stashSelection,
+                anchorId: getSelectionAnchor(container),
+                shiftKey: event.shiftKey,
+                toggleKey: isToggleModifier(event),
+            });
+            state.stashSelection = result.selection;
+            setSelectionAnchor(container, result.anchor);
             updateStashSelectionUi();
         });
         card.appendChild(checkbox);
