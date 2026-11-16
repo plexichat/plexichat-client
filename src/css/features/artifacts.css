@@ -884,3 +884,34 @@
     color: var(--text-muted);
     line-height: 1.4;
 }
+
+/* ==================== PlexiBoard workspace ==================== */
+.plexiboard-workspace {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-md);
+}
+
+.plexiboard-workspace-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-md);
+    align-items: center;
+    padding: 6px 0;
+}
+
+.plexiboard-canvas-host {
+    position: relative;
+    flex: 1;
+    min-height: 320px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-secondary);
+    overflow: hidden;
+}
+
+.plexiboard-workspace-notice {
+    padding: var(--space-lg);
+    color: var(--text-muted);
+    text-align: center;
+}

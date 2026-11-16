@@ -37,3 +37,4 @@ export * from './boards.js';
 export * from './templates.js';
 export * from './search.js';
 export * from './capability.js';
+export * from './workspace.js';
