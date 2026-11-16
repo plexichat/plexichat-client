@@ -879,6 +879,13 @@
 
 /* Launcher filter bar: owner, type, date, collection, pinned. */
 
+/* Saved filter presets. */
+.plexisuite-filter-presets { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-sm); margin-bottom: var(--space-sm); padding: var(--space-sm); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-secondary); }
+.plexisuite-preset-field { display: inline-flex; flex-direction: column; gap: 4px; font-size: var(--text-xs); color: var(--text-muted); }
+.plexisuite-preset-field select { min-width: 160px; }
+.plexisuite-preset-name { min-width: 160px; }
+.plexisuite-filter-presets button { white-space: nowrap; }
+
 /* Drag-and-drop reordering affordances. */
 .plexisuite-draggable {
     cursor: grab;

@@ -13,6 +13,11 @@ import { appLabelFor } from './catalog.js';
 import { setLauncherViewMode } from './preferences.js';
 import { renderSortControls } from './sort-controls.js';
 import { getFilters, matchesFilters, renderFilterBar, setFilters } from './filter-bar.js';
+import {
+    createFilterPresetStore,
+    renderPresetBar,
+} from './filter-presets.js';
+import { readStorage, writeStorage } from '../../storage.js';
 import { setHighlightedText } from './highlight.js';
 import { attachInfiniteScroll, createScrollSentinel, paginate, renderPagination } from './pagination.js';
 import {
@@ -126,6 +131,15 @@ function cardQuery() {
 
 const ITEM_ORDER_KEY = 'plexisuite.launcher.itemOrder';
 const COLLECTION_ORDER_KEY = 'plexisuite.launcher.collectionOrder';
+const FILTER_PRESETS_KEY = 'plexisuite.launcher.filterPresets';
+
+// Named filter snapshots are persisted with the guarded storage helpers and
+// scoped per app. A throwing storage backend degrades to an empty preset list.
+const presetStore = createFilterPresetStore({
+    read: (appId) => readStorage(`${FILTER_PRESETS_KEY}.${appId}`, '[]'),
+    write: (appId, value) => writeStorage(`${FILTER_PRESETS_KEY}.${appId}`, value),
+});
+let activePresetId = '';
 
 function restoreStoredItemOrder(bucket) {
     const order = readStoredOrder(ITEM_ORDER_KEY);
@@ -222,11 +236,42 @@ export function renderDomainItems(appId, items, hasMore = false, page = 0) {
             filters: getFilters('plexistash'),
             collections: state.stashCollections || [],
             onChange: (filters) => {
+                activePresetId = '';
                 setFilters('plexistash', filters);
                 void loadDomainHome('plexistash', null, state.routeGeneration, null);
             },
         });
         host.prepend(filterBar);
+
+        // Saved presets apply a whole filter snapshot at once. Saving captures
+        // every active predicate (owner/type/date/collection/pinned) together.
+        const presets = presetStore.list();
+        if (activePresetId && !presets.some((preset) => preset.id === activePresetId)) {
+            activePresetId = '';
+        }
+        const presetBar = renderPresetBar({
+            presets,
+            activeId: activePresetId,
+            onApply: (id) => {
+                const preset = id ? presetStore.get(id) : null;
+                activePresetId = preset ? preset.id : '';
+                setFilters('plexistash', preset
+                    ? preset.filters
+                    : { owner: '', type: '', date: 'any', collection: '', pinned: false });
+                void loadDomainHome('plexistash', null, state.routeGeneration, null);
+            },
+            onSave: (name) => {
+                const saved = presetStore.save(name, getFilters('plexistash'));
+                activePresetId = saved.find((entry) => entry.name === name)?.id || activePresetId;
+                void loadDomainHome('plexistash', null, state.routeGeneration, null);
+            },
+            onDelete: (id) => {
+                presetStore.remove(id);
+                if (activePresetId === id) activePresetId = '';
+                void loadDomainHome('plexistash', null, state.routeGeneration, null);
+            },
+        });
+        host.prepend(presetBar);
         items = items.filter((item) => matchesFilters(item, getFilters('plexistash')));
     }
     if (!items.length) {
