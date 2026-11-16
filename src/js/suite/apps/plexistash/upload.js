@@ -160,11 +160,12 @@ function ensureQueuePanel() {
  * @param {string} filename
  * @param {number} [size]
  */
-function addQueueRow(filename, size) {
+export function addQueueRow(filename, size) {
     const list = ensureQueuePanel();
     const row = document.createElement('li');
     row.className = 'plexistash-upload-row is-working';
     row.dataset.filename = String(filename || '');
+    row.setAttribute('aria-label', `Upload ${filename || 'file'}`);
 
     const icon = document.createElement('i');
     icon.className = 'ph ph-spinner';
@@ -179,44 +180,92 @@ function addQueueRow(filename, size) {
     state.className = 'plexistash-upload-state';
     state.textContent = 'Uploading…';
 
+    // Recovery controls. Cancel is available while a transfer is in flight;
+    // Retry reappears after a failure or a cancellation. Both are labelled
+    // buttons so keyboard and screen-reader users can recover an upload too.
+    const actions = document.createElement('span');
+    actions.className = 'plexistash-upload-actions';
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'plexistash-upload-cancel';
+    cancel.setAttribute('aria-label', `Cancel upload of ${filename || 'file'}`);
+    cancel.title = 'Cancel upload';
+    cancel.textContent = '×';
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'plexistash-upload-retry';
+    retry.setAttribute('aria-label', `Retry upload of ${filename || 'file'}`);
+    retry.title = 'Retry upload';
+    retry.textContent = 'Retry';
+    retry.hidden = true;
+    actions.append(cancel, retry);
+
+    let cancelled = false;
+    let onCancel = null;
+    let onRetry = null;
+
     // Real upload progress: a thin bar pinned to the row's bottom edge plus a
-    // percent readout in the state slot. Inline styles keep this self-contained
-    // (the CSS agent hooks may style .plexistash-upload-bar later; width is
-    // always driven from JS).
+    // percent readout in the state slot (width is always driven from JS).
     const barTrack = document.createElement('span');
     barTrack.className = 'plexistash-upload-bar-track';
     barTrack.setAttribute('aria-hidden', 'true');
     Object.assign(barTrack.style, {
-        position: 'absolute',
-        left: '0',
-        right: '0',
-        bottom: '0',
-        height: '3px',
-        borderRadius: '999px',
-        background: 'transparent',
+        position: 'absolute', left: '0', right: '0', bottom: '0',
+        height: '3px', borderRadius: '999px', background: 'transparent',
         pointerEvents: 'none',
     });
     const bar = document.createElement('span');
     bar.className = 'plexistash-upload-bar';
     Object.assign(bar.style, {
-        display: 'block',
-        width: '0%',
-        height: '100%',
-        borderRadius: 'inherit',
-        background: 'var(--accent-color, #4f8cff)',
-        transition: 'width 120ms linear',
-        opacity: '0',
+        display: 'block', width: '0%', height: '100%', borderRadius: 'inherit',
+        background: 'var(--accent-color, #4f8cff)', transition: 'width 120ms linear', opacity: '0',
     });
     barTrack.appendChild(bar);
 
-    row.append(icon, copy, state);
+    row.append(icon, copy, state, actions);
     row.style.position = row.style.position || 'relative';
     row.appendChild(barTrack);
     list.appendChild(row);
     updateQueueCount();
 
+    function setWorking() {
+        cancelled = false;
+        row.classList.remove('is-done', 'is-error', 'is-cancelled');
+        row.classList.add('is-working');
+        icon.className = 'ph ph-spinner';
+        state.textContent = 'Uploading…';
+        bar.style.background = 'var(--accent-color, #4f8cff)';
+        bar.style.width = '0%';
+        barTrack.style.display = '';
+        cancel.hidden = false;
+        retry.hidden = true;
+        updateQueueCount();
+    }
+
+    cancel.addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (cancelled) return;
+        cancelled = true;
+        row.classList.remove('is-working', 'is-error', 'is-done');
+        row.classList.add('is-cancelled');
+        icon.className = 'ph ph-prohibit';
+        state.textContent = 'Cancelled';
+        cancel.hidden = true;
+        retry.hidden = false;
+        barTrack.style.display = 'none';
+        updateQueueCount();
+        onCancel?.();
+    });
+    retry.addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (!cancelled && !row.classList.contains('is-error')) return;
+        setWorking();
+        onRetry?.();
+    });
+
     return {
         setProgress(percent) {
+            if (cancelled) return;
             const value = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
             bar.style.opacity = '1';
             bar.style.width = `${value}%`;
@@ -226,27 +275,37 @@ function addQueueRow(filename, size) {
             }
         },
         markDone(message = 'Done') {
-            row.classList.remove('is-working', 'is-error');
+            row.classList.remove('is-working', 'is-error', 'is-cancelled');
             row.classList.add('is-done');
             icon.className = 'ph ph-check-circle';
             state.textContent = message;
             bar.style.width = '100%';
             barTrack.style.display = 'none';
+            cancel.hidden = true;
+            retry.hidden = true;
             updateQueueCount();
             scheduleQueueDismiss();
         },
         markFailed(message = 'Failed') {
-            row.classList.remove('is-working', 'is-done');
+            row.classList.remove('is-working', 'is-done', 'is-cancelled');
             row.classList.add('is-error');
             icon.className = 'ph ph-warning-circle';
             state.textContent = message;
             bar.style.background = 'var(--danger-color, #e5484d)';
+            cancel.hidden = true;
+            retry.hidden = false;
             updateQueueCount();
             // Keep failures visible until dismissed; cancel any pending auto-hide.
             if (queueHideTimer) {
                 clearTimeout(queueHideTimer);
                 queueHideTimer = null;
             }
+        },
+        isCancelled: () => cancelled,
+        reset: setWorking,
+        setHandlers(handlers = {}) {
+            onCancel = handlers.onCancel || null;
+            onRetry = handlers.onRetry || null;
         },
     };
 }
@@ -275,7 +334,7 @@ async function refreshStashHome() {
  *
  * @param {File[]|FileList|Array<File>} files
  * @param {{scope?: string, collectionId?: number|string|null}} [options]
- * @returns {Promise<{uploaded: number, failed: number, items: Object[]}>}
+ * @returns {Promise<{uploaded: number, failed: number, cancelled: number, items: Object[]}>}
  */
 export async function uploadStashFiles(files, options = {}) {
     const list = Array.from(files || []).filter((file) => file && typeof file.name === 'string');
@@ -289,52 +348,79 @@ export async function uploadStashFiles(files, options = {}) {
 
     let uploaded = 0;
     let failed = 0;
+    let cancelled = 0;
     const items = [];
 
     for (const file of list) {
         const row = addQueueRow(file.name, file.size);
-        try {
-            // Fire-and-forget the byte read so the spinner paints first.
-            await Promise.resolve();
-            const bytes = await readFileAsBytes(file);
-            const payload = {
-                title: file.name,
-                filename: file.name,
-                content: bytesToBase64(bytes),
-                content_type: file.type || guessContentType(file.name) || 'application/octet-stream',
-                scope,
-                collection_id: collectionId != null && collectionId !== ''
-                    ? String(collectionId)
-                    : null,
-            };
-            // Real progress via XHR; fall back to the plain fetch path only
-            // when XHR failed before any bytes were sent (unsupported or a
-            // network-level error before the request started streaming).
-            let result = await uploadStashFileWithProgress(
-                payload,
-                (progress) => row.setProgress(progress.percent),
-            );
-            if (result?.error?.before_upload) {
-                delete result.error.before_upload;
-                row.setProgress(0);
-                result = await uploadStashFile(payload);
+        let settled = false;
+
+        const fail = (message) => {
+            if (!settled) { failed += 1; settled = true; }
+            row.markFailed(message);
+            window.showToast(`Could not upload ${file.name}: ${message}`, 'error');
+        };
+
+        const runUpload = async () => {
+            if (row.isCancelled()) return;
+            row.reset();
+            try {
+                // Fire-and-forget the byte read so the spinner paints first.
+                await Promise.resolve();
+                const bytes = await readFileAsBytes(file);
+                if (row.isCancelled()) return;
+                const payload = {
+                    title: file.name,
+                    filename: file.name,
+                    content: bytesToBase64(bytes),
+                    content_type: file.type || guessContentType(file.name) || 'application/octet-stream',
+                    scope,
+                    collection_id: collectionId != null && collectionId !== ''
+                        ? String(collectionId)
+                        : null,
+                };
+                // Real progress via XHR; fall back to the plain fetch path only
+                // when XHR failed before any bytes were sent.
+                let result = await uploadStashFileWithProgress(
+                    payload,
+                    (progress) => { if (!row.isCancelled()) row.setProgress(progress.percent); },
+                );
+                if (row.isCancelled()) return;
+                if (result?.error?.before_upload) {
+                    delete result.error.before_upload;
+                    row.setProgress(0);
+                    result = await uploadStashFile(payload);
+                }
+                if (row.isCancelled()) return;
+                if (result?.error) {
+                    fail(result.error.message || 'Upload failed');
+                    return;
+                }
+                const item = result?.item || result?.data || result;
+                if (!settled) {
+                    if (item && typeof item === 'object') items.push(item);
+                    uploaded += 1;
+                    settled = true;
+                }
+                row.markDone(formatBytes(file.size));
+            } catch (error) {
+                if (row.isCancelled()) return;
+                fail(error.message || 'Upload failed');
             }
-            if (result?.error) {
-                failed += 1;
-                row.markFailed(result.error.message || 'Upload failed');
-                window.showToast(`Could not upload ${file.name}: ${result.error.message || 'request failed'}`, 'error');
-                continue;
-            }
-            const item = result?.item || result?.data || result;
-            if (item && typeof item === 'object') items.push(item);
-            uploaded += 1;
-            row.markDone(formatBytes(file.size));
-        } catch (error) {
-            failed += 1;
-            row.markFailed(error.message || 'Upload failed');
-            window.showToast(`Could not upload ${file.name}: ${error.message || 'request failed'}`, 'error');
-        }
+        };
+
+        row.setHandlers({
+            onCancel: () => {
+                cancelled += 1;
+                window.dispatchEvent(new CustomEvent('plexistash:upload-cancelled', {
+                    detail: { filename: file.name },
+                }));
+            },
+            onRetry: () => void runUpload(),
+        });
+        await runUpload();
     }
+
 
     if (uploaded > 0) {
         window.showToast(
@@ -344,7 +430,7 @@ export async function uploadStashFiles(files, options = {}) {
         await refreshStashHome();
     }
     window.dispatchEvent(new CustomEvent('plexistash:items-updated', {
-        detail: { uploaded, failed, items },
+        detail: { uploaded, failed, cancelled, items },
     }));
     return { uploaded, failed, items };
 }

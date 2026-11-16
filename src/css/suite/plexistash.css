@@ -1404,3 +1404,36 @@
         height: 100%;
     }
 }
+
+/* ── upload queue recovery: cancel / retry ──────────────────────────────── */
+.plexistash-upload-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    padding-left: 8px;
+}
+.plexistash-upload-cancel,
+.plexistash-upload-retry {
+    padding: 2px 8px;
+    color: var(--text-muted);
+    font-size: var(--text-xs, 0.75rem);
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm, 6px);
+    cursor: pointer;
+}
+.plexistash-upload-cancel {
+    font-size: var(--text-md, 1rem);
+    line-height: 1;
+}
+.plexistash-upload-cancel:hover,
+.plexistash-upload-retry:hover {
+    color: var(--text-primary);
+    background: var(--bg-hover, rgb(127 127 127 / 15%));
+}
+.plexistash-upload-row.is-cancelled .plexistash-upload-name,
+.plexistash-upload-row.is-cancelled .plexistash-upload-state {
+    color: var(--text-dim, var(--text-muted));
+    text-decoration: line-through;
+}
