@@ -33,6 +33,7 @@ import {
 } from '../prompt-dialogs.js';
 import { ensureAccessibleNames, setToggleActive, syncToggleState } from './a11y.js';
 import { toggleOutline } from '../outline.js';
+import { openProofingPanel } from '../proofing-panel.js';
 
 function sanitizeImageUrl(url) {
     if (typeof url !== 'string') return null;
@@ -312,7 +313,7 @@ export function wireRibbonActions() {
                     break;
                 case "spell-check": {
                     var spellEditor = editorElement();
-                    if (spellEditor) openSpellCheckPanel(el, spellEditor);
+                    if (spellEditor) openProofingPanel(spellEditor);
                     break;
                 }
                 case "history":

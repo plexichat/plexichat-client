@@ -1529,3 +1529,95 @@
   background: rgb(249 115 22 / 0.55);
   outline: 2px solid rgb(249 115 22 / 0.9);
 }
+
+/* ==================== Proofing panel =================================== */
+.plexiscribe-proofing-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 280px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-secondary);
+  border-left: 1px solid var(--border-strong);
+  box-shadow: -4px 0 16px rgb(0 0 0 / 0.25);
+}
+
+.plexiscribe-proof-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.plexiscribe-proof-head h4 {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.plexiscribe-proof-status,
+.plexiscribe-proof-stats {
+  padding: 6px 12px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.plexiscribe-proof-list {
+  flex: 1;
+  overflow: auto;
+  padding: 4px 8px;
+}
+
+.plexiscribe-proof-empty {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  padding: 8px;
+}
+
+.plexiscribe-proof-row {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--border-subtle, rgb(255 255 255 / 0.08));
+}
+
+.plexiscribe-proof-word {
+  font-size: 0.82rem;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.plexiscribe-proof-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.plexiscribe-proof-actions button {
+  padding: 2px 7px;
+  font-size: var(--text-2xs);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.plexiscribe-proof-actions .plexiscribe-proof-fix:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.plexiscribe-proof-nav {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px;
+  border-top: 1px solid var(--border-strong);
+}
+
+.plexiscribe-editor span.plexiscribe-misspelled.current {
+  outline: 2px solid var(--accent);
+  border-radius: 2px;
+}
