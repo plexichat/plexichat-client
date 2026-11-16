@@ -19,6 +19,19 @@ function isValidVoiceSdp(data, expectedType) {
     return true;
 }
 
+// ICE candidates are another server-controlled frame. An unbounded candidate
+// string or a malformed sdpMid / sdpMLineIndex used to be passed straight into
+// RTCIceCandidate. Validate the shape and sizes before WebRTC sees it.
+const MAX_VOICE_ICE_CANDIDATE_LENGTH = 4096;
+const MAX_VOICE_SDP_MID_LENGTH = 128;
+function isValidVoiceIceCandidate(data) {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+    if (typeof data.candidate !== 'string' || data.candidate.length > MAX_VOICE_ICE_CANDIDATE_LENGTH) return false;
+    if (data.sdp_mid != null && (typeof data.sdp_mid !== 'string' || data.sdp_mid.length > MAX_VOICE_SDP_MID_LENGTH)) return false;
+    if (data.sdp_mline_index != null && (!Number.isInteger(data.sdp_mline_index) || data.sdp_mline_index < 0 || data.sdp_mline_index > 256)) return false;
+    return true;
+}
+
 export function createConnectionMethods() {
     return {
 _getAudioConstraints() {
@@ -639,6 +652,10 @@ async handleSDPAnswer(data) {
 
 async handleICECandidate(data) {
         try {
+            if (!isValidVoiceIceCandidate(data)) {
+                console.warn('Ignoring malformed voice ICE candidate');
+                return;
+            }
             // Candidates for this client's own SFU session are self-addressed.
             if (this._isSfuSessionMessage(data)) {
                 const sfu = this._ensureSfuSession();
