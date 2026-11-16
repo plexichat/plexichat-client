@@ -9,6 +9,8 @@
  */
 
 import { parseSuiteHash } from './shared/navigation.js';
+import { registerSuiteAction } from './shared/actions.js';
+import { createCommandPalette, isPaletteShortcut } from './shared/command-palette.js';
 import {
     getSuiteAppManifest,
     PLEXISUITE_APP_MANIFESTS,
@@ -244,6 +246,63 @@ function wireRibbon() {
     }
 }
 
+// Commands are registered once through the shared registry; the palette,
+// the help overlay and any future shortcut surface all read the same list.
+function registerSuiteCommands() {
+    registerSuiteAction({
+        id: 'suite.home',
+        label: 'Go to Suite home',
+        group: 'Navigate',
+        hint: 'H',
+        keywords: ['home', 'launcher', 'apps'],
+        run: () => {
+            if (typeof window.openSuiteHome === 'function') void window.openSuiteHome();
+        },
+    });
+    for (const manifest of PLEXISUITE_APP_MANIFESTS) {
+        registerSuiteAction({
+            id: `suite.open.${manifest.id}`,
+            label: `Open ${manifest.fullLabel || manifest.label}`,
+            group: 'Apps',
+            keywords: [manifest.id, manifest.label, manifest.fullLabel],
+            icon: manifest.icon,
+            run: () => openSuiteApp(manifest.id),
+        });
+    }
+    registerSuiteAction({
+        id: 'suite.search',
+        label: 'Search PlexiSuite',
+        group: 'Find',
+        hint: '/',
+        keywords: ['find', 'filter', 'lookup'],
+        run: () => document.getElementById('suite-global-search')?.focus(),
+    });
+    registerSuiteAction({
+        id: 'suite.settings',
+        label: 'Open settings',
+        group: 'Account',
+        keywords: ['preferences', 'account'],
+        run: () => { window.location.href = '/settings'; },
+    });
+    registerSuiteAction({
+        id: 'suite.chat',
+        label: 'Back to Plexichat',
+        group: 'Navigate',
+        keywords: ['chat', 'messages', 'exit'],
+        run: () => { window.location.href = '/app'; },
+    });
+}
+
+function wireCommandPalette() {
+    const root = document.getElementById('suite-command-palette');
+    const palette = createCommandPalette({ root });
+    document.addEventListener('keydown', (event) => {
+        if (!isPaletteShortcut(event)) return;
+        event.preventDefault();
+        palette.toggle();
+    });
+}
+
 function wireSettingsMenu() {
     const button = document.getElementById('suite-settings-btn');
     const menu = document.getElementById('suite-settings-menu');
@@ -346,6 +405,8 @@ function initEditorAdapters() {
 }
 
 async function boot() {
+    registerSuiteCommands();
+    wireCommandPalette();
     wireAppPicker();
     wireRail();
     wireTopbarForwarding();
