@@ -1,6 +1,6 @@
 // Revision history UI with a version browser: ops are grouped into reviewable
 // revisions, each with a preview and (for saved snapshots) a restore action.
-import { groupHistoryOps, summarizeVersion, snapshotSnippet } from './history-versions.js';
+import { groupHistoryOps, summarizeVersion, snapshotSnippet, versionKey, labelOf } from './history-versions.js';
 
 export function createHistoryUi(ctx) {
   const state = ctx.state;
@@ -40,6 +40,7 @@ export function createHistoryUi(ctx) {
   function renderHistoryPanel(ops) {
     closeHistory();
     const versions = groupHistoryOps(ops);
+    const labels = state.historyLabels || (state.historyLabels = {});
     const panel = document.createElement('div');
     panel.id = 'plexiscribe-history-panel';
     panel.className = 'plexiscribe-history-panel';
@@ -129,9 +130,10 @@ export function createHistoryUi(ctx) {
         row.className = 'plexiscribe-history-row';
         const meta = document.createElement('div');
         meta.className = 'plexiscribe-history-meta';
+        const displayLabel = labelOf(version, labels);
         const label = document.createElement('span');
         label.className = 'plexiscribe-history-label';
-        label.textContent = version.label + (version.created_at ? ' · ' + formatTimestamp(version.created_at) : '');
+        label.textContent = displayLabel + (version.created_at ? ' · ' + formatTimestamp(version.created_at) : '');
         const actor = document.createElement('span');
         actor.className = 'plexiscribe-history-actor';
         actor.textContent = 'by user ' + version.actor + ' · ' + summarizeVersion(version);
@@ -144,7 +146,7 @@ export function createHistoryUi(ctx) {
         previewBtn.type = 'button';
         previewBtn.className = 'btn btn-secondary btn-sm';
         previewBtn.textContent = 'Preview';
-        previewBtn.setAttribute('aria-label', 'Preview ' + version.label);
+        previewBtn.setAttribute('aria-label', 'Preview ' + displayLabel);
         previewBtn.addEventListener('click', () => showPreview(version));
         actions.appendChild(previewBtn);
 
@@ -153,7 +155,7 @@ export function createHistoryUi(ctx) {
           restoreBtn.type = 'button';
           restoreBtn.className = 'btn btn-secondary btn-sm';
           restoreBtn.textContent = 'Restore';
-          restoreBtn.setAttribute('aria-label', 'Restore ' + version.label);
+          restoreBtn.setAttribute('aria-label', 'Restore ' + displayLabel);
           restoreBtn.addEventListener('click', function () {
             restoreDocument(version.snapshot);
             if (typeof window.showToast === 'function') {
@@ -162,6 +164,21 @@ export function createHistoryUi(ctx) {
           });
           actions.appendChild(restoreBtn);
         }
+        const labelInput = document.createElement('input');
+        labelInput.type = 'text';
+        labelInput.className = 'plexiscribe-history-label-input';
+        labelInput.placeholder = 'Name this checkpoint';
+        labelInput.value = labels[versionKey(version)] || '';
+        labelInput.setAttribute('aria-label', 'Label for ' + displayLabel);
+        labelInput.addEventListener('change', function () {
+          const value = String(labelInput.value || '').trim().slice(0, 80);
+          if (value) labels[versionKey(version)] = value;
+          else delete labels[versionKey(version)];
+          const named = labelOf(version, labels);
+          label.textContent = named + (version.created_at ? ' · ' + formatTimestamp(version.created_at) : '');
+          previewBtn.setAttribute('aria-label', 'Preview ' + named);
+        });
+        actions.appendChild(labelInput);
         row.appendChild(actions);
         list.appendChild(row);
       });

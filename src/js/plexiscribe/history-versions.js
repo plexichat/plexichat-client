@@ -75,6 +75,17 @@ export function summarizeVersion(version) {
     return parts.length ? parts.join(' · ') : 'No operations';
 }
 
+/** Stable key for a version so user labels survive re-grouping. */
+export function versionKey(version) {
+    return String((version && version.created_at) || 0) + ':' + String((version && version.actor) || 'unknown');
+}
+
+/** Resolve a user-defined checkpoint label, falling back to the generated one. */
+export function labelOf(version, labels) {
+    const custom = labels && labels[versionKey(version)];
+    return custom ? String(custom) : String((version && version.label) || 'Edits');
+}
+
 /** A bounded, escaped-free snippet of a saved snapshot for preview panes. */
 export function snapshotSnippet(version, limit = 240) {
     const raw = String((version && version.snapshot) || '');
