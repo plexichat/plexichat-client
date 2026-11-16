@@ -13,6 +13,11 @@ import {
     redeemStashDownloadTicket,
 } from '../../../api/stash.js';
 import { renderStashItemPreview } from './preview.js';
+import {
+    createPreviewControls,
+    createPreviewTransformer,
+    toggleFullscreen,
+} from './preview-controls.js';
 
 function icon(name) {
     const node = document.createElement('i');
@@ -167,12 +172,43 @@ export function openStashViewer(item, { onDetails } = {}) {
     const body = document.createElement('div');
     body.className = 'plexistash-viewer-body';
 
+    // Only file-backed previews have a transformable media stage; notes and
+    // links render plain text/anchors and do not get zoom/rotate controls.
+    const isFile = item.item_type === 'file' || item.item_type === 'shortcut';
+    let transformer = null;
+    let controls = null;
+    let stage = null;
+    if (isFile) {
+        stage = document.createElement('div');
+        stage.className = 'plexistash-viewer-stage';
+        transformer = createPreviewTransformer(stage);
+        const controlsWrap = document.createElement('div');
+        controlsWrap.className = 'plexistash-viewer-controls-wrap';
+        controls = createPreviewControls({
+            onZoomIn: () => syncZoom(transformer.zoomIn().zoom),
+            onZoomOut: () => syncZoom(transformer.zoomOut().zoom),
+            onZoomReset: () => syncZoom(transformer.reset().zoom),
+            onRotateLeft: () => transformer.rotateLeft(),
+            onRotateRight: () => transformer.rotateRight(),
+            onFullscreen: () => toggleFullscreen(body),
+        });
+        controlsWrap.appendChild(controls.element);
+        body.append(controlsWrap, stage);
+    }
+
+    function syncZoom(zoom) {
+        controls?.setZoom(zoom);
+    }
+
     dialog.append(header, body);
     overlay.appendChild(dialog);
     document.body.appendChild(overlay);
 
     function close() {
         document.removeEventListener('keydown', onKeydown, true);
+        if (document.fullscreenElement && body.contains(document.fullscreenElement)) {
+            void document.exitFullscreen?.().catch?.(() => {});
+        }
         overlay.remove();
     }
 
@@ -180,6 +216,27 @@ export function openStashViewer(item, { onDetails } = {}) {
         if (event.key === 'Escape') {
             event.preventDefault();
             close();
+            return;
+        }
+        if (!isFile || !transformer) return;
+        const target = event.target;
+        if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(String(target.tagName || ''))) return;
+        const key = event.key;
+        if (key === '+' || key === '=') {
+            event.preventDefault();
+            syncZoom(transformer.zoomIn().zoom);
+        } else if (key === '-' || key === '_') {
+            event.preventDefault();
+            syncZoom(transformer.zoomOut().zoom);
+        } else if (key === '0') {
+            event.preventDefault();
+            syncZoom(transformer.reset().zoom);
+        } else if (key.toLowerCase() === 'r') {
+            event.preventDefault();
+            transformer.rotateRight();
+        } else if (key.toLowerCase() === 'f') {
+            event.preventDefault();
+            toggleFullscreen(body);
         }
     }
 
@@ -198,15 +255,17 @@ export function openStashViewer(item, { onDetails } = {}) {
         return { close };
     }
 
-    body.innerHTML = window.renderSpinner?.('lg') || '<span class="plexistash-viewer-loading">Loading preview...</span>';
+    stage.innerHTML = window.renderSpinner?.('lg') || '<span class="plexistash-viewer-loading">Loading preview...</span>';
     void renderStashItemPreview(item, {
         createTicket: createStashDownloadTicket,
         redeemTicket: redeemStashDownloadTicket,
     }).then((preview) => {
         if (!document.contains(overlay)) return;
-        body.replaceChildren();
+        stage.replaceChildren();
         if (preview) {
-            body.appendChild(preview);
+            stage.appendChild(preview);
+            transformer.reset();
+            syncZoom(1);
             return;
         }
         const fallback = document.createElement('div');
@@ -217,17 +276,17 @@ export function openStashViewer(item, { onDetails } = {}) {
         const detail = document.createElement('span');
         detail.textContent = 'Download it to open it in the application on your device.';
         fallback.append(message, detail);
-        body.appendChild(fallback);
+        stage.appendChild(fallback);
     }).catch(() => {
         if (!document.contains(overlay)) return;
-        body.replaceChildren();
+        stage.replaceChildren();
         const failed = document.createElement('div');
         failed.className = 'plexistash-viewer-fallback';
         failed.appendChild(icon('warning-circle'));
         const message = document.createElement('strong');
         message.textContent = 'Preview unavailable';
         failed.appendChild(message);
-        body.appendChild(failed);
+        stage.appendChild(failed);
     });
 
     return { close };
