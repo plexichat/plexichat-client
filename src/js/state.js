@@ -826,6 +826,96 @@ async function clearCache() {
   return clearCacheImpl(AppState, DB_NAME);
 }
 
+// ==================== Batched state updates ====================
+
+/**
+ * High-frequency gateway dispatches mutate AppState in bursts. Without a
+ * batch boundary each mutation notifies every subscriber synchronously, so a
+ * 200-frame presence/typing burst becomes 200 re-render passes back-to-back.
+ * A producer opens one scope, marks the coarse scopes it touched, and every
+ * subscriber is notified exactly once when the scope closes. Nesting is
+ * supported: only the outermost end() emits.
+ *
+ * This facility is deliberately dumb — it does not know about fetch or the
+ * DOM — so both the WebSocket ingress and any UI producer can share it.
+ */
+const _batchState = {
+  depth: 0,
+  dirty: new Set(),
+  listeners: new Set(),
+  batches: 0,
+  notifications: 0,
+  coalescedScopes: 0,
+};
+
+function _notifyStateBatch(scopes) {
+  _batchState.notifications += 1;
+  for (const listener of _batchState.listeners) {
+    try {
+      listener(scopes);
+    } catch (e) {
+      console.warn("state batch listener failed:", e);
+    }
+  }
+}
+
+/** Subscribe to completed state batches. Returns an unsubscribe function. */
+function onStateBatch(listener) {
+  if (typeof listener !== "function") return () => {};
+  _batchState.listeners.add(listener);
+  return () => _batchState.listeners.delete(listener);
+}
+
+/**
+ * Record that a scope changed. Inside a batch this is O(1) and deferred; a
+ * standalone call notifies immediately so non-batched producers keep working.
+ */
+function markStateDirty(scope) {
+  const key = scope == null ? "*" : String(scope);
+  if (_batchState.depth === 0) {
+    _notifyStateBatch([key]);
+    return;
+  }
+  _batchState.dirty.add(key);
+}
+
+function beginStateBatch() {
+  _batchState.depth += 1;
+  return _batchState.depth;
+}
+
+/** @returns {number} remaining depth (0 means listeners were notified). */
+function endStateBatch() {
+  if (_batchState.depth === 0) return 0;
+  _batchState.depth -= 1;
+  if (_batchState.depth > 0) return _batchState.depth;
+  _batchState.batches += 1;
+  _batchState.coalescedScopes += _batchState.dirty.size;
+  const scopes = Array.from(_batchState.dirty);
+  _batchState.dirty.clear();
+  if (scopes.length) _notifyStateBatch(scopes);
+  return 0;
+}
+
+function getStateBatchStats() {
+  return {
+    depth: _batchState.depth,
+    batches: _batchState.batches,
+    notifications: _batchState.notifications,
+    coalescedScopes: _batchState.coalescedScopes,
+    pendingScopes: _batchState.dirty.size,
+    listeners: _batchState.listeners.size,
+  };
+}
+
+function resetStateBatchStats() {
+  _batchState.depth = 0;
+  _batchState.dirty.clear();
+  _batchState.batches = 0;
+  _batchState.notifications = 0;
+  _batchState.coalescedScopes = 0;
+}
+
 // ==================== URL Preview Cache ====================
 
 /**
@@ -922,3 +1012,15 @@ window.invalidateChannelRatchetInterval = (channelId) =>
 
 // Expose to window for cross-chunk access (Vite ESM isolation)
 window.AppState = AppState;
+
+// Batched-state public surface (used by websocket.js ingress and testable in
+// isolation). Kept off the AppState data object so it never serialises into
+// snapshots or the cache.
+window.StateBatching = {
+  beginStateBatch,
+  endStateBatch,
+  markStateDirty,
+  onStateBatch,
+  getStateBatchStats,
+  resetStateBatchStats,
+};

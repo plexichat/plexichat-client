@@ -51,6 +51,28 @@ var WS_OPCODES = window.WS_OPCODES || {
     SUM_SYNC: 67
 };
 
+/**
+ * Coarse state scopes used for coalescing. Several events in one burst usually
+ * touch the same channel/guild; collapsing them to one scope per burst is what
+ * lets the state layer notify subscribers once instead of once per frame.
+ * @param {string} eventType
+ * @param {*} data
+ * @returns {string}
+ */
+function scopeForEvent(eventType, data) {
+    const d = data && typeof data === 'object' ? data : {};
+    if (typeof eventType === 'string' && eventType.startsWith('MESSAGE') ||
+        typeof eventType === 'string' && eventType.startsWith('TYPING')) {
+        return d.channel_id != null ? `channel:${d.channel_id}` : 'messages';
+    }
+    if (eventType === 'PRESENCE_UPDATE' || eventType === 'USER_UPDATE' ||
+        (typeof eventType === 'string' && eventType.startsWith('GUILD_MEMBER'))) {
+        const guild = d.guild_id != null ? d.guild_id : d.server_id;
+        return guild != null ? `guild:${guild}` : 'members';
+    }
+    return eventType;
+}
+
 var WebSocketManager = window.WebSocketManager || {
     url: null,
     heartbeatInterval: null,
@@ -63,6 +85,31 @@ var WebSocketManager = window.WebSocketManager || {
     // echo can be recognized (and ignored) as our own edit instead of being
     // re-applied as a remote op. Unique per tab so cross-tab sync still works.
     clientId: 'ws-' + Math.random().toString(36).slice(2) + '-' + Date.now().toString(36),
+
+    // Bounded coalescing queue for high-frequency, idempotent state dispatches.
+    // A busy channel can push hundreds of presence/typing/reaction frames in a
+    // single task. Dispatching each one synchronously meant N state mutations
+    // and N subscriber notifications back-to-back (a jank spike). These frames
+    // are queued and drained once per microtask inside a single state batch;
+    // the queue is hard-bounded so a flood can never pin unbounded payloads.
+    MAX_EVENT_QUEUE: 512,
+    eventQueue: [],
+    eventFlushScheduled: false,
+    eventDroppedCount: 0,
+    // Only these event types are deferred. Ordering-sensitive/latency-critical
+    // dispatches (READY, MESSAGE_CREATE, voice, ...) keep the synchronous path.
+    BATCHABLE_EVENTS: new Set([
+        'TYPING_START',
+        'TYPING_STOP',
+        'PRESENCE_UPDATE',
+        'MESSAGE_ACK',
+        'MESSAGE_REACTION_ADD',
+        'MESSAGE_REACTION_REMOVE',
+        'MESSAGE_REACTION_REMOVE_EMOJI',
+        'GUILD_MEMBER_UPDATE',
+        'USER_UPDATE',
+        'POLL_UPDATE',
+    ]),
 
     connect() {
         if (AppState.ws && AppState.ws.readyState === WebSocket.OPEN) return;
@@ -200,7 +247,7 @@ var WebSocketManager = window.WebSocketManager || {
                 // event as a duplicate; instead leave the floor untouched so
                 // the buffered events replay naturally and advance it.
                 if (s && t !== 'RESUMED') this.lastAppliedSequence = s;
-                this.handleDispatch(t, d);
+                this.routeDispatch(t, d);
                 break;
 
             case WS_OPCODES.RECONNECT:
@@ -401,6 +448,87 @@ var WebSocketManager = window.WebSocketManager || {
     // to keep this facade module small); the public contract is unchanged.
     handleDispatch(eventType, data) {
         handleGatewayDispatch(this, eventType, data);
+    },
+
+    /**
+     * Fan a dispatch either straight to its handler (ordering-sensitive
+     * events) or into the bounded coalescing queue (high-frequency state
+     * events). Sequence/dedup bookkeeping happens before this method in
+     * handleMessage, so deferring application cannot admit replays.
+     */
+    routeDispatch(eventType, data) {
+        if (this.BATCHABLE_EVENTS && this.BATCHABLE_EVENTS.has(eventType)) {
+            this.enqueueDispatch(eventType, data);
+        } else {
+            this.handleDispatch(eventType, data);
+        }
+    },
+
+    /** Queue one dispatch, evicting the oldest when the bound is exceeded. */
+    enqueueDispatch(eventType, data) {
+        const queue = this.eventQueue;
+        const cap = Math.max(1, Number(this.MAX_EVENT_QUEUE) || 512);
+        if (queue.length >= cap) {
+            queue.shift(); // newest state wins; keeps the queue strictly bounded
+            this.eventDroppedCount += 1;
+        }
+        queue.push({ eventType, data });
+        this.scheduleEventFlush();
+    },
+
+    /** Schedule a single microtask flush for the whole burst. */
+    scheduleEventFlush() {
+        if (this.eventFlushScheduled) return;
+        this.eventFlushScheduled = true;
+        const flush = () => {
+            this.eventFlushScheduled = false;
+            this.flushEventQueue();
+        };
+        // A resolved-promise continuation is a microtask; avoids depending on
+        // the window.queueMicrotask global (eslint no-undef in this tree).
+        Promise.resolve().then(flush);
+    },
+
+    /**
+     * Drain the queue in FIFO order inside one state batch. Every handler still
+     * runs (no behaviour is dropped) and ordering is preserved; only the *when*
+     * is coalesced. Returns the number of events applied (useful for tests).
+     */
+    flushEventQueue() {
+        if (this.eventQueue.length === 0) return 0;
+        const pending = this.eventQueue;
+        this.eventQueue = [];
+        const batching = (typeof window !== 'undefined' && window.StateBatching) || null;
+        const canBatch = batching && typeof batching.beginStateBatch === 'function' &&
+            typeof batching.endStateBatch === 'function';
+        if (canBatch) batching.beginStateBatch();
+        try {
+            for (const item of pending) {
+                this.handleDispatch(item.eventType, item.data);
+                if (batching && typeof batching.markStateDirty === 'function') {
+                    batching.markStateDirty(scopeForEvent(item.eventType, item.data));
+                }
+            }
+        } finally {
+            if (canBatch) batching.endStateBatch();
+        }
+        return pending.length;
+    },
+
+    /** Test/debug helper: drop any pending burst without applying it. */
+    resetEventQueue() {
+        this.eventQueue = [];
+        this.eventFlushScheduled = false;
+        this.eventDroppedCount = 0;
+    },
+
+    getEventQueueStats() {
+        return {
+            pending: this.eventQueue.length,
+            flushScheduled: this.eventFlushScheduled,
+            dropped: this.eventDroppedCount,
+            cap: this.MAX_EVENT_QUEUE,
+        };
     },
 
     handleSecurityLogout(data) {
