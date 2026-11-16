@@ -23,6 +23,14 @@ import {
     openSymbolPalette,
     openThesaurus,
 } from './popovers.js';
+import {
+    promptColumns,
+    promptImage,
+    promptLink,
+    promptMargins,
+    promptPasteText,
+    promptTable,
+} from '../prompt-dialogs.js';
 
 function sanitizeImageUrl(url) {
     if (typeof url !== 'string') return null;
@@ -33,23 +41,36 @@ function sanitizeImageUrl(url) {
     return null;
 }
 
+function sanitizeLinkUrl(url) {
+    if (typeof url !== 'string') return null;
+    var trimmed = url.trim();
+    if (/^https?:\/\//i.test(trimmed) || /^\//i.test(trimmed) || /^mailto:/i.test(trimmed)) {
+        return trimmed;
+    }
+    return null;
+}
+
 // Paste the system clipboard as plain text (escaped + newlines preserved),
 // falling back to a text prompt when clipboard read permission is denied.
-function pasteClipboardText(editor) {
+async function pasteClipboardText(editor) {
     if (!editor) return;
     var insert = function (text) {
         if (!text) return;
         replaceSelectionHtml(window.escapeHtml(text).replace(/\n/g, "<br>"));
     };
-    var promptFallback = function () {
-        var text = window.prompt("Paste text:");
+    var dialogFallback = async function () {
+        var text = await promptPasteText();
         if (text) insert(text);
     };
     if (window.navigator && window.navigator.clipboard &&
         typeof window.navigator.clipboard.readText === "function") {
-        window.navigator.clipboard.readText().then(insert).catch(promptFallback);
+        try {
+            insert(await window.navigator.clipboard.readText());
+        } catch (_err) {
+            await dialogFallback();
+        }
     } else {
-        promptFallback();
+        await dialogFallback();
     }
 }
 
@@ -81,7 +102,7 @@ export function wireRibbonActions() {
     });
 
     container.querySelectorAll("[data-action]").forEach(function (el) {
-        el.addEventListener("click", function (_e) {
+        el.addEventListener("click", async function (_e) {
             var action = el.dataset.action;
             var mgr = manager();
             switch (action) {
@@ -143,11 +164,11 @@ export function wireRibbonActions() {
                     formatBlock("blockquote", editorElement());
                     break;
                 case "insert-link": {
-                    var url = prompt("Enter URL:");
-                    if (url) {
-                        var trimmedUrl = url.trim();
-                        if (/^https?:\/\//i.test(trimmedUrl) || /^\//i.test(trimmedUrl) || /^mailto:/i.test(trimmedUrl)) {
-                            wrapSelectionInLink(trimmedUrl);
+                    var link = await promptLink();
+                    if (link) {
+                        var trimmedUrl = sanitizeLinkUrl(link.url);
+                        if (trimmedUrl) {
+                            wrapSelectionInLink(trimmedUrl, link.text || null);
                         } else {
                             if (typeof window.showToast === "function") {
                                 window.showToast("Invalid URL protocol. Only http, https, mailto, and relative paths are allowed.", "error");
@@ -157,11 +178,12 @@ export function wireRibbonActions() {
                     break;
                 }
                 case "insert-image": {
-                    var imgUrl = prompt("Enter image URL:");
-                    if (imgUrl) {
-                        var safeUrl = sanitizeImageUrl(imgUrl);
+                    var image = await promptImage();
+                    if (image) {
+                        var safeUrl = sanitizeImageUrl(image.url);
                         if (safeUrl) {
-                            replaceSelectionHtml('<img src="' + window.escapeHtml(safeUrl) + '" alt=""/>');
+                            var alt = window.escapeHtml(image.caption || "");
+                            replaceSelectionHtml('<img src="' + window.escapeHtml(safeUrl) + '" alt="' + alt + '"/>');
                         } else {
                             if (typeof window.showToast === "function") {
                                 window.showToast("Invalid image URL.", "error");
@@ -171,13 +193,12 @@ export function wireRibbonActions() {
                     break;
                 }
                 case "insert-table": {
-                    var cols = prompt("Number of columns:", "3");
-                    var rows = prompt("Number of rows:", "3");
-                    if (cols && rows) {
+                    var size = await promptTable();
+                    if (size) {
                         var tableHtml = "<table>";
-                        for (var r = 0; r < parseInt(rows); r++) {
+                        for (var r = 0; r < size.rows; r++) {
                             tableHtml += "<tr>";
-                            for (var c = 0; c < parseInt(cols); c++) {
+                            for (var c = 0; c < size.cols; c++) {
                                 tableHtml += r === 0 ? "<th>Header</th>" : "<td>Cell</td>";
                             }
                             tableHtml += "</tr>";
@@ -242,10 +263,8 @@ export function wireRibbonActions() {
                     if (ruler) ruler.classList.toggle("hidden");
                     break;
                 case "columns": {
-                    var colInput = prompt("Number of columns (1-4):", "1");
-                    var colCount = parseInt(colInput, 10);
-                    if (isNaN(colCount) || colCount < 1) colCount = 1;
-                    if (colCount > 4) colCount = 4;
+                    var colCount = await promptColumns();
+                    if (colCount == null) break;
                     var colEditor = editorElement();
                     if (colEditor) {
                         colEditor.style.columnCount = colCount > 1 ? String(colCount) : "auto";
@@ -290,7 +309,7 @@ export function wireRibbonActions() {
                     if (mgr && typeof mgr.setOrientation === "function") mgr.setOrientation(action);
                     break;
                 case "margins": {
-                    var mm = prompt("Margins (mm):", "20");
+                    var mm = await promptMargins();
                     if (mm != null && mgr && typeof mgr.setMargins === "function") {
                         mgr.setMargins(mm);
                     }

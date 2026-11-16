@@ -99,10 +99,10 @@ export function replaceSelectionHtml(html) {
 }
 
 /**
- * Wrap the selection in an anchor. When nothing is selected, insert the URL
- * as the visible text instead. Returns true on success.
+ * Wrap the selection in an anchor. When nothing is selected, insert `text`
+ * (or the URL when omitted) as the visible text instead. Returns true on success.
  */
-export function wrapSelectionInLink(url) {
+export function wrapSelectionInLink(url, text) {
     var trimmed = String(url == null ? "" : url).trim();
     if (!trimmed) return false;
     // Reject scriptable schemes before they ever reach the DOM (stored XSS).
@@ -122,7 +122,8 @@ export function wrapSelectionInLink(url) {
             anchor.appendChild(range.extractContents());
         } catch {}
     } else {
-        anchor.textContent = trimmed;
+        var label = String(text == null ? "" : text).trim();
+        anchor.textContent = label || trimmed;
     }
     range.insertNode(anchor);
     range.setStartAfter(anchor);

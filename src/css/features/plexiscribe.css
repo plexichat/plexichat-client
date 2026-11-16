@@ -1240,3 +1240,119 @@
   color: var(--error);
   background: rgb(239 68 68 / 0.12);
 }
+
+/* ==================== Form dialogs (replace native prompts) ============= */
+.pcx-dialog.plexiscribe-form-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal, 1000);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.pcx-dialog.plexiscribe-form-dialog .pcx-dialog-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 0.55);
+}
+
+.pcx-dialog.plexiscribe-form-dialog .pcx-dialog-panel {
+  position: relative;
+  width: min(440px, 100%);
+  max-height: min(90vh, 720px);
+  overflow: auto;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  box-shadow: 0 18px 48px rgb(0 0 0 / 0.45);
+}
+
+.pcx-dialog.plexiscribe-form-dialog .pcx-dialog-header,
+.pcx-dialog.plexiscribe-form-dialog .pcx-dialog-body {
+  padding: 16px 20px;
+}
+
+.pcx-dialog.plexiscribe-form-dialog .pcx-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.pcx-dialog.plexiscribe-form-dialog .pcx-dialog-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.pcx-dialog.plexiscribe-form-dialog .pcx-dialog-close {
+  background: transparent;
+  border: 0;
+  color: var(--text-muted);
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+
+.pcx-dialog.plexiscribe-form-dialog .pcx-dialog-description {
+  margin: 0 0 12px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.plexiscribe-form-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.plexiscribe-form-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.plexiscribe-form-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.plexiscribe-form-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  color: var(--text-primary);
+  background: var(--bg-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  font: inherit;
+}
+
+.plexiscribe-form-input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.plexiscribe-form-help {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.plexiscribe-form-error {
+  min-height: 1em;
+  color: var(--error);
+  font-size: 0.8rem;
+}
+
+.plexiscribe-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.pcx-dialog.plexiscribe-form-dialog .pcx-dialog-footer:empty {
+  display: none;
+}
