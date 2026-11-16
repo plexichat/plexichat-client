@@ -4,6 +4,7 @@
 import { getContent as getContentModule, setContent as setContentModule, getCursorPosition as getCursorPositionModule, focus as focusModule, getSelectionOffset as getSelectionOffsetModule, setCursorOffset as setCursorOffsetModule, selectRanges as selectRangesModule } from "../plexiscript/editor.js";
 import { runCodeSandboxed, isRunnableInBrowser } from "../plexiscript/runtime.js";
 import { suggestCompletions, expandSnippet } from "../plexiscript/intellisense.js";
+import { wordAt, hoverDocs, signatureHelp } from "../plexiscript/docs.js";
 
 export function createRunPanel(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -57,6 +58,58 @@ export function createRunPanel(ctx) {
     }).then(function () {
       appendTerminalLine("$ exit", "cmd");
     });
+  }
+
+  // Hover docs + signature help rendered over the IntelliSense popup.
+  function closeHoverDocs() {
+    var tip = document.getElementById("plexiscript-hover-docs");
+    if (tip) tip.remove();
+    if (state.hoverTimer) { clearTimeout(state.hoverTimer); state.hoverTimer = null; }
+  }
+
+  function renderHoverCard(title, body, x, y) {
+    closeHoverDocs();
+    var tip = document.createElement("div");
+    tip.id = "plexiscript-hover-docs";
+    tip.className = "plexiscript-hover-docs";
+    var h = document.createElement("strong");
+    h.textContent = title;
+    var p = document.createElement("div");
+    p.textContent = body;
+    tip.appendChild(h);
+    tip.appendChild(p);
+    document.body.appendChild(tip);
+    var pad = 14;
+    tip.style.left = Math.min(window.innerWidth - tip.offsetWidth - pad, x + pad) + "px";
+    tip.style.top = Math.min(window.innerHeight - tip.offsetHeight - pad, y + pad) + "px";
+  }
+
+  function showHoverDocs(e) {
+    var view = state.editor;
+    if (!view || !view.posAtCoords || !e) return;
+    var pos = view.posAtCoords({ x: e.clientX, y: e.clientY });
+    if (pos == null) { closeHoverDocs(); return; }
+    var content = getContentModule();
+    var offset = pos;
+    var found = wordAt(content, offset);
+    if (!found) { closeHoverDocs(); return; }
+    var doc = hoverDocs(state.language, found.word);
+    if (!doc) { closeHoverDocs(); return; }
+    renderHoverCard(doc.signature || found.word, doc.doc + (doc.example ? "\n" + doc.example : ""), e.clientX, e.clientY);
+  }
+
+  function showSignatureHelp() {
+    var pos = getCursorPositionModule();
+    var lines = getContentModule().split("\n");
+    var lineText = lines[pos && pos.line != null ? pos.line : 0] || "";
+    var col = pos && pos.ch != null ? pos.ch : lineText.length;
+    var before = lineText.slice(0, col).replace(/\([^)]*$/, "").trim();
+    var match = /([A-Za-z_$][A-Za-z0-9_$]*)$/.exec(before);
+    if (!match) return;
+    var help = signatureHelp(state.language, match[1]);
+    if (!help) return;
+    var rect = state.editor.dom.getBoundingClientRect();
+    renderHoverCard(help.label, help.parameters.join(", ") + "\n" + help.doc, rect.left + 20, rect.top + 40);
   }
 
   function showCompletions() {
@@ -195,6 +248,9 @@ export function createRunPanel(ctx) {
     clearTerminal,
     runCode,
     showCompletions,
+    showHoverDocs,
+    showSignatureHelp,
+    closeHoverDocs,
     insertCompletion,
     adjustActiveSnippet,
     jumpToNextSnippetStop,

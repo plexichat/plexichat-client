@@ -18,6 +18,9 @@ export function createToolbar(ctx) {
   function runCode(...a) { return ctx.runCode(...a); }
   function downloadFile(...a) { return ctx.downloadFile(...a); }
   function showCompletions(...a) { return ctx.showCompletions(...a); }
+  function showSignatureHelp(...a) { return ctx.showSignatureHelp(...a); }
+  function showHoverDocs(...a) { return ctx.showHoverDocs(...a); }
+  function closeHoverDocs(...a) { return ctx.closeHoverDocs(...a); }
   function renderFileTabs(...a) { return ctx.renderFileTabs(...a); }
   function addNewFile(...a) { return ctx.addNewFile(...a); }
   function openQuickOpen(...a) { return ctx.openQuickOpen(...a); }
@@ -200,6 +203,10 @@ export function createToolbar(ctx) {
     var view = state.editor && state.editor.dom ? state.editor.dom : null;
     if (view) {
       view.addEventListener("keydown", function (e) {
+        if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === " ") {
+          e.preventDefault();
+          showSignatureHelp();
+        }
         if ((e.ctrlKey || e.metaKey) && e.key === " ") {
           e.preventDefault();
           showCompletions();
@@ -210,6 +217,12 @@ export function createToolbar(ctx) {
         }
       });
     }
+
+    view.addEventListener("mousemove", function (e) {
+      if (state.hoverTimer) clearTimeout(state.hoverTimer);
+      state.hoverTimer = setTimeout(function () { showHoverDocs(e); }, 220);
+    });
+    view.addEventListener("mouseleave", closeHoverDocs);
 
     // Multi-file project + local version control + debugger.
     var newFileBtn = $(MODAL_ID + "-new-file");

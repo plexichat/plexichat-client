@@ -896,3 +896,20 @@
   line-height: 1.5;
   outline: none;
 }
+
+/* IntelliSense hover + signature help */
+.plexiscript-hover-docs {
+  position: fixed;
+  z-index: 100002;
+  max-width: 380px;
+  padding: 8px 10px;
+  border: 1px solid var(--bg-tertiary);
+  border-radius: 6px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.45);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+  pointer-events: none;
+}
+.plexiscript-hover-docs strong { display: block; color: var(--accent); margin-bottom: 4px; }
