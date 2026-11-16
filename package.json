@@ -21,7 +21,9 @@
     "audit": "npm audit --omit=dev --audit-level=moderate",
     "audit:all": "npm audit --audit-level=moderate",
     "audit:licenses": "node scripts/license-audit.cjs",
-    "lint": "eslint . && stylelint \"src/**/*.css\" && htmlhint \"src/**/*.html\""
+    "lint": "eslint . && stylelint \"src/**/*.css\" && htmlhint \"src/**/*.html\"",
+    "lint:imports": "node scripts/check-import-paths.mjs",
+    "lint:storage": "node scripts/check-storage-access.mjs"
   },
   "keywords": [
     "plexichat",

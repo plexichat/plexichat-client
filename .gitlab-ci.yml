@@ -58,6 +58,7 @@ variables:
     574e433de998432f311eb7d32967236e3771efeb0e8df219ed0030be386d13bc  scripts/bench-univer.mjs
     840380170f4f47fe1d6b8998d1893e90c2fc361523b0414fadcce348d80c11f3  scripts/bench.cjs
     8d0868d1e087461c5a8569218dfd83e6a83e23daf08d535c01b82b4c6afdc812  scripts/check-import-paths.mjs
+    92a909caf2b69e634d57983ddccaba6b51ddd45929e8349c813a6d354a64b195  scripts/check-storage-access.mjs
     5118503212e0c4c1fb9b02866219defb3d985b8bcca067cc7df9807fc1e488a6  scripts/check-precompressed.cjs
     5ab5f3acc1ff2c71b16dd1d8dabd2b8cb13d8cb214c0481241a647a1c09df26b  scripts/check-release-version.mjs
     fa38ec367f5d4e365040cb1a0c7eae64387cd9c3b8d77773a251ee466ca280bb  scripts/check-slow-tests.cjs
@@ -201,6 +202,9 @@ lint:pre-commit:
     # A relative import that resolves nowhere is a bundle failure; resolve them
     # here, where it costs a second, instead of at `vite build`.
     - node scripts/check-import-paths.mjs
+    # A raw storage access outside try/catch is a throw waiting for a
+    # browser that refuses storage; the helpers in src/js/storage.js exist.
+    - node scripts/check-storage-access.mjs
     # Lint this pipeline's changes, not the whole tree.
     #
     # --all-files re-lints every JS, CSS and HTML file and re-runs both build
