@@ -332,6 +332,14 @@ var PlexiscriptManager = (function () {
       view.dom.addEventListener("keyup", updateCursorPosition);
       view.dom.addEventListener("click", updateCursorPosition);
       view.dom.addEventListener("mousedown", updateCursorPosition);
+      view.dom.addEventListener("click", function (e) {
+        var gutter = e.target.closest && e.target.closest(".cm-gutters");
+        if (!gutter || !view.posAtCoords || !view.lineBlockAtHeight) return;
+        var lineBlock = view.lineBlockAtHeight(e.clientY - view.dom.getBoundingClientRect().top);
+        if (!lineBlock) return;
+        var line = view.state.doc.lineAt(lineBlock.from).number;
+        __ctx.toggleBreakpointAtLine(line);
+      });
       view.dom.addEventListener("scroll", updateCursorPosition);
     }
 
@@ -845,6 +853,7 @@ var PlexiscriptManager = (function () {
   function openFindReplace(...a) { return __ctx.openFindReplace(...a); }
   function openQuickOpen(...a) { return __ctx.openQuickOpen(...a); }
   function markActiveFileDirty(...a) { return __ctx.markActiveFileDirty(...a); }
+  function toggleBreakpointAtLine(...a) { return __ctx.toggleBreakpointAtLine(...a); }
   function toggleSplitView(...a) { return __ctx.toggleSplitView(...a); }
   function renderSplitView(...a) { return __ctx.renderSplitView(...a); }
   function switchActiveFile(...a) { return __ctx.switchActiveFile(...a); }

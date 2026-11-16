@@ -4,6 +4,7 @@
 import { getContent as getContentModule, getCursorPosition as getCursorPositionModule } from "../plexiscript/editor.js";
 import { isRunnableInBrowser } from "../plexiscript/runtime.js";
 import { instrumentForDebug, buildDebugWorkerSource, supportsPausing } from "../plexiscript/debugger.js";
+import { evaluateWatchExpression, formatWatchValue } from "../plexiscript/watch.js";
 
 export function createDebugPanel(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -228,6 +229,9 @@ export function createDebugPanel(ctx) {
       '<div class="plexiscript-debug-col"><h4>Breakpoints</h4><div class="plexiscript-debug-bps"></div></div>' +
       '<div class="plexiscript-debug-col"><h4>Call stack</h4><div class="plexiscript-debug-stack"></div></div>' +
       '<div class="plexiscript-debug-col"><h4>Locals</h4><div class="plexiscript-debug-vars"></div></div>' +
+      '<div class="plexiscript-debug-col plexiscript-debug-watch-col"><h4>Watch</h4><div class="plexiscript-debug-watch"></div>' +
+        '<div class="plexiscript-debug-watch-add"><input type="text" class="plexiscript-debug-watch-input" aria-label="Watch expression" placeholder="expression" />' +
+        '<button type="button" class="btn btn-sm btn-secondary plexiscript-debug-watch-btn">Add</button></div></div>' +
       '<div class="plexiscript-debug-col plexiscript-debug-source"><h4>Source</h4><pre class="plexiscript-debug-code"></pre></div>';
     panel.appendChild(grid);
 
@@ -281,6 +285,64 @@ export function createDebugPanel(ctx) {
       item.textContent = (f.name || "(anonymous)") + "() : line " + f.line;
       box.appendChild(item);
     });
+  }
+
+  function toggleBreakpointAtLine(line) {
+    line = Number(line);
+    if (!Number.isFinite(line) || line < 1) return;
+    var idx = state.breakpoints.indexOf(line);
+    if (idx === -1) state.breakpoints.push(line);
+    else state.breakpoints.splice(idx, 1);
+    renderBreakpointMarks();
+    renderGutterBreakpoints();
+    updateDebugOverlay();
+  }
+
+  function renderGutterBreakpoints() {
+    var gutters = document.querySelectorAll(".cm-lineNumbers .cm-gutterElement");
+    gutters.forEach(function (el) {
+      var n = Number(el.textContent);
+      el.classList.toggle("plexiscript-breakpoint", Number.isFinite(n) && state.breakpoints.indexOf(n) !== -1);
+    });
+  }
+
+  function renderDebugWatch(panel) {
+    var box = panel.querySelector(".plexiscript-debug-watch");
+    if (!box) return;
+    box.innerHTML = "";
+    var watches = Array.isArray(state.watchExpressions) ? state.watchExpressions : [];
+    if (!watches.length) { box.textContent = "(no watches — add one below)"; return; }
+    var vars = state.debugState && state.debugState.vars ? state.debugState.vars : {};
+    watches.forEach(function (expr, i) {
+      var row = document.createElement("div");
+      row.className = "plexiscript-debug-watch-row";
+      var result = evaluateWatchExpression(expr, vars);
+      var label = document.createElement("span");
+      label.className = "plexiscript-debug-watch-expr";
+      label.textContent = expr;
+      var value = document.createElement("span");
+      value.className = "plexiscript-debug-watch-value";
+      value.textContent = result.ok ? formatWatchValue(result.value) : result.error;
+      var remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "plexiscript-debug-bp-x";
+      remove.textContent = "\u00d7";
+      remove.title = "Remove watch";
+      remove.addEventListener("click", function () { state.watchExpressions.splice(i, 1); updateDebugOverlay(); });
+      row.appendChild(label);
+      row.appendChild(value);
+      row.appendChild(remove);
+      box.appendChild(row);
+    });
+  }
+
+  function addWatchExpression(expr) {
+    var text = String(expr == null ? "" : expr).trim();
+    if (!text) return;
+    if (!Array.isArray(state.watchExpressions)) state.watchExpressions = [];
+    if (state.watchExpressions.indexOf(text) !== -1) return;
+    state.watchExpressions.push(text);
+    updateDebugOverlay();
   }
 
   function renderDebugVars(panel) {
@@ -350,7 +412,9 @@ export function createDebugPanel(ctx) {
     renderDebugBreakpoints(panel);
     renderDebugStack(panel);
     renderDebugVars(panel);
+    renderDebugWatch(panel);
     renderDebugSource(panel);
+    renderGutterBreakpoints();
   }
 
   function closeDebugOverlay() {
@@ -361,7 +425,11 @@ export function createDebugPanel(ctx) {
 
   return {
     toggleBreakpointAtCursor,
+    toggleBreakpointAtLine,
+    renderGutterBreakpoints,
     renderBreakpointMarks,
+    addWatchExpression,
+    renderDebugWatch,
     runDebug,
     signalDebugResume,
     resumeDebug,

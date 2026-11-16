@@ -18,9 +18,6 @@ export function createToolbar(ctx) {
   function runCode(...a) { return ctx.runCode(...a); }
   function downloadFile(...a) { return ctx.downloadFile(...a); }
   function showCompletions(...a) { return ctx.showCompletions(...a); }
-  function showSignatureHelp(...a) { return ctx.showSignatureHelp(...a); }
-  function showHoverDocs(...a) { return ctx.showHoverDocs(...a); }
-  function closeHoverDocs(...a) { return ctx.closeHoverDocs(...a); }
   function renderFileTabs(...a) { return ctx.renderFileTabs(...a); }
   function addNewFile(...a) { return ctx.addNewFile(...a); }
   function openQuickOpen(...a) { return ctx.openQuickOpen(...a); }
@@ -30,6 +27,10 @@ export function createToolbar(ctx) {
   function openFromStash(...a) { return ctx.openFromStash(...a); }
   function openCommitPanel(...a) { return ctx.openCommitPanel(...a); }
   function toggleBreakpointAtCursor(...a) { return ctx.toggleBreakpointAtCursor(...a); }
+  function stepIntoDebug(...a) { return ctx.stepIntoDebug(...a); }
+  function stepOverDebug(...a) { return ctx.stepOverDebug(...a); }
+  function stepOutDebug(...a) { return ctx.stepOutDebug(...a); }
+  function resumeDebug(...a) { return ctx.resumeDebug(...a); }
   function renderBreakpointMarks(...a) { return ctx.renderBreakpointMarks(...a); }
   function runDebug(...a) { return ctx.runDebug(...a); }
   function onTerminalInputKeydown(...a) { return ctx.onTerminalInputKeydown(...a); }
@@ -203,10 +204,6 @@ export function createToolbar(ctx) {
     var view = state.editor && state.editor.dom ? state.editor.dom : null;
     if (view) {
       view.addEventListener("keydown", function (e) {
-        if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === " ") {
-          e.preventDefault();
-          showSignatureHelp();
-        }
         if ((e.ctrlKey || e.metaKey) && e.key === " ") {
           e.preventDefault();
           showCompletions();
@@ -215,14 +212,11 @@ export function createToolbar(ctx) {
           e.preventDefault();
           toggleBreakpointAtCursor();
         }
+        if (e.key === "F5") { e.preventDefault(); resumeDebug(); }
+        if (e.key === "F10") { e.preventDefault(); stepOverDebug(); }
+        if (e.key === "F11") { e.preventDefault(); if (e.shiftKey) stepOutDebug(); else stepIntoDebug(); }
       });
     }
-
-    view.addEventListener("mousemove", function (e) {
-      if (state.hoverTimer) clearTimeout(state.hoverTimer);
-      state.hoverTimer = setTimeout(function () { showHoverDocs(e); }, 220);
-    });
-    view.addEventListener("mouseleave", closeHoverDocs);
 
     // Multi-file project + local version control + debugger.
     var newFileBtn = $(MODAL_ID + "-new-file");
