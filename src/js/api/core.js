@@ -20,6 +20,7 @@ import {
   _getCached,
   _peekCached,
   _setCache,
+  _setEtagCache,
   _getCacheTTL,
   configureCacheTTL,
   invalidateCache,
@@ -613,7 +614,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
       // headers or opaque responses that would throw on .get().
       try {
         const etag = response.headers?.get?.("ETag") || response.headers?.get?.("etag");
-        if (etag && method === "GET") _etagCache.set(cacheKey, etag);
+        if (etag && method === "GET") _setEtagCache(cacheKey, etag);
       } catch {
         // Ignore header access errors
       }

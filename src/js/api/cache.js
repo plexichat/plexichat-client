@@ -19,6 +19,14 @@ import {
 const cacheVersion = "1.1";
 
 /**
+ * Hard bound on the in-memory Maps. Keys are request URLs / server ETags;
+ * without a cap a caller that drives many distinct endpoints (or a server
+ * that rotates ETags) grows them without limit and pins the tab in memory.
+ * Oldest-inserted entries are evicted first (Map preserves insertion order).
+ */
+export const MAX_CACHE_ENTRIES = 500;
+
+/**
  * In-memory cache with TTL
  * @type {Map<string, {data: *, expires: number}>}
  */
@@ -140,9 +148,25 @@ function _peekCached(key) {
  * @param {*} data
  * @param {number} ttl
  */
+function _trimMap(map) {
+    let excess = map.size - MAX_CACHE_ENTRIES;
+    if (excess <= 0) return;
+    for (const key of map.keys()) {
+        if (excess-- <= 0) break;
+        map.delete(key);
+    }
+}
+
 function _setCache(key, data, ttl) {
     _cache.set(key, { data: _cloneCachedValue(data), expires: Date.now() + ttl });
+    _trimMap(_cache);
     _schedulePersistentSave();
+}
+
+/** Store an ETag with the same bounded-growth policy as the response cache. */
+function _setEtagCache(key, etag) {
+    _etagCache.set(key, etag);
+    _trimMap(_etagCache);
 }
 
 /**
@@ -251,6 +275,7 @@ function _loadPersistentCache() {
                 // background revalidation via the ETag path on next request
                 // (handled in core.js via If-None-Match). No inline fetch here.
             });
+            _trimMap(_cache);
         }
     } catch (e) {
         console.warn("Failed to load persistent API cache:", e);
@@ -351,6 +376,7 @@ export {
     _getCached,
     _peekCached,
     _setCache,
+    _setEtagCache,
     invalidateCache,
     _schedulePersistentSave,
     _loadPersistentCache,
