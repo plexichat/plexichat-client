@@ -14,6 +14,7 @@ import { getRecentApps, recordRecentApp } from './shared/recents.js';
 import { createRovingFocus } from './shared/roving-tabindex.js';
 import { announceSuiteStatus, ensureLiveRegion } from './shared/status.js';
 import { wireSearchAnnouncements } from './shared/search-a11y.js';
+import { formatContextRestore, hasRestoreContext } from './shared/context-restore.js';
 import { createCommandPalette, isPaletteShortcut } from './shared/command-palette.js';
 import {
     createShortcutOverlay,
@@ -69,6 +70,22 @@ function syncRailActiveState() {
     const browseButton = document.querySelector('[data-suite-command="browse"]');
     if (newButton) newButton.disabled = !activeAppId;
     if (browseButton) browseButton.disabled = !activeAppId;
+
+    // Show exactly which chat context a switch back will restore.
+    const contextChip = document.getElementById('suite-context-restore');
+    if (contextChip) {
+        const state = window.AppState || {};
+        const names = {
+            serverName: state.currentServer?.name,
+            channelName: state.currentChannel?.name,
+            conversationName: state.currentChannel?.recipient_name,
+        };
+        const context = hasRestoreContext(route) ? route : null;
+        contextChip.textContent = context
+            ? formatContextRestore(context, names)
+            : 'Switching back restores your last chat';
+        contextChip.classList.toggle('hidden', !context);
+    }
 
     if (activeAppId !== lastAnnouncedAppId) {
         lastAnnouncedAppId = activeAppId;
