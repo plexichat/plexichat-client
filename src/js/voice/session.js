@@ -1,6 +1,12 @@
 import { stringifySnowflakeIds, normalizeIceServers } from './ids.js';
 // Voice state and the method groups merged onto VoiceManager by voice.js.
 // Signalling, speaking detection and reconnects.
+
+// A single VOICE_SERVER_UPDATE used to open one peer connection per array
+// entry. Bound both the id lengths and the number we will act on.
+const MAX_PEERS_PER_UPDATE = 64;
+const MAX_VOICE_ID_LENGTH = 64;
+
 export function createSessionMethods() {
     return {
 handleVoiceStateUpdate(data) {
@@ -55,14 +61,28 @@ handleVoiceServerUpdate(data) {
             console.log('Updated ICE servers from server:', this.iceServers.length);
         }
 
-        // Store session ID if provided
-        if (data.session_id) {
-            this.voiceSessionId = data.session_id;
+        // Store session ID if provided. Bound it: the value is server data and
+        // is only an opaque handle, so a huge string has no legitimate use.
+        if (data.session_id != null) {
+            const sid = String(data.session_id);
+            if (sid.length <= 128) this.voiceSessionId = sid;
         }
 
-        // Connect to all existing peers (mesh).
+        // Connect to all existing peers (mesh). The list is server-provided;
+        // without a bound one update could spin up thousands of peer
+        // connections and exhaust memory / the socket. Reject malformed ids and
+        // de-duplicate before doing any expensive WebRTC work.
         const peers = Array.isArray(data.peers) ? data.peers : [];
-        peers.forEach((peerId) => this._ensurePeerConnection(String(peerId)));
+        const seen = new Set();
+        let connected = 0;
+        for (const rawId of peers) {
+            if (connected >= MAX_PEERS_PER_UPDATE) break;
+            if (typeof rawId !== 'string' && typeof rawId !== 'number') continue;
+            const peerId = String(rawId);
+            if (!peerId || peerId.length > MAX_VOICE_ID_LENGTH || seen.has(peerId)) continue;
+            seen.add(peerId);
+            if (this._ensurePeerConnection(peerId)) connected += 1;
+        }
         this._updateVoiceParticipants();
 
         // Update connection status
