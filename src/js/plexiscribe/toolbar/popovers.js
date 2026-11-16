@@ -7,6 +7,7 @@ import { SYMBOL_CATEGORIES, escapeForHtml } from '../symbols.js';
 import { spellcheckText, suggest } from '../spellcheck.js';
 import { findSynonyms } from '../thesaurus.js';
 import { buildTocHtml } from '../toc.js';
+import { enablePickerNavigation, focusFirstItem } from '../picker-navigation.js';
 import { parseCsv, parseJson, extractFields, mergeAll, missingFields } from '../merge.js';
 
 var _popoverEl = null;
@@ -61,6 +62,7 @@ function buildSymbolButton(symbol, onClick) {
     btn.className = "plexiscribe-symbol-btn";
     btn.textContent = symbol;
     btn.title = symbol;
+    btn.setAttribute("aria-label", "Insert " + symbol);
     btn.addEventListener("click", onClick);
     return btn;
 }
@@ -84,6 +86,7 @@ export function openSymbolPalette(anchor) {
         container.appendChild(grid);
     });
     showPopover(anchor, container);
+    enablePickerNavigation(container, { selector: '.plexiscribe-symbol-btn', columns: 8 });
 }
 
 export function openEquationPopover(anchor) {
@@ -116,6 +119,10 @@ export function openEquationPopover(anchor) {
     insertBtn.addEventListener("click", doInsert);
     input.addEventListener("keydown", function (e) {
         if (e.key === "Enter") doInsert();
+        if (e.key === "ArrowDown") {
+            e.preventDefault();
+            focusFirstItem(container, '.plexiscribe-symbol-btn');
+        }
     });
 
     EQUATION_SECTIONS.forEach(function (section) {
@@ -135,6 +142,7 @@ export function openEquationPopover(anchor) {
     });
 
     showPopover(anchor, container);
+    enablePickerNavigation(container, { selector: '.plexiscribe-symbol-btn', columns: 6 });
     setTimeout(function () { input.focus(); }, 0);
 }
 
@@ -348,6 +356,7 @@ export function openThesaurus(anchor) {
     }
 
     showPopover(anchor, container);
+    enablePickerNavigation(list, { selector: '.plexiscribe-thesaurus-item', columns: 1 });
 }
 
 export function insertToc(editor) {
