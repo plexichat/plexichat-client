@@ -1368,3 +1368,75 @@
 .plexiscribe-statusbar [data-status="save"].save-error {
   color: var(--error, #f87171);
 }
+
+/* ==================== Print-layout ruler & margin handles ============== */
+.plexiscribe-ruler-inner {
+  position: relative;
+  height: 100%;
+  margin: 0 auto;
+  width: min(210mm, 100%);
+}
+
+.plexiscribe-ruler-ticks {
+  position: absolute;
+  inset: 0;
+}
+
+.plexiscribe-ruler-tick {
+  position: absolute;
+  bottom: 0;
+  width: 1px;
+  height: 5px;
+  background: var(--border-strong);
+}
+
+.plexiscribe-ruler-tick.major {
+  height: 10px;
+}
+
+.plexiscribe-ruler-label {
+  position: absolute;
+  top: -2px;
+  left: 3px;
+  font-size: 9px;
+  line-height: 1;
+  color: var(--text-muted);
+}
+
+.plexiscribe-margin-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 12px;
+  cursor: ew-resize;
+  background: rgb(99 102 241 / 0.35);
+  border-left: 2px solid var(--accent);
+  border-right: 2px solid var(--accent);
+  z-index: 2;
+}
+
+.plexiscribe-margin-handle:hover,
+.plexiscribe-margin-handle:focus-visible {
+  background: rgb(99 102 241 / 0.55);
+  outline: none;
+}
+
+.plexiscribe-margin-handle::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2px;
+  height: 10px;
+  background: var(--accent);
+  transform: translate(-50%, -50%);
+}
+
+.plexiscribe-web-layout .plexiscribe-ruler {
+  display: none;
+}
+
+.plexiscribe-page-container.plexiscribe-print-layout .plexiscribe-editor {
+  box-shadow: 0 2px 16px rgb(0 0 0 / 0.35);
+  border: 1px solid var(--border-subtle, rgb(255 255 255 / 0.08));
+}

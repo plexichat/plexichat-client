@@ -290,7 +290,10 @@ export function wireRibbonActions() {
                 case "print-layout":
                 case "web-layout": {
                     var pageContainer = document.querySelector(".plexiscribe-page-container");
-                    if (pageContainer) pageContainer.classList.toggle("plexiscribe-web-layout", action === "web-layout");
+                    if (pageContainer) {
+                        pageContainer.classList.toggle("plexiscribe-web-layout", action === "web-layout");
+                        pageContainer.classList.toggle("plexiscribe-print-layout", action === "print-layout");
+                    }
                     setToggleActive(el, true);
                     container.querySelectorAll('[data-action="print-layout"], [data-action="web-layout"]').forEach(function (btn) {
                         if (btn !== el) setToggleActive(btn, false);
