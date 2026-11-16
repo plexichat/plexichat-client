@@ -28,6 +28,18 @@ export function filterByText(items, query, fields) {
 }
 
 /**
+ * Human-readable, screen-reader-friendly result count.
+ *
+ * @param {number} count
+ * @returns {string} "No results" / "1 result" / "N results"
+ */
+export function formatResultCount(count) {
+    const value = Math.max(0, Math.trunc(Number(count) || 0));
+    if (value === 0) return 'No results';
+    return `${value} result${value === 1 ? '' : 's'}`;
+}
+
+/**
  * A cancellable debounce "gate" for search inputs: callers await ``wait()``
  * before firing an expensive (server) search, and any newer input cancels the
  * pending wait. One gate per search surface.
