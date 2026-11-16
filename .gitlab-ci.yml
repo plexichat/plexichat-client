@@ -60,6 +60,7 @@ variables:
     8d0868d1e087461c5a8569218dfd83e6a83e23daf08d535c01b82b4c6afdc812  scripts/check-import-paths.mjs
     ee7ced03014f4a015460b12493072f94a9c52aab66a88a8a1fca4e9dbc730a5e  scripts/check-dynamic-import-specifiers.mjs
     42682e5bf7b4b34ef76e1a373f13276fced2089f0bf18686098c728169002048  scripts/check-postmessage-origin.mjs
+    80f6afbe60b9199f437275f5d2efdab48faa6e272aa49565896b0e274389c9e3  scripts/check-navigation-targets.mjs
     1a2ff956ae361bfa16afc79df3fa19d3f6a16c20eae5bf764899e06fea8d26ad  scripts/check-large-files.mjs
     5118503212e0c4c1fb9b02866219defb3d985b8bcca067cc7df9807fc1e488a6  scripts/check-precompressed.cjs
     5ab5f3acc1ff2c71b16dd1d8dabd2b8cb13d8cb214c0481241a647a1c09df26b  scripts/check-release-version.mjs
@@ -209,6 +210,8 @@ lint:pre-commit:
     - node scripts/check-dynamic-import-specifiers.mjs
     # A wildcard postMessage target publishes payloads to every frame.
     - node scripts/check-postmessage-origin.mjs
+    # A computed navigation target is a reviewable open-redirect risk.
+    - node scripts/check-navigation-targets.mjs
     # Lint this pipeline's changes, not the whole tree.
     #
     # --all-files re-lints every JS, CSS and HTML file and re-runs both build

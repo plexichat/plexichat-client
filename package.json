@@ -25,7 +25,8 @@
     "lint:links": "node scripts/check-unsafe-links.mjs",
     "lint:size": "node scripts/check-large-files.mjs",
     "lint:dynamic-imports": "node scripts/check-dynamic-import-specifiers.mjs",
-    "lint:postmessage": "node scripts/check-postmessage-origin.mjs"
+    "lint:postmessage": "node scripts/check-postmessage-origin.mjs",
+    "lint:navigation": "node scripts/check-navigation-targets.mjs"
   },
   "keywords": [
     "plexichat",
