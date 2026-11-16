@@ -595,6 +595,12 @@ export function createWorkspaceSurface(container, deps) {
     columnHeaders.setAttribute('aria-label', 'Column headers');
     root.appendChild(columnHeaders);
 
+    const rowHeaders = document.createElement('div');
+    rowHeaders.className = 'plexisum-row-headers';
+    rowHeaders.setAttribute('role', 'rowgroup');
+    rowHeaders.setAttribute('aria-label', 'Row headers');
+    root.appendChild(rowHeaders);
+
     const gridHost = document.createElement('div');
     gridHost.className = 'plexisum-grid-host';
     // The canvas has no focusable cells, so the host itself is the keyboard
@@ -698,6 +704,7 @@ export function createWorkspaceSurface(container, deps) {
         fx,
         input,
         columnHeaders,
+        rowHeaders,
         gridHost,
         statusBar,
         sheetTabs,

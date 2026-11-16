@@ -20,6 +20,10 @@ import { readStorage, writeStorage, removeStorage } from '../../../../storage.js
 export function installGrid(ctx) {
         const { state, root, revision, formulaBar, columnHeaders, sheetTabs, gridHostEl, statusEl, gridLoading, api, live } = ctx;
 
+    // Per-column/row sizes from drag-resize, persisted for the session.
+    state.columnWidths = state.columnWidths instanceof Map ? state.columnWidths : new Map();
+    state.rowHeights = state.rowHeights instanceof Map ? state.rowHeights : new Map();
+
     // Render caches: loadViewport() runs after presence/remote deltas too, and
     // rebuilding the column strip or sheet tabs on every pass is wasted DOM work.
     let columnHeaderKey = null;
@@ -216,6 +220,7 @@ function renderColumnHeaderStrip() {
     const key = `${state.columnCount}|${filteredKey}`;
     if (key === columnHeaderKey) return;
     columnHeaderKey = key;
+    renderRowHeaderStrip();
     columnHeaders.innerHTML = '';
     const filteredColumns = new Set(
         (Array.isArray(state.filters) ? state.filters : []).map((f) => Number(f.column)),
@@ -241,6 +246,15 @@ function renderColumnHeaderStrip() {
         icon.className = `ph ph-${isFiltered ? 'funnel-simple-fill' : 'funnel'} plexisum-col-header-icon`;
         icon.setAttribute('aria-hidden', 'true');
         btn.append(label, icon);
+        const grip = document.createElement('span');
+        grip.className = 'plexisum-col-resize-grip';
+        grip.setAttribute('role', 'separator');
+        grip.setAttribute('aria-label', `Resize column ${columnLabel(col)}`);
+        grip.addEventListener('mousedown', (event) => {
+            event.stopPropagation();
+            beginColumnResize(event, col);
+        });
+        btn.appendChild(grip);
         btn.addEventListener('click', () => void api.openFilterPanel(col));
         columnHeaders.appendChild(btn);
     }
@@ -862,6 +876,91 @@ function formulaAtAddress(addressText) {
         return true;
     }
 
+    // ── Column / row resize by dragging ────────────────────────────────────
+    const MIN_COLUMN_WIDTH = 24;
+    const MAX_COLUMN_WIDTH = 600;
+    const MIN_ROW_HEIGHT = 16;
+    const MAX_ROW_HEIGHT = 240;
+
+    function renderRowHeaderStrip() {
+        const host = root.querySelector('.plexisum-row-headers');
+        if (!host) return;
+        host.innerHTML = '';
+        const count = Math.max(1, Math.min(state.rowCount || 50, 200));
+        for (let row = 0; row < count; row += 1) {
+            const header = document.createElement('div');
+            header.className = 'plexisum-row-header';
+            header.setAttribute('role', 'rowheader');
+            header.setAttribute('aria-label', `Row ${row + 1}`);
+            header.textContent = String(row + 1);
+            const grip = document.createElement('span');
+            grip.className = 'plexisum-row-resize-grip';
+            grip.setAttribute('role', 'separator');
+            grip.setAttribute('aria-label', `Resize row ${row + 1}`);
+            grip.addEventListener('mousedown', (event) => {
+                event.stopPropagation();
+                beginRowResize(event, row);
+            });
+            header.appendChild(grip);
+            host.appendChild(header);
+        }
+    }
+
+    function applyResizeToEngine(kind, index, size) {
+        const handle = state.univerHandle;
+        if (!handle) return;
+        if (kind === 'column' && typeof handle.setColumnWidths === 'function') {
+            handle.setColumnWidths([{ column: index, width: size }]);
+        } else if (kind === 'row') {
+            if (typeof handle.setRowHeights === 'function') handle.setRowHeights([{ row: index, height: size }]);
+            else if (typeof handle.setRowHeight === 'function') handle.setRowHeight(index, size);
+        }
+    }
+
+    function beginColumnResize(event, column) {
+        if (!event || (event.button !== undefined && event.button !== 0)) return false;
+        const startX = Number(event.clientX) || 0;
+        const startWidth = state.columnWidths.get(column) ?? GRID_COLUMN_WIDTH;
+        const move = (moveEvent) => {
+            const width = Math.max(MIN_COLUMN_WIDTH, Math.min(MAX_COLUMN_WIDTH, startWidth + Number(moveEvent.clientX) - startX));
+            state.columnWidths.set(column, width);
+            applyResizeToEngine('column', column, width);
+            document.documentElement?.style?.setProperty?.(`--plexisum-col-${column}-width`, `${width}px`);
+        };
+        const end = () => {
+            document.removeEventListener('mousemove', move);
+            document.removeEventListener('mouseup', end);
+            api.setStatus(`Column ${columnLabel(column)} resized`, 'success');
+        };
+        move.startWidth = startWidth;
+        beginColumnResize._active = { move, end };
+        document.addEventListener('mousemove', move);
+        document.addEventListener('mouseup', end);
+        if (typeof event.preventDefault === 'function') event.preventDefault();
+        return true;
+    }
+
+    function beginRowResize(event, row) {
+        if (!event || (event.button !== undefined && event.button !== 0)) return false;
+        const startY = Number(event.clientY) || 0;
+        const startHeight = state.rowHeights.get(row) ?? GRID_ROW_HEIGHT;
+        const move = (moveEvent) => {
+            const height = Math.max(MIN_ROW_HEIGHT, Math.min(MAX_ROW_HEIGHT, startHeight + Number(moveEvent.clientY) - startY));
+            state.rowHeights.set(row, height);
+            applyResizeToEngine('row', row, height);
+        };
+        const end = () => {
+            document.removeEventListener('mousemove', move);
+            document.removeEventListener('mouseup', end);
+            api.setStatus(`Row ${row + 1} resized`, 'success');
+        };
+        beginRowResize._active = { move, end };
+        document.addEventListener('mousemove', move);
+        document.addEventListener('mouseup', end);
+        if (typeof event.preventDefault === 'function') event.preventDefault();
+        return true;
+    }
+
     // ── Drag range selection ───────────────────────────────────────────────
     // The engine paints to a canvas; this overlay is the DOM affordance that
     // highlights the selected block and lets a pointer drag extend it.
@@ -1258,5 +1357,5 @@ function formulaAtAddress(addressText) {
 
     installKeyboardNavigation();
 
-    Object.assign(api, { setBusy, setStatus, updateRevisionLabel, surfaceConflict, dismissConflict, growGrid, loadViewport, fitBounds, renderColumnHeaderStrip, renderSheetTabs, usedRange, applyConditionalFormats, conditionalRuleMatches, parseFilterColumn, filterDescription, renderLoadMore, mountUniver, unmountUniver, stateToViewport, refreshNamedRanges, evaluateFormulaWithSubstitutions, classifyLiteral, applyCellValues, formulaAtAddress, clampIndex, cellIsBlank, findEdgeCell, setSelectionTo, moveSelection, collapseSelection, handleGridKeydown, installKeyboardNavigation, parseAddressRange, selectRange, jumpToAddress, cellFromPoint, beginDragSelection, updateDragSelection, endDragSelection, renderSelectionOverlay, installDragSelection, fillHandleEl, renderFillHandle, beginFillDrag, updateFillDrag, applyFill, endFillDrag, installFillHandle });
+    Object.assign(api, { setBusy, setStatus, updateRevisionLabel, surfaceConflict, dismissConflict, growGrid, loadViewport, fitBounds, renderColumnHeaderStrip, renderSheetTabs, usedRange, applyConditionalFormats, conditionalRuleMatches, parseFilterColumn, filterDescription, renderLoadMore, mountUniver, unmountUniver, stateToViewport, refreshNamedRanges, evaluateFormulaWithSubstitutions, classifyLiteral, applyCellValues, formulaAtAddress, clampIndex, cellIsBlank, findEdgeCell, setSelectionTo, moveSelection, collapseSelection, handleGridKeydown, installKeyboardNavigation, parseAddressRange, selectRange, jumpToAddress, cellFromPoint, beginDragSelection, updateDragSelection, endDragSelection, renderSelectionOverlay, installDragSelection, renderRowHeaderStrip, beginColumnResize, beginRowResize, applyResizeToEngine, fillHandleEl, renderFillHandle, beginFillDrag, updateFillDrag, applyFill, endFillDrag, installFillHandle });
 }
