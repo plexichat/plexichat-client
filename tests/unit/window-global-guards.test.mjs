@@ -57,8 +57,26 @@ function collectLocalNames(source) {
     for (const match of source.matchAll(/\b(?:function|const|let|var|class)\s+([A-Za-z_$][\w$]*)/g)) {
         names.add(match[1]);
     }
-    for (const match of source.matchAll(/\b(?:const|let|var)\s*[{[]([^}\]]*)[}\]]\s*=/g)) {
-        for (const token of match[1].matchAll(/[A-Za-z_$][\w$]*/g)) names.add(token[0]);
+    // Destructuring with a bracket-balanced scan: a default like `fields = []`
+    // used to end the match early, so a later `validate = null` in the same
+    // pattern read as a bare global guard when it is a real parameter.
+    for (const match of source.matchAll(/\b(?:const|let|var)\s*([{[])/g)) {
+        const open = match[1];
+        const close = open === "{" ? "}" : "]";
+        const start = match.index + match[0].length - 1;
+        let depth = 0;
+        for (let index = start; index < source.length; index++) {
+            if (source[index] === open) depth++;
+            else if (source[index] === close) {
+                depth--;
+                if (depth !== 0) continue;
+                // Only a declaration: `const {...} = expr`, not an object literal.
+                if (!/^\s*=(?!=)/.test(source.slice(index + 1))) break;
+                const body = source.slice(start + 1, index);
+                for (const token of body.matchAll(/[A-Za-z_$][\w$]*/g)) names.add(token[0]);
+                break;
+            }
+        }
     }
     for (const match of source.matchAll(/\bfunction\s*[\w$]*\s*\(([^)]*)\)/g)) {
         for (const token of match[1].matchAll(/[A-Za-z_$][\w$]*/g)) names.add(token[0]);
