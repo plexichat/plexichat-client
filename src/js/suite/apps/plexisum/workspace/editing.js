@@ -505,5 +505,159 @@ async function redoLastEdit() {
     }
 }
 
-    Object.assign(api, { cellKey, parseCellKey, openContextMenu, selectCell, cancelEdit, commitFormulaInput, commitCell, currentCellStyle, applyFormat, applyFormatRange, syncFormatButtons, isProtectedCell, cellEntry, openWal, appendWal, removeWal, enqueueCellOp, scheduleFlush, flushPendingOps, pushUndo, updateUndoRedoButtons, applyCellsLocally, undoLastEdit, redoLastEdit });
+    // ── Formula bar autocomplete ────────────────────────────────────────────
+    // Suggestions come from the formula engine itself (its function registry
+    // plus the workbook's named ranges), so the picker can never drift from
+    // the functions that actually evaluate.
+    let suggestState = null;
+
+    function formulaInputEl() {
+        return root.querySelector('.plexisum-formula-input');
+    }
+
+    function formulaTokenAt(text, caret) {
+        const before = String(text).slice(0, caret);
+        const match = /([A-Za-z_][A-Za-z0-9_.]*)$/.exec(before);
+        if (!match) return null;
+        return { start: caret - match[1].length, end: caret, prefix: match[1] };
+    }
+
+    function formulaNames() {
+        const engine = state.formulaRuntime?.engine;
+        const functions = engine?.functionRegistry
+            ? Array.from(engine.functionRegistry.keys()).map((name) => String(name).toUpperCase())
+            : [];
+        const names = new Set(functions);
+        const ranges = Object.keys(engine?.namedRanges || {}).map((name) => String(name).toUpperCase());
+        return { functions: Array.from(names).sort(), ranges: ranges.sort() };
+    }
+
+    function formulaSuggestions(text, caret) {
+        const value = String(text ?? '');
+        if (!value.trimStart().startsWith('=')) return { matches: [], token: null };
+        const token = formulaTokenAt(value, caret);
+        if (!token || !token.prefix) return { matches: [], token: null };
+        const prefix = token.prefix.toUpperCase();
+        const { functions, ranges } = formulaNames();
+        const matches = [
+            ...functions
+                .filter((name) => name.startsWith(prefix) && name !== prefix)
+                .slice(0, 8)
+                .map((name) => ({ name, kind: 'function' })),
+            ...ranges
+                .filter((name) => name.startsWith(prefix) && name !== prefix)
+                .slice(0, 4)
+                .map((name) => ({ name, kind: 'range' })),
+        ];
+        return { matches, token };
+    }
+
+    function closeFormulaSuggestions() {
+        if (suggestState?.element?.remove) suggestState.element.remove();
+        suggestState = null;
+        const input = formulaInputEl();
+        if (input) input.removeAttribute('aria-activedescendant');
+    }
+
+    function renderFormulaSuggestions(result) {
+        closeFormulaSuggestions();
+        if (!result.matches.length) return;
+        const bar = root.querySelector('.plexisum-formula-bar');
+        if (!bar) return;
+        const list = document.createElement('div');
+        list.className = 'plexisum-formula-suggest';
+        list.setAttribute('role', 'listbox');
+        list.setAttribute('aria-label', 'Formula suggestions');
+        result.matches.forEach((match, index) => {
+            const option = document.createElement('div');
+            option.className = 'plexisum-formula-suggest-item';
+            option.setAttribute('role', 'option');
+            option.id = `plexisum-formula-suggest-${index}`;
+            option.setAttribute('aria-selected', index === 0 ? 'true' : 'false');
+            option.textContent = match.kind === 'function' ? `${match.name}()` : match.name;
+            option.addEventListener('mousedown', (event) => event.preventDefault());
+            option.addEventListener('click', () => applyFormulaSuggestion(index));
+            list.appendChild(option);
+        });
+        bar.appendChild(list);
+        suggestState = { ...result, active: 0, element: list };
+        const input = formulaInputEl();
+        if (input) input.setAttribute('aria-activedescendant', 'plexisum-formula-suggest-0');
+    }
+
+    function updateActiveSuggestion(next) {
+        if (!suggestState) return;
+        const count = suggestState.matches.length;
+        suggestState.active = (next + count) % count;
+        Array.from(suggestState.element.querySelectorAll('[role="option"]')).forEach((option, index) => {
+            option.setAttribute('aria-selected', index === suggestState.active ? 'true' : 'false');
+        });
+        const input = formulaInputEl();
+        if (input) input.setAttribute('aria-activedescendant', `plexisum-formula-suggest-${suggestState.active}`);
+    }
+
+    function applyFormulaSuggestion(index) {
+        if (!suggestState) return false;
+        const match = suggestState.matches[index];
+        const token = suggestState.token;
+        const input = formulaInputEl();
+        if (!match || !token || !input) return false;
+        const insertion = match.kind === 'function' ? `${match.name}(` : match.name;
+        input.value = input.value.slice(0, token.start) + insertion + input.value.slice(token.end);
+        const caret = token.start + insertion.length;
+        if (typeof input.setSelectionRange === 'function') input.setSelectionRange(caret, caret);
+        closeFormulaSuggestions();
+        if (typeof input.focus === 'function') input.focus();
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        return true;
+    }
+
+    function acceptFormulaSuggestion() {
+        return suggestState ? applyFormulaSuggestion(suggestState.active) : false;
+    }
+
+    function formulaSuggestionOpen() {
+        return Boolean(suggestState);
+    }
+
+    function handleFormulaInput() {
+        const input = formulaInputEl();
+        if (!input) return;
+        const caret = Number.isFinite(input.selectionStart) ? input.selectionStart : input.value.length;
+        renderFormulaSuggestions(formulaSuggestions(input.value, caret));
+    }
+
+    function handleFormulaKeydown(event) {
+        if (!suggestState) return false;
+        const key = event.key;
+        if (key === 'ArrowDown') { updateActiveSuggestion(suggestState.active + 1); return true; }
+        if (key === 'ArrowUp') { updateActiveSuggestion(suggestState.active - 1); return true; }
+        if (key === 'Enter' || key === 'Tab') return applyFormulaSuggestion(suggestState.active);
+        if (key === 'Escape') { closeFormulaSuggestions(); return true; }
+        return false;
+    }
+
+    function installFormulaAutocomplete() {
+        const input = formulaInputEl();
+        if (!input || input.dataset?.autocompleteInstalled === '1') return;
+        if (input.dataset) input.dataset.autocompleteInstalled = '1';
+        input.addEventListener('input', handleFormulaInput);
+        const bar = root.querySelector('.plexisum-formula-bar');
+        if (bar) {
+            // Capture on the bar so suggestion navigation wins over the
+            // formula bar's Enter/Tab commit handler installed in surface.js.
+            bar.addEventListener('keydown', (event) => {
+                if (event.target !== input) return;
+                if (handleFormulaKeydown(event)) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                }
+            }, true);
+        }
+        input.addEventListener('blur', () => window.setTimeout(closeFormulaSuggestions, 150));
+    }
+
+    installFormulaAutocomplete();
+
+    Object.assign(api, { cellKey, parseCellKey, openContextMenu, selectCell, cancelEdit, commitFormulaInput, commitCell, currentCellStyle, applyFormat, applyFormatRange, syncFormatButtons, isProtectedCell, cellEntry, openWal, appendWal, removeWal, enqueueCellOp, scheduleFlush, flushPendingOps, pushUndo, updateUndoRedoButtons, applyCellsLocally, undoLastEdit, redoLastEdit, formulaTokenAt, formulaNames, formulaSuggestions, renderFormulaSuggestions, applyFormulaSuggestion, acceptFormulaSuggestion, formulaSuggestionOpen, closeFormulaSuggestions, handleFormulaInput, handleFormulaKeydown, installFormulaAutocomplete });
 }
