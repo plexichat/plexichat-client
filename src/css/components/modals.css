@@ -449,3 +449,95 @@
     height: 18px;
     accent-color: var(--danger);
 }
+
+/* ==================== Accessible dialog service ==================== */
+.pcx-dialog {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal, 1000);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-md);
+}
+
+.pcx-dialog-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgb(0, 0, 0, 0.55);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+}
+
+.pcx-dialog-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 440px;
+    max-height: 90vh;
+    overflow: hidden;
+    background: var(--bg-elevated, var(--bg-tertiary));
+    border: 1px solid var(--border);
+    border-radius: var(--sq-xl, var(--radius));
+    box-shadow: var(--shadow-pop);
+    animation: modal-in var(--dur-slow) var(--ease-spring);
+}
+
+.pcx-dialog-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-md);
+    padding: var(--space-lg) var(--space-lg) 0;
+}
+
+.pcx-dialog-title {
+    margin: 0;
+    font-size: var(--text-lg);
+    color: var(--text-primary);
+}
+
+.pcx-dialog-close {
+    flex: 0 0 auto;
+    border: 0;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: var(--text-xl);
+    line-height: 1;
+    cursor: pointer;
+}
+
+.pcx-dialog-close:hover {
+    color: var(--text-primary);
+}
+
+.pcx-dialog-body {
+    padding: var(--space-md) var(--space-lg);
+    overflow-y: auto;
+    color: var(--text-secondary);
+}
+
+.pcx-dialog-description {
+    margin: 0 0 var(--space-md);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+}
+
+.pcx-dialog-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-sm);
+    padding: 0 var(--space-lg) var(--space-lg);
+}
+
+.pcx-dialog:focus,
+.pcx-dialog-panel:focus {
+    outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pcx-dialog-panel {
+        animation: none;
+    }
+}

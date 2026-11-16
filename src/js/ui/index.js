@@ -9,6 +9,13 @@
 export { showToast } from './toast.js';
 
 export {
+    createDialog,
+    openDialog,
+    getActiveDialog,
+    closeActiveDialog,
+} from './dialog.js';
+
+export {
     PCX_LOADING_MESSAGES,
     getLoadingMessage,
     renderSpinner,
