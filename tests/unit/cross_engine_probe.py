@@ -107,21 +107,62 @@ def _load_evaluator(server: Path) -> Any:
     @param server - The server checkout root.
     @returns The evaluator class the engine module exports.
     """
-    directory = server / "src" / "core" / "suite" / "sum"
+    suite = server / "src" / "core" / "suite"
+    directory = suite / "sum"
     entry = directory / "formulas.py"
     if not entry.is_file():
         raise SystemExit(f"{server} has no PlexiSum engine at {entry}")
 
-    # A synthetic package whose search path *is* the engine's directory, so the
-    # engine's ``from ._formula_core import ...`` imports resolve inside it
-    # without any of the real parent packages being executed.
-    package_spec = importlib.machinery.ModuleSpec(
-        _ENGINE_PACKAGE, None, is_package=True
-    )
-    package_spec.submodule_search_locations = [str(directory)]
-    sys.modules[_ENGINE_PACKAGE] = importlib.util.module_from_spec(package_spec)
+    # Synthetic packages rooted one level above the engine, because the engine
+    # now reaches ``from ..boundaries import ...`` as well as ``from
+    # ._formula_core import ...``. Each search path *is* the real directory, so
+    # both forms resolve while none of the application's package initialisers
+    # or their dependencies are executed.
+    def _package(name: str, path: Path) -> None:
+        spec = importlib.machinery.ModuleSpec(name, None, is_package=True)
+        spec.submodule_search_locations = [str(path)]
+        sys.modules[name] = importlib.util.module_from_spec(spec)
 
-    spec = importlib.util.spec_from_file_location(f"{_ENGINE_PACKAGE}.formulas", entry)
+    _package(_ENGINE_PACKAGE, suite)
+    _package(f"{_ENGINE_PACKAGE}.sum", directory)
+
+    # The engine reaches into ``src.core.security.hardening`` by its absolute
+    # name for the text bounds it enforces, so the server checkout has to be
+    # importable as a package root as well.
+    if str(server) not in sys.path:
+        sys.path.insert(0, str(server))
+
+    # That module imports the shared ``utils`` package, which ships beside the
+    # server checkout and is normally reachable through the venv's path. A bare
+    # ``python -S`` drops that, so the checkout beside it is added here when it
+    # is present.
+    for candidate in (server.parent / "common-utils", server.parent):
+        if (candidate / "utils" / "__init__.py").is_file():
+            if str(candidate) not in sys.path:
+                sys.path.insert(0, str(candidate))
+            break
+
+    # ``src.core.security.hardening`` is stdlib-only, but importing it by its
+    # absolute name runs ``src/core/security/__init__.py`` first, and that pulls
+    # in the app's audit and config stack, and with it PyYAML. The engine needs
+    # none of that, so the three parent packages are registered as bare shells
+    # whose ``__path__`` still points at the real directories: the hardening
+    # subpackage then loads from source exactly as it does on the server, while
+    # the app's optional dependencies stay out of the probe.
+    import types
+
+    for name, directory in (
+        ("src", server / "src"),
+        ("src.core", server / "src" / "core"),
+        ("src.core.security", server / "src" / "core" / "security"),
+    ):
+        shell = types.ModuleType(name)
+        shell.__path__ = [str(directory)]
+        sys.modules.setdefault(name, shell)
+
+    spec = importlib.util.spec_from_file_location(
+        f"{_ENGINE_PACKAGE}.sum.formulas", entry
+    )
     if spec is None or spec.loader is None:
         raise SystemExit(f"cannot load the PlexiSum engine at {entry}")
     module = importlib.util.module_from_spec(spec)
