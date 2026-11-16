@@ -3,6 +3,103 @@
 import { FILTER_OPERATORS, cellAddress, columnLabel } from './helpers.js';
 import { addSumComment, deleteSumComment, deleteSumSheet, listSumComments, renameSumSheet, resolveSumComment } from '../../../../api/sum.js';
 
+/** Normalise an inline rename; empty and unchanged names are not submitted. */
+export function normalizeSheetName(raw, current = '') {
+    const name = String(raw ?? '').trim();
+    if (!name) return { ok: false, reason: 'Sheet name cannot be empty.' };
+    if (name === String(current ?? '').trim()) return { ok: false, reason: null };
+    return { ok: true, name };
+}
+
+/**
+ * Rename a sheet inline on its tab instead of through window.prompt. Enter or
+ * blur commits, Escape cancels, focus returns to the tab and a failed save
+ * restores the original label. When no tab element exists (e.g. a headless
+ * render) the accessible api.showPrompt dialog is used as a fallback.
+ *
+ * @param {object} ctx - workspace context ({ state, root, api })
+ * @param {object} sheet - the sheet being renamed
+ * @param {object} [deps] - injectable rename function for tests
+ */
+export async function beginInlineSheetRename(ctx, sheet, { rename = renameSumSheet } = {}) {
+    const { state, root, api } = ctx;
+    const original = sheet.name || 'Sheet';
+    const commitName = async (name) => {
+        const result = await rename(state.workbookId, sheet.id, name);
+        if (result?.error) {
+            window.showToast(`Could not rename sheet: ${result.error.message || 'request failed'}`, 'error');
+            return false;
+        }
+        const index = state.sheets.findIndex((candidate) => String(candidate.id) === String(sheet.id));
+        if (index >= 0) state.sheets[index].name = name;
+        api.setStatus('Sheet renamed', 'success');
+        api.renderSheetTabs();
+        return true;
+    };
+
+    const tabs = Array.from((root || document).querySelectorAll('.plexisum-sheet-tab'));
+    const index = state.sheets.findIndex((candidate) => String(candidate.id) === String(sheet.id));
+    const tab = index >= 0 ? tabs[index] : null;
+    if (!tab) {
+        const name = await api.showPrompt({
+            title: 'Rename sheet', message: 'Enter a new name for the sheet.', value: original,
+        });
+        if (name == null) return false;
+        const validated = normalizeSheetName(name, original);
+        if (!validated.ok) {
+            if (validated.reason) window.showToast(validated.reason, 'warning');
+            return false;
+        }
+        return commitName(validated.name);
+    }
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'plexisum-inline-rename';
+    input.value = original;
+    input.setAttribute('aria-label', 'Rename sheet');
+    tab.classList.add('is-renaming');
+    tab.style.display = 'none';
+    tab.parentNode.insertBefore(input, tab);
+    input.focus();
+    input.select?.();
+
+    return new Promise((resolve) => {
+        let finished = false;
+        const restore = () => {
+            input.remove();
+            tab.classList.remove('is-renaming');
+            tab.style.display = '';
+            if (typeof tab.focus === 'function') tab.focus();
+        };
+        const finish = async (commit) => {
+            if (finished) return;
+            finished = true;
+            let ok = false;
+            if (commit) {
+                const validated = normalizeSheetName(input.value, original);
+                if (!validated.ok) {
+                    if (validated.reason) window.showToast(validated.reason, 'warning');
+                } else {
+                    ok = await commitName(validated.name);
+                }
+            }
+            restore();
+            resolve(ok);
+        };
+        input.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                void finish(true);
+            } else if (event.key === 'Escape') {
+                event.preventDefault();
+                void finish(false);
+            }
+        });
+        input.addEventListener('blur', () => void finish(true), { once: true });
+    });
+}
+
 export function installViewPanels(ctx) {
     const { state, root, api } = ctx;
 
@@ -141,18 +238,7 @@ export function installViewPanels(ctx) {
             if (state.canEdit) {
                 items.push({
                     label: 'Rename…',
-                    action: async () => {
-                        const name = window.prompt('Rename sheet:', sheet.name || '');
-                        if (!name || !name.trim()) return;
-                        const result = await renameSumSheet(state.workbookId, sheet.id, name.trim());
-                        if (result?.error) {
-                            window.showToast(`Could not rename sheet: ${result.error.message || 'request failed'}`, 'error');
-                            return;
-                        }
-                        const sheetIndex = state.sheets.findIndex((s) => String(s.id) === String(sheet.id));
-                        if (sheetIndex >= 0) state.sheets[sheetIndex].name = name.trim();
-                        api.renderSheetTabs();
-                    },
+                    action: () => api.beginInlineSheetRename(sheet),
                 });
                 items.push({
                     label: 'Delete sheet',
@@ -298,5 +384,5 @@ export function installViewPanels(ctx) {
             });
         }
 
-    Object.assign(api, { openCommentsPanel, openSheetMenu, openFilterPanel });
+    Object.assign(api, { openCommentsPanel, openSheetMenu, openFilterPanel, beginInlineSheetRename: (sheet, deps) => beginInlineSheetRename(ctx, sheet, deps) });
 }
