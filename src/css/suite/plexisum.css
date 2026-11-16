@@ -1036,6 +1036,89 @@
 }
 
 
+/* ── chart / pivot wizards ─────────────────────────────────────────────── */
+
+.plexisum-wizard-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+}
+
+.plexisum-wizard-step-chip {
+    padding: 3px 8px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.plexisum-wizard-step-chip.is-active {
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.plexisum-wizard-step-chip.is-done {
+    border-color: var(--success);
+    color: var(--success);
+}
+
+.plexisum-wizard-step {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    align-items: center;
+    min-height: 42px;
+}
+
+.plexisum-wizard-step input,
+.plexisum-wizard-step select {
+    padding: 5px 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+}
+
+.plexisum-wizard-nav {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-sm);
+}
+
+.plexisum-wizard-preview {
+    margin-top: var(--space-sm);
+}
+
+.plexisum-pivot-builder {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+}
+
+.plexisum-pivot-bucket {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+    align-items: center;
+}
+
+.plexisum-pivot-bucket > strong {
+    min-width: 62px;
+    font-size: var(--text-xs);
+}
+
+.plexisum-pivot-bucket select {
+    flex: 1 1 110px;
+    min-width: 0;
+    padding: 4px 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+}
+
+
 /* ── local .plexisum viewer ────────────────────────────────────────────── */
 
 .plexisum-local-viewer {

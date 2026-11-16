@@ -55,6 +55,30 @@ export function buildConditionalPreview(grid, rule) {
     return { cells, matched };
 }
 
+/** Human-readable one-line description of a conditional-format rule. */
+export function summarizeConditionalRule(rule) {
+    const criteria = rule?.criteria || {};
+    const type = rule?.rule_type || 'cell_value';
+    let condition;
+    if (type === 'text_contains') condition = `contains “${criteria.text ?? ''}”`;
+    else if (type === 'blank') condition = 'is blank';
+    else if (type === 'duplicate') condition = 'is a duplicate';
+    else condition = `${criteria.operator || 'gt'} ${criteria.value ?? ''}`;
+    const range = `${cellAddress(Number(rule?.row_start) || 0, Number(rule?.column_start) || 0)}:${cellAddress(Math.max(0, Number(rule?.row_end || 1) - 1), Math.max(0, Number(rule?.column_end || 1) - 1))}`;
+    const color = rule?.style?.fill?.color;
+    return `${type.replace(/_/g, ' ')} · ${condition} · ${range}${color ? ` · ${color}` : ''}`;
+}
+
+/** Move a rule one slot up (-1) or down (+1); returns a new list. */
+export function reorderRules(rules, id, delta) {
+    const list = Array.isArray(rules) ? [...rules] : [];
+    const index = list.findIndex((rule) => String(rule.id) === String(id));
+    const target = index + delta;
+    if (index < 0 || target < 0 || target >= list.length) return list;
+    [list[index], list[target]] = [list[target], list[index]];
+    return list;
+}
+
 
 /** Evaluate a candidate value against a validation rule's criteria. */
 export function evaluateValidation(type, criteria = {}, value) {
@@ -136,6 +160,7 @@ export function installFormattingPanels(ctx) {
                         <label>Text <input class="cf-text" type="text" placeholder="substring"></label>
                         <label>Fill color <input class="cf-fill" type="color" value="#ffd7a7"></label>
                         <button type="button" class="btn btn-primary btn-sm cf-add">Add rule</button>
+                        <button type="button" class="btn btn-secondary btn-sm cf-cancel-edit" hidden>Cancel edit</button>
                     </div>
                 </div>
             `;
@@ -222,36 +247,98 @@ export function installFormattingPanels(ctx) {
                 renderRules();
             })();
 
+            let editingId = null;
+            const addButton = panel.querySelector('.cf-add');
+            const cancelEdit = panel.querySelector('.cf-cancel-edit');
+            const resetForm = () => {
+                editingId = null;
+                addButton.textContent = 'Add rule';
+                cancelEdit.hidden = true;
+                ruleType.value = 'cell_value';
+                operator.value = 'gt';
+                valueInput.value = '';
+                textInput.value = '';
+                fillInput.value = '#ffd7a7';
+                rangeInput.value = 'A1:C20';
+                typeToggle();
+                renderPreview();
+            };
+            const loadRuleIntoForm = (rule) => {
+                editingId = rule.id;
+                addButton.textContent = 'Update rule';
+                cancelEdit.hidden = false;
+                ruleType.value = rule.rule_type || 'cell_value';
+                operator.value = rule.criteria?.operator || 'gt';
+                valueInput.value = rule.criteria?.value ?? '';
+                textInput.value = rule.criteria?.text ?? '';
+                fillInput.value = rule.style?.fill?.color || '#ffd7a7';
+                rangeInput.value = `${cellAddress(Number(rule.row_start) || 0, Number(rule.column_start) || 0)}:${cellAddress(Math.max(0, Number(rule.row_end || 1) - 1), Math.max(0, Number(rule.column_end || 1) - 1))}`;
+                typeToggle();
+                renderPreview();
+                ruleType.focus?.();
+            };
+            cancelEdit.addEventListener('click', resetForm);
+
             const renderRules = () => {
                 listEl.innerHTML = '';
-                (state.conditionalFormats || []).forEach((rule) => {
+                listEl.setAttribute('role', 'list');
+                const rules = state.conditionalFormats || [];
+                if (!rules.length) {
+                    const empty = document.createElement('p');
+                    empty.className = 'plexisum-panel-empty';
+                    empty.textContent = 'No conditional-format rules yet.';
+                    listEl.appendChild(empty);
+                }
+                rules.forEach((rule, index) => {
                     const rowEl = document.createElement('div');
                     rowEl.className = 'plexisum-format-rule-row';
-                    rowEl.textContent = `${rule.rule_type}: ${rule.criteria?.operator || ''} ${rule.criteria?.value ?? rule.criteria?.text ?? ''} @ ${cellAddress(Number(rule.row_start), Number(rule.column_start))}:${cellAddress(Math.max(0, Number(rule.row_end) - 1), Math.max(0, Number(rule.column_end) - 1))}`;
+                    rowEl.setAttribute('role', 'listitem');
+                    rowEl.dataset.ruleId = String(rule.id);
+                    if (String(rule.id) === String(editingId)) rowEl.classList.add('is-editing');
+                    const label = document.createElement('span');
+                    label.className = 'plexisum-format-rule-label';
+                    label.textContent = summarizeConditionalRule(rule);
                     if (rule.style?.fill?.color) {
                         rowEl.style.borderLeft = `4px solid ${rule.style.fill.color}`;
                     }
-                    const remove = document.createElement('button');
-                    remove.type = 'button';
-                    remove.className = 'btn btn-danger btn-sm';
-                    remove.textContent = 'Delete';
-                    remove.addEventListener('click', async () => {
-                        const result = await deleteSumConditionalFormat(
-                            state.workbookId,
-                            state.activeSheetId,
-                            rule.id,
-                        );
-                        if (result?.error) {
-                            window.showToast(`Could not delete rule: ${result.error.message || 'request failed'}`, 'error');
-                            return;
-                        }
-                        state.conditionalFormats = state.conditionalFormats.filter((r) => r.id !== rule.id);
+                    const controls = document.createElement('span');
+                    controls.className = 'plexisum-format-rule-actions';
+                    const action = (text, ariaLabel, className, handler) => {
+                        const button = document.createElement('button');
+                        button.type = 'button';
+                        button.className = className;
+                        button.textContent = text;
+                        button.setAttribute('aria-label', ariaLabel);
+                        button.addEventListener('click', handler);
+                        return button;
+                    };
+                    const move = async (delta) => {
+                        state.conditionalFormats = reorderRules(state.conditionalFormats, rule.id, delta);
                         renderRules();
-                        // Reload so the engine's conditional-format layer is
-                        // rebuilt from the authoritative server rule list.
                         await api.loadViewport();
-                    });
-                    rowEl.appendChild(remove);
+                        api.setStatus('Conditional format priority updated', 'success');
+                    };
+                    controls.append(
+                        action('↑', `Move rule ${index + 1} up`, 'btn btn-secondary btn-sm', () => void move(-1)),
+                        action('↓', `Move rule ${index + 1} down`, 'btn btn-secondary btn-sm', () => void move(1)),
+                        action('Edit', `Edit rule ${index + 1}`, 'btn btn-secondary btn-sm', () => loadRuleIntoForm(rule)),
+                        action('Delete', `Delete rule ${index + 1}`, 'btn btn-danger btn-sm', async () => {
+                            const result = await deleteSumConditionalFormat(
+                                state.workbookId,
+                                state.activeSheetId,
+                                rule.id,
+                            );
+                            if (result?.error) {
+                                window.showToast(`Could not delete rule: ${result.error.message || 'request failed'}`, 'error');
+                                return;
+                            }
+                            state.conditionalFormats = state.conditionalFormats.filter((r) => String(r.id) !== String(rule.id));
+                            if (String(editingId) === String(rule.id)) resetForm();
+                            renderRules();
+                            await api.loadViewport();
+                        }),
+                    );
+                    rowEl.append(label, controls);
                     listEl.appendChild(rowEl);
                 });
             };
@@ -267,7 +354,7 @@ export function installFormattingPanels(ctx) {
             ruleType.addEventListener('change', typeToggle);
             typeToggle();
 
-            panel.querySelector('.cf-add').addEventListener('click', async () => {
+            addButton.addEventListener('click', async () => {
                 const type = ruleType.value;
                 const parts = String(rangeInput.value || '').split(':');
                 const start = parseCellAddress(parts[0]) || { row: 0, column: 0 };
@@ -285,22 +372,23 @@ export function installFormattingPanels(ctx) {
                     criteria,
                     style,
                 };
+                const wasEditing = editingId != null;
+                if (wasEditing) payload.id = editingId;
                 const result = await setSumConditionalFormat(
                     state.workbookId,
                     state.activeSheetId,
                     payload,
                 );
                 if (result?.error) {
-                    window.showToast(`Could not add rule: ${result.error.message || 'request failed'}`, 'error');
+                    window.showToast(`Could not ${wasEditing ? 'update' : 'add'} rule: ${result.error.message || 'request failed'}`, 'error');
                     return;
                 }
-                state.conditionalFormats = state.conditionalFormats.filter((r) => r.id !== result.id);
+                state.conditionalFormats = state.conditionalFormats.filter((r) => String(r.id) !== String(result.id));
                 state.conditionalFormats.push(result);
+                resetForm();
                 renderRules();
-                // Reload so the engine's conditional-format layer is rebuilt from
-                // the authoritative server rule list (including the new rule).
                 await api.loadViewport();
-                api.setStatus('Conditional format rule added', 'success');
+                api.setStatus(wasEditing ? 'Conditional format rule updated' : 'Conditional format rule added', 'success');
             });
         }
 
