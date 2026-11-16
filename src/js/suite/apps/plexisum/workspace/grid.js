@@ -4,7 +4,7 @@
  * local formula evaluation used for optimistic display.
  */
 
-import { FILTER_OPERATORS, MAX_COLUMNS, MAX_ROWS, buildFillSeries, cellAddress, clampIndex, classifyValue, columnLabel, createIcon, formatDisplay, newOperationId, parseCellAddress } from './helpers.js';
+import { FILTER_OPERATORS, MAX_COLUMNS, MAX_ROWS, buildFillSeries, cellAddress, clampIndex, classifyValue, computeVisibleWindow, columnLabel, createIcon, formatDisplay, newOperationId, parseCellAddress } from './helpers.js';
 import {
     createSumSheet,
     renameSumSheet,
@@ -985,6 +985,7 @@ function formulaAtAddress(addressText) {
         state.selectedRange = { startRow: r0, startColumn: c0, endRow: r1, endColumn: c1 };
         api.selectCell(r0, c0);
         renderFillHandle();
+        renderVirtualRows();
         if (gridHostEl && typeof gridHostEl.setAttribute === 'function') {
             gridHostEl.setAttribute('aria-rowindex', String(r0 + 1));
             gridHostEl.setAttribute('aria-colindex', String(c0 + 1));
@@ -1013,6 +1014,94 @@ function formulaAtAddress(addressText) {
         api.setStatus(`Selected ${label}`, 'success');
         return true;
     }
+
+    // ── Accessible semantics + virtualized rows ────────────────────────────
+    // The sheet can address 1,000,000 rows. Rendering them all would be
+    // impossible, so only the visible slice (plus overscan) exists in the DOM
+    // as an accessibility tree; the canvas remains the visual surface.
+    let virtualWindowKey = null;
+    const A11Y_ROW_HEIGHT = 24;
+
+    function a11yRowsEl() {
+        let host = gridHostEl?.querySelector?.('.plexisum-a11y-rows');
+        if (!host && gridHostEl?.appendChild) {
+            host = document.createElement('div');
+            host.className = 'plexisum-a11y-rows';
+            host.setAttribute('role', 'rowgroup');
+            host.setAttribute('aria-label', 'Visible grid rows');
+            gridHostEl.appendChild(host);
+        }
+        return host;
+    }
+
+    function renderVirtualRows(force = false) {
+        const host = a11yRowsEl();
+        if (!host) return null;
+        const rowHeight = state.rowHeights?.values?.().next?.().value || A11Y_ROW_HEIGHT;
+        const view = computeVisibleWindow({
+            scrollTop: state.scrollTop ?? gridHostEl.scrollTop ?? 0,
+            viewportHeight: gridHostEl.clientHeight || 600,
+            rowHeight,
+            totalRows: MAX_ROWS,
+            overscan: 8,
+        });
+        const columnCount = Math.max(1, Math.min(state.columnCount || 52, 52));
+        const range = state.selectedRange || {
+            startRow: state.selectedRow, startColumn: state.selectedColumn,
+            endRow: state.selectedRow, endColumn: state.selectedColumn,
+        };
+        const key = `${view.startRow}:${view.endRow}:${columnCount}:${range.startRow}:${range.startColumn}:${range.endRow}:${range.endColumn}`;
+        if (!force && key === virtualWindowKey) return host;
+        virtualWindowKey = key;
+
+        host.innerHTML = '';
+        host.style.transform = `translateY(${view.offsetY}px)`;
+        gridHostEl.setAttribute?.('aria-rowcount', String(MAX_ROWS));
+        gridHostEl.setAttribute?.('aria-colcount', String(MAX_COLUMNS));
+
+        for (let row = view.startRow; row <= view.endRow; row += 1) {
+            const rowEl = document.createElement('div');
+            rowEl.className = 'plexisum-a11y-row';
+            rowEl.setAttribute('role', 'row');
+            rowEl.setAttribute('aria-rowindex', String(row + 1));
+            rowEl.style.height = `${view.rowHeight}px`;
+            const header = document.createElement('div');
+            header.className = 'plexisum-a11y-rowheader';
+            header.setAttribute('role', 'rowheader');
+            header.setAttribute('aria-rowindex', String(row + 1));
+            header.textContent = String(row + 1);
+            rowEl.appendChild(header);
+            for (let column = 0; column < columnCount; column += 1) {
+                const cell = document.createElement('div');
+                cell.className = 'plexisum-a11y-cell';
+                cell.setAttribute('role', 'gridcell');
+                cell.setAttribute('aria-rowindex', String(row + 1));
+                cell.setAttribute('aria-colindex', String(column + 1));
+                const selected = row >= Math.min(range.startRow, range.endRow)
+                    && row <= Math.max(range.startRow, range.endRow)
+                    && column >= Math.min(range.startColumn, range.endColumn)
+                    && column <= Math.max(range.startColumn, range.endColumn);
+                cell.setAttribute('aria-selected', selected ? 'true' : 'false');
+                const cellData = state.cells.get(api.cellKey(row, column));
+                const value = cellData?.value_type === 'formula'
+                    ? (cellData.computed ?? cellData.formula ?? '')
+                    : (cellData?.value ?? '');
+                cell.setAttribute('aria-label', `${columnLabel(column)}${row + 1}${value == null || value === '' ? '' : ` ${String(value)}`}`);
+                rowEl.appendChild(cell);
+            }
+            host.appendChild(rowEl);
+        }
+        return host;
+    }
+
+    function installVirtualGrid() {
+        if (!gridHostEl || gridHostEl.dataset?.virtualGridInstalled === '1') return;
+        if (gridHostEl.dataset) gridHostEl.dataset.virtualGridInstalled = '1';
+        gridHostEl.addEventListener?.('scroll', () => renderVirtualRows());
+        renderVirtualRows(true);
+    }
+
+    installVirtualGrid();
 
     // ── Column / row resize by dragging ────────────────────────────────────
     const MIN_COLUMN_WIDTH = 24;
@@ -1399,6 +1488,7 @@ function formulaAtAddress(addressText) {
             };
         }
         api.selectCell(safeRow, safeColumn);
+        renderVirtualRows();
         if (gridHostEl && typeof gridHostEl.setAttribute === 'function') {
             gridHostEl.setAttribute('aria-rowindex', String(safeRow + 1));
             gridHostEl.setAttribute('aria-colindex', String(safeColumn + 1));
@@ -1495,5 +1585,5 @@ function formulaAtAddress(addressText) {
 
     installKeyboardNavigation();
 
-    Object.assign(api, { setBusy, setStatus, updateRevisionLabel, surfaceConflict, dismissConflict, growGrid, loadViewport, fitBounds, renderColumnHeaderStrip, renderSheetTabs, usedRange, applyConditionalFormats, conditionalRuleMatches, parseFilterColumn, filterDescription, renderLoadMore, mountUniver, unmountUniver, stateToViewport, refreshNamedRanges, evaluateFormulaWithSubstitutions, classifyLiteral, applyCellValues, formulaAtAddress, clampIndex, cellIsBlank, findEdgeCell, setSelectionTo, moveSelection, collapseSelection, handleGridKeydown, installKeyboardNavigation, parseAddressRange, selectRange, jumpToAddress, loadSheetPrefs, saveSheetPrefs, sheetColor, cycleSheetColor, reorderSheet, beginSheetRename, cellFromPoint, beginDragSelection, updateDragSelection, endDragSelection, renderSelectionOverlay, installDragSelection, renderRowHeaderStrip, beginColumnResize, beginRowResize, applyResizeToEngine, fillHandleEl, renderFillHandle, beginFillDrag, updateFillDrag, applyFill, endFillDrag, installFillHandle });
+    Object.assign(api, { setBusy, setStatus, updateRevisionLabel, surfaceConflict, dismissConflict, growGrid, loadViewport, fitBounds, renderColumnHeaderStrip, renderSheetTabs, usedRange, applyConditionalFormats, conditionalRuleMatches, parseFilterColumn, filterDescription, renderLoadMore, mountUniver, unmountUniver, stateToViewport, refreshNamedRanges, evaluateFormulaWithSubstitutions, classifyLiteral, applyCellValues, formulaAtAddress, clampIndex, cellIsBlank, findEdgeCell, setSelectionTo, moveSelection, collapseSelection, handleGridKeydown, installKeyboardNavigation, parseAddressRange, selectRange, jumpToAddress, computeVisibleWindow, a11yRowsEl, renderVirtualRows, installVirtualGrid, loadSheetPrefs, saveSheetPrefs, sheetColor, cycleSheetColor, reorderSheet, beginSheetRename, cellFromPoint, beginDragSelection, updateDragSelection, endDragSelection, renderSelectionOverlay, installDragSelection, renderRowHeaderStrip, beginColumnResize, beginRowResize, applyResizeToEngine, fillHandleEl, renderFillHandle, beginFillDrag, updateFillDrag, applyFill, endFillDrag, installFillHandle });
 }

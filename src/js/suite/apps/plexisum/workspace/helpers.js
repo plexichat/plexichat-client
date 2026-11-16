@@ -81,6 +81,37 @@ export function buildFillSeries(values, count) {
     return result;
 }
 
+/**
+ * Compute the slice of an unbounded (1,000,000-row) grid that should exist in
+ * the DOM. Overscan keeps a buffer of rows above and below the viewport so a
+ * short scroll never exposes an empty accessibility tree.
+ */
+export function computeVisibleWindow({
+    scrollTop = 0,
+    viewportHeight = 600,
+    rowHeight = 24,
+    totalRows = MAX_ROWS,
+    overscan = 8,
+} = {}) {
+    const height = Math.max(1, Number(rowHeight) || 1);
+    const total = Math.max(1, Math.floor(Number(totalRows) || 1));
+    const top = Math.max(0, Number(scrollTop) || 0);
+    const view = Math.max(1, Number(viewportHeight) || 1);
+    const pad = Math.max(0, Number(overscan) || 0);
+    const firstVisible = Math.floor(top / height);
+    const lastVisible = Math.ceil((top + view) / height);
+    const startRow = Math.max(0, firstVisible - pad);
+    const endRow = Math.min(total - 1, lastVisible + pad);
+    return {
+        startRow,
+        endRow,
+        count: Math.max(0, endRow - startRow + 1),
+        totalRows: total,
+        rowHeight: height,
+        offsetY: startRow * height,
+    };
+}
+
 export function formatDisplay(value) {
     if (value == null) return '';
     if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';

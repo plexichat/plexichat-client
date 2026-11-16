@@ -621,6 +621,11 @@ export function createWorkspaceSurface(container, deps) {
     gridHost.setAttribute('aria-label', `${state.title} spreadsheet grid`);
     gridHost.setAttribute('aria-busy', 'true');
     gridHost.setAttribute('tabindex', '0');
+    const a11yRows = document.createElement('div');
+    a11yRows.className = 'plexisum-a11y-rows';
+    a11yRows.setAttribute('role', 'rowgroup');
+    a11yRows.setAttribute('aria-label', 'Visible grid rows');
+    gridHost.appendChild(a11yRows);
     root.appendChild(gridHost);
 
     const statusBar = document.createElement('div');
