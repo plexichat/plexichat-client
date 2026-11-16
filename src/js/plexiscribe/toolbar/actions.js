@@ -223,7 +223,8 @@ export function wireRibbonActions() {
                     break;
                 }
                 case "insert-page-break":
-                    replaceSelectionHtml('<div style="page-break-before: always; margin: 0; padding: 0;"></div>');
+                    if (mgr && typeof mgr.insertPageBreak === "function") mgr.insertPageBreak();
+                    else replaceSelectionHtml('<div style="page-break-before: always; margin: 0; padding: 0;"></div>');
                     break;
                 case "insert-equation":
                     openEquationPopover(el);

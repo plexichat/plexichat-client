@@ -32,6 +32,7 @@ import { createHistoryUi } from './plexiscribe/history-ui.js';
 import { createAnnotations } from './plexiscribe/annotations.js';
 import { createHomeCommands } from './plexiscribe/home-commands.js';
 import { createNotesUi } from './plexiscribe/notes-ui.js';
+import { insertPageBreak as insertPageBreakCommand, preparePageBreaks } from './plexiscribe/page-layout.js';
 
 var PlexiscribeManager = (function () {
   "use strict";
@@ -900,6 +901,17 @@ function clientSideExport(format) {
   function getHeaderFooter(...a) { return __ctx.getHeaderFooter(...a); }
   function insertNote(...a) { return __ctx.insertNote(...a); }
   function insertPageNumber(...a) { return __ctx.insertPageNumber(...a); }
+  function insertPageBreak(...a) {
+    var root = state.editor && state.editor.element;
+    if (!root || state.readOnly) return false;
+    preparePageBreaks(root);
+    var added = insertPageBreakCommand(root);
+    if (added) {
+      state.dirty = true;
+      updateStatusBar();
+    }
+    return added;
+  }
   function loadCommentsFromPayload(...a) { return __ctx.loadCommentsFromPayload(...a); }
   function loadHeaderFooterFromPayload(...a) { return __ctx.loadHeaderFooterFromPayload(...a); }
   function navigateNotes(...a) { return __ctx.navigateNotes(...a); }
@@ -982,6 +994,8 @@ function clientSideExport(format) {
     clearFormatting: clearFormatting,
     formatPainter: formatPainter,
     insertPageNumber: insertPageNumber,
+    insertPageBreak: insertPageBreak,
+    getPageCount: function () { return state.pageCount || 1; },
     insertNote: insertNote,
     nextNote: function () { navigateNotes(1); },
     prevNote: function () { navigateNotes(-1); },

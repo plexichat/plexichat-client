@@ -1896,3 +1896,25 @@
   font-size: 0.74rem;
   color: var(--text-muted);
 }
+
+/* Print layout: explicit page-break markers on the editing page. */
+.plexiscribe-editor .plexiscribe-page-break {
+  position: relative;
+  height: 0;
+  margin: 14px 0;
+  border-top: 1px dashed var(--border-strong);
+  page-break-before: always;
+  break-before: page;
+  cursor: default;
+}
+
+.plexiscribe-editor .plexiscribe-page-break::after {
+  content: "Page break";
+  position: absolute;
+  right: 0;
+  top: -8px;
+  padding: 0 6px;
+  background: var(--bg-secondary);
+  color: var(--text-muted);
+  font-size: 10px;
+}

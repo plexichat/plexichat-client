@@ -2,6 +2,7 @@
 // by W3-RFB refactor. Behavior-preserving: cross-section references
 // resolve late through `ctx` so initialization order never matters.
 import { serializeToPlexiscribe } from "../plexiscribe/document.js";
+import { updatePageCount } from "../plexiscribe/page-layout.js";
 
 export function createPersistUi(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -76,6 +77,7 @@ export function createPersistUi(ctx) {
   // ---- Status Bar ----
 
   function updateStatusBar() {
+    updatePageCount(state, state.editor && state.editor.element);
     var statusEl = $(MODAL_ID + "-status");
     if (!statusEl) return;
     var saveState = state.saveFailed ? "Save failed"
