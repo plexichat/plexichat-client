@@ -1,10 +1,70 @@
 /** What-if analysis: named ranges, scenarios, goal seek, solver, data tables, print layout. */
 
-import { cellAddress, createIcon, displayValue, parseCellAddress } from './helpers.js';
-import { deleteSumFeature, listSumFeatures } from '../../../../api/sum.js';
+import { FILTER_OPERATORS, cellAddress, columnLabel, createIcon, displayValue, parseCellAddress } from './helpers.js';
+import { deleteSumFeature, listSumFeatures, sortSumRange } from '../../../../api/sum.js';
 import { validateNamedRange, validateScenario } from '../presets.js';
 import { goalSeek, minimize } from '../solver.js';
 import { oneVariableDataTable, twoVariableDataTable, parseValueList } from '../datatables.js';
+
+/** True when a single cell value satisfies one filter criterion. */
+export function filterMatches(value, criterion) {
+    const operator = criterion?.operator;
+    const text = value == null ? '' : String(value);
+    const needle = String(criterion?.value ?? '');
+    if (operator === 'is_empty') return text.trim() === '';
+    if (operator === 'is_not_empty') return text.trim() !== '';
+    if (operator === 'contains') return text.toLowerCase().includes(needle.toLowerCase());
+    if (operator === 'not_contains') return !text.toLowerCase().includes(needle.toLowerCase());
+    const number = Number(text);
+    const target = Number(needle);
+    const numeric = text.trim() !== '' && needle.trim() !== ''
+        && Number.isFinite(number) && Number.isFinite(target);
+    if (operator === 'eq') return numeric ? number === target : text === needle;
+    if (operator === 'neq') return numeric ? number !== target : text !== needle;
+    if (!numeric) return false;
+    if (operator === 'gt') return number > target;
+    if (operator === 'gte') return number >= target;
+    if (operator === 'lt') return number < target;
+    if (operator === 'lte') return number <= target;
+    // Unknown operators do not remove rows from the preview.
+    return true;
+}
+
+/**
+ * Apply a filter/sort configuration to a header-first grid without mutating
+ * the source. Used for the builder's live preview; the authoritative filter
+ * and sort still run on the server when Apply is pressed.
+ */
+export function buildSortFilterPreview(grid, config = {}) {
+    const source = Array.isArray(grid) ? grid : [];
+    const headers = source.length ? source[0] : [];
+    const data = source.slice(1);
+    const filters = Array.isArray(config.filters) ? config.filters : [];
+    const sorts = Array.isArray(config.sorts) ? config.sorts : [];
+    const rows = data.filter((row) => filters.every((criterion) => (
+        filterMatches(row[Number(criterion.column)], criterion)
+    )));
+    if (sorts.length) {
+        rows.sort((rowA, rowB) => {
+            for (const sort of sorts) {
+                const column = Number(sort.column);
+                const left = rowA[column];
+                const right = rowB[column];
+                const leftNumber = Number(left);
+                const rightNumber = Number(right);
+                const numeric = left !== '' && right !== ''
+                    && Number.isFinite(leftNumber) && Number.isFinite(rightNumber);
+                let order = numeric
+                    ? leftNumber - rightNumber
+                    : String(left ?? '').localeCompare(String(right ?? ''));
+                if (sort.direction === 'desc') order = -order;
+                if (order !== 0) return order;
+            }
+            return 0;
+        });
+    }
+    return { headers, rows, total: data.length, hidden: data.length - rows.length };
+}
 
 export function installDataPanels(ctx) {
     const { state, api } = ctx;
@@ -15,6 +75,7 @@ export function installDataPanels(ctx) {
         { label: 'Goal Seek', icon: 'target', hint: 'Find the input that makes a formula reach a target value.', open: api.openGoalSeekPanel },
         { label: 'Solver', icon: 'function', hint: 'Minimize or maximize a formula by changing several input cells.', open: api.openSolverPanel },
         { label: 'Data Table', icon: 'table', hint: 'One- or two-variable what-if table.', open: api.openDataTablePanel },
+        { label: 'Sort & Filter', icon: 'sort', hint: 'Build sort and filter criteria with a live preview.', open: () => void api.openSortFilterPanel() },
         { label: 'Scenarios', icon: 'stack', hint: 'Save and switch between what-if cell snapshots.', open: () => void api.openScenariosPanel() },
         { label: 'Named Ranges', icon: 'tag', hint: 'Name a range and use it in formulas.', open: () => void api.openNamedRangesPanel() },
         { label: 'Print Layout', icon: 'printer', hint: 'Paper size, orientation, margins, and print preview.', open: api.openPrintPanel },
@@ -486,6 +547,171 @@ export function installDataPanels(ctx) {
     });
     }
 
+    function openSortFilterPanel() {
+    const { body } = api.makePanel('Sort & filter');
+    const { data } = api.readRangeData();
+    const source = data.length ? data : [[]];
+    const headers = source[0].map((header, index) => String(header || columnLabel(index)));
+    const builder = {
+        filters: (Array.isArray(state.filters) ? state.filters : []).map((f) => ({ ...f })),
+        sorts: [],
+    };
+
+    const hint = document.createElement('p');
+    hint.className = 'plexisum-panel-hint';
+    hint.textContent = 'Criteria are previewed locally, then applied to the sheet on the server.';
+    body.appendChild(hint);
+
+    const columnOptions = () => headers
+        .map((header, index) => `<option value="${index}">${columnLabel(index)} — ${window.escapeHtml(header)}</option>`)
+        .join('');
+
+    // Filter builder -------------------------------------------------------
+    const filterForm = document.createElement('div');
+    filterForm.className = 'plexisum-builder-form';
+    filterForm.innerHTML = `
+        <select class="sf-filter-column" aria-label="Filter column">${columnOptions()}</select>
+        <select class="sf-filter-operator" aria-label="Filter operator">
+            ${FILTER_OPERATORS.map((o) => `<option value="${o.value}">${o.label}</option>`).join('')}
+        </select>
+        <input class="sf-filter-value" type="text" placeholder="Match value" aria-label="Filter value">
+        <button type="button" class="btn btn-secondary btn-sm sf-filter-add">Add filter</button>
+    `;
+    body.appendChild(filterForm);
+    const filterList = document.createElement('div');
+    filterList.className = 'plexisum-builder-criteria';
+    body.appendChild(filterList);
+
+    // Sort builder ---------------------------------------------------------
+    const sortForm = document.createElement('div');
+    sortForm.className = 'plexisum-builder-form';
+    sortForm.innerHTML = `
+        <select class="sf-sort-column" aria-label="Sort column">${columnOptions()}</select>
+        <select class="sf-sort-direction" aria-label="Sort direction">
+            <option value="asc">Ascending</option><option value="desc">Descending</option>
+        </select>
+        <button type="button" class="btn btn-secondary btn-sm sf-sort-add">Add sort</button>
+    `;
+    body.appendChild(sortForm);
+    const sortList = document.createElement('div');
+    sortList.className = 'plexisum-builder-criteria';
+    body.appendChild(sortList);
+
+    const summary = document.createElement('p');
+    summary.className = 'plexisum-panel-hint';
+    body.appendChild(summary);
+    const preview = document.createElement('div');
+    preview.className = 'plexisum-builder-preview plexisum-pivot-stage';
+    body.appendChild(preview);
+
+    const render = () => {
+        filterList.innerHTML = '';
+        builder.filters.forEach((criterion, index) => {
+            const chip = document.createElement('span');
+            chip.className = 'plexisum-builder-chip';
+            chip.textContent = api.filterDescription(criterion);
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'icon-btn';
+            remove.setAttribute('aria-label', `Remove filter ${index + 1}`);
+            remove.textContent = '×';
+            remove.addEventListener('click', () => {
+                builder.filters.splice(index, 1);
+                render();
+            });
+            chip.appendChild(remove);
+            filterList.appendChild(chip);
+        });
+        if (!builder.filters.length) {
+            const empty = document.createElement('span');
+            empty.className = 'plexisum-panel-empty';
+            empty.textContent = 'No filters — all rows are shown.';
+            filterList.appendChild(empty);
+        }
+
+        sortList.innerHTML = '';
+        builder.sorts.forEach((sort, index) => {
+            const chip = document.createElement('span');
+            chip.className = 'plexisum-builder-chip';
+            chip.textContent = `${columnLabel(sort.column)} ${sort.direction === 'desc' ? '↓' : '↑'}`;
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'icon-btn';
+            remove.setAttribute('aria-label', `Remove sort ${index + 1}`);
+            remove.textContent = '×';
+            remove.addEventListener('click', () => {
+                builder.sorts.splice(index, 1);
+                render();
+            });
+            chip.appendChild(remove);
+            sortList.appendChild(chip);
+        });
+        if (!builder.sorts.length) {
+            const empty = document.createElement('span');
+            empty.className = 'plexisum-panel-empty';
+            empty.textContent = 'No sorts — original row order is kept.';
+            sortList.appendChild(empty);
+        }
+
+        const result = buildSortFilterPreview(source, builder);
+        summary.textContent = `${result.rows.length} of ${result.total} rows shown${result.hidden ? ` · ${result.hidden} hidden` : ''}.`;
+        preview.replaceChildren(api.renderTable([result.headers, ...result.rows]));
+    };
+
+    filterForm.querySelector('.sf-filter-add').addEventListener('click', () => {
+        const column = Number(filterForm.querySelector('.sf-filter-column').value);
+        const operator = filterForm.querySelector('.sf-filter-operator').value;
+        let value = filterForm.querySelector('.sf-filter-value').value;
+        if (['gt', 'gte', 'lt', 'lte'].includes(operator) && value.trim() !== '' && Number.isFinite(Number(value))) {
+            value = Number(value);
+        }
+        builder.filters = builder.filters
+            .filter((c) => !(Number(c.column) === column && c.operator === operator))
+            .concat({ column, operator, value });
+        render();
+    });
+    sortForm.querySelector('.sf-sort-add').addEventListener('click', () => {
+        const column = Number(sortForm.querySelector('.sf-sort-column').value);
+        const direction = sortForm.querySelector('.sf-sort-direction').value;
+        builder.sorts = builder.sorts.filter((s) => Number(s.column) !== column).concat({ column, direction });
+        render();
+    });
+
+    const apply = document.createElement('button');
+    apply.type = 'button';
+    apply.className = 'btn btn-primary btn-sm';
+    apply.textContent = 'Apply to sheet';
+    apply.addEventListener('click', async () => {
+        state.filters = builder.filters.map((f) => ({ ...f }));
+        let error = null;
+        if (builder.sorts.length) {
+            const bounds = api.usedRange();
+            for (let i = builder.sorts.length - 1; i >= 0; i -= 1) {
+                const sort = builder.sorts[i];
+                const result = await sortSumRange(state.workbookId, state.activeSheetId, {
+                    column: sort.column,
+                    start_row: bounds.minRow,
+                    end_row: bounds.maxRow + 1,
+                    direction: sort.direction,
+                    base_revision: state.revision,
+                });
+                if (result?.error) {
+                    error = result.error.message || 'request failed';
+                    break;
+                }
+            }
+        }
+        if (error) {
+            window.showToast(`Could not sort range: ${error}`, 'error');
+            return;
+        }
+        api.setStatus('Sort & filter applied', 'success');
+        await api.loadViewport();
+    });
+    body.appendChild(apply);
+    render();
+    }
+
     function openPrintPanel() {
     const { body } = api.makePanel('Print layout');
     const form = document.createElement('div');
@@ -565,5 +791,5 @@ export function installDataPanels(ctx) {
     body.appendChild(print);
     }
 
-    Object.assign(api, { openDataHubPanel, openNamedRangesPanel, renderNamedRangeList, openScenariosPanel, renderScenarioList, openGoalSeekPanel, openSolverPanel, openDataTablePanel, openPrintPanel });
+    Object.assign(api, { openDataHubPanel, openNamedRangesPanel, renderNamedRangeList, openScenariosPanel, renderScenarioList, openGoalSeekPanel, openSolverPanel, openDataTablePanel, openSortFilterPanel, openPrintPanel });
 }
