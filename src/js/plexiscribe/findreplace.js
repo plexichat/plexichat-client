@@ -1,5 +1,6 @@
 // Find & Replace with live match highlighting, an X-of-Y counter, match
 // options, and safe text-node based replacement.
+import { confirmReplaceAll } from './find-confirm.js';
 
 export function createFindReplace(ctx) {
   const MODAL_ID = ctx.MODAL_ID;
@@ -119,7 +120,7 @@ export function createFindReplace(ctx) {
       replaceBtn.addEventListener('click', function () { replaceNext(input.value, replaceInput.value); });
     }
     if (replaceAllBtn && replaceInput) {
-      replaceAllBtn.addEventListener('click', function () { replaceAll(input.value, replaceInput.value); });
+      replaceAllBtn.addEventListener('click', function () { void requestReplaceAll(input.value, replaceInput.value); });
     }
     if (closeBtn) closeBtn.addEventListener('click', closeFindReplace);
     var caseBtn = $(MODAL_ID + '-find-matchCase');
@@ -278,6 +279,21 @@ export function createFindReplace(ctx) {
     return count;
   }
 
+  /** Replace all matches only after an explicit confirmation dialog. */
+  async function requestReplaceAll(query, replacement) {
+    var input = $(MODAL_ID + '-find-input');
+    var repInput = $(MODAL_ID + '-replace-input');
+    var q = query != null ? query : (input ? input.value : '');
+    var r = replacement != null ? replacement : (repInput ? repInput.value : '');
+    if (!q) return 0;
+    if (!matches.length) highlightMatches(q);
+    var count = matches.length;
+    if (!count) return 0;
+    var confirmed = await confirmReplaceAll(count, r);
+    if (!confirmed) return 0;
+    return replaceAll(q, r);
+  }
+
   function escapeRegExp(str) {
     return String(str == null ? '' : str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
@@ -306,6 +322,7 @@ export function createFindReplace(ctx) {
     },
     replaceNext,
     replaceAll,
+    requestReplaceAll,
     setOption,
     getOptions: function () { return Object.assign({}, options); },
     escapeRegExp,
