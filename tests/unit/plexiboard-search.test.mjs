@@ -41,7 +41,13 @@ test('filterBoards matches title and summary case-insensitively', () => {
 
 test('filterBoards applies ownership filters after text search', () => {
     assert.deepEqual(filterBoards(BOARDS, { ownership: 'mine', currentUserId: 'u1' }).map((b) => b.id), [1, 3]);
-    assert.deepEqual(filterBoards(BOARDS, { ownership: 'mine', currentUserId: 1 }).map((b) => b.id), [1, 3]);
+    assert.deepEqual(filterBoards(BOARDS, { ownership: 'mine', currentUserId: 1 }), [], '1 is not owner u1');
+    assert.deepEqual(
+        filterBoards([{ id: 9, title: 'Numeric owner', owner_id: 7 }], { ownership: 'mine', currentUserId: '7' })
+            .map((b) => b.id),
+        [9],
+        'numeric ids compare as strings',
+    );
     assert.deepEqual(filterBoards(BOARDS, { ownership: 'mine' }), []);
     assert.deepEqual(filterBoards(BOARDS, { ownership: 'shared' }).map((b) => b.id), [2]);
     assert.deepEqual(filterBoards(BOARDS, { ownership: 'pinned' }).map((b) => b.id), [1]);

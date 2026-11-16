@@ -34,3 +34,6 @@ export function createAndOpen(scope, options) {
 
 export * from './dom.js';
 export * from './boards.js';
+export * from './templates.js';
+export * from './search.js';
+export * from './capability.js';

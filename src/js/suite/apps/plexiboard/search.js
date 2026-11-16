@@ -6,7 +6,7 @@
  * a search field and a filter select without reaching into the API or shell.
  */
 
-import { filterByText } from '../shared/search.js';
+import { filterByText } from '../../shared/search.js';
 import { normalizeBoard } from './boards.js';
 import { el, icon } from './dom.js';
 
@@ -96,9 +96,11 @@ export function renderBoardSearch({
     for (const filter of filters) {
         const option = el('option', '', filter.label);
         option.value = filter.id;
-        option.selected = filter.id === mode;
         select.appendChild(option);
     }
+    // Set the value once after appending: browsers and happy-dom both resolve
+    // the selected option from the select, not from detached option flags.
+    select.value = mode;
     if (typeof onOwnership === 'function') {
         select.addEventListener('change', () => onOwnership(select.value));
     }

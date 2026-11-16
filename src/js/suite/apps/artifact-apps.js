@@ -56,6 +56,7 @@ export const ARTIFACT_APP_MANIFESTS = {
         tagline: 'An infinite canvas whiteboard with shapes, connectors, and live cursors.',
         icon: 'ph-chalkboard',
         createLabel: 'New board',
+        capability: 'artifacts_whiteboard',
         features: [
             'Infinite canvas with zoom and pan',
             'Freehand pen, shapes, sticky notes, text, and templates',
@@ -64,9 +65,10 @@ export const ARTIFACT_APP_MANIFESTS = {
             'Live multi-user cursors and presence, SVG/PNG export',
         ],
         onboardingSteps: [
-            'Create a board and pick a tool (pen, select, connector, frame)',
-            'Drag shapes onto the canvas and connect them',
+            'Create a board and pick a drawing tool (pen, select, connector, frame)',
+            'Watch live cursors and presence while collaborators draw',
             'Share the board to collaborate in real time',
+            'Viewers without artifact.edit see a read-only board with a clear banner',
         ],
     },
 };
