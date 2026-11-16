@@ -1037,3 +1037,63 @@
     font-size: var(--text-2xs);
     color: var(--text-muted);
 }
+
+/* ==================== PlexiBoard history and sync ==================== */
+.plexiboard-history {
+    display: flex;
+    gap: 6px;
+}
+
+.plexiboard-history button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.plexiboard-history button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.plexiboard-sync-status {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 180px;
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+}
+
+.plexiboard-sync-headline {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--text-xs);
+}
+
+.plexiboard-sync-detail {
+    font-size: var(--text-2xs);
+    color: var(--text-muted);
+}
+
+.plexiboard-sync-progress {
+    height: 4px;
+    background: var(--bg-tertiary);
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.plexiboard-sync-fill {
+    height: 100%;
+    background: #b78bff;
+    transition: width 0.2s ease;
+}
+
+.plexiboard-sync-status[data-connection="live"] .plexiboard-sync-fill {
+    background: #29d99b;
+}
+
+.plexiboard-sync-status[data-connection="offline"] .plexiboard-sync-fill {
+    background: #ff9b9b;
+}
