@@ -12,6 +12,8 @@ import { parseSuiteHash } from './shared/navigation.js';
 import { registerSuiteAction } from './shared/actions.js';
 import { getRecentApps, recordRecentApp } from './shared/recents.js';
 import { createRovingFocus } from './shared/roving-tabindex.js';
+import { announceSuiteStatus, ensureLiveRegion } from './shared/status.js';
+import { wireSearchAnnouncements } from './shared/search-a11y.js';
 import { createCommandPalette, isPaletteShortcut } from './shared/command-palette.js';
 import {
     createShortcutOverlay,
@@ -22,6 +24,12 @@ import {
     getSuiteAppManifest,
     PLEXISUITE_APP_MANIFESTS,
 } from './registry/app-manifests.js';
+
+// Every shell-originated status change goes through one live region.
+let lastAnnouncedAppId = undefined;
+function suiteStatus(message, options) {
+    return announceSuiteStatus(message, options);
+}
 
 function railItems() {
     return [...document.querySelectorAll('.suite-rail-item[data-suite-app]')];
@@ -61,6 +69,11 @@ function syncRailActiveState() {
     const browseButton = document.querySelector('[data-suite-command="browse"]');
     if (newButton) newButton.disabled = !activeAppId;
     if (browseButton) browseButton.disabled = !activeAppId;
+
+    if (activeAppId !== lastAnnouncedAppId) {
+        lastAnnouncedAppId = activeAppId;
+        suiteStatus(activeAppId ? `${label} is open` : 'Suite home is open');
+    }
 }
 
 // history.pushState does not fire hashchange/popstate, but the launcher uses
@@ -80,6 +93,7 @@ function installNavigationObserver() {
 
 function openSuiteApp(appId) {
     recordRecentApp(appId);
+    suiteStatus(`Opening ${getSuiteAppManifest(appId)?.label || appId}`);
     if (appId === 'plexichat') {
         window.location.href = '/app';
         return;
@@ -278,12 +292,28 @@ function wireRovingFocus() {
     }
 }
 
+// Count what the launcher is currently showing so the live region can
+// report a real number instead of a vague "search complete".
+function visibleSearchResultCount() {
+    const cards = [...document.querySelectorAll(
+        '.plexisuite-app-card:not(.hidden), .plexisuite-recent-grid > :not(.hidden)',
+    )];
+    return cards.filter((card) => !card.classList.contains('skeleton')
+        && !card.classList.contains('inline-loading')
+        && !card.classList.contains('plexisuite-jump-empty')).length;
+}
+
 // The top bar mirrors its search intent onto the launcher's control so the
 // existing search filtering keeps working unchanged.
 function wireTopbarForwarding() {
     const globalSearch = document.getElementById('suite-global-search');
     const launcherSearch = document.getElementById('plexisuite-search');
     if (globalSearch && launcherSearch) {
+        wireSearchAnnouncements({
+            input: globalSearch,
+            getCount: visibleSearchResultCount,
+            announce: suiteStatus,
+        });
         globalSearch.addEventListener('input', () => {
             if (launcherSearch.value !== globalSearch.value) {
                 launcherSearch.value = globalSearch.value;
@@ -386,7 +416,13 @@ function wireShortcutsOverlay() {
 
 function wireCommandPalette() {
     const root = document.getElementById('suite-command-palette');
-    const palette = createCommandPalette({ root });
+    const palette = createCommandPalette({
+        root,
+        onRun: (command) => {
+            suiteStatus(`Running ${command.label}`);
+            command.run();
+        },
+    });
     document.addEventListener('keydown', (event) => {
         if (!isPaletteShortcut(event)) return;
         event.preventDefault();
@@ -496,6 +532,7 @@ function initEditorAdapters() {
 }
 
 async function boot() {
+    ensureLiveRegion();
     registerSuiteCommands();
     wireCommandPalette();
     wireShortcutsOverlay();
