@@ -10,6 +10,7 @@ import { artifactScopeLabel } from './filters.js';
 import { statusTone } from './catalog.js';
 import { artifactIconForApp } from './catalog.js';
 import { appLabelFor } from './catalog.js';
+import { setLauncherViewMode } from './preferences.js';
 // Item rendering for the domain apps: the generic list, the per-app cards, the
 // artifact templates and onboarding, and the artifact domain view.
 
@@ -52,7 +53,6 @@ import {
     createStashCardPreview,
     createStashFileTypePreview,
     hydrateStashStorage,
-    setStashViewMode,
     stashItemMetaLine,
     renderStashDashboard,
     STASH_HOME_SCOPES,
@@ -129,8 +129,7 @@ export function renderDomainItems(appId, items, hasMore = false) {
             onRefresh: () => void loadDomainHome('plexistash', null, state.routeGeneration, null),
             viewMode: state.stashViewMode,
             onViewModeChange: (mode) => {
-                state.stashViewMode = mode;
-                setStashViewMode(mode);
+                state.stashViewMode = setLauncherViewMode(mode);
                 void loadDomainHome('plexistash', null, state.routeGeneration, null);
             },
             sort: state.stashSort,
