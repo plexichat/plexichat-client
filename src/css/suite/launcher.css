@@ -878,6 +878,44 @@
 }
 
 /* Launcher filter bar: owner, type, date, collection, pinned. */
+
+/* Client-side paging + infinite-scroll affordances. */
+.plexisuite-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-sm);
+    padding: var(--space-md) 0;
+}
+
+.plexisuite-page-btn {
+    padding: 6px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.plexisuite-page-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.plexisuite-page-label {
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+}
+
+.plexisuite-scroll-sentinel {
+    min-height: 1px;
+}
+
+.plexisuite-scroll-sentinel.is-clickable {
+    min-height: 28px;
+    cursor: pointer;
+}
+
 mark.plexisuite-search-match {
     padding: 0 2px;
     border-radius: 3px;

@@ -14,6 +14,7 @@ import { setLauncherViewMode } from './preferences.js';
 import { renderSortControls } from './sort-controls.js';
 import { getFilters, matchesFilters, renderFilterBar, setFilters } from './filter-bar.js';
 import { setHighlightedText } from './highlight.js';
+import { attachInfiniteScroll, createScrollSentinel, paginate, renderPagination } from './pagination.js';
 import {
     applySelectionClick,
     getOrderedItemIds,
@@ -116,7 +117,7 @@ function cardQuery() {
     return elements().search?.value.trim() || '';
 }
 
-export function renderDomainItems(appId, items, hasMore = false) {
+export function renderDomainItems(appId, items, hasMore = false, page = 0) {
     const { recentGrid } = elements();
     if (!recentGrid) return;
     recentGrid.classList.remove('plexisuite-workspace-grid', 'plexisuite-domain-grid', 'plexisuite-stash-home');
@@ -231,7 +232,22 @@ export function renderDomainItems(appId, items, hasMore = false) {
         return;
     }
     const sorted = appId === 'plexistash' ? sortStashItems(items, state.stashSort) : items;
-    for (const item of sorted) host.appendChild(renderDomainCard(item, appId));
+    // Bound how many cards a single render mounts. Page controls and an
+    // IntersectionObserver sentinel expose the remaining items incrementally.
+    const paged = paginate(sorted, page);
+    for (const item of paged.items) host.appendChild(renderDomainCard(item, appId));
+    if (paged.pageCount > 1) {
+        host.appendChild(renderPagination({
+            page: paged.page,
+            pageCount: paged.pageCount,
+            onPage: (next) => renderDomainItems(appId, items, hasMore, next),
+        }));
+        if (paged.page < paged.pageCount - 1) {
+            const sentinel = createScrollSentinel();
+            host.appendChild(sentinel);
+            attachInfiniteScroll(sentinel, () => renderDomainItems(appId, items, hasMore, paged.page + 1));
+        }
+    }
     if (appId === 'plexisum') {
         const importRow = document.createElement('button');
         importRow.type = 'button';
@@ -253,6 +269,7 @@ export function renderDomainItems(appId, items, hasMore = false) {
             void loadDomainHome(appId, null, state.routeGeneration, q, true);
         });
         host.appendChild(loadMore);
+        attachInfiniteScroll(loadMore, () => loadMore.click());
     }
     updateStashSelectionUi();
 }
