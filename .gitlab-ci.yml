@@ -62,6 +62,7 @@ variables:
     42682e5bf7b4b34ef76e1a373f13276fced2089f0bf18686098c728169002048  scripts/check-postmessage-origin.mjs
     80f6afbe60b9199f437275f5d2efdab48faa6e272aa49565896b0e274389c9e3  scripts/check-navigation-targets.mjs
     1a2ff956ae361bfa16afc79df3fa19d3f6a16c20eae5bf764899e06fea8d26ad  scripts/check-large-files.mjs
+    63d613e8ff683cc7a0729eb3b82040c0dd937d4fafab34cbba267a4f8c9bc4ee  scripts/check-storage-access.mjs
     5118503212e0c4c1fb9b02866219defb3d985b8bcca067cc7df9807fc1e488a6  scripts/check-precompressed.cjs
     5ab5f3acc1ff2c71b16dd1d8dabd2b8cb13d8cb214c0481241a647a1c09df26b  scripts/check-release-version.mjs
     fa38ec367f5d4e365040cb1a0c7eae64387cd9c3b8d77773a251ee466ca280bb  scripts/check-slow-tests.cjs
@@ -212,6 +213,9 @@ lint:pre-commit:
     - node scripts/check-postmessage-origin.mjs
     # A computed navigation target is a reviewable open-redirect risk.
     - node scripts/check-navigation-targets.mjs
+    # A raw storage access outside try/catch is a throw waiting for a
+    # browser that refuses storage; the helpers in src/js/storage.js exist.
+    - node scripts/check-storage-access.mjs
     # Lint this pipeline's changes, not the whole tree.
     #
     # --all-files re-lints every JS, CSS and HTML file and re-runs both build

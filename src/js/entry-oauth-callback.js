@@ -1,5 +1,5 @@
 import './api';
-import { readStorage, removeStorage } from './storage.js';
+import { readSessionStorage, readStorage, removeSessionStorage, removeStorage, writeSessionStorage } from './storage.js';
 
 // Provider allow-list (M5): `provider` arrives from URL params and used to
 // be spliced straight into the callback fetch URL, so ?provider=../../admin
@@ -40,7 +40,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 code,
                 state,
                 redirect_uri: redirectUri || window.location.origin + '/oauth-callback.html',
-                code_verifier: sessionStorage.getItem('plexichat_oauth_code_verifier') || undefined,
+                code_verifier: readSessionStorage('plexichat_oauth_code_verifier') || undefined,
             }),
         });
 
@@ -49,7 +49,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         // Clean up OAuth state
         removeStorage('plexichat_oauth_provider');
         removeStorage('plexichat_oauth_redirect_uri');
-        sessionStorage.removeItem('plexichat_oauth_code_verifier');
+        removeSessionStorage('plexichat_oauth_code_verifier');
 
         if (result.error) {
             if (statusEl) statusEl.textContent = 'Sign-in failed: ' + (result.error.message || 'Unknown error');
@@ -63,11 +63,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         // to /app.html would land unauthenticated.
         if (result.status === 'two_factor_required') {
             if (result.challenge_token) {
-                try {
-                    sessionStorage.setItem('plexichat_oauth_challenge_token', result.challenge_token);
-                } catch {
-                    /* storage quota/availability: fall through to generic error */
-                }
+                // Storage quota/availability: the login page asks for the code
+                // again instead of resuming with a token that was never kept.
+                writeSessionStorage('plexichat_oauth_challenge_token', result.challenge_token);
             }
             if (statusEl) statusEl.textContent = 'Enter your 2FA code to finish signing in.';
             setTimeout(() => { window.location.href = '/index.html'; }, 600);

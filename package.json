@@ -1,6 +1,6 @@
 {
   "name": "plexichat-client",
-  "version": "1.0.0a144",
+  "version": "1.0.0a145",
   "description": "A modern web client for the Plexichat server.",
   "main": "index.js",
   "scripts": {
@@ -26,7 +26,9 @@
     "lint:size": "node scripts/check-large-files.mjs",
     "lint:dynamic-imports": "node scripts/check-dynamic-import-specifiers.mjs",
     "lint:postmessage": "node scripts/check-postmessage-origin.mjs",
-    "lint:navigation": "node scripts/check-navigation-targets.mjs"
+    "lint:navigation": "node scripts/check-navigation-targets.mjs",
+    "lint:imports": "node scripts/check-import-paths.mjs",
+    "lint:storage": "node scripts/check-storage-access.mjs"
   },
   "keywords": [
     "plexichat",

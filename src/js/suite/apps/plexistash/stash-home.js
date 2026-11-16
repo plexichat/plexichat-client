@@ -183,14 +183,29 @@ export function createStashCardPreview(item, resolveUrl) {
 const STASH_VIEW_MODE_KEY = 'plexisuite.stash.viewMode';
 
 /**
+ * The storage object to keep preferences in, or null when the browser refuses
+ * storage. Reading ``window.localStorage`` is itself the throwing step on a
+ * policy-blocked origin, so the resolution is guarded too.
+ * @param {Storage|null} [storage] - injectable for tests (defaults to localStorage)
+ * @returns {Storage|null}
+ */
+function resolveStorage(storage = null) {
+    if (storage) return storage;
+    try {
+        return typeof window !== 'undefined' ? window.localStorage : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
  * The saved grid/list view mode, falling back to ``'grid'`` when unset or
  * corrupt. Bounded so a tampered value can never drive a broken layout class.
  * @param {Storage} [storage] - injectable for tests (defaults to localStorage)
  * @returns {'grid'|'list'}
  */
 export function getStashViewMode(storage = null) {
-    let store = storage;
-    if (!store && typeof window !== 'undefined' && window.localStorage) store = window.localStorage;
+    const store = resolveStorage(storage);
     if (!store) return 'grid';
     try {
         const value = store.getItem(STASH_VIEW_MODE_KEY);
@@ -202,8 +217,7 @@ export function getStashViewMode(storage = null) {
 
 /** @param {'grid'|'list'} mode */
 export function setStashViewMode(mode, storage = null) {
-    let store = storage;
-    if (!store && typeof window !== 'undefined' && window.localStorage) store = window.localStorage;
+    const store = resolveStorage(storage);
     if (!store) return;
     try {
         if (mode === 'list') store.setItem(STASH_VIEW_MODE_KEY, 'list');
