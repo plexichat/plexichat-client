@@ -33,8 +33,17 @@ test('automod role ids are attribute-escaped, names still render', () => {
     populateAutomodRoleSelector('srv-1');
 
     assert.equal(window.__pwned, undefined, 'no injected handler may run');
-    const html = String(document.getElementById('automod-applied-roles-list').innerHTML);
-    assert.ok(!html.includes('<img'), 'payload must not become an element');
-    assert.ok(html.includes('&quot;'), 'quote characters escaped');
-    assert.ok(html.includes('Normal'), 'legitimate role still renders');
+    const list = document.getElementById('automod-applied-roles-list');
+    // Assert on the DOM, not on serialized innerHTML: the serializer leaves <
+    // and > raw inside an attribute value, so a hostile id that is correctly
+    // escaped still contains the literal text "<img" there.
+    assert.equal(list.querySelector('img'), null, 'payload must not become an element');
+    const checkboxes = list.querySelectorAll('input.automod-role-check');
+    assert.equal(checkboxes.length, 2, 'every role still renders as a checkbox');
+    assert.equal(
+        checkboxes[0].value,
+        '"><img src=x onerror="window.__pwned=1">',
+        'hostile id survives as the checkbox value',
+    );
+    assert.ok(list.innerHTML.includes('Normal'), 'legitimate role still renders');
 });
