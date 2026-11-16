@@ -20,6 +20,7 @@ import {
 import { readStorage, writeStorage } from '../../storage.js';
 import { setHighlightedText } from './highlight.js';
 import { attachInfiniteScroll, createScrollSentinel, paginate, renderPagination } from './pagination.js';
+import { observeLazyThumbnail } from './lazy-media.js';
 import {
     applyStoredOrder,
     attachDragReorder,
@@ -424,10 +425,16 @@ export function renderDomainCard(item, appId) {
         primary.type = 'button';
         primary.className = 'plexistash-file-main';
         primary.setAttribute('aria-label', `Preview ${item.title || 'untitled item'}`);
-        const thumb = createStashCardPreview(item, resolveStashThumbnail)
+        // Build the thumbnail shell eagerly but defer the signed-URL redeem
+        // and image decode until the card is near the viewport. File-type
+        // badges are pure DOM, so only real media previews need the observer.
+        const thumb = createStashCardPreview(item)
             || createStashFileTypePreview(item);
         if (thumb) {
             primary.appendChild(thumb);
+            if (thumb.dataset.previewKind && thumb.dataset.previewKind !== 'file') {
+                observeLazyThumbnail(thumb, item.id, resolveStashThumbnail);
+            }
         } else {
             const icon = document.createElement('span');
             icon.className = 'plexistash-file-icon';
