@@ -316,13 +316,24 @@ export default defineConfig({
             normalizedId.endsWith("/src/js/messages.js")
           ) {
             return "chat-messages";
-          }
-          if (
-            normalizedId.endsWith("/src/js/plexiscript.js") ||
+          }          if (normalizedId.endsWith("/src/js/plexiscript.js") ||
             normalizedId.endsWith("/src/js/plexiscribe.js") ||
             normalizedId.endsWith("/src/js/whiteboard.js")
           ) {
             return "artifact-adapters";
+          }
+          // launcher.js imports both workspaces statically, so their ~1.3 MB of
+          // source landed in one chunk and tripped the 500 kB budget. Split per
+          // app so each is cached and measured on its own; the launcher and the
+          // shared suite modules stay together.
+          if (normalizedId.includes("/src/js/suite/apps/plexisum/formula-engine/")) {
+            return "suite-plexisum-formula";
+          }
+          if (normalizedId.includes("/src/js/suite/apps/plexisum/")) {
+            return "suite-plexisum";
+          }
+          if (normalizedId.includes("/src/js/suite/apps/plexistash/")) {
+            return "suite-plexistash";
           }
           return undefined;
         },

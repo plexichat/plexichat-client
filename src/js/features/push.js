@@ -32,7 +32,7 @@ export async function registerPushNotifications() {
         const deviceId =
             readStorage('plexi_device_id') ||
             ('web-' + (crypto.randomUUID ? crypto.randomUUID() : Date.now()));
-        writeStorage('plexi_device_id', deviceId);
+        const deviceRemembered = writeStorage('plexi_device_id', deviceId);
 
         const res = await PlexiAPI.registerPushToken(
             sub.endpoint,
@@ -43,9 +43,19 @@ export async function registerPushNotifications() {
             sub.keys ? sub.keys.auth : null
         );
         if (res && res.success) {
-            // Persist the endpoint so the Disable flow can find it later.
-            writeStorage('plexi_push_token', sub.endpoint);
-            window.showToast('Push token registered!', 'success');
+            // Persist the endpoint so the Disable flow can find it later. When
+            // the browser refuses storage the endpoint is gone at the next
+            // reload and the Disable flow has nothing to unregister, so report
+            // that now instead of leaving a subscription nothing can reach.
+            const endpointRemembered = writeStorage('plexi_push_token', sub.endpoint);
+            if (endpointRemembered && deviceRemembered) {
+                window.showToast('Push token registered!', 'success');
+            } else {
+                window.showToast(
+                    'Push notifications are on, but this browser blocks storage, so they cannot be turned off from here. Disable them from a browser that stores data.',
+                    'info'
+                );
+            }
         } else {
             window.showToast('Failed to register push notifications', 'error');
         }

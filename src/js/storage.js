@@ -26,15 +26,39 @@ export function readStorage(key, fallback = null) {
 }
 
 /**
- * Write a localStorage value, ignoring blocked-storage and quota errors.
+ * Read a localStorage value and parse it as JSON. A missing key, a refused
+ * store, a value written by an older format or a truncated write all yield
+ * `fallback` instead of throwing inside whatever surface happened to read the
+ * key -- a guarded access cannot protect the caller from a bad value.
+ * @param {string} key
+ * @param {*} [fallback=null]
+ * @returns {*}
+ */
+export function readJsonStorage(key, fallback = null) {
+    const raw = readStorage(key);
+    if (raw === null) return fallback;
+    try {
+        return JSON.parse(raw);
+    } catch {
+        return fallback;
+    }
+}
+
+/**
+ * Write a localStorage value and report whether it was stored. Blocked storage
+ * and a zero quota are still swallowed -- the session stays correct -- but the
+ * caller can now tell that the value will not survive the reload, so a flow
+ * that depends on it does not report success it cannot back up.
  * @param {string} key
  * @param {string|number|boolean} value
+ * @returns {boolean} true when the value was written
  */
 export function writeStorage(key, value) {
     try {
         localStorage.setItem(key, String(value));
+        return true;
     } catch {
-        // Session state stays correct; persistence is best-effort.
+        return false;
     }
 }
 
