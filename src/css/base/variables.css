@@ -138,6 +138,8 @@
        header instead of sitting 12px short. */
     --user-panel-height: 64px;
     --mobile-nav-height: 72px;
+    --suite-rail-width-tablet: 56px;
+    --suite-ribbon-wrap-gap: 4px;
     --mobile-panel-width: min(84vw, 320px);
     --safe-area-top: env(safe-area-inset-top, 0px);
     --safe-area-bottom: env(safe-area-inset-bottom, 0px);

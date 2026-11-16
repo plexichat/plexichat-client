@@ -948,3 +948,49 @@
 }
 
 .suite-context-restore.hidden { display: none; }
+
+/* ---------- Tablet-width suite chrome ---------- */
+
+@media (width >= 561px) and (width <= 1024px) {
+    .suite-rail {
+        width: var(--suite-rail-width-tablet, 56px);
+        padding: var(--space-xs);
+    }
+
+    .suite-rail-item {
+        justify-content: center;
+        padding: 8px 4px;
+    }
+
+    .suite-rail-label { display: none; }
+
+    .suite-topbar {
+        flex-wrap: wrap;
+        gap: var(--space-sm) var(--space-md);
+        padding: 8px var(--space-md);
+    }
+
+    .suite-topbar-search {
+        order: 3;
+        flex: 1 1 100%;
+        max-width: none;
+    }
+
+    .suite-ribbon {
+        flex-wrap: wrap;
+        gap: var(--suite-ribbon-wrap-gap, 4px) 0;
+        padding: 6px var(--space-sm);
+    }
+
+    .suite-ribbon-group-right { margin-left: 0; }
+
+    .suite-app-picker {
+        width: min(520px, calc(100vw - 76px));
+    }
+
+    .suite-app-picker-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .suite-command-palette { top: 8vh; }
+}
