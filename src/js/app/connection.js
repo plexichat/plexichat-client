@@ -8,7 +8,7 @@ import {
 // the bootstrap warning before it could be drawn or dismissed.
 function readSession(key) {
     try {
-        return readSession(key);
+        return sessionStorage.getItem(key);
     } catch {
         return null;
     }
@@ -16,9 +16,9 @@ function readSession(key) {
 
 function writeSession(key, value) {
     try {
-        writeSession(key, value);
+        sessionStorage.setItem(key, String(value));
     } catch {
-        // Session-only preference.
+        // Session-only preference; persistence is best-effort.
     }
 }
 
