@@ -23,7 +23,8 @@
     "audit:licenses": "node scripts/license-audit.cjs",
     "lint": "eslint . && stylelint \"src/**/*.css\" && htmlhint \"src/**/*.html\"",
     "lint:links": "node scripts/check-unsafe-links.mjs",
-    "lint:size": "node scripts/check-large-files.mjs"
+    "lint:size": "node scripts/check-large-files.mjs",
+    "lint:dynamic-imports": "node scripts/check-dynamic-import-specifiers.mjs"
   },
   "keywords": [
     "plexichat",
