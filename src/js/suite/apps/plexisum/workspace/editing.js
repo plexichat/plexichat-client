@@ -22,35 +22,73 @@ export function installEditing(ctx) {
 }
 
 function openContextMenu(event, items) {
-    const existing = document.querySelector('.plexisum-context-menu');
-    if (existing) existing.remove();
+    closeContextMenu();
     const menu = document.createElement('div');
     menu.className = 'plexisum-context-menu';
     menu.setAttribute('role', 'menu');
     menu.setAttribute('aria-label', 'Grid actions');
+    const buttons = [];
     for (const item of items) {
         const button = document.createElement('button');
         button.type = 'button';
         button.setAttribute('role', 'menuitem');
         button.textContent = item.label;
         if (item.disabled) button.disabled = true;
+        if (item.shortcut) {
+            const hint = document.createElement('span');
+            hint.className = 'plexisum-context-shortcut';
+            hint.textContent = item.shortcut;
+            button.appendChild(hint);
+        }
         button.addEventListener('click', () => {
-            menu.remove();
+            closeContextMenu();
             item.action();
         });
         menu.appendChild(button);
+        buttons.push(button);
     }
     document.body.appendChild(menu);
     menu.style.left = `${Math.max(4, Math.min(event.clientX, window.innerWidth - 180))}px`;
     menu.style.top = `${Math.max(4, Math.min(event.clientY, window.innerHeight - items.length * 34 - 12))}px`;
+    const enabled = buttons.filter((button) => !button.disabled);
+    const focusAt = (index) => {
+        if (!enabled.length) return;
+        enabled[(index + enabled.length) % enabled.length].focus();
+    };
+    focusAt(0);
+    menu.addEventListener('keydown', (keyEvent) => {
+        const current = enabled.indexOf(document.activeElement);
+        if (keyEvent.key === 'ArrowDown') { keyEvent.preventDefault(); focusAt(current + 1); }
+        else if (keyEvent.key === 'ArrowUp') { keyEvent.preventDefault(); focusAt(current - 1); }
+        else if (keyEvent.key === 'Home') { keyEvent.preventDefault(); focusAt(0); }
+        else if (keyEvent.key === 'End') { keyEvent.preventDefault(); focusAt(enabled.length - 1); }
+        else if (keyEvent.key === 'Enter' || keyEvent.key === ' ') {
+            keyEvent.preventDefault();
+            if (document.activeElement) document.activeElement.click();
+        } else if (keyEvent.key === 'Escape') {
+            keyEvent.preventDefault();
+            closeContextMenu();
+        }
+    });
     const dismiss = (clickEvent) => {
         if (menu.contains(clickEvent.target)) return;
-        menu.remove();
-        document.removeEventListener('mousedown', dismiss, true);
-        window.removeEventListener('blur', dismiss);
+        closeContextMenu();
     };
+    live.contextMenu = menu;
+    live.contextMenuDismiss = dismiss;
     setTimeout(() => document.addEventListener('mousedown', dismiss, true), 0);
     window.addEventListener('blur', dismiss);
+}
+
+function closeContextMenu() {
+    const menu = live.contextMenu || document.querySelector('.plexisum-context-menu');
+    if (menu) menu.remove();
+    live.contextMenu = null;
+    if (live.contextMenuDismiss) {
+        document.removeEventListener('mousedown', live.contextMenuDismiss, true);
+        window.removeEventListener('blur', live.contextMenuDismiss);
+        live.contextMenuDismiss = null;
+    }
 }
 
 function selectCell(row, column) {
@@ -659,5 +697,139 @@ async function redoLastEdit() {
 
     installFormulaAutocomplete();
 
-    Object.assign(api, { cellKey, parseCellKey, openContextMenu, selectCell, cancelEdit, commitFormulaInput, commitCell, currentCellStyle, applyFormat, applyFormatRange, syncFormatButtons, isProtectedCell, cellEntry, openWal, appendWal, removeWal, enqueueCellOp, scheduleFlush, flushPendingOps, pushUndo, updateUndoRedoButtons, applyCellsLocally, undoLastEdit, redoLastEdit, formulaTokenAt, formulaNames, formulaSuggestions, renderFormulaSuggestions, applyFormulaSuggestion, acceptFormulaSuggestion, formulaSuggestionOpen, closeFormulaSuggestions, handleFormulaInput, handleFormulaKeydown, installFormulaAutocomplete });
+    // ── Cell context menu: clipboard, structure and formatting ──────────────
+    function selectedBounds() {
+        const range = state.selectedRange || {
+            startRow: state.selectedRow, startColumn: state.selectedColumn,
+            endRow: state.selectedRow, endColumn: state.selectedColumn,
+        };
+        return {
+            r0: Math.min(range.startRow, range.endRow),
+            r1: Math.max(range.startRow, range.endRow),
+            c0: Math.min(range.startColumn, range.endColumn),
+            c1: Math.max(range.startColumn, range.endColumn),
+        };
+    }
+
+    function cellClipboardText(cell) {
+        if (!cell) return '';
+        const value = cell.value_type === 'formula'
+            ? (cell.computed ?? (cell.formula ? `=${cell.formula}` : ''))
+            : cell.value;
+        return value == null ? '' : String(value);
+    }
+
+    function copySelection() {
+        const { r0, r1, c0, c1 } = selectedBounds();
+        const rows = [];
+        for (let r = r0; r <= r1; r += 1) {
+            const cells = [];
+            for (let c = c0; c <= c1; c += 1) {
+                cells.push(cellClipboardText(state.cells.get(api.cellKey(r, c))));
+            }
+            rows.push(cells.join('\t'));
+        }
+        state.clipboard = rows.join('\n');
+        api.setStatus?.(`Copied ${(r1 - r0 + 1) * (c1 - c0 + 1)} cells`, 'success');
+        if (typeof window.copyToClipboard === 'function') {
+            window.copyToClipboard(state.clipboard, 'Copied selection', 'Copied to the in-app clipboard only');
+        }
+        return state.clipboard;
+    }
+
+    function clearSelectionValues() {
+        const { r0, r1, c0, c1 } = selectedBounds();
+        const entries = [];
+        for (let r = r0; r <= r1; r += 1) {
+            for (let c = c0; c <= c1; c += 1) entries.push({ row: r, column: c, value: '' });
+        }
+        if (!entries.length) return 0;
+        api.applyCellValues(entries, { literal: true });
+        return entries.length;
+    }
+
+    function cutSelection() {
+        const text = copySelection();
+        clearSelectionValues();
+        return text;
+    }
+
+    function pasteSelection(text) {
+        const source = String(text ?? state.clipboard ?? '');
+        if (!source) return 0;
+        const grid = source.split('\n').map((row) => row.replace(/\r$/, '').split('\t'));
+        const { r0, c0 } = selectedBounds();
+        const entries = [];
+        for (let r = 0; r < grid.length; r += 1) {
+            for (let c = 0; c < grid[r].length; c += 1) {
+                entries.push({ row: r0 + r, column: c0 + c, value: grid[r][c] });
+            }
+        }
+        if (!entries.length) return 0;
+        if (entries.length > 10000) {
+            window.showToast('Paste is limited to 10,000 cells at a time', 'warning');
+            return 0;
+        }
+        api.applyCellValues(entries);
+        api.setStatus?.(`Pasted ${entries.length} cells`, 'success');
+        return entries.length;
+    }
+
+    function applyStructuralOperation(operationType, label) {
+        if (!state.canEdit) {
+            window.showToast('This workbook is view-only', 'warning');
+            return false;
+        }
+        api.enqueueCellOp({
+            operation_id: newOperationId(),
+            operation_type: operationType,
+            base_revision: state.revision,
+            cells: [{ row: state.selectedRow, column: state.selectedColumn }],
+        });
+        api.setStatus?.(label, 'success');
+        void api.flushPendingOps?.();
+        return true;
+    }
+
+    function openCellContextMenu(event) {
+        const gridHost = root.querySelector('.plexisum-grid-host');
+        const rect = gridHost?.getBoundingClientRect?.() || { left: 0, top: 0 };
+        const clientX = Number.isFinite(event?.clientX)
+            ? event.clientX
+            : rect.left + 48 + state.selectedColumn * 96;
+        const clientY = Number.isFinite(event?.clientY)
+            ? event.clientY
+            : rect.top + 24 + state.selectedRow * 24;
+        if (typeof event?.preventDefault === 'function') event.preventDefault();
+        const items = [
+            { label: 'Cut', shortcut: 'Ctrl+X', action: () => cutSelection() },
+            { label: 'Copy', shortcut: 'Ctrl+C', action: () => copySelection() },
+            { label: 'Paste', shortcut: 'Ctrl+V', action: () => void pasteSelection() },
+            { label: 'Insert row above', action: () => applyStructuralOperation('insert_rows', 'Inserted a row') },
+            { label: 'Insert column left', action: () => applyStructuralOperation('insert_columns', 'Inserted a column') },
+            { label: 'Delete row', action: () => applyStructuralOperation('delete_rows', 'Deleted a row') },
+            { label: 'Delete column', action: () => applyStructuralOperation('delete_columns', 'Deleted a column') },
+            { label: 'Clear contents', shortcut: 'Delete', action: () => clearSelectionValues() },
+            { label: 'Format cells…', action: () => api.openFormatRulesPanel?.() },
+        ];
+        openContextMenu({ clientX, clientY }, items);
+        return items;
+    }
+
+    function installCellContextMenu() {
+        const gridHost = root.querySelector('.plexisum-grid-host');
+        if (!gridHost || gridHost.dataset?.cellContextMenuInstalled === '1') return;
+        gridHost.dataset.cellContextMenuInstalled = '1';
+        gridHost.addEventListener('contextmenu', openCellContextMenu);
+        gridHost.addEventListener('keydown', (event) => {
+            if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+                event.preventDefault();
+                openCellContextMenu({});
+            }
+        });
+    }
+
+    installCellContextMenu();
+
+    Object.assign(api, { cellKey, parseCellKey, openContextMenu, selectCell, cancelEdit, commitFormulaInput, commitCell, currentCellStyle, applyFormat, applyFormatRange, syncFormatButtons, isProtectedCell, cellEntry, openWal, appendWal, removeWal, enqueueCellOp, scheduleFlush, flushPendingOps, pushUndo, updateUndoRedoButtons, applyCellsLocally, undoLastEdit, redoLastEdit, closeContextMenu, selectedBounds, cellClipboardText, copySelection, cutSelection, pasteSelection, clearSelectionValues, applyStructuralOperation, openCellContextMenu, installCellContextMenu, formulaTokenAt, formulaNames, formulaSuggestions, renderFormulaSuggestions, applyFormulaSuggestion, acceptFormulaSuggestion, formulaSuggestionOpen, closeFormulaSuggestions, handleFormulaInput, handleFormulaKeydown, installFormulaAutocomplete });
 }
