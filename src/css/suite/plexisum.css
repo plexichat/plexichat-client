@@ -776,6 +776,123 @@
     display: block;
 }
 
+/* ── in-app dialogs (prompt / confirm / cell picker) ───────────────────── */
+
+.plexisum-dialog-backdrop {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-md);
+    background: var(--bg-overlay, rgb(0, 0, 0, 0.45));
+    z-index: calc(var(--z-modal) + 10);
+}
+
+.plexisum-dialog {
+    width: min(420px, 100%);
+    max-height: 90%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-elevated);
+}
+
+.plexisum-dialog-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-md);
+    border-bottom: 1px solid var(--border);
+}
+
+.plexisum-dialog-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    padding: var(--space-md);
+    overflow-y: auto;
+}
+
+.plexisum-dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-md);
+    border-top: 1px solid var(--border);
+}
+
+.plexisum-dialog-message {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+}
+
+.plexisum-dialog-error {
+    margin: 0;
+    color: var(--error);
+    font-size: var(--text-sm);
+}
+
+.plexisum-dialog-error:empty {
+    display: none;
+}
+
+.plexisum-dialog-input {
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+}
+
+.plexisum-cellpicker-grid {
+    display: grid;
+    grid-template-columns: 32px repeat(auto-fit, minmax(46px, 1fr));
+    gap: 2px;
+    font-size: var(--text-xs);
+    text-align: center;
+}
+
+.plexisum-cellpicker-corner,
+.plexisum-cellpicker-col,
+.plexisum-cellpicker-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+    font-weight: 600;
+    user-select: none;
+}
+
+.plexisum-cellpicker-cell {
+    padding: 5px 2px;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    cursor: pointer;
+    font: inherit;
+}
+
+.plexisum-cellpicker-cell:hover,
+.plexisum-cellpicker-cell:focus-visible {
+    border-color: var(--accent);
+    color: var(--text-primary);
+}
+
+.plexisum-cellpicker-cell.is-selected {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--text-on-accent, #fff);
+}
+
 
 /* ── local .plexisum viewer ────────────────────────────────────────────── */
 

@@ -458,11 +458,16 @@ export function installDataPanels(ctx) {
         insert.type = 'button';
         insert.className = 'btn btn-secondary btn-sm';
         insert.textContent = 'Insert results at…';
-        insert.addEventListener('click', () => {
-            const topLeft = window.prompt('Top-left cell for the results:', cellAddress(
-                targetInfo.row + 1,
-                targetInfo.column,
-            ));
+        insert.addEventListener('click', async () => {
+            // Pick the anchor on the grid instead of through a blocking
+            // window.prompt. The picker returns a validated A1 address (or
+            // null when cancelled), so no separate parse/toast path is needed.
+            const topLeft = await api.showCellPicker({
+                title: 'Insert results at…',
+                message: 'Choose the top-left cell for the computed table.',
+                value: cellAddress(targetInfo.row + 1, targetInfo.column),
+                confirmLabel: 'Insert here',
+            });
             if (!topLeft) return;
             const anchor = parseCellAddress(topLeft);
             if (!anchor) {
