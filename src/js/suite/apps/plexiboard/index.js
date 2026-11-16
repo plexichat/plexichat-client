@@ -38,3 +38,4 @@ export * from './templates.js';
 export * from './search.js';
 export * from './capability.js';
 export * from './workspace.js';
+export * from './presence.js';
