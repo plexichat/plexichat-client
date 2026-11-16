@@ -16,6 +16,13 @@ import { getFilters, matchesFilters, renderFilterBar, setFilters } from './filte
 import { setHighlightedText } from './highlight.js';
 import { attachInfiniteScroll, createScrollSentinel, paginate, renderPagination } from './pagination.js';
 import {
+    applyStoredOrder,
+    attachDragReorder,
+    readStoredOrder,
+    reorderItems,
+    writeStoredOrder,
+} from './reorder.js';
+import {
     applySelectionClick,
     getOrderedItemIds,
     getSelectionAnchor,
@@ -117,6 +124,25 @@ function cardQuery() {
     return elements().search?.value.trim() || '';
 }
 
+const ITEM_ORDER_KEY = 'plexisuite.launcher.itemOrder';
+const COLLECTION_ORDER_KEY = 'plexisuite.launcher.collectionOrder';
+
+function restoreStoredItemOrder(bucket) {
+    const order = readStoredOrder(ITEM_ORDER_KEY);
+    const list = Array.isArray(state[bucket].items) ? state[bucket].items : [];
+    if (!order.length || !list.length) return;
+    const byId = new Map(list.map((item) => [String(item.id), item]));
+    const ordered = [];
+    for (const id of order) {
+        const item = byId.get(id);
+        if (item) ordered.push(item);
+    }
+    for (const item of list) {
+        if (!ordered.includes(item)) ordered.push(item);
+    }
+    state[bucket].items = ordered;
+}
+
 export function renderDomainItems(appId, items, hasMore = false, page = 0) {
     const { recentGrid } = elements();
     if (!recentGrid) return;
@@ -163,6 +189,22 @@ export function renderDomainItems(appId, items, hasMore = false, page = 0) {
         recentGrid.appendChild(shell);
         host = shell.querySelector('[data-stash-items]') || shell;
         void hydrateStashStorage(shell);
+        // Collections can be reordered by dragging the sidebar entries; the
+        // chosen order is remembered across renders via guarded storage.
+        const collectionNav = shell.querySelector('.plexistash-collections');
+        if (collectionNav) {
+            applyStoredOrder(collectionNav, '[data-collection-id]', COLLECTION_ORDER_KEY, 'collectionId');
+            attachDragReorder(collectionNav, {
+                itemSelector: '[data-collection-id]',
+                onReorder: (from, to, after) => {
+                    const next = reorderItems(state.stashCollections || [], from, to);
+                    if (!next) return;
+                    state.stashCollections = next;
+                    writeStoredOrder(COLLECTION_ORDER_KEY, next.map((c) => String(c.id)));
+                },
+            });
+        }
+        restoreStoredItemOrder('stash');
         // Launcher-owned visible controls above the item list: sort drives the
         // sortStashItems reducer, and the filter bar narrows the visible items.
         const sortBar = document.createElement('div');
@@ -246,6 +288,25 @@ export function renderDomainItems(appId, items, hasMore = false, page = 0) {
             const sentinel = createScrollSentinel();
             host.appendChild(sentinel);
             attachInfiniteScroll(sentinel, () => renderDomainItems(appId, items, hasMore, paged.page + 1));
+        }
+    }
+    if (appId === 'plexistash' || appId === 'plexisum') {
+        const bucket = appId === 'plexistash' ? 'stash' : 'sum';
+        const itemSelector = '.plexisuite-domain-card[data-item-id]';
+        const list = host.querySelector('.plexistash-items') || host;
+        attachDragReorder(list, {
+            itemSelector,
+            onReorder: (from, to) => {
+                const next = reorderItems(state[bucket].items, from, to);
+                if (!next) return;
+                state[bucket].items = next;
+                if (appId === 'plexistash') {
+                    writeStoredOrder(ITEM_ORDER_KEY, next.map((item) => String(item.id)));
+                }
+            },
+        });
+        if (appId === 'plexistash' && state.stashSort === 'modified') {
+            applyStoredOrder(list, itemSelector, ITEM_ORDER_KEY);
         }
     }
     if (appId === 'plexisum') {
