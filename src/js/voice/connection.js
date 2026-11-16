@@ -3,6 +3,22 @@ import { readStorage } from '../storage.js';
 import { normalizeIceServers } from './ids.js';
 // Voice state and the method groups merged onto VoiceManager by voice.js.
 // Peer connections and the SFU session.
+
+// Signalling frames are fed straight into RTCSessionDescription. A frame with
+// an arbitrary `type` or an unbounded `sdp` string used to reach WebRTC
+// unchecked; reject anything that is not a real SDP of a sane size.
+const VOICE_SDP_TYPES = new Set(['offer', 'answer', 'pranswer', 'rollback']);
+const MAX_VOICE_SDP_LENGTH = 256 * 1024;
+function isValidVoiceSdp(data, expectedType) {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+    const type = data.type || expectedType;
+    if (!VOICE_SDP_TYPES.has(type)) return false;
+    if (typeof data.sdp !== 'string' || data.sdp.length === 0 || data.sdp.length > MAX_VOICE_SDP_LENGTH) {
+        return false;
+    }
+    return true;
+}
+
 export function createConnectionMethods() {
     return {
 _getAudioConstraints() {
@@ -487,6 +503,10 @@ async _applyServerOffer(pc, data) {
         // A queued offer whose session was torn down while it waited has no
         // connection left to negotiate on.
         if (this._sfuSession !== pc) return;
+        if (!isValidVoiceSdp(data, 'offer')) {
+            console.warn('Ignoring malformed voice SDP offer');
+            return;
+        }
         try {
             if (pc.signalingState === 'have-local-offer') {
                 // Glare: the server initiated while we had our own offer out.
@@ -515,6 +535,18 @@ async _applyServerOffer(pc, data) {
 
 async handleSDPOffer(data) {
         try {
+            if (!isValidVoiceSdp(data, 'offer')) {
+                console.warn('Ignoring malformed voice SDP offer');
+                return;
+            }
+            if (!isValidVoiceSdp(data, 'offer')) {
+                console.warn('Ignoring malformed voice SDP offer');
+                return;
+            }
+            if (!isValidVoiceSdp(data, 'offer')) {
+                console.warn('Ignoring malformed voice SDP offer');
+                return;
+            }
             // A server-initiated renegotiation (a track newly forwarded to an
             // already-connected client) is addressed to this client's own SFU
             // session, not to a mesh peer.
@@ -560,6 +592,18 @@ async handleSDPOffer(data) {
 
 async handleSDPAnswer(data) {
         try {
+            if (!isValidVoiceSdp(data, 'answer')) {
+                console.warn('Ignoring malformed voice SDP answer');
+                return;
+            }
+            if (!isValidVoiceSdp(data, 'answer')) {
+                console.warn('Ignoring malformed voice SDP answer');
+                return;
+            }
+            if (!isValidVoiceSdp(data, 'answer')) {
+                console.warn('Ignoring malformed voice SDP answer');
+                return;
+            }
             // The server's answer to this client's own offer is addressed to
             // the client itself, so it belongs on the SFU session; the per-peer
             // mesh lookup would never find a connection for it.
