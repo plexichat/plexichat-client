@@ -105,6 +105,16 @@ export function createWorkspaceSurface(container, deps) {
     redoBtn.addEventListener('click', () => void api.redoLastEdit());
     toolbar.appendChild(redoBtn);
 
+    const historyBtn = document.createElement('button');
+    historyBtn.type = 'button';
+    historyBtn.className = 'btn btn-secondary btn-sm';
+    historyBtn.append(createIcon('clock-counter-clockwise'));
+    historyBtn.appendChild(document.createTextNode(' History'));
+    historyBtn.title = 'Browse the undo/redo history';
+    historyBtn.setAttribute('aria-label', 'Edit history');
+    historyBtn.addEventListener('click', () => void api.openHistoryPanel());
+    toolbar.appendChild(historyBtn);
+
     const formatRulesBtn = document.createElement('button');
     formatRulesBtn.type = 'button';
     formatRulesBtn.className = 'btn btn-secondary btn-sm';
@@ -412,7 +422,7 @@ export function createWorkspaceSurface(container, deps) {
         },
         {
             label: 'Edit',
-            buttons: [undoBtn, redoBtn, formatRulesBtn, freezeBtn, sortAscBtn, sortDescBtn, autoFitBtn],
+            buttons: [undoBtn, redoBtn, historyBtn, formatRulesBtn, freezeBtn, sortAscBtn, sortDescBtn, autoFitBtn],
         },
         {
             label: 'Analyze',
@@ -655,6 +665,7 @@ export function createWorkspaceSurface(container, deps) {
         csvImport,
         undoBtn,
         redoBtn,
+        historyBtn,
         formatRulesBtn,
         freezeBtn,
         sortAscBtn,

@@ -831,5 +831,103 @@ async function redoLastEdit() {
 
     installCellContextMenu();
 
-    Object.assign(api, { cellKey, parseCellKey, openContextMenu, selectCell, cancelEdit, commitFormulaInput, commitCell, currentCellStyle, applyFormat, applyFormatRange, syncFormatButtons, isProtectedCell, cellEntry, openWal, appendWal, removeWal, enqueueCellOp, scheduleFlush, flushPendingOps, pushUndo, updateUndoRedoButtons, applyCellsLocally, undoLastEdit, redoLastEdit, closeContextMenu, selectedBounds, cellClipboardText, copySelection, cutSelection, pasteSelection, clearSelectionValues, applyStructuralOperation, openCellContextMenu, installCellContextMenu, formulaTokenAt, formulaNames, formulaSuggestions, renderFormulaSuggestions, applyFormulaSuggestion, acceptFormulaSuggestion, formulaSuggestionOpen, closeFormulaSuggestions, handleFormulaInput, handleFormulaKeydown, installFormulaAutocomplete });
+    // ── Undo / redo history panel ──────────────────────────────────────────
+    // The stacks are capped at 100 entries but had no way to inspect or jump
+    // through them. The panel lists both stacks newest-first and restores a
+    // chosen point by replaying the corresponding number of undo/redo steps.
+    const HISTORY_LABELS = {
+        set_cell: 'Edit cell',
+        set_format: 'Format cells',
+        insert_rows: 'Insert rows',
+        insert_columns: 'Insert columns',
+        delete_rows: 'Delete rows',
+        delete_columns: 'Delete columns',
+    };
+
+    function historyLabel(entry) {
+        const type = String(entry?.operation_type || 'edit');
+        const label = HISTORY_LABELS[type] || type.replace(/_/g, ' ');
+        const count = Array.isArray(entry?.forward)
+            ? entry.forward.length
+            : (Array.isArray(entry?.inverse) ? entry.inverse.length : 0);
+        return count ? `${label} · ${count} cell${count === 1 ? '' : 's'}` : label;
+    }
+
+    async function jumpToHistoryEntry(which, index) {
+        const stack = which === 'redo' ? state.redoStack : state.undoStack;
+        if (!Array.isArray(stack) || index < 0 || index >= stack.length) return false;
+        const steps = stack.length - 1 - index;
+        const action = which === 'redo' ? api.redoLastEdit : api.undoLastEdit;
+        for (let i = 0; i < steps; i += 1) await action();
+        closeHistoryPanel();
+        return true;
+    }
+
+    function closeHistoryPanel() {
+        const panel = live.historyPanel;
+        if (panel) panel.remove();
+        live.historyPanel = null;
+    }
+
+    function openHistoryPanel() {
+        closeHistoryPanel();
+        const panel = document.createElement('div');
+        panel.className = 'plexisum-history-panel plexisum-panel';
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', 'Edit history');
+        const heading = document.createElement('div');
+        heading.className = 'plexisum-panel-header';
+        const title = document.createElement('strong');
+        title.textContent = 'Edit history';
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'plexisum-panel-close';
+        close.setAttribute('aria-label', 'Close history');
+        close.append(createHistoryIcon());
+        close.appendChild(document.createTextNode(' Close'));
+        close.addEventListener('click', closeHistoryPanel);
+        heading.append(title, close);
+        panel.appendChild(heading);
+
+        const sections = [
+            { which: 'undo', label: `Undo (${state.undoStack.length})`, entries: state.undoStack },
+            { which: 'redo', label: `Redo (${state.redoStack.length})`, entries: state.redoStack },
+        ];
+        for (const section of sections) {
+            const group = document.createElement('div');
+            group.className = 'plexisum-history-section';
+            const groupTitle = document.createElement('div');
+            groupTitle.className = 'plexisum-history-section-title';
+            groupTitle.textContent = section.label;
+            group.appendChild(groupTitle);
+            if (!section.entries.length) {
+                const empty = document.createElement('div');
+                empty.className = 'plexisum-history-empty';
+                empty.textContent = 'Nothing to show';
+                group.appendChild(empty);
+            }
+            section.entries.forEach((entry, index) => {
+                const item = document.createElement('button');
+                item.type = 'button';
+                item.className = 'plexisum-history-item';
+                item.textContent = historyLabel(entry);
+                item.setAttribute('aria-label', `Restore ${section.which} point ${index + 1}: ${item.textContent}`);
+                item.addEventListener('click', () => void jumpToHistoryEntry(section.which, index));
+                group.appendChild(item);
+            });
+            panel.appendChild(group);
+        }
+        root.appendChild(panel);
+        live.historyPanel = panel;
+        return panel;
+    }
+
+    function createHistoryIcon() {
+        const icon = document.createElement('i');
+        icon.className = 'ph ph-clock-counter-clockwise';
+        icon.setAttribute('aria-hidden', 'true');
+        return icon;
+    }
+
+    Object.assign(api, { cellKey, parseCellKey, openContextMenu, selectCell, cancelEdit, commitFormulaInput, commitCell, currentCellStyle, applyFormat, applyFormatRange, syncFormatButtons, isProtectedCell, cellEntry, openWal, appendWal, removeWal, enqueueCellOp, scheduleFlush, flushPendingOps, pushUndo, updateUndoRedoButtons, applyCellsLocally, undoLastEdit, redoLastEdit, closeContextMenu, selectedBounds, cellClipboardText, copySelection, cutSelection, pasteSelection, clearSelectionValues, applyStructuralOperation, openCellContextMenu, installCellContextMenu, historyLabel, jumpToHistoryEntry, closeHistoryPanel, openHistoryPanel, formulaTokenAt, formulaNames, formulaSuggestions, renderFormulaSuggestions, applyFormulaSuggestion, acceptFormulaSuggestion, formulaSuggestionOpen, closeFormulaSuggestions, handleFormulaInput, handleFormulaKeydown, installFormulaAutocomplete });
 }
