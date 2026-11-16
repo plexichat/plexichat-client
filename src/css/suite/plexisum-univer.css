@@ -109,3 +109,33 @@
     );
     z-index: 3;
 }
+
+/* Keyboard navigation: the grid host is the focus target for arrow/Tab/Enter
+   navigation. Show a clear focus ring without disturbing the canvas layout. */
+.plexisum-grid-host[tabindex='0']:focus {
+    outline: none;
+}
+
+.plexisum-grid-host[tabindex='0']:focus-visible {
+    outline: 2px solid var(--primary, #6c5ce7);
+    outline-offset: -2px;
+}
+
+.plexisum-grid-host .plexisum-grid-nav-hint {
+    position: absolute;
+    right: 6px;
+    bottom: 4px;
+    z-index: 4;
+    font-size: var(--text-xs, 11px);
+    color: var(--text-muted, #8b93a7);
+    background: color-mix(in srgb, var(--surface, #1e2128) 80%, transparent);
+    border-radius: 4px;
+    padding: 1px 5px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 120ms ease;
+}
+
+.plexisum-grid-host:focus-visible .plexisum-grid-nav-hint {
+    opacity: 1;
+}

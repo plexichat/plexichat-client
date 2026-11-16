@@ -544,9 +544,15 @@ export function createWorkspaceSurface(container, deps) {
     input.setAttribute('aria-label', 'Formula bar');
     input.setAttribute('autocomplete', 'off');
     input.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter') {
+        if (event.key === 'Enter' || event.key === 'Tab') {
             event.preventDefault();
             api.commitFormulaInput();
+            // Committing from the formula bar advances the selection exactly
+            // like committing an in-cell edit (Shift reverses the direction).
+            if (typeof api.moveSelection === 'function') {
+                if (event.key === 'Tab') api.moveSelection(0, event.shiftKey ? -1 : 1);
+                else api.moveSelection(event.shiftKey ? -1 : 1, 0);
+            }
         } else if (event.key === 'Escape') {
             event.preventDefault();
             api.cancelEdit();
@@ -571,7 +577,14 @@ export function createWorkspaceSurface(container, deps) {
 
     const gridHost = document.createElement('div');
     gridHost.className = 'plexisum-grid-host';
+    // The canvas has no focusable cells, so the host itself is the keyboard
+    // target for spreadsheet navigation (installKeyboardNavigation in grid.js
+    // attaches the handler). role=grid is completed with the row/gridcell
+    // accessibility layer added with the virtualized grid.
+    gridHost.setAttribute('role', 'grid');
+    gridHost.setAttribute('aria-label', `${state.title} spreadsheet grid`);
     gridHost.setAttribute('aria-busy', 'true');
+    gridHost.setAttribute('tabindex', '0');
     root.appendChild(gridHost);
 
     const statusBar = document.createElement('div');

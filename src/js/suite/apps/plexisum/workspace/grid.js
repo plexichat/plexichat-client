@@ -4,7 +4,7 @@
  * local formula evaluation used for optimistic display.
  */
 
-import { FILTER_OPERATORS, MAX_COLUMNS, MAX_ROWS, classifyValue, columnLabel, createIcon, formatDisplay, newOperationId, parseCellAddress } from './helpers.js';
+import { FILTER_OPERATORS, MAX_COLUMNS, MAX_ROWS, clampIndex, classifyValue, columnLabel, createIcon, formatDisplay, newOperationId, parseCellAddress } from './helpers.js';
 import {
     createSumSheet,
     deleteSumValidation,
@@ -804,5 +804,175 @@ function formulaAtAddress(addressText) {
     return { row: addr.row, column: addr.column, formula: cell.formula };
 }
 
-    Object.assign(api, { setBusy, setStatus, updateRevisionLabel, surfaceConflict, dismissConflict, growGrid, loadViewport, fitBounds, renderColumnHeaderStrip, renderSheetTabs, usedRange, applyConditionalFormats, conditionalRuleMatches, parseFilterColumn, filterDescription, renderLoadMore, mountUniver, unmountUniver, stateToViewport, refreshNamedRanges, evaluateFormulaWithSubstitutions, classifyLiteral, applyCellValues, formulaAtAddress });
+    // ── Keyboard navigation ────────────────────────────────────────────────
+    // The renderer paints to a canvas, so there are no DOM cells to tab into.
+    // The grid host itself is the focus target (see surface.js); these helpers
+    // keep the workspace's selection model in sync with the keys a spreadsheet
+    // user expects. Univer paints from the same state via selectCell().
+    const NAV_DIRECTIONS = {
+        ArrowUp: [-1, 0],
+        ArrowDown: [1, 0],
+        ArrowLeft: [0, -1],
+        ArrowRight: [0, 1],
+    };
+
+    function cellIsBlank(row, column) {
+        const cell = state.cells.get(api.cellKey(row, column));
+        if (!cell) return true;
+        const blankType = cell.value_type === 'blank' || !cell.value_type;
+        return blankType && cell.value == null && !cell.formula;
+    }
+
+    /** Ctrl/Cmd+Arrow: jump to the edge of the current data block. */
+    function findEdgeCell(row, column, dr, dc) {
+        const maxRow = MAX_ROWS - 1;
+        const maxColumn = MAX_COLUMNS - 1;
+        const inBounds = (r, c) => r >= 0 && r <= maxRow && c >= 0 && c <= maxColumn;
+        let r = row;
+        let c = column;
+        // From inside a run, walk to its far edge. From a blank cell — or a
+        // cell that already sits at the edge of a run — skip blanks to the
+        // first filled cell in that direction (spreadsheet Ctrl+Arrow).
+        const seekingContent = cellIsBlank(r, c)
+            || !inBounds(r + dr, c + dc)
+            || cellIsBlank(r + dr, c + dc);
+        let lastContent = null;
+        while (inBounds(r + dr, c + dc)) {
+            r += dr;
+            c += dc;
+            const blank = cellIsBlank(r, c);
+            if (seekingContent) {
+                if (!blank) {
+                    lastContent = { row: r, column: c };
+                    break;
+                }
+            } else {
+                if (blank) break;
+                lastContent = { row: r, column: c };
+            }
+        }
+        if (lastContent) return lastContent;
+        return { row: r, column: c };
+    }
+
+    function setSelectionTo(row, column, extend) {
+        const maxRow = MAX_ROWS - 1;
+        const maxColumn = MAX_COLUMNS - 1;
+        const safeRow = clampIndex(row, 0, maxRow);
+        const safeColumn = clampIndex(column, 0, maxColumn);
+        const anchorRow = state.selectedRange?.startRow ?? state.selectedRow;
+        const anchorColumn = state.selectedRange?.startColumn ?? state.selectedColumn;
+        if (extend) {
+            state.selectedRange = {
+                startRow: anchorRow,
+                startColumn: anchorColumn,
+                endRow: safeRow,
+                endColumn: safeColumn,
+            };
+        } else {
+            state.selectedRange = {
+                startRow: safeRow,
+                startColumn: safeColumn,
+                endRow: safeRow,
+                endColumn: safeColumn,
+            };
+        }
+        api.selectCell(safeRow, safeColumn);
+        if (gridHostEl && typeof gridHostEl.setAttribute === 'function') {
+            gridHostEl.setAttribute('aria-rowindex', String(safeRow + 1));
+            gridHostEl.setAttribute('aria-colindex', String(safeColumn + 1));
+        }
+        return state.selectedRange;
+    }
+
+    function moveSelection(dr, dc, { extend = false } = {}) {
+        const baseRow = extend
+            ? (state.selectedRange?.endRow ?? state.selectedRow)
+            : state.selectedRow;
+        const baseColumn = extend
+            ? (state.selectedRange?.endColumn ?? state.selectedColumn)
+            : state.selectedColumn;
+        return setSelectionTo(baseRow + dr, baseColumn + dc, extend);
+    }
+
+    function collapseSelection() {
+        const anchorRow = state.selectedRange?.startRow ?? state.selectedRow;
+        const anchorColumn = state.selectedRange?.startColumn ?? state.selectedColumn;
+        return setSelectionTo(anchorRow, anchorColumn, false);
+    }
+
+    function handleGridKeydown(event) {
+        if (!event || event.altKey) return false;
+        const key = String(event.key || '');
+        const prevent = () => {
+            if (typeof event.preventDefault === 'function') event.preventDefault();
+        };
+        const shift = Boolean(event.shiftKey);
+        const direction = NAV_DIRECTIONS[key];
+        if (direction) {
+            prevent();
+            if (event.ctrlKey || event.metaKey) {
+                const edge = findEdgeCell(state.selectedRow, state.selectedColumn, direction[0], direction[1]);
+                setSelectionTo(edge.row, edge.column, shift);
+            } else {
+                moveSelection(direction[0], direction[1], { extend: shift });
+            }
+            return true;
+        }
+        if (key === 'Tab') {
+            prevent();
+            moveSelection(0, shift ? -1 : 1);
+            return true;
+        }
+        if (key === 'Enter') {
+            prevent();
+            moveSelection(shift ? -1 : 1, 0);
+            return true;
+        }
+        if (key === 'Home') {
+            prevent();
+            if (event.ctrlKey || event.metaKey) setSelectionTo(0, state.selectedColumn, shift);
+            else setSelectionTo(state.selectedRow, 0, shift);
+            return true;
+        }
+        if (key === 'End') {
+            prevent();
+            if (event.ctrlKey || event.metaKey) setSelectionTo(MAX_ROWS - 1, state.selectedColumn, shift);
+            else setSelectionTo(state.selectedRow, MAX_COLUMNS - 1, shift);
+            return true;
+        }
+        if (key === 'PageDown' || key === 'PageUp') {
+            prevent();
+            moveSelection(key === 'PageDown' ? 25 : -25, 0, { extend: shift });
+            return true;
+        }
+        if (key === 'Escape') {
+            prevent();
+            collapseSelection();
+            return true;
+        }
+        if (key === 'F2') {
+            prevent();
+            const inputEl = root.querySelector('.plexisum-formula-input');
+            if (inputEl && typeof inputEl.focus === 'function') {
+                inputEl.focus();
+                if (typeof inputEl.select === 'function') inputEl.select();
+            }
+            return true;
+        }
+        return false;
+    }
+
+    function installKeyboardNavigation() {
+        if (!gridHostEl || gridHostEl.dataset?.navInstalled === '1') return;
+        if (gridHostEl.dataset) gridHostEl.dataset.navInstalled = '1';
+        gridHostEl.setAttribute?.('tabindex', '0');
+        gridHostEl.addEventListener?.('keydown', (event) => {
+            handleGridKeydown(event);
+        });
+    }
+
+    installKeyboardNavigation();
+
+    Object.assign(api, { setBusy, setStatus, updateRevisionLabel, surfaceConflict, dismissConflict, growGrid, loadViewport, fitBounds, renderColumnHeaderStrip, renderSheetTabs, usedRange, applyConditionalFormats, conditionalRuleMatches, parseFilterColumn, filterDescription, renderLoadMore, mountUniver, unmountUniver, stateToViewport, refreshNamedRanges, evaluateFormulaWithSubstitutions, classifyLiteral, applyCellValues, formulaAtAddress, clampIndex, cellIsBlank, findEdgeCell, setSelectionTo, moveSelection, collapseSelection, handleGridKeydown, installKeyboardNavigation });
 }

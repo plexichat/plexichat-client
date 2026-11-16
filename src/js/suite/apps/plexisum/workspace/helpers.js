@@ -19,6 +19,13 @@ export const MAX_ROWS = 1_000_000;
 
 export const MAX_COLUMNS = 16_384;
 
+/** Clamp an index to [min, max]; NaN/Infinity resolve to `min`. */
+export function clampIndex(value, min, max) {
+    const number = Number(value);
+    if (!Number.isFinite(number)) return min;
+    return Math.max(min, Math.min(max, number));
+}
+
 export function parseCellAddress(address) {
     const match = /^([A-Z]+)([0-9]+)$/i.exec(String(address || '').trim());
     if (!match) return null;
