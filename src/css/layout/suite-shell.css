@@ -244,6 +244,7 @@
 /* ----- Stage hosting the launcher shell ----- */
 
 .suite-stage {
+    position: relative;
     flex: 1 1 0;
     min-height: 0;
     display: flex;
@@ -993,4 +994,107 @@
     }
 
     .suite-command-palette { top: 8vh; }
+}
+
+/* ---------- Keyboard focus visibility ---------- */
+
+.suite-rail-item:focus-visible,
+.suite-rail-brand:focus-visible,
+.suite-ribbon-btn:focus-visible,
+.suite-app-picker-app:focus-visible,
+.suite-app-picker-recent-item:focus-visible,
+.suite-settings-menu a:focus-visible,
+.suite-settings-menu button:focus-visible,
+.suite-palette-item:focus-visible,
+.suite-shortcuts-close:focus-visible,
+.suite-command-palette:focus-within {
+    outline: var(--suite-focus-ring-size, 2px) solid var(--focus-ring, var(--accent));
+    outline-offset: 2px;
+}
+
+/* ---------- Reduced motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+    .suite-rail-brand,
+    .suite-rail-item,
+    .suite-ribbon-btn,
+    .suite-app-picker-app,
+    .suite-app-picker-recent-item,
+    .suite-palette-item,
+    .suite-command-palette,
+    .suite-shortcuts-overlay,
+    .suite-stage-loading,
+    .skeleton {
+        transition: none !important;
+        animation: none !important;
+        scroll-behavior: auto !important;
+    }
+
+    .suite-command-palette,
+    .suite-shortcuts-overlay { backdrop-filter: none; }
+}
+
+/* ---------- App picker / stage loading skeletons ---------- */
+
+.suite-app-picker.is-loading .suite-app-picker-grid,
+.suite-app-picker.is-loading .suite-app-picker-recent,
+.suite-app-picker.is-loading .suite-app-picker-footer {
+    visibility: hidden;
+}
+
+.suite-picker-loading {
+    position: absolute;
+    inset: 0;
+    padding: 16px;
+    background: var(--bg-elevated);
+}
+
+.suite-picker-loading .suite-app-picker-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.suite-skeleton-tile {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 56px;
+    padding: 10px;
+    border-radius: var(--radius-md);
+}
+
+.suite-skeleton-icon {
+    width: 36px;
+    height: 36px;
+    flex: 0 0 auto;
+    border-radius: var(--radius-md);
+}
+
+.suite-skeleton-copy {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.suite-skeleton-line {
+    width: 80%;
+    height: 11px;
+    border-radius: var(--radius-sm);
+}
+
+.suite-skeleton-line.short { width: 50%; }
+
+.suite-stage-loading {
+    position: absolute;
+    inset: 0;
+    z-index: var(--z-overlay);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--bg-primary) 78%, transparent);
+    pointer-events: all;
+}
+
+.suite-stage-skeleton {
+    width: min(420px, 70%);
+    height: 160px;
+    border-radius: var(--radius-lg);
 }

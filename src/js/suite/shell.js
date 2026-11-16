@@ -15,6 +15,7 @@ import { createRovingFocus } from './shared/roving-tabindex.js';
 import { announceSuiteStatus, ensureLiveRegion } from './shared/status.js';
 import { wireSearchAnnouncements } from './shared/search-a11y.js';
 import { formatContextRestore, hasRestoreContext } from './shared/context-restore.js';
+import { setPickerLoading, setStageLoading } from './shared/picker-skeleton.js';
 import { createCommandPalette, isPaletteShortcut } from './shared/command-palette.js';
 import {
     createShortcutOverlay,
@@ -108,8 +109,26 @@ function installNavigationObserver() {
     window.addEventListener('popstate', syncRailActiveState);
 }
 
+let stageLoadFallback = null;
+function clearStageLoading() {
+    const stage = document.getElementById('suite-stage');
+    if (stageLoadFallback) {
+        clearTimeout(stageLoadFallback);
+        stageLoadFallback = null;
+    }
+    if (stage) setStageLoading(stage, false);
+}
+
 function openSuiteApp(appId) {
     recordRecentApp(appId);
+    const stage = document.getElementById('suite-stage');
+    if (stage) {
+        setStageLoading(stage, true, {
+            label: `Opening ${getSuiteAppManifest(appId)?.label || appId}`,
+        });
+        window.addEventListener('suitenavigate', clearStageLoading, { once: true });
+        stageLoadFallback = setTimeout(clearStageLoading, 2500);
+    }
     suiteStatus(`Opening ${getSuiteAppManifest(appId)?.label || appId}`);
     if (appId === 'plexichat') {
         window.location.href = '/app';
@@ -171,6 +190,7 @@ function wireAppPicker() {
     };
 
     const build = () => {
+        setPickerLoading(picker, true, { count: 6 });
         if (picker.dataset.ready === 'true') {
             refreshRecentSection();
             return;
@@ -235,6 +255,7 @@ function wireAppPicker() {
         footer.append(home, settings, chat);
         picker.appendChild(footer);
         picker.dataset.ready = 'true';
+        setTimeout(() => setPickerLoading(picker, false), 120);
     };
 
     button.addEventListener('click', (event) => {
