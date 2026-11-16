@@ -320,7 +320,9 @@ export function createAnnotations(ctx) {
     var head = document.createElement("div");
     head.className = "plexiscribe-review-head";
     var title = document.createElement("h4");
-    title.textContent = "Track changes (" + state.trackRecords.length + ")";
+    var insertCount = state.trackRecords.filter(function (r) { return r.type === "insert"; }).length;
+    var deleteCount = state.trackRecords.length - insertCount;
+    title.textContent = "Track changes (" + state.trackRecords.length + ") · +" + insertCount + " added · −" + deleteCount + " removed";
     var close = document.createElement("button");
     close.type = "button";
     close.className = "icon-btn";
