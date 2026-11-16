@@ -18,7 +18,11 @@ test('OAuth callback handles two_factor_required instead of redirecting unauthen
 });
 
 test('the challenge token is parked in sessionStorage for the login page', () => {
-  assert.match(callback, /sessionStorage\.setItem\('plexichat_oauth_challenge_token'/);
+  // Parked through the guarded helper: a raw sessionStorage write throws on a
+  // browser that refuses storage, which loses the token *and* the redirect
+  // back to the login page that would let the user finish signing in.
+  assert.match(callback, /writeSessionStorage\('plexichat_oauth_challenge_token'/);
+  assert.doesNotMatch(callback, /sessionStorage\.setItem\('plexichat_oauth_challenge_token'/);
   assert.match(callback, /result\.challenge_token/);
 });
 

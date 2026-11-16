@@ -10,7 +10,13 @@
  */
 import "./api";
 import "./state";
-import { readStorage, writeStorage } from "./storage.js";
+import {
+  readSessionStorage,
+  readStorage,
+  removeSessionStorage,
+  writeSessionStorage,
+  writeStorage,
+} from "./storage.js";
 
 document.addEventListener("DOMContentLoaded", initLoginPage);
 
@@ -79,18 +85,9 @@ async function initLoginPage() {
   // M1: an OAuth sign-in that requires 2FA parked its challenge token here
   // (see entry-oauth-callback.js). Resume that flow by opening the 2FA step
   // with the challenge ready instead of forcing a re-login.
-  let oauthChallenge = null;
-  try {
-    oauthChallenge = sessionStorage.getItem("plexichat_oauth_challenge_token");
-  } catch {
-    /* storage unavailable */
-  }
+  const oauthChallenge = readSessionStorage("plexichat_oauth_challenge_token");
   if (oauthChallenge) {
-    try {
-      sessionStorage.removeItem("plexichat_oauth_challenge_token");
-    } catch {
-      /* ignore */
-    }
+    removeSessionStorage("plexichat_oauth_challenge_token");
     _challengeToken = oauthChallenge;
     showSection("twofa-section");
     showStatus("Enter your 2FA code to finish signing in.", "info");
@@ -257,11 +254,10 @@ async function startOAuth(provider) {
   // must be presented at the OAuth callback. The server never sees it; it
   // receives only the S256 challenge sent with the request above.
   // Blocked storage used to throw here, so the provider redirect never
-  // happened and the click looked like a dead button. Let the redirect run;
-  // the callback reports the missing verifier instead.
-  try {
-    sessionStorage.setItem("plexichat_oauth_code_verifier", pkce.verifier);
-  } catch {
+  // happened and the click looked like a dead button. The verifier cannot be
+  // reconstructed at the callback, so say why instead of bouncing the user
+  // through the provider to a generic failure.
+  if (!writeSessionStorage("plexichat_oauth_code_verifier", pkce.verifier)) {
     showStatus(
       "This browser blocks storage, so sign-in cannot finish. Enable storage and retry.",
       "error",
