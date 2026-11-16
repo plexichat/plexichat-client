@@ -100,7 +100,7 @@ function populateAutomodRoleSelector(serverId) {
             : 'var(--text-muted)';
         return `
         <label class="checkbox-label">
-            <input type="checkbox" class="automod-role-check" value="${role.id}">
+            <input type="checkbox" class="automod-role-check" value="${window.escapeAttribute(String(role.id))}">
             <span class="role-pill-mini" style="border-left: 3px solid ${roleColor}">${window.escapeHtml(role.name)}</span>
         </label>
     `;
