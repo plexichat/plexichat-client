@@ -25,6 +25,7 @@ import {
 import { searchUsersGlobal } from '../../../api/search.js';
 import { createDebounceGate } from '../../shared/search.js';
 import { renderStashItemPreview } from './preview.js';
+import { createInlineRename, openDeleteDialog } from './dialogs.js';
 
 export function mountStashWorkspace(container, item, { onBack } = {}) {
     if (!container || !item) return;
@@ -73,6 +74,15 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
     title.className = 'plexistash-title';
     title.textContent = item.title || 'Untitled item';
     toolbar.appendChild(title);
+
+    const renameBtn = document.createElement('button');
+    renameBtn.type = 'button';
+    renameBtn.className = 'btn btn-secondary btn-sm plexistash-rename-btn';
+    renameBtn.append(createIcon('pencil-simple'));
+    renameBtn.appendChild(document.createTextNode(' Rename'));
+    renameBtn.setAttribute('aria-label', 'Rename this item');
+    renameBtn.addEventListener('click', () => beginRename(title, renameBtn));
+    toolbar.appendChild(renameBtn);
 
     const spacer = document.createElement('span');
     spacer.className = 'plexistash-toolbar-spacer';
@@ -204,6 +214,52 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
     function setBusy(busy, message = '') {
         state.busy = busy;
         if (busy) setStatus(message || 'Working...');
+    }
+
+    /** Swap the toolbar title for an inline editor, then persist a new name. */
+    function beginRename(titleEl, buttonEl) {
+        if (state.busy) return;
+        const previous = state.item.title || '';
+        titleEl.classList.add('hidden');
+        buttonEl.classList.add('hidden');
+        const editor = createInlineRename({
+            value: previous,
+            label: 'Item name',
+            onCancel: () => {
+                editor.remove();
+                titleEl.classList.remove('hidden');
+                buttonEl.classList.remove('hidden');
+                titleEl.focus?.();
+            },
+            onCommit: async (name) => {
+                if (name === previous) {
+                    editor.remove();
+                    titleEl.classList.remove('hidden');
+                    buttonEl.classList.remove('hidden');
+                    return;
+                }
+                setBusy(true, 'Renaming...');
+                const result = await updateStashItem(state.itemId, { title: name });
+                setBusy(false);
+                const updated = result?.item || result?.data || result;
+                if (result?.error || !updated?.id) {
+                    window.showToast(`Could not rename: ${result?.error?.message || 'request failed'}`, 'error');
+                    editor.remove();
+                    titleEl.classList.remove('hidden');
+                    buttonEl.classList.remove('hidden');
+                    return;
+                }
+                state.item = updated;
+                titleEl.textContent = state.item.title || 'Untitled item';
+                root.setAttribute('aria-label', `${state.item.title || 'Item'} stash workspace`);
+                editor.remove();
+                titleEl.classList.remove('hidden');
+                buttonEl.classList.remove('hidden');
+                window.showToast('Renamed', 'success');
+                setStatus('');
+            },
+        });
+        toolbar.insertBefore(editor, renameBtn.nextSibling);
     }
 
     // ---- Render -----------------------------------------------------------
@@ -406,19 +462,27 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         setStatus('');
     }
 
-    async function deleteItem() {
+    function deleteItem() {
         if (state.busy) return;
-        if (!window.confirm('Delete this item? This can be restored from the app home if permitted.')) {
-            return;
-        }
-        setBusy(true, 'Deleting...');
+        // Non-destructive flow: the in-app dialog explains the item moves to
+        // trash and stays restorable, instead of a blocking native confirm.
+        openDeleteDialog({
+            itemName: state.item.title || 'this item',
+            detail: 'You can undo this from the app home while the item is in trash.',
+            onConfirm: () => void performDelete(),
+        });
+    }
+
+    async function performDelete() {
+        if (state.busy) return;
+        setBusy(true, 'Moving to trash...');
         const result = await deleteStashItem(state.itemId);
         setBusy(false);
         if (result?.error) {
-            window.showToast(`Could not delete: ${result.error.message || 'request failed'}`, 'error');
+            window.showToast(`Could not move to trash: ${result.error.message || 'request failed'}`, 'error');
             return;
         }
-        window.showToast('Item deleted', 'success');
+        window.showToast('Moved to trash — restorable from the app home', 'success');
         if (typeof onBack === 'function') onBack();
     }
 

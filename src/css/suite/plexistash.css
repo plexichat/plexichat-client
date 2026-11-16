@@ -1,5 +1,86 @@
 /* PlexiStash workspace — Drive-like item surface (metadata, versions, grants). */
 
+/* ── In-app dialogs: inline rename + non-destructive delete ─────────────── */
+.plexistash-inline-rename {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xs, 6px);
+    min-width: 0;
+}
+
+.plexistash-inline-rename-input {
+    min-width: 12rem;
+    max-width: 24rem;
+    font-size: var(--text-lg);
+}
+
+.plexistash-inline-rename-input[aria-invalid='true'] {
+    border-color: var(--danger-color, #e5484d);
+}
+
+.plexistash-inline-rename-hint {
+    color: var(--danger-color, #e5484d);
+    font-size: var(--text-xs, 0.75rem);
+}
+
+.plexistash-dialog-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-md);
+    background: rgb(0 0 0 / 55%);
+}
+
+.plexistash-dialog {
+    width: min(28rem, 100%);
+    padding: var(--space-lg);
+    background: var(--bg-secondary, var(--bg-primary));
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg, 0 18px 48px rgb(0 0 0 / 45%));
+}
+
+.plexistash-dialog-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    margin-bottom: var(--space-sm);
+    color: var(--text-primary);
+    font-size: var(--text-lg);
+}
+
+.plexistash-dialog-head-icon {
+    color: var(--danger-color, #e5484d);
+    font-size: var(--text-xl, 1.25rem);
+}
+
+.plexistash-dialog-body {
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+}
+
+.plexistash-dialog-body p {
+    margin: 0 0 var(--space-sm);
+}
+
+.plexistash-dialog-detail {
+    color: var(--text-dim, var(--text-muted));
+    font-size: var(--text-xs, 0.75rem);
+}
+
+.plexistash-dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-sm);
+    margin-top: var(--space-lg);
+    padding-top: var(--space-md);
+    border-top: 1px solid var(--border);
+}
+
 /* Empty/failure result inside the share-target user search dropdown. */
 .plexistash-share-result-empty {
     padding: var(--space-sm) var(--space-md);
