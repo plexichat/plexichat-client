@@ -1,8 +1,59 @@
 /** Formatting rules, freeze panes, sorting, auto-fit and data validation panels. */
 
-import { cellAddress, parseCellAddress } from './helpers.js';
+import { cellAddress, displayValue, parseCellAddress } from './helpers.js';
 import { deleteSumConditionalFormat, deleteSumValidation, listSumConditionalFormats, listSumValidations, setSumConditionalFormat, setSumFreeze, setSumValidation, sortSumRange } from '../../../../api/sum.js';
 import { estimateCellWidth } from '../dynamic-format.js';
+
+
+/** Mirror the grid engine's conditional-format matcher for live previews. */
+export function conditionalRuleMatches(rule, value, duplicateCounts) {
+    const type = rule?.rule_type || 'cell_value';
+    const criteria = rule?.criteria || {};
+    if (type === 'blank') return value == null || String(value) === '';
+    if (type === 'duplicate') {
+        if (value == null || String(value) === '') return false;
+        return (duplicateCounts?.get(String(value)) || 0) > 1;
+    }
+    if (type === 'text_contains') {
+        return value != null
+            && String(value).toLowerCase().includes(String(criteria.text ?? '').toLowerCase());
+    }
+    if (type === 'cell_value') {
+        const number = Number(value);
+        const target = Number(criteria.value);
+        if (!Number.isFinite(number) || !Number.isFinite(target)) return false;
+        const operator = criteria.operator || 'gt';
+        if (operator === 'gt') return number > target;
+        if (operator === 'gte') return number >= target;
+        if (operator === 'lt') return number < target;
+        if (operator === 'lte') return number <= target;
+        if (operator === 'eq') return number === target;
+        if (operator === 'neq') return number !== target;
+    }
+    return false;
+}
+
+/**
+ * Evaluate a rule against a header-free value grid. Returns a grid of
+ * { value, matched } cells plus the total match count for the preview pane.
+ */
+export function buildConditionalPreview(grid, rule) {
+    const counts = new Map();
+    for (const row of (Array.isArray(grid) ? grid : [])) {
+        for (const value of row) {
+            const key = value == null ? '' : String(value);
+            if (key === '') continue;
+            counts.set(key, (counts.get(key) || 0) + 1);
+        }
+    }
+    let matched = 0;
+    const cells = (Array.isArray(grid) ? grid : []).map((row) => row.map((value) => {
+        const hit = conditionalRuleMatches(rule, value, counts);
+        if (hit) matched += 1;
+        return { value, matched: hit };
+    }));
+    return { cells, matched };
+}
 
 export function installFormattingPanels(ctx) {
     const { state, root, api } = ctx;
@@ -70,6 +121,63 @@ export function installFormattingPanels(ctx) {
             const fillInput = panel.querySelector('.cf-fill');
             const rangeInput = panel.querySelector('.cf-range');
 
+            // Live preview: re-evaluate the rule against the cells in the
+            // chosen range every time the builder changes.
+            const body = panel.querySelector('.plexisum-panel-body');
+            const previewHeading = document.createElement('p');
+            previewHeading.className = 'plexisum-panel-hint';
+            body.appendChild(previewHeading);
+            const preview = document.createElement('div');
+            preview.className = 'plexisum-cf-preview';
+            body.appendChild(preview);
+            const renderPreview = () => {
+                const parts = String(rangeInput.value || '').split(':');
+                const start = parseCellAddress(parts[0]) || { row: 0, column: 0 };
+                const end = parseCellAddress(parts[1] || parts[0]) || start;
+                const rowStart = Math.min(start.row, end.row);
+                const rowEnd = Math.min(Math.max(start.row, end.row), rowStart + 11);
+                const colStart = Math.min(start.column, end.column);
+                const colEnd = Math.min(Math.max(start.column, end.column), colStart + 7);
+                const grid = [];
+                for (let r = rowStart; r <= rowEnd; r += 1) {
+                    const row = [];
+                    for (let c = colStart; c <= colEnd; c += 1) {
+                        const cell = state.cells.get(api.cellKey(r, c));
+                        row.push(cell ? displayValue(cell) : '');
+                    }
+                    grid.push(row);
+                }
+                const type = ruleType.value;
+                const rule = {
+                    rule_type: type,
+                    criteria: type === 'text_contains'
+                        ? { text: textInput.value }
+                        : { operator: operator.value, value: Number(valueInput.value) },
+                };
+                const result = buildConditionalPreview(grid, rule);
+                previewHeading.textContent = `${result.matched} matching cell${result.matched === 1 ? '' : 's'} in the preview range.`;
+                preview.innerHTML = '';
+                const table = document.createElement('table');
+                table.className = 'plexisum-data-table plexisum-cf-preview-table';
+                for (const row of result.cells) {
+                    const tr = document.createElement('tr');
+                    for (const cell of row) {
+                        const td = document.createElement('td');
+                        td.textContent = cell.value == null ? '' : String(cell.value);
+                        if (cell.matched) {
+                            td.classList.add('is-cf-match');
+                            td.style.backgroundColor = fillInput.value;
+                        }
+                        tr.appendChild(td);
+                    }
+                    table.appendChild(tr);
+                }
+                preview.appendChild(table);
+            };
+            const form = panel.querySelector('.plexisum-format-rules-form');
+            form.addEventListener('input', renderPreview);
+            form.addEventListener('change', renderPreview);
+
             // Refresh the rule list from the server so the panel always shows the
             // authoritative set (including rules added by collaborators).
             void (async () => {
@@ -114,6 +222,7 @@ export function installFormattingPanels(ctx) {
                 });
             };
             renderRules();
+            renderPreview();
 
             const typeToggle = () => {
                 const type = ruleType.value;

@@ -894,6 +894,69 @@
 }
 
 
+/* ── conditional-format / validation builders ─────────────────────────── */
+
+.plexisum-cf-preview,
+.plexisum-val-preview {
+    max-height: 220px;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+
+.plexisum-cf-preview-table td.is-cf-match {
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.plexisum-builder-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+    align-items: center;
+}
+
+.plexisum-builder-form input,
+.plexisum-builder-form select {
+    flex: 1 1 90px;
+    min-width: 0;
+    padding: 5px 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-size: var(--text-xs);
+}
+
+.plexisum-builder-criteria {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+    align-items: center;
+    min-height: 24px;
+}
+
+.plexisum-builder-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-secondary);
+    font-size: var(--text-xs);
+}
+
+.plexisum-builder-preview {
+    max-height: 260px;
+}
+
+.plexisum-view-section h4 {
+    margin: 0 0 var(--space-xs);
+    font-size: var(--text-sm);
+}
+
+
 /* ── local .plexisum viewer ────────────────────────────────────────────── */
 
 .plexisum-local-viewer {
