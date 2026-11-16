@@ -861,6 +861,100 @@ function formulaAtAddress(addressText) {
         return true;
     }
 
+    // ── Drag range selection ───────────────────────────────────────────────
+    // The engine paints to a canvas; this overlay is the DOM affordance that
+    // highlights the selected block and lets a pointer drag extend it.
+    const GRID_ROW_HEIGHT = 24;
+    const GRID_COLUMN_WIDTH = 96;
+    const GRID_ROW_HEADER_WIDTH = 48;
+    const GRID_COLUMN_HEADER_HEIGHT = 24;
+    let dragAnchor = null;
+    let dragging = false;
+
+    function selectionOverlayEl() {
+        let overlay = gridHostEl?.querySelector?.('.plexisum-selection-overlay');
+        if (!overlay && gridHostEl?.appendChild) {
+            overlay = document.createElement('div');
+            overlay.className = 'plexisum-selection-overlay';
+            overlay.setAttribute('aria-hidden', 'true');
+            gridHostEl.appendChild(overlay);
+        }
+        return overlay;
+    }
+
+    function renderSelectionOverlay() {
+        const overlay = selectionOverlayEl();
+        if (!overlay) return;
+        const range = state.selectedRange;
+        if (!range) { overlay.classList.remove('is-visible'); return; }
+        const r0 = Math.min(range.startRow, range.endRow);
+        const r1 = Math.max(range.startRow, range.endRow);
+        const c0 = Math.min(range.startColumn, range.endColumn);
+        const c1 = Math.max(range.startColumn, range.endColumn);
+        overlay.style.left = `${GRID_ROW_HEADER_WIDTH + c0 * GRID_COLUMN_WIDTH}px`;
+        overlay.style.top = `${GRID_COLUMN_HEADER_HEIGHT + r0 * GRID_ROW_HEIGHT}px`;
+        overlay.style.width = `${(c1 - c0 + 1) * GRID_COLUMN_WIDTH}px`;
+        overlay.style.height = `${(r1 - r0 + 1) * GRID_ROW_HEIGHT}px`;
+        overlay.classList.add('is-visible');
+        overlay.classList.toggle('is-range', r0 !== r1 || c0 !== c1);
+    }
+
+    function cellFromPoint(clientX, clientY) {
+        const rect = gridHostEl?.getBoundingClientRect?.() || { left: 0, top: 0 };
+        const x = Number(clientX) - Number(rect.left) - GRID_ROW_HEADER_WIDTH;
+        const y = Number(clientY) - Number(rect.top) - GRID_COLUMN_HEADER_HEIGHT;
+        const column = clampIndex(Math.floor(x / GRID_COLUMN_WIDTH), 0, MAX_COLUMNS - 1);
+        const row = clampIndex(Math.floor(y / GRID_ROW_HEIGHT), 0, MAX_ROWS - 1);
+        return { row, column };
+    }
+
+    function beginDragSelection(event) {
+        if (!event || (event.button !== undefined && event.button !== 0)) return false;
+        const cell = cellFromPoint(event.clientX, event.clientY);
+        dragAnchor = cell;
+        dragging = true;
+        state.selectedRange = {
+            startRow: cell.row, startColumn: cell.column,
+            endRow: cell.row, endColumn: cell.column,
+        };
+        api.selectCell(cell.row, cell.column);
+        renderSelectionOverlay();
+        if (typeof event.preventDefault === 'function') event.preventDefault();
+        document.addEventListener?.('mousemove', updateDragSelection);
+        document.addEventListener?.('mouseup', endDragSelection);
+        return true;
+    }
+
+    function updateDragSelection(event) {
+        if (!dragging || !dragAnchor) return false;
+        const cell = cellFromPoint(event.clientX, event.clientY);
+        state.selectedRange = {
+            startRow: dragAnchor.row,
+            startColumn: dragAnchor.column,
+            endRow: cell.row,
+            endColumn: cell.column,
+        };
+        renderSelectionOverlay();
+        return true;
+    }
+
+    function endDragSelection() {
+        if (!dragging) return false;
+        dragging = false;
+        document.removeEventListener?.('mousemove', updateDragSelection);
+        document.removeEventListener?.('mouseup', endDragSelection);
+        renderSelectionOverlay();
+        return true;
+    }
+
+    function installDragSelection() {
+        if (!gridHostEl || gridHostEl.dataset?.dragSelectionInstalled === '1') return;
+        if (gridHostEl.dataset) gridHostEl.dataset.dragSelectionInstalled = '1';
+        gridHostEl.addEventListener?.('mousedown', beginDragSelection);
+    }
+
+    installDragSelection();
+
     // ── Keyboard navigation ────────────────────────────────────────────────
     // The renderer paints to a canvas, so there are no DOM cells to tab into.
     // The grid host itself is the focus target (see surface.js); these helpers
@@ -1031,5 +1125,5 @@ function formulaAtAddress(addressText) {
 
     installKeyboardNavigation();
 
-    Object.assign(api, { setBusy, setStatus, updateRevisionLabel, surfaceConflict, dismissConflict, growGrid, loadViewport, fitBounds, renderColumnHeaderStrip, renderSheetTabs, usedRange, applyConditionalFormats, conditionalRuleMatches, parseFilterColumn, filterDescription, renderLoadMore, mountUniver, unmountUniver, stateToViewport, refreshNamedRanges, evaluateFormulaWithSubstitutions, classifyLiteral, applyCellValues, formulaAtAddress, clampIndex, cellIsBlank, findEdgeCell, setSelectionTo, moveSelection, collapseSelection, handleGridKeydown, installKeyboardNavigation, parseAddressRange, selectRange, jumpToAddress });
+    Object.assign(api, { setBusy, setStatus, updateRevisionLabel, surfaceConflict, dismissConflict, growGrid, loadViewport, fitBounds, renderColumnHeaderStrip, renderSheetTabs, usedRange, applyConditionalFormats, conditionalRuleMatches, parseFilterColumn, filterDescription, renderLoadMore, mountUniver, unmountUniver, stateToViewport, refreshNamedRanges, evaluateFormulaWithSubstitutions, classifyLiteral, applyCellValues, formulaAtAddress, clampIndex, cellIsBlank, findEdgeCell, setSelectionTo, moveSelection, collapseSelection, handleGridKeydown, installKeyboardNavigation, parseAddressRange, selectRange, jumpToAddress, cellFromPoint, beginDragSelection, updateDragSelection, endDragSelection, renderSelectionOverlay, installDragSelection });
 }

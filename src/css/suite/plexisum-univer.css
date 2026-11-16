@@ -110,6 +110,24 @@
     z-index: 3;
 }
 
+.plexisum-selection-overlay {
+    position: absolute;
+    z-index: 5;
+    display: none;
+    border: 2px solid var(--primary, #6c5ce7);
+    background: color-mix(in srgb, var(--primary, #6c5ce7) 14%, transparent);
+    pointer-events: none;
+    box-sizing: border-box;
+}
+
+.plexisum-selection-overlay.is-visible {
+    display: block;
+}
+
+.plexisum-selection-overlay.is-range {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary, #6c5ce7) 45%, transparent);
+}
+
 .plexisum-formula-bar {
     position: relative;
 }
