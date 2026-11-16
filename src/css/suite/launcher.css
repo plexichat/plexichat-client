@@ -813,6 +813,52 @@
     background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 
+/* Launcher bulk action bar (move / share / tag / export). */
+.plexisuite-bulk-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+    padding: var(--space-sm) var(--space-md);
+    margin-bottom: var(--space-sm);
+    border: 1px solid var(--accent);
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--accent) 8%, var(--bg-secondary));
+}
+
+.plexisuite-bulk-bar[hidden] {
+    display: none;
+}
+
+.plexisuite-bulk-count {
+    margin-right: var(--space-sm);
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+}
+
+.plexisuite-bulk-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    cursor: pointer;
+}
+
+.plexisuite-bulk-btn:hover {
+    color: var(--accent);
+    border-color: var(--accent);
+}
+
+.plexisuite-bulk-btn.is-danger:hover {
+    color: var(--danger, #ef4444);
+    border-color: var(--danger, #ef4444);
+}
+
 .plexisuite-templates {
     margin-bottom: var(--space-xl);
 }

@@ -5,6 +5,7 @@ import { createIcon } from './ui.js';
 import { safeIconName } from './ui.js';
 import { setStatus } from './ui.js';
 import { elements } from './ui.js';
+import { renderBulkActionBar, runBulkAction } from './bulk-actions.js';
 // Suite home and feed rendering: the app grid, jump-back-in, recents, the
 // activity feeds, and the per-card Stash action menu.
 
@@ -17,8 +18,10 @@ import {
 import {
     createStashDownloadTicket,
     deleteStashItem,
+    grantStashItem,
     pinStashItem,
     redeemStashDownloadTicket,
+    updateStashItem,
 } from '../../api/stash.js';
 import {
 } from '../../api/sum.js';
@@ -407,6 +410,17 @@ export function updateStashSelectionUi() {
         checkbox.checked = state.stashSelection.has(String(checkbox.dataset.itemId || ''));
         checkbox.closest('.plexistash-file-card')?.classList.toggle('is-selected', checkbox.checked);
     });
+
+    // Launcher-owned bulk bar: move / share / tag / export alongside the
+    // file manager's existing pin / delete / download commands. Rebuilt on each
+    // selection change so its count and enabled actions stay in sync.
+    const host = root.querySelector('.plexistash-main') || root;
+    host.querySelector('.plexisuite-bulk-bar')?.remove();
+    host.appendChild(renderBulkActionBar({
+        count,
+        onAction: (action) => void runStashBulkAction(action),
+        onClear: clearStashSelection,
+    }));
 }
 
 export function clearStashSelection() {
@@ -417,6 +431,20 @@ export function clearStashSelection() {
 export async function runStashBulkAction(action) {
     const selected = state.stash.items.filter((item) => state.stashSelection.has(String(item.id)));
     if (!selected.length) return;
+    // Move / share / tag / export (and bulk download) are handled by the
+    // launcher's injectable bulk dispatcher. Mutating actions refresh the list
+    // so the new collection/tag/permission state is visible immediately.
+    const result = await runBulkAction(action, {
+        selected,
+        deps: { updateStashItem, grantStashItem, downloadStashItem },
+    });
+    if (result.handled) {
+        if (result.changed) {
+            clearStashSelection();
+            await ctx.loadDomainHome('plexistash');
+        }
+        return;
+    }
     if (action === 'download') {
         for (const item of selected) await downloadStashItem(item);
         window.showToast?.(`${selected.length} download${selected.length === 1 ? '' : 's'} started`, 'success');
