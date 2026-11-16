@@ -1121,3 +1121,89 @@
     .suite-ribbon-app { padding: 0 8px 0 2px; }
     .suite-status-chip { max-width: 120px; }
 }
+
+/* ---------- Editable restore context + app-switch skeleton ---------- */
+
+.suite-context-restore-editable { cursor: pointer; }
+.suite-context-restore-editable:hover { border-color: var(--accent); color: var(--accent); }
+
+.suite-context-editor {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-full);
+    background: var(--bg-elevated);
+}
+
+.suite-context-editor-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+.suite-context-editor-input {
+    width: 150px;
+    padding: 3px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: var(--text-2xs);
+}
+
+.suite-context-editor button {
+    padding: 3px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: var(--text-2xs);
+    cursor: pointer;
+}
+
+.suite-context-editor-apply { color: var(--accent) !important; }
+
+.suite-picker-loading {
+    position: absolute;
+    inset: 0;
+    padding: inherit;
+    background: var(--bg-elevated);
+}
+
+.suite-picker-loading .suite-app-picker-grid { opacity: 0.8; }
+
+.suite-skeleton-tile {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px;
+    border-radius: var(--radius-md);
+}
+
+.suite-skeleton-icon { width: 36px; height: 36px; flex: 0 0 auto; border-radius: var(--radius-md); }
+.suite-skeleton-copy { display: flex; flex-direction: column; gap: 6px; flex: 1 1 auto; }
+.suite-skeleton-line { display: block; height: 10px; width: 80%; border-radius: var(--radius-sm); }
+.suite-skeleton-line.short { width: 50%; }
+
+.suite-stage-loading {
+    position: absolute;
+    inset: 0;
+    z-index: var(--z-sticky);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--bg-primary) 88%, transparent);
+    pointer-events: none;
+}
+
+.suite-stage-skeleton {
+    width: min(420px, 70%);
+    height: 8px;
+    border-radius: var(--radius-full);
+}

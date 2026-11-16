@@ -20,13 +20,20 @@ import {
     RAIL_COLLAPSE_QUERY,
 } from './shared/responsive-rail.js';
 import { createAggregatedStatusRegion } from './shared/status-aggregate.js';
+import { setStageLoading } from './shared/picker-skeleton.js';
 import {
     ensureAccessibleName,
     nameInteractiveElements,
     setCompositeWidget,
     setDisclosure,
 } from './shared/a11y.js';
-import { formatContextRestore, hasRestoreContext } from './shared/context-restore.js';
+import {
+    applyContextEdit,
+    formatContextEdit,
+    formatContextRestore,
+    hasRestoreContext,
+    parseContextEdit,
+} from './shared/context-restore.js';
 import { createCommandPalette, isPaletteShortcut } from './shared/command-palette.js';
 import {
     createShortcutOverlay,
@@ -603,10 +610,80 @@ function wireResponsiveRail() {
     return rail;
 }
 
+// Turn the context hint into an editable disclosure. Applying an edit
+// rewrites the server/channel query params in place so switching back
+// restores the context the user actually chose.
+function wireContextRestoreEditor() {
+    const chip = document.getElementById('suite-context-restore');
+    if (!chip) return;
+    chip.setAttribute('tabindex', '0');
+    chip.setAttribute('role', 'button');
+    chip.setAttribute('aria-label', 'Edit chat context to restore');
+    chip.classList.add('suite-context-restore-editable');
+
+    const closeEditor = () => {
+        chip.parentElement?.querySelector('.suite-context-editor')?.remove();
+        chip.classList.remove('hidden');
+        chip.focus();
+    };
+    const openEditor = () => {
+        if (chip.parentElement?.querySelector('.suite-context-editor')) return;
+        const route = parseSuiteHash() || {};
+        const form = document.createElement('form');
+        form.className = 'suite-context-editor';
+        form.setAttribute('aria-label', 'Edit chat restore context');
+        const label = document.createElement('label');
+        label.className = 'suite-context-editor-label';
+        label.textContent = 'Server and channel to restore';
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'suite-context-editor-input';
+        input.value = formatContextEdit(route);
+        input.placeholder = 'server/channel';
+        input.setAttribute('aria-label', 'Server and channel to restore');
+        const apply = document.createElement('button');
+        apply.type = 'submit';
+        apply.className = 'suite-context-editor-apply';
+        apply.textContent = 'Apply';
+        const cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.className = 'suite-context-editor-cancel';
+        cancel.textContent = 'Cancel';
+        cancel.addEventListener('click', closeEditor);
+        form.append(label, input, apply, cancel);
+        form.addEventListener('submit', (event) => {
+            event.preventDefault();
+            const edit = parseContextEdit(input.value);
+            const next = applyContextEdit(route, edit);
+            const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+            for (const key of ['server', 'channel', 'conversation']) params.delete(key);
+            if (next.serverId) params.set('server', next.serverId);
+            if (next.channelId) params.set('channel', next.channelId);
+            history.replaceState(null, '', `#${params.toString()}`);
+            window.dispatchEvent(new Event('suitenavigate'));
+            setStageLoading(document.getElementById('suite-stage'), true, { label: 'Restoring chat context' });
+            suiteStatus(`Chat context set to ${formatContextEdit(next) || 'your last chat'}`);
+            form.remove();
+            chip.classList.remove('hidden');
+            chip.focus();
+        });
+        chip.after(form);
+        chip.classList.add('hidden');
+        input.focus();
+    };
+    chip.addEventListener('click', openEditor);
+    chip.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        openEditor();
+    });
+}
+
 async function boot() {
     ensureLiveRegion();
     wireAggregatedStatus();
     wireResponsiveRail();
+    wireContextRestoreEditor();
     registerSuiteCommands();
     wireCommandPalette();
     wireShortcutsOverlay();

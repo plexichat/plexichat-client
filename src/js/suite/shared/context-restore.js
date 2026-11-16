@@ -44,3 +44,59 @@ export function formatContextRestore(route, names = {}) {
 export function hasRestoreContext(route) {
     return Boolean(route && (route.serverId || route.channelId || route.conversationId));
 }
+
+const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/;
+
+/** Validate a single user-edited server/channel identifier. */
+export function sanitizeContextPart(value) {
+    const text = String(value ?? '').trim().replace(/^#/, '');
+    return SAFE_ID.test(text) ? text : '';
+}
+
+/**
+ * Parse the free-form editor value into route-safe identifiers.
+ * Accepts ``server/channel``, ``#channel on server``, ``#channel`` or ``server``.
+ *
+ * @returns {{serverId: string, channelId: string}}
+ */
+export function parseContextEdit(text) {
+    const value = String(text ?? '').trim();
+    if (!value) return { serverId: '', channelId: '' };
+    const slash = value.indexOf('/');
+    if (slash >= 0) {
+        return {
+            serverId: sanitizeContextPart(value.slice(0, slash)),
+            channelId: sanitizeContextPart(value.slice(slash + 1)),
+        };
+    }
+    const on = value.search(/\son\s/i);
+    if (on >= 0) {
+        return {
+            channelId: sanitizeContextPart(value.slice(0, on)),
+            serverId: sanitizeContextPart(value.slice(on + 3)),
+        };
+    }
+    if (value.startsWith('#')) return { serverId: '', channelId: sanitizeContextPart(value) };
+    return { serverId: sanitizeContextPart(value), channelId: '' };
+}
+
+/** Prefill the editor from a parsed route. */
+export function formatContextEdit(route) {
+    if (!route) return '';
+    const channel = String(route.channelId || route.conversationId || '').replace(/^#/, '');
+    const server = String(route.serverId || '');
+    if (server && channel) return `${server}/${channel}`;
+    return server || (channel ? `#${channel}` : '');
+}
+
+/** Apply an edited context to a route without mutating the original. */
+export function applyContextEdit(route, edit) {
+    const serverId = sanitizeContextPart(edit?.serverId);
+    const channelId = sanitizeContextPart(edit?.channelId);
+    return {
+        ...(route || {}),
+        serverId: serverId || null,
+        channelId: channelId || null,
+        conversationId: null,
+    };
+}
