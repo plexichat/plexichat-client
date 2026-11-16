@@ -11,6 +11,8 @@ import { statusTone } from './catalog.js';
 import { artifactIconForApp } from './catalog.js';
 import { appLabelFor } from './catalog.js';
 import { setLauncherViewMode } from './preferences.js';
+import { renderSortControls } from './sort-controls.js';
+import { getFilters, matchesFilters, renderFilterBar, setFilters } from './filter-bar.js';
 import {
     applySelectionClick,
     getOrderedItemIds,
@@ -152,6 +154,29 @@ export function renderDomainItems(appId, items, hasMore = false) {
         recentGrid.appendChild(shell);
         host = shell.querySelector('[data-stash-items]') || shell;
         void hydrateStashStorage(shell);
+        // Launcher-owned visible controls above the item list: sort drives the
+        // sortStashItems reducer, and the filter bar narrows the visible items.
+        const sortBar = document.createElement('div');
+        sortBar.className = 'plexisuite-sort-bar';
+        sortBar.appendChild(renderSortControls({
+            sort: state.stashSort,
+            onChange: (sort) => {
+                state.stashSort = sort;
+                void loadDomainHome('plexistash', null, state.routeGeneration, null);
+            },
+        }));
+        host.prepend(sortBar);
+
+        const filterBar = renderFilterBar({
+            filters: getFilters('plexistash'),
+            collections: state.stashCollections || [],
+            onChange: (filters) => {
+                setFilters('plexistash', filters);
+                void loadDomainHome('plexistash', null, state.routeGeneration, null);
+            },
+        });
+        host.prepend(filterBar);
+        items = items.filter((item) => matchesFilters(item, getFilters('plexistash')));
     }
     if (!items.length) {
         const empty = document.createElement('div');
