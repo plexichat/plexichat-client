@@ -140,6 +140,7 @@
     --mobile-nav-height: 72px;
     --suite-rail-width-tablet: 56px;
     --suite-ribbon-wrap-gap: 4px;
+    --suite-focus-ring-size: 2px;
     --mobile-panel-width: min(84vw, 320px);
     --safe-area-top: env(safe-area-inset-top, 0px);
     --safe-area-bottom: env(safe-area-inset-bottom, 0px);
