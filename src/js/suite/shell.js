@@ -10,6 +10,7 @@
 
 import { parseSuiteHash } from './shared/navigation.js';
 import { registerSuiteAction } from './shared/actions.js';
+import { getRecentApps, recordRecentApp } from './shared/recents.js';
 import { createCommandPalette, isPaletteShortcut } from './shared/command-palette.js';
 import {
     getSuiteAppManifest,
@@ -72,6 +73,7 @@ function installNavigationObserver() {
 }
 
 function openSuiteApp(appId) {
+    recordRecentApp(appId);
     if (appId === 'plexichat') {
         window.location.href = '/app';
         return;
@@ -92,8 +94,50 @@ function wireAppPicker() {
         if (restoreFocus) button.focus();
     };
 
+    const refreshRecentSection = () => {
+        const existing = picker.querySelector('.suite-app-picker-recent');
+        existing?.remove();
+        const recentIds = getRecentApps();
+        if (!recentIds.length) return;
+        const recent = document.createElement('div');
+        recent.className = 'suite-app-picker-recent';
+        const heading = document.createElement('p');
+        heading.className = 'suite-app-picker-section-label';
+        heading.textContent = 'Recent items';
+        recent.appendChild(heading);
+        const row = document.createElement('div');
+        row.className = 'suite-app-picker-recent-row';
+        for (const id of recentIds) {
+            const manifest = getSuiteAppManifest(id);
+            if (!manifest) continue;
+            const tile = document.createElement('button');
+            tile.type = 'button';
+            tile.className = 'suite-app-picker-recent-item';
+            tile.dataset.recentAppId = id;
+            const glyph = document.createElement('i');
+            glyph.className = manifest.icon || 'ph ph-squares-four';
+            glyph.setAttribute('aria-hidden', 'true');
+            const label = document.createElement('span');
+            label.textContent = manifest.label;
+            tile.append(glyph, label);
+            tile.addEventListener('click', () => {
+                close();
+                openSuiteApp(id);
+            });
+            row.appendChild(tile);
+        }
+        if (row.childElementCount) {
+            recent.appendChild(row);
+            const grid = picker.querySelector('.suite-app-picker-grid');
+            grid?.before(recent);
+        }
+    };
+
     const build = () => {
-        if (picker.dataset.ready === 'true') return;
+        if (picker.dataset.ready === 'true') {
+            refreshRecentSection();
+            return;
+        }
         picker.innerHTML = '';
         const head = document.createElement('div');
         head.className = 'suite-app-picker-head';
@@ -134,6 +178,7 @@ function wireAppPicker() {
             grid.appendChild(tile);
         }
         picker.appendChild(grid);
+        refreshRecentSection();
 
         const footer = document.createElement('div');
         footer.className = 'suite-app-picker-footer';
@@ -194,6 +239,7 @@ function wireRail() {
     for (const item of railItems()) {
         item.addEventListener('click', () => {
             const appId = item.dataset.suiteApp;
+            recordRecentApp(appId);
             if (appId === 'plexichat') {
                 // Chat is a real app in the suite: navigate to the chat page,
                 // which owns its own sidebars, members list, and artifact pane.

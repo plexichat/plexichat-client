@@ -785,3 +785,45 @@
     color: var(--text-muted);
     font-size: var(--text-2xs);
 }
+
+/* ---------- Recent items quick switch (app picker) ---------- */
+
+.suite-app-picker-recent {
+    margin-bottom: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+}
+
+.suite-app-picker-section-label {
+    margin: 0 4px 8px;
+    color: var(--text-muted);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-semibold);
+    letter-spacing: var(--tracking-caps);
+    text-transform: uppercase;
+}
+
+.suite-app-picker-recent-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.suite-app-picker-recent-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-full);
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: var(--text-xs);
+    cursor: pointer;
+}
+
+.suite-app-picker-recent-item:hover {
+    border-color: var(--accent);
+    color: var(--accent-ink, var(--accent));
+}
