@@ -24,7 +24,8 @@
     "lint": "eslint . && stylelint \"src/**/*.css\" && htmlhint \"src/**/*.html\"",
     "lint:links": "node scripts/check-unsafe-links.mjs",
     "lint:size": "node scripts/check-large-files.mjs",
-    "lint:dynamic-imports": "node scripts/check-dynamic-import-specifiers.mjs"
+    "lint:dynamic-imports": "node scripts/check-dynamic-import-specifiers.mjs",
+    "lint:postmessage": "node scripts/check-postmessage-origin.mjs"
   },
   "keywords": [
     "plexichat",
