@@ -13,6 +13,11 @@ import { registerSuiteAction } from './shared/actions.js';
 import { getRecentApps, recordRecentApp } from './shared/recents.js';
 import { createCommandPalette, isPaletteShortcut } from './shared/command-palette.js';
 import {
+    createShortcutOverlay,
+    isHelpShortcut,
+    isTypingTarget,
+} from './shared/shortcuts.js';
+import {
     getSuiteAppManifest,
     PLEXISUITE_APP_MANIFESTS,
 } from './registry/app-manifests.js';
@@ -331,11 +336,31 @@ function registerSuiteCommands() {
         run: () => { window.location.href = '/settings'; },
     });
     registerSuiteAction({
+        id: 'suite.shortcuts',
+        label: 'Show keyboard shortcuts',
+        group: 'Help',
+        hint: '?',
+        keywords: ['help', 'keys', 'cheatsheet'],
+        run: () => shortcutOverlay?.open(),
+    });
+    registerSuiteAction({
         id: 'suite.chat',
         label: 'Back to Plexichat',
         group: 'Navigate',
         keywords: ['chat', 'messages', 'exit'],
         run: () => { window.location.href = '/app'; },
+    });
+}
+
+let shortcutOverlay = null;
+
+function wireShortcutsOverlay() {
+    const root = document.getElementById('suite-shortcuts-overlay');
+    shortcutOverlay = createShortcutOverlay({ root });
+    document.addEventListener('keydown', (event) => {
+        if (!isHelpShortcut(event) || isTypingTarget(event.target)) return;
+        event.preventDefault();
+        shortcutOverlay.toggle();
     });
 }
 
@@ -453,6 +478,7 @@ function initEditorAdapters() {
 async function boot() {
     registerSuiteCommands();
     wireCommandPalette();
+    wireShortcutsOverlay();
     wireAppPicker();
     wireRail();
     wireTopbarForwarding();
