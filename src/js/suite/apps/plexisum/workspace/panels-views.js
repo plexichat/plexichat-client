@@ -1,7 +1,8 @@
 /** Comment threads, the sheet menu and column filters (with load-more). */
 
 import { FILTER_OPERATORS, cellAddress, columnLabel } from './helpers.js';
-import { addSumComment, deleteSumComment, deleteSumSheet, listSumComments, renameSumSheet, resolveSumComment } from '../../../../api/sum.js';
+import { addSumComment, deleteSumComment, deleteSumSheet, listSumComments, renameSumSheet, resolveSumComment, setSumFreeze } from '../../../../api/sum.js';
+import { MAX_COLUMNS, MAX_ROWS, parseCellAddress } from './helpers.js';
 
 /** Normalise an inline rename; empty and unchanged names are not submitted. */
 export function normalizeSheetName(raw, current = '') {
@@ -98,6 +99,68 @@ export async function beginInlineSheetRename(ctx, sheet, { rename = renameSumShe
         });
         input.addEventListener('blur', () => void finish(true), { once: true });
     });
+}
+
+
+/** Parse freeze-pane counts, clamping to the sheet's supported dimensions. */
+export function parseFreezeInput(rows, columns) {
+    const toCount = (value, max) => {
+        const number = Number(String(value ?? '').trim());
+        if (!Number.isFinite(number) || number < 0) return null;
+        return Math.min(Math.floor(number), max);
+    };
+    const rowCount = toCount(rows, MAX_ROWS);
+    const columnCount = toCount(columns, MAX_COLUMNS);
+    if (rowCount == null || columnCount == null) {
+        return { error: 'Enter non-negative row and column counts.' };
+    }
+    return { rows: rowCount, columns: columnCount };
+}
+
+/** Parse a 1-based hide spec like "3, 5-7" into 0-based indices. */
+export function parseHideSpec(text, max = MAX_ROWS, { labels = false } = {}) {
+    const indices = new Set();
+    for (const part of String(text ?? '').split(',')) {
+        const chunk = part.trim();
+        if (!chunk) continue;
+        // Column hides may use letters ("B") as well as 1-based numbers.
+        if (labels && /^[A-Z]+$/i.test(chunk)) {
+            const parsed = parseCellAddress(`${chunk}1`);
+            if (!parsed || parsed.column + 1 > max) return { error: `${chunk} is out of bounds.` };
+            indices.add(parsed.column);
+            continue;
+        }
+        const range = /^(\d+)\s*-\s*(\d+)$/.exec(chunk);
+        if (range) {
+            const start = Number(range[1]);
+            const end = Number(range[2]);
+            if (start < 1 || end < start || end > max) return { error: `Range ${chunk} is out of bounds.` };
+            for (let i = start; i <= end; i += 1) indices.add(i - 1);
+        } else {
+            const one = Number(chunk);
+            if (!Number.isInteger(one) || one < 1 || one > max) return { error: `${chunk} is not a valid index.` };
+            indices.add(one - 1);
+        }
+    }
+    if (!indices.size) return { error: 'Enter a row or column number (e.g. 3 or 5-7).' };
+    return { indices: Array.from(indices).sort((a, b) => a - b) };
+}
+
+/** Persist a freeze-pane change and refresh the viewport. */
+export async function applyFreeze(ctx, rows, columns, { setFreeze = setSumFreeze } = {}) {
+    const { state, api } = ctx;
+    const result = await setFreeze(state.workbookId, state.activeSheetId, rows, columns);
+    if (result?.error) {
+        window.showToast(`Could not update freeze panes: ${result.error.message || 'request failed'}`, 'error');
+        return false;
+    }
+    state.freeze = {
+        freeze_rows: Number(result.freeze_rows) || 0,
+        freeze_columns: Number(result.freeze_columns) || 0,
+    };
+    await api.loadViewport();
+    api.setStatus(rows || columns ? 'Freeze panes updated' : 'Freeze panes cleared', 'success');
+    return true;
 }
 
 export function installViewPanels(ctx) {
@@ -239,6 +302,10 @@ export function installViewPanels(ctx) {
                 items.push({
                     label: 'Rename…',
                     action: () => api.beginInlineSheetRename(sheet),
+                });
+                items.push({
+                    label: 'Freeze & hide…',
+                    action: () => api.openViewControlsPanel(),
                 });
                 items.push({
                     label: 'Delete sheet',
@@ -384,5 +451,108 @@ export function installViewPanels(ctx) {
             });
         }
 
-    Object.assign(api, { openCommentsPanel, openSheetMenu, openFilterPanel, beginInlineSheetRename: (sheet, deps) => beginInlineSheetRename(ctx, sheet, deps) });
+
+    function openViewControlsPanel() {
+    const { body } = api.makePanel('View controls');
+    if (!state.hiddenColumns || !(state.hiddenColumns instanceof Set)) state.hiddenColumns = new Set();
+    if (!state.hiddenRows || !(state.hiddenRows instanceof Set)) state.hiddenRows = new Set();
+
+    const freezeSection = document.createElement('div');
+    freezeSection.className = 'plexisum-view-section';
+    freezeSection.innerHTML = `
+        <h4>Freeze panes</h4>
+        <p class="plexisum-panel-hint">Freeze the first N rows and/or columns so they stay visible while scrolling.</p>
+        <div class="plexisum-builder-form">
+            <input class="vc-freeze-rows" type="number" min="0" value="${Number(state.freeze?.freeze_rows) || 0}" aria-label="Frozen rows" placeholder="Rows">
+            <input class="vc-freeze-columns" type="number" min="0" value="${Number(state.freeze?.freeze_columns) || 0}" aria-label="Frozen columns" placeholder="Columns">
+            <button type="button" class="btn btn-primary btn-sm vc-freeze-apply">Apply freeze</button>
+            <button type="button" class="btn btn-secondary btn-sm vc-freeze-clear">Clear</button>
+        </div>
+    `;
+    body.appendChild(freezeSection);
+
+    const hideSection = document.createElement('div');
+    hideSection.className = 'plexisum-view-section';
+    hideSection.innerHTML = `
+        <h4>Hide rows & columns</h4>
+        <p class="plexisum-panel-hint">Use 1-based numbers or ranges, e.g. "3, 5-7". Hidden columns are scoped to this view.</p>
+        <div class="plexisum-builder-form">
+            <input class="vc-hide-rows" type="text" aria-label="Rows to hide" placeholder="Rows to hide">
+            <button type="button" class="btn btn-secondary btn-sm vc-hide-rows-btn">Hide rows</button>
+            <input class="vc-hide-columns" type="text" aria-label="Columns to hide" placeholder="Columns to hide">
+            <button type="button" class="btn btn-secondary btn-sm vc-hide-columns-btn">Hide columns</button>
+        </div>
+        <div class="plexisum-builder-criteria vc-hidden-list"></div>
+        <button type="button" class="btn btn-secondary btn-sm vc-show-all">Show all</button>
+    `;
+    body.appendChild(hideSection);
+
+    const hiddenList = hideSection.querySelector('.vc-hidden-list');
+    const renderHidden = () => {
+        hiddenList.innerHTML = '';
+        const rows = Array.from(state.hiddenRows).sort((a, b) => a - b);
+        const columns = Array.from(state.hiddenColumns).sort((a, b) => a - b);
+        const label = document.createElement('span');
+        label.textContent = `Hidden rows: ${rows.length ? rows.map((r) => r + 1).join(', ') : 'none'} · Hidden columns: ${columns.length ? columns.map((c) => columnLabel(c)).join(', ') : 'none'}`;
+        hiddenList.appendChild(label);
+    };
+    renderHidden();
+
+    const setColumnVisibility = (indices, width = 0) => {
+        if (!state.univerHandle || typeof state.univerHandle.setColumnWidths !== 'function') return;
+        state.univerHandle.setColumnWidths(indices.map((column) => ({ column, width })));
+    };
+
+    freezeSection.querySelector('.vc-freeze-apply').addEventListener('click', async () => {
+        const rowsInput = freezeSection.querySelector('.vc-freeze-rows');
+        const colsInput = freezeSection.querySelector('.vc-freeze-columns');
+        const parsed = parseFreezeInput(rowsInput.value, colsInput.value);
+        if (parsed.error) {
+            window.showToast(parsed.error, 'warning');
+            return;
+        }
+        await api.applyFreeze(parsed.rows, parsed.columns);
+    });
+    freezeSection.querySelector('.vc-freeze-clear').addEventListener('click', async () => {
+        await api.applyFreeze(0, 0);
+        freezeSection.querySelector('.vc-freeze-rows').value = '0';
+        freezeSection.querySelector('.vc-freeze-columns').value = '0';
+    });
+
+    hideSection.querySelector('.vc-hide-rows-btn').addEventListener('click', () => {
+        const input = hideSection.querySelector('.vc-hide-rows');
+        const parsed = parseHideSpec(input.value, MAX_ROWS);
+        if (parsed.error) {
+            window.showToast(parsed.error, 'warning');
+            return;
+        }
+        parsed.indices.forEach((row) => state.hiddenRows.add(row));
+        input.value = '';
+        renderHidden();
+        api.setStatus(`Hid ${parsed.indices.length} row${parsed.indices.length === 1 ? '' : 's'}`, 'success');
+    });
+    hideSection.querySelector('.vc-hide-columns-btn').addEventListener('click', () => {
+        const input = hideSection.querySelector('.vc-hide-columns');
+        const parsed = parseHideSpec(input.value, MAX_COLUMNS, { labels: true });
+        if (parsed.error) {
+            window.showToast(parsed.error, 'warning');
+            return;
+        }
+        parsed.indices.forEach((column) => state.hiddenColumns.add(column));
+        setColumnVisibility(parsed.indices);
+        input.value = '';
+        renderHidden();
+        api.setStatus(`Hid ${parsed.indices.length} column${parsed.indices.length === 1 ? '' : 's'}`, 'success');
+    });
+    hideSection.querySelector('.vc-show-all').addEventListener('click', () => {
+        const columns = Array.from(state.hiddenColumns);
+        state.hiddenRows.clear();
+        state.hiddenColumns.clear();
+        if (columns.length) setColumnVisibility(columns, 80);
+        renderHidden();
+        api.setStatus('Hidden rows and columns shown', 'success');
+    });
+    }
+
+    Object.assign(api, { openCommentsPanel, openSheetMenu, openFilterPanel, openViewControlsPanel, beginInlineSheetRename: (sheet, deps) => beginInlineSheetRename(ctx, sheet, deps), applyFreeze: (rows, columns, deps) => applyFreeze(ctx, rows, columns, deps) });
 }
