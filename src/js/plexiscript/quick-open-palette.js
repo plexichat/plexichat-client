@@ -1,0 +1,198 @@
+// Quick Open palette (Ctrl+P): fuzzy file search with recent-file weighting.
+// Ranking lives in the DOM-free quick-open-rank.js / recent-files.js modules.
+import { rankQuickOpen, matchBadge } from './quick-open-rank.js';
+import { touchRecent, pruneRecent } from './recent-files.js';
+
+export function createQuickOpenPalette(ctx) {
+  var MODAL_ID = ctx.MODAL_ID;
+  var state = ctx.state;
+  function $(...a) { return ctx.$(...a); }
+  function switchActiveFile(...a) { return ctx.switchActiveFile(...a); }
+
+  var panel = null;
+  var input = null;
+  var entries = [];
+  var activeIndex = 0;
+  var globalKeyHandler = null;
+
+  function recent() {
+    if (!Array.isArray(state.recentFiles)) state.recentFiles = [];
+    state.recentFiles = pruneRecent(state.recentFiles, Date.now());
+    return state.recentFiles;
+  }
+
+  function isOpen() {
+    return !!panel;
+  }
+
+  function open() {
+    close();
+    panel = document.createElement('div');
+    panel.className = 'plexiscript-overlay plexiscript-quick-open';
+    panel.id = 'plexiscript-quick-open-v2';
+
+    var head = document.createElement('div');
+    head.className = 'plexiscript-quick-open-head';
+    input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'plexiscript-quick-open-input';
+    input.placeholder = 'Go to file… (fuzzy + recent)';
+    input.setAttribute('aria-label', 'Quick open file');
+    input.setAttribute('role', 'combobox');
+    input.setAttribute('aria-expanded', 'true');
+    input.addEventListener('input', function () { render(input.value); });
+    var closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'icon-btn';
+    closeBtn.textContent = '\u00d7';
+    closeBtn.title = 'Close (Esc)';
+    closeBtn.addEventListener('click', close);
+    head.appendChild(input);
+    head.appendChild(closeBtn);
+    panel.appendChild(head);
+
+    var list = document.createElement('div');
+    list.className = 'plexiscript-quick-open-list';
+    list.setAttribute('role', 'listbox');
+    panel.appendChild(list);
+
+    var hint = document.createElement('div');
+    hint.className = 'plexiscript-quick-open-hint';
+    hint.textContent = '\u2191\u2193 navigate \u00b7 Enter open \u00b7 Esc close';
+    panel.appendChild(hint);
+
+    panel.addEventListener('keydown', onKeydown);
+    document.body.appendChild(panel);
+    render('');
+    input.focus();
+  }
+
+  function close() {
+    if (panel) panel.remove();
+    panel = null;
+    input = null;
+    entries = [];
+    activeIndex = 0;
+  }
+
+  function render(query) {
+    if (!panel) return;
+    var list = panel.querySelector('.plexiscript-quick-open-list');
+    if (!list) return;
+    entries = rankQuickOpen(query || '', state.files || [], recent(), { limit: 50 });
+    activeIndex = 0;
+    list.innerHTML = '';
+
+    if (!entries.length) {
+      var empty = document.createElement('div');
+      empty.className = 'plexiscript-quick-open-empty';
+      empty.textContent = 'No matching files';
+      list.appendChild(empty);
+      return;
+    }
+
+    entries.forEach(function (entry, index) {
+      var row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'plexiscript-quick-open-row' + (index === activeIndex ? ' active' : '');
+      row.setAttribute('data-index', String(index));
+      row.setAttribute('role', 'option');
+      row.setAttribute('aria-selected', index === activeIndex ? 'true' : 'false');
+
+      var name = document.createElement('span');
+      name.className = 'qo-name';
+      name.textContent = entry.file && entry.file.name ? entry.file.name : String(entry.file);
+      row.appendChild(name);
+
+      var badgeText = matchBadge(entry);
+      if (badgeText) {
+        var badge = document.createElement('span');
+        badge.className = 'qo-recent-badge';
+        badge.textContent = badgeText;
+        row.appendChild(badge);
+      }
+
+      row.addEventListener('click', function () { select(index); });
+      list.appendChild(row);
+    });
+  }
+
+  function setActive(next) {
+    if (!panel || !entries.length) return;
+    var rows = panel.querySelectorAll('.plexiscript-quick-open-row');
+    if (!rows.length) return;
+    activeIndex = (next + rows.length) % rows.length;
+    rows.forEach(function (row, i) {
+      var active = i === activeIndex;
+      row.classList.toggle('active', active);
+      row.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    if (rows[activeIndex] && rows[activeIndex].scrollIntoView) {
+      rows[activeIndex].scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  function select(index) {
+    var entry = entries[index];
+    if (!entry || !entry.file) return;
+    var id = entry.file.id;
+    close();
+    state.recentFiles = touchRecent(state.recentFiles || [], id, Date.now());
+    switchActiveFile(id);
+  }
+
+  function onKeydown(e) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActive(activeIndex + 1);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActive(activeIndex - 1);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      select(activeIndex);
+    }
+  }
+
+  /** Bind Ctrl+P globally (callers that already bind it can skip this). */
+  function bindGlobalShortcut() {
+    if (globalKeyHandler) return;
+    globalKeyHandler = function (e) {
+      if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'p') {
+        e.preventDefault();
+        open();
+      }
+    };
+    document.addEventListener('keydown', globalKeyHandler);
+  }
+
+  function unbindGlobalShortcut() {
+    if (!globalKeyHandler) return;
+    document.removeEventListener('keydown', globalKeyHandler);
+    globalKeyHandler = null;
+  }
+
+  function destroy() {
+    close();
+    unbindGlobalShortcut();
+  }
+
+  return {
+    open,
+    close,
+    render,
+    setActive,
+    select,
+    onKeydown,
+    bindGlobalShortcut,
+    unbindGlobalShortcut,
+    isOpen,
+    destroy,
+  };
+}
+
+export default { createQuickOpenPalette };
