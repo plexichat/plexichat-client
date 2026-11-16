@@ -361,6 +361,10 @@
   user-select: none;
 }
 
+.plexiscript-terminal-filters { display: flex; align-items: center; gap: 6px; flex: 1; justify-content: flex-end; }
+.plexiscript-terminal-filter { background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--bg-tertiary); border-radius: 3px; font-size: var(--text-2xs); padding: 2px 4px; }
+.plexiscript-terminal-filter[type="text"] { width: 160px; }
+
 .plexiscript-terminal-out {
   flex: 1;
   overflow-y: auto;

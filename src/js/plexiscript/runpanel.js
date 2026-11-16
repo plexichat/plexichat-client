@@ -5,6 +5,7 @@ import { getContent as getContentModule, setContent as setContentModule, getCurs
 import { runCodeSandboxed, isRunnableInBrowser } from "../plexiscript/runtime.js";
 import { suggestCompletions, expandSnippet } from "../plexiscript/intellisense.js";
 import { wordAt, hoverDocs, signatureHelp } from "../plexiscript/docs.js";
+import { filterOutput } from "../plexiscript/output-filter.js";
 
 export function createRunPanel(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -20,13 +21,28 @@ export function createRunPanel(ctx) {
   }
 
   function appendTerminalLine(text, kind) {
+    if (!Array.isArray(state.terminalEntries)) state.terminalEntries = [];
+    state.terminalEntries.push({ text: String(text == null ? "" : text), kind: kind || "log" });
+    rerenderTerminal();
+  }
+
+  function rerenderTerminal() {
     var out = terminalOut();
     if (!out) return;
-    var line = document.createElement("div");
-    line.className = "plexiscript-terminal-line" + (kind ? " " + kind : "");
-    line.textContent = text;
-    out.appendChild(line);
+    out.innerHTML = "";
+    var entries = filterOutput(state.terminalEntries || [], state.terminalFilter || { level: "all", query: "" });
+    entries.forEach(function (entry) {
+      var line = document.createElement("div");
+      line.className = "plexiscript-terminal-line" + (entry.kind ? " " + entry.kind : "");
+      line.textContent = entry.text;
+      out.appendChild(line);
+    });
     out.scrollTop = out.scrollHeight;
+  }
+
+  function setTerminalFilter(patch) {
+    state.terminalFilter = Object.assign({ level: "all", query: "" }, state.terminalFilter || {}, patch || {});
+    rerenderTerminal();
   }
 
   function toggleTerminal() {
@@ -35,8 +51,8 @@ export function createRunPanel(ctx) {
   }
 
   function clearTerminal() {
-    var out = terminalOut();
-    if (out) out.innerHTML = "";
+    state.terminalEntries = [];
+    rerenderTerminal();
   }
 
   function runCode() {
@@ -244,6 +260,8 @@ export function createRunPanel(ctx) {
   return {
     terminalOut,
     appendTerminalLine,
+    rerenderTerminal,
+    setTerminalFilter,
     toggleTerminal,
     clearTerminal,
     runCode,

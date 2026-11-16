@@ -2,6 +2,7 @@
 // by W3-RFB refactor. Behavior-preserving: cross-section references
 // resolve late through `ctx` so initialization order never matters.
 import { runCodeSandboxed, isRunnableInBrowser } from "../plexiscript/runtime.js";
+import { pushHistory, navigateHistory } from "../plexiscript/history.js";
 
 export function createRepl(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -15,10 +16,20 @@ export function createRepl(ctx) {
   }
 
   function onTerminalInputKeydown(e) {
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      var result = navigateHistory(state.replHistory || [], state.replCursor, e.key === "ArrowUp" ? "up" : "down");
+      if (!result.value && result.index === 0) return;
+      e.preventDefault();
+      state.replCursor = result.index;
+      e.target.value = result.value;
+      return;
+    }
     if (e.key !== "Enter") return;
     var input = e.target;
     var expr = String(input.value || "").trim();
     if (!expr) return;
+    state.replHistory = pushHistory(state.replHistory || [], expr);
+    state.replCursor = state.replHistory.length;
     input.value = "";
     appendTerminalLine("> " + expr, "cmd");
     if (!isRunnableInBrowser(state.language)) {

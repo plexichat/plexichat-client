@@ -15,6 +15,7 @@ export function createToolbar(ctx) {
   function toggleMinimap(...a) { return ctx.toggleMinimap(...a); }
   function toggleTerminal(...a) { return ctx.toggleTerminal(...a); }
   function clearTerminal(...a) { return ctx.clearTerminal(...a); }
+  function setTerminalFilter(...a) { return ctx.setTerminalFilter(...a); }
   function runCode(...a) { return ctx.runCode(...a); }
   function downloadFile(...a) { return ctx.downloadFile(...a); }
   function showCompletions(...a) { return ctx.showCompletions(...a); }
@@ -187,6 +188,10 @@ export function createToolbar(ctx) {
     $(MODAL_ID + "-terminal-toggle").addEventListener("click", toggleTerminal);
     var clearTerminalBtn = $(MODAL_ID + "-terminal-clear");
     if (clearTerminalBtn) clearTerminalBtn.addEventListener("click", clearTerminal);
+    var filterLevel = $(MODAL_ID + "-terminal-filter-level");
+    if (filterLevel) filterLevel.addEventListener("change", function () { setTerminalFilter({ level: this.value }); });
+    var filterQuery = $(MODAL_ID + "-terminal-filter-query");
+    if (filterQuery) filterQuery.addEventListener("input", function () { setTerminalFilter({ query: this.value }); });
 
     $(MODAL_ID + "-font-minus").addEventListener("click", function () {
       state.fontSize = Math.max(8, state.fontSize - 1);
