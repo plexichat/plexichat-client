@@ -4,6 +4,13 @@
 import { diffText, renderTrackedHtml, acceptAll, rejectAll, toChangeRecords, listChanges, resolveChangeAt } from "../plexiscribe/track.js";
 import { setToggleActive } from "./toolbar/a11y.js";
 import { promptCommentText } from "./prompt-dialogs.js";
+import {
+  openCount as openCommentCount,
+  visibleThreads as visibleCommentThreads,
+  renderAnchors as renderCommentAnchors,
+  setActiveAnchor as setActiveCommentAnchor,
+  wireThreadKeyboardNav,
+} from "./comment-nav.js";
 
 export function createAnnotations(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -182,6 +189,7 @@ export function createAnnotations(ctx) {
     if (!target) return false;
     if (typeof target.scrollIntoView === "function") target.scrollIntoView({ block: "center" });
     target.classList.add("plexiscribe-comment-anchor");
+    setActiveCommentAnchor(el, id);
     if (typeof target.focus === "function") target.focus();
     return true;
   }
@@ -380,6 +388,7 @@ export function createAnnotations(ctx) {
 
   function renderComments() {
     closeComments();
+    var threads = visibleCommentThreads(state.comments, state.commentsFilter);
     var panel = document.createElement("div");
     panel.id = "plexiscribe-comments-panel";
     panel.className = "plexiscribe-comments-panel";
@@ -388,7 +397,28 @@ export function createAnnotations(ctx) {
     var head = document.createElement("div");
     head.className = "plexiscribe-comments-head";
     var title = document.createElement("h4");
-    title.textContent = "Comments (" + state.comments.length + ")";
+    title.textContent = "Comments (" + openCommentCount(state.comments) + " open / " + state.comments.length + ")";
+    var controls = document.createElement("div");
+    controls.className = "plexiscribe-comments-controls";
+    var filter = document.createElement("select");
+    filter.className = "plexiscribe-comments-filter";
+    filter.setAttribute("aria-label", "Filter comments");
+    [["all", "All threads"], ["open", "Open only"]].forEach(function (opt) {
+      var option = document.createElement("option");
+      option.value = opt[0];
+      option.textContent = opt[1];
+      if ((state.commentsFilter || "all") === opt[0]) option.selected = true;
+      filter.appendChild(option);
+    });
+    filter.addEventListener("change", function () {
+      state.commentsFilter = filter.value;
+      renderComments();
+    });
+    var hint = document.createElement("span");
+    hint.className = "plexiscribe-comments-hint";
+    hint.textContent = "↑↓ navigate · Enter reply · S resolve · G go to text";
+    controls.append(filter, hint);
+    head.appendChild(controls);
     var closeBtn = document.createElement("button");
     closeBtn.type = "button";
     closeBtn.className = "icon-btn";
@@ -401,13 +431,15 @@ export function createAnnotations(ctx) {
     panel.appendChild(head);
     var list = document.createElement("div");
     list.className = "plexiscribe-comments-list";
-    if (!state.comments.length) {
+    if (!threads.length) {
       var empty = document.createElement("p");
       empty.className = "plexiscribe-comments-empty";
-      empty.textContent = "No comments yet. Use Comment in the ribbon to start a thread.";
+      empty.textContent = state.comments.length
+        ? "No open comments — all threads are resolved."
+        : "No comments yet. Use Comment in the ribbon to start a thread.";
       list.appendChild(empty);
     } else {
-      state.comments.slice().reverse().forEach(function (c) {
+      threads.forEach(function (c) {
           var row = document.createElement("div");
           row.className = "plexiscribe-comment-thread" + (c.resolved ? " resolved" : "");
           row.setAttribute("data-comment-id", String(c.id));
@@ -487,6 +519,18 @@ export function createAnnotations(ctx) {
     }
     panel.appendChild(list);
     document.body.appendChild(panel);
+
+    // Persistent in-document anchors plus roving-tabindex keyboard navigation.
+    renderCommentAnchors(editorRoot(), state.comments);
+    wireThreadKeyboardNav(list, {
+      onFocus: function (id) { setActiveCommentAnchor(editorRoot(), id); },
+      onReply: function (id, row) {
+        var btn = row.querySelector(".plexiscribe-comment-reply-btn");
+        if (btn) btn.click();
+      },
+      onResolve: function (id) { toggleResolved(id); },
+      onJump: function (id) { jumpToComment(id); },
+    });
   }
 
   function closeComments() {
