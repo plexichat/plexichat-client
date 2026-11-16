@@ -493,7 +493,7 @@ async function loadServerAuditLog(serverId) {
         <div class="audit-entry">
             <div class="audit-info">
                 <span class="audit-user">${window.escapeHtml(entry.user?.username || 'Unknown')}</span>
-                <span class="audit-action">${formatAuditAction(entry.action)}</span>
+                <span class="audit-action">${window.escapeHtml(formatAuditAction(entry.action))}</span>
                 <span class="audit-target">${window.escapeHtml(entry.target_name || '')}</span>
             </div>
             <span class="audit-time">${formatTimestamp(entry.created_at)}</span>
