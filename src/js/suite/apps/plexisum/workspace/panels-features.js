@@ -6,45 +6,141 @@ import { ChartEngine } from '../charts.js';
 import { PivotTableEngine, autoConfigurePivot, pivotToGrid } from '../pivot.js';
 import { createSparkline } from '../sparklines.js';
 
+
+/** Stable step labels for the chart wizard; exported for tests and a11y. */
+export const CHART_WIZARD_STEPS = ['Data', 'Style', 'Preview'];
+
 export function installFeaturePanels(ctx) {
     const { state, root, api } = ctx;
 
     function openChartPanel() {
-    const { data, rowStart, columnStart, rowEnd, columnEnd } = api.readRangeData();
-    const { body } = api.makePanel('Chart');
-    const hint = document.createElement('p');
-    hint.className = 'plexisum-panel-hint';
-    hint.textContent = `Range ${api.selectedRangeLabel()} · first row is used as headers.`;
-    body.appendChild(hint);
-    const typeSel = document.createElement('select');
-    typeSel.setAttribute('aria-label', 'Chart type');
-    typeSel.innerHTML = ['column', 'bar', 'line', 'area', 'pie', 'donut']
-        .map((type) => `<option value="${type}">${type[0].toUpperCase()}${type.slice(1)}</option>`)
-        .join('');
-    body.appendChild(typeSel);
-    const stage = document.createElement('div');
-    stage.className = 'plexisum-chart-stage';
-    body.appendChild(stage);
-    const render = () => {
-        stage.innerHTML = new ChartEngine().create(data, {
-            type: typeSel.value,
-            title: state.title,
+    const { data: selectedData } = api.readRangeData();
+    const { body } = api.makePanel('Chart wizard');
+    const config = { type: 'column', title: state.title, color: '#4a90d9' };
+    let range = api.selectedRangeLabel();
+    let step = 0;
+
+    const indicator = document.createElement('div');
+    indicator.className = 'plexisum-wizard-steps';
+    indicator.setAttribute('aria-label', 'Chart wizard steps');
+    body.appendChild(indicator);
+    const stepBody = document.createElement('div');
+    stepBody.className = 'plexisum-wizard-step';
+    body.appendChild(stepBody);
+    const preview = document.createElement('div');
+    preview.className = 'plexisum-chart-stage plexisum-wizard-preview';
+    body.appendChild(preview);
+    const nav = document.createElement('div');
+    nav.className = 'plexisum-wizard-nav';
+    body.appendChild(nav);
+
+    const chartData = () => {
+        const cells = typeof api.readRangeCells === 'function' ? api.readRangeCells(range) : null;
+        return Array.isArray(cells) && cells.length ? cells : selectedData;
+    };
+    const drawPreview = () => {
+        preview.innerHTML = new ChartEngine().create(chartData(), {
+            type: config.type,
+            title: config.title,
+            color: config.color,
             width: 360,
             height: 220,
         });
     };
-    typeSel.addEventListener('change', render);
+
+    const render = () => {
+        indicator.innerHTML = '';
+        CHART_WIZARD_STEPS.forEach((label, index) => {
+            const chip = document.createElement('span');
+            chip.className = `plexisum-wizard-step-chip${index === step ? ' is-active' : ''}${index < step ? ' is-done' : ''}`;
+            chip.textContent = `${index + 1}. ${label}`;
+            chip.setAttribute('aria-current', index === step ? 'step' : 'false');
+            indicator.appendChild(chip);
+        });
+
+        stepBody.innerHTML = '';
+        if (step === 0) {
+            const hint = document.createElement('p');
+            hint.className = 'plexisum-panel-hint';
+            hint.textContent = 'Choose the data range. The first row is used as headers.';
+            const field = document.createElement('input');
+            field.type = 'text';
+            field.className = 'plexisum-wizard-range';
+            field.value = range;
+            field.setAttribute('aria-label', 'Chart data range');
+            field.addEventListener('input', () => {
+                range = field.value;
+                drawPreview();
+            });
+            const pick = document.createElement('button');
+            pick.type = 'button';
+            pick.className = 'btn btn-secondary btn-sm';
+            pick.textContent = 'Pick on grid…';
+            pick.addEventListener('click', async () => {
+                const start = await api.showCellPicker({ title: 'Chart range — first cell', value: 'A1' });
+                if (!start) return;
+                const end = await api.showCellPicker({ title: 'Chart range — last cell', value: start });
+                if (!end) return;
+                range = `${start}:${end}`;
+                field.value = range;
+                drawPreview();
+            });
+            stepBody.append(hint, field, pick);
+        } else if (step === 1) {
+            const typeSel = document.createElement('select');
+            typeSel.setAttribute('aria-label', 'Chart type');
+            typeSel.innerHTML = ['column', 'bar', 'line', 'area', 'pie', 'donut']
+                .map((type) => `<option value="${type}"${config.type === type ? ' selected' : ''}>${type[0].toUpperCase()}${type.slice(1)}</option>`)
+                .join('');
+            typeSel.addEventListener('change', () => { config.type = typeSel.value; drawPreview(); });
+            const titleInput = document.createElement('input');
+            titleInput.type = 'text';
+            titleInput.value = config.title;
+            titleInput.setAttribute('aria-label', 'Chart title');
+            titleInput.addEventListener('input', () => { config.title = titleInput.value; drawPreview(); });
+            const colorInput = document.createElement('input');
+            colorInput.type = 'color';
+            colorInput.value = config.color;
+            colorInput.setAttribute('aria-label', 'Chart color');
+            colorInput.addEventListener('input', () => { config.color = colorInput.value; drawPreview(); });
+            stepBody.append(typeSel, titleInput, colorInput);
+        } else {
+            const summary = document.createElement('p');
+            summary.className = 'plexisum-panel-hint';
+            summary.textContent = `${config.type} chart · ${range} · preview updates live as you change earlier steps.`;
+            stepBody.appendChild(summary);
+        }
+
+        nav.innerHTML = '';
+        const back = document.createElement('button');
+        back.type = 'button';
+        back.className = 'btn btn-secondary btn-sm';
+        back.textContent = 'Back';
+        back.setAttribute('aria-label', 'Previous wizard step');
+        back.disabled = step === 0;
+        back.addEventListener('click', () => { step -= 1; render(); });
+        const next = document.createElement('button');
+        next.type = 'button';
+        next.className = 'btn btn-primary btn-sm';
+        next.textContent = step === CHART_WIZARD_STEPS.length - 1 ? 'Done' : 'Next';
+        next.setAttribute('aria-label', 'Next wizard step');
+        next.disabled = step === CHART_WIZARD_STEPS.length - 1;
+        next.addEventListener('click', () => { step += 1; render(); });
+        nav.append(back, next);
+        drawPreview();
+    };
     render();
+
     api.appendSaveButton(body, 'Save chart', () => ({
         featureType: 'chart',
         definition: {
-            type: typeSel.value,
-            title: state.title,
-            range: `${cellAddress(rowStart, columnStart)}:${cellAddress(rowEnd, columnEnd)}`,
+            type: config.type,
+            title: config.title,
+            color: config.color,
+            range,
         },
     }));
     }
-
     function openPivotPanel() {
     const { data, rowStart, columnStart, rowEnd, columnEnd } = api.readRangeData();
     const { body } = api.makePanel('Pivot table');
