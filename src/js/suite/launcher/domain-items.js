@@ -13,6 +13,7 @@ import { appLabelFor } from './catalog.js';
 import { setLauncherViewMode } from './preferences.js';
 import { renderSortControls } from './sort-controls.js';
 import { getFilters, matchesFilters, renderFilterBar, setFilters } from './filter-bar.js';
+import { setHighlightedText } from './highlight.js';
 import {
     applySelectionClick,
     getOrderedItemIds,
@@ -107,6 +108,13 @@ import {
     createFromTemplate,
     loadDomainHome,
     renderLocalDrafts,} from './domain-view.js';
+
+
+// The shared search box holds the active query for both instant in-memory
+// filtering and the debounced server search. Reuse it to mark matches on cards.
+function cardQuery() {
+    return elements().search?.value.trim() || '';
+}
 
 export function renderDomainItems(appId, items, hasMore = false) {
     const { recentGrid } = elements();
@@ -310,9 +318,9 @@ export function renderDomainCard(item, appId) {
         const copy = document.createElement('span');
         copy.className = 'plexistash-file-copy';
         const title = document.createElement('strong');
-        title.textContent = item.title || 'Untitled';
+        setHighlightedText(title, item.title || 'Untitled', cardQuery());
         const detail = document.createElement('span');
-        detail.textContent = stashItemMetaLine(item) || (item.scope === 'server' ? 'Shared' : 'Personal');
+        setHighlightedText(detail, stashItemMetaLine(item) || (item.scope === 'server' ? 'Shared' : 'Personal'), cardQuery());
         copy.append(title, detail);
         primary.appendChild(copy);
         if (item.pinned) {
@@ -346,7 +354,7 @@ export function renderDomainCard(item, appId) {
     const title = document.createElement('strong');
     title.textContent = item.title || 'Untitled';
     const detail = document.createElement('span');
-    detail.textContent = `Revision ${item.current_revision || 0}${item.scope === 'server' ? ' · shared' : ' · personal'}`;
+    setHighlightedText(detail, `Revision ${item.current_revision || 0}${item.scope === 'server' ? ' · shared' : ' · personal'}`, cardQuery());
     copy.append(title, detail);
     primary.appendChild(copy);
     primary.addEventListener('click', open);
@@ -525,9 +533,9 @@ export function renderArtifactDomainCard(item, appId) {
     const copy = document.createElement('span');
     copy.className = 'plexisuite-recent-copy';
     const title = document.createElement('strong');
-    title.textContent = item.title || 'Untitled document';
+    setHighlightedText(title, item.title || 'Untitled document', cardQuery());
     const summary = document.createElement('span');
-    summary.textContent = item.summary || `${appLabelFor(appId)} · ${artifactScopeLabel(item)}`;
+    setHighlightedText(summary, item.summary || `${appLabelFor(appId)} · ${artifactScopeLabel(item)}`, cardQuery());
     copy.append(title, summary);
     primary.appendChild(copy);
     card.appendChild(primary);

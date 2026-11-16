@@ -878,6 +878,13 @@
 }
 
 /* Launcher filter bar: owner, type, date, collection, pinned. */
+mark.plexisuite-search-match {
+    padding: 0 2px;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--accent) 35%, transparent);
+    color: var(--text-primary);
+}
+
 .plexisuite-filter-bar {
     display: flex;
     flex-wrap: wrap;
