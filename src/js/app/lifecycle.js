@@ -6,6 +6,22 @@ import {
 import { loadCurrentUser } from './user-panel.js';
 import { readStorage } from '../storage.js';
 
+// Deep links feed decodeURIComponent and then network calls. A malformed
+// percent escape threw out of startup, and an unbounded add_friend / invite
+// value became an oversized request. Decode defensively and bound every
+// URL-derived value before it is used.
+const MAX_DEEP_LINK_VALUE_LENGTH = 256;
+function decodeRoutePart(value) {
+    try {
+        const decoded = decodeURIComponent(value);
+        return decoded.length <= MAX_DEEP_LINK_VALUE_LENGTH ? decoded : '';
+    } catch {
+        return '';
+    }
+}
+function boundedParam(value) {
+    return value && value.length <= MAX_DEEP_LINK_VALUE_LENGTH ? value : null;
+}
 
 export let statusPollRate = 60000; // 60 seconds normal
 // Handle of the active server-status poll; startStatusPolling replaces it.
@@ -22,16 +38,16 @@ export async function handleInitialRoute() {
   const serverChannelMatch = path.match(/^\/app\/servers\/([^/]+)\/channels\/([^/]+)/);
   const dmMatch = path.match(/^\/app\/dms\/([^/]+)/);
   if (serverChannelMatch) {
-    route.server_id ||= decodeURIComponent(serverChannelMatch[1]);
-    route.channel_id ||= decodeURIComponent(serverChannelMatch[2]);
+    route.server_id ||= decodeRoutePart(serverChannelMatch[1]);
+    route.channel_id ||= decodeRoutePart(serverChannelMatch[2]);
   } else if (dmMatch) {
-    route.channel_id ||= decodeURIComponent(dmMatch[1]);
+    route.channel_id ||= decodeRoutePart(dmMatch[1]);
   }
 
   // Check for URL parameters (e.g., add_friend from QR code)
   const urlParams = new URLSearchParams(window.location.search);
-  const addFriendId = urlParams.get("add_friend");
-  const inviteCode = urlParams.get("invite");
+  const addFriendId = boundedParam(urlParams.get("add_friend"));
+  const inviteCode = boundedParam(urlParams.get("invite"));
 
   if (addFriendId) {
     // Handle add friend from QR code
