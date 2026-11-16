@@ -821,10 +821,17 @@ function showTierLimitsTooltip(event, tierName, tierLimits) {
     };
     
     const formatValue = (key, value) => {
-        if (value === -1) return 'Unlimited';
-        if (key === 'max_file_size_mb') return `${value} MB`;
-        if (key.includes('minutes')) return `${value} min`;
-        return value.toLocaleString();
+        // tier_limits comes from the server (getUser/getMyFeatures). Coerce to
+        // a finite number first: a string such as `<img src=x onerror=...>`
+        // used to flow through value.toLocaleString() (a no-op on strings)
+        // straight into the innerHTML below as live markup. Non-numeric
+        // values now render as a harmless dash.
+        const n = Number(value);
+        if (!Number.isFinite(n)) return '—';
+        if (n === -1) return 'Unlimited';
+        if (key === 'max_file_size_mb') return `${n} MB`;
+        if (key.includes('minutes')) return `${n} min`;
+        return n.toLocaleString();
     };
     
     let limitsHtml = '';
@@ -835,7 +842,7 @@ function showTierLimitsTooltip(event, tierName, tierLimits) {
             limitsHtml += `
                 <div class="tier-limit-row ${isUnlimited ? 'unlimited' : ''}">
                     <span class="tier-limit-label">${label}</span>
-                    <span class="tier-limit-value">${value}</span>
+                    <span class="tier-limit-value">${window.escapeHtml(value)}</span>
                 </div>
             `;
         }
