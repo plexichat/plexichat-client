@@ -74,6 +74,8 @@ export function countPages(html, options = {}) {
  * current page in range. Returns the new count.
  */
 export function updatePageCount(state, root, options = {}) {
+    // With no document to measure, keep whatever page count the caller set.
+    if (!root && options.contentHtml == null) return state.pageCount || 1;
     const pages = countPages(root ? root.innerHTML : (options.contentHtml || ''), {
         pageSize: options.pageSize != null ? options.pageSize : state.pageSize,
         orientation: options.orientation != null ? options.orientation : state.orientation,
