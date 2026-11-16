@@ -346,7 +346,14 @@ const MessageParser = {
         const userVotes = new Set((results?.user_votes || []).map(v => String(v)));
         const userVoted = results?.user_voted || userVotes.size > 0;
         const showResults = resultsOptions.length > 0 && resultsOptions.every(opt => opt.vote_count !== null) && !message._forceVoteMode;
-        const totalVotes = (results?.total_votes ?? poll.total_votes ?? 0);
+        // Poll tallies are server-provided numbers. Coerce them to finite
+        // non-negative integers so a hostile string cannot reach the innerHTML
+        // below as live markup (stored XSS via a malicious/compromised server).
+        const toVoteCount = (value) => {
+            const n = Number(value);
+            return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+        };
+        const totalVotes = toVoteCount(results?.total_votes ?? poll.total_votes ?? 0);
         const canVote = !poll.is_ended && (!userVoted || message._forceVoteMode);
         const typeText = poll.allow_multiple_choice ? "Multiple choice" : "Single choice";
         const statusText = poll.is_ended ? "Closed" : (poll.ends_at ? `Ends ${formatTimestamp(poll.ends_at, false, true)}` : "No end");
@@ -359,7 +366,7 @@ const MessageParser = {
             const badgeHtml = isSelected ? '<span class="poll-voted-badge"><i class="ph ph-check"></i> You voted</span>' : '';
 
             if (showResults) {
-                const count = resultsMap.get(optId)?.vote_count ?? 0;
+                const count = toVoteCount(resultsMap.get(optId)?.vote_count ?? 0);
                 const percent = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
                 const selectedClass = isSelected ? " poll-option-selected" : "";
 
@@ -367,7 +374,7 @@ const MessageParser = {
                     <div class="poll-option-results${selectedClass}">
                         <div class="poll-option-header">
                             <span class="poll-option-text">${optText}${badgeHtml}</span>
-                            <span class="poll-option-count">${count}</span>
+                            <span class="poll-option-count">${window.escapeHtml(String(count))}</span>
                         </div>
                         <div class="poll-bar"><div class="poll-bar-fill" style="width: ${percent}%"></div></div>
                     </div>
@@ -403,7 +410,7 @@ const MessageParser = {
             voteButton ? `<button class="btn btn-primary btn-sm poll-vote-submit" data-poll-id="${window.escapeHtml(String(pollId))}" data-message-id="${window.escapeHtml(String(message.id))}">Vote</button>` : ''
         ].filter(Boolean).join('');
         const hiddenNote = !showResults && !showResultsButton ? `<div class="poll-results-hidden">Results hidden</div>` : '';
-        return `<div class="message-poll" data-poll-id="${window.escapeHtml(String(pollId))}"><div class="poll-question">${window.escapeHtml(poll.question || "")}</div><div class="poll-meta">${metaText}</div><div class="poll-options">${optionsHtml}</div><div class="poll-footer">${hiddenNote}${footerButtons}</div></div>`;
+        return `<div class="message-poll" data-poll-id="${window.escapeHtml(String(pollId))}"><div class="poll-question">${window.escapeHtml(poll.question || "")}</div><div class="poll-meta">${window.escapeHtml(metaText)}</div><div class="poll-options">${optionsHtml}</div><div class="poll-footer">${hiddenNote}${footerButtons}</div></div>`;
     },
 
     renderEmbeds(embeds, isOwn = false) {
