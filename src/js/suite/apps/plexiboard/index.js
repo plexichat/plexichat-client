@@ -41,3 +41,4 @@ export * from './workspace.js';
 export * from './presence.js';
 export * from './tools.js';
 export * from './history.js';
+export * from './readonly.js';

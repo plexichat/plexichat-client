@@ -1097,3 +1097,31 @@
 .plexiboard-sync-status[data-connection="offline"] .plexiboard-sync-fill {
     background: #ff9b9b;
 }
+
+/* ==================== PlexiBoard read-only ==================== */
+.plexiboard-readonly-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid rgb(255 184 0 / 0.3);
+    border-radius: var(--radius-md);
+    background: rgb(255 184 0 / 0.1);
+    color: #ffd166;
+}
+
+.plexiboard-readonly-icon {
+    font-size: var(--text-lg);
+}
+
+.plexiboard-readonly-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: var(--text-xs);
+    line-height: 1.4;
+}
+
+.plexiboard-readonly-copy strong {
+    font-size: var(--text-sm);
+}
