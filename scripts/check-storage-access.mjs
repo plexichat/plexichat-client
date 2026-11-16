@@ -25,7 +25,7 @@ const SKIP_DIRS = new Set(["node_modules", "dist", "test-results"]);
 const CODE = /\.(?:js|mjs|cjs)$/;
 const ACCESS = /(?:\bwindow\s*\.\s*)?\b(?:local|session)Storage\b/g;
 /** `safeStorageRemove(localStorage, ...)` guards on the caller's behalf. */
-const SAFE_ARGUMENT = /\bsafeStorage[A-Za-z]*\s*\(\s*$/;
+const SAFE_ARGUMENT = /\bsafeStorage[A-Za-z]*\s*\($/;
 
 function walk(dir, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -120,8 +120,9 @@ for (const file of walk(ROOT)) {
 
   for (const match of masked.matchAll(ACCESS)) {
     const at = match.index;
-    const lineStart = lineStarts[lineOf(at) - 1];
-    if (SAFE_ARGUMENT.test(masked.slice(lineStart, at))) continue;
+    // The call name is whatever sits just before the argument, however many
+    // lines the call was wrapped across.
+    if (SAFE_ARGUMENT.test(masked.slice(0, at).replace(/\s+$/, ""))) continue;
     accesses++;
     if (guards.some(([from, to]) => at > from && at < to)) continue;
     failures.push(`${file}:${lineOf(at)} ${match[0].replace(/\s+/g, "")}`);
