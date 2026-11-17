@@ -30,6 +30,7 @@ import { installRender } from './local-viewer/render.js';
 import { installEditing } from './local-viewer/editing.js';
 import { installFill } from './local-viewer/fill.js';
 import { installPersistence } from './local-viewer/persistence.js';
+import { installSearchReplace } from './local-viewer/search-replace.js';
 
 export function mountLocalPlexisum(container, {
     handle,
@@ -101,7 +102,13 @@ export function mountLocalPlexisum(container, {
     downloadBtn.textContent = 'Download .plexisum';
     downloadBtn.addEventListener('click', () => void api.downloadFile());
 
-    toolbar.append(back, title, spacer, downloadBtn);
+    const findBtn = document.createElement('button');
+    findBtn.type = 'button';
+    findBtn.className = 'btn btn-secondary btn-sm';
+    findBtn.textContent = 'Find & Replace';
+    findBtn.setAttribute('aria-label', 'Find and replace across sheets');
+    findBtn.addEventListener('click', () => api.openSearchReplace());
+    toolbar.append(back, title, spacer, findBtn, downloadBtn);
 
     // A locally-opened file that still carries its server workbook id can be
     // merged back once the server is reachable again.
@@ -370,6 +377,7 @@ export function mountLocalPlexisum(container, {
     installEditing(ctx);
     installFill(ctx);
     installPersistence(ctx);
+    installSearchReplace(ctx);
     api.loadSheet();
 
     // Formula error tooltips: hovering (or focusing) a cell that evaluates to
