@@ -159,7 +159,7 @@ function renderThreadsList(threads, archived=false) {
     el.innerHTML = threads.map(t => {
         const state = t.state || (t.locked?'locked':'active');
         const count = t.message_count ?? 0;
-        return `<div class="thread-row" data-thread-id="${t.id}">
+        return `<div class="thread-row" data-thread-id="${window.escapeAttribute(String(t.id))}">
             <div class="thread-row-main">
                 <span class="thread-name">${window.escapeHtml(t.name||'Untitled')}</span>
                 <span class="thread-meta">${window.escapeHtml(state)} · ${count} msgs</span>
