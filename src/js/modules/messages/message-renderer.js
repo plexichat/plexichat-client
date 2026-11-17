@@ -458,7 +458,7 @@ const MessageRenderer = {
                         return '<button type="button" class="status-icon sent" disabled><i class="ph ph-check" aria-hidden="true"></i></button>';
                     })()}</div>
                     ` : ""}
-                    <div class="message-text">${this.renderMessageContent(message.content)}${edited}</div>
+                    <div class="message-text">${this.getParsedContent(message)}${edited}</div>
                     ${(() => {
                     if (!message.attachments || message.attachments.length === 0) return "";
                     const content = message.content || "";
@@ -643,6 +643,58 @@ const MessageRenderer = {
     },
 
     _ALLOWED_URL_SCHEMES: ["http:", "https:", "mailto:", "/"],
+
+    // Bounded memo of parsed message content. Keyed by message id + edit
+    // revision (edited_at, falling back to created_at) so edits re-parse, with
+    // the source string stored alongside to catch late content changes (e.g.
+    // decryption) that do not bump the revision.
+    CONTENT_CACHE_MAX: 256,
+    _contentCache: null,
+
+    contentRevision(message) {
+        const revision = message ? (message.edited_at ?? message.created_at ?? '') : '';
+        return String(revision);
+    },
+
+    contentCacheKey(message) {
+        const id = message && message.id != null ? String(message.id) : '';
+        return `${id}|${this.contentRevision(message)}`;
+    },
+
+    // Content containing these tokens makes the parser allocate random
+    // placeholder ids and schedule media/embed timers. Caching that HTML would
+    // strand the timers on a detached node, so it is parsed fresh each time.
+    isCacheableContent(content) {
+        if (!content) return true;
+        return !/\[Attachment:/.test(content)
+            && !/\/invite\//.test(content)
+            && !/https?:\/\/[^\s<"']+\.(?:jpg|jpeg|png|gif|webp)/i.test(content)
+            && !/&lt;a?:[a-zA-Z0-9_]+:\d+&gt;/.test(content);
+    },
+
+    getParsedContent(message) {
+        if (!this._contentCache) this._contentCache = new Map();
+        const cache = this._contentCache;
+        const source = (message && message.content) || '';
+        const key = this.contentCacheKey(message);
+        const hit = cache.get(key);
+        if (hit && hit.source === source) return hit.html;
+
+        const html = this.renderMessageContent(source);
+        if (this.isCacheableContent(source)) {
+            const max = Number(this.CONTENT_CACHE_MAX) > 0 ? Number(this.CONTENT_CACHE_MAX) : 256;
+            if (cache.size >= max) {
+                const oldest = cache.keys().next().value;
+                if (oldest !== undefined) cache.delete(oldest);
+            }
+            cache.set(key, { source, html });
+        }
+        return html;
+    },
+
+    clearContentCache() {
+        if (this._contentCache) this._contentCache.clear();
+    },
 
     // Delegate to MessageParser for content rendering
     renderMessageContent(content) {
