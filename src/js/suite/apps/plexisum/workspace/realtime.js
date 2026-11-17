@@ -1,6 +1,7 @@
 
 import { getSumWorkbook, setSumPresence } from '../../../../api/sum.js';
 import { SumRealtime } from '../../../shared/sum-realtime.js';
+import { collaboratorName, createCursorLayer, renderPresenceChip } from '../local-viewer/collaborators.js';
 
 // ── Offline operation queue ──────────────────────────────────────────────────
 //
@@ -264,7 +265,31 @@ export function renderOfflineQueue({ queue, onRetryAll, onRetryOne, onReconnect,
 }
 
 export function installRealtime(ctx) {
-        const { state, root, toolbar, api } = ctx;
+        const { state, root, toolbar, api, gridHost } = ctx;
+
+    // Collaborator badges float over the grid rather than the toolbar so the
+    // pointer position is visible even when a long name would not fit a chip.
+    const cursorLayer = createCursorLayer(gridHost || root);
+
+    function collaboratorFor(userId) {
+        if (userId == null) return null;
+        return (state.presence || []).find((user) => String(user.user_id) === String(userId)) || null;
+    }
+
+    function showCollaboratorCursor(userId, row, column) {
+        if (state.disposed || userId == null) return null;
+        const known = collaboratorFor(userId);
+        return cursorLayer.show({
+            userId,
+            name: collaboratorName(known || { user_id: userId }),
+            row,
+            column,
+        });
+    }
+
+    function hideCollaboratorCursor(userId) {
+        cursorLayer.hide(userId);
+    }
 
     async function refreshPresence() {
         const result = await setSumPresence(state.workbookId);
@@ -284,11 +309,7 @@ export function installRealtime(ctx) {
         }
         chips.innerHTML = '';
         state.presence.forEach((user) => {
-            const chip = document.createElement('span');
-            chip.className = 'plexisum-presence-chip';
-            chip.textContent = (user.username || `user-${user.user_id}`).slice(0, 12);
-            chip.setAttribute('title', (user.username || `user-${user.user_id}`));
-            chips.appendChild(chip);
+            chips.appendChild(renderPresenceChip(user));
         });
     }
 
@@ -309,6 +330,18 @@ export function installRealtime(ctx) {
         // cell values in the local grid (or the Univer view).
         if (resultRevision <= Number(state.lastRemoteRevision || 0)) {
             return;
+        }
+        // Show who made the edit at the edited cell. The actor id comes from
+        // the gateway frame; presence supplies the full name and stable color.
+        const firstCell = op.cells.find((cell) => (
+            Number.isFinite(Number(cell?.row)) && Number.isFinite(Number(cell?.column))
+        ));
+        if (firstCell) {
+            showCollaboratorCursor(
+                payload.actor_id ?? payload.user_id,
+                Number(firstCell.row),
+                Number(firstCell.column),
+            );
         }
         // The engine paints the delta (batched into one command); structural
         // or other-sheet ops return 'reload' and the viewport refetch repaints
@@ -537,7 +570,9 @@ export function installRealtime(ctx) {
         }
         if (state.disposed) return;
         if (typeof window.showToast === 'function' && eventData.actor_id) {
-            window.showToast(`Workbook updated by user ${eventData.actor_id}`, 'info');
+            const actor = collaboratorFor(eventData.actor_id);
+            const label = collaboratorName(actor || { user_id: eventData.actor_id });
+            window.showToast(`Workbook updated by ${label}`, 'info');
         }
         if (eventData.kind === 'comment' && Array.isArray(eventData.mentions)) {
             const selfId = window.AppState?.currentUser?.id;
@@ -624,6 +659,7 @@ export function installRealtime(ctx) {
         if (state.onlineHandler) window.removeEventListener('online', state.onlineHandler);
         if (state.offlineHandler) window.removeEventListener('offline', state.offlineHandler);
         if (offlinePanel) offlinePanel.remove();
+        cursorLayer.clear();
         if (state.pendingTimer) window.clearTimeout(state.pendingTimer);
         if (state.keydownHandler) {
             document.removeEventListener('keydown', state.keydownHandler, true);
@@ -651,6 +687,9 @@ export function installRealtime(ctx) {
         reconnectFlow,
         updateOfflineUi,
         onOfflineChange,
+        showCollaboratorCursor,
+        hideCollaboratorCursor,
+        collaboratorCursors: cursorLayer,
         offlineQueue: queue,
         isOffline: () => isOffline(),
     });

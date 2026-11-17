@@ -657,3 +657,65 @@
     gap: 0.5rem;
     margin-top: 1rem;
 }
+
+/* ── 6. Collaborator presence + cursor badges ───────────────────────────── */
+.plexisum-presence {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    align-items: center;
+}
+
+.plexisum-presence-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    max-width: 16rem;
+    padding: 0.15rem 0.45rem;
+    border: 1px solid var(--collaborator-color, var(--border, #ccc));
+    border-radius: 999px;
+    font-size: 0.8rem;
+    overflow-wrap: anywhere;
+}
+
+.plexisum-presence-dot {
+    flex: 0 0 auto;
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 50%;
+    background: var(--collaborator-color, var(--accent, #4a90e2));
+}
+
+.plexisum-collab-cursors {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+}
+
+.plexisum-collab-cursor {
+    position: absolute;
+    top: 0.4rem;
+    left: 0.4rem;
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+    max-width: 16rem;
+    padding: 0.15rem 0.4rem;
+    border-left: 3px solid var(--collaborator-color, var(--accent, #4a90e2));
+    border-radius: 3px;
+    background: var(--bg-secondary, #fff);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
+    font-size: 0.78rem;
+    overflow-wrap: anywhere;
+}
+
+.plexisum-collab-cursor-name {
+    font-weight: 600;
+    color: var(--collaborator-color, var(--text-primary, #222));
+}
+
+.plexisum-collab-cursor-cell {
+    color: var(--text-secondary, #666);
+}
