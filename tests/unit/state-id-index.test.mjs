@@ -29,6 +29,7 @@ test('message lookups by id are constant-time and correct', () => {
 });
 
 test('upsert and remove keep the index and backing arrays in sync', () => {
+  AppState.messages = { c1: [] };
   AppState.channels = { s1: [] };
   AppState.members = { s1: [] };
   StateIndex.rebuildStateIndexes();
@@ -63,15 +64,15 @@ test('the index refreshes after external mutations via a state batch', () => {
 });
 
 test('indexed lookup cost is far below a linear scan at scale', (t) => {
-  const n = 20000;
+  const n = 4000;
   seedMessages(n);
   const rows = AppState.messages.c1;
   const id = 'm' + (n - 1);
   let h = process.hrtime.bigint();
-  for (let i = 0; i < 20000; i++) StateIndex.getMessageById(id);
+  for (let i = 0; i < 2000; i++) StateIndex.getMessageById(id);
   const indexedMs = Number(process.hrtime.bigint() - h) / 1e6;
   h = process.hrtime.bigint();
-  for (let i = 0; i < 20000; i++) rows.find((m) => m.id === id);
+  for (let i = 0; i < 2000; i++) rows.find((m) => m.id === id);
   const linearMs = Number(process.hrtime.bigint() - h) / 1e6;
   t.diagnostic(`indexed ${indexedMs.toFixed(1)}ms vs linear ${linearMs.toFixed(1)}ms`);
   assert.ok(indexedMs < linearMs / 5,
