@@ -11,6 +11,7 @@
  */
 
 import { ClientFormulaRuntime } from './client-formulas.js';
+import { attachFormulaErrorTooltips } from './client-formulas.js';
 import {
     MAX_ROWS,
     MAX_COLUMNS,
@@ -371,6 +372,18 @@ export function mountLocalPlexisum(container, {
     installPersistence(ctx);
     api.loadSheet();
 
+    // Formula error tooltips: hovering (or focusing) a cell that evaluates to
+    // #REF!/#VALUE!/#DIV/0! explains the error and offers jump-to-cause links.
+    const disposeErrorTooltips = attachFormulaErrorTooltips(gridWrap, {
+        cells: state.cells,
+        keyFor: (row, column) => cellKey(row, column),
+        onJump: (cause) => {
+            if (cause.row == null || cause.column == null) return;
+            api.selectCell(cause.row, cause.column);
+            root.focus();
+        },
+    });
+
     // When a linked draft is opened live after reconnecting (e.g. from the
     // launcher's merge prompt), merge the pending edits immediately instead of
     // waiting for the user to click Sync.
@@ -396,6 +409,7 @@ export function mountLocalPlexisum(container, {
                 window.removeEventListener('online', api.onReconnect);
                 window.removeEventListener('pagehide', api.onPageHide);
             }
+            disposeErrorTooltips();
             root.remove();
             flush
                 .catch(() => {})

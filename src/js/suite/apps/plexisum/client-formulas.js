@@ -14,6 +14,7 @@ import { createFormulaEngine } from './formula-engine/index.js';
 import { createRangeReader, populateColumnIndex } from './formula-engine/column-store.js';
 import { DependencyIndex } from './formula-engine/dependency-index.js';
 import { detectContentType, formatSmartValue, idealAlignment } from './dynamic-format.js';
+import { explainFormulaError, normalizeFormulaError, renderErrorTooltip, attachFormulaErrorTooltips } from './formula-engine/error-explain.js';
 
 const MAX_COLUMNS = 16_384;
 
@@ -331,6 +332,24 @@ export class ClientFormulaRuntime {
             }
         }
     }
+
+    /**
+     * Explain an error cell, resolving its likely cause cells against the live
+     * grid. Returns null when the cell is not an error.
+     * @param {number} row
+     * @param {number} col
+     */
+    explainError(row, col) {
+        const cell = this.cells.get(this._encode(row, col));
+        if (!cell) return null;
+        const errorValue = cell.computed ?? (cell.value_type === 'error' ? cell.value : null);
+        if (!normalizeFormulaError(errorValue)) return null;
+        return explainFormulaError(errorValue, {
+            formula: cell.formula,
+            cell,
+            getCell: (r, c) => this.cells.get(this._encode(r, c)),
+        });
+    }
 }
 
 /**
@@ -409,3 +428,5 @@ export function cellAlignment(cell) {
 }
 
 export { detectContentType, formatSmartValue };
+
+export { explainFormulaError, normalizeFormulaError, renderErrorTooltip, attachFormulaErrorTooltips };
