@@ -719,3 +719,28 @@
 .plexisum-collab-cursor-cell {
     color: var(--text-secondary, #666);
 }
+
+/* ── 7. Selection statistics strip ──────────────────────────────────────── */
+.plexisum-selection-stats {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    gap: 0.35rem 1rem;
+    align-items: center;
+    padding: 0.2rem 0.75rem;
+    border-top: 1px solid var(--border, #ddd);
+    background: var(--bg-tertiary, #f7f7f7);
+    color: var(--text-secondary, #555);
+    font-size: 0.8rem;
+}
+
+.psst-range {
+    font-weight: 600;
+    color: var(--text-primary, #222);
+}
+
+.psst-count,
+.psst-sum,
+.psst-average {
+    white-space: nowrap;
+}

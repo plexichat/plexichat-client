@@ -31,6 +31,7 @@ import { installEditing } from './local-viewer/editing.js';
 import { installFill } from './local-viewer/fill.js';
 import { installPersistence } from './local-viewer/persistence.js';
 import { installSearchReplace } from './local-viewer/search-replace.js';
+import { installStatus } from './local-viewer/status.js';
 
 export function mountLocalPlexisum(container, {
     handle,
@@ -374,6 +375,7 @@ export function mountLocalPlexisum(container, {
         api,
     };
     installRender(ctx);
+    installStatus(ctx);
     installEditing(ctx);
     installFill(ctx);
     installPersistence(ctx);

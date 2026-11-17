@@ -2,6 +2,7 @@
 import { getSumWorkbook, setSumPresence } from '../../../../api/sum.js';
 import { SumRealtime } from '../../../shared/sum-realtime.js';
 import { collaboratorName, createCursorLayer, renderPresenceChip } from '../local-viewer/collaborators.js';
+import { computeSelectionStats, createStatsStrip } from '../local-viewer/selection-stats.js';
 
 // ── Offline operation queue ──────────────────────────────────────────────────
 //
@@ -265,7 +266,51 @@ export function renderOfflineQueue({ queue, onRetryAll, onRetryOne, onReconnect,
 }
 
 export function installRealtime(ctx) {
-        const { state, root, toolbar, api, gridHost } = ctx;
+        const { state, root, toolbar, api, gridHost, statusBar, statusEl } = ctx;
+
+    // A dedicated statistics strip sits next to the transient status message:
+    // setStatus() clears its own element, so the two must not share a node.
+    const statsStrip = createStatsStrip();
+    const anchor = statusBar || statusEl;
+    if (anchor && typeof anchor.after === 'function') anchor.after(statsStrip);
+    else if (root && typeof root.appendChild === 'function') root.appendChild(statsStrip);
+
+    function updateSelectionStats() {
+        if (state.disposed) return;
+        const range = state.selectedRange || {
+            startRow: state.selectedRow || 0,
+            startColumn: state.selectedColumn || 0,
+            endRow: state.selectedRow || 0,
+            endColumn: state.selectedColumn || 0,
+        };
+        const bounds = {
+            rowStart: Math.min(range.startRow, range.endRow),
+            rowEnd: Math.max(range.startRow, range.endRow),
+            columnStart: Math.min(range.startColumn, range.endColumn),
+            columnEnd: Math.max(range.startColumn, range.endColumn),
+        };
+        const stats = computeSelectionStats(state.cells, bounds, {
+            key: (row, column) => api.cellKey(row, column),
+        });
+        const first = `${String.fromCharCode(65 + (bounds.columnStart % 26))}${bounds.rowStart + 1}`;
+        const last = `${String.fromCharCode(65 + (bounds.columnEnd % 26))}${bounds.rowEnd + 1}`;
+        statsStrip.update(stats, first === last ? first : `${first}:${last}`);
+    }
+
+    let statsFrame = null;
+    function scheduleStatsUpdate() {
+        if (statsFrame) return;
+        statsFrame = setTimeout(() => {
+            statsFrame = null;
+            updateSelectionStats();
+        }, 0);
+    }
+    const onStatsPointer = () => scheduleStatsUpdate();
+    const onStatsKey = () => scheduleStatsUpdate();
+    if (gridHost && typeof gridHost.addEventListener === 'function') {
+        gridHost.addEventListener('mouseup', onStatsPointer);
+        gridHost.addEventListener('keyup', onStatsKey);
+    }
 
     // Collaborator badges float over the grid rather than the toolbar so the
     // pointer position is visible even when a long name would not fit a chip.
@@ -660,6 +705,12 @@ export function installRealtime(ctx) {
         if (state.offlineHandler) window.removeEventListener('offline', state.offlineHandler);
         if (offlinePanel) offlinePanel.remove();
         cursorLayer.clear();
+        if (statsFrame) clearTimeout(statsFrame);
+        if (gridHost && typeof gridHost.removeEventListener === 'function') {
+            gridHost.removeEventListener('mouseup', onStatsPointer);
+            gridHost.removeEventListener('keyup', onStatsKey);
+        }
+        statsStrip.remove();
         if (state.pendingTimer) window.clearTimeout(state.pendingTimer);
         if (state.keydownHandler) {
             document.removeEventListener('keydown', state.keydownHandler, true);
@@ -690,6 +741,8 @@ export function installRealtime(ctx) {
         showCollaboratorCursor,
         hideCollaboratorCursor,
         collaboratorCursors: cursorLayer,
+        updateSelectionStats,
+        selectionStatsStrip: statsStrip,
         offlineQueue: queue,
         isOffline: () => isOffline(),
     });

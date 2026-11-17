@@ -61,6 +61,7 @@ export function installRender(ctx) {
         if (!td) return;
         const cell = state.cells.get(cellKey(row, column));
         td.textContent = cell ? smartDisplayValue(cell) : '';
+        api.updateSelectionStats?.();
     }
 
     function paintAll() {
@@ -68,6 +69,7 @@ export function installRender(ctx) {
             const cell = state.cells.get(key);
             td.textContent = cell ? smartDisplayValue(cell) : '';
         }
+        api.updateSelectionStats?.();
     }
 
     function buildGrid() {
@@ -147,6 +149,7 @@ export function installRender(ctx) {
         address.textContent = cellAddress(clampedRow, clampedCol);
         input.value = rawCellText(state.cells.get(cellKey(clampedRow, clampedCol)));
         api.paintSelection();
+        api.updateSelectionStats?.();
         const td = cellEls.get(cellKey(clampedRow, clampedCol));
         td?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
