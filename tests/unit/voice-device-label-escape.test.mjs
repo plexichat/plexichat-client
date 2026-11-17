@@ -41,9 +41,13 @@ test('device ids and labels are escaped in the voice selectors', async () => {
   await new Promise((resolve) => setImmediate(resolve));
 
   assert.equal(window.__pwned, undefined, 'no injected handler may run');
+  // happy-dom re-serializes `<`/`>` inside quoted attribute values literally,
+  // so assert on the DOM structure rather than on the raw innerHTML string:
+  // the escaped quotes keep the payload inside the value attribute.
+  assert.equal(document.querySelectorAll('img').length, 0,
+    'payload must not become a real element');
   for (const id of ['voice-input-device', 'voice-output-device']) {
     const html = String(document.getElementById(id).innerHTML);
-    assert.ok(!html.includes('<img'), `${id}: payload must not become an element`);
     assert.ok(html.includes('&quot;'), `${id}: quotes escaped`);
   }
   assert.ok(String(document.getElementById('voice-input-device').innerHTML).includes('Normal Mic'),

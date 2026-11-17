@@ -31,11 +31,11 @@ const { loadServerInvites } = await import(
 );
 
 test('invite counters render as inert text, numeric counts still format', async () => {
-    document.body.innerHTML = '<div id="invites-list"></div>';
+    document.body.innerHTML = '<div id="server-invites-list"></div>';
     await loadServerInvites('srv-1');
 
     assert.equal(window.__pwned, undefined, 'no injected handler may run');
-    const html = String(document.getElementById('invites-list').innerHTML);
+    const html = String(document.getElementById('server-invites-list').innerHTML);
     assert.ok(!html.includes('<img'), 'payload must not become an element');
     assert.ok(html.includes('0 uses'), 'hostile count coerced to zero');
     assert.ok(html.includes('3/10 uses'), 'legitimate counts still render');
