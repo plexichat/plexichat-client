@@ -38,6 +38,27 @@ export const MAX_LOOP_ITERATIONS = 100000;
 // an allocation the engine cannot honour. Shared with the server engine.
 export const MAX_BLOCK_CELLS = 1_048_576;
 
+// Bounded per-evaluation memo table for repeated sub-expressions. A formula
+// can contain the same subtree more than once -- (A1+B1)*(A1+B1),
+// IF(A1>0, A1*B1, A1*B1), SUM(A1:A10)+SUM(A1:A10) -- and each occurrence
+// parses into a distinct AST node that was previously evaluated from scratch.
+// The table is scoped to ONE top-level evaluate() call (cleared whenever a
+// fresh seen-set starts) so a memoised result can never outlive the cell
+// values it was computed against. It is bounded: past the cap the oldest
+// entry is evicted, so a pathological formula cannot grow memory without limit.
+const DEFAULT_MEMO_LIMIT = 4096;
+
+// A subtree containing one of these is not reproducible from its text alone:
+// a second call returns a different value even when the arguments and the
+// cells are identical. RAND()+RAND() must still draw two independent numbers
+// within a single formula.
+const VOLATILE_FUNCTIONS = new Set(['RAND', 'RANDBETWEEN', 'RANDARRAY', 'NOW', 'TODAY']);
+
+// LET/LAMBDA/INVOKE bind names in a dynamic scope stack. Their result is a
+// function of the bindings as well as the subtree text, so they are excluded
+// from memoisation (as is everything evaluated while a scope is active).
+const SCOPE_FUNCTIONS = new Set(['LET', 'LAMBDA']);
+
 // A complete signed decimal, optionally in scientific notation. Excel reads a
 // text argument as a number only when the *whole* string does: parseFloat()
 // stops at the first character it cannot read, so "2abc" was silently treated
@@ -259,6 +280,16 @@ export class FormulaEvaluator {
         this.functionRegistry = new Map();
         this.cache = new Map();
         this.used = 0;
+        // Sub-expression memo table, scoped to a single top-level evaluation.
+        // `nodeInfo` caches each node's canonical signature in a WeakMap so the
+        // (potentially deep) signature walk is paid at most once per node.
+        this.memoLimit = Number.isFinite(options.memoLimit)
+            ? Math.max(0, Math.floor(options.memoLimit))
+            : DEFAULT_MEMO_LIMIT;
+        this.memo = new Map();
+        this.nodeInfo = new WeakMap();
+        this.memoHits = 0;
+        this.memoMisses = 0;
         this.maxDependencies = options.maxDependencies || MAX_DEPENDENCIES;
         this.maxCallDepth = options.maxCallDepth || MAX_CALL_DEPTH;
         // When true, evaluate() skips the formula-string result cache. Used by
@@ -276,6 +307,90 @@ export class FormulaEvaluator {
         // Each entry is a plain object mapping NAME -> value; lookup walks the
         // stack from innermost scope outwards.
         this.scopeStack = [{}];
+    }
+
+    /**
+     * Canonical signature of an AST subtree, memoised per node in a WeakMap.
+     *
+     * Two textually identical sub-expressions parse into distinct node objects,
+     * so identity cannot detect a repeat; a structural signature can. The
+     * `pure` flag is false when the subtree contains a volatile function or a
+     * scope-binding construct, whose result depends on more than the text.
+     *
+     * @param {ASTNode} node - Subtree root
+     * @returns {{key: string, pure: boolean}}
+     */
+    _nodeInfo(node) {
+        let info = this.nodeInfo.get(node);
+        if (info === undefined) {
+            info = this._buildNodeInfo(node);
+            this.nodeInfo.set(node, info);
+        }
+        return info;
+    }
+
+    _buildNodeInfo(node) {
+        // Length-prefixed flat keys keep the signature size linear in the
+        // number of nodes. Nesting JSON.stringify of a child key instead
+        // re-escapes every quote at each level, making a left-deep chain of
+        // ~40 binary ops produce megabyte keys (and a 60s evaluation).
+        const join = (tag, parts) => {
+            let out = tag + '(';
+            for (const part of parts) out += part.length + ':' + part;
+            return out + ')';
+        };
+        const pure = (info) => info.pure;
+        switch (node.type) {
+            case NodeType.NUMBER:
+                return { key: join('n', [String(node.value)]), pure: true };
+            case NodeType.STRING:
+                return { key: join('s', [String(node.value)]), pure: true };
+            case NodeType.BOOLEAN:
+                return { key: node.value ? 'T' : 'F', pure: true };
+            case NodeType.BLANK:
+                return { key: '_', pure: true };
+            case NodeType.CELL_REF:
+                return { key: join('c', [String(node.value).toUpperCase()]), pure: true };
+            case NodeType.RANGE_REF: {
+                const range = typeof node.value === 'string'
+                    ? node.value
+                    : (node.children || []).map(child => this._nodeInfo(child).key).join(',');
+                return { key: join('r', [String(range).toUpperCase()]), pure: true };
+            }
+            case NodeType.BINARY_OP: {
+                const left = this._nodeInfo(node.children[0]);
+                const right = this._nodeInfo(node.children[1]);
+                return {
+                    key: join('b', [String(node.value), left.key, right.key]),
+                    pure: left.pure && right.pure,
+                };
+            }
+            case NodeType.UNARY_OP: {
+                const operand = this._nodeInfo(node.children[0]);
+                return {
+                    key: join('u', [String(node.value), operand.key]),
+                    pure: operand.pure,
+                };
+            }
+            case NodeType.FUNCTION_CALL: {
+                const children = (node.children || []).map(child => this._nodeInfo(child));
+                return {
+                    key: join('f', [String(node.value), ...children.map(child => child.key)]),
+                    pure: !VOLATILE_FUNCTIONS.has(node.value)
+                        && !SCOPE_FUNCTIONS.has(node.value)
+                        && children.every(pure),
+                };
+            }
+            case NodeType.INVOKE: {
+                const children = (node.children || []).map(child => this._nodeInfo(child));
+                return {
+                    key: join('i', children.map(child => child.key)),
+                    pure: false,
+                };
+            }
+            default:
+                return { key: join('?', [String(node.type)]), pure: false };
+        }
     }
 
     /**
@@ -372,6 +487,12 @@ export class FormulaEvaluator {
         // #NUM!, including `SUM(1)`.
         if (options.seen === undefined) {
             this.used = 0;
+            // The sub-expression table is only valid for the cell values this
+            // evaluation sees. A fresh top-level call (including one for a
+            // different formula cell with no shared seen-set) starts clean.
+            this.memo.clear();
+            this.memoHits = 0;
+            this.memoMisses = 0;
         }
 
         try {
@@ -410,50 +531,91 @@ export class FormulaEvaluator {
         if (depth > this.maxCallDepth) {
             throw new Error(ErrorCodes.CYCLE);
         }
-        
-        // Check dependency limit
+
+        // Sub-expression memoisation. Only composite, pure nodes are worth
+        // caching -- leaves are cheap, and volatile/scope-bound subtrees are
+        // not reproducible from their text. The table is bounded and cleared
+        // at the start of every top-level evaluate(), so it can never serve a
+        // result computed against stale cell values.
+        let info = null;
+        const memoizable = this.memoLimit > 0
+            && this.scopeStack.length === 1
+            && (node.type === NodeType.BINARY_OP
+                || node.type === NodeType.UNARY_OP
+                || node.type === NodeType.FUNCTION_CALL);
+        if (memoizable) {
+            info = this._nodeInfo(node);
+            if (info.pure && this.memo.has(info.key)) {
+                this.memoHits++;
+                return this.memo.get(info.key);
+            }
+            if (info.pure) this.memoMisses++;
+        }
+
+        // Check dependency limit (counts only nodes actually evaluated, so a
+        // memo hit is charged no dependency budget).
         this.used++;
         if (this.used > this.maxDependencies) {
             throw new Error(ErrorCodes.NUM);
         }
-        
+
+        let result;
         switch (node.type) {
             case NodeType.NUMBER:
-                return node.value;
-                
+                result = node.value;
+                break;
+
             case NodeType.STRING:
-                return node.value;
-                
+                result = node.value;
+                break;
+
             case NodeType.BOOLEAN:
-                return node.value;
+                result = node.value;
+                break;
 
             case NodeType.BLANK:
                 // An omitted argument is Excel's "missing" operand, which
                 // behaves exactly like a blank cell: 0 in arithmetic, '' as
                 // text, and skipped by the aggregates.
-                return null;
-                
+                result = null;
+                break;
+
             case NodeType.CELL_REF:
-                return this.evaluateCellRef(node.value, resolver, seen, depth);
-                
+                result = this.evaluateCellRef(node.value, resolver, seen, depth);
+                break;
+
             case NodeType.RANGE_REF:
-                return this.evaluateRangeRef(node, resolver, seen, depth);
-                
+                result = this.evaluateRangeRef(node, resolver, seen, depth);
+                break;
+
             case NodeType.BINARY_OP:
-                return this.evaluateBinaryOp(node, resolver, seen, depth);
-                
+                result = this.evaluateBinaryOp(node, resolver, seen, depth);
+                break;
+
             case NodeType.UNARY_OP:
-                return this.evaluateUnaryOp(node, resolver, seen, depth);
-                
+                result = this.evaluateUnaryOp(node, resolver, seen, depth);
+                break;
+
             case NodeType.FUNCTION_CALL:
-                return this.evaluateFunctionCall(node, resolver, seen, depth);
-                
+                result = this.evaluateFunctionCall(node, resolver, seen, depth);
+                break;
+
             case NodeType.INVOKE:
-                return this.evaluateInvoke(node, resolver, seen, depth);
-                
+                result = this.evaluateInvoke(node, resolver, seen, depth);
+                break;
+
             default:
                 throw new Error(ErrorCodes.VALUE);
         }
+
+        if (memoizable && info.pure && result !== undefined) {
+            if (this.memo.size >= this.memoLimit) {
+                // Map iterates in insertion order: evict the oldest entry.
+                this.memo.delete(this.memo.keys().next().value);
+            }
+            this.memo.set(info.key, result);
+        }
+        return result;
     }
 
     /**
@@ -979,6 +1141,9 @@ export class FormulaEvaluator {
      */
     clearCache() {
         this.cache.clear();
+        // A batch clear also invalidates sub-expression results: they may have
+        // been computed against the values this batch just replaced.
+        this.memo.clear();
     }
     
     /**
