@@ -16,6 +16,7 @@ import { renderStashItemPreview } from './preview.js';
 import {
     createPreviewControls,
     createPreviewTransformer,
+    resolvePreviewShortcut,
     toggleFullscreen,
 } from './preview-controls.js';
 
@@ -115,7 +116,12 @@ function linkNode(item) {
  * @param {{onDetails?: Function}} [options]
  * @returns {{close: Function}}
  */
-export function openStashViewer(item, { onDetails } = {}) {
+export function openStashViewer(item, {
+    onDetails,
+    onNavigate,
+    navigationIndex = 1,
+    navigationTotal = 0,
+} = {}) {
     if (!item) return { close: () => {} };
     const overlay = document.createElement('div');
     overlay.className = 'plexistash-viewer-overlay';
@@ -191,13 +197,21 @@ export function openStashViewer(item, { onDetails } = {}) {
             onRotateLeft: () => transformer.rotateLeft(),
             onRotateRight: () => transformer.rotateRight(),
             onFullscreen: () => toggleFullscreen(body),
+            onPrevious: () => navigate(-1),
+            onNext: () => navigate(1),
         });
+        controls.setNavigation(navigationIndex, navigationTotal);
         controlsWrap.appendChild(controls.element);
         body.append(controlsWrap, stage);
     }
 
     function syncZoom(zoom) {
         controls?.setZoom(zoom);
+    }
+
+    /** Ask the host to show the adjacent item (direction: -1 previous, +1 next). */
+    function navigate(direction) {
+        if (typeof onNavigate === 'function') onNavigate(direction);
     }
 
     dialog.append(header, body);
@@ -218,25 +232,25 @@ export function openStashViewer(item, { onDetails } = {}) {
             close();
             return;
         }
-        if (!isFile || !transformer) return;
         const target = event.target;
         if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(String(target.tagName || ''))) return;
-        const key = event.key;
-        if (key === '+' || key === '=') {
+        const action = resolvePreviewShortcut(event);
+        if (!action) return;
+        if (action === 'previous' || action === 'next') {
             event.preventDefault();
-            syncZoom(transformer.zoomIn().zoom);
-        } else if (key === '-' || key === '_') {
-            event.preventDefault();
-            syncZoom(transformer.zoomOut().zoom);
-        } else if (key === '0') {
-            event.preventDefault();
-            syncZoom(transformer.reset().zoom);
-        } else if (key.toLowerCase() === 'r') {
-            event.preventDefault();
-            transformer.rotateRight();
-        } else if (key.toLowerCase() === 'f') {
-            event.preventDefault();
-            toggleFullscreen(body);
+            navigate(action === 'next' ? 1 : -1);
+            return;
+        }
+        if (!isFile || !transformer) return;
+        event.preventDefault();
+        switch (action) {
+            case 'zoom-in': syncZoom(transformer.zoomIn().zoom); break;
+            case 'zoom-out': syncZoom(transformer.zoomOut().zoom); break;
+            case 'reset': syncZoom(transformer.reset().zoom); break;
+            case 'rotate-left': transformer.rotateLeft(); break;
+            case 'rotate-right': transformer.rotateRight(); break;
+            case 'fullscreen': toggleFullscreen(body); break;
+            default: break;
         }
     }
 

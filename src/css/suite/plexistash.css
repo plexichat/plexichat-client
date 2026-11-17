@@ -1201,6 +1201,7 @@
     padding: 6px 12px;
     border-bottom: 1px solid var(--border);
 }
+
 .plexistash-preview-controls {
     display: inline-flex;
     align-items: center;
@@ -1210,6 +1211,7 @@
     border-radius: 999px;
     background: var(--bg-primary);
 }
+
 .plexistash-preview-ctrl {
     display: inline-flex;
     align-items: center;
@@ -1223,13 +1225,16 @@
     border-radius: 50%;
     cursor: pointer;
 }
+
 .plexistash-preview-ctrl:hover {
     background: var(--bg-hover, rgb(127 127 127 / 15%));
 }
+
 .plexistash-preview-ctrl:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
 }
+
 .plexistash-preview-zoom-readout {
     min-width: 48px;
     color: var(--text-muted);
@@ -1237,6 +1242,7 @@
     font-variant-numeric: tabular-nums;
     text-align: center;
 }
+
 .plexistash-viewer-stage {
     display: flex;
     flex: 1;
@@ -1247,6 +1253,7 @@
     overflow: auto;
     transition: transform 120ms ease-out;
 }
+
 .plexistash-viewer:fullscreen .plexistash-viewer-body {
     min-height: 0;
 }
@@ -1405,35 +1412,117 @@
     }
 }
 
-/* ── upload queue recovery: cancel / retry ──────────────────────────────── */
-.plexistash-upload-actions {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    margin-left: auto;
-    padding-left: 8px;
-}
-.plexistash-upload-cancel,
-.plexistash-upload-retry {
-    padding: 2px 8px;
+/* ── preview navigation readout ─────────────────────────────────────────── */
+.plexistash-preview-nav-readout {
+    min-width: 44px;
     color: var(--text-muted);
     font-size: var(--text-xs, 0.75rem);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+.plexistash-preview-ctrl:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+/* ── deep file-manager / upload / version / sharing surfaces ─────────────── */
+.plexistash-items[role="listbox"] .plexistash-file-card {
+    outline-offset: 1px;
+}
+.plexistash-items .plexistash-file-card:focus-visible {
+    outline: 2px solid var(--accent);
+}
+.plexistash-items .plexistash-file-card[aria-selected="true"] {
+    border-color: var(--accent);
+}
+
+.plexistash-upload-row {
+    display: grid;
+    grid-template-columns: 18px 1fr auto auto;
+    align-items: center;
+    gap: 6px;
+}
+.plexistash-upload-actions {
+    display: inline-flex;
+    gap: 2px;
+}
+.plexistash-upload-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    color: var(--text-primary);
     background: transparent;
-    border: 1px solid var(--border);
+    border: 0;
     border-radius: var(--radius-sm, 6px);
     cursor: pointer;
 }
-.plexistash-upload-cancel {
-    font-size: var(--text-md, 1rem);
-    line-height: 1;
-}
-.plexistash-upload-cancel:hover,
-.plexistash-upload-retry:hover {
-    color: var(--text-primary);
+.plexistash-upload-action:hover {
     background: var(--bg-hover, rgb(127 127 127 / 15%));
 }
-.plexistash-upload-row.is-cancelled .plexistash-upload-name,
-.plexistash-upload-row.is-cancelled .plexistash-upload-state {
-    color: var(--text-dim, var(--text-muted));
+.plexistash-upload-action:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+.plexistash-upload-row[data-status="canceled"] .plexistash-upload-state {
+    color: var(--text-muted);
     text-decoration: line-through;
+}
+
+.plexistash-version-history {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.plexistash-version-entry {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.plexistash-version-current {
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: var(--text-xs, 0.75rem);
+}
+.plexistash-version-compare-table,
+.plexistash-share-matrix table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-xs, 0.75rem);
+}
+.plexistash-version-compare-table th,
+.plexistash-version-compare-table td,
+.plexistash-share-matrix th,
+.plexistash-share-matrix td {
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    text-align: left;
+}
+.plexistash-version-compare-table tr.is-changed td {
+    background: var(--accent-soft);
+}
+
+.plexistash-share-section {
+    margin-bottom: 14px;
+}
+.plexistash-share-setting {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-right: 12px;
+}
+.plexistash-share-link {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+}
+.plexistash-share-link-input {
+    flex: 1;
+    min-width: 0;
 }
