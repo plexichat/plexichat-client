@@ -13,6 +13,7 @@
     overflow-y: auto;
     z-index: var(--z-dropdown);
     padding: 6px;
+    contain: layout paint;
 }
 
 .mention-autocomplete.hidden {

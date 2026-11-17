@@ -41,6 +41,10 @@
     box-shadow: var(--shadow-pop);
     z-index: var(--z-modal);
     animation: modal-in var(--dur-slow) var(--ease-spring);
+
+    /* Modal bodies are independent paint/layout islands: form-heavy dialogs
+       can re-flow without touching the page underneath the overlay. */
+    contain: layout paint;
 }
 
 @keyframes modal-in {
@@ -298,6 +302,7 @@
     justify-content: center;
     overflow: auto;
     padding: var(--space-md);
+    contain: layout paint;
 }
 
 .pdf-preview-modal iframe {
@@ -354,6 +359,7 @@
     word-break: break-all;
     max-height: 100px;
     overflow-y: auto;
+    contain: layout paint;
 }
 
 .report-user-info {
@@ -516,6 +522,7 @@
     padding: var(--space-md) var(--space-lg);
     overflow-y: auto;
     color: var(--text-secondary);
+    contain: layout paint;
 }
 
 .pcx-dialog-description {

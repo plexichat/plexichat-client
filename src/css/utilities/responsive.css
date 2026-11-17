@@ -502,6 +502,7 @@ body.settings-page.mobile-layout .settings-sidebar {
     background: var(--bg-secondary);
     box-shadow: 2px 0 8px rgb(0, 0, 0, 0.3);
     overflow-y: auto;
+    contain: layout paint;
 }
 
 body.settings-page.mobile-layout .settings-sidebar.open {
@@ -530,6 +531,7 @@ body.settings-page.mobile-layout .settings-main {
     padding: var(--space-md);
     overflow-y: auto;
     width: 100%;
+    contain: layout paint;
 }
 
 body.settings-page.mobile-layout .settings-section {

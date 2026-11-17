@@ -135,6 +135,10 @@ body.theme-next .channel-list {
     flex: 1;
     overflow-y: auto;
     padding: 8px;
+
+    /* Scrolling panes own their layout/paint invalidation: a channel or member
+       update must not re-lay out the surrounding shell. */
+    contain: layout paint;
 }
 
 body.theme-next .channel-item {
@@ -236,6 +240,10 @@ body.theme-next .messages-container {
     padding: var(--space-3) 0 var(--space-sm);
     position: relative;
     z-index: 1;
+
+    /* The hottest scroller in the app: bound layout/paint work to this pane so
+       appending a message cannot invalidate the sidebar or the top bar. */
+    contain: layout paint;
 }
 
 body.theme-next .messages-list {
@@ -305,6 +313,7 @@ body.theme-next .members-sidebar {
     overflow-y: auto;
     flex-shrink: 0;
     position: relative;
+    contain: layout paint;
 }
 
 body.theme-next .members-sidebar.hidden {
