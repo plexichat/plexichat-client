@@ -31,28 +31,39 @@ export class ChartEngine {
             width = 400,
             height = 250
         } = config;
-        
+
+        // The returned SVG string is assigned to innerHTML by callers, so every
+        // value that reaches an SVG attribute must have a safe lexical form.
+        // Titles and labels are escaped by escapeXml() at each sink below;
+        // colours and dimensions are constrained here once so that all of the
+        // private builders only ever see safe values. Without this, a crafted
+        // `color` such as `red" onload="alert(1)` breaks out of the fill/stroke
+        // attribute and executes in the embedding document.
+        const safeColor = sanitizeSvgColor(color, '#4a90d9');
+        const safeWidth = sanitizeSvgDimension(width, 400);
+        const safeHeight = sanitizeSvgDimension(height, 250);
+
         if (!data || data.length < 2) {
             return '<div class="plexisum-chart-empty">No data to chart</div>';
         }
-        
+
         const headers = data[0];
         const rows = data.slice(1);
-        
+
         switch (type) {
             case 'bar':
-                return this._barChart(headers, rows, { title, color, width, height, horizontal: true });
+                return this._barChart(headers, rows, { title, color: safeColor, width: safeWidth, height: safeHeight, horizontal: true });
             case 'line':
-                return this._lineChart(headers, rows, { title, color, width, height, area: false });
+                return this._lineChart(headers, rows, { title, color: safeColor, width: safeWidth, height: safeHeight, area: false });
             case 'area':
-                return this._lineChart(headers, rows, { title, color, width, height, area: true });
+                return this._lineChart(headers, rows, { title, color: safeColor, width: safeWidth, height: safeHeight, area: true });
             case 'pie':
-                return this._pieChart(headers, rows, { title, color, width, height, donut: false });
+                return this._pieChart(headers, rows, { title, color: safeColor, width: safeWidth, height: safeHeight, donut: false });
             case 'donut':
-                return this._pieChart(headers, rows, { title, color, width, height, donut: true });
+                return this._pieChart(headers, rows, { title, color: safeColor, width: safeWidth, height: safeHeight, donut: true });
             case 'column':
             default:
-                return this._barChart(headers, rows, { title, color, width, height, horizontal: false });
+                return this._barChart(headers, rows, { title, color: safeColor, width: safeWidth, height: safeHeight, horizontal: false });
         }
     }
     
@@ -372,4 +383,35 @@ function escapeXml(text) {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&apos;');
+}
+
+/**
+ * Keep a caller-supplied colour from breaking out of an SVG attribute.
+ *
+ * Only the colour syntaxes the chart engine itself emits are accepted: hex
+ * colours (#rgb/#rgba/#rrggbb/#rrggbbaa), numeric rgb()/rgba() literals and
+ * plain CSS named colours (letters only). Quotes, angle brackets, `url(...)`,
+ * expressions, semicolons and other attribute-breaking characters are
+ * rejected in favour of the fallback.
+ *
+ * @private
+ */
+function sanitizeSvgColor(value, fallback) {
+    const color = String(value == null ? '' : value).trim();
+    if (/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(color)) return color;
+    if (/^rgba?\([0-9.,\s%]+\)$/i.test(color)) return color;
+    if (/^[A-Za-z]+$/.test(color)) return color;
+    return fallback;
+}
+
+/**
+ * Coerce a caller-supplied SVG dimension to a finite, positive number so it
+ * cannot inject markup through a `width="..."`/`height="..."` attribute or
+ * produce an unusable viewBox.
+ *
+ * @private
+ */
+function sanitizeSvgDimension(value, fallback) {
+    const num = Number(value);
+    return Number.isFinite(num) && num > 0 && num <= 50000 ? num : fallback;
 }

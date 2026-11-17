@@ -245,14 +245,14 @@ class Parser {
 }
 
 // Cell reference parser
-export function parseCellRef(text, namedRanges = null) {
+export function parseCellRef(text, namedRanges = null, _seen = null) {
     // Try to parse as cell reference (e.g., A1, Sheet1!A1, 'Sheet 1'!A1).
     // The sheet prefix is optional but MUST be followed by '!'; without the
     // bang, all leading letters belong to the column (so A1 is a plain cell
     // and AA10 is column AA, never sheet A + column A10).
     const cellRefRegex = /^(?:(?:'([^']*)'|([A-Za-z_][A-Za-z0-9_]*))!)?(\$?[A-Za-z]+)\$?(\d+)$/;
     const match = text.match(cellRefRegex);
-    
+
     if (match) {
         const [, quotedSheet, unquotedSheet, colStr, rowStr] = match;
         const sheet = quotedSheet || unquotedSheet || null;
@@ -260,19 +260,34 @@ export function parseCellRef(text, namedRanges = null) {
         const row = parseInt(rowStr) - 1;
         return { sheet, row, col };
     }
-    
-    // Try to parse as named range
+
+    // Try to parse as named range. Named ranges can alias other named ranges,
+    // but a workbook loaded from a file is untrusted input and may contain a
+    // cycle (A -> B -> A). Resolving that recursively without a visited set
+    // overflows the stack and can take down the whole evaluation, so track the
+    // names on the current resolution chain and reject a repeat as an invalid
+    // reference. The own-property check also keeps prototype names
+    // ("constructor", "__proto__", ...) from being treated as user ranges.
     if (namedRanges) {
-        const upperName = text.toUpperCase();
-        if (upperName in namedRanges) {
+        const upperName = String(text).toUpperCase();
+        if (Object.prototype.hasOwnProperty.call(namedRanges, upperName)) {
             const rangeRef = namedRanges[upperName];
             if (typeof rangeRef === 'string') {
-                return parseCellRef(rangeRef, namedRanges);
+                const seen = _seen || new Set();
+                if (seen.has(upperName)) {
+                    throw new Error(`Circular named range reference: ${upperName}`);
+                }
+                seen.add(upperName);
+                try {
+                    return parseCellRef(rangeRef, namedRanges, seen);
+                } finally {
+                    seen.delete(upperName);
+                }
             }
             return rangeRef;
         }
     }
-    
+
     throw new Error(`Invalid cell reference: ${text}`);
 }
 

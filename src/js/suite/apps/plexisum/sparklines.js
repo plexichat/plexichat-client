@@ -24,29 +24,36 @@ export function createSparkline(data, options = {}) {
         height = 20
     } = options;
     
+    // This helper returns an SVG string that callers assign to innerHTML, so
+    // colour and size options must not be able to break out of an attribute.
+    // Constrain them once here; every builder below receives the safe values.
+    const safeColor = sanitizeSvgColor(color, '#4a90d9');
+    const safeWidth = sanitizeSvgDimension(width, 60);
+    const safeHeight = sanitizeSvgDimension(height, 20);
+
     const values = (data || []).filter(v => typeof v === 'number' && !isNaN(v));
-    
+
     if (values.length === 0) {
-        return '<svg class="plexisum-sparkline" width="' + width + '" height="' + height + '"></svg>';
+        return '<svg class="plexisum-sparkline" width="' + safeWidth + '" height="' + safeHeight + '"></svg>';
     }
-    
+
     const min = Math.min(...values);
     const max = Math.max(...values);
     const range = max - min || 1;
-    
+
     // Add padding
     const pad = 2;
-    const plotWidth = width - pad * 2;
-    const plotHeight = height - pad * 2;
-    
+    const plotWidth = safeWidth - pad * 2;
+    const plotHeight = safeHeight - pad * 2;
+
     switch (type) {
         case 'column':
-            return createColumnSparkline(values, min, range, plotWidth, plotHeight, pad, color, width, height);
+            return createColumnSparkline(values, min, range, plotWidth, plotHeight, pad, safeColor, safeWidth, safeHeight);
         case 'winloss':
-            return createWinLossSparkline(values, plotWidth, plotHeight, pad, color, width, height);
+            return createWinLossSparkline(values, plotWidth, plotHeight, pad, safeColor, safeWidth, safeHeight);
         case 'line':
         default:
-            return createLineSparkline(values, min, range, plotWidth, plotHeight, pad, color, width, height);
+            return createLineSparkline(values, min, range, plotWidth, plotHeight, pad, safeColor, safeWidth, safeHeight);
     }
 }
 
@@ -171,4 +178,27 @@ export function sparklineColorForTrend(trend) {
     if (trend.trend === 'up') return '#34d399';
     if (trend.trend === 'down') return '#f87171';
     return '#4a90d9';
+}
+
+/**
+ * Keep a caller-supplied colour from breaking out of an SVG attribute.
+ * Accepts hex colours, numeric rgb()/rgba() literals and plain CSS named
+ * colours only; anything else falls back to a known-safe default.
+ * @private
+ */
+function sanitizeSvgColor(value, fallback) {
+    const color = String(value == null ? '' : value).trim();
+    if (/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(color)) return color;
+    if (/^rgba?\([0-9.,\s%]+\)$/i.test(color)) return color;
+    if (/^[A-Za-z]+$/.test(color)) return color;
+    return fallback;
+}
+
+/**
+ * Coerce a caller-supplied SVG dimension to a finite, positive number.
+ * @private
+ */
+function sanitizeSvgDimension(value, fallback) {
+    const num = Number(value);
+    return Number.isFinite(num) && num > 0 && num <= 50000 ? num : fallback;
 }
