@@ -244,6 +244,25 @@ export const createValidatedSelect = (options = {}) => createValidatedField({ ..
 export const createValidatedTextarea = (options = {}) => createValidatedField({ ...options, tag: 'textarea' });
 
 /**
+ * Store a result under a caller-supplied key as an own data property.
+ *
+ * Field names can be server- or URL-derived, so `result[key] = value` is a
+ * prototype-pollution sink: with key `__proto__` it invokes the inherited
+ * setter (mutating the result's prototype, or silently dropping string
+ * values). `defineProperty` writes a plain own key and leaves the prototype
+ * untouched, while keeping the result an ordinary object for consumers.
+ */
+function setResultValue(result, key, value) {
+    Object.defineProperty(result, key, {
+        value,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+    });
+    return result;
+}
+
+/**
  * Coordinate a group of validated fields as one form.
  * @param {object[]} fields - Handles from createValidatedField.
  * @param {object} [options]
@@ -260,10 +279,10 @@ export function createFormValidator(fields = [], options = {}) {
             let firstInvalid = null;
             for (const field of fields) {
                 const key = field.name || field.id;
-                values[key] = field.getValue();
+                setResultValue(values, key, field.getValue());
                 if (!field.validate()) {
                     valid = false;
-                    errors[key] = field.error;
+                    setResultValue(errors, key, field.error);
                     if (!firstInvalid) firstInvalid = field;
                 }
             }

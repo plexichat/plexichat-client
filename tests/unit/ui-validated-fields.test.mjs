@@ -138,3 +138,30 @@ test('createFormValidator validates all fields, reports errors and focuses the f
     a.destroy();
     b.destroy();
 });
+
+test('createFormValidator field names cannot pollute the result prototypes', () => {
+    // Field names are commonly derived from server/URL input. With a plain
+    // `result[key] = value`, key `__proto__` hits the inherited setter and
+    // mutates the accumulator's prototype (or silently drops string values).
+    const attackerValue = { injected: 'yes' };
+    const poisoned = {
+        name: '__proto__',
+        id: '__proto__',
+        getValue: () => attackerValue,
+        validate: () => false,
+        error: 'Rejected',
+        focus() {},
+    };
+    const result = createFormValidator([poisoned], { focusFirst: false }).validate();
+
+    assert.equal(Object.getPrototypeOf(result.values), Object.prototype);
+    assert.equal(Object.getPrototypeOf(result.errors), Object.prototype);
+    assert.equal(Object.prototype.injected, undefined, 'global Object.prototype is untouched');
+
+    // The value is still reported, but only as a plain own data property.
+    assert.equal(Object.prototype.hasOwnProperty.call(result.values, '__proto__'), true);
+    assert.equal(result.values.__proto__, attackerValue);
+    assert.equal(result.values.injected, undefined, 'no inherited attacker data');
+    assert.equal(Object.prototype.hasOwnProperty.call(result.errors, '__proto__'), true);
+    assert.equal(result.errors.__proto__, 'Rejected');
+});
