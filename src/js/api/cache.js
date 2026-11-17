@@ -41,8 +41,19 @@ export const MAX_CACHE_BYTES = 4 * 1024 * 1024;
  * headers could still pin unbounded memory across the MAX_CACHE_ENTRIES slots.
  */
 export const MAX_ETAG_CHARS = 1024;
+/**
+ * Last-resort TTL used when configuration or a caller supplies a non-numeric
+ * value. It is a plain constant (not looked up on `_cacheTTL`) so a polluted
+ * prototype can never turn it into a never-expiring or non-expiring entry.
+ */
+const DEFAULT_TTL_MS = 60000;
 const _limits = { entries: MAX_CACHE_ENTRIES, bytes: MAX_CACHE_BYTES };
 const _evictionStats = { lru: 0, expired: 0, bytes: 0 };
+
+/** True only for a TTL the cache can actually honour (finite, positive ms). */
+function _isValidTtl(value) {
+    return Number.isFinite(value) && value > 0;
+}
 
 /** Adjust bounds at runtime (tests / low-memory devices). */
 export function configureCacheLimits({ entries, bytes } = {}) {
@@ -108,19 +119,41 @@ let _saveTimeout = null;
  * @returns {number}
  */
 function _getCacheTTL(endpoint) {
-    if (_cacheTTL[endpoint]) return _cacheTTL[endpoint];
-    for (const [key, ttl] of Object.entries(_cacheTTL)) {
-        if (key !== "default" && endpoint.startsWith(key)) return ttl;
+    if (typeof endpoint !== 'string') return DEFAULT_TTL_MS;
+    // `endpoint` is derived from request paths that can carry server data. A
+    // direct `_cacheTTL[endpoint]` lookup would walk the prototype chain, so a
+    // key like "constructor"/"__proto__" could return a function or a value
+    // planted by a poisoned configuration. Only own, numeric entries count.
+    if (Object.prototype.hasOwnProperty.call(_cacheTTL, endpoint)) {
+        const own = _cacheTTL[endpoint];
+        return _isValidTtl(own) ? own : DEFAULT_TTL_MS;
     }
-    return _cacheTTL["default"];
+    for (const [key, ttl] of Object.entries(_cacheTTL)) {
+        if (key !== "default" && typeof key === 'string' && endpoint.startsWith(key)) {
+            return _isValidTtl(ttl) ? ttl : DEFAULT_TTL_MS;
+        }
+    }
+    const fallback = _cacheTTL["default"];
+    return _isValidTtl(fallback) ? fallback : DEFAULT_TTL_MS;
 }
 
 /**
  * Configure cache TTL values.
+ *
+ * Copied entry-by-entry instead of `Object.assign`: a JSON-parsed config
+ * carries an own `__proto__` key which `Object.assign` would feed to the
+ * prototype setter, reparenting `_cacheTTL` and letting later lookups inherit
+ * attacker-chosen TTLs for arbitrary endpoint names. Dangerous keys and
+ * non-numeric values are dropped.
  * @param {Object.<string, number>} config
  */
 function configureCacheTTL(config) {
-    Object.assign(_cacheTTL, config);
+    if (!config || typeof config !== 'object' || Array.isArray(config)) return;
+    for (const [key, value] of Object.entries(config)) {
+        if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+        if (!_isValidTtl(value)) continue;
+        _cacheTTL[key] = value;
+    }
 }
 
 /**
@@ -235,9 +268,14 @@ function _trimCache() {
 
 function _setCache(key, data, ttl) {
     const value = _cloneCachedValue(data);
+    // A non-numeric ttl (from a direct caller or a poisoned config) used to
+    // produce a string/NaN expiry via `Date.now() + ttl`. Such an entry either
+    // never expires or is immediately dropped; fall back to a real TTL so the
+    // TTL/byte bounds remain meaningful.
+    const effectiveTtl = _isValidTtl(ttl) ? ttl : DEFAULT_TTL_MS;
     _cache.set(key, {
         data: value,
-        expires: Date.now() + ttl,
+        expires: Date.now() + effectiveTtl,
         size: _estimateSize(value),
     });
     _trimCache();

@@ -207,7 +207,7 @@ async function selectChannel(channelId) {
     if (isDM) {
         // A corrupt or older-format value must not take channel selection down
         // with it, so parse through the helper and reject a non-array.
-        const storedRecents = readJsonStorage('plexichat-recent-dms', []);
+        const storedRecents = readJsonStorage('plexichat-recent-dms', null, []);
         const history = Array.isArray(storedRecents) ? storedRecents : [];
         // Store the exact decimal string; a numeric id would round in JSON.
         const recent = [String(channelId), ...history.filter(id => String(id) !== String(channelId))].slice(0, 20);
@@ -222,7 +222,7 @@ async function selectChannel(channelId) {
     if (window._selectChannelTimer) clearTimeout(window._selectChannelTimer);
     window._selectChannelTimer = setTimeout(() => {
         window._selectChannelTimer = null;
-        const storedDMs = readJsonStorage('plexichat-recent-dms', []);
+        const storedDMs = readJsonStorage('plexichat-recent-dms', null, []);
         const recentDMs = Array.isArray(storedDMs) ? storedDMs : [];
         const toPrefetch = recentDMs
             .filter(id => String(id) !== String(channelId))

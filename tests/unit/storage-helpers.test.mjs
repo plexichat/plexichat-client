@@ -63,7 +63,7 @@ test("readJsonStorage parses a stored value", async () => {
     area.setItem("plexichat-json", JSON.stringify(["a", 1, true]));
     await withAreas(area, area, async () => {
         const { readJsonStorage } = await helpers();
-        assert.deepEqual(readJsonStorage("plexichat-json", []), ["a", 1, true]);
+        assert.deepEqual(readJsonStorage("plexichat-json", null, []), ["a", 1, true]);
     });
 });
 
@@ -72,15 +72,15 @@ test("readJsonStorage falls back on corrupt, missing and refused values", async 
     area.setItem("plexichat-corrupt", '["a", ');
     await withAreas(area, area, async () => {
         const { readJsonStorage } = await helpers();
-        assert.deepEqual(readJsonStorage("plexichat-corrupt", []), []);
-        assert.deepEqual(readJsonStorage("plexichat-absent", []), []);
-        assert.equal(readJsonStorage("plexichat-absent", "fallback"), "fallback");
+        assert.deepEqual(readJsonStorage("plexichat-corrupt", null, []), []);
+        assert.deepEqual(readJsonStorage("plexichat-absent", null, []), []);
+        assert.equal(readJsonStorage("plexichat-absent", null, "fallback"), "fallback");
     });
 
     const refused = refusedArea();
     await withAreas(refused, refused, async () => {
         const { readJsonStorage } = await helpers();
-        assert.deepEqual(readJsonStorage("plexichat-anything", []), []);
+        assert.deepEqual(readJsonStorage("plexichat-anything", null, []), []);
     });
 });
 

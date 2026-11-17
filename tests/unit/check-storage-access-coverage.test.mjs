@@ -20,8 +20,10 @@ const STORAGE_MODULE = resolve("src/js/storage.js");
 
 /** Every helper the shared module exports, so a new one is covered on arrival. */
 const HELPERS = [
-  ...readFileSync(STORAGE_MODULE, "utf8").matchAll(/export function (\w+)\s*\(/g),
-].map((match) => match[1]);
+  ...readFileSync(STORAGE_MODULE, "utf8").matchAll(
+    /export (?:function (\w+)|\bconst (\w+)\s*=\s*\()/g,
+  ),
+].map((match) => match[1] || match[2]);
 
 function fixture(files) {
   const root = mkdtempSync(join(tmpdir(), "storage-coverage-"));
@@ -53,6 +55,7 @@ test("every helper exported by storage.js can be called without a false positive
     "readStorage",
     "removeSessionStorage",
     "removeStorage",
+    "writeJsonStorage",
     "writeSessionStorage",
     "writeStorage",
   ]);
