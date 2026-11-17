@@ -93,6 +93,49 @@ let _personalNotesCache = null;
 let _personalNotesLoaded = false;
 
 /**
+ * Notes are restored from localStorage and from a JSON-valued cloud setting,
+ * so the parsed shape is not trusted. An object, a string, or an array holding
+ * `null` used to reach `notes.map()` / `notes.push()` directly and break the
+ * whole notes view; an unbounded array could also grow until storage or the
+ * DOM gave out. Both reads and writes go through this normalizer.
+ */
+export const MAX_PERSONAL_NOTES = 1000;
+
+/**
+ * Coerce untrusted stored data into a bounded array of well-formed notes.
+ * @param {unknown} value
+ * @returns {import('../types.js').PersonalNote[]}
+ */
+export function normalizePersonalNotes(value) {
+    if (!Array.isArray(value)) return [];
+
+    const timestamp = (v) => {
+        if (typeof v === 'number' && Number.isFinite(v)) return v;
+        if (typeof v === 'string' && /^\d+$/.test(v)) return Number(v);
+        return 0;
+    };
+
+    const notes = [];
+    for (const note of value) {
+        if (!note || typeof note !== 'object' || Array.isArray(note)) continue;
+        if (typeof note.id !== 'string' || !note.id) continue;
+        if (typeof note.content !== 'string') continue;
+        notes.push({
+            id: note.id,
+            content: note.content,
+            created_at: timestamp(note.created_at),
+            edited_at: note.edited_at == null ? null : timestamp(note.edited_at),
+        });
+    }
+
+    if (notes.length > MAX_PERSONAL_NOTES) {
+        notes.sort((a, b) => a.created_at - b.created_at);
+        return notes.slice(-MAX_PERSONAL_NOTES);
+    }
+    return notes;
+}
+
+/**
  * Whether personal notes have been loaded from cloud already
  * @returns {boolean}
  */
@@ -118,7 +161,7 @@ export function getPersonalNotes() {
     }
     try {
         const stored = localStorage.getItem('plexichat_personal_notes');
-        _personalNotesCache = stored ? JSON.parse(stored) : [];
+        _personalNotesCache = normalizePersonalNotes(stored ? JSON.parse(stored) : []);
         return _personalNotesCache;
     } catch {
         _personalNotesCache = [];
@@ -132,16 +175,17 @@ export function getPersonalNotes() {
  * @param {import('../types.js').PersonalNote[]} notes - Notes to save
  */
 export function savePersonalNotes(notes) {
-    _personalNotesCache = notes;
+    const safeNotes = normalizePersonalNotes(notes);
+    _personalNotesCache = safeNotes;
     try {
-        localStorage.setItem('plexichat_personal_notes', JSON.stringify(notes));
+        localStorage.setItem('plexichat_personal_notes', JSON.stringify(safeNotes));
     } catch (e) {
         console.error('Failed to save notes locally:', e);
     }
     if (typeof syncSettingToCloud === 'function') {
-        syncSettingToCloud('personal_notes', JSON.stringify(notes));
+        syncSettingToCloud('personal_notes', JSON.stringify(safeNotes));
     } else if (typeof PlexiAPI !== 'undefined' && PlexiAPI?.setSetting) {
-        PlexiAPI.setSetting('personal_notes', JSON.stringify(notes)).catch(err => {
+        PlexiAPI.setSetting('personal_notes', JSON.stringify(safeNotes)).catch(err => {
             console.warn('Failed to sync personal notes to cloud:', err);
         });
     }

@@ -11,6 +11,7 @@ import { unblockUser } from '../actions/blocking.js';
 import { openDM } from '../actions/dm.js';
 import { showReportUserModal } from '../context-menu.js';
 import { formatStatusText } from '../events/index.js';
+import { safePresence } from '../lists/render-safety.js';
 
 /**
  * Load user info (username/avatar) into a list element
@@ -83,7 +84,9 @@ export async function showUserProfile(userId) {
             window.renderAvatar(avatarEl, user, true);
         }
 
-        const status = presence?.status || 'offline';
+        // Presence is server-controlled: whitelist it before it reaches a
+        // class name, matching the sidebar list builders (render-safety.js).
+        const status = safePresence(presence?.status);
         if (presenceDotEl) presenceDotEl.className = `profile-presence-dot ${status}`;
         if (statusEl) {
             const statusText = formatStatusText(status, presence?.custom_status);
