@@ -11,6 +11,7 @@ import { createIcon } from './ui.js';
 import { setStatus } from './ui.js';
 import { setContainerLoading } from './ui.js';
 import { cancelSearchDebounce } from './ui.js';
+import { getSearchController } from './search-controller.js';
 import { elements } from './ui.js';
 import { filterArtifactDomainItems } from './filters.js';
 // Suite routing: the home and app entry points, the app switcher, search, hash
@@ -269,9 +270,13 @@ export async function handleSearch(event) {
                 'current_revision',
             ]), state[appId === 'plexistash' ? 'stash' : 'sum'].hasMore);
             cancelSearchDebounce();
-            await searchGate.wait(250);
+            const searchController = getSearchController();
+            const outcome = await searchController.run(async () => {
+                await loadDomainHome(appId, null, state.routeGeneration, query);
+                return { ok: true };
+            }, 250);
+            if (outcome?.cancelled) return;
             if (requestSeq !== state.searchRequestSeq || state.activeAppId !== appId) return;
-            await loadDomainHome(appId, null, state.routeGeneration, query);
             return;
         }
         const source = state.artifactItems[state.activeAppId] || [];
@@ -290,6 +295,7 @@ export async function handleSearch(event) {
 
     if (!query) {
         cancelSearchDebounce();
+        getSearchController().cancel();
         document.querySelectorAll('.plexisuite-app-card').forEach((card) => {
             card.classList.remove('hidden');
         });
@@ -300,17 +306,21 @@ export async function handleSearch(event) {
     }
 
     cancelSearchDebounce();
-    // Avoid consuming a request/rate-limit slot for every keystroke while
-    // keeping sequence protection below for requests that are already in flight.
-    await searchGate.wait(200);
+    // Debounce the request and abort any older in-flight search so a stale
+    // result can never repaint the grid while the user is still typing.
+    const searchController = getSearchController();
+    const outcome = await searchController.run(async ({ signal }) => {
+        const result = await searchSuite(query);
+        return { result, aborted: signal.aborted };
+    }, 200);
+    if (outcome?.cancelled || outcome?.aborted || !outcome?.result) return;
+    const result = outcome.result;
     if (requestSeq !== state.searchRequestSeq || state.activeAppId !== null) return;
 
     recentTitle.textContent = 'Search results';
     setStatus(recentStatus, 'Searching PlexiSuite...');
     setContainerLoading(recentGrid, true, 'Searching PlexiSuite...');
     try {
-        const result = await searchSuite(query);
-        if (requestSeq !== state.searchRequestSeq || state.activeAppId !== null) return;
         if (result?.error) {
             renderError(recentGrid, result.error.message || 'Search is unavailable.', () => {
                 void handleSearch({ target: elements().search });
