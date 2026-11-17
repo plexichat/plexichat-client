@@ -66,6 +66,52 @@ export class ClientFormulaRuntime {
         // formula touches only its own edges; the old engine scanned every
         // reverse bucket on each registration (O(n²) over a full sheet).
         this.recalc = new DependencyIndex();
+        // Input snapshots power dirty tracking: after a formula is computed we
+        // remember the values of the cells it reads. A later edit recomputes
+        // the formula only when one of those values (or the formula text)
+        // actually changed, so an echo/duplicate delta is a no-op instead of
+        // a full transitive recalculation.
+        this._inputSnapshots = new Map();
+        this._skippedRecomputations = 0;
+    }
+
+    /** Signature of the cells a formula reads, used for dirty checking. */
+    _readInputs(row, col) {
+        const values = [];
+        for (const ref of this.recalc.getRefs(row, col)) {
+            const sep = ref.indexOf(':');
+            const r = Number(ref.slice(0, sep));
+            const c = Number(ref.slice(sep + 1));
+            const cell = this.cells.get(this._encode(r, c));
+            // Formula inputs read their last computed result from the index;
+            // recomputeAffected returns values to the caller rather than
+            // writing cell.computed itself.
+            const computed = cell && cell.formula ? this.recalc.getComputed(r, c) : undefined;
+            const value = computed !== undefined ? computed : (cell ? cell.value : null);
+            values.push(value);
+        }
+        return { formula: this.recalc.getFormula(row, col), values };
+    }
+
+    /** True when a dependent's inputs are byte-for-byte what it last saw. */
+    _inputsUnchanged(key, row, col) {
+        const snapshot = this._inputSnapshots.get(key);
+        if (!snapshot) return false;
+        if (snapshot.formula !== this.recalc.getFormula(row, col)) return false;
+        const current = this._readInputs(row, col);
+        if (current.values.length !== snapshot.values.length) return false;
+        for (let i = 0; i < current.values.length; i++) {
+            if (!Object.is(current.values[i], snapshot.values[i])) return false;
+        }
+        return true;
+    }
+
+    /** Counters used by the perf regression tests. */
+    get dirtyStats() {
+        return {
+            skipped: this._skippedRecomputations,
+            snapshots: this._inputSnapshots.size,
+        };
     }
 
     /**
@@ -156,13 +202,31 @@ export class ClientFormulaRuntime {
      * Call after a viewport load or a bulk change.
      */
     indexFormulas() {
-        this.recalc.clear();
         this._rebuildColumns();
+        const seen = new Set();
         for (const [key, cell] of this.cells) {
             if (cell && cell.formula) {
                 const { row, col } = this._decode(key);
-                this.recalc.registerFormula(row, col, cell.formula, extractRefs);
+                const fkey = `${row}:${col}`;
+                seen.add(fkey);
+                // Keep the graph and the input snapshots of formulas whose
+                // text has not changed. A remote op touches a handful of
+                // cells, so re-registering the whole sheet on every frame was
+                // wasted O(n) churn; only edited formulas are updated.
+                if (this.recalc.getFormula(row, col) !== cell.formula) {
+                    this.recalc.registerFormula(row, col, cell.formula, extractRefs);
+                    this._inputSnapshots.delete(fkey);
+                }
             }
+        }
+        // Drop formulas removed from the cell map since the last index.
+        for (const fkey of Array.from(this.recalc._formulaCells.keys())) {
+            if (seen.has(fkey)) continue;
+            const sep = fkey.indexOf(':');
+            const row = Number(fkey.slice(0, sep));
+            const col = Number(fkey.slice(sep + 1));
+            this.recalc.unregisterFormula(row, col);
+            this._inputSnapshots.delete(fkey);
         }
     }
 
@@ -219,9 +283,18 @@ export class ClientFormulaRuntime {
         const results = new Map();
         for (const key of affected) {
             const { row, col } = this._decode(key);
+            // Dirty tracking: a dependent whose referenced cells still hold
+            // the values it last saw cannot have a different result. Reuse
+            // the stored value and skip the evaluator entirely.
+            if (this._inputsUnchanged(key, row, col)) {
+                this._skippedRecomputations++;
+                results.set(this._encode(row, col), this.recalc.getComputed(row, col));
+                continue;
+            }
             const value = this.computeCell(row, col);
             results.set(this._encode(row, col), value);
             this.recalc.storeComputed(row, col, value);
+            this._inputSnapshots.set(key, this._readInputs(row, col));
         }
         return results;
     }
@@ -240,6 +313,7 @@ export class ClientFormulaRuntime {
                 const value = this.computeCell(row, col);
                 results.set(this._encode(row, col), value);
                 this.recalc.storeComputed(row, col, value);
+                this._inputSnapshots.set(`${row}:${col}`, this._readInputs(row, col));
             }
         }
         return results;
