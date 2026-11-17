@@ -19,7 +19,7 @@ export async function showScheduledMessagesModal() {
             <div class="modal-content modal-large" role="dialog" aria-modal="true">
                 <div class="modal-header">
                     <h2><i class="ph ph-clock"></i> Scheduled Messages</h2>
-                    <button class="icon-btn" data-close>&times;</button>
+                    <button class="icon-btn" data-close aria-label="Close">&times;</button>
                 </div>
                 <div class="modal-body">
                     <button class="btn btn-primary btn-sm" id="create-scheduled-msg-btn" style="margin-bottom:12px;">+ Schedule a Message</button>

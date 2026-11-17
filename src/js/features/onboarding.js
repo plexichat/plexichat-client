@@ -18,7 +18,7 @@ export async function showOnboardingPresets(serverId) {
             <div class="modal-content modal-large" role="dialog" aria-modal="true">
                 <div class="modal-header">
                     <h2><i class="ph ph-target"></i> Onboarding Presets</h2>
-                    <button class="icon-btn" data-close>&times;</button>
+                    <button class="icon-btn" data-close aria-label="Close">&times;</button>
                 </div>
                 <div class="modal-body">
                     <p class="settings-description">Choose a preset to quickly set up your server with recommended onboarding steps.</p>

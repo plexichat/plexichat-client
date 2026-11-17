@@ -66,7 +66,7 @@ export async function showPushSettingsModal() {
             <div class="modal-content" role="dialog" aria-modal="true">
                 <div class="modal-header">
                     <h2><i class="ph ph-bell"></i> Push Notifications</h2>
-                    <button class="icon-btn" data-close>&times;</button>
+                    <button class="icon-btn" data-close aria-label="Close">&times;</button>
                 </div>
                 <div class="modal-body">
                     <div id="push-settings-loading">${renderLoadingBlock('Loading settings...')}</div>

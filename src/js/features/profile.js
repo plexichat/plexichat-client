@@ -11,7 +11,7 @@ export async function showEditProfileModal() {
             <div class="modal-content modal-large" role="dialog" aria-modal="true">
                 <div class="modal-header">
                     <h2><i class="ph ph-user"></i> Edit Profile</h2>
-                    <button class="icon-btn" data-close>&times;</button>
+                    <button class="icon-btn" data-close aria-label="Close">&times;</button>
                 </div>
                 <form id="edit-profile-form">
                     <div class="form-group">
@@ -63,7 +63,7 @@ export async function showEditProfileModal() {
                     </div>
                     <div id="edit-profile-error" class="error-message"></div>
                     <div class="modal-actions">
-                        <button type="button" class="btn btn-secondary" data-close>Cancel</button>
+                        <button type="button" class="btn btn-secondary" data-close aria-label="Close">Cancel</button>
                         <button type="submit" class="btn btn-primary">Save Profile</button>
                     </div>
                 </form>

@@ -11,7 +11,7 @@ export async function showForwardModal(message) {
             <div class="modal-content" role="dialog" aria-modal="true">
                 <div class="modal-header">
                     <h2><i class="ph ph-arrow-bend-up-right"></i> Forward Message</h2>
-                    <button class="icon-btn" data-close>&times;</button>
+                    <button class="icon-btn" data-close aria-label="Close">&times;</button>
                 </div>
                 <div class="modal-body">
                     <div class="feature-forward-preview" id="forward-preview"></div>
@@ -24,7 +24,7 @@ export async function showForwardModal(message) {
                     <div id="forward-error" class="error-message"></div>
                 </div>
                 <div class="modal-actions">
-                    <button class="btn btn-secondary" data-close>Cancel</button>
+                    <button class="btn btn-secondary" data-close aria-label="Close">Cancel</button>
                     <button class="btn btn-primary" id="confirm-forward-btn">Forward</button>
                 </div>
             </div>

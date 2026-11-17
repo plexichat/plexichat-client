@@ -11,7 +11,7 @@ export async function showEnhancedReportModal(message = null, userId = null) {
             <div class="modal-content" role="dialog" aria-modal="true">
                 <div class="modal-header">
                     <h2><i class="ph ph-flag"></i> Report Content</h2>
-                    <button class="icon-btn" data-close>&times;</button>
+                    <button class="icon-btn" data-close aria-label="Close">&times;</button>
                 </div>
                 <form id="enhanced-report-form">
                     <input type="hidden" id="report-message-id">
@@ -46,7 +46,7 @@ export async function showEnhancedReportModal(message = null, userId = null) {
                     </div>
                     <div id="report-error" class="error-message"></div>
                     <div class="modal-actions">
-                        <button type="button" class="btn btn-secondary" data-close>Cancel</button>
+                        <button type="button" class="btn btn-secondary" data-close aria-label="Close">Cancel</button>
                         <button type="submit" class="btn btn-danger">Submit Report</button>
                     </div>
                 </form>
@@ -119,7 +119,7 @@ export async function showUserAuditLogsModal(serverId = null) {
             <div class="modal-content modal-large" role="dialog" aria-modal="true">
                 <div class="modal-header">
                     <h2><i class="ph ph-clipboard"></i> Your Audit Logs</h2>
-                    <button class="icon-btn" data-close>&times;</button>
+                    <button class="icon-btn" data-close aria-label="Close">&times;</button>
                 </div>
                 <div class="modal-body">
                     <div class="form-group">
