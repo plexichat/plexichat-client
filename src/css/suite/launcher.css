@@ -1012,6 +1012,24 @@ mark.plexisuite-search-match {
     gap: var(--space-md);
 }
 
+/* Virtualized large libraries: a scrollable viewport with preserved height. */
+.plexisuite-artifact-viewport {
+    grid-column: 1 / -1;
+    max-height: 70vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.plexisuite-artifact-viewport .plexisuite-virtual-spacer {
+    flex: none;
+}
+
+.plexisuite-artifact-viewport .plexisuite-virtual-content {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: var(--space-md);
+}
+
 .plexisuite-template-card {
     display: flex;
     align-items: flex-start;

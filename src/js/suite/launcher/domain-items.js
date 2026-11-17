@@ -21,6 +21,7 @@ import { readStorage, writeStorage } from '../../storage.js';
 import { setHighlightedText } from './highlight.js';
 import { attachInfiniteScroll, createScrollSentinel, paginate, renderPagination } from './pagination.js';
 import { observeLazyThumbnail } from './lazy-media.js';
+import { mountVirtualList } from './virtual-grid.js';
 import {
     applyStoredOrder,
     attachDragReorder,
@@ -765,6 +766,18 @@ export function renderArtifactDomainView(appId, items, query, hasMore = false, o
     if (!items.length) {
         const empty = buildArtifactOnboarding(appId, query);
         list.appendChild(empty);
+    } else if (items.length > 60) {
+        // Large document libraries are virtualized: only the visible window of
+        // cards is mounted, bracketed by spacers that preserve scroll height.
+        const viewport = document.createElement('div');
+        viewport.className = 'plexisuite-artifact-viewport';
+        list.appendChild(viewport);
+        const estimatedColumns = Math.max(1, Math.floor((viewport.clientWidth || 900) / 220));
+        mountVirtualList(viewport, items, (item) => renderArtifactDomainCard(item, appId), {
+            columns: estimatedColumns,
+            rowHeight: 132,
+            maxNodes: 60,
+        });
     } else {
         for (const item of items) list.appendChild(renderArtifactDomainCard(item, appId));
     }
