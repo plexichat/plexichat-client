@@ -45,7 +45,21 @@ import { navigateTo, prepareFetch } from './url-safety.js';
  * fetch/XHR in this module goes through this gate.
  */
 function _credentialedFetchTarget(url, headers = {}) {
-  const prepared = prepareFetch(url, { credentials: "include", headers });
+  // Callers may ask for a request before init() has set baseUrl; the old
+  // string concatenation produced "null/endpoint", which no URL parser can
+  // resolve. Treat that as a relative endpoint instead.
+  const target = typeof url === 'string' ? url.replace(/^(?:null|undefined)\//, '/') : url;
+  // happy-dom (and sandboxed frames) can report a non-http href. Validate
+  // against a synthetic same-origin base in that case so relative API paths
+  // remain usable while cross-origin targets are still rejected.
+  let base;
+  try {
+    const parsed = new URL(globalThis.window?.location?.href);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') base = 'http://localhost/';
+  } catch {
+    base = 'http://localhost/';
+  }
+  const prepared = prepareFetch(target, { credentials: "include", headers, base });
   if (!prepared) {
     console.warn("Refusing an unsafe fetch target");
     return null;
