@@ -8,6 +8,7 @@
  */
 
 import { ensureStashDropzone } from './upload.js';
+import { bindFileManagerKeyboard } from './file-manager-keys.js';
 import { formatStorageBytes, getStorageQuota } from '../../../api/storage-quota.js';
 
 // Activate drag-and-drop upload for the Stash home as soon as this module is
@@ -436,6 +437,9 @@ export function renderStashDashboard({
     selectedCount = 0,
     onBulkAction,
     onClearSelection,
+    onOpenItem,
+    onRenameItem,
+    onDeleteItems,
 } = {}) {
     const root = document.createElement('div');
     root.className = 'plexistash-filemanager';
@@ -649,6 +653,16 @@ export function renderStashDashboard({
     main.appendChild(dropHint);
 
     root.appendChild(main);
+
+    // Keyboard file-manager model. Cards are mounted later by the launcher, so
+    // the binding discovers them at event time rather than at render time.
+    const fileManager = bindFileManagerKeyboard(items, {
+        onOpen: (detail) => onOpenItem?.(detail.id, detail),
+        onRename: (detail) => onRenameItem?.(detail.ids, detail),
+        onDelete: (detail) => onDeleteItems?.(detail.ids, detail),
+    });
+    root.fileManager = fileManager;
+
     return root;
 
     function commandButton(label, icon, handler, primary = false, extraClass = '') {
