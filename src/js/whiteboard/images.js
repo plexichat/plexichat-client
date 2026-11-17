@@ -127,10 +127,11 @@ export function createImagesUi(ctx) {
   }
 
   function applyRemoteImage(op) {
-    if (!op.image || !op.image.id) return;
-    var existing = state.images.find(function (x) { return x.id === op.image.id; });
-    if (existing) Object.assign(existing, op.image);
-    else state.images.push(op.image);
+    var clean = sanitizeRemoteImage(op && op.image);
+    if (!clean) return;
+    var existing = state.images.find(function (x) { return x.id === clean.id; });
+    if (existing) Object.assign(existing, clean);
+    else state.images.push(clean);
     replayStrokes();
   }
 

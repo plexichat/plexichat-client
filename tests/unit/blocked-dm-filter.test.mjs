@@ -12,6 +12,12 @@ const window = new Window({ url: 'https://localhost/' });
 globalThis.window = window;
 globalThis.document = window.document;
 globalThis.localStorage = window.localStorage;
+// renderFriendsList() coalesces rebuilds into one per frame; run the callback
+// synchronously so these assertions still inspect a fully rendered sidebar.
+// The helper clears its frame handle *inside* the callback, so the stub returns
+// null to leave that handle clear for the next render (a real browser's frame
+// runs after the handle is stored).
+globalThis.requestAnimationFrame = (callback) => { callback(); return null; };
 
 // Stub the browser/app globals the friends render path reads.
 window.escapeHtml = (s) => String(s);

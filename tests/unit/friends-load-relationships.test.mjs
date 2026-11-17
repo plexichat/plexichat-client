@@ -20,6 +20,10 @@ const window = new Window({ url: 'https://localhost/' });
 globalThis.window = window;
 globalThis.document = window.document;
 globalThis.localStorage = window.localStorage;
+// loadRelationships() defers its sidebar refresh to the next frame; run the
+// callback synchronously so the render path stays exercised in this harness.
+// Return null so the helper's frame handle stays clear after the callback.
+globalThis.requestAnimationFrame = (callback) => { callback(); return null; };
 
 window.escapeHtml = (s) => String(s);
 window.openModal = () => {};
