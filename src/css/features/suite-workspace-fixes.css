@@ -806,3 +806,42 @@
 .pssh-close {
     margin-top: 1.25rem;
 }
+
+/* ── 9. Local viewer accessibility: announcements + visible focus ───────── */
+.plexisum-sr-only {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+}
+
+.plexisum-local-viewer :focus-visible,
+.plexisum-import-dialog :focus-visible,
+.plexisum-export-dialog :focus-visible,
+.pssh-dialog :focus-visible {
+    outline: 2px solid var(--accent, #4a90e2);
+    outline-offset: 2px;
+}
+
+.plexisum-sheet-tab[tabindex="-1"] {
+    opacity: 0.75;
+}
+
+/* ── 5. Reduced-motion safety net for the suite launcher ─────────────────
+ * launcher.css is owned by a separate workstream and declares two decorative
+ * keyframe animations (the skeleton shimmer and the dialog entrance) without
+ * a matching `prefers-reduced-motion` guard. This file is injected after the
+ * entry CSS on every suite workspace, so it can neutralise them here without
+ * editing that owner's file. The card-thumb shimmer already carries its own
+ * guard in launcher.css and is intentionally not repeated. */
+@media (prefers-reduced-motion: reduce) {
+    .plexisuite-skeleton::after,
+    .plexisuite-dialog {
+        animation: none;
+    }
+}

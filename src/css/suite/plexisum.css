@@ -1416,3 +1416,113 @@
 .plexisum-ribbon .btn {
     white-space: nowrap;
 }
+
+/* ── motion preferences ────────────────────────────────────────────────────
+   Sheet tabs, context-menu rows, format buttons and data-hub cards fade their
+   hover surface. The colour change carries the meaning, so dropping the tween
+   under `prefers-reduced-motion` loses no information. */
+@media (prefers-reduced-motion: reduce) {
+    .plexisum-sheet-tab,
+    .plexisum-sheet-add,
+    .plexisum-context-menu button,
+    .plexisum-format-btn,
+    .plexisum-datahub-card {
+        transition: none;
+    }
+}
+
+/* ── tablet / phone layouts ────────────────────────────────────────────────
+   PlexiSum historically shipped with no media queries: the command ribbon and
+   the overlay panels kept their desktop geometry at every width, and the sheet
+   clipped its right-hand columns. These two breakpoints keep the sheet usable
+   without changing the 320px/480px grid-host height floors those narrower
+   viewports rely on (see src/css/features/suite-workspace-fixes.css). */
+@media (width <= 1024px) {
+    .plexisum-workspace.plexisuite-domain-workspace {
+        padding: var(--space-sm);
+        gap: var(--space-xs);
+    }
+
+    /* Commands stay reachable by swiping the ribbon rather than wrapping it
+       into a tall stack that would eat the sheet's viewport. */
+    .plexisum-ribbon {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: thin;
+    }
+
+    .plexisum-ribbon-group {
+        flex: 0 0 auto;
+    }
+
+    /* The column strip already scrolls; the grid host must scroll with it so
+       columns beyond the fold are reachable instead of being clipped. */
+    .plexisum-grid-host {
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: thin;
+    }
+
+    .plexisum-column-headers {
+        min-width: max-content;
+    }
+
+    .plexisum-panel {
+        width: min(360px, calc(100% - var(--space-lg)));
+    }
+}
+
+@media (width <= 600px) {
+    .plexisum-workspace.plexisuite-domain-workspace {
+        padding: var(--space-xs);
+    }
+
+    .plexisum-toolbar .plexisum-title {
+        margin-left: 0;
+        max-width: 40vw;
+    }
+
+    /* Give the title/revision row its own line instead of squeezing every
+       toolbar button into an unreadable icon-only strip. */
+    .plexisum-toolbar-spacer {
+        flex-basis: 100%;
+        height: 0;
+    }
+
+    .plexisum-grid-host {
+        overflow-x: auto;
+    }
+
+    /* Overlay panels become bottom sheets. They keep their head (and its
+       close button) visible and collapse to a peek until hovered or focused,
+       so a wide panel never covers the whole phone screen. The existing close
+       button still dismisses the sheet — no markup or script change needed. */
+    .plexisum-panel {
+        inset: auto var(--space-xs) var(--space-xs);
+        width: auto;
+        max-height: 38dvh;
+        border-radius: var(--radius-md);
+    }
+
+    .plexisum-panel:is(:hover, :focus-within) {
+        max-height: 78dvh;
+    }
+
+    .plexisum-panel-body {
+        max-height: 22dvh;
+        overflow-y: auto;
+    }
+
+    .plexisum-panel:is(:hover, :focus-within) .plexisum-panel-body {
+        max-height: 60dvh;
+    }
+
+    .plexisum-dialog-backdrop {
+        padding: var(--space-xs);
+    }
+
+    .plexisum-dialog {
+        width: 100%;
+    }
+}

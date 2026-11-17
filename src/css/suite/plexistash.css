@@ -1692,3 +1692,16 @@
     opacity: 0.7;
     cursor: progress;
 }
+
+/* Stash panels slide in on open and file cards / the viewer stage tween their
+   hover surface. Those are decorative: keep the end state, drop the motion. */
+@media (prefers-reduced-motion: reduce) {
+    .plexistash-panel {
+        animation: none;
+    }
+
+    .plexistash-file-card,
+    .plexistash-viewer-stage {
+        transition: none;
+    }
+}

@@ -202,6 +202,25 @@
     outline-offset: -2px;
 }
 
+.plexisum-sheet-tab.is-hidden {
+    opacity: 0.55;
+    font-style: italic;
+}
+
+.plexisum-sheet-actions {
+    margin-left: 6px;
+    padding: 0 2px;
+    color: var(--text-muted, #8b93a7);
+    border-radius: 3px;
+    cursor: pointer;
+}
+
+.plexisum-sheet-actions:hover,
+.plexisum-sheet-actions:focus-visible {
+    color: var(--text, #e6e9f0);
+    outline: 1px solid var(--primary, #6c5ce7);
+}
+
 .plexisum-sheet-rename {
     width: 90px;
     padding: 1px 4px;
@@ -387,4 +406,12 @@
 
 .plexisum-grid-host:focus-visible .plexisum-grid-nav-hint {
     opacity: 1;
+}
+
+/* The grid-navigation hint fades in on keyboard focus. Remove the fade when
+   the OS asks for reduced motion; the hint itself still appears. */
+@media (prefers-reduced-motion: reduce) {
+    .plexisum-grid-host .plexisum-grid-nav-hint {
+        transition: none;
+    }
 }
