@@ -4,6 +4,7 @@
  * Extracted from settings.js (voice-related settings stubs).
  */
 import { readStorage, writeStorage } from '../../storage.js';
+import { escapeAttribute, escapeHtml } from '../../ui/sanitize.js';
 
 function setupVoiceSettings() {
     // Input device selection
@@ -12,7 +13,7 @@ function setupVoiceSettings() {
         navigator.mediaDevices.enumerateDevices().then(devices => {
             const audioInputs = devices.filter(d => d.kind === 'audioinput');
             micSelect.innerHTML = audioInputs.map(d =>
-                `<option value="${d.deviceId}">${d.label || 'Microphone ' + (audioInputs.indexOf(d) + 1)}</option>`
+                `<option value="${escapeAttribute(d.deviceId)}">${escapeHtml(d.label || 'Microphone ' + (audioInputs.indexOf(d) + 1))}</option>`
             ).join('');
             const savedMic = readStorage('plexichat-voice-mic');
             if (savedMic && audioInputs.some(d => d.deviceId === savedMic)) {
@@ -27,7 +28,7 @@ function setupVoiceSettings() {
         navigator.mediaDevices.enumerateDevices().then(devices => {
             const audioOutputs = devices.filter(d => d.kind === 'audiooutput');
             speakerSelect.innerHTML = audioOutputs.map(d =>
-                `<option value="${d.deviceId}">${d.label || 'Speaker ' + (audioOutputs.indexOf(d) + 1)}</option>`
+                `<option value="${escapeAttribute(d.deviceId)}">${escapeHtml(d.label || 'Speaker ' + (audioOutputs.indexOf(d) + 1))}</option>`
             ).join('');
             const savedSpeaker = readStorage('plexichat-voice-speaker');
             if (savedSpeaker && audioOutputs.some(d => d.deviceId === savedSpeaker)) {
