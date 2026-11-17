@@ -232,7 +232,9 @@ async _pollConnectionStats() {
                         bitrate = report.bitrate || (report.bytesSent / (report.timestamp - report.lastTimestamp || 1) * 8);
                     }
                 });
-                this._connectionQuality.set(peerId, { rtt: Math.round(rtt || 0), packetLoss: Math.round((packetLoss || 0) * 100), jitter: Math.round(jitter || 0) });
+                // Go through the bounded setter so locally-polled stats cannot
+                // grow the telemetry map past the server-frame cap.
+                this._setPeerQuality(peerId, { rtt: Math.round(rtt || 0), packetLoss: Math.round((packetLoss || 0) * 100), jitter: Math.round(jitter || 0) });
                 this._sendVoiceMessage(26, {
                     channel_id: this.currentChannelId,
                     peer_id: peerId,

@@ -329,6 +329,13 @@ _cleanup() {
         });
         this.remoteStreams.clear();
 
+        // Telemetry from this call must not leak into the next one. These maps
+        // are keyed by server-provided peer ids, so without clearing they grew
+        // across every join/leave in a long-lived tab.
+        this._connectionQuality.clear();
+        this._peerReconnectAttempts.clear();
+        this._peerAudioElements.clear();
+
         // Remove video elements
         document.getElementById('voice-video-local')?.remove();
         document.getElementById('voice-screen-share')?.remove();

@@ -12,7 +12,12 @@ const MAX_VOICE_SDP_LENGTH = 256 * 1024;
 function isValidVoiceSdp(data, expectedType) {
     if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
     const type = data.type || expectedType;
-    if (!VOICE_SDP_TYPES.has(type)) return false;
+    // The declared type must agree with the opcode that delivered the frame.
+    // Checking only that `type` is *some* known SDP value let a VOICE_SDP_ANSWER
+    // carrying `type: 'offer'` (or a provisional/rollback type) through, where
+    // it was applied with the wrong type and confused WebRTC's negotiation
+    // state machine. A missing/falsy type still defaults to the expected one.
+    if (type !== expectedType || !VOICE_SDP_TYPES.has(type)) return false;
     if (typeof data.sdp !== 'string' || data.sdp.length === 0 || data.sdp.length > MAX_VOICE_SDP_LENGTH) {
         return false;
     }

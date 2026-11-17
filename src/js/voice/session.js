@@ -58,17 +58,25 @@ handleQualityUpdate(data) {
         if (typeof rawId !== 'string' && typeof rawId !== 'number') return;
         const peerId = String(rawId);
         if (!peerId || peerId.length > MAX_VOICE_ID_LENGTH) return;
-        const quality = this._connectionQuality;
-        if (quality.size >= MAX_TRACKED_QUALITY_PEERS && !quality.has(peerId)) {
-            const oldest = quality.keys().next().value;
-            if (oldest !== undefined) quality.delete(oldest);
-        }
-        quality.set(peerId, {
+        this._setPeerQuality(peerId, {
             rtt: clampVoiceNumber(data.rtt, 0, 60000),
             packetLoss: clampVoiceNumber(data.packet_loss, 0, 100),
             jitter: clampVoiceNumber(data.jitter, 0, 60000)
         });
         this._updateParticipantQuality(peerId);
+    },
+
+    // Single choke point for telemetry writes. The local stats poller and the
+    // server quality frames both land here, so the peer cap is enforced no
+    // matter which path produced the numbers. Without this, churning peer ids
+    // through the poller grew _connectionQuality without limit.
+    _setPeerQuality(peerId, quality) {
+        const map = this._connectionQuality;
+        if (!map.has(peerId) && map.size >= MAX_TRACKED_QUALITY_PEERS) {
+            const oldest = map.keys().next().value;
+            if (oldest !== undefined) map.delete(oldest);
+        }
+        map.set(peerId, quality);
     },
 
 handleVoiceServerUpdate(data) {
@@ -354,6 +362,11 @@ _removePeer(peerUserId) {
         }
         this.peerConnections.delete(peerId);
         this.peers.delete(peerId);
+        // Drop this peer's telemetry too, otherwise removed peers keep their
+        // entries alive in these maps until the whole session is torn down.
+        this._connectionQuality.delete(peerId);
+        this._peerReconnectAttempts.delete(peerId);
+        this._peerAudioElements.delete(peerId);
         this._removeRemoteStream(peerId);
     },
 
