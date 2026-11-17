@@ -15,6 +15,7 @@
  *   window.ArtifactPanel.isMinimized(panelId)
  *   window.ArtifactPanel.isMaximized(panelId)
  *   window.ArtifactPanel.isStandalone(panelId)
+ *   window.ArtifactPanel.destroyPanel(panelId)  — tear down + unregister
  *   window.ArtifactPanel.on(event, callback)
  *   window.ArtifactPanel.setStatus(panelId, html)
  *   window.ArtifactPanel.setStatusText(panelId, text)
@@ -39,6 +40,13 @@ var ArtifactPanel = (function () {
   };
 
   var panels = new Map();
+  // Panels stay in this registry for the lifetime of the page so a closed
+  // floating modal can be reopened without losing its editor state. Each
+  // entry pins a DOM subtree plus its config/closure graph forever. Callers
+  // open panels with fresh ids (one per artifact), so an unbounded Map is a
+  // real memory-exhaustion / DoS vector. Cap it and evict the oldest inactive
+  // panel before inserting a new one.
+  var MAX_PANELS = 24;
   var eventCallbacks = {};
   var styleInjected = false;
 
@@ -464,6 +472,39 @@ var ArtifactPanel = (function () {
      };
    }
 
+   // Fully tear a panel down: drop it from the registry and detach its DOM so
+   // the element (and every listener/closure it owns) can be collected.
+   function destroyPanel(panelId) {
+     var record = panels.get(panelId);
+     if (!record) return false;
+     if (record.standaloneWindow) {
+       try { record.standaloneWindow.close(); } catch (e) { /* already closed */ }
+       record.standaloneWindow = null;
+     }
+     if (record.element && record.element.parentNode) {
+       record.element.parentNode.removeChild(record.element);
+     }
+     panels.delete(panelId);
+     return true;
+   }
+
+   // Map iteration order is insertion order, so the first hidden entry is the
+   // least recently created inactive panel. Prefer evicting a closed panel so
+   // we never yank an editor the user is actively typing in.
+   function evictOldestPanel() {
+     var candidate = null;
+     panels.forEach(function (record, id) {
+       if (candidate !== null) return;
+       if (record.element && !record.element.classList.contains("hidden")) return;
+       candidate = id;
+     });
+     if (candidate === null) {
+       // Every panel is open; still honour the cap by taking the oldest.
+       candidate = panels.keys().next().value;
+     }
+     if (candidate !== null && candidate !== undefined) destroyPanel(candidate);
+   }
+
   function createPanel(config) {
     if (!config || !config.modalId) return null;
     injectStyles();
@@ -546,6 +587,9 @@ var ArtifactPanel = (function () {
        _callbacksFired: {},
      };
 
+    // Bound the registry before inserting so the cap always holds, even when
+    // callers open a fresh panel id for every artifact they inspect.
+    if (panels.size >= MAX_PANELS) evictOldestPanel();
     panels.set(config.modalId, record);
 
     panel.addEventListener("click", function (e) {
@@ -790,7 +834,13 @@ var ArtifactPanel = (function () {
 
   function setStatus(panelId, html) {
     var bar = $(panelId + "-status-bar");
-    if (bar) bar.innerHTML = html;
+    // This public API accepts an HTML string, so it is a live-markup sink.
+    // Route it through the same allowlist sanitizer used for panel content:
+    // callers' status strings often embed server-supplied error messages, and
+    // an <img onerror>/<script>/javascript: payload must never become
+    // executable just because it reached the status bar. Benign markup
+    // (spans, classes) survives; setStatusText stays the plain-text variant.
+    if (bar) bar.innerHTML = sanitizeHtml(String(html == null ? "" : html));
   }
 
   function setStatusText(panelId, text) {
@@ -815,6 +865,7 @@ var ArtifactPanel = (function () {
      isStandalone: isStandalone,
      getPanelState: getPanelState,
      on: on,
+     destroyPanel: destroyPanel,
      setStatus: setStatus,
      setStatusText: setStatusText,
      escapeHtml: escapeHtml,
