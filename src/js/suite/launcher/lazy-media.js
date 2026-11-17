@@ -9,6 +9,8 @@
 // thread stays responsive while a big grid is first painted and while it is
 // scrolled.
 
+import { isSafeWebUrl } from '../shared/url-guard.js';
+
 export const DEFAULT_MAX_CONCURRENT_DECODES = 4;
 
 /**
@@ -98,7 +100,10 @@ export function observeLazyThumbnail(thumb, itemId, resolveUrl, options = {}) {
         void queue.add(async () => {
             if (cancelled || !isAttached(thumb)) return null;
             const url = await resolveUrl(itemId);
-            if (cancelled || !url || !isAttached(thumb)) return null;
+            // The resolved value comes from a signed-URL ticket response. Some
+            // card previews are <embed>/<video> elements, so a poisoned response
+            // must not be able to hand us a javascript: or data: URL for `src`.
+            if (cancelled || !isSafeWebUrl(url, { allowBlob: true }) || !isAttached(thumb)) return null;
             media.src = url;
             thumb.classList.remove('is-pending');
             thumb.classList.add('is-loaded');

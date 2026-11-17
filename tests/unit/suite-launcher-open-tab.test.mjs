@@ -40,3 +40,28 @@ test('addOpenInNewTab creates a safe new-tab anchor and stops propagation', () =
     assert.equal(propagated, false);
     assert.equal(addOpenInNewTab(card, { url: '' }), null);
 });
+
+test('addOpenInNewTab refuses unsafe navigation targets', () => {
+    const card = document.createElement('article');
+    const hostile = [
+        'javascript:window.__pwned = 1',
+        'data:text/html,<svg onload=alert(1)>',
+        'file:///etc/passwd',
+        'vbscript:msgbox(1)',
+    ];
+    for (const url of hostile) {
+        assert.equal(addOpenInNewTab(card, { url, title: 'hostile' }), null, url);
+    }
+    assert.equal(card.children.length, 0, 'no anchor mounted for an unsafe target');
+    assert.equal(addOpenInNewTab(card, { url: 'https://chat.example/suite#app=plexistash' }) !== null, true);
+});
+
+test('buildCardUrl falls back to an inert hash for a hostile location origin', () => {
+    const url = buildCardUrl({
+        appId: 'plexistash',
+        itemId: '7',
+        location: { origin: 'ftp://evil.test', pathname: '/suite', search: '' },
+        hashBuilder: () => '#app=plexistash&item=7',
+    });
+    assert.equal(url, '#app=plexistash&item=7');
+});

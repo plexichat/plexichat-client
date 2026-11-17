@@ -106,3 +106,23 @@ test('cleanup cancels a pending lazy load and an observer is optional', async ()
 
     assert.ok(DEFAULT_MAX_CONCURRENT_DECODES >= 1);
 });
+
+test('lazy thumbnails refuse unsafe media URLs', async () => {
+    dom();
+    const thumb = document.createElement('div');
+    const img = document.createElement('img');
+    thumb.appendChild(img);
+    document.body.appendChild(thumb);
+    let callback;
+    class FakeObserver { constructor(cb) { callback = cb; } observe() {} disconnect() {} }
+    const queue = createBoundedQueue(2);
+    observeLazyThumbnail(thumb, 'item-x', () => Promise.resolve('javascript:alert(1)'), {
+        Observer: FakeObserver,
+        queue,
+        decode: false,
+    });
+    callback([{ isIntersecting: true }]);
+    await flush();
+    assert.equal(img.getAttribute('src'), null, 'javascript: URL never reaches the media element');
+    assert.equal(thumb.classList.contains('is-loaded'), false);
+});

@@ -10,6 +10,11 @@ import { makeMenuKeyboardOperable } from './keyboard-menu.js';
 // Suite home and feed rendering: the app grid, jump-back-in, recents, the
 // activity feeds, and the per-card Stash action menu.
 
+// A single home surface never mounts more than this many item cards. A large
+// or hostile API response must not be able to freeze the tab by forcing tens of
+// thousands of DOM nodes on one render. Matches the artifact-list bound.
+export const MAX_HOME_ITEMS = 60;
+
 import { ctx } from './context.js';
 
 import {
@@ -163,8 +168,9 @@ export function renderRecent(items = state.recent) {
     if (!recentGrid) return;
     recentGrid.classList.remove('plexisuite-workspace-grid', 'plexisuite-domain-grid');
     recentGrid.innerHTML = '';
+    const visible = Array.isArray(items) ? items.slice(0, MAX_HOME_ITEMS) : [];
 
-    if (!items.length) {
+    if (!visible.length) {
         const empty = document.createElement('div');
         empty.className = 'plexisuite-empty-state';
         empty.appendChild(createIcon('sparkle'));
@@ -177,7 +183,7 @@ export function renderRecent(items = state.recent) {
         return;
     }
 
-    for (const item of items) {
+    for (const item of visible) {
         const manifest = getSuiteAppManifest(item.appId) ||
             PLEXISUITE_APP_MANIFESTS.find((entry) => entry.artifactTypes.includes(item.artifactType));
         const card = document.createElement('button');
@@ -218,7 +224,8 @@ export function renderRecent(items = state.recent) {
 export function renderFeedItems(items, grid, status, emptyTitle, emptyDetail, icon = 'sparkle') {
     if (!grid) return;
     grid.innerHTML = '';
-    if (!items.length) {
+    const visible = Array.isArray(items) ? items.slice(0, MAX_HOME_ITEMS) : [];
+    if (!visible.length) {
         const empty = document.createElement('div');
         empty.className = 'plexisuite-empty-state';
         empty.appendChild(createIcon(icon));
@@ -232,7 +239,7 @@ export function renderFeedItems(items, grid, status, emptyTitle, emptyDetail, ic
         return;
     }
 
-    for (const item of items) {
+    for (const item of visible) {
         const card = document.createElement('button');
         card.type = 'button';
         card.className = 'plexisuite-feed-card';
@@ -263,7 +270,7 @@ export function renderFeedItems(items, grid, status, emptyTitle, emptyDetail, ic
         }
         grid.appendChild(card);
     }
-    setStatus(status, `${items.length} item${items.length === 1 ? '' : 's'}`);
+    setStatus(status, `${visible.length} item${visible.length === 1 ? '' : 's'}`);
 }
 
 export function setUniversalHomeVisible(visible) {

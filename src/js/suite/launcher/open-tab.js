@@ -4,6 +4,7 @@
 // resolves to the same app/item route as clicking the card in place.
 
 import { suiteHash } from '../shared/navigation.js';
+import { isSafeWebUrl } from '../shared/url-guard.js';
 import { createIcon } from './ui.js';
 
 /**
@@ -25,7 +26,10 @@ export function buildCardUrl({
         || (typeof window !== 'undefined' ? window.location : null);
     if (!where) return hash;
     try {
-        return new URL(`${where.pathname || '/'}${where.search || ''}${hash}`, where.origin || undefined).href;
+        const absolute = new URL(`${where.pathname || '/'}${where.search || ''}${hash}`, where.origin || undefined).href;
+        // A hostile/custom location object must not turn a card link into a
+        // cross-scheme navigation. Fall back to the inert in-page hash.
+        return isSafeWebUrl(absolute) ? absolute : hash;
     } catch {
         return hash;
     }
@@ -41,7 +45,11 @@ export function buildCardUrl({
  * @returns {HTMLAnchorElement|null}
  */
 export function addOpenInNewTab(card, { url, title = '', label } = {}) {
-    if (!card || !url) return null;
+    // The href is a real navigation sink. Even though buildCardUrl produces a
+    // same-origin deep link, this helper is exported and may be handed a URL
+    // derived from item metadata; never let a javascript:/data:/file: target
+    // become a clickable "open in new tab" affordance.
+    if (!card || !isSafeWebUrl(url)) return null;
     const anchor = document.createElement('a');
     anchor.className = 'plexisuite-open-tab';
     anchor.href = url;
