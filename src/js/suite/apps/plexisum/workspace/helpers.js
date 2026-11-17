@@ -36,12 +36,168 @@ export function parseCellAddress(address) {
     return { row: Number(match[2]) - 1, column: column - 1 };
 }
 
+// ── Fill-handle series detection ───────────────────────────────────────────
+// Dates and relative formula references need richer rules than the numeric /
+// trailing-number / cycle fallbacks below. Both are detected from the seed
+// values; the fill direction only supplies a default step for a single seed.
+const DAY_MS = 86_400_000;
+
+const DIRECTION_DELTA = {
+    down: { row: 1, column: 0 },
+    up: { row: -1, column: 0 },
+    right: { row: 0, column: 1 },
+    left: { row: 0, column: -1 },
+};
+
+const DATE_FORMATS = [
+    { pattern: /^(\d{4})([-/])(\d{1,2})\2(\d{1,2})$/, order: 'ymd' },
+    { pattern: /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/, order: 'mdy' },
+];
+
+/** Parse an ISO (YYYY-MM-DD) or US (M/D/YYYY) date into a UTC timestamp. */
+function parseFillDate(text) {
+    const value = String(text ?? '').trim();
+    for (const format of DATE_FORMATS) {
+        const match = format.pattern.exec(value);
+        if (!match) continue;
+        const year = Number(format.order === 'ymd' ? match[1] : match[3]);
+        const month = Number(format.order === 'ymd' ? match[3] : match[1]);
+        const day = Number(format.order === 'ymd' ? match[4] : match[2]);
+        if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+        const stamp = Date.UTC(year, month - 1, day);
+        const check = new Date(stamp);
+        // Reject overflow dates (e.g. 2024-02-31) via a round-trip check.
+        if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return null;
+        const parts = format.order === 'ymd' ? [match[3], match[4]] : [match[1], match[2]];
+        return {
+            stamp,
+            order: format.order,
+            separator: format.order === 'ymd' ? match[2] : '/',
+            pad: parts.every((part) => part.length === 2) ? 2 : 0,
+        };
+    }
+    return null;
+}
+
+function formatFillDate(parts, stamp) {
+    const date = new Date(stamp);
+    const year = String(date.getUTCFullYear()).padStart(4, '0');
+    const month = String(date.getUTCMonth() + 1).padStart(parts.pad, '0');
+    const day = String(date.getUTCDate()).padStart(parts.pad, '0');
+    return parts.order === 'ymd'
+        ? `${year}${parts.separator}${month}${parts.separator}${day}`
+        : `${month}${parts.separator}${day}${parts.separator}${year}`;
+}
+
+function buildDateFillSeries(list, total) {
+    if (!list.every((value) => typeof value === 'string' && parseFillDate(value))) return null;
+    const parsed = list.map(parseFillDate);
+    const last = parsed[parsed.length - 1];
+    const step = parsed.length >= 2
+        ? Math.round((last.stamp - parsed[parsed.length - 2].stamp) / DAY_MS)
+        : 1;
+    const result = [];
+    for (let i = 1; i <= total; i += 1) {
+        result.push(formatFillDate(last, last.stamp + step * i * DAY_MS));
+    }
+    return result;
+}
+
+function columnIndexFromLabel(letters) {
+    let index = 0;
+    for (const char of String(letters).toUpperCase()) index = index * 26 + (char.charCodeAt(0) - 64);
+    return index - 1;
+}
+
+/**
+ * Locate A1-style references in a formula (including Sheet!A1 and ranges).
+ * References embedded in identifiers such as LOG10 are skipped.
+ */
+function formulaReferences(formula) {
+    const text = String(formula);
+    const refs = [];
+    const pattern = /(\$?)([A-Za-z]{1,3})(\$?)(\d+)/g;
+    let match;
+    while ((match = pattern.exec(text)) !== null) {
+        const before = match.index > 0 ? text[match.index - 1] : '';
+        const after = text[match.index + match[0].length] || '';
+        // A name directly followed by "(" is a function (e.g. LOG10), not a
+        // cell reference; identifiers/numbers around it are not refs either.
+        if (/[A-Za-z0-9_.$]/.test(before) || /[A-Za-z0-9_.]/.test(after) || after === '(') continue;
+        refs.push({
+            index: match.index,
+            length: match[0].length,
+            letters: match[2],
+            digits: match[4],
+            columnAbs: Boolean(match[1]),
+            rowAbs: Boolean(match[3]),
+            column: columnIndexFromLabel(match[2]),
+            row: Number(match[4]) - 1,
+        });
+    }
+    return refs;
+}
+
+function renderShiftedRef(ref, dRow, dColumn) {
+    const column = ref.columnAbs ? ref.letters : columnLabel(Math.max(0, ref.column + dColumn));
+    const row = ref.rowAbs ? ref.digits : String(ref.row + 1 + dRow);
+    return `${ref.columnAbs ? '$' : ''}${column}${ref.rowAbs ? '$' : ''}${row}`;
+}
+
+function shiftFormulaReferences(formula, dRow, dColumn) {
+    if (!dRow && !dColumn) return formula;
+    const text = String(formula);
+    const refs = formulaReferences(text);
+    if (!refs.length) return text;
+    let result = '';
+    let cursor = 0;
+    for (const ref of refs) {
+        result += text.slice(cursor, ref.index) + renderShiftedRef(ref, dRow, dColumn);
+        cursor = ref.index + ref.length;
+    }
+    return result + text.slice(cursor);
+}
+
+/** Difference in relative row/column between two consecutive seed formulas. */
+function formulaDelta(previous, current, direction) {
+    const fallback = DIRECTION_DELTA[direction] || DIRECTION_DELTA.down;
+    if (!previous || !current) return fallback;
+    const first = formulaReferences(previous);
+    const second = formulaReferences(current);
+    if (!first.length || first.length !== second.length) return fallback;
+    let delta = null;
+    for (let i = 0; i < first.length; i += 1) {
+        const a = first[i];
+        const b = second[i];
+        if (a.columnAbs !== b.columnAbs || a.rowAbs !== b.rowAbs) return fallback;
+        const row = a.rowAbs || b.rowAbs ? 0 : b.row - a.row;
+        const column = a.columnAbs || b.columnAbs ? 0 : b.column - a.column;
+        if (!delta) delta = { row, column };
+        else if (delta.row !== row || delta.column !== column) return fallback;
+    }
+    return delta || fallback;
+}
+
+function buildFormulaFillSeries(list, total, direction) {
+    const isFormula = (value) => typeof value === 'string' && value.startsWith('=') && value.length > 1;
+    if (!list.every(isFormula)) return null;
+    const last = list[list.length - 1];
+    const delta = formulaDelta(list.length >= 2 ? list[list.length - 2] : null, last, direction);
+    const result = [];
+    for (let i = 1; i <= total; i += 1) {
+        result.push(shiftFormulaReferences(last, delta.row * i, delta.column * i));
+    }
+    return result;
+}
+
 /**
  * Extend a source row/column into `count` new values using spreadsheet fill
- * rules: constants repeat, numbers continue arithmetically, trailing numbers
- * in text increment, and everything else cycles.
+ * rules: constants repeat, numbers continue arithmetically, dates advance by
+ * day, relative formula references shift, trailing numbers in text increment,
+ * and everything else cycles. `options.direction` ('down'/'up'/'right'/'left')
+ * supplies the default step when a single date or formula seed is given.
  */
-export function buildFillSeries(values, count) {
+export function buildFillSeries(values, count, options = {}) {
     const total = Math.max(0, Number(count) || 0);
     const result = [];
     const list = Array.isArray(values) ? values : [];
@@ -64,6 +220,10 @@ export function buildFillSeries(values, count) {
         }
         return result;
     }
+    const formulaSeries = buildFormulaFillSeries(list, total, options?.direction);
+    if (formulaSeries) return formulaSeries;
+    const dateSeries = buildDateFillSeries(list, total);
+    if (dateSeries) return dateSeries;
     const tail = /^(.*?)(\d+)$/.exec(String(list[list.length - 1]));
     if (tail && list.length >= 2) {
         const prev = /^(.*?)(\d+)$/.exec(String(list[list.length - 2]));

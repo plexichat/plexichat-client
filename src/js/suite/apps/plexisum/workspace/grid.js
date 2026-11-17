@@ -290,12 +290,21 @@ function loadSheetPrefs() {
         for (const sheet of state.sheets) if (!seen.has(sheet)) ordered.push(sheet);
         state.sheets = ordered;
     }
+    // Hidden sheets stay in the workbook but collapse to a muted tab so they
+    // can be restored. Persist the flag the same way as order and colour.
+    if (prefs && Array.isArray(prefs.hidden)) {
+        const hidden = new Set(prefs.hidden.map(String));
+        for (const sheet of state.sheets) {
+            if (hidden.has(String(sheet.id))) sheet.hidden = true;
+        }
+    }
 }
 
 function saveSheetPrefs() {
     writeStorage(sheetPrefsKey(), JSON.stringify({
         order: state.sheets.map((sheet) => String(sheet.id)),
         colors: Object.fromEntries(state.sheetColors || new Map()),
+        hidden: state.sheets.filter((sheet) => sheet.hidden).map((sheet) => String(sheet.id)),
     }));
 }
 
@@ -326,6 +335,97 @@ function reorderSheet(from, to) {
     api.renderSheetTabs();
     api.setStatus('Sheet order updated', 'success');
     return true;
+}
+
+function cloneCellMap(source) {
+    const clone = new Map();
+    if (source) for (const [key, cell] of source) clone.set(key, { ...cell });
+    return clone;
+}
+
+function duplicatedSheetName(base) {
+    const root = String(base || 'Sheet').replace(/ \(copy(?: \d+)?\)$/, '');
+    const names = new Set(state.sheets.map((sheet) => String(sheet.name)));
+    let name = `${root} (copy)`;
+    let n = 2;
+    while (names.has(name)) { name = `${root} (copy ${n})`; n += 1; }
+    return name;
+}
+
+/**
+ * Clone a sheet's metadata and its in-memory cell snapshot into a new tab next
+ * to the source. The grid has no server-side duplicate endpoint, so this is a
+ * local operation persisted through the sheet preferences (order/colours).
+ */
+function duplicateSheet(sheet) {
+    if (!sheet) return null;
+    if (state.canEdit === false) {
+        window.showToast('This workbook is view-only', 'warning');
+        return null;
+    }
+    const sourceId = String(sheet.id);
+    const sourceIsActive = sourceId === String(state.activeSheetId);
+    state.sheetCells = state.sheetCells instanceof Map ? state.sheetCells : new Map();
+    const sourceCells = sourceIsActive ? cloneCellMap(state.cells) : cloneCellMap(state.sheetCells.get(sourceId));
+    if (sourceIsActive) state.sheetCells.set(sourceId, cloneCellMap(sourceCells));
+
+    const usedIds = new Set(state.sheets.map((s) => String(s.id)));
+    let id = `${sourceId}-copy`;
+    let n = 2;
+    while (usedIds.has(id)) { id = `${sourceId}-copy-${n}`; n += 1; }
+    const name = duplicatedSheetName(sheet.name);
+    const copy = { ...sheet, id, name, hidden: false };
+    const index = state.sheets.findIndex((s) => String(s.id) === sourceId);
+    state.sheets.splice(index < 0 ? state.sheets.length : index + 1, 0, copy);
+    state.sheetCells.set(id, cloneCellMap(sourceCells));
+    saveSheetPrefs();
+    // Land on the copy, painting its snapshot until a viewport read lands.
+    state.activeSheetId = id;
+    state.cells.clear();
+    for (const [key, cell] of sourceCells) state.cells.set(key, cell);
+    api.renderSheetTabs();
+    if (typeof api.loadViewport === 'function') void api.loadViewport();
+    api.setStatus(`Duplicated sheet as ${name}`, 'success');
+    return copy;
+}
+
+function setSheetHidden(sheet, hidden) {
+    if (!sheet) return null;
+    if (state.canEdit === false) {
+        window.showToast('This workbook is view-only', 'warning');
+        return null;
+    }
+    sheet.hidden = Boolean(hidden);
+    if (sheet.hidden && String(state.activeSheetId) === String(sheet.id)) {
+        const next = state.sheets.find((candidate) => !candidate.hidden);
+        state.activeSheetId = next ? next.id : null;
+        if (state.activeSheetId && typeof api.loadViewport === 'function') void api.loadViewport();
+    }
+    saveSheetPrefs();
+    api.renderSheetTabs();
+    api.setStatus(`${sheet.hidden ? 'Hid' : 'Showed'} sheet ${sheet.name || 'Sheet'}`, 'success');
+    return sheet;
+}
+
+function hideSheet(sheet) { return setSheetHidden(sheet, true); }
+function unhideSheet(sheet) { return setSheetHidden(sheet, false); }
+function toggleSheetHidden(sheet) { return setSheetHidden(sheet, !(sheet && sheet.hidden)); }
+
+function openSheetActionsMenu(event, sheet) {
+    if (typeof api.openContextMenu !== 'function' || state.canEdit === false) return;
+    const rect = event?.target?.getBoundingClientRect?.();
+    const menuEvent = {
+        clientX: Number.isFinite(event?.clientX) ? event.clientX : (rect?.left ?? 8),
+        clientY: Number.isFinite(event?.clientY) ? event.clientY : (rect?.bottom ?? 8),
+    };
+    api.openContextMenu(menuEvent, [
+        { label: 'Duplicate sheet', shortcut: 'Ctrl+Shift+D', action: () => void duplicateSheet(sheet) },
+        {
+            label: sheet.hidden ? 'Show sheet' : 'Hide sheet',
+            shortcut: 'Ctrl+Shift+H',
+            action: () => void toggleSheetHidden(sheet),
+        },
+    ]);
 }
 
 function beginSheetRename(event, sheet, label) {
@@ -371,7 +471,7 @@ function beginSheetRename(event, sheet, label) {
 
 function renderSheetTabs() {
     const key = `${state.activeSheetId}|${state.sheets
-        .map((sheet) => `${sheet.id}:${sheet.name}`)
+        .map((sheet) => `${sheet.id}:${sheet.name}:${sheet.hidden ? 'h' : 'v'}`)
         .join('|')}|${JSON.stringify(Array.from(state.sheetColors || new Map()))}|drag`;
     if (key === sheetTabsKey) return;
     sheetTabsKey = key;
@@ -382,6 +482,11 @@ function renderSheetTabs() {
         tab.className = 'plexisum-sheet-tab';
         tab.draggable = true;
         tab.title = 'Drag to reorder · double-click to rename · click the dot to change colour';
+        if (sheet.hidden) {
+            tab.classList.add('is-hidden');
+            tab.title = 'Hidden sheet — click to show · Ctrl+D duplicate · Ctrl+H toggle hidden';
+            tab.setAttribute('aria-label', `Show hidden sheet ${sheet.name || 'Sheet'}`);
+        }
         const color = sheetColor(sheet);
         if (color) tab.style.setProperty('--plexisum-sheet-color', color);
         if (String(sheet.id) === String(state.activeSheetId)) {
@@ -398,12 +503,49 @@ function renderSheetTabs() {
         const label = document.createElement('span');
         label.className = 'plexisum-sheet-label';
         label.textContent = sheet.name || 'Sheet';
-        tab.append(dot, label);
-        tab.setAttribute('aria-label', `Switch to sheet ${sheet.name || 'Sheet'}`);
+        const actions = document.createElement('span');
+        actions.className = 'plexisum-sheet-actions';
+        actions.setAttribute('role', 'button');
+        actions.setAttribute('tabindex', '0');
+        actions.setAttribute('aria-label', `Sheet actions for ${sheet.name || 'Sheet'}`);
+        actions.textContent = '⋯';
+        actions.addEventListener('click', (event) => {
+            event.stopPropagation();
+            openSheetActionsMenu(event, sheet);
+        });
+        actions.addEventListener('keydown', (keyEvent) => {
+            if (keyEvent.key === 'Enter' || keyEvent.key === ' ') {
+                keyEvent.preventDefault();
+                keyEvent.stopPropagation();
+                openSheetActionsMenu(keyEvent, sheet);
+            }
+        });
+        tab.append(dot, label, actions);
+        if (!sheet.hidden) tab.setAttribute('aria-label', `Switch to sheet ${sheet.name || 'Sheet'}`);
         tab.addEventListener('click', () => {
+            if (sheet.hidden) {
+                sheet.hidden = false;
+                saveSheetPrefs();
+            }
             state.activeSheetId = sheet.id;
             api.renderSheetTabs();
             void api.loadViewport();
+        });
+        tab.addEventListener('keydown', (keyEvent) => {
+            const lower = String(keyEvent.key || '').toLowerCase();
+            if ((keyEvent.ctrlKey || keyEvent.metaKey) && lower === 'd') {
+                keyEvent.preventDefault();
+                keyEvent.stopPropagation();
+                void duplicateSheet(sheet);
+            } else if ((keyEvent.ctrlKey || keyEvent.metaKey) && lower === 'h') {
+                keyEvent.preventDefault();
+                keyEvent.stopPropagation();
+                void toggleSheetHidden(sheet);
+            } else if (keyEvent.key === 'Delete' || keyEvent.key === 'Backspace') {
+                keyEvent.preventDefault();
+                keyEvent.stopPropagation();
+                void hideSheet(sheet);
+            }
         });
         tab.addEventListener('dblclick', (event) => beginSheetRename(event, sheet, label));
         tab.addEventListener('dragstart', (event) => {
@@ -1240,10 +1382,20 @@ function formulaAtAddress(addressText) {
         if (!event || (event.button !== undefined && event.button !== 0)) return false;
         if (event.target?.classList?.contains('plexisum-fill-handle')) return false;
         const cell = cellFromPoint(event.clientX, event.clientY);
-        dragAnchor = cell;
+        // Shift-click extends the current selection from its original anchor
+        // instead of starting a new one; the anchor also drives any drag that
+        // follows, matching spreadsheet behaviour.
+        if (event.shiftKey && state.selectedRange) {
+            dragAnchor = {
+                row: state.selectedRange.startRow,
+                column: state.selectedRange.startColumn,
+            };
+        } else {
+            dragAnchor = cell;
+        }
         dragging = true;
         state.selectedRange = {
-            startRow: cell.row, startColumn: cell.column,
+            startRow: dragAnchor.row, startColumn: dragAnchor.column,
             endRow: cell.row, endColumn: cell.column,
         };
         api.selectCell(cell.row, cell.column);
@@ -1329,8 +1481,11 @@ function formulaAtAddress(addressText) {
         for (let r = r0; r <= r1; r += 1) {
             for (let c = c0; c <= c1; c += 1) {
                 const cell = state.cells.get(api.cellKey(r, c));
+                // Carry the formula text (not its computed value) so the fill
+                // series can shift relative references. Plain values keep the
+                // original behaviour.
                 const raw = cell?.value_type === 'formula'
-                    ? (cell?.computed ?? cell?.formula ?? '')
+                    ? (cell?.formula ? `=${cell.formula}` : (cell?.computed ?? ''))
                     : (cell?.value ?? '');
                 values.push(raw);
             }
@@ -1380,13 +1535,17 @@ function formulaAtAddress(addressText) {
         }
         const reversed = up || left;
         const seed = reversed ? [...source.values].reverse() : source.values;
-        const series = buildFillSeries(seed, positions.length);
+        const direction = down ? 'down' : right ? 'right' : up ? 'up' : 'left';
+        const series = buildFillSeries(seed, positions.length, { direction });
         const entries = positions.map((position, index) => ({
             row: position.row,
             column: position.column,
             value: series[index],
         }));
-        void api.applyCellValues(entries, { literal: true });
+        // Formulas must survive classification (literal mode forces text and
+        // numbers only); value fills keep the cheaper literal path.
+        const hasFormulas = series.some((value) => typeof value === 'string' && value.startsWith('='));
+        void api.applyCellValues(entries, { literal: !hasFormulas });
         api.setStatus(`Filled ${entries.length} cell${entries.length === 1 ? '' : 's'}`, 'success');
         return entries.length;
     }
@@ -1519,6 +1678,22 @@ function formulaAtAddress(addressText) {
             if (typeof event.preventDefault === 'function') event.preventDefault();
         };
         const shift = Boolean(event.shiftKey);
+        // Sheet actions are also reachable from the grid so keyboard users do
+        // not have to leave the canvas to reach the sheet strip.
+        if ((event.ctrlKey || event.metaKey) && shift && Array.isArray(state.sheets)) {
+            const lower = key.toLowerCase();
+            const activeSheet = state.sheets.find((sheet) => String(sheet.id) === String(state.activeSheetId));
+            if (lower === 'd') {
+                prevent();
+                void duplicateSheet(activeSheet);
+                return true;
+            }
+            if (lower === 'h') {
+                prevent();
+                void toggleSheetHidden(activeSheet);
+                return true;
+            }
+        }
         const direction = NAV_DIRECTIONS[key];
         if (direction) {
             prevent();
@@ -1585,5 +1760,5 @@ function formulaAtAddress(addressText) {
 
     installKeyboardNavigation();
 
-    Object.assign(api, { setBusy, setStatus, updateRevisionLabel, surfaceConflict, dismissConflict, growGrid, loadViewport, fitBounds, renderColumnHeaderStrip, renderSheetTabs, usedRange, applyConditionalFormats, conditionalRuleMatches, parseFilterColumn, filterDescription, renderLoadMore, mountUniver, unmountUniver, stateToViewport, refreshNamedRanges, evaluateFormulaWithSubstitutions, classifyLiteral, applyCellValues, formulaAtAddress, clampIndex, cellIsBlank, findEdgeCell, setSelectionTo, moveSelection, collapseSelection, handleGridKeydown, installKeyboardNavigation, parseAddressRange, selectRange, jumpToAddress, computeVisibleWindow, a11yRowsEl, renderVirtualRows, installVirtualGrid, loadSheetPrefs, saveSheetPrefs, sheetColor, cycleSheetColor, reorderSheet, beginSheetRename, cellFromPoint, beginDragSelection, updateDragSelection, endDragSelection, renderSelectionOverlay, installDragSelection, renderRowHeaderStrip, beginColumnResize, beginRowResize, applyResizeToEngine, fillHandleEl, renderFillHandle, beginFillDrag, updateFillDrag, applyFill, endFillDrag, installFillHandle });
+    Object.assign(api, { setBusy, setStatus, updateRevisionLabel, surfaceConflict, dismissConflict, growGrid, loadViewport, fitBounds, renderColumnHeaderStrip, renderSheetTabs, usedRange, applyConditionalFormats, conditionalRuleMatches, parseFilterColumn, filterDescription, renderLoadMore, mountUniver, unmountUniver, stateToViewport, refreshNamedRanges, evaluateFormulaWithSubstitutions, classifyLiteral, applyCellValues, formulaAtAddress, clampIndex, cellIsBlank, findEdgeCell, setSelectionTo, moveSelection, collapseSelection, handleGridKeydown, installKeyboardNavigation, parseAddressRange, selectRange, jumpToAddress, computeVisibleWindow, a11yRowsEl, renderVirtualRows, installVirtualGrid, loadSheetPrefs, saveSheetPrefs, sheetColor, cycleSheetColor, reorderSheet, duplicateSheet, setSheetHidden, hideSheet, unhideSheet, toggleSheetHidden, openSheetActionsMenu, beginSheetRename, cellFromPoint, beginDragSelection, updateDragSelection, endDragSelection, renderSelectionOverlay, installDragSelection, renderRowHeaderStrip, beginColumnResize, beginRowResize, applyResizeToEngine, fillHandleEl, renderFillHandle, beginFillDrag, updateFillDrag, applyFill, endFillDrag, installFillHandle });
 }
