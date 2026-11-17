@@ -59,7 +59,7 @@ variables:
     840380170f4f47fe1d6b8998d1893e90c2fc361523b0414fadcce348d80c11f3  scripts/bench.cjs
     8d0868d1e087461c5a8569218dfd83e6a83e23daf08d535c01b82b4c6afdc812  scripts/check-import-paths.mjs
     ee7ced03014f4a015460b12493072f94a9c52aab66a88a8a1fca4e9dbc730a5e  scripts/check-dynamic-import-specifiers.mjs
-    42682e5bf7b4b34ef76e1a373f13276fced2089f0bf18686098c728169002048  scripts/check-postmessage-origin.mjs
+    385da9930061fb2f459fbdcc1371b178cdaa1132a7680e879f73d1bde9e9ef9e  scripts/check-postmessage-origin.mjs
     80f6afbe60b9199f437275f5d2efdab48faa6e272aa49565896b0e274389c9e3  scripts/check-navigation-targets.mjs
     35bf5eb5a4fd4f22b4b8b16d3bdf768ac4c42b807cef16edc485fa4152f23612  scripts/check-secure-navigation.mjs
     5be5326e899649a2f7f2205ae84072b882740c67ffd0d20414768025a4dfcff5  scripts/check-pinned-deps.mjs

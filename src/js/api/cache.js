@@ -458,7 +458,7 @@ function getCacheStats() {
         if (value.expires < now) expiredCount++;
     }
 
-    let bytes;
+    let bytes = 0;
     for (const value of _cache.values()) bytes += value.size || 0;
     return {
         totalEntries: totalSize,

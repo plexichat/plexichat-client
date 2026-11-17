@@ -34,6 +34,21 @@ function joinSafeMediaUrl(url) {
     return trimmed;
 }
 
+/**
+ * Encode a federated id for use as ONE URL path segment.
+ *
+ * Join ids / request ids come from remote instances (`/Join/list`,
+ * `Join_request` websocket events) and are untrusted. Interpolating them raw
+ * into a template URL let a hostile id rewrite the request path with `..`,
+ * `/`, `?` or `#`: an id like `../../../auth/sessions/revoke-all?` turned an
+ * innocuous "Approve"/"Break" click into a credentialed POST to a different
+ * endpoint (a confused-deputy CSRF). Encoding keeps the id inside its own
+ * path segment while preserving legitimate ids verbatim after server decode.
+ */
+function joinPathSegment(value) {
+    return encodeURIComponent(String(value ?? ''));
+}
+
 // Status values style the Join panel dot via .Join-status.<state> (see
 // join.css). Only the states the stylesheet knows are admitted as classes;
 // anything else renders as text only, so a hostile status can neither break
@@ -529,7 +544,7 @@ var PlexiJoin = window.PlexiJoin || {
      */
     async sendJoinMessage(JoinId, channelId, content) {
         try {
-            const response = await PlexiAPI.request(`/Join/${JoinId}/message`, {
+            const response = await PlexiAPI.request(`/Join/${joinPathSegment(JoinId)}/message`, {
                 method: 'POST',
                 body: JSON.stringify({
                     message_type: 'channel_message',
@@ -632,7 +647,7 @@ var PlexiJoin = window.PlexiJoin || {
      */
     async approveRequest(requestId) {
         try {
-            const response = await PlexiAPI.request(`/Join/${requestId}/approve`, {
+            const response = await PlexiAPI.request(`/Join/${joinPathSegment(requestId)}/approve`, {
                 method: 'POST',
                 body: JSON.stringify({
                     selected_servers: [] // Would be populated from UI
@@ -658,7 +673,7 @@ var PlexiJoin = window.PlexiJoin || {
      */
     async rejectRequest(requestId) {
         try {
-            const response = await PlexiAPI.request(`/Join/${requestId}/reject`, {
+            const response = await PlexiAPI.request(`/Join/${joinPathSegment(requestId)}/reject`, {
                 method: 'POST'
             });
 
@@ -815,7 +830,7 @@ var PlexiJoin = window.PlexiJoin || {
         if (!confirm('Are you sure you want to break this Join?')) return;
 
         try {
-            const response = await PlexiAPI.request(`/Join/${JoinId}/break`, {
+            const response = await PlexiAPI.request(`/Join/${joinPathSegment(JoinId)}/break`, {
                 method: 'POST'
             });
 

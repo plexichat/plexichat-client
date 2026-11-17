@@ -1,4 +1,19 @@
-import { renderMenuLoading } from './loading.js';
+import { renderSpinner } from './loading.js';
+
+/**
+ * Menu icons and icon classes end up in a `class` attribute. Keep them to the
+ * identifier characters Phosphor classes actually use so a hostile value can
+ * neither inject extra classes nor rely on an HTML escaper to stay inert.
+ * @param {*} value
+ * @returns {string}
+ */
+function sanitizeIconClasses(value) {
+    return String(value ?? '')
+        .split(/\s+/)
+        .filter(Boolean)
+        .filter((token) => /^[a-zA-Z0-9_-]+$/.test(token))
+        .join(' ');
+}
 
 /**
  * Context menu item
@@ -110,31 +125,79 @@ const ContextMenu = {
         // the FIRST match, so clicking "🎉 3" toggled the "👍 1" row's reaction
         // instead. Indexing makes every row address its own handler regardless
         // of duplicate (or missing) action ids.
-        itemsContainer.innerHTML = items.map((item, index) => {
+        // SECURITY: build rows with DOM APIs and textContent instead of an
+        // innerHTML template. Labels, icons, actions and icon classes come from
+        // messages, usernames and server metadata. The old template escaped them
+        // through the mutable `window.escapeHtml` / `window.escapeAttribute`
+        // bridges; when a bridge was absent or clobbered (DOM clobbering) the
+        // unescaped value was parsed as markup and could inject event handlers.
+        // Constructing nodes removes that parsing step entirely.
+        itemsContainer.replaceChildren();
+
+        items.forEach((item, index) => {
             if (item.separator) {
-                return '<div class="context-menu-separator" role="separator"></div>';
+                const separator = document.createElement('div');
+                separator.className = 'context-menu-separator';
+                separator.setAttribute('role', 'separator');
+                itemsContainer.appendChild(separator);
+                return;
             }
-            if (item.loading) {
-                return `<div class="context-menu-item loading-item" role="menuitem" aria-disabled="true">${renderMenuLoading(item.label || 'Loading...')}</div>`;
-            }
-            const dangerClass = item.danger ? 'danger' : '';
-            const iconClassAttr = item.iconClass ? ` ${window.escapeHtml(item.iconClass)}` : '';
-            const iconHtml = item.icon ? `<i class="ph ph-${window.escapeHtml(item.icon)}${iconClassAttr}"></i>` : '';
+
+            const row = document.createElement('div');
             // role="menuitem" + tabindex="-1" makes the row reachable via the
             // roving arrow-key handler above without putting every item in the
             // document tab order.
-            // `data-action` stays as a DOM/automation hook; `data-item-index`
-            // is what the click handler resolves against.
-            return `<div class="context-menu-item ${dangerClass}" role="menuitem" tabindex="-1" data-action="${window.escapeAttribute(item.action)}" data-item-index="${index}">${iconHtml}<span class="context-menu-label">${window.escapeHtml(item.label)}</span></div>`;
-        }).join('');
+            row.className = `context-menu-item${item.danger ? ' danger' : ''}`;
+            row.setAttribute('role', 'menuitem');
+            row.tabIndex = -1;
 
-        itemsContainer.querySelectorAll('.context-menu-item:not(.loading-item)').forEach(el => {
-            el.addEventListener('click', () => {
-                const index = Number.parseInt(el.dataset.itemIndex, 10);
-                const item = Number.isInteger(index) ? items[index] : undefined;
-                if (item && item.handler) item.handler();
+            if (item.loading) {
+                row.classList.add('loading-item');
+                row.setAttribute('aria-disabled', 'true');
+                // The spinner markup is a constant from our own code. The
+                // caller-supplied label is applied with textContent so it can
+                // never be parsed as HTML.
+                const bar = document.createElement('div');
+                bar.className = 'pcx-loading-bar pcx-menu-loading';
+                const spinnerHolder = document.createElement('span');
+                spinnerHolder.innerHTML = renderSpinner('sm', 'morph');
+                bar.appendChild(spinnerHolder);
+                const message = document.createElement('span');
+                message.className = 'pcx-loading-message';
+                message.textContent = item.label || 'Loading...';
+                bar.appendChild(message);
+                row.appendChild(bar);
+                itemsContainer.appendChild(row);
+                return;
+            }
+
+            // `data-action` stays as a DOM/automation hook; `data-item-index`
+            // is what the click handler resolves against. Setting them through
+            // the DOM API makes attribute breakouts impossible.
+            row.dataset.action = item.action == null ? '' : String(item.action);
+            row.dataset.itemIndex = String(index);
+
+            if (item.icon) {
+                const icon = document.createElement('i');
+                const classes = sanitizeIconClasses(item.icon);
+                const extra = item.iconClass ? ` ${sanitizeIconClasses(item.iconClass)}`.trimEnd() : '';
+                icon.className = `ph${classes ? ` ph-${classes}` : ''}${extra}`;
+                row.appendChild(icon);
+            }
+
+            const label = document.createElement('span');
+            label.className = 'context-menu-label';
+            label.textContent = item.label == null ? '' : String(item.label);
+            row.appendChild(label);
+
+            row.addEventListener('click', () => {
+                const itemIndex = Number.parseInt(row.dataset.itemIndex, 10);
+                const resolved = Number.isInteger(itemIndex) ? items[itemIndex] : undefined;
+                if (resolved && resolved.handler) resolved.handler();
                 this.hide();
             });
+
+            itemsContainer.appendChild(row);
         });
 
         this.element.setAttribute('role', 'menu');
@@ -148,8 +211,8 @@ const ContextMenu = {
         // Position against the menu's real measured size, not a fixed guess. The old
         // `innerWidth - 200` / `innerHeight - 300` constants clamped correctly
         // only for menus of exactly that size: a long menu overflowed the
-        // bottom edge (unreachable items), and a short one was shoved far from
-        // the cursor.
+        // bottom edge and its lower items were unreachable, and a short one was
+        // shoved far from the cursor.
         this.element.style.left = '0px';
         this.element.style.top = '0px';
         this.element.classList.remove('hidden');

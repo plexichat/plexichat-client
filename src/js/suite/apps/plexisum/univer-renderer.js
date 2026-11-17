@@ -455,6 +455,23 @@ export async function mountUniverRenderer(container, options) {
         applyRemoteOp,
         setReadOnly,
         /**
+         * Write one cell as a LOCAL edit (test hook only). Going through the
+         * engine's range API emits the same set-range-values command a user
+         * edit does, so it flows through onEdit -> enqueueCellOp -> the
+         * operation endpoint instead of bypassing the persistence path.
+         */
+        setCellValue(row, column, value) {
+            if (!options.debug) return false;
+            const active = workbook.getActiveSheet();
+            if (!active) return false;
+            const text = value == null ? '' : String(value);
+            const parsed = /^-?\d+(\.\d+)?$/.test(text) ? Number(text) : text;
+            // setValues with a one-cell matrix (not setValue) so the emitted
+            // command's `value` is the row matrix rangeToCells expects.
+            active.getRange(Number(row), Number(column)).setValues([[{ v: parsed }]]);
+            return true;
+        },
+        /**
          * Read a single cell value back from the engine. Used by the bench
          * harness and the e2e suite to verify sparse deltas write only the
          * cells they carry (never blanking the untouched cells inside the

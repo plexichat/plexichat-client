@@ -212,7 +212,7 @@ async function loadServerBots(serverId) {
         if (botList.length > 0) {
             appSelect.innerHTML = '<option value="">Select an application...</option>' +
                 botList.map(function(bot) {
-                    return '<option value="' + String(bot.id) + '">' + window.escapeHtml(bot.name || 'Unknown') + '</option>';
+                    return '<option value="' + window.escapeAttribute(String(bot.id)) + '">' + window.escapeHtml(bot.name || 'Unknown') + '</option>';
                 }).join('');
         }
     }
@@ -230,7 +230,7 @@ function renderServerBotsList(serverId, bots) {
     list.innerHTML = bots.map(function(bot) {
         const disabled = bot.status === 'disabled';
         const statusClass = disabled ? 'status-disabled' : 'status-active';
-        return '<div class="bot-item" data-app-id="' + String(bot.application_id) + '">' +
+        return '<div class="bot-item" data-app-id="' + window.escapeAttribute(String(bot.application_id)) + '">' +
             '<div class="bot-info">' +
                 '<span class="bot-name">' + window.escapeHtml(bot.app_name || bot.bot_name || 'Unknown Bot') + '</span>' +
                 '<span class="bot-status ' + statusClass + '">' + window.escapeHtml(bot.status || 'unknown') + '</span>' +
@@ -267,7 +267,7 @@ function renderBotRequestsList(serverId, requests) {
     }
 
     list.innerHTML = requests.map(function(req) {
-        return '<div class="bot-request-item" data-req-id="' + String(req.id) + '">' +
+        return '<div class="bot-request-item" data-req-id="' + window.escapeAttribute(String(req.id)) + '">' +
             '<div class="request-info">' +
                 '<span class="request-app-name">' + window.escapeHtml(String(req.application_id)) + '</span>' +
                 '<span class="request-reason">' + (req.reason ? window.escapeHtml(req.reason) : 'No reason') + '</span>' +

@@ -19,6 +19,9 @@
 
 import { uploadStashFile, uploadStashFileWithProgress } from '../../../api/stash.js';
 import { createUploadQueue, formatUploadSummary } from './upload-queue.js';
+import { safeUploadFilename, safeUploadRelativePath } from './upload-path.js';
+
+export { safeUploadFilename, safeUploadRelativePath } from './upload-path.js';
 
 /** How long a succeeded queue row lingers before auto-dismiss (ms). */
 const QUEUE_SUCCESS_LINGER_MS = 6000;
@@ -77,6 +80,31 @@ function guessContentType(filename) {
         zip: 'application/zip',
     };
     return ext ? (map[ext[1]] || '') : '';
+}
+
+/**
+ * Shadow a file's untrusted name/path properties with sanitized values. The
+ * underlying File object is preserved for byte reads; only the strings that
+ * reach the upload payload are normalized. Mirrors the defineProperty approach
+ * already used for `webkitRelativePath` in the folder-drop walker.
+ * @param {File} file
+ * @returns {File}
+ */
+function sanitizeUploadNames(file) {
+    const name = safeUploadFilename(file.name);
+    const rawRelative = typeof file.webkitRelativePath === 'string' ? file.webkitRelativePath : '';
+    try {
+        Object.defineProperty(file, 'name', { value: name, configurable: true });
+        if (rawRelative) {
+            Object.defineProperty(file, 'webkitRelativePath', {
+                value: safeUploadRelativePath(rawRelative) || name,
+                configurable: true,
+            });
+        }
+    } catch {
+        /* read-only host objects keep their browser-sanitized names */
+    }
+    return file;
 }
 
 /**

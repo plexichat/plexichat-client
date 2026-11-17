@@ -73,6 +73,32 @@ function scopeForEvent(eventType, data) {
     return eventType;
 }
 
+// Gateway sequences are non-negative integers. A malformed frame can carry an
+// Infinity/NaN/fractional/negative `s`; feeding that straight into the replay
+// dedup floor either silences every later dispatch (s=Infinity becomes a floor
+// nothing can exceed) or lets replays through. Normalize once at ingress;
+// null means "not a usable sequence" and is treated as unsequenced.
+function normalizeSequence(s) {
+    if (typeof s !== 'number' && typeof s !== 'string') return null;
+    if (s === '') return null;
+    const n = Number(s);
+    return Number.isSafeInteger(n) && n >= 0 ? n : null;
+}
+
+// Heartbeat cadence is carried in the server's HELLO frame and is therefore
+// attacker-influenced. Clamp it before it reaches setInterval: 0/negative/NaN
+// would otherwise spin the timer in a tight loop (CPU + gateway flood), a tiny
+// value would hammer the server, and an absurdly large value disables zombie
+// detection. A missing/malformed value falls back to the safe default.
+var HEARTBEAT_DEFAULT_MS = 30000;
+var HEARTBEAT_MIN_MS = 1000;
+var HEARTBEAT_MAX_MS = 120000;
+function safeHeartbeatInterval(interval) {
+    const parsed = Number(interval);
+    if (!Number.isFinite(parsed) || parsed <= 0) return HEARTBEAT_DEFAULT_MS;
+    return Math.min(HEARTBEAT_MAX_MS, Math.max(HEARTBEAT_MIN_MS, parsed));
+}
+
 var WebSocketManager = window.WebSocketManager || {
     url: null,
     heartbeatInterval: null,
@@ -229,11 +255,17 @@ var WebSocketManager = window.WebSocketManager || {
         const data = stringifySnowflakeIds(rawData);
         const { op, d, s, t } = data;
 
-        if (s) this.lastSequence = s;
+        // Validate the sequence before it can touch the dedup floor. Invalid
+        // values are treated as unsequenced frames, never as a replay cursor.
+        const seq = normalizeSequence(s);
+        if (seq != null && seq > 0) this.lastSequence = seq;
 
         switch (op) {
             case WS_OPCODES.HELLO:
-                this.startHeartbeat(d.heartbeat_interval);
+                // `d` is optional in a malformed/hostile frame; never deref it
+                // blindly or the throw aborts identify()/resume() and strands
+                // the connection with no auth frame ever sent.
+                this.startHeartbeat(d && d.heartbeat_interval);
                 // Try to resume if we have a session, otherwise identify
                 if (this.canResume && this.sessionId) {
                     this.resume();
@@ -262,7 +294,8 @@ var WebSocketManager = window.WebSocketManager || {
                 // De-duplicate replayed events: after a RESUME the server
                 // replays buffered events with s > client_seq, but any event
                 // delivered live during that window is also streamed again.
-                else if (s && this.lastAppliedSequence && s <= this.lastAppliedSequence) {
+                else if (seq != null && seq > 0 && this.lastAppliedSequence &&
+                         seq <= this.lastAppliedSequence) {
                     break;
                 }
                 // RESUMED carries the session's LATEST sequence (M), while
@@ -270,7 +303,7 @@ var WebSocketManager = window.WebSocketManager || {
                 // the dedup floor to M here would discard every replayed
                 // event as a duplicate; instead leave the floor untouched so
                 // the buffered events replay naturally and advance it.
-                if (s && t !== 'RESUMED') this.lastAppliedSequence = s;
+                if (seq != null && seq > 0 && t !== 'RESUMED') this.lastAppliedSequence = seq;
                 // Replayed notification creates carry a new sequence, so the
                 // floor above cannot catch them. Drop them here instead; the
                 // bounded seen-set is the only per-notification state we keep.
@@ -695,20 +728,27 @@ var WebSocketManager = window.WebSocketManager || {
 
     startHeartbeat(interval) {
         this.stopHeartbeat();
+        // Clamp the server-supplied cadence before it reaches the timer. See
+        // safeHeartbeatInterval(): a hostile 0/NaN value would otherwise spin
+        // setInterval at full speed and hammer both CPU and the gateway.
+        const heartbeatMs = safeHeartbeatInterval(interval);
+        this.heartbeatMs = heartbeatMs;
         this._lastHeartbeatAckAt = Date.now();
         this.heartbeatInterval = setInterval(() => {
             // Zombie-socket detection: if no HEARTBEAT_ACK has arrived within
             // two intervals, the TCP connection is likely half-open. Force a
             // reconnect instead of silently dropping sends into a dead socket.
+            // Use the clamped cadence (not the raw frame value) so the check
+            // stays meaningful even when the frame omitted or poisoned it.
             const now = Date.now();
-            if (this._lastHeartbeatAckAt && now - this._lastHeartbeatAckAt > interval * 2) {
+            if (this._lastHeartbeatAckAt && now - this._lastHeartbeatAckAt > heartbeatMs * 2) {
                 console.warn('No heartbeat ACK received - forcing reconnect');
                 this.stopHeartbeat();
                 this.reconnect();
                 return;
             }
             this.send({ op: WS_OPCODES.HEARTBEAT, d: this.lastSequence });
-        }, interval);
+        }, heartbeatMs);
     },
 
     stopHeartbeat() {

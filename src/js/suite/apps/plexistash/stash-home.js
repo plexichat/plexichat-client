@@ -11,6 +11,7 @@ import { ensureStashDropzone } from './upload.js';
 import { renderStorageBreakdown } from './storage-breakdown.js';
 import { bindFileManagerKeyboard } from './file-manager-keys.js';
 import { formatStorageBytes, getStorageQuota } from '../../../api/storage-quota.js';
+import { safeMediaUrl } from './media-url.js';
 
 // Activate drag-and-drop upload for the Stash home as soon as this module is
 // loaded in a browser context (no-op outside the DOM, idempotent).
@@ -257,7 +258,9 @@ export function createThumbnailResolver({
 
         const redeemed = await redeemTicket(ticketValue);
         if (redeemed?.error) return null;
-        const url = redeemed?.media_url || redeemed?.data?.media_url;
+        // Thumbnails are attached straight to media element .src; reject any
+        // non-http(s) scheme returned by the redeem endpoint.
+        const url = safeMediaUrl(redeemed?.media_url || redeemed?.data?.media_url);
         if (!url) return null;
 
         const expiresAt = Number(redeemed.expires_at || ticket.expires_at || 0)

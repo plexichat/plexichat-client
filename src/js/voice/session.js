@@ -7,6 +7,11 @@ import { stringifySnowflakeIds, normalizeIceServers } from './ids.js';
 const MAX_PEERS_PER_UPDATE = 64;
 const MAX_VOICE_ID_LENGTH = 64;
 
+// Quality frames name a peer but are not peer-creating; without a bound a
+// hostile stream of them grew _connectionQuality without limit. Keep the
+// telemetry map bounded by evicting the oldest entry when it fills.
+const MAX_TRACKED_QUALITY_PEERS = 128;
+
 // Quality / speaking frames are telemetry from the server, not trusted numbers.
 // A NaN, Infinity, negative or huge value used to be stored or written to an
 // inline width style. Clamp every field to its real-world range.
@@ -36,8 +41,12 @@ handleVoiceStateUpdate(data) {
             return;
         }
 
-        // Someone joined our current channel: ensure peer connection.
-        if (String(channelId) === String(this.currentChannelId) && String(userId) !== this._getLocalUserId()) {
+        // Someone joined our current channel: ensure peer connection. Only a
+        // real scalar id may open one — a missing/structured `user_id` used to
+        // stringify to "undefined"/"[object Object]" and create a bogus peer.
+        const validUserId = typeof userId === 'string' || typeof userId === 'number';
+        if (validUserId && String(channelId) === String(this.currentChannelId) &&
+            String(userId) !== this._getLocalUserId()) {
             this._ensurePeerConnection(String(userId));
         }
 
@@ -49,7 +58,12 @@ handleQualityUpdate(data) {
         if (typeof rawId !== 'string' && typeof rawId !== 'number') return;
         const peerId = String(rawId);
         if (!peerId || peerId.length > MAX_VOICE_ID_LENGTH) return;
-        this._connectionQuality.set(peerId, {
+        const quality = this._connectionQuality;
+        if (quality.size >= MAX_TRACKED_QUALITY_PEERS && !quality.has(peerId)) {
+            const oldest = quality.keys().next().value;
+            if (oldest !== undefined) quality.delete(oldest);
+        }
+        quality.set(peerId, {
             rtt: clampVoiceNumber(data.rtt, 0, 60000),
             packetLoss: clampVoiceNumber(data.packet_loss, 0, 100),
             jitter: clampVoiceNumber(data.jitter, 0, 60000)

@@ -25,6 +25,7 @@ import {
 import { searchUsersGlobal } from '../../../api/search.js';
 import { createDebounceGate } from '../../shared/search.js';
 import { renderStashItemPreview } from './preview.js';
+import { safeAvatarUrl } from './media-url.js';
 import { createInlineRename, openDeleteDialog } from './dialogs.js';
 import { renderStashEmptyState } from './empty-states.js';
 import { attachFocusTrap, focusFirst } from './focus-trap.js';
@@ -493,7 +494,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             window.showToast(`Download denied: ${redeemed.error.message || 'request failed'}`, 'error');
             return;
         }
-        const mediaUrl = redeemed.media_url || redeemed.data?.media_url;
+        const mediaUrl = safeHttpUrl(redeemed.media_url || redeemed.data?.media_url);
         if (!mediaUrl) {
             window.showToast('No downloadable content for this version', 'info');
             return;
@@ -827,10 +828,10 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             // The backend may or may not resolve subject_id to a username /
             // avatar yet; render whichever is available (defensive).
             const displayName = grant.username || grant.subject_id;
-            const avatarUrl = typeof grant.avatar_url === 'string' && grant.avatar_url
-                ? grant.avatar_url
-                : null;
-            if (avatarUrl && /^(https?:\/\/|data:image\/)/i.test(avatarUrl)) {
+            // Reject javascript:/data: (including script-capable SVG) avatar
+            // URLs; only http(s) or base64 raster data images may reach .src.
+            const avatarUrl = safeAvatarUrl(grant.avatar_url);
+            if (avatarUrl) {
                 const avatar = document.createElement('img');
                 avatar.className = 'plexistash-share-avatar';
                 avatar.src = avatarUrl;

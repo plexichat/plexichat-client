@@ -28,11 +28,11 @@ async function loadChannelSettings(serverId) {
     
     // Populate default channel select
     defaultSelect.innerHTML = '<option value="">Select a channel...</option>' + 
-        textChannels.map(c => `<option value="${c.id}" ${String(c.id) === String(server?.default_channel_id) ? 'selected' : ''}>#${window.escapeHtml(c.name)}</option>`).join('');
+        textChannels.map(c => `<option value="${window.escapeAttribute(String(c.id))}" ${String(c.id) === String(server?.default_channel_id) ? 'selected' : ''}>#${window.escapeHtml(c.name)}</option>`).join('');
     
     // Populate system channel select
     systemSelect.innerHTML = '<option value="">None (disabled)</option>' + 
-        textChannels.map(c => `<option value="${c.id}" ${String(c.id) === String(server?.system_channel_id) ? 'selected' : ''}>#${window.escapeHtml(c.name)}</option>`).join('');
+        textChannels.map(c => `<option value="${window.escapeAttribute(String(c.id))}" ${String(c.id) === String(server?.system_channel_id) ? 'selected' : ''}>#${window.escapeHtml(c.name)}</option>`).join('');
 }
 
 async function loadServerEmoji(serverId) {
@@ -179,7 +179,7 @@ async function loadServerWebhooks(serverId) {
     const channels = AppState.channels?.[serverId] || [];
     const textChannels = channels.filter(ch => (ch.channel_type || '').toLowerCase() === 'text');
     channelSelect.innerHTML = '<option value="">Select a channel...</option>' +
-        textChannels.map(ch => `<option value="${String(ch.id)}">${window.escapeHtml(ch.name || 'unnamed')}</option>`).join('');
+        textChannels.map(ch => `<option value="${window.escapeAttribute(String(ch.id))}">${window.escapeHtml(ch.name || 'unnamed')}</option>`).join('');
 
     const result = await PlexiAPI.getServerWebhooks(serverId);
     if (result.error) {

@@ -25,6 +25,7 @@ import {
   insertHorizontalRule,
 } from './plexiscribe/format.js';
 import { sanitizeExportedHtml } from './plexiscribe/export-sanitize.js';
+import { openSafePrintWindow } from './ui/safe-popup.js';
 import { createFindReplace } from './plexiscribe/findreplace.js';
 import { createPersistUi } from './plexiscribe/persist.js';
 import { createModalUi } from './plexiscribe/modal-ui.js';

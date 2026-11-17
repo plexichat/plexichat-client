@@ -32,6 +32,15 @@ function isValidVoiceIceCandidate(data) {
     return true;
 }
 
+// A signalling frame addressed to a channel we are not in must not open a peer
+// connection. Normal frames always carry channel_id, so a mismatch means a
+// stale or hostile frame; frames without the field keep their legacy behaviour.
+function isFrameForCurrentChannel(vm, data) {
+    if (data && data.channel_id != null &&
+        String(data.channel_id) !== String(vm.currentChannelId)) return false;
+    return true;
+}
+
 export function createConnectionMethods() {
     return {
 _getAudioConstraints() {
@@ -349,9 +358,21 @@ _isPoliteFor(peerUserId) {
     },
 
 _ensurePeerConnection(peerUserId) {
+        // Kept local so this choke point stays self-contained.
+        const MAX_VOICE_PEER_ID_LENGTH = 64;
+        const MAX_VOICE_PEER_CONNECTIONS = 64;
+        // Only scalar ids are real peer ids. Stringifying an object/array here
+        // used to produce "[object Object]" and open a bogus connection.
+        if (typeof peerUserId !== 'string' && typeof peerUserId !== 'number') return null;
         const peerId = String(peerUserId);
-        if (!peerId || peerId === this._getLocalUserId()) return null;
+        if (!peerId || peerId.length > MAX_VOICE_PEER_ID_LENGTH ||
+            peerId === this._getLocalUserId()) return null;
         if (this.peerConnections.has(peerId)) return this.peerConnections.get(peerId);
+        // Cap the total across every ingress path, not just VOICE_SERVER_UPDATE.
+        if (this.peerConnections.size >= MAX_VOICE_PEER_CONNECTIONS) {
+            console.warn('Voice peer connection limit reached; ignoring new peer');
+            return null;
+        }
 
         const pc = new RTCPeerConnection({
             iceServers: this.iceServers,
@@ -548,6 +569,10 @@ async _applyServerOffer(pc, data) {
 
 async handleSDPOffer(data) {
         try {
+            if (!isFrameForCurrentChannel(this, data)) {
+                console.warn('Ignoring voice SDP offer for another channel');
+                return;
+            }
             if (!isValidVoiceSdp(data, 'offer')) {
                 console.warn('Ignoring malformed voice SDP offer');
                 return;
@@ -605,6 +630,10 @@ async handleSDPOffer(data) {
 
 async handleSDPAnswer(data) {
         try {
+            if (!isFrameForCurrentChannel(this, data)) {
+                console.warn('Ignoring voice SDP answer for another channel');
+                return;
+            }
             if (!isValidVoiceSdp(data, 'answer')) {
                 console.warn('Ignoring malformed voice SDP answer');
                 return;
@@ -652,6 +681,10 @@ async handleSDPAnswer(data) {
 
 async handleICECandidate(data) {
         try {
+            if (!isFrameForCurrentChannel(this, data)) {
+                console.warn('Ignoring voice ICE candidate for another channel');
+                return;
+            }
             if (!isValidVoiceIceCandidate(data)) {
                 console.warn('Ignoring malformed voice ICE candidate');
                 return;

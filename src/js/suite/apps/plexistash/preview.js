@@ -14,6 +14,8 @@
  * the preview hidden.
  */
 
+import { safeMediaUrl } from './media-url.js';
+
 /** How many lines of a text file to render inline. */
 const TEXT_PREVIEW_MAX_LINES = 50;
 
@@ -62,7 +64,9 @@ async function resolveMediaUrl(item, { createTicket, redeemTicket }) {
     if (!ticketValue) return null;
     const redeemed = await redeemTicket(ticketValue);
     if (redeemed?.error) return null;
-    return redeemed?.media_url || redeemed?.data?.media_url || null;
+    // Never hand an unvalidated API URL to an image/video/audio/embed sink:
+    // a javascript:/data: value would otherwise become a script vector.
+    return safeMediaUrl(redeemed?.media_url || redeemed?.data?.media_url);
 }
 
 function fallbackTile(message) {

@@ -326,6 +326,14 @@ async function loadServerRoles(serverId) {
     renderRolesList(serverId, roles);
 }
 
+// Role colours arrive from the API and are interpolated into a `style`
+// attribute. Only a strict #RRGGBB value may pass: a value such as
+// `red;background-image:url(...)` would otherwise inject extra CSS
+// declarations. This mirrors the allowlist in the AutoMod role selector.
+function safeRoleColor(color) {
+    return typeof color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(color) ? color : '';
+}
+
 function renderRolesList(serverId, roles) {
     const list = document.getElementById('roles-list');
     if (!list) return;
@@ -336,7 +344,8 @@ function renderRolesList(serverId, roles) {
     }
 
     list.innerHTML = roles.map(role => {
-        const color = role.color ? `style="color:${window.escapeHtml(role.color)}"` : '';
+        const roleColor = safeRoleColor(role.color);
+        const color = roleColor ? `style="color:${roleColor}"` : '';
         const permCount = Object.keys(role.permissions || {}).filter(k => role.permissions[k]).length;
         return `
             <div class="role-item" data-role-id="${window.escapeAttribute(String(role.id))}">

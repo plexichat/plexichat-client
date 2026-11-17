@@ -91,6 +91,8 @@ test('uploadStashFiles wires cancel/retry handlers and reports cancellations', (
     assert.match(source, /onCancel: \(\) =>/);
     assert.match(source, /onRetry: \(\) => void runUpload\(\)/);
     assert.match(source, /row\.isCancelled\(\)/);
-    assert.match(source, /detail: \{ uploaded, failed, cancelled, items \}/);
+    // The payload carries the four counters; additive fields (e.g. summary)
+    // may follow without weakening this guard.
+    assert.match(source, /detail: \{ uploaded, failed, cancelled, items(?:, [^}]*)? \}/);
     assert.match(source, /plexistash:upload-cancelled/);
 });

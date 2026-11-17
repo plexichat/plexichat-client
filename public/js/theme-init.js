@@ -104,6 +104,8 @@
         getDefaultTheme: getDefaultTheme,
         getDefaultAccent: getDefaultAccent,
         getDefaultLayoutMode: getDefaultLayoutMode,
+        isValidServerUrl: isValidServerUrl,
+        safeTheme: safeTheme,
         supportsOKLCH: function () {
             return CSS.supports('color', 'oklch(0.5 0.1 180)');
         }
@@ -119,8 +121,47 @@
             return null;
         }
     }
-    var theme = readStored('plexichat-theme') || DEFAULT_THEME;
-    var accent = readStored('plexichat-accent') || DEFAULT_ACCENT;
+    // localStorage is same-origin but is not trusted input: any other script
+    // on the origin (or a browser extension) can plant a value there. Only
+    // short, identifier-shaped theme names are meaningful, so reject anything
+    // else before it is reflected into the document element's attributes.
+    var THEME_NAME_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+    function safeTheme(value, fallback) {
+        return typeof value === 'string' && THEME_NAME_PATTERN.test(value)
+            ? value
+            : fallback;
+    }
+    // The injected runtime config decides where API requests go. This value
+    // is published to PLEXICHAT_DEFAULT_SERVER and later concatenated into
+    // fetch/navigation targets, so a `javascript:`, `data:`, control-char or
+    // protocol-relative (`//host`) value must never be allowed through.
+    // Absolute http(s) URLs and same-origin relative paths are both valid.
+    function isValidServerUrl(value) {
+        if (typeof value !== 'string') return false;
+        var candidate = value.trim();
+        if (!candidate || /^[\\/]{2}/.test(candidate)) return false;
+        for (var i = 0; i < candidate.length; i += 1) {
+            var code = candidate.charCodeAt(i);
+            if (code < 0x20 || code === 0x7f) return false;
+        }
+        try {
+            var base = (window.location && window.location.href)
+                ? window.location.href
+                : 'https://localhost/';
+            var parsed = new URL(candidate, base);
+            return (parsed.protocol === 'http:' || parsed.protocol === 'https:')
+                && !!parsed.hostname
+                && !parsed.username
+                && !parsed.password;
+        } catch {
+            return false;
+        }
+    }
+    var theme = safeTheme(readStored('plexichat-theme'), DEFAULT_THEME);
+    var storedAccent = readStored('plexichat-accent');
+    var accent = (typeof storedAccent === 'string' && storedAccent.length <= 64)
+        ? storedAccent
+        : DEFAULT_ACCENT;
     var layoutMode = DEFAULT_LAYOUT_MODE;
     document.documentElement.setAttribute('data-theme', theme);
     document.documentElement.setAttribute('data-layout-mode', layoutMode);
@@ -136,8 +177,8 @@
     // truth (previously these were set by per-page inline scripts, which
     // could race with module-loaded consumers like app.js / api.js).
     var _pcCfg = window.PLEXICHAT_CONFIG || {};
-    if (_pcCfg.serverUrl) {
-        window.PLEXICHAT_DEFAULT_SERVER = _pcCfg.serverUrl;
+    if (isValidServerUrl(_pcCfg.serverUrl)) {
+        window.PLEXICHAT_DEFAULT_SERVER = _pcCfg.serverUrl.trim();
     }
     if (_pcCfg.version) {
         window.PLEXICHAT_VERSION = _pcCfg.version;

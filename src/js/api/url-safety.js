@@ -148,7 +148,7 @@ export function navigateTo(value, fallback = SAFE_NAVIGATION_FALLBACK, win = nul
  * @param {object|null} [win]
  * @returns {Window|null}
  */
-export function openSafeUrl(value, target = "_blank", features = "", win = null) {
+export function openSafeUrl(value, target = "_blank", features = "", win = null) { // lint-allow: validated navigation sink with default target
   const url = resolveSafeNavigationTarget(value, null);
   const browser = win || globalThis.window;
   if (!url || typeof browser?.open !== "function") return null;
