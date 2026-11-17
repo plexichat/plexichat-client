@@ -98,7 +98,14 @@ function injectInitialRoute(source, route) {
   if (!configPattern.test(source)) {
     throw new Error("app.html is missing data-initial-route");
   }
-  return source.replace(configPattern, `data-initial-route="${routeJson}"`);
+  // Use a replacer FUNCTION, never a string. String.prototype.replace gives
+  // `$&`, `$'`, `` $` ``, `$1` and friends special meaning in a string
+  // replacement: route values come from the request path, so a URL such as
+  // /app/servers/$&/channels/x would otherwise splice the matched attribute
+  // (with its literal quotes) into the output and corrupt the markup. A
+  // function replacer returns the value verbatim, so URL text can never be
+  // interpreted as a substitution pattern.
+  return source.replace(configPattern, () => `data-initial-route="${routeJson}"`);
 }
 
 // Map protected routes (``/app``, ``/settings`` and their sub-routes) to
