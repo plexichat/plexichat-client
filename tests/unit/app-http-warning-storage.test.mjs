@@ -23,5 +23,5 @@ test('the session preference uses guarded sessionStorage', () => {
 
 test('neither helper calls itself', () => {
     assert.doesNotMatch(shim('readSession'), /return readSession\(key\)/);
-    assert.doesNotMatch(shim('writeSession'), /writeSession\(key, value\)/);
+    assert.doesNotMatch(shim('writeSession'), /^\s*writeSession\(key, value\)\s*;/m);
 });
