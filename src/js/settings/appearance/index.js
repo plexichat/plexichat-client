@@ -64,12 +64,18 @@ export function setupTheme() {
     // real outcome instead of toasting success unconditionally.
     let lastSavedFontSize = readLocalSetting('plexichat-font-size', '14');
     let pendingFontSizeSync = null;
+    let fontSizeSyncTimer = null;
     fontSizeInput?.addEventListener('input', (e) => {
         const size = e.target.value;
         if (fontSizeValue) fontSizeValue.textContent = size + 'px';
         document.documentElement.style.setProperty('--font-size-base', size + 'px');
         writeLocalSetting('plexichat-font-size', size);
-        pendingFontSizeSync = syncSettingToCloud('font_size', size);
+        // The slider fires input continuously while dragging; only persist to
+        // the server once the value settles, but keep the local preview instant.
+        clearTimeout(fontSizeSyncTimer);
+        fontSizeSyncTimer = setTimeout(() => {
+            pendingFontSizeSync = syncSettingToCloud('font_size', size);
+        }, 300);
     });
 
     fontSizeInput?.addEventListener('change', async () => {
