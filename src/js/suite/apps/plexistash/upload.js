@@ -356,16 +356,17 @@ export function addQueueRow(filename, size) {
 
 /**
  * Re-render the Stash home so fresh items appear without a manual reload.
- * The launcher module is imported dynamically on purpose: importing it
+ * The refresh hook is imported dynamically on purpose: importing it
  * statically from here would create a launcher → stash-home → upload →
- * launcher cycle.
+ * launcher cycle. It resolves to the tiny launcher/refresh.js shim rather than
+ * launcher.js itself, so a dynamic import does not drag the whole launcher
+ * graph into a second chunk (and produce a duplicate static/dynamic import of
+ * launcher.js).
  */
 async function refreshStashHome() {
     try {
-        const launcher = await import('../../launcher.js');
-        if (typeof launcher.openSuiteHome === 'function') {
-            await launcher.openSuiteHome('plexistash', null, false);
-        }
+        const { openSuiteHome } = await import('../../launcher/refresh.js');
+        await openSuiteHome('plexistash', null, false);
     } catch {
         /* best effort only */
     }

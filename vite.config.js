@@ -324,6 +324,33 @@ export default defineConfig({
           ) {
             return "artifact-adapters";
           }
+
+          // The Suite launcher is statically imported by both the app and
+          // suite entries (and its refresh hook is reached from the Stash
+          // uploader). As one chunk its local graph outgrew the 500 kB
+          // non-lazy budget. Split it into logical, independently cacheable
+          // pieces so each stays under the budget -- keep the budget intact.
+          // The formula engine and the spreadsheet workspace are the two
+          // largest subgraphs; isolate them before the general launcher core.
+          if (normalizedId.includes("/src/js/suite/apps/plexisum/formula-engine/")) {
+            return "launcher-formulas";
+          }
+          if (normalizedId.includes("/src/js/suite/apps/plexisum/workspace/")) {
+            return "launcher-workspace";
+          }
+          if (normalizedId.includes("/src/js/suite/apps/plexisum/")) {
+            return "launcher-sheets";
+          }
+          if (
+            normalizedId.endsWith("/src/js/suite/launcher.js") ||
+            normalizedId.includes("/src/js/suite/launcher/") ||
+            normalizedId.includes("/src/js/suite/apps/plexistash/") ||
+            normalizedId.includes("/src/js/suite/shared/") ||
+            normalizedId.includes("/src/js/suite/registry/") ||
+            normalizedId.includes("/src/js/suite/home/")
+          ) {
+            return "launcher-core";
+          }
           return undefined;
         },
       },
