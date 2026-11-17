@@ -15,7 +15,7 @@ export async function showBookmarksModal(conversationId = null) {
         modal.className = 'modal';
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content modal-large">
+            <div class="modal-content modal-large" role="dialog" aria-modal="true">
                 <div class="modal-header">
                     <h2><i class="ph ph-bookmark"></i> Bookmarks</h2>
                     <button class="icon-btn" data-close>&times;</button>

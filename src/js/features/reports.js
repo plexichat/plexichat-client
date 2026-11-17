@@ -8,7 +8,7 @@ export async function showEnhancedReportModal(message = null, userId = null) {
         modal.className = 'modal';
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content">
+            <div class="modal-content" role="dialog" aria-modal="true">
                 <div class="modal-header">
                     <h2><i class="ph ph-flag"></i> Report Content</h2>
                     <button class="icon-btn" data-close>&times;</button>
@@ -116,7 +116,7 @@ export async function showUserAuditLogsModal(serverId = null) {
         modal.className = 'modal';
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content modal-large">
+            <div class="modal-content modal-large" role="dialog" aria-modal="true">
                 <div class="modal-header">
                     <h2><i class="ph ph-clipboard"></i> Your Audit Logs</h2>
                     <button class="icon-btn" data-close>&times;</button>

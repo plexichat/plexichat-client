@@ -8,7 +8,7 @@ export async function showForwardModal(message) {
         modal.className = 'modal';
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content">
+            <div class="modal-content" role="dialog" aria-modal="true">
                 <div class="modal-header">
                     <h2><i class="ph ph-arrow-bend-up-right"></i> Forward Message</h2>
                     <button class="icon-btn" data-close>&times;</button>

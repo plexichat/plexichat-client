@@ -63,7 +63,7 @@ export async function showPushSettingsModal() {
         modal.className = 'modal';
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content">
+            <div class="modal-content" role="dialog" aria-modal="true">
                 <div class="modal-header">
                     <h2><i class="ph ph-bell"></i> Push Notifications</h2>
                     <button class="icon-btn" data-close>&times;</button>
