@@ -55,15 +55,27 @@ const JOIN_PATH_ESCAPES = {
 function joinPathSegment(value) {
     const text = String(value ?? '');
     if (text === '.') return '%2E';
-    // Only characters that can change URL structure are escaped: `/`, `\`,
-    // `?`, `#`, control chars, and runs of two or more dots (a dot-segment
-    // such as `../`). A single dot inside an id (e.g. `window.__pwned`) is
-    // harmless and stays unchanged so ids keep their existing wire form.
-    return text.replace(/\.\.+|[\\/?#\u0000-\u001f\u007f]/g, (ch) => (
-        ch[0] === '.'
-            ? ch.replace(/./g, '%2E')
-            : (JOIN_PATH_ESCAPES[ch] || encodeURIComponent(ch))
-    ));
+    // Escape only characters that can change URL structure: '/', '\\', '?',
+    // '#', control chars, and runs of two or more dots (a `../` dot-segment).
+    // A single dot inside an id is harmless and stays unchanged. Char-code
+    // checks avoid a `no-control-regex` lint failure.
+    let out = '';
+    for (let i = 0; i < text.length; i += 1) {
+        const ch = text[i];
+        const code = text.charCodeAt(i);
+        if (code < 0x20 || code === 0x7f) {
+            out += encodeURIComponent(ch);
+        } else if (ch === '.' && text[i + 1] === '.') {
+            while (i < text.length && text[i] === '.') {
+                out += '%2E';
+                i += 1;
+            }
+            i -= 1;
+        } else {
+            out += JOIN_PATH_ESCAPES[ch] || ch;
+        }
+    }
+    return out;
 }
 
 // Status values style the Join panel dot via .Join-status.<state> (see
