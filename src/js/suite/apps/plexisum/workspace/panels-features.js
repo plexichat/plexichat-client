@@ -252,7 +252,7 @@ export function installFeaturePanels(ctx) {
             select.setAttribute('aria-label', `Add field to ${def.label}`);
             select.innerHTML = `<option value="">Add field…</option>${fields
                 .filter((field) => !buckets[def.key].some((entry) => entry.field === field))
-                .map((field) => `<option value="${field}">${field}</option>`).join('')}`;
+                .map((field) => `<option value="${window.escapeHtml(String(field))}">${window.escapeHtml(String(field))}</option>`).join('')}`;
             select.addEventListener('change', () => {
                 if (!select.value) return;
                 buckets[def.key].push({ field: select.value, agg: 'sum', value: '' });
