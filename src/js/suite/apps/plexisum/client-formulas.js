@@ -3,7 +3,7 @@
  *
  * Ties the modular client-side formula engine to a workspace cell map.
  * Formula cells are evaluated locally for instant feedback (no server
- * round-trip), and the IncrementalRecalcEngine guarantees that only
+ * round-trip), and the indexed DependencyIndex guarantees that only
  * formulas whose inputs changed are recomputed.
  *
  * The server remains the source of truth for persistence; the client
@@ -12,7 +12,7 @@
 
 import { createFormulaEngine } from './formula-engine/index.js';
 import { createRangeReader, populateColumnIndex } from './formula-engine/column-store.js';
-import { IncrementalRecalcEngine } from './diff-engine.js';
+import { DependencyIndex } from './formula-engine/dependency-index.js';
 import { detectContentType, formatSmartValue, idealAlignment } from './dynamic-format.js';
 
 const MAX_COLUMNS = 16_384;
@@ -62,7 +62,10 @@ export class ClientFormulaRuntime {
             // visible without recreating it.
             rangeReader: createRangeReader(this._columns),
         });
-        this.recalc = new IncrementalRecalcEngine();
+        // Indexed reverse/forward dependency graph. Re-registering one
+        // formula touches only its own edges; the old engine scanned every
+        // reverse bucket on each registration (O(n²) over a full sheet).
+        this.recalc = new DependencyIndex();
     }
 
     /**
@@ -88,7 +91,7 @@ export class ClientFormulaRuntime {
      *
      * The key's own type decides the convention, not the map's: the live
      * cell map uses packed numeric keys (``row * MAX_COLUMNS + col``) while
-     * the IncrementalRecalcEngine always hands back ``"row:col"`` string
+     * the DependencyIndex always hands back ``"row:col"`` string
      * keys. Branching on the key type (instead of ``_numericKeys``) lets
      * ``recomputeAffected`` decode the engine's string keys even when the
      * map itself is numeric-keyed (the production workspace). The previous
