@@ -27,25 +27,47 @@ let _capabilityDebounce = null;
 /**
  * OAuth authorization URLs come from the server, but they are handed straight
  * to `window.location.href`. A `javascript:` (or `data:`) URL would execute in
- * the login page's origin, so allow only real web URLs. Control characters can
- * be stripped by the URL parser to smuggle a scheme, and embedded credentials
- * (`https://trusted.example@evil.example/...`) produce look-alike links that
- * navigate somewhere other than the host the user sees, so reject both. The
- * authorization provider is legitimately cross-origin, so the origin itself
- * is not restricted here.
+ * the login page's origin, so allow only absolute http(s) URLs. Control
+ * characters can be stripped by the URL parser to smuggle a scheme, embedded
+ * credentials (`https://trusted.example@evil.example/...`) produce look-alike
+ * links that navigate somewhere other than the host the user sees, and
+ * protocol-relative (`//host`) or backslash authority forms inherit/obscure
+ * the real destination — reject all of them. The authorization provider is
+ * legitimately cross-origin, so the origin itself is not restricted here.
  * @param {unknown} value
  * @returns {boolean}
  */
 function isSafeRedirectUrl(value) {
   try {
     const text = String(value);
+    // Control characters (and DEL) can be stripped by the URL parser to
+    // smuggle a scheme past the checks below, so reject them outright.
     for (let i = 0; i < text.length; i += 1) {
       const code = text.charCodeAt(i);
       if (code < 0x20 || code === 0x7f) return false;
     }
-    const url = new URL(text, window.location.origin);
+    // In "special" schemes (http/https) the URL parser treats a backslash as
+    // a slash, so `\` can build a protocol-relative/authority form that hides
+    // the real host (e.g. `\evil.example`, `/\evil.example`,
+    // `https:\evil.example`). Legitimate OAuth URLs never need a raw
+    // backslash, so reject any occurrence.
+    if (text.includes("\\")) return false;
+    // The authorization URL must be absolute with an explicit http(s) scheme.
+    // A protocol-relative `//host` would silently inherit the login page's
+    // scheme and navigate off-site, so reject it. Requiring a leading scheme
+    // also rejects opaque path/relative values that a base URL would otherwise
+    // resolve against the login origin.
+    if (text.startsWith("//")) return false;
+    if (!/^[A-Za-z][A-Za-z0-9+.-]*:/.test(text)) return false;
+    // Parse as an absolute URL with no base, so a relative input can never be
+    // reinterpreted against the login page's origin.
+    const url = new URL(text);
     if (url.protocol !== "http:" && url.protocol !== "https:") return false;
     if (url.username || url.password) return false;
+    // An absolute URL whose path starts with `//` normalizes to a
+    // protocol-relative authority when re-parsed (the same form the OAuth
+    // callback gate rejects), so refuse it here too as defense in depth.
+    if (url.pathname.startsWith("//")) return false;
     return true;
   } catch {
     return false;
