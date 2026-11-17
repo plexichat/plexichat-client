@@ -18,11 +18,10 @@ const OAUTH_PROVIDERS = new Set(['google', 'github', 'gitlab', 'microsoft']);
  * header, where the browser parses that value as `https://evil.example/phish`
  * — re-opening the cross-origin redirect the URL gate was meant to close.
  * Reject any normalized path that could be read as an authority target.
- * @param {unknown} raw
+ * @param {string|null} normalized
  * @returns {string|null}
  */
-function safeOAuthRedirectUri(raw) {
-    const normalized = resolveSafeNavigationTarget(raw);
+function safeOAuthRedirectUri(normalized) {
     if (!normalized) return null;
     // `//`, `/\`, `\\`, `\/` and a leading `\` are all authority prefixes for
     // the browser's URL parser once the value lands in a Location header.
@@ -40,7 +39,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // targets are accepted; javascript:, data: and protocol-relative values
     // fall back to the local callback page.
     const rawRedirectUri = params.get('redirect_uri') || readStorage('plexichat_oauth_redirect_uri');
-    const redirectUri = safeOAuthRedirectUri(rawRedirectUri)
+    const redirectUri = safeOAuthRedirectUri(resolveSafeNavigationTarget(rawRedirectUri))
         || window.location.origin + '/oauth-callback.html';
     const statusEl = document.getElementById('oauth-status');
 
