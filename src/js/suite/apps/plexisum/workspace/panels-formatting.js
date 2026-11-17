@@ -113,6 +113,42 @@ export function evaluateValidation(type, criteria = {}, value) {
     return pass('Number is within bounds.');
 }
 
+/** Parse a dropdown/enum constraint from newline- or comma-separated text. */
+export function parseEnumValues(text) {
+    const seen = new Set();
+    const values = [];
+    for (const part of String(text || '').split(/[\n,]/)) {
+        const value = part.trim();
+        const key = value.toLowerCase();
+        if (value && !seen.has(key)) {
+            seen.add(key);
+            values.push(value);
+        }
+    }
+    return values;
+}
+
+/** Inline builder problems that would make a validation rule meaningless. */
+export function validationFormIssues({ type, criteria = {}, rangeText = '' }) {
+    const issues = [];
+    if (!/^[A-Z]+[0-9]+(:([A-Z]+[0-9]+))?$/i.test(String(rangeText || '').trim())) {
+        issues.push('Enter a valid range such as A1:C20.');
+    }
+    if (type === 'list') {
+        const allowed = Array.isArray(criteria.allowed) ? criteria.allowed : [];
+        if (allowed.length < 2) issues.push('A dropdown needs at least two allowed values.');
+        else if (allowed.length > 50) issues.push('A dropdown supports at most 50 values.');
+    }
+    if (criteria.min != null && criteria.max != null
+        && Number.isFinite(Number(criteria.min)) && Number.isFinite(Number(criteria.max))
+        && Number(criteria.min) > Number(criteria.max)) {
+        issues.push('The minimum must not exceed the maximum.');
+    }
+    if (criteria.min != null && !Number.isFinite(Number(criteria.min))) issues.push('The minimum must be a number.');
+    if (criteria.max != null && !Number.isFinite(Number(criteria.max))) issues.push('The maximum must be a number.');
+    return issues;
+}
+
 export function installFormattingPanels(ctx) {
     const { state, root, api } = ctx;
 
@@ -518,7 +554,7 @@ export function installFormattingPanels(ctx) {
                             <select class="val-rule-type">
                                 <option value="whole">Whole number</option>
                                 <option value="decimal">Decimal</option>
-                                <option value="list">List</option>
+                                <option value="list">Dropdown list (enum)</option>
                                 <option value="length">Text length</option>
                                 <option value="date">Date</option>
                             </select>
@@ -540,7 +576,11 @@ export function installFormattingPanels(ctx) {
                         <label>Min <input class="val-min" type="text"></label>
                         <label>Max <input class="val-max" type="text"></label>
                         <label>Allowed values <input class="val-list" type="text" placeholder="a, b, c"></label>
+                        <label>Dropdown values (one per line)
+                            <textarea class="val-enum" rows="4" aria-label="Dropdown values" placeholder="Yes / No / Maybe"></textarea>
+                        </label>
                         <label>Message <input class="val-message" type="text" placeholder="Error prompt (optional)"></label>
+                        <div class="plexisum-val-form-error" role="alert" aria-live="polite"></div>
                         <button type="button" class="btn btn-primary btn-sm val-add">Add rule</button>
                     </div>
                 </div>
@@ -559,6 +599,8 @@ export function installFormattingPanels(ctx) {
             const minInput = panel.querySelector('.val-min');
             const maxInput = panel.querySelector('.val-max');
             const listInput = panel.querySelector('.val-list');
+            const enumInput = panel.querySelector('.val-enum');
+            const formError = panel.querySelector('.plexisum-val-form-error');
             const messageInput = panel.querySelector('.val-message');
             const rangeInput = panel.querySelector('.val-range');
 
@@ -584,7 +626,11 @@ export function installFormattingPanels(ctx) {
             const readCriteria = () => {
                 const type = ruleType.value;
                 if (type === 'list') {
-                    return { allowed: String(listInput.value || '').split(',').map((s) => s.trim()).filter(Boolean) };
+                    const enumValues = parseEnumValues(enumInput.value);
+                    const allowed = enumValues.length
+                        ? enumValues
+                        : String(listInput.value || '').split(',').map((s) => s.trim()).filter(Boolean);
+                    return { allowed };
                 }
                 if (type === 'length') {
                     const criteria = {};
@@ -603,11 +649,23 @@ export function installFormattingPanels(ctx) {
                 if (maxInput.value !== '' && operator.value === 'between') criteria.max = Number(maxInput.value);
                 return criteria;
             };
+            const renderFormError = () => {
+                const issues = validationFormIssues({
+                    type: ruleType.value,
+                    criteria: readCriteria(),
+                    rangeText: rangeInput.value,
+                });
+                formError.textContent = issues.join(' ');
+                formError.classList.toggle('has-issues', issues.length > 0);
+                return issues;
+            };
             const renderResult = () => {
                 const outcome = evaluateValidation(ruleType.value, readCriteria(), testInput.value);
                 result.textContent = outcome.message;
                 result.classList.toggle('is-valid', outcome.valid);
                 result.classList.toggle('is-invalid', !outcome.valid);
+                testInput.setAttribute('aria-invalid', outcome.valid ? 'false' : 'true');
+                renderFormError();
             };
             const form = panel.querySelector('.plexisum-validation-form');
             form.addEventListener('input', renderResult);
@@ -639,7 +697,10 @@ export function installFormattingPanels(ctx) {
                 state.validations.forEach((rule) => {
                     const rowEl = document.createElement('div');
                     rowEl.className = 'plexisum-validation-rule-row';
-                    rowEl.textContent = `${rule.rule_type} @ ${cellAddress(Number(rule.row_start), Number(rule.column_start))}:${cellAddress(Math.max(0, Number(rule.row_end) - 1), Math.max(0, Number(rule.column_end) - 1))}`;
+                    const summary = rule.rule_type === 'list'
+                        ? `dropdown (${(rule.criteria?.allowed || []).length} values)`
+                        : `${rule.rule_type} ${rule.criteria?.min ?? ''}${rule.criteria?.max != null ? `–${rule.criteria.max}` : ''}`.trim();
+                    rowEl.textContent = `${summary} @ ${cellAddress(Number(rule.row_start), Number(rule.column_start))}:${cellAddress(Math.max(0, Number(rule.row_end) - 1), Math.max(0, Number(rule.column_end) - 1))}`;
                     const remove = document.createElement('button');
                     remove.type = 'button';
                     remove.className = 'btn btn-danger btn-sm';
@@ -667,6 +728,7 @@ export function installFormattingPanels(ctx) {
                 minInput.parentElement.style.display = numeric ? '' : 'none';
                 maxInput.parentElement.style.display = (numeric && operator.value === 'between') ? '' : 'none';
                 listInput.parentElement.style.display = type === 'list' ? '' : 'none';
+                enumInput.parentElement.style.display = type === 'list' ? '' : 'none';
             };
             ruleType.addEventListener('change', typeToggle);
             operator.addEventListener('change', typeToggle);
@@ -678,6 +740,12 @@ export function installFormattingPanels(ctx) {
                 const start = parseCellAddress(parts[0]) || { row: 0, column: 0 };
                 const end = parseCellAddress(parts[1] || parts[0]) || start;
                 const criteria = readCriteria();
+                const issues = validationFormIssues({ type, criteria, rangeText: rangeInput.value });
+                if (issues.length) {
+                    formError.textContent = issues.join(' ');
+                    formError.classList.add('has-issues');
+                    return;
+                }
                 const payload = {
                     rule_type: type,
                     row_start: Math.min(start.row, end.row),
@@ -694,6 +762,7 @@ export function installFormattingPanels(ctx) {
                     return;
                 }
                 await refresh();
+                renderFormError();
                 await api.loadViewport();
                 api.setStatus('Validation rule added', 'success');
             });
