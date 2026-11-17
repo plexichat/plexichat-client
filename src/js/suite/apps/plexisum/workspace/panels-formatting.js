@@ -345,6 +345,10 @@ export function installFormattingPanels(ctx) {
                 freeze_columns: Number(result.freeze_columns) || 0,
             };
             await api.loadViewport();
+            // Freezing repaints the sheet from the authoritative snapshot and
+            // the frozen pane starts at the origin; the pre-freeze anchor is no
+            // longer the active cell the panels should describe.
+            api.selectCell(0, 0);
             api.setStatus(alreadyFrozen ? 'Freeze panes cleared' : `Frozen at ${cellAddress(anchorRow, anchorColumn)}`, 'success');
         }
 
