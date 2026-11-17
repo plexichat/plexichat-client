@@ -6,6 +6,7 @@ import { safeIconName } from './ui.js';
 import { setStatus } from './ui.js';
 import { elements } from './ui.js';
 import { renderBulkActionBar, runBulkAction } from './bulk-actions.js';
+import { makeMenuKeyboardOperable } from './keyboard-menu.js';
 // Suite home and feed rendering: the app grid, jump-back-in, recents, the
 // activity feeds, and the per-card Stash action menu.
 
@@ -541,6 +542,9 @@ export function createStashCardMenu(item, appId) {
         menu.hidden = !willOpen;
         trigger.setAttribute('aria-expanded', String(willOpen));
     });
+    // Arrows / Home / End / type-ahead operate the menu and Escape returns
+    // focus to the trigger. The click path above stays intact for pointer use.
+    makeMenuKeyboardOperable({ menu, trigger });
     wrap.addEventListener('click', (event) => event.stopPropagation());
     wrap.append(trigger, menu);
     return wrap;

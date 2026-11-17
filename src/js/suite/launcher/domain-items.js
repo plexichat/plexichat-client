@@ -37,6 +37,7 @@ import {
     isToggleModifier,
     setSelectionAnchor,
 } from './selection.js';
+import { addOpenInNewTab, buildCardUrl } from './open-tab.js';
 // Item rendering for the domain apps: the generic list, the per-app cards, the
 // artifact templates and onboarding, and the artifact domain view.
 
@@ -130,6 +131,16 @@ import {
 // filtering and the debounced server search. Reuse it to mark matches on cards.
 function cardQuery() {
     return elements().search?.value.trim() || '';
+}
+
+// Every card flavour gets the same deep link so a card can be opened in a new
+// tab. buildCardUrl reuses the shared suite hash, keeping the destination in
+// sync with in-place navigation; a missing id simply yields no affordance.
+function attachCardOpenInNewTab(card, appId, item) {
+    addOpenInNewTab(card, {
+        url: buildCardUrl({ appId, itemId: item?.id }),
+        title: item?.title || '',
+    });
 }
 
 const ITEM_ORDER_KEY = 'plexisuite.launcher.itemOrder';
@@ -465,6 +476,7 @@ export function renderDomainCard(item, appId) {
             openStashViewer(item, { onDetails: () => void ctx.openSuiteHome(appId, item) });
         });
         card.append(primary, createStashCardMenu(item, appId));
+        attachCardOpenInNewTab(card, appId, item);
         return card;
     }
 
@@ -531,6 +543,7 @@ export function renderDomainCard(item, appId) {
             card.appendChild(meta);
         }
     }
+    attachCardOpenInNewTab(card, appId, item);
     return card;
 }
 
@@ -686,6 +699,7 @@ export function renderArtifactDomainCard(item, appId) {
     }
     meta.appendChild(updated);
     card.appendChild(meta);
+    attachCardOpenInNewTab(card, appId, item);
     return card;
 }
 

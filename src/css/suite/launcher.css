@@ -352,6 +352,37 @@
     margin-right: var(--space-md);
 }
 
+/* Open-in-new-tab affordance shared by every launcher card flavour. */
+.plexisuite-open-tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    align-self: flex-end;
+    width: 26px;
+    height: 26px;
+    margin: 6px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--bg-primary) 76%, transparent);
+    color: var(--text-muted);
+    text-decoration: none;
+}
+
+.plexisuite-open-tab:hover,
+.plexisuite-open-tab:focus-visible {
+    border-color: var(--border);
+    color: var(--text-primary);
+}
+
+/* Stash cards reserve their top-right corner for the actions menu. */
+.plexistash-file-card > .plexisuite-open-tab {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    z-index: 2;
+}
+
 .plexisuite-card-main:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
