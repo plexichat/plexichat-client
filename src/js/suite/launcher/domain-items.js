@@ -11,6 +11,7 @@ import { statusTone } from './catalog.js';
 import { artifactIconForApp } from './catalog.js';
 import { appLabelFor } from './catalog.js';
 import { setLauncherViewMode } from './preferences.js';
+import { setStashViewMode } from '../apps/plexistash/stash-home.js';
 import { renderSortControls } from './sort-controls.js';
 import { getFilters, matchesFilters, renderFilterBar, setFilters } from './filter-bar.js';
 import {
@@ -202,6 +203,10 @@ export function renderDomainItems(appId, items, hasMore = false, page = 0) {
             viewMode: state.stashViewMode,
             onViewModeChange: (mode) => {
                 state.stashViewMode = setLauncherViewMode(mode);
+                // The Stash app documents its view preference under its own key
+                // (settings page and README both read it), so the launcher's
+                // Stash surface must persist the same key.
+                setStashViewMode(state.stashViewMode);
                 void loadDomainHome('plexistash', null, state.routeGeneration, null);
             },
             sort: state.stashSort,

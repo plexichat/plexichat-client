@@ -48,6 +48,7 @@ function check(files) {
 
 test("every helper exported by storage.js can be called without a false positive", () => {
   assert.deepEqual(HELPERS.sort(), [
+    "readJsonStorage",
     "readSessionStorage",
     "readStorage",
     "removeSessionStorage",

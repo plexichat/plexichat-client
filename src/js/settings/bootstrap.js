@@ -93,6 +93,17 @@ export async function init() {
         console.error('Error loading theme:', e);
     }
 
+    // Bind the appearance handlers before the first network await. The section
+    // is visible and clickable as soon as the page is parsed, so a click that
+    // lands while init() is still waiting on the API moves the control but is
+    // never stored or synced -- the saved value stayed at the boot default.
+    try {
+        setupTheme();
+        console.log('Theme handlers bound');
+    } catch (e) {
+        console.error('Error setting up theme:', e);
+    }
+
     if (window.PLEXICHAT_API_READY && typeof window.PLEXICHAT_API_READY.then === 'function') {
         try {
             await window.PLEXICHAT_API_READY;
@@ -156,12 +167,6 @@ export async function init() {
         setupSessionSettings();
     } catch (e) {
         console.error('Error setting up session settings:', e);
-    }
-
-    try {
-        setupTheme();
-    } catch (e) {
-        console.error('Error setting up theme:', e);
     }
 
     try {

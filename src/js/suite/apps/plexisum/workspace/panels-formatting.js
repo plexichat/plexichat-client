@@ -230,9 +230,19 @@ export function installFormattingPanels(ctx) {
                 const start = parseCellAddress(parts[0]) || { row: 0, column: 0 };
                 const end = parseCellAddress(parts[1] || parts[0]) || start;
                 const rowStart = Math.min(start.row, end.row);
-                const rowEnd = Math.min(Math.max(start.row, end.row), rowStart + 11);
                 const colStart = Math.min(start.column, end.column);
-                const colEnd = Math.min(Math.max(start.column, end.column), colStart + 7);
+                // Preview the part of the range the sheet actually has: the
+                // default A1:C20 must not draw eleven empty rows of a 2x2
+                // sheet, which reads as a broken preview.
+                let lastRow = rowStart - 1;
+                let lastCol = colStart - 1;
+                for (const key of state.cells.keys()) {
+                    const [row, column] = String(key).split(':').map(Number);
+                    if (Number.isFinite(row)) lastRow = Math.max(lastRow, row);
+                    if (Number.isFinite(column)) lastCol = Math.max(lastCol, column);
+                }
+                const rowEnd = Math.min(Math.max(start.row, end.row), rowStart + 11, lastRow);
+                const colEnd = Math.min(Math.max(start.column, end.column), colStart + 7, lastCol);
                 const grid = [];
                 for (let r = rowStart; r <= rowEnd; r += 1) {
                     const row = [];
@@ -469,6 +479,10 @@ export function installFormattingPanels(ctx) {
                 freeze_columns: Number(result.freeze_columns) || 0,
             };
             await api.loadViewport();
+            // Freezing repaints the sheet from the authoritative snapshot and
+            // the frozen pane starts at the origin; the pre-freeze anchor is no
+            // longer the active cell the panels should describe.
+            api.selectCell(0, 0);
             api.setStatus(alreadyFrozen ? 'Freeze panes cleared' : `Frozen at ${cellAddress(anchorRow, anchorColumn)}`, 'success');
         }
 
