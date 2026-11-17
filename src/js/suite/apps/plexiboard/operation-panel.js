@@ -22,31 +22,42 @@ const STAGE_LABELS = {
     confirm: 'Confirming sync',
 };
 
+/**
+ * Clamp any (possibly poisoned or malformed) log limit to a safe, positive,
+ * bounded integer. `recordOperation` applies this itself rather than trusting
+ * `log.limit`, so a log restored from storage or received from a peer cannot
+ * defeat the history bound with `undefined`, `Infinity` or a huge value.
+ */
+function effectiveLogLimit(limit) {
+    const n = Number(limit);
+    return Number.isFinite(n) && n > 0 ? Math.min(1000, Math.floor(n)) : DEFAULT_LOG_LIMIT;
+}
+
 /** @returns {{entries:Object[], cursor:number, limit:number}} */
 export function createOperationLog(limit = DEFAULT_LOG_LIMIT) {
-    const n = Number(limit);
-    return {
-        entries: [],
-        cursor: -1,
-        limit: Number.isFinite(n) && n > 0 ? Math.min(1000, Math.floor(n)) : DEFAULT_LOG_LIMIT,
-    };
+    return { entries: [], cursor: -1, limit: effectiveLogLimit(limit) };
 }
 
 /** Record an operation, truncating the redo tail and bounding the log. */
 export function recordOperation(log, operation) {
-    if (!log || !operation || typeof operation !== 'object') return null;
-    log.entries.length = Math.max(0, log.cursor + 1);
+    if (!log || !Array.isArray(log.entries) || !operation || typeof operation !== 'object') return null;
+    const limit = effectiveLogLimit(log.limit);
+    // Clamp a poisoned cursor to a real index before using it to size the array,
+    // otherwise `entries.length = cursor + 1` could allocate a huge sparse array.
+    const rawCursor = Number(log.cursor);
+    const cursor = Number.isFinite(rawCursor) && rawCursor >= 0
+        ? Math.min(Math.floor(rawCursor), log.entries.length - 1)
+        : -1;
+    log.entries.length = cursor + 1;
     const entry = {
-        id: operation.id ?? `${Date.now()}-${log.entries.length}`,
+        id: String(operation.id ?? `${Date.now()}-${log.entries.length}`).slice(0, 120),
         label: String(operation.label || 'Board change').slice(0, 120),
         kind: String(operation.kind || 'edit').slice(0, 40),
         at: operation.at ?? Date.now(),
         data: operation.data ?? null,
     };
     log.entries.push(entry);
-    if (log.entries.length > log.limit) {
-        log.entries.shift();
-    }
+    while (log.entries.length > limit) log.entries.shift();
     log.cursor = log.entries.length - 1;
     return entry;
 }

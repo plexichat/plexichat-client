@@ -31,6 +31,17 @@ export function cursorColorFor(id) {
     return CURSOR_COLORS[hash % CURSOR_COLORS.length];
 }
 
+/**
+ * Resolve a cursor color to a validated hex string. Used both when normalizing
+ * presence payloads and again at render time, so even a caller that invokes a
+ * render helper with raw/untrusted data cannot inject arbitrary CSS values
+ * through the `--cursor-color` custom property.
+ */
+function safeCursorColor(value, id) {
+    const text = String(value ?? '');
+    return /^#[0-9a-f]{3,8}$/i.test(text) ? text : cursorColorFor(id);
+}
+
 function finite(value, fallback = 0) {
     const number = Number(value);
     return Number.isFinite(number) ? number : fallback;
@@ -45,7 +56,7 @@ export function normalizeCursor(raw) {
     const id = raw.userId ?? raw.user_id ?? raw.id ?? raw.clientId ?? raw.client_id;
     if (id === null || id === undefined || id === '') return null;
     const name = String(raw.name || raw.username || raw.display_name || 'Guest').trim().slice(0, 60) || 'Guest';
-    const color = /^#[0-9a-f]{3,8}$/i.test(String(raw.color || '')) ? String(raw.color) : cursorColorFor(id);
+    const color = safeCursorColor(raw.color, id);
     const selection = raw.selection && typeof raw.selection === 'object' ? {
         x: finite(raw.selection.x),
         y: finite(raw.selection.y),
@@ -135,7 +146,7 @@ export function renderNamedCursor(cursor, viewport) {
     root.dataset.cursorId = cursor.id;
     root.style.left = `${point.x}px`;
     root.style.top = `${point.y}px`;
-    root.style.setProperty('--cursor-color', cursor.color);
+    root.style.setProperty('--cursor-color', safeCursorColor(cursor.color, cursor.id));
     const pointer = el('span', 'plexiboard-cursor-pointer');
     pointer.setAttribute('aria-hidden', 'true');
     const name = el('span', 'plexiboard-cursor-name', cursor.name);
@@ -150,7 +161,7 @@ export function renderNamedCursor(cursor, viewport) {
         highlight.style.top = `${selPoint.y}px`;
         highlight.style.width = `${cursor.selection.width * viewport.zoom}px`;
         highlight.style.height = `${cursor.selection.height * viewport.zoom}px`;
-        highlight.style.setProperty('--cursor-color', cursor.color);
+        highlight.style.setProperty('--cursor-color', safeCursorColor(cursor.color, cursor.id));
         highlight.setAttribute('aria-hidden', 'true');
         root.appendChild(highlight);
     }
@@ -181,21 +192,31 @@ export function updateCursorPositions(root, { cursors = [], viewport } = {}) {
     for (const node of root.children || []) {
         if (node.dataset?.cursorId) byId.set(node.dataset.cursorId, node);
     }
-    for (const raw of cursors) {
-        const cursor = normalizeCursor(raw);
-        if (!cursor) continue;
+    // This runs on every pan/zoom frame: bound, de-duplicate and fully normalize
+    // the raw presence list first, so an oversized or malformed feed cannot make
+    // the hot path do unbounded work or carry unvalidated values forward.
+    const zoom = positiveZoom(viewport);
+    for (const cursor of normalizeCursors(cursors)) {
         const node = byId.get(cursor.id);
         if (!node) continue;
         const point = worldToScreen(viewport, { x: cursor.x, y: cursor.y });
         node.style.left = `${point.x}px`;
         node.style.top = `${point.y}px`;
+        node.style.setProperty('--cursor-color', safeCursorColor(cursor.color, cursor.id));
         const highlight = node.querySelector('.plexiboard-selection-highlight');
         if (highlight && cursor.selection) {
             const sel = worldToScreen(viewport, { x: cursor.selection.x, y: cursor.selection.y });
             highlight.style.left = `${sel.x}px`;
             highlight.style.top = `${sel.y}px`;
-            highlight.style.width = `${cursor.selection.width * viewport.zoom}px`;
-            highlight.style.height = `${cursor.selection.height * viewport.zoom}px`;
+            highlight.style.width = `${cursor.selection.width * zoom}px`;
+            highlight.style.height = `${cursor.selection.height * zoom}px`;
+            highlight.style.setProperty('--cursor-color', safeCursorColor(cursor.color, cursor.id));
         }
     }
+}
+
+/** Zoom factor used to scale selection rectangles during in-place updates. */
+function positiveZoom(viewport) {
+    const number = Number(viewport?.zoom);
+    return Number.isFinite(number) && number > 0 ? number : 1;
 }
