@@ -10,6 +10,8 @@ globalThis.localStorage = window.localStorage;
 const {
     applyStoredOrder,
     attachDragReorder,
+    MAX_STORED_ORDER_IDS,
+    normalizeStoredOrder,
     readStoredOrder,
     reorderIds,
     reorderItems,
@@ -74,4 +76,44 @@ test('stored order survives corrupt data and reorders nodes', () => {
     }
     applyStoredOrder(container, '[data-collection-id]', 'k', 'collectionId');
     assert.deepEqual([...container.querySelectorAll('[data-collection-id]')].map((n) => n.dataset.collectionId), ['c', 'a', 'b']);
+});
+
+test('stored orders are bounded, de-duplicated and reject junk entries', () => {
+    assert.deepEqual(
+        normalizeStoredOrder(['a', 'a', '', null, {}, 'b', '  ', 'x'.repeat(300), 'c']),
+        ['a', 'b', 'c'],
+    );
+    assert.deepEqual(normalizeStoredOrder('not an array'), []);
+
+    // A stored value is writable by any script on the origin. Oversized raw
+    // JSON is rejected before JSON.parse, and long-but-parseable arrays are
+    // capped so DOM reorder work stays bounded.
+    window.localStorage.clear();
+    const huge = JSON.stringify(Array.from({ length: 20_000 }, (_, i) => `id-${i}`));
+    window.localStorage.setItem('k', huge);
+    assert.deepEqual(readStoredOrder('k'), [], 'oversized payload is not parsed');
+
+    window.localStorage.setItem('k', JSON.stringify(Array.from({ length: 1000 }, (_, i) => `x${i}`)));
+    assert.equal(readStoredOrder('k').length, MAX_STORED_ORDER_IDS, 'order is capped');
+
+    window.localStorage.setItem('k', JSON.stringify(['a', 'a', 'b', '', null, {}, 'c']));
+    assert.deepEqual(readStoredOrder('k'), ['a', 'b', 'c']);
+});
+
+test('writeStoredOrder persists only the bounded, sanitized order', () => {
+    window.localStorage.clear();
+    writeStoredOrder('k', ['a', 'a', 'b', '', null, 'c']);
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('k')), ['a', 'b', 'c']);
+    assert.deepEqual(readStoredOrder('k'), ['a', 'b', 'c']);
+});
+
+test('prototype-pollution payloads in a stored order never reach the app', () => {
+    window.localStorage.clear();
+    window.localStorage.setItem('k', '{"__proto__":{"polluted":true},"0":"a"}');
+    assert.deepEqual(readStoredOrder('k'), []);
+    assert.equal({}.polluted, undefined);
+
+    writeStoredOrder('k', ['__proto__', 'constructor', 'prototype', 'real-id']);
+    assert.deepEqual(readStoredOrder('k'), ['__proto__', 'constructor', 'prototype', 'real-id']);
+    assert.equal({}.polluted, undefined, 'id strings are data, not object keys');
 });

@@ -101,19 +101,52 @@ export function attachDragReorder(container, { itemSelector, onReorder, after = 
     return () => cleanupFns.forEach((fn) => fn());
 }
 
-/** Read a persisted id order (guarded — corrupt JSON yields []). */
+// A stored order is attacker-influencable (local storage is writable by any
+// script on the origin, and a stale/corrupt value can outlive a schema change).
+// Cap it so a tampered payload cannot make JSON.parse allocate a huge array or
+// make applyStoredOrder churn the DOM with thousands of bogus ids.
+export const MAX_STORED_ORDER_IDS = 500;
+export const MAX_STORED_ID_LENGTH = 256;
+const MAX_STORED_ORDER_JSON_LENGTH = MAX_STORED_ORDER_IDS * (MAX_STORED_ID_LENGTH + 4) + 2;
+
+/**
+ * Coerce an arbitrary id sequence into a bounded, de-duplicated list of
+ * non-empty strings. Junk entries (objects, nulls, empty or oversized ids) are
+ * dropped rather than String()-coerced into garbage like "[object Object]".
+ * @param {unknown} ids
+ * @returns {string[]}
+ */
+export function normalizeStoredOrder(ids) {
+    if (!Array.isArray(ids)) return [];
+    const result = [];
+    const seen = new Set();
+    for (const value of ids) {
+        if (result.length >= MAX_STORED_ORDER_IDS) break;
+        if (typeof value !== 'string' && typeof value !== 'number') continue;
+        const id = String(value);
+        if (!id || !id.trim() || id.length > MAX_STORED_ID_LENGTH || seen.has(id)) continue;
+        seen.add(id);
+        result.push(id);
+    }
+    return result;
+}
+
+/** Read a persisted id order (guarded — corrupt or oversized data yields []). */
 export function readStoredOrder(key) {
+    const raw = readStorage(key, '[]');
+    // Reject oversized payloads before parsing so a tampered value cannot make
+    // JSON.parse allocate an unbounded array in the first place.
+    if (typeof raw !== 'string' || raw.length > MAX_STORED_ORDER_JSON_LENGTH) return [];
     try {
-        const parsed = JSON.parse(readStorage(key, '[]') || '[]');
-        return Array.isArray(parsed) ? parsed.map(String) : [];
+        return normalizeStoredOrder(JSON.parse(raw || '[]'));
     } catch {
         return [];
     }
 }
 
-/** Persist an id order (best-effort). */
+/** Persist an id order (best-effort, bounded and de-duplicated). */
 export function writeStoredOrder(key, ids) {
-    writeStorage(key, JSON.stringify(Array.isArray(ids) ? ids.map(String) : []));
+    writeStorage(key, JSON.stringify(normalizeStoredOrder(ids)));
 }
 
 /** Reorder DOM nodes to match a stored id order. */
