@@ -35,6 +35,12 @@ export const MAX_CACHE_ENTRIES = 500;
 export const MAX_PERSISTED_CACHE_BYTES = 512 * 1024;
 export const MAX_PERSISTED_ENTRY_BYTES = 64 * 1024;
 export const MAX_CACHE_BYTES = 4 * 1024 * 1024;
+/**
+ * ETags are server-supplied strings stored in a bounded-by-count map. Without
+ * a per-value cap a single hostile/broken server sending multi-megabyte ETag
+ * headers could still pin unbounded memory across the MAX_CACHE_ENTRIES slots.
+ */
+export const MAX_ETAG_CHARS = 1024;
 const _limits = { entries: MAX_CACHE_ENTRIES, bytes: MAX_CACHE_BYTES };
 const _evictionStats = { lru: 0, expired: 0, bytes: 0 };
 
@@ -240,6 +246,10 @@ function _setCache(key, data, ttl) {
 
 /** Store an ETag with the same bounded-growth policy as the response cache. */
 function _setEtagCache(key, etag) {
+    // ETags come straight off a response header. Cap the value as well as the
+    // map size so a hostile server cannot grow memory without bound by
+    // sending an enormous ETag for each of the MAX_CACHE_ENTRIES keys.
+    if (typeof etag !== 'string' || !etag || etag.length > MAX_ETAG_CHARS) return;
     _etagCache.set(key, etag);
     _trimMap(_etagCache);
 }
@@ -366,18 +376,26 @@ function _loadPersistentCache() {
         if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
         if (typeof key !== 'string' || key.length > 512) continue;
         if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
-        if (!Number.isFinite(value.expires) || value.expires <= now) continue;
+        if (!Number.isFinite(value.expires)) continue;
         if (!Object.prototype.hasOwnProperty.call(value, 'data')) continue;
         let bytes;
         try { bytes = JSON.stringify(value.data).length * 2; } catch { continue; }
         if (!Number.isFinite(bytes) || bytes > MAX_PERSISTED_ENTRY_BYTES) continue;
         const logical = key.startsWith('GET:') ? key.slice(4) : key;
         const ttl = _getCacheTTL(logical);
+        if (!Number.isFinite(ttl) || ttl <= 0 || value.expires <= now) continue;
         if (envelopeAge > ttl / 2) continue;
+        // A tampered/poisoned localStorage snapshot can carry an arbitrary
+        // future `expires`. Never trust that value beyond one TTL for the
+        // endpoint: the short auth-sensitive TTLs (F9) exist precisely so a
+        // rolled cookie is revalidated instead of being served a forever-stale
+        // body from RAM/storage. Clamping defeats an attacker who writes a
+        // snapshot with timestamp=now and expires decades into the future.
+        const expires = Math.min(value.expires, now + ttl);
         const restoredData = _cloneCachedValue(value.data);
         _cache.set(key, {
             data: restoredData,
-            expires: value.expires,
+            expires,
             size: _estimateSize(restoredData),
         });
         restored += 1;
