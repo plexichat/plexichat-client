@@ -10,6 +10,31 @@ import { createSparkline } from '../sparklines.js';
 /** Stable step labels for the chart wizard; exported for tests and a11y. */
 export const CHART_WIZARD_STEPS = ['Data', 'Style', 'Preview'];
 
+
+/** Extract the header field names from a header-first data grid. */
+export function pivotFields(data) {
+    if (!Array.isArray(data) || !data.length) return [];
+    return data[0].map((header, index) => String(header || `Column ${index + 1}`));
+}
+
+/** Convert builder buckets into the PivotTableEngine config shape. */
+export function pivotConfigFromBuckets(buckets = {}) {
+    const values = (Array.isArray(buckets.values) ? buckets.values : []).map((entry) => ({
+        field: entry.field,
+        agg: ['sum', 'count', 'avg', 'min', 'max'].includes(entry.agg) ? entry.agg : 'sum',
+    }));
+    const filters = {};
+    for (const entry of (Array.isArray(buckets.filters) ? buckets.filters : [])) {
+        if (entry.field && entry.value !== '') filters[entry.field] = entry.value;
+    }
+    return {
+        rows: (Array.isArray(buckets.rows) ? buckets.rows : []).map((entry) => entry.field),
+        columns: (Array.isArray(buckets.columns) ? buckets.columns : []).map((entry) => entry.field),
+        values,
+        filters,
+    };
+}
+
 export function installFeaturePanels(ctx) {
     const { state, root, api } = ctx;
 
@@ -142,52 +167,126 @@ export function installFeaturePanels(ctx) {
     }));
     }
     function openPivotPanel() {
-    const { data, rowStart, columnStart, rowEnd, columnEnd } = api.readRangeData();
-    const { body } = api.makePanel('Pivot table');
+    const { data: selectedData } = api.readRangeData();
+    const { body } = api.makePanel('Pivot table builder');
     const hint = document.createElement('p');
     hint.className = 'plexisum-panel-hint';
-    hint.textContent = `Range ${api.selectedRangeLabel()} · first row is used as headers.`;
+    hint.textContent = 'Assign fields to rows, columns, values and filters. The table updates live.';
     body.appendChild(hint);
+
+    const data = () => {
+        const cells = typeof api.readRangeCells === 'function' ? api.readRangeCells(api.selectedRangeLabel()) : null;
+        return Array.isArray(cells) && cells.length ? cells : selectedData;
+    };
+    const fields = pivotFields(data());
+    const suggested = autoConfigurePivot(data());
+    const buckets = {
+        rows: (suggested.rows || []).map((field) => ({ field })),
+        columns: (suggested.columns || []).map((field) => ({ field })),
+        values: (suggested.values || []).map((value) => ({ field: value.field, agg: value.agg || 'sum' })),
+        filters: [],
+    };
+
+    const builder = document.createElement('div');
+    builder.className = 'plexisum-pivot-builder';
+    body.appendChild(builder);
+    const preview = document.createElement('div');
+    preview.className = 'plexisum-pivot-stage';
+    body.appendChild(preview);
+
     const engine = new PivotTableEngine();
-    let config = autoConfigurePivot(data);
-    const stage = document.createElement('div');
-    stage.className = 'plexisum-pivot-stage';
-    body.appendChild(stage);
     const render = () => {
-        if (!data.length || !config.values.length) {
-            stage.innerHTML = '';
+        builder.innerHTML = '';
+        const bucketDefs = [
+            { key: 'rows', label: 'Rows' },
+            { key: 'columns', label: 'Columns' },
+            { key: 'values', label: 'Values' },
+            { key: 'filters', label: 'Filters' },
+        ];
+        for (const def of bucketDefs) {
+            const row = document.createElement('div');
+            row.className = 'plexisum-pivot-bucket';
+            const label = document.createElement('strong');
+            label.textContent = def.label;
+            row.appendChild(label);
+            for (const [index, entry] of buckets[def.key].entries()) {
+                const chip = document.createElement('span');
+                chip.className = 'plexisum-builder-chip';
+                chip.textContent = entry.field;
+                if (def.key === 'values' || def.key === 'filters') {
+                    const control = document.createElement(def.key === 'values' ? 'select' : 'input');
+                    if (def.key === 'values') {
+                        control.setAttribute('aria-label', `Aggregation for ${entry.field}`);
+                        control.innerHTML = ['sum', 'count', 'avg', 'min', 'max']
+                            .map((a) => `<option value="${a}"${entry.agg === a ? ' selected' : ''}>${a.toUpperCase()}</option>`)
+                            .join('');
+                        control.addEventListener('change', () => {
+                            buckets.values[index].agg = control.value;
+                            render();
+                        });
+                    } else {
+                        control.type = 'text';
+                        control.placeholder = 'value';
+                        control.value = entry.value || '';
+                        control.setAttribute('aria-label', `Filter value for ${entry.field}`);
+                        control.addEventListener('input', () => {
+                            buckets.filters[index].value = control.value;
+                            renderPreview();
+                        });
+                    }
+                    chip.appendChild(control);
+                }
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'icon-btn';
+                remove.setAttribute('aria-label', `Remove ${entry.field} from ${def.label}`);
+                remove.textContent = '×';
+                remove.addEventListener('click', () => {
+                    buckets[def.key].splice(index, 1);
+                    render();
+                });
+                chip.appendChild(remove);
+                row.appendChild(chip);
+            }
+            const select = document.createElement('select');
+            select.setAttribute('aria-label', `Add field to ${def.label}`);
+            select.innerHTML = `<option value="">Add field…</option>${fields
+                .filter((field) => !buckets[def.key].some((entry) => entry.field === field))
+                .map((field) => `<option value="${field}">${field}</option>`).join('')}`;
+            select.addEventListener('change', () => {
+                if (!select.value) return;
+                buckets[def.key].push({ field: select.value, agg: 'sum', value: '' });
+                render();
+            });
+            row.appendChild(select);
+            builder.appendChild(row);
+        }
+        renderPreview();
+    };
+
+    const renderPreview = () => {
+        const config = pivotConfigFromBuckets(buckets);
+        const source = data();
+        if (!source.length || !config.values.length) {
+            preview.innerHTML = '';
             const empty = document.createElement('p');
             empty.className = 'plexisum-panel-empty';
-            empty.textContent = 'Select a range with at least one header row and one numeric column.';
-            stage.appendChild(empty);
+            empty.textContent = 'Select at least one numeric value field to build a pivot table.';
+            preview.appendChild(empty);
             return;
         }
-        stage.replaceChildren(api.renderTable(pivotToGrid(engine.create(data, config))));
+        preview.replaceChildren(api.renderTable(pivotToGrid(engine.create(source, config))));
     };
     render();
-    if (config.values.length) {
-        const agg = document.createElement('select');
-        agg.setAttribute('aria-label', 'Aggregation');
-        agg.innerHTML = ['sum', 'count', 'avg', 'min', 'max']
-            .map((a) => `<option value="${a}"${config.values[0].agg === a ? ' selected' : ''}>${a.toUpperCase()}</option>`)
-            .join('');
-        agg.addEventListener('change', () => {
-            config = { ...config, values: config.values.map((v) => ({ ...v, agg: agg.value })) };
-            render();
-        });
-        body.insertBefore(agg, stage);
-    }
+
     api.appendSaveButton(body, 'Save pivot', () => ({
         featureType: 'pivot',
         definition: {
-            rows: config.rows || [],
-            columns: config.columns || [],
-            values: config.values || [],
-            range: `${cellAddress(rowStart, columnStart)}:${cellAddress(rowEnd, columnEnd)}`,
+            ...pivotConfigFromBuckets(buckets),
+            range: api.selectedRangeLabel(),
         },
     }));
     }
-
     function openSparklinePanel() {
     const { data, rowStart, columnStart, rowEnd, columnEnd } = api.readRangeData();
     const { body } = api.makePanel('Sparklines');
