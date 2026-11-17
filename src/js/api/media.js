@@ -38,7 +38,7 @@ async function uploadAvatar(file) {
  * @returns {Promise<ApiResponse<{url: string}>>}
  */
 async function uploadServerIcon(serverId, file) {
-  return uploadFile(`/servers/${serverId}/icon`, file);
+  return uploadFile(`/servers/${encodeURIComponent(String(serverId))}/icon`, file);
 }
 
 /**
@@ -48,7 +48,7 @@ async function uploadServerIcon(serverId, file) {
  * @returns {Promise<ApiResponse<{url: string, attachment_id: string}>>}
  */
 async function uploadAttachment(channelId, file) {
-  return uploadFile(`/channels/${channelId}/attachments`, file);
+  return uploadFile(`/channels/${encodeURIComponent(String(channelId))}/attachments`, file);
 }
 
 /**
@@ -149,7 +149,10 @@ async function computeImageHash() {
  * @returns {Promise<ApiResponse<{blocked: boolean, reason: string}>>}
  */
 async function checkHashStatus(hashValue) {
-  return request("GET", `/media/hash/${hashValue}/status`);
+  // encodeURIComponent keeps separators, query and fragment characters in a
+  // caller-supplied hash from rewriting the endpoint path (new URL() would
+  // otherwise normalise `../` and `#`/`?` into a different same-origin route).
+  return request("GET", `/media/hash/${encodeURIComponent(String(hashValue))}/status`);
 }
 
 /**
@@ -187,8 +190,11 @@ async function uploadChunk(sessionId, chunkIndex, chunkData, checksum = null) {
   const formData = new FormData();
   formData.append("file", new Blob([chunkData]));
 
-  let url = `/media/upload/chunk/${sessionId}?chunk_index=${chunkIndex}`;
-  if (checksum) url += `&chunk_checksum=${checksum}`;
+  // encodeURIComponent/URLSearchParams keep caller-supplied ids and checksums
+  // from escaping the path segment or injecting extra query parameters.
+  const params = new URLSearchParams({ chunk_index: String(chunkIndex) });
+  if (checksum) params.set("chunk_checksum", String(checksum));
+  const url = `/media/upload/chunk/${encodeURIComponent(String(sessionId))}?${params.toString()}`;
 
   return requestUpload(url, formData);
 }
@@ -199,7 +205,7 @@ async function uploadChunk(sessionId, chunkIndex, chunkData, checksum = null) {
  * @returns {Promise<ApiResponse<{url: string, attachment_id: string}>>}
  */
 async function completeUploadSession(sessionId) {
-  return request("POST", `/media/upload/complete/${sessionId}`);
+  return request("POST", `/media/upload/complete/${encodeURIComponent(String(sessionId))}`);
 }
 
 /**
@@ -208,7 +214,7 @@ async function completeUploadSession(sessionId) {
  * @returns {Promise<ApiResponse<{success: boolean}>>}
  */
 async function cancelUploadSession(sessionId) {
-  return request("DELETE", `/media/upload/session/${sessionId}`);
+  return request("DELETE", `/media/upload/session/${encodeURIComponent(String(sessionId))}`);
 }
 
 /**

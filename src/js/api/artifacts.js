@@ -7,6 +7,37 @@ import { request } from './core.js';
 import { isSafeSessionBlobUrl, prepareFetch } from './url-safety.js';
 
 /**
+ * Reduce a server-supplied download filename to a single safe basename.
+ *
+ * Content-Disposition is derived data: a compromised or MITM'd server can put
+ * path separators, control characters or quotes in it. Assigning that string
+ * to an anchor's `download` attribute is a filename/path-injection sink, so
+ * keep only the last path component and strip anything unsafe. Mirrors the
+ * same invariant already enforced for downloadDataExport() in users.js.
+ *
+ * @param {*} value
+ * @param {string} [fallback]
+ * @returns {string}
+ */
+function sanitizeDownloadFilename(value, fallback = "download.bin") {
+  let name = typeof value === "string" ? value : "";
+  try {
+    name = decodeURIComponent(name);
+  } catch {
+    // A literal '%' is legal in a filename; keep the raw value on decode failure.
+  }
+  name = name.split(/[\\/]/).pop() || "";
+  name = name.replace(/["'<>|]/g, "");
+  // Char-code filter avoids a no-control-regex lint error, same result.
+  name = Array.from(name).filter((ch) => {
+    const code = ch.charCodeAt(0);
+    return code >= 0x20 && code !== 0x7f;
+  }).join("");
+  name = name.replace(/^\.+/, "");
+  return name.slice(0, 200) || fallback;
+}
+
+/**
  * Resolve whether the delete affordance for an artifact may be shown.
  *
  * M42: the detail modal previously hardcoded `canDelete = true`, so every
@@ -268,6 +299,9 @@ async function exportArtifact(id, format = "html") {
         filename = match[1];
       }
     }
+    // Content-Disposition is server-derived; reduce it to a safe basename
+    // before it reaches the anchor's `download` attribute.
+    filename = sanitizeDownloadFilename(filename, `export.${fmt}`);
     const url = URL.createObjectURL(blob);
     if (!isSafeSessionBlobUrl(url)) {
       return { error: { code: 0, message: "Export produced an unsafe download URL" } };
