@@ -12,8 +12,9 @@
 @import './components/avatars.css';
 @import './components/badges.css';
 @import './components/tooltips.css';
-@import './components/context-menu.css';
-@import './components/emoji-picker.css';
+
+/* Emoji picker, context menus and rarely-used modal views live in
+   entry-deferred.css and load after first paint. */
 @import './components/toast.css';
 @import './components/mentions.css';
 @import './layout/grid.css';

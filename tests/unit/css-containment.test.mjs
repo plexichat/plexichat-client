@@ -18,6 +18,7 @@ const CSS = {
     mentions: 'src/css/components/mentions.css',
     emoji: 'src/css/components/emoji-picker.css',
     modals: 'src/css/components/modals.css',
+    modalsDeferred: 'src/css/components/modals-deferred.css',
     responsive: 'src/css/utilities/responsive.css',
 };
 
@@ -71,8 +72,8 @@ const CONTAINED = [
     ['emoji', '.emoji-grid'],
     ['modals', '.modal-content'],
     ['modals', '.pcx-dialog-body'],
-    ['modals', '.report-preview-content'],
-    ['modals', '.pdf-preview-modal .pdf-modal-body'],
+    ['modalsDeferred', '.report-preview-content'],
+    ['modalsDeferred', '.pdf-preview-modal .pdf-modal-body'],
     ['responsive', 'body.settings-page.mobile-layout .settings-sidebar'],
     ['responsive', 'body.settings-page.mobile-layout .settings-main'],
 ];

@@ -31,3 +31,6 @@ import './artifact-editor';
 import './plexiscribe';
 import './plexiscript';
 import './whiteboard';
+
+// Defer rarely-used overlay CSS until after the first paint.
+import './css-deferred';
