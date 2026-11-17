@@ -34,6 +34,7 @@ import {
   cleanupCache,
 } from './cache.js';
 import { safeStorageRemove } from './storage.js';
+import { navigateTo } from './url-safety.js';
 
 /**
  * Pending requests for deduplication
@@ -48,6 +49,18 @@ const _pendingRequests = new Map();
  * @type {Map<string, RateLimitInfo>}
  */
 const _rateLimits = new Map();
+
+/** Hard bound on rate-limit buckets (keyed by a server-supplied header). */
+export const MAX_RATE_LIMIT_ENTRIES = 100;
+
+/** Store a rate-limit entry, evicting the oldest when the map is full. */
+function _setRateLimit(key, info) {
+  if (!_rateLimits.has(key) && _rateLimits.size >= MAX_RATE_LIMIT_ENTRIES) {
+    const oldest = _rateLimits.keys().next().value;
+    if (oldest !== undefined) _rateLimits.delete(oldest);
+  }
+  _rateLimits.set(key, info);
+}
 
 /**
  * Retry queue for rate limited requests
@@ -573,7 +586,8 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
             }).catch(() => {}).finally(() => {
               const loginPage = "/";
               if (window.location.pathname !== loginPage) {
-                window.location.href = loginPage;
+                // Single validated navigation sink (no raw location assignment).
+                navigateTo(loginPage);
               }
             });
           } else {
@@ -863,10 +877,10 @@ function _updateRateLimitInfo(endpoint, response) {
     // Headers unavailable — keep defaults
   }
   const info = { remaining, reset, endpoint, bucket };
-  _rateLimits.set(bucket, info);
+  _setRateLimit(bucket, info);
   // Also store under raw endpoint so getRateLimitInfo(endpoint) always hits
   // even when the server groups the bucket differently.
-  if (bucket !== endpoint) _rateLimits.set(endpoint, info);
+  if (bucket !== endpoint) _setRateLimit(endpoint, info);
 }
 
 /**

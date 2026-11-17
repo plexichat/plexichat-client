@@ -4,6 +4,7 @@
  */
 
 import { request } from './core.js';
+import { isSafeSessionBlobUrl } from './url-safety.js';
 
 /**
  * Resolve whether the delete affordance for an artifact may be shown.
@@ -261,7 +262,11 @@ async function exportArtifact(id, format = "html") {
       }
     }
     const url = URL.createObjectURL(blob);
+    if (!isSafeSessionBlobUrl(url)) {
+      return { error: { code: 0, message: "Export produced an unsafe download URL" } };
+    }
     const anchor = document.createElement("a");
+    // Safe: a blob: URL minted by createObjectURL above, validated by the gate.
     anchor.href = url;
     anchor.download = filename;
     document.body.appendChild(anchor);

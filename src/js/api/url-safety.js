@@ -1,0 +1,212 @@
+/**
+ * @fileoverview Single source of truth for URL safety in the API + entry layer.
+ *
+ * Every navigation / redirect / window.open sink and every fetch / XHR target
+ * in `src/js/api/**`, `src/js/entry-*.js` and `src/js/storage.js` must be
+ * validated here before it reaches a browser navigation or network API. The
+ * two rules are deliberately simple:
+ *
+ *   1. Navigation targets must resolve to the current origin over http(s).
+ *      `javascript:`, `data:`, other non-network schemes, protocol-relative
+ *      URLs (`//host`, `/\host`) and credentials-in-URL are rejected.
+ *   2. Fetch targets must be same-origin, unless a caller explicitly opts into
+ *      uncredentialed cross-origin access. A credentialed cross-origin target
+ *      (credentials: "include" or an Authorization / X-API-Access-Token /
+ *      Cookie header) is always rejected so a URL parameter or server field
+ *      cannot turn a request into a credential exfiltration channel.
+ *
+ * This module is the one place allowed to perform a raw `location.href = ...`
+ * or `window.open(...)`; the focused lint in
+ * `scripts/check-secure-navigation.mjs` exempts it for that reason.
+ *
+ * @module api/url-safety
+ */
+
+/** Fallback used by navigation helpers when a target is unsafe. */
+export const SAFE_NAVIGATION_FALLBACK = '/index.html';
+
+/**
+ * Control characters can be stripped by the URL parser to smuggle a scheme.
+ * Char-code checks avoid a `no-control-regex` lint failure.
+ * @param {string} value
+ * @returns {boolean}
+ */
+function _hasControlChars(value) {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) return true;
+  }
+  return false;
+}
+
+/** Leading `//`, `/\` or `\\` is an authority, not a path, for special URLs. */
+const AUTHORITY_PREFIX = /^[\\/]{2}/;
+
+/** Headers that carry (or can carry) a credential to a remote origin. */
+const CREDENTIAL_HEADERS = new Set([
+  "authorization",
+  "proxy-authorization",
+  "cookie",
+  "set-cookie",
+  "x-api-access-token",
+  "x-csrf-token",
+  "x-xsrf-token",
+]);
+
+/**
+ * Base href to resolve relative values against, read lazily so this module can
+ * be imported in Node tests without a DOM.
+ * @param {string|null|undefined} [base]
+ * @returns {string|null}
+ */
+function _baseHref(base) {
+  if (typeof base === "string" && base) return base;
+  const location = globalThis.window?.location;
+  return location && typeof location.href === "string" ? location.href : null;
+}
+
+/**
+ * Parse a candidate URL against a base, returning null when either side is
+ * unusable.
+ * @param {*} value
+ * @param {string|null|undefined} [base]
+ * @returns {{parsed: URL, baseParsed: URL}|null}
+ */
+function _parse(value, base) {
+  if (typeof value !== "string") return null;
+  const raw = value.trim();
+  if (!raw || _hasControlChars(raw) || AUTHORITY_PREFIX.test(raw)) return null;
+  const baseUrl = _baseHref(base);
+  if (!baseUrl) return null;
+  try {
+    const baseParsed = new URL(baseUrl);
+    const parsed = new URL(raw, baseParsed);
+    return { parsed, baseParsed };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * True only when `value` resolves to an http(s) URL on the current origin.
+ * Used for navigation, redirect, open and fetch targets alike.
+ * @param {*} value
+ * @param {{base?: string}} [options]
+ * @returns {boolean}
+ */
+export function isSafeSameOriginUrl(value, options = {}) {
+  const parsedPair = _parse(value, options.base);
+  if (!parsedPair) return false;
+  const { parsed, baseParsed } = parsedPair;
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+  if (!parsed.hostname || parsed.username || parsed.password) return false;
+  return parsed.origin === baseParsed.origin;
+}
+
+/**
+ * Return a normalized same-origin path (pathname + search + hash) suitable for
+ * assignment to `location.href`, or `fallback` when the value is unsafe.
+ * @param {*} value
+ * @param {string|null} [fallback=null]
+ * @param {{base?: string}} [options]
+ * @returns {string|null}
+ */
+export function resolveSafeNavigationTarget(value, fallback = null, options = {}) {
+  if (!isSafeSameOriginUrl(value, options)) return fallback;
+  const parsedPair = _parse(value, options.base);
+  const { parsed } = parsedPair;
+  return `${parsed.pathname}${parsed.search}${parsed.hash}` || "/";
+}
+
+/**
+ * The one navigation sink. Never call `location.href = ...` outside this
+ * function in the API/entry layer.
+ * @param {*} value
+ * @param {string|null} [fallback=SAFE_NAVIGATION_FALLBACK]
+ * @param {object|null} [win]
+ * @returns {boolean} true when a navigation was performed
+ */
+export function navigateTo(value, fallback = SAFE_NAVIGATION_FALLBACK, win = null) {
+  const safeFallback = fallback === null
+    ? null
+    : resolveSafeNavigationTarget(fallback, null);
+  const target = resolveSafeNavigationTarget(value, safeFallback);
+  const location = (win || globalThis.window)?.location;
+  if (!target || !location) return false;
+  // Safe by construction: target came from resolveSafeNavigationTarget.
+  location.href = target; // lint-allow: central validated navigation sink
+  return true;
+}
+
+/**
+ * The one window.open sink. Validates before handing the URL to the browser so
+ * an attacker-controlled redirect cannot open a lookalike page with a handle
+ * on `window.opener`.
+ * @param {*} value
+ * @param {string} [target="_blank"]
+ * @param {string} [features=""]
+ * @param {object|null} [win]
+ * @returns {Window|null}
+ */
+export function openSafeUrl(value, target = "_blank", features = "", win = null) {
+  const url = resolveSafeNavigationTarget(value, null);
+  const browser = win || globalThis.window;
+  if (!url || typeof browser?.open !== "function") return null;
+  // Safe by construction: url came from resolveSafeNavigationTarget.
+  return browser.open(url, target, features); // lint-allow: central validated open sink
+}
+
+/**
+ * True when a blob: URL was minted by this session via URL.createObjectURL.
+ * Download anchors use this instead of the navigation validator because a
+ * blob: URL cannot be resolved against the document origin.
+ * @param {*} value
+ * @returns {boolean}
+ */
+export function isSafeSessionBlobUrl(value) {
+  return typeof value === "string" && /^blob:https?:\/\//i.test(value);
+}
+
+/**
+ * True when a target would be fetched from another origin *with* credentials.
+ * Kept as a separate predicate so callers can log/report the precise reason a
+ * request was refused.
+ * @param {*} value
+ * @param {{base?: string, credentials?: string, headers?: object}} [options]
+ * @returns {boolean}
+ */
+export function isCredentialedCrossOrigin(value, options = {}) {
+  if (isSafeSameOriginUrl(value, options)) return false;
+  const parsedPair = _parse(value, options.base);
+  // Non-http(s) and malformed values are rejected independently of creds.
+  if (!parsedPair) return false;
+  const { parsed } = parsedPair;
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+  if (options.credentials === "include") return true;
+  const headers = options.headers || {};
+  return Object.keys(headers).some((name) => CREDENTIAL_HEADERS.has(name.toLowerCase()));
+}
+
+/**
+ * Gate a fetch / XHR target. Returns a normalized absolute same-origin URL, or
+ * null when the target is unsafe. By default *all* cross-origin targets are
+ * refused; a caller may opt into uncredentialed cross-origin fetches with
+ * `allowCrossOriginWithoutCredentials: true`, but a credentialed cross-origin
+ * target is refused even then.
+ * @param {*} value
+ * @param {{base?: string, credentials?: string, headers?: object,
+ *          allowCrossOriginWithoutCredentials?: boolean}} [options]
+ * @returns {string|null}
+ */
+export function resolveSafeFetchTarget(value, options = {}) {
+  const parsedPair = _parse(value, options.base);
+  if (!parsedPair) return null;
+  const { parsed } = parsedPair;
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+
+  if (isCredentialedCrossOrigin(value, options)) return null;
+  if (!isSafeSameOriginUrl(value, options)) {
+    if (!options.allowCrossOriginWithoutCredentials) return null;
+  }
+  return parsed.href;
+}

@@ -1,5 +1,6 @@
 import './api';
 import { readSessionStorage, readStorage, removeSessionStorage, removeStorage, writeSessionStorage } from './storage.js';
+import { resolveSafeNavigationTarget } from './api/url-safety.js';
 
 // Provider allow-list (M5): `provider` arrives from URL params and used to
 // be spliced straight into the callback fetch URL, so ?provider=../../admin
@@ -12,7 +13,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     const code = params.get('code');
     const state = params.get('state');
     const provider = params.get('provider') || readStorage('plexichat_oauth_provider');
-    const redirectUri = params.get('redirect_uri') || readStorage('plexichat_oauth_redirect_uri');
+    // Open-redirect / XSS gate: redirect_uri is attacker-controlled and is
+    // echoed by the server into a Location header. Only same-origin http(s)
+    // targets are accepted; javascript:, data: and protocol-relative values
+    // fall back to the local callback page.
+    const rawRedirectUri = params.get('redirect_uri') || readStorage('plexichat_oauth_redirect_uri');
+    const redirectUri = resolveSafeNavigationTarget(rawRedirectUri)
+        || window.location.origin + '/oauth-callback.html';
     const statusEl = document.getElementById('oauth-status');
 
     if (!code || !state || !provider || !OAUTH_PROVIDERS.has(String(provider).toLowerCase())) {
@@ -39,7 +46,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             body: JSON.stringify({
                 code,
                 state,
-                redirect_uri: redirectUri || window.location.origin + '/oauth-callback.html',
+                redirect_uri: redirectUri,
                 code_verifier: readSessionStorage('plexichat_oauth_code_verifier') || undefined,
             }),
         });
