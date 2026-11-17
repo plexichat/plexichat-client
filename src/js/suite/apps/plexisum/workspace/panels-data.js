@@ -76,19 +76,21 @@ export function paginateGrid(grid, options = {}) {
     const rowsPerPage = Math.max(1, Math.floor(Number(options.rowsPerPage) || 20));
     const colsPerPage = Math.max(1, Math.floor(Number(options.colsPerPage) || 8));
     const source = Array.isArray(grid) ? grid : [];
-    const rowCount = source.length;
     const colCount = source.reduce((max, row) => Math.max(max, row.length), 0);
+    const repeatHeader = Boolean(options.headerRow) && source.length > 0;
+    const data = repeatHeader ? source.slice(1) : source;
+    // A repeated header consumes one of the page's row slots, so only
+    // rowsPerPage - 1 data rows fit on each page.
+    const dataPerPage = repeatHeader ? Math.max(1, rowsPerPage - 1) : rowsPerPage;
     const pages = [];
-    for (let rowStart = 0; rowStart < rowCount; rowStart += rowsPerPage) {
+    for (let rowStart = 0; rowStart < data.length; rowStart += rowsPerPage) {
         for (let colStart = 0; colStart < colCount; colStart += colsPerPage) {
             const rows = [];
-            if (options.headerRow && rowStart > 0 && source.length) {
-                rows.push(source[0].slice(colStart, colStart + colsPerPage));
+            if (repeatHeader) rows.push(source[0].slice(colStart, colStart + colsPerPage));
+            for (let r = rowStart; r < Math.min(rowStart + dataPerPage, data.length); r += 1) {
+                rows.push(data[r].slice(colStart, colStart + colsPerPage));
             }
-            for (let r = rowStart; r < Math.min(rowStart + rowsPerPage, rowCount); r += 1) {
-                rows.push(source[r].slice(colStart, colStart + colsPerPage));
-            }
-            pages.push({ rows, rowStart, colStart });
+            pages.push({ rows, rowStart: repeatHeader ? rowStart + 1 : rowStart, colStart });
         }
     }
     return { pages, pageCount: pages.length };
@@ -809,33 +811,34 @@ export function installDataPanels(ctx) {
         .replaceAll('{page}', String(number))
         .replaceAll('{pages}', String(pages.length));
 
+    const makeNavButton = (label, ariaLabel, action) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-secondary btn-sm';
+        button.textContent = label;
+        button.setAttribute('aria-label', ariaLabel);
+        button.addEventListener('click', () => { action(); renderPage(); });
+        return button;
+    };
+    const firstBtn = makeNavButton('«', 'First page', () => { pageIndex = 0; });
+    const prevBtn = makeNavButton('‹', 'Previous page', () => { pageIndex -= 1; });
+    const nextBtn = makeNavButton('›', 'Next page', () => { pageIndex += 1; });
+    const lastBtn = makeNavButton('»', 'Last page', () => { pageIndex = pages.length - 1; });
+    const pageLabel = document.createElement('strong');
+    pageLabel.className = 'plexisum-print-page-label';
+    pageLabel.setAttribute('aria-live', 'polite');
+    nav.append(firstBtn, prevBtn, pageLabel, nextBtn, lastBtn);
+
     const renderPage = () => {
-        nav.innerHTML = '';
-        const makeNav = (label, ariaLabel, disabled, action) => {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'btn btn-secondary btn-sm';
-            button.textContent = label;
-            button.setAttribute('aria-label', ariaLabel);
-            button.disabled = disabled;
-            button.addEventListener('click', () => { action(); renderPage(); });
-            return button;
-        };
-        nav.append(
-            makeNav('«', 'First page', pageIndex === 0, () => { pageIndex = 0; }),
-            makeNav('‹', 'Previous page', pageIndex === 0, () => { pageIndex -= 1; }),
-        );
-        const label = document.createElement('strong');
-        label.className = 'plexisum-print-page-label';
-        label.setAttribute('aria-live', 'polite');
-        label.textContent = pages.length
+        const atStart = pageIndex === 0;
+        const atEnd = pageIndex >= pages.length - 1;
+        firstBtn.disabled = atStart;
+        prevBtn.disabled = atStart;
+        nextBtn.disabled = atEnd;
+        lastBtn.disabled = atEnd;
+        pageLabel.textContent = pages.length
             ? `Page ${pageIndex + 1} of ${pages.length}`
             : 'Page 0 of 0';
-        nav.appendChild(label);
-        nav.append(
-            makeNav('›', 'Next page', pageIndex >= pages.length - 1, () => { pageIndex += 1; }),
-            makeNav('»', 'Last page', pageIndex >= pages.length - 1, () => { pageIndex = pages.length - 1; }),
-        );
 
         preview.innerHTML = '';
         if (!pages.length) {
