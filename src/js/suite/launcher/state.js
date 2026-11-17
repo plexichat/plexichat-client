@@ -1,7 +1,7 @@
 // Suite launcher state and the shared search debounce gate.
 
 import { createDebounceGate } from '../shared/search.js';
-import { getLauncherViewMode } from './preferences.js';
+import { getStashViewMode } from '../apps/plexistash/stash-home.js';
 
 export const initialSuiteHash = typeof window !== 'undefined'
     ? (window.PLEXISUITE_INITIAL_HASH || window.location.hash)
@@ -18,7 +18,9 @@ export const state = {
     activeAppId: null,
     initialized: false,
     stash: { items: [], total: 0, hasMore: false },
-    stashViewMode: getLauncherViewMode(),
+    // Stash persists its grid/list choice under its own key; the launcher
+    // renders that same surface and must start from it.
+    stashViewMode: getStashViewMode(),
     stashSort: 'modified',
     stashSelection: new Set(),
     stashFilter: { scope: '', pinned: false, collectionId: null, serverId: '' },
