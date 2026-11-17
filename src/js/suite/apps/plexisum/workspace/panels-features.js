@@ -122,12 +122,17 @@ export function installFeaturePanels(ctx) {
             titleInput.type = 'text';
             titleInput.value = config.title;
             titleInput.setAttribute('aria-label', 'Chart title');
-            titleInput.addEventListener('input', () => { config.title = titleInput.value; drawPreview(); });
+            let previewTimer = null;
+            const schedulePreview = () => {
+                clearTimeout(previewTimer);
+                previewTimer = setTimeout(drawPreview, 100);
+            };
+            titleInput.addEventListener('input', () => { config.title = titleInput.value; schedulePreview(); });
             const colorInput = document.createElement('input');
             colorInput.type = 'color';
             colorInput.value = config.color;
             colorInput.setAttribute('aria-label', 'Chart color');
-            colorInput.addEventListener('input', () => { config.color = colorInput.value; drawPreview(); });
+            colorInput.addEventListener('input', () => { config.color = colorInput.value; schedulePreview(); });
             stepBody.append(typeSel, titleInput, colorInput);
         } else {
             const summary = document.createElement('p');
