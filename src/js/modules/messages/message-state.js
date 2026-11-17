@@ -4,6 +4,7 @@
  */
 
 import { retryWhenTransient } from '../../api/retry.js';
+import { setSafeInnerHtml } from './message-sanitize.js';
 
 /**
  * Service-generated event (join, leave, rename). These carry author_id 0 and
@@ -111,7 +112,7 @@ window.MessageState = window.MessageState || (function() {
                 // Nothing cached yet: show skeleton while we fetch.
                 const list = document.getElementById('messages-list');
                 if (list && typeof renderSkeletonMessages === 'function') {
-                    list.innerHTML = renderSkeletonMessages(8);
+                    setSafeInnerHtml(list, renderSkeletonMessages(8));
                 }
             }
 

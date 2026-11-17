@@ -9,7 +9,7 @@
 import { createDebounceGate } from '../../suite/shared/search.js';
 // Canonical quote-safe escapers (ui/sanitize.js): used directly so markup
 // never depends on the window-global bridge installed at app runtime.
-import { escapeAttribute, escapeHtml } from '../../ui/sanitize.js';
+import { escapeAttribute, escapeHtml, escapeCssSelector, setSafeInnerHtml } from './message-sanitize.js';
 import { normalizeTimestampMs } from '../../ui/format.js';
 import { readStorage } from '../../storage.js';
 
@@ -125,9 +125,9 @@ window.MessageUI = window.MessageUI || (function () {
             const messages = AppState.messages[channelId] || [];
             if (messages.length === 0) {
                 if (window.MessageVirtualList) window.MessageVirtualList.clear(list);
-                list.innerHTML = typeof MessageRenderer !== 'undefined' && typeof MessageRenderer.emptyStateHTML === 'function'
+                setSafeInnerHtml(list, typeof MessageRenderer !== 'undefined' && typeof MessageRenderer.emptyStateHTML === 'function'
                     ? MessageRenderer.emptyStateHTML()
-                    : '<div class="no-messages">No messages yet. Start the conversation!</div>';
+                    : '<div class="no-messages">No messages yet. Start the conversation!</div>');
                 return;
             }
 
@@ -158,7 +158,7 @@ window.MessageUI = window.MessageUI || (function () {
             if (startIndex > 0) {
                 const placeholder = document.createElement("div");
                 placeholder.className = "messages-load-more-placeholder";
-                placeholder.innerHTML = `<button class="btn-load-more">Load older messages (${startIndex})</button>`;
+                setSafeInnerHtml(placeholder, `<button class="btn-load-more">Load older messages (${escapeHtml(String(startIndex))})</button>`);
                 placeholder.querySelector('button').onclick = () => this.renderFullConversation(channelId, handlers, true);
                 fragment.appendChild(placeholder);
             }
@@ -177,7 +177,7 @@ window.MessageUI = window.MessageUI || (function () {
                 if (!dividerInserted && lastReadIndex >= 0 && globalIndex > lastReadIndex) {
                     const divider = document.createElement("div");
                     divider.className = "last-read-divider";
-                    divider.innerHTML = '<span class="last-read-label">— New —</span>';
+                    setSafeInnerHtml(divider, '<span class="last-read-label">— New —</span>');
                     fragment.appendChild(divider);
                     dividerInserted = true;
                 }
@@ -242,7 +242,7 @@ window.MessageUI = window.MessageUI || (function () {
                 }
                 html.push(this.createMessageHTML(msg, shouldCompact));
             });
-            list.innerHTML = html.join("");
+            setSafeInnerHtml(list, html.join(""));
 
             const messageById = new Map(messages.map((m) => [String(m.id), m]));
             list.querySelectorAll(".message").forEach((el) => {
@@ -319,7 +319,7 @@ window.MessageUI = window.MessageUI || (function () {
             }
 
             const temp = document.createElement("div");
-            temp.innerHTML = this.createMessageHTML(msg, shouldCompact);
+            setSafeInnerHtml(temp, this.createMessageHTML(msg, shouldCompact));
             const el = temp.firstElementChild;
 
             if (handlers && typeof handlers.setupMessageEventHandlers === 'function') {
@@ -360,7 +360,7 @@ window.MessageUI = window.MessageUI || (function () {
             const apply = (name) => {
                 if (!name) return;
                 message.author_username = name;
-                document.querySelectorAll(`.message[data-author-id="${window.escapeCssSelector ? window.escapeCssSelector(authorId) : authorId}"]`).forEach((row) => {
+                document.querySelectorAll(`.message[data-author-id="${escapeCssSelector(authorId)}"]`).forEach((row) => {
                     const el = row.querySelector(".message-author");
                     if (el && el.textContent === "Unknown User") el.textContent = name;
                     // The row's accessible name was built from the rendered
@@ -418,7 +418,7 @@ window.MessageUI = window.MessageUI || (function () {
                 <div class="message-content">
                     <div class="message-header">
                         <span class="message-author">${escape(message.author_username || "Unknown User")}</span>
-                        <span class="message-timestamp">${typeof formatTimestamp === 'function' ? formatTimestamp(message.created_at) : ''}</span>
+                        <span class="message-timestamp">${typeof formatTimestamp === 'function' ? escapeHtml(formatTimestamp(message.created_at)) : ''}</span>
                     </div>
                     <div class="message-text">${escape(message.content || '')}</div>
                 </div>
@@ -461,7 +461,7 @@ window.MessageUI = window.MessageUI || (function () {
                 const renderSuggestions = (items) => {
                     if (!items || items.length === 0) { suggEl.classList.add("hidden"); suggEl.innerHTML = ""; return; }
                     const escAttr = typeof escapeAttribute === 'function' ? escapeAttribute : (typeof window.escapeAttribute === 'function' ? window.escapeAttribute : escapeHtml);
-                    suggEl.innerHTML = items.map(s => `<button class="sugg-item" data-sugg="${escAttr(String(s ?? ''))}">${window.escapeHtml(String(s ?? ''))}</button>`).join("");
+                    setSafeInnerHtml(suggEl, items.map(s => `<button class="sugg-item" data-sugg="${escAttr(String(s ?? ''))}">${escapeHtml(String(s ?? ''))}</button>`).join(""));
                     suggEl.classList.remove("hidden");
                     suggEl.querySelectorAll(".sugg-item").forEach(b => b.addEventListener("click", () => {
                         input.value = b.dataset.sugg;
@@ -573,22 +573,22 @@ window.MessageUI = window.MessageUI || (function () {
             const container = document.getElementById("search-results");
             if (!container) return;
             if (!messages || messages.length === 0) { container.innerHTML = '<div class="empty-state"><p>No messages found.</p></div>'; return; }
-            container.innerHTML = messages.map(msg => {
-                const channelLabel = msg.channel_id ? `#${window.escapeHtml(String(msg.channel_id).slice(-4))}` : "";
-                const serverLabel = msg.server_id ? `srv ${window.escapeHtml(String(msg.server_id).slice(-4))}` : "";
-                const snippet = window.escapeHtml((msg.content || msg.text || "").substring(0, 240));
+            setSafeInnerHtml(container, messages.map(msg => {
+                const channelLabel = msg.channel_id ? `#${escapeHtml(String(msg.channel_id).slice(-4))}` : "";
+                const serverLabel = msg.server_id ? `srv ${escapeHtml(String(msg.server_id).slice(-4))}` : "";
+                const snippet = escapeHtml((msg.content || msg.text || "").substring(0, 240));
                 // SECURITY: never trust server-provided highlight HTML. Escape
                 // it fully, then restore only the literal <mark> tags the
                 // search backend is documented to emit; any other markup in a
                 // malicious highlight becomes inert text instead of stored XSS.
                 let snippetHtml = snippet;
                 if (msg.highlight) {
-                    snippetHtml = window.escapeHtml(String(msg.highlight))
+                    snippetHtml = escapeHtml(String(msg.highlight))
                         .replace(/&lt;mark&gt;/g, "<mark>")
                         .replace(/&lt;\/mark&gt;/g, "</mark>");
                 }
-                return `<div class="search-result" data-message-id="${escapeAttribute(String(msg.id ?? ''))}" data-channel-id="${escapeAttribute(String(msg.channel_id ?? ''))}"><div class="search-result-header"><span class="search-author">${window.escapeHtml(msg.author_username || msg.author_name || "Unknown")}</span><span class="search-meta">${channelLabel} ${serverLabel}</span><span class="search-time">${formatTimestamp(msg.created_at || msg.timestamp)}</span></div><div class="search-content">${snippetHtml}</div>${msg.score !== undefined ? `<div class="search-score">relevance ${Number(msg.score).toFixed(2)}</div>` : ''}</div>`;
-            }).join("");
+                return `<div class="search-result" data-message-id="${escapeAttribute(String(msg.id ?? ''))}" data-channel-id="${escapeAttribute(String(msg.channel_id ?? ''))}"><div class="search-result-header"><span class="search-author">${escapeHtml(msg.author_username || msg.author_name || "Unknown")}</span><span class="search-meta">${channelLabel} ${serverLabel}</span><span class="search-time">${escapeHtml(formatTimestamp(msg.created_at || msg.timestamp))}</span></div><div class="search-content">${snippetHtml}</div>${msg.score !== undefined ? `<div class="search-score">relevance ${Number(msg.score).toFixed(2)}</div>` : ''}</div>`;
+            }).join(""));
             container.querySelectorAll(".search-result").forEach(el => el.addEventListener("click", async () => {
                 const chanId = el.dataset.channelId;
                 const msgId = el.dataset.messageId;
@@ -615,7 +615,7 @@ window.MessageUI = window.MessageUI || (function () {
             }
             const names = typingUsers.map(u => u.username);
             const text = names.length === 1 ? `${names[0]} is typing` : names.length === 2 ? `${names[0]} and ${names[1]} are typing` : `${names.length} people are typing`;
-            indicator.innerHTML = `<div class="typing-dots"><span></span><span></span><span></span></div><span>${window.escapeHtml(text)}</span>`;
+            setSafeInnerHtml(indicator, `<div class="typing-dots"><span></span><span></span><span></span></div><span>${escapeHtml(text)}</span>`);
         },
 
         openPdfPreview(url, filename) {
@@ -654,7 +654,7 @@ window.MessageUI = window.MessageUI || (function () {
                     const dl = resolvedUrl + (resolvedUrl.includes('?') ? '&' : '?') + 'download=1';
                     const escAttr = typeof escapeAttribute === 'function' ? escapeAttribute : (typeof window.escapeAttribute === 'function' ? window.escapeAttribute : escapeHtml);
                     const safeDl = escAttr(dl);
-                    const safeErr = window.escapeHtml(err.message || 'The PDF could not be loaded for preview.');
+                    const safeErr = escapeHtml(err.message || 'The PDF could not be loaded for preview.');
                     iframe.srcdoc = `<div style="color: #eaeaea; background: #1a1a2e; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; font-family: sans-serif; text-align: center; padding: 20px;"><svg viewBox="0 0 24 24" fill="#e94560" width="48" height="48" style="margin-bottom: 15px;"><path d="M13 14h-2V9h2v5zm0 4h-2v-2h2v2zm-12 3h22L12 2 1 21z"/></svg><div style="font-size: 18px; font-weight: bold; margin-bottom: 10px;">Unable to preview PDF</div><div style="font-size: 14px; opacity: 0.8; margin-bottom: 20px;">${safeErr}</div><a href="${safeDl}" target="_blank" rel="noopener noreferrer" style="background: #e94560; color: white; text-decoration: none; padding: 10px 20px; border-radius: 4px; font-weight: bold;">Download File Instead</a></div>`;
                     // Ensure sandbox even if iframe was created before the fix
                     try { iframe.setAttribute('sandbox', ''); } catch {}
@@ -765,7 +765,7 @@ window.MessageUI = window.MessageUI || (function () {
             const escAttr = typeof escapeAttribute === 'function' ? escapeAttribute : (typeof window.escapeAttribute === 'function' ? window.escapeAttribute : escapeHtml);
             const escHtml = typeof escapeHtml === 'function' ? escapeHtml : (typeof window.escapeHtml === 'function' ? window.escapeHtml : (v) => String(v ?? ''));
             const safeUrl = typeof sanitizeUrl === 'function' ? sanitizeUrl : (typeof window.sanitizeUrl === 'function' ? window.sanitizeUrl : (v) => String(v ?? ''));
-            listContent.innerHTML = `
+            setSafeInnerHtml(listContent, `
             <div class="reader-section-header">Readers (${readers.length})</div>
             ${readers.map(u => {
                 const uid = escAttr(String(u.id || u.user_id || ''));
@@ -789,7 +789,7 @@ window.MessageUI = window.MessageUI || (function () {
                         <span class="reader-name">${escHtml(username)}</span>
                     </div>`;
             }).join('')}
-        `;
+        `);
 
             // Add click handlers for profiles
             listContent.querySelectorAll('.reader-item').forEach(item => {

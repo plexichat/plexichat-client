@@ -4,7 +4,7 @@
  * Extracted from message-ui.js
  */
 
-import { escapeAttribute, escapeHtml, sanitizeUrl } from '../../ui/sanitize.js';
+import { escapeAttribute, escapeHtml, sanitizeUrl, sanitizeCssColor, setSafeInnerHtml } from './message-sanitize.js';
 import { normalizeTimestampMs } from '../../ui/format.js';
 import { readStorage } from '../../storage.js';
 
@@ -123,7 +123,7 @@ const MessageRenderer = {
         const messages = AppState.messages[channelId] || [];
         if (messages.length === 0) {
             if (window.MessageVirtualList) window.MessageVirtualList.clear(list);
-            list.innerHTML = this.emptyStateHTML();
+            setSafeInnerHtml(list, this.emptyStateHTML());
             return;
         }
 
@@ -164,7 +164,7 @@ const MessageRenderer = {
         if (startIndex > 0) {
             const placeholder = document.createElement("div");
             placeholder.className = "messages-load-more-placeholder";
-            placeholder.innerHTML = `<button class="btn-load-more">Load older messages (${startIndex})</button>`;
+            setSafeInnerHtml(placeholder, `<button class="btn-load-more">Load older messages (${escapeHtml(String(startIndex))})</button>`);
             placeholder.querySelector('button').onclick = () => this.renderFullConversation(channelId, handlers);
             fragment.appendChild(placeholder);
         }
@@ -176,7 +176,7 @@ const MessageRenderer = {
             if (!dividerInserted && lastReadIndex >= 0 && globalIndex > lastReadIndex) {
                 const divider = document.createElement("div");
                 divider.className = "last-read-divider";
-                divider.innerHTML = '<span class="last-read-label">— New —</span>';
+                setSafeInnerHtml(divider, '<span class="last-read-label">— New —</span>');
                 fragment.appendChild(divider);
                 dividerInserted = true;
             }
@@ -225,7 +225,7 @@ const MessageRenderer = {
             }
             html.push(this.createMessageHTML(msg, shouldCompact));
         });
-        list.innerHTML = html.join("");
+        setSafeInnerHtml(list, html.join(""));
 
         const messageById = new Map(messages.map((m) => [String(m.id), m]));
         list.querySelectorAll(".message").forEach((el) => {
@@ -304,7 +304,7 @@ const MessageRenderer = {
         }
 
         const temp = document.createElement("div");
-        temp.innerHTML = this.createMessageHTML(msg, shouldCompact);
+        setSafeInnerHtml(temp, this.createMessageHTML(msg, shouldCompact));
         const el = temp.firstElementChild;
 
         if (handlers && typeof handlers.setupMessageEventHandlers === 'function') {
@@ -399,7 +399,7 @@ const MessageRenderer = {
         const isSystem = String(message.author_id) === "0";
         const actuallyCompact = shouldCompact && !isSystem;
         const compactClass = actuallyCompact ? " message-compact" : "";
-        const hoverTimestampHtml = `<div class="message-gutter-compact"><span class="message-hover-timestamp">${formatTimestamp(message.created_at, true)}</span></div>`;
+        const hoverTimestampHtml = `<div class="message-gutter-compact"><span class="message-hover-timestamp">${escapeHtml(formatTimestamp(message.created_at, true))}</span></div>`;
 
         // Inline artifact card: render a rich, distinct block when the message
         // carries the "artifact" message type (or references an artifact id).
@@ -408,9 +408,9 @@ const MessageRenderer = {
             return `
                 <div class="message message-artifact${actuallyCompact ? " message-compact" : ""}" role="article" aria-roledescription="Message" tabindex="0" data-message-id="${escapeAttribute(String(message.id ?? ''))}" data-author-id="${escapeAttribute(String(message.author_id ?? ''))}" data-artifact-id="${escapeAttribute(String(message.metadata?.artifact_id || ''))}">
                     ${!actuallyCompact ? `
-                    <div class="message-avatar clickable-avatar" style="background: ${avatarColor}" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">
-                        <span class="avatar-initials">${initials}</span>
-                        <span class="presence-dot ${presenceClass}"></span>
+                    <div class="message-avatar clickable-avatar" style="background: ${escapeHtml(avatarColor)}" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">
+                        <span class="avatar-initials">${escapeHtml(initials)}</span>
+                        <span class="presence-dot ${escapeAttribute(presenceClass)}"></span>
                     </div>
                     ` : hoverTimestampHtml}
                     <div class="message-content">
@@ -418,7 +418,7 @@ const MessageRenderer = {
                         ${!actuallyCompact ? `
                         <div class="message-header">
                             <span class="message-author clickable-author" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">${escapeHtml(message.author_username || "Unknown User")}</span>
-                            <span class="message-timestamp">${formatTimestamp(message.created_at)}</span>
+                            <span class="message-timestamp">${escapeHtml(formatTimestamp(message.created_at))}</span>
                         </div>
                         ` : ""}
                         ${inlineCard}
@@ -432,9 +432,9 @@ const MessageRenderer = {
         return `
             <div class="message${compactClass}" role="article" aria-roledescription="Message" tabindex="0" data-message-id="${escapeAttribute(String(message.id ?? ''))}" data-author-id="${escapeAttribute(String(message.author_id ?? ''))}">
                 ${!actuallyCompact ? `
-                <div class="message-avatar clickable-avatar" style="background: ${avatarColor}" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">
-                    <span class="avatar-initials">${initials}</span>
-                    <span class="presence-dot ${presenceClass}"></span>
+                <div class="message-avatar clickable-avatar" style="background: ${escapeHtml(avatarColor)}" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">
+                    <span class="avatar-initials">${escapeHtml(initials)}</span>
+                    <span class="presence-dot ${escapeAttribute(presenceClass)}"></span>
                 </div>
                 ` : hoverTimestampHtml}
                 <div class="message-content">
@@ -442,7 +442,7 @@ const MessageRenderer = {
                     ${!actuallyCompact ? `
                     <div class="message-header">
                         <span class="message-author clickable-author" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">${escapeHtml(message.author_username || "Unknown User")}</span>
-                        <span class="message-timestamp">${formatTimestamp(message.created_at)}</span>
+                        <span class="message-timestamp">${escapeHtml(formatTimestamp(message.created_at))}</span>
                         ${(() => {
                         if (!isOwn || isSystem) return "";
                         if (AppState.messagingSettings?.read_receipts_enabled === false) return "";
@@ -493,7 +493,7 @@ const MessageRenderer = {
      */
     renderSystemMessageHTML(message) {
         const eventType = String(message.metadata?.event_type || "").toLowerCase();
-        const icon = SYSTEM_EVENT_ICONS[eventType] || DEFAULT_SYSTEM_ICON;
+        const icon = escapeAttribute(SYSTEM_EVENT_ICONS[eventType] || DEFAULT_SYSTEM_ICON);
         const text = message.content || "Conversation updated";
         const time = formatTimestamp(message.created_at, true);
         const timeHtml = time ? `<span class="message-system-time">${escapeHtml(time)}</span>` : "";
@@ -517,7 +517,7 @@ const MessageRenderer = {
         const authorName = message.author_username || "Unknown User";
         const initials = typeof getAvatarInitials === 'function' ? getAvatarInitials(authorName) : authorName.charAt(0).toUpperCase();
         const avatarColor = getAvatarColor(message.author_id);
-        const label = isAutoMod ? "Message removed by Automod" : "Message deleted by user";
+        const label = escapeHtml(isAutoMod ? "Message removed by Automod" : "Message deleted by user");
 
         let auditLink = "";
         if (isAutoMod && this._canViewAutoModAudit()) {
@@ -529,14 +529,14 @@ const MessageRenderer = {
 
         return `
             <div class="message message-tombstone${isAutoMod ? " message-tombstone-automod" : " message-tombstone-deleted"}" role="article" aria-roledescription="Message" tabindex="0" data-message-id="${escapeAttribute(String(message.id ?? ''))}" data-author-id="${escapeAttribute(String(message.author_id ?? ''))}">
-                <div class="message-avatar clickable-avatar" style="background: ${avatarColor}" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">
-                    <span class="avatar-initials">${initials}</span>
+                <div class="message-avatar clickable-avatar" style="background: ${escapeHtml(avatarColor)}" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">
+                    <span class="avatar-initials">${escapeHtml(initials)}</span>
                     <span class="presence-dot offline"></span>
                 </div>
                 <div class="message-content">
                     <div class="message-header">
                         <span class="message-author clickable-author" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">${escapeHtml(authorName)}</span>
-                        <span class="message-timestamp">${formatTimestamp(message.created_at)}</span>
+                        <span class="message-timestamp">${escapeHtml(formatTimestamp(message.created_at))}</span>
                     </div>
                     <div class="message-tombstone-text">
                         <i class="ph ${isAutoMod ? "ph-shield-warning" : "ph-trash"}"></i>

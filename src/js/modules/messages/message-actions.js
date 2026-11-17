@@ -4,6 +4,8 @@
  * Extracted from message-ui.js
  */
 
+import { escapeHtml, escapeAttribute, setSafeInnerHtml } from './message-sanitize.js';
+
 const MessageActions = {
     /**
      * Show message context menu with reply, react, copy, pin, edit, delete, report.
@@ -114,13 +116,13 @@ const MessageActions = {
             modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => modal.classList.add("hidden")));
         }
         const list = modal.querySelector("#pinned-messages-list");
-        if (messages.length === 0) list.innerHTML = '<div class="empty-state"><p>No pinned messages in this channel.</p></div>';
+        if (messages.length === 0) setSafeInnerHtml(list, '<div class="empty-state"><p>No pinned messages in this channel.</p></div>');
         else {
-            list.innerHTML = messages.map(msg => `<div class="pinned-message" data-message-id="${window.escapeAttribute(String(msg.id ?? ""))}"><div class="pinned-message-header"><span class="pinned-author">${window.escapeHtml(msg.author_username || "Unknown")}</span><span class="pinned-time">${formatTimestamp(msg.created_at)}</span></div><div class="pinned-content">${window.escapeHtml(msg.content || "")}</div><div class="pinned-actions"><button class="btn btn-small btn-secondary jump-btn">Jump to Message</button><button class="btn btn-small btn-secondary unpin-btn">Unpin</button></div></div>`).join("");
+            setSafeInnerHtml(list, messages.map(msg => `<div class="pinned-message" data-message-id="${escapeAttribute(String(msg.id ?? ""))}"><div class="pinned-message-header"><span class="pinned-author">${escapeHtml(msg.author_username || "Unknown")}</span><span class="pinned-time">${escapeHtml(formatTimestamp(msg.created_at))}</span></div><div class="pinned-content">${escapeHtml(msg.content || "")}</div><div class="pinned-actions"><button class="btn btn-small btn-secondary jump-btn">Jump to Message</button><button class="btn btn-small btn-secondary unpin-btn">Unpin</button></div></div>`).join(""));
             list.querySelectorAll(".pinned-message").forEach(el => {
                 const id = el.dataset.messageId;
                 el.querySelector(".jump-btn").addEventListener("click", () => { modal.classList.add("hidden"); if (typeof window.scrollToMessage === 'function') window.scrollToMessage(id); });
-                el.querySelector(".unpin-btn").addEventListener("click", async () => { if (typeof window.unpinMessage === 'function') await window.unpinMessage(id); el.remove(); if (list.querySelectorAll(".pinned-message").length === 0) list.innerHTML = '<div class="empty-state"><p>No pinned messages in this channel.</p></div>'; });
+                el.querySelector(".unpin-btn").addEventListener("click", async () => { if (typeof window.unpinMessage === 'function') await window.unpinMessage(id); el.remove(); if (list.querySelectorAll(".pinned-message").length === 0) setSafeInnerHtml(list, '<div class="empty-state"><p>No pinned messages in this channel.</p></div>'); });
             });
         }
         modal.classList.remove("hidden");
