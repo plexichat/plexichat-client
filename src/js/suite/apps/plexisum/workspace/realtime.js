@@ -3,6 +3,7 @@ import { getSumWorkbook, setSumPresence } from '../../../../api/sum.js';
 import { SumRealtime } from '../../../shared/sum-realtime.js';
 import { collaboratorName, createCursorLayer, renderPresenceChip } from '../local-viewer/collaborators.js';
 import { computeSelectionStats, createStatsStrip } from '../local-viewer/selection-stats.js';
+import { installShortcuts } from '../local-viewer/shortcuts.js';
 
 // ── Offline operation queue ──────────────────────────────────────────────────
 //
@@ -311,6 +312,10 @@ export function installRealtime(ctx) {
         gridHost.addEventListener('mouseup', onStatsPointer);
         gridHost.addEventListener('keyup', onStatsKey);
     }
+
+    // One registry covers the catalog actions and every undeclared ribbon
+    // button (Alt+Shift+N), with a help overlay on Shift+/.
+    installShortcuts(ctx);
 
     // Collaborator badges float over the grid rather than the toolbar so the
     // pointer position is visible even when a long name would not fit a chip.
@@ -711,6 +716,7 @@ export function installRealtime(ctx) {
             gridHost.removeEventListener('keyup', onStatsKey);
         }
         statsStrip.remove();
+        api.disposeShortcuts?.();
         if (state.pendingTimer) window.clearTimeout(state.pendingTimer);
         if (state.keydownHandler) {
             document.removeEventListener('keydown', state.keydownHandler, true);

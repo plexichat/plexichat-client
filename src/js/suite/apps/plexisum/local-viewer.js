@@ -32,6 +32,7 @@ import { installFill } from './local-viewer/fill.js';
 import { installPersistence } from './local-viewer/persistence.js';
 import { installSearchReplace } from './local-viewer/search-replace.js';
 import { installStatus } from './local-viewer/status.js';
+import { installShortcuts } from './local-viewer/shortcuts.js';
 
 export function mountLocalPlexisum(container, {
     handle,
@@ -380,6 +381,7 @@ export function mountLocalPlexisum(container, {
     installFill(ctx);
     installPersistence(ctx);
     installSearchReplace(ctx);
+    installShortcuts(ctx);
     api.loadSheet();
 
     // Formula error tooltips: hovering (or focusing) a cell that evaluates to
@@ -420,6 +422,7 @@ export function mountLocalPlexisum(container, {
                 window.removeEventListener('pagehide', api.onPageHide);
             }
             disposeErrorTooltips();
+            api.disposeShortcuts?.();
             root.remove();
             flush
                 .catch(() => {})

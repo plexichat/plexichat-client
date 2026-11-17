@@ -744,3 +744,65 @@
 .psst-average {
     white-space: nowrap;
 }
+
+/* ── 8. Keyboard shortcut help ──────────────────────────────────────────── */
+.plexisum-shortcut-help {
+    position: fixed;
+    inset: 0;
+    z-index: 1130;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgb(0 0 0 / 55%);
+}
+
+.pssh-dialog {
+    width: min(640px, 94vw);
+    max-height: 88vh;
+    overflow-y: auto;
+    padding: 1.25rem;
+    border-radius: 8px;
+    background: var(--bg-secondary, #fff);
+    color: var(--text-primary, #222);
+    box-shadow: 0 16px 48px rgb(0 0 0 / 30%);
+}
+
+.pssh-dialog:focus {
+    outline: none;
+}
+
+.pssh-group h3 {
+    margin: 1rem 0 0.35rem;
+    font-size: 0.95rem;
+}
+
+.pssh-group dl {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.3rem 1rem;
+    margin: 0;
+    font-size: 0.85rem;
+}
+
+.pssh-group dt {
+    color: var(--text-primary, #222);
+}
+
+.pssh-group dd {
+    margin: 0;
+    text-align: right;
+}
+
+.pssh-group kbd {
+    padding: 0.1rem 0.35rem;
+    border: 1px solid var(--border, #ccc);
+    border-radius: 3px;
+    background: var(--bg-tertiary, #f5f5f5);
+    font-family: inherit;
+    font-size: 0.8rem;
+    white-space: nowrap;
+}
+
+.pssh-close {
+    margin-top: 1.25rem;
+}

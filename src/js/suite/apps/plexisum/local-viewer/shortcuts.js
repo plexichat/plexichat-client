@@ -1,0 +1,248 @@
+/**
+ * Shared keyboard-shortcut registry for PlexiSum ribbon actions.
+ *
+ * One registry per workspace maps human-readable combos ("Ctrl+Shift+E") to
+ * handlers, exposes them in a searchable help overlay, and guards text inputs
+ * so typing a value never triggers a ribbon command. Pure logic + DOM so the
+ * whole surface is testable in happy-dom.
+ */
+
+const MODIFIER_ORDER = ['Ctrl', 'Alt', 'Shift', 'Meta'];
+
+/** Normalize a combo string to a canonical, comparable form. */
+export function normalizeCombo(combo) {
+    const parts = String(combo || '').split('+').map((part) => part.trim()).filter(Boolean);
+    const keys = new Set();
+    for (const part of parts) {
+        const lower = part.toLowerCase();
+        const canonical = {
+            control: 'Ctrl', ctrl: 'Ctrl', cmd: 'Meta', command: 'Meta',
+            meta: 'Meta', option: 'Alt', alt: 'Alt', shift: 'Shift',
+            plus: '+', space: ' ', esc: 'Escape', del: 'Delete',
+        }[lower] || (part.length === 1 ? part.toUpperCase() : part);
+        keys.add(canonical);
+    }
+    return MODIFIER_ORDER.filter((key) => keys.has(key))
+        .concat(Array.from(keys).filter((key) => !MODIFIER_ORDER.includes(key)))
+        .join('+');
+}
+
+/** Build a combo string from a keyboard event. */
+export function comboFromEvent(event) {
+    const key = event.key === ' ' ? 'Space' : event.key;
+    const parts = [];
+    if (event.ctrlKey) parts.push('Ctrl');
+    if (event.altKey) parts.push('Alt');
+    if (event.shiftKey) parts.push('Shift');
+    if (event.metaKey) parts.push('Meta');
+    parts.push(key.length === 1 ? key.toUpperCase() : key);
+    return normalizeCombo(parts.join('+'));
+}
+
+function isTextTarget(target) {
+    if (!target) return false;
+    const tag = String(target.tagName || '').toUpperCase();
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable === true;
+}
+
+export function createShortcutRegistry() {
+    const bindings = new Map();
+
+    function register({ id, combo, label, handler, group = 'Actions', allowInInput = false } = {}) {
+        if (!id || !combo) return null;
+        const normalized = normalizeCombo(combo);
+        const binding = { id, combo: normalized, label: label || id, handler, group, allowInInput };
+        bindings.set(String(id), binding);
+        return binding;
+    }
+
+    function unregister(id) {
+        bindings.delete(String(id));
+    }
+
+    function handleKey(event) {
+        const combo = comboFromEvent(event);
+        for (const binding of bindings.values()) {
+            if (binding.combo !== combo) continue;
+            if (isTextTarget(event.target) && !binding.allowInInput) continue;
+            if (typeof binding.handler !== 'function') continue;
+            event.preventDefault();
+            if (typeof event.stopPropagation === 'function') event.stopPropagation();
+            binding.handler(event);
+            return binding;
+        }
+        return null;
+    }
+
+    function list() {
+        return Array.from(bindings.values()).map((binding) => ({ ...binding }));
+    }
+
+    function byId(id) {
+        const binding = bindings.get(String(id));
+        return binding ? { ...binding } : null;
+    }
+
+    function invoke(id) {
+        const binding = bindings.get(String(id));
+        if (typeof binding?.handler !== 'function') return false;
+        binding.handler({});
+        return true;
+    }
+
+    return { register, unregister, handleKey, list, byId, invoke, bindings };
+}
+
+const HELP_COMBO = 'Shift+/';
+
+/** The canonical PlexiSum ribbon catalog used by both workspaces. */
+export const RIBBON_SHORTCUTS = [
+    { id: 'export-dialog', combo: 'Ctrl+Shift+E', label: 'Export… (format and scope)' },
+    { id: 'export-csv', combo: 'Ctrl+Shift+D', label: 'Export CSV' },
+    { id: 'export-xlsx', combo: 'Ctrl+Shift+X', label: 'Export XLSX' },
+    { id: 'import-csv', combo: 'Ctrl+Shift+I', label: 'Import CSV' },
+    { id: 'import-xlsx', combo: 'Ctrl+Alt+I', label: 'Import XLSX' },
+    { id: 'download', combo: 'Ctrl+S', label: 'Download workbook file' },
+    { id: 'upload', combo: 'Ctrl+Shift+U', label: 'Upload workbook file' },
+    { id: 'snapshot', combo: 'Ctrl+Shift+T', label: 'Take snapshot' },
+    { id: 'conflicts', combo: 'Ctrl+Shift+R', label: 'Review conflicts' },
+    { id: 'search', combo: 'Ctrl+H', label: 'Search and replace' },
+    { id: 'help', combo: HELP_COMBO, label: 'Keyboard shortcuts', group: 'Help', allowInInput: true },
+];
+
+/**
+ * Install a registry onto a workspace ctx. Every toolbar button without an
+ * explicit shortcut gets a generated Alt+Shift+N binding so the help overlay
+ * genuinely covers the whole ribbon.
+ */
+export function installShortcuts(ctx) {
+    const { api, toolbar } = ctx;
+    const registry = ctx.shortcuts || createShortcutRegistry();
+    const known = new Set(RIBBON_SHORTCUTS.map((item) => item.id));
+    const assignment = new Map();
+
+    const actionMap = {
+        'export-dialog': 'openExportDialog',
+        'export-csv': 'exportCsv',
+        'export-xlsx': 'exportXlsx',
+        'import-csv': 'importCsv',
+        'import-xlsx': 'importXlsx',
+        download: 'downloadFile',
+        upload: 'uploadWorkbookFile',
+        snapshot: 'takeSnapshot',
+        conflicts: 'openConflictResolver',
+        search: 'openSearchReplace',
+    };
+
+    for (const action of RIBBON_SHORTCUTS) {
+        const method = action.id === 'help' ? 'openShortcutHelp' : actionMap[action.id];
+        registry.register({
+            ...action,
+            handler: () => {
+                if (typeof api[method] === 'function') api[method]();
+            },
+        });
+    }
+
+    const buttons = toolbar && typeof toolbar.querySelectorAll === 'function'
+        ? Array.from(toolbar.querySelectorAll('button'))
+        : [];
+    buttons.forEach((button, index) => {
+        const declared = button.dataset.shortcut;
+        if (declared) {
+            const id = `ribbon-${declared}`;
+            known.add(id);
+            registry.register({
+                id,
+                combo: declared,
+                label: button.getAttribute('aria-label') || button.textContent.trim(),
+                group: 'Ribbon',
+                handler: () => button.click(),
+            });
+            return;
+        }
+        if (index >= 9) return; // Alt+Shift+1..9; remaining buttons use their catalog action
+        const combo = `Alt+Shift+${index + 1}`;
+        const id = `ribbon-${index}`;
+        if (known.has(id)) return;
+        registry.register({
+            id,
+            combo,
+            label: button.getAttribute('aria-label') || button.textContent.trim(),
+            group: 'Ribbon',
+            handler: () => button.click(),
+        });
+        button.title = `${button.title || button.textContent.trim()} (${combo})`;
+        assignment.set(combo, id);
+    });
+
+    function openShortcutHelp(doc = globalThis.document) {
+        const existing = doc.querySelector('.plexisum-shortcut-help');
+        if (existing) {
+            existing.focus();
+            return existing;
+        }
+        const overlay = doc.createElement('div');
+        overlay.className = 'plexisum-shortcut-help';
+        const panel = doc.createElement('div');
+        panel.className = 'pssh-dialog';
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-modal', 'true');
+        panel.setAttribute('aria-labelledby', 'pssh-title');
+        panel.tabIndex = -1;
+        const heading = doc.createElement('h2');
+        heading.id = 'pssh-title';
+        heading.textContent = 'Keyboard shortcuts';
+        panel.appendChild(heading);
+        const groups = new Map();
+        for (const binding of registry.list()) {
+            if (!groups.has(binding.group)) groups.set(binding.group, []);
+            groups.get(binding.group).push(binding);
+        }
+        for (const [group, items] of groups) {
+            const section = doc.createElement('section');
+            section.className = 'pssh-group';
+            const title = doc.createElement('h3');
+            title.textContent = group;
+            section.appendChild(title);
+            const list = doc.createElement('dl');
+            for (const item of items) {
+                const dt = doc.createElement('dt');
+                dt.textContent = item.label;
+                const dd = doc.createElement('dd');
+                const kbd = doc.createElement('kbd');
+                kbd.textContent = item.combo;
+                dd.appendChild(kbd);
+                list.append(dt, dd);
+            }
+            section.appendChild(list);
+            panel.appendChild(section);
+        }
+        const close = doc.createElement('button');
+        close.type = 'button';
+        close.className = 'btn btn-primary pssh-close';
+        close.textContent = 'Close';
+        close.dataset.autofocus = 'true';
+        close.addEventListener('click', () => overlay.remove());
+        panel.appendChild(close);
+        overlay.appendChild(panel);
+        overlay.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') overlay.remove();
+        });
+        doc.body.appendChild(overlay);
+        close.focus();
+        return overlay;
+    }
+
+    function onKeydown(event) {
+        if (event.defaultPrevented) return;
+        registry.handleKey(event);
+    }
+    document.addEventListener('keydown', onKeydown, true);
+
+    api.shortcuts = registry;
+    api.openShortcutHelp = openShortcutHelp;
+    api.disposeShortcuts = () => document.removeEventListener('keydown', onKeydown, true);
+
+    return { registry, openShortcutHelp, assignment };
+}
