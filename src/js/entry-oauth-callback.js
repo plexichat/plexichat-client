@@ -77,9 +77,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         // to /app.html would land unauthenticated.
         if (result.status === 'two_factor_required') {
             if (result.challenge_token) {
-                // Storage quota/availability: the login page asks for the code
-                // again instead of resuming with a token that was never kept.
-                writeSessionStorage('plexichat_oauth_challenge_token', result.challenge_token);
+                // Fail closed: without the parked challenge the login page
+                // cannot finish the 2FA step, so do not navigate away.
+                const parked = writeSessionStorage('plexichat_oauth_challenge_token', result.challenge_token);
+                if (!parked) {
+                    if (statusEl) statusEl.textContent = 'Sign-in failed: unable to keep the 2FA challenge.';
+                    return;
+                }
             }
             if (statusEl) statusEl.textContent = 'Enter your 2FA code to finish signing in.';
             setTimeout(() => { window.location.href = '/index.html'; }, 600);

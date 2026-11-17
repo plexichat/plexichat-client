@@ -16,10 +16,17 @@
  * @param {string} value
  */
 function safeStorageSet(storage, key, value) {
+  if (typeof key !== 'string' || !key) return false;
+  if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') return false;
+  const text = String(value);
+  if (text.length > 256 * 1024) return false;
   try {
-    storage.setItem(key, value);
+    storage.setItem(key, text);
+    return true;
   } catch {
-    // Storage is optional; cookie and in-memory authentication remain valid.
+    // Fail closed: a refused write must not leave a stale value behind.
+    try { storage.removeItem(key); } catch {}
+    return false;
   }
 }
 

@@ -30,6 +30,10 @@ const _cloneStats = { shallow: 0, deep: 0 };
  * evicts least-recently-used first (a read moves an entry to the MRU end).
  */
 export const MAX_CACHE_ENTRIES = 500;
+
+/** Bounds on the localStorage snapshot restored on the next page load. */
+export const MAX_PERSISTED_CACHE_BYTES = 512 * 1024;
+export const MAX_PERSISTED_ENTRY_BYTES = 64 * 1024;
 export const MAX_CACHE_BYTES = 4 * 1024 * 1024;
 const _limits = { entries: MAX_CACHE_ENTRIES, bytes: MAX_CACHE_BYTES };
 const _evictionStats = { lru: 0, expired: 0, bytes: 0 };
@@ -327,44 +331,58 @@ function cancelScheduledPersistentSave() {
  * their original expiry.
  */
 function _loadPersistentCache() {
+    let stored;
     try {
-        const stored = localStorage.getItem("plexichat_api_cache");
-        if (stored) {
-            const envelope = JSON.parse(stored);
-
-            if (!envelope.version || envelope.version !== cacheVersion) {
-                console.log("API Cache version mismatch, clearing...");
-                safeStorageRemove(localStorage, "plexichat_api_cache");
-                return;
-            }
-
-            const data = envelope.data || {};
-            const now = Date.now();
-            const envelopeAge = envelope.timestamp ? now - envelope.timestamp : 0;
-            Object.entries(data).forEach(([key, value]) => {
-                if (!value || typeof value.expires !== "number" || value.expires <= now) return;
-                // Expire on reload older than TTL/2: derive logical endpoint
-                // from cache key ("GET:/features" -> "/features")
-                const logical = key.startsWith("GET:") ? key.slice(4) : key;
-                const ttl = _getCacheTTL(logical);
-                if (envelopeAge > ttl / 2) return;
-                // Also drop if remaining lifetime is suspiciously short due to
-                // clock skew / long suspend — treat as stale.
-                const restored = _cloneCachedValue(value.data);
-                _cache.set(key, {
-                    data: restored,
-                    expires: value.expires,
-                    size: _estimateSize(restored),
-                });
-                // If envelope is older than a few minutes, schedule a
-                // background revalidation via the ETag path on next request
-                // (handled in core.js via If-None-Match). No inline fetch here.
-            });
-            _trimCache();
-        }
-    } catch (e) {
-        console.warn("Failed to load persistent API cache:", e);
+        stored = localStorage.getItem("plexichat_api_cache");
+    } catch {
+        return;
     }
+    const drop = () => safeStorageRemove(localStorage, "plexichat_api_cache");
+    if (typeof stored !== 'string' || !stored) return;
+    if (stored.length > MAX_PERSISTED_CACHE_BYTES) { drop(); return; }
+
+    let envelope;
+    try {
+        envelope = JSON.parse(stored);
+    } catch {
+        drop();
+        return;
+    }
+    // Validate the deserialized shape before trusting any of its fields.
+    if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope)
+        || envelope.version !== cacheVersion
+        || !Number.isFinite(envelope.timestamp) || envelope.timestamp < 0
+        || envelope.timestamp > Date.now() + 60_000
+        || !envelope.data || typeof envelope.data !== 'object' || Array.isArray(envelope.data)) {
+        drop();
+        return;
+    }
+
+    const now = Date.now();
+    const envelopeAge = now - envelope.timestamp;
+    let restored = 0;
+    for (const [key, value] of Object.entries(envelope.data)) {
+        if (restored >= MAX_CACHE_ENTRIES) break;
+        if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+        if (typeof key !== 'string' || key.length > 512) continue;
+        if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
+        if (!Number.isFinite(value.expires) || value.expires <= now) continue;
+        if (!Object.prototype.hasOwnProperty.call(value, 'data')) continue;
+        let bytes;
+        try { bytes = JSON.stringify(value.data).length * 2; } catch { continue; }
+        if (!Number.isFinite(bytes) || bytes > MAX_PERSISTED_ENTRY_BYTES) continue;
+        const logical = key.startsWith('GET:') ? key.slice(4) : key;
+        const ttl = _getCacheTTL(logical);
+        if (envelopeAge > ttl / 2) continue;
+        const restoredData = _cloneCachedValue(value.data);
+        _cache.set(key, {
+            data: restoredData,
+            expires: value.expires,
+            size: _estimateSize(restoredData),
+        });
+        restored += 1;
+    }
+    _trimCache();
 }
 
 /**
@@ -376,6 +394,7 @@ function _savePersistentCache() {
         const now = Date.now();
         let hasData = false;
 
+        let totalBytes = 0;
         for (const [key, value] of _cache.entries()) {
             if (
                 value.expires > now &&
@@ -383,7 +402,12 @@ function _savePersistentCache() {
                     key.includes("/settings") ||
                     key.includes("/version"))
             ) {
+                let bytes;
+                try { bytes = JSON.stringify(value.data).length * 2; } catch { continue; }
+                if (!Number.isFinite(bytes) || bytes > MAX_PERSISTED_ENTRY_BYTES) continue;
+                if (totalBytes + bytes > MAX_PERSISTED_CACHE_BYTES) break;
                 persistentData[key] = value;
+                totalBytes += bytes;
                 hasData = true;
             }
         }
@@ -434,7 +458,7 @@ function getCacheStats() {
         if (value.expires < now) expiredCount++;
     }
 
-    let bytes = 0;
+    let bytes;
     for (const value of _cache.values()) bytes += value.size || 0;
     return {
         totalEntries: totalSize,
