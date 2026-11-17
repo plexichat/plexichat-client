@@ -34,12 +34,28 @@ import {
   cleanupCache,
 } from './cache.js';
 import { safeStorageRemove } from './storage.js';
-import { navigateTo } from './url-safety.js';
+import { navigateTo, prepareFetch } from './url-safety.js';
 
 /**
  * Pending requests for deduplication
  * @type {Map<string, Promise<ApiResponse>>}
  */
+/**
+ * Refuse to hand credentials to a different origin. Every credentialed
+ * fetch/XHR in this module goes through this gate.
+ */
+function _credentialedFetchTarget(url, headers = {}) {
+  const prepared = prepareFetch(url, { credentials: "include", headers });
+  if (!prepared) {
+    console.warn("Refusing an unsafe fetch target");
+    return null;
+  }
+  if (prepared.crossOrigin) {
+    console.warn("Cross-origin fetch target: credentials withheld");
+  }
+  return prepared;
+}
+
 const _pendingRequests = new Map();
 
 /**
@@ -341,10 +357,12 @@ async function _trySilentTokenRefresh() {
   if (_silentRefreshInFlight) return _silentRefreshInFlight;
   _silentRefreshInFlight = (async () => {
     try {
-      const res = await fetch(`${state.baseUrl}/auth/refresh`, {
+      const refreshReq = _credentialedFetchTarget(`${state.baseUrl}/auth/refresh`, { "X-Plexichat-Request": "1" });
+      if (!refreshReq) return false;
+      const res = await fetch(refreshReq.url, {
         method: "POST",
-        headers: { "X-Plexichat-Request": "1" },
-        credentials: "include",
+        headers: refreshReq.headers,
+        credentials: refreshReq.credentials,
       });
       if (!res.ok) return false;
       // A 2xx IS a successful refresh. Browser (cookie) flows deliberately
@@ -458,7 +476,13 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
     headers["If-None-Match"] = etagForRevalidation;
   }
 
-  const options = { method, headers, credentials: "include" };
+  // Gate the target before any bytes (or credentials) leave the page.
+  const safeRequest = _credentialedFetchTarget(state.baseUrl + endpoint, headers);
+  if (!safeRequest) {
+    return { error: { code: 0, message: "Refusing an unsafe fetch target" } };
+  }
+
+  const options = { method, headers: safeRequest.headers, credentials: safeRequest.credentials };
   if (data !== null && data !== undefined) {
     options.body = isRawBody ? data : JSON.stringify(data);
   }
@@ -472,7 +496,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
     try {
       let response;
       try {
-        response = await fetch(state.baseUrl + endpoint, options);
+        response = await fetch(safeRequest.url, options);
         clearTimeout(timeoutId);
         if (requestGeneration !== _sessionGeneration) {
           return { error: { code: 0, message: "Session ended" } };
@@ -579,17 +603,23 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
 
             clearSessionState();
 
-            fetch(`${state.baseUrl}/auth/logout`, {
-              method: "POST",
-              headers: _logoutHeaders,
-              credentials: "include",
-            }).catch(() => {}).finally(() => {
-              const loginPage = "/";
-              if (window.location.pathname !== loginPage) {
-                // Single validated navigation sink (no raw location assignment).
-                navigateTo(loginPage);
-              }
-            });
+            const logoutReq = _credentialedFetchTarget(`${state.baseUrl}/auth/logout`, _logoutHeaders);
+            if (logoutReq) {
+              fetch(logoutReq.url, {
+                method: "POST",
+                headers: logoutReq.headers,
+                credentials: logoutReq.credentials,
+              }).catch(() => {}).finally(() => {
+                const loginPage = "/";
+                if (window.location.pathname !== loginPage) {
+                  // Single validated navigation sink (no raw location assignment).
+                  navigateTo(loginPage);
+                }
+              });
+            } else if (window.location.pathname !== "/") {
+              // Never send the bearer off-origin; finish the local sign-out.
+              navigateTo("/");
+            }
           } else {
             const refreshed = await _trySilentTokenRefresh();
             if (refreshed && retryCount < 1) {
@@ -770,10 +800,15 @@ function requestWithProgress(method, endpoint, data = null, { onProgress = null,
         headers["X-Plexichat-Request"] = "1";
       }
 
+      const safeRequest = _credentialedFetchTarget(state.baseUrl + endpoint, headers);
+      if (!safeRequest) {
+        resolve({ error: { code: 0, message: "Refusing an unsafe fetch target", before_upload: true } });
+        return;
+      }
       const xhr = new XMLHttpRequest();
-      xhr.open(method, state.baseUrl + endpoint, true);
-      xhr.withCredentials = true;
-      Object.entries(headers).forEach(([name, value]) => xhr.setRequestHeader(name, value));
+      xhr.open(method, safeRequest.url, true);
+      xhr.withCredentials = safeRequest.credentials === "include";
+      Object.entries(safeRequest.headers).forEach(([name, value]) => xhr.setRequestHeader(name, value));
       if (timeoutMs > 0) xhr.timeout = timeoutMs;
 
       xhr.upload.onprogress = (event) => {

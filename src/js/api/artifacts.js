@@ -4,7 +4,7 @@
  */
 
 import { request } from './core.js';
-import { isSafeSessionBlobUrl } from './url-safety.js';
+import { isSafeSessionBlobUrl, prepareFetch } from './url-safety.js';
 
 /**
  * Resolve whether the delete affordance for an artifact may be shown.
@@ -235,9 +235,16 @@ async function exportArtifact(id, format = "html") {
   }
 
   try {
-    const response = await fetch(
+    const prepared = prepareFetch(
       `${base}/artifacts/${encodeURIComponent(String(id))}/export?export_format=${fmt}`,
-      { method: "GET", headers, credentials: "include" },
+      { credentials: "include", headers },
+    );
+    if (!prepared) {
+      return { error: { code: 0, message: "Refusing an unsafe fetch target" } };
+    }
+    const response = await fetch(
+      prepared.url,
+      { method: "GET", headers: prepared.headers, credentials: prepared.credentials },
     );
     if (!response.ok) {
       let message = `Export failed (${response.status})`;

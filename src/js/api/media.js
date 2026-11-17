@@ -5,6 +5,7 @@
 
 import { request, requestUpload } from './core.js';
 import { state } from './state.js';
+import { prepareFetch } from './url-safety.js';
 
 /**
  * Upload a file to an endpoint.
@@ -310,8 +311,13 @@ async function fetchMediaSecure(url) {
     headers["X-API-Access-Token"] = state.accessToken;
   }
 
+  const prepared = prepareFetch(url, { headers });
+  if (!prepared) {
+    return { error: { code: 400, message: "Refusing an unsafe media URL" } };
+  }
+
   try {
-    const response = await fetch(url, { headers });
+    const response = await fetch(prepared.url, { headers: prepared.headers, credentials: prepared.credentials });
     if (!response.ok) {
       return {
         error: { code: response.status, message: "Failed to fetch media" },

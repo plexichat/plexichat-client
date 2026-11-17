@@ -210,3 +210,31 @@ export function resolveSafeFetchTarget(value, options = {}) {
   }
   return parsed.href;
 }
+
+/**
+ * Prepare a credentialed fetch target, returning the request fragments the
+ * API layer consumes: `{ url, headers, credentials, crossOrigin }`, or null
+ * when the target is unsafe. Callers use this for fetch/XHR so credentials are
+ * never handed to a different origin. Uncredentialed cross-origin targets are
+ * allowed but have their credential headers stripped and never send cookies.
+ * @param {*} value
+ * @param {{credentials?: string, headers?: object, base?: string}} [options]
+ * @returns {{url: string, headers: object, credentials: string, crossOrigin: boolean}|null}
+ */
+export function prepareFetch(value, options = {}) {
+  const crossOrigin = !isSafeSameOriginUrl(value, options);
+  const safeUrl = resolveSafeFetchTarget(value, {
+    ...options,
+    allowCrossOriginWithoutCredentials: true,
+  });
+  if (!safeUrl) return null;
+  const headers = { ...(options.headers || {}) };
+  let credentials = options.credentials || "same-origin";
+  if (crossOrigin) {
+    for (const name of Object.keys(headers)) {
+      if (CREDENTIAL_HEADERS.has(name.toLowerCase())) delete headers[name];
+    }
+    credentials = "omit";
+  }
+  return { url: safeUrl, headers, credentials, crossOrigin };
+}

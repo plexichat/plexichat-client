@@ -5,6 +5,7 @@
 
 import { request, _getAccessToken, _getCached } from './core.js';
 import { state } from './state.js';
+import { prepareFetch } from './url-safety.js';
 
 // Settings surface: the canonical implementations live in ./settings.js,
 // the single source of truth for the generic KV store and the validated
@@ -118,8 +119,13 @@ async function downloadDataExport(requestId) {
     headers["X-API-Access-Token"] = accessToken;
   }
 
+  const prepared = prepareFetch(state.baseUrl + url, { credentials: "include", headers });
+  if (!prepared) {
+    return { error: { code: 0, message: "Refusing an unsafe fetch target" } };
+  }
+
   try {
-    const response = await fetch(state.baseUrl + url, {
+    const response = await fetch(prepared.url, {
       method: "GET",
       headers,
       credentials: "include",

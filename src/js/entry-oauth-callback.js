@@ -1,6 +1,6 @@
 import './api';
 import { readSessionStorage, readStorage, removeSessionStorage, removeStorage, writeSessionStorage } from './storage.js';
-import { resolveSafeNavigationTarget } from './api/url-safety.js';
+import { resolveSafeNavigationTarget, prepareFetch } from './api/url-safety.js';
 
 // Provider allow-list (M5): `provider` arrives from URL params and used to
 // be spliced straight into the callback fetch URL, so ?provider=../../admin
@@ -36,13 +36,20 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     try {
         const serverAddress = apiUrl.replace(/\/$/, '');
-        const response = await fetch(`${serverAddress}/api/v1/auth/oauth/${safeProvider}/callback`, {
+        const oauthHeaders = { 'Content-Type': 'application/json', 'X-Plexichat-Request': '1' };
+        const prepared = prepareFetch(
+            `${serverAddress}/api/v1/auth/oauth/${safeProvider}/callback`,
+            { credentials: 'include', headers: oauthHeaders },
+        );
+        if (!prepared) {
+            if (statusEl) statusEl.textContent = 'Sign-in failed: unsafe server address.';
+            setTimeout(() => { window.location.href = '/index.html'; }, 3000);
+            return;
+        }
+        const response = await fetch(prepared.url, {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-Plexichat-Request': '1',
-            },
-            credentials: 'include',
+            headers: prepared.headers,
+            credentials: prepared.credentials,
             body: JSON.stringify({
                 code,
                 state,
