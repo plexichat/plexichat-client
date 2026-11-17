@@ -48,6 +48,12 @@ export const MAX_BLOCK_CELLS = 1_048_576;
 // entry is evicted, so a pathological formula cannot grow memory without limit.
 const DEFAULT_MEMO_LIMIT = 4096;
 
+// A formula's text is stable even when the cells it reads change, so its
+// parsed AST can be reused across evaluations while the result cache is
+// invalidated. Bounded for the same reason as the memo table: a workbook with
+// many distinct formula strings cannot grow the cache without limit.
+const DEFAULT_PARSE_CACHE_LIMIT = 1024;
+
 // A subtree containing one of these is not reproducible from its text alone:
 // a second call returns a different value even when the arguments and the
 // cells are identical. RAND()+RAND() must still draw two independent numbers
@@ -296,6 +302,24 @@ export class FormulaEvaluator {
         // the benchmark harness so repeated evaluations measure the real cost
         // of parsing + evaluating instead of cache hits.
         this.disableCache = Boolean(options.disableCache);
+        // Parse cache: tokenize+parse a formula string only once, then reuse
+        // the immutable AST. This is deliberately separate from the result
+        // cache: cell values may change between evaluations (so results must
+        // be recomputed) while the formula text -- and therefore its AST --
+        // stays identical. parseFormula() does not consult namedRanges (they
+        // are resolved at evaluation time by parseCellRef), so a cached AST
+        // remains valid if the caller swaps the named-range map. Set
+        // disableParseCache to measure raw parse cost (e.g. in benchmarks).
+        this.parseCacheLimit = Number.isFinite(options.parseCacheLimit)
+            ? Math.max(0, Math.floor(options.parseCacheLimit))
+            : DEFAULT_PARSE_CACHE_LIMIT;
+        this.disableParseCache = Boolean(options.disableParseCache) || this.parseCacheLimit === 0;
+        this.parseCache = new Map();
+        this.parseCacheHits = 0;
+        this.parseCacheMisses = 0;
+        // Number of cells materialised into a row-major matrix by range refs.
+        // Instrumentation for the materialisation-bound regression tests.
+        this.materializedCells = 0;
         // Optional bulk range reader: (sheet, minRow, maxRow, minCol, maxCol)
         // => row-major flat array of raw cell objects (or null to fall back
         // to per-cell resolver calls). Lets a column-major / typed-array
@@ -459,6 +483,34 @@ export class FormulaEvaluator {
     }
     
     /**
+     * Tokenize + parse a formula, reusing the cached AST when the text is
+     * unchanged. Every miss is exactly one parseFormula() call (and therefore
+     * one tokenization), so the counters are deterministic operation counts.
+     * Parse failures are not cached -- they are rare and the error is handled
+     * by the caller the same way every time.
+     *
+     * @param {string} formula - Formula text without a leading '='
+     * @returns {ASTNode} The parsed AST (shared, never mutated by evaluation)
+     */
+    _parseFormula(formula) {
+        const cached = this.disableParseCache ? undefined : this.parseCache.get(formula);
+        if (cached !== undefined) {
+            this.parseCacheHits++;
+            return cached;
+        }
+        this.parseCacheMisses++;
+        const ast = parseFormula(formula, this.namedRanges);
+        if (!this.disableParseCache) {
+            if (this.parseCache.size >= this.parseCacheLimit) {
+                // Map iterates in insertion order: evict the oldest entry.
+                this.parseCache.delete(this.parseCache.keys().next().value);
+            }
+            this.parseCache.set(formula, ast);
+        }
+        return ast;
+    }
+
+    /**
      * Evaluate a formula
      * @param {string} formula - The formula text
      * @param {Function} resolver - Cell resolver function
@@ -499,7 +551,7 @@ export class FormulaEvaluator {
             // Parse and evaluate. Nested formula cells pass their "seen" set
             // and depth through so cycles that span multiple cells are
             // detected (A1 -> A2 -> A1) instead of recursing to the depth cap.
-            const ast = parseFormula(formula, this.namedRanges);
+            const ast = this._parseFormula(formula);
             const seen = options.seen || new Set();
             const depth = options.depth || 0;
             const result = this.evaluateNode(ast, resolver, seen, depth);
@@ -732,6 +784,18 @@ export class FormulaEvaluator {
      */
     evaluateRangeRef(node, resolver, seen, depth) {
         const { sheet, minRow, maxRow, minCol, maxCol } = this.rangeBounds(node);
+        // A directly referenced range is materialised as a row-major matrix.
+        // Apply the same MAX_BLOCK_CELLS cap the dynamic-array and OFFSET
+        // paths use: a row/column count is an unrestricted number and an
+        // unbounded block here would allocate until the process dies. The
+        // flat aggregate and lookup streams never take this path -- their
+        // RANGE_REF arguments are deferred and walked cell by cell -- so a
+        // large SUM/COUNT/SUMIF range is unaffected by this cap.
+        const cells = (maxRow - minRow + 1) * (maxCol - minCol + 1);
+        if (cells > MAX_BLOCK_CELLS) {
+            throw new Error(ErrorCodes.NUM);
+        }
+        this.materializedCells += cells;
         // Bulk fast path: a column-major backing store serves the whole block
         // as a flat array in one call instead of N per-cell resolver lookups.
         if (this.rangeReader) {
@@ -1144,6 +1208,15 @@ export class FormulaEvaluator {
         // A batch clear also invalidates sub-expression results: they may have
         // been computed against the values this batch just replaced.
         this.memo.clear();
+        // The parse cache is intentionally NOT cleared: ASTs are immutable and
+        // independent of cell values, so unchanged formula text keeps its
+        // parsed tree across batches. Call clearParseCache() explicitly if a
+        // caller really needs to drop it.
+    }
+
+    /** Drop all cached ASTs (rare; mostly a test/maintenance hook). */
+    clearParseCache() {
+        this.parseCache.clear();
     }
     
     /**
