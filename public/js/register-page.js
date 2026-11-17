@@ -1,3 +1,21 @@
+// Web storage can be refused (private mode, policy). The sign-up form still has
+// to prefill and hide its server field, so both helpers swallow the refusal.
+function readStored(key) {
+    try {
+        return localStorage.getItem(key);
+    } catch {
+        return null;
+    }
+}
+
+function writeStored(key, value) {
+    try {
+        localStorage.setItem(key, value);
+    } catch {
+        // The field works without a remembered address.
+    }
+}
+
 // Pre-fill invite code and server address from URL params
 (function () {
     var params = new URLSearchParams(window.location.search);
@@ -20,13 +38,13 @@
     if (serverInput) {
         serverInput.value =
             configuredUrl ||
-            localStorage.getItem("plexichat_server_url") ||
-            localStorage.getItem("plexichat_server_address") ||
+            readStored("plexichat_server_url") ||
+            readStored("plexichat_server_address") ||
             "";
     }
 
     if (configuredUrl) {
-        localStorage.setItem("plexichat_server_url", configuredUrl);
+        writeStored("plexichat_server_url", configuredUrl);
     }
 
     if (serverGroup && hideField) {
