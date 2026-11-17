@@ -23,6 +23,7 @@
     "audit:all": "npm audit --audit-level=moderate",
     "audit:licenses": "node scripts/license-audit.cjs",
     "lint": "eslint . && stylelint \"src/**/*.css\" && htmlhint \"src/**/*.html\"",
+    "lint:html": "htmlhint \"src/**/*.html\"",
     "lint:fix": "eslint . --fix && stylelint \"src/**/*.css\" --fix",
     "lint:links": "node scripts/check-unsafe-links.mjs",
     "lint:size": "node scripts/check-large-files.mjs",
