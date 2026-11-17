@@ -2,6 +2,7 @@
 // by W3-RFB refactor. Behavior-preserving: cross-section references
 // resolve late through `ctx` so initialization order never matters.
 import { getContent as getContentModule, setLanguage as setLanguageModule, setFontSize as setFontSizeModule, setWordWrap as setWordWrapModule, setLineNumbers as setLineNumbersModule } from "../plexiscript/editor.js";
+import { openSafePrintWindow } from "../ui/safe-popup.js";
 
 export function createToolbar(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -136,7 +137,7 @@ export function createToolbar(ctx) {
     $(MODAL_ID + "-print").addEventListener("click", function () {
       if (!state.editor) return;
       var content = getContentModule();
-      var win = window.open("", "_blank");
+      var win = openSafePrintWindow();
       if (!win) return;
       win.document.write("<!DOCTYPE html><html><head><meta charset='utf-8'><title>" + escapeHtmlText(state.filename || "Code") + "</title>");
       // Coerce cloud-synced fontSize to a finite number before CSS interpolation (mirror plexiscribe JSON-stringify safety); reject style-breaking payloads.
