@@ -76,24 +76,71 @@ export function paginateGrid(grid, options = {}) {
     const rowsPerPage = Math.max(1, Math.floor(Number(options.rowsPerPage) || 20));
     const colsPerPage = Math.max(1, Math.floor(Number(options.colsPerPage) || 8));
     const source = Array.isArray(grid) ? grid : [];
+    const rowCount = source.length;
     const colCount = source.reduce((max, row) => Math.max(max, row.length), 0);
-    const repeatHeader = Boolean(options.headerRow) && source.length > 0;
-    const data = repeatHeader ? source.slice(1) : source;
-    // A repeated header consumes one of the page's row slots, so only
-    // rowsPerPage - 1 data rows fit on each page.
-    const dataPerPage = repeatHeader ? Math.max(1, rowsPerPage - 1) : rowsPerPage;
     const pages = [];
-    for (let rowStart = 0; rowStart < data.length; rowStart += rowsPerPage) {
+    for (let rowStart = 0; rowStart < rowCount; rowStart += rowsPerPage) {
         for (let colStart = 0; colStart < colCount; colStart += colsPerPage) {
             const rows = [];
-            if (repeatHeader) rows.push(source[0].slice(colStart, colStart + colsPerPage));
-            for (let r = rowStart; r < Math.min(rowStart + dataPerPage, data.length); r += 1) {
-                rows.push(data[r].slice(colStart, colStart + colsPerPage));
+            const repeat = Boolean(options.headerRow) && rowStart > 0 && source.length > 0;
+            if (repeat) rows.push(source[0].slice(colStart, colStart + colsPerPage));
+            // A repeated header consumes one of the band's row slots.
+            const bandRows = repeat ? Math.max(1, rowsPerPage - 1) : rowsPerPage;
+            for (let r = rowStart; r < Math.min(rowStart + bandRows, rowCount); r += 1) {
+                rows.push(source[r].slice(colStart, colStart + colsPerPage));
             }
-            pages.push({ rows, rowStart: repeatHeader ? rowStart + 1 : rowStart, colStart });
+            pages.push({ rows, rowStart, colStart });
         }
     }
     return { pages, pageCount: pages.length };
+}
+
+/** Clamp a user-entered print scale to a sane, whole-number percentage. */
+export function clampPrintScale(value) {
+    const number = Number(value);
+    if (!Number.isFinite(number)) return 100;
+    return Math.max(10, Math.min(200, Math.round(number)));
+}
+
+/**
+ * Build the standalone print document. The caller supplies only pages that
+ * were derived from the bounded used range, so neither the DOM nor the PDF
+ * pipeline ever sees an unbounded sheet.
+ */
+export function buildPrintDocument({
+    title = '', pageSize = 'A4', orientation = 'portrait', marginMm = 0,
+    scale = 100, header = '', pages = [], footerFor = () => '',
+} = {}) {
+    const esc = (value) => {
+        const text = String(value);
+        if (typeof window !== 'undefined' && typeof window.escapeHtml === 'function') {
+            return window.escapeHtml(text);
+        }
+        return text.replace(/[&<>"]/g, (char) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;',
+        })[char]);
+    };
+    const safeScale = clampPrintScale(scale);
+    const sections = pages.map((page, index) => `
+            <section class="print-page">
+                <header>${esc(header || title)}</header>
+                <table>${page.rows.map((row) => `<tr>${row.map((value) => `<td>${esc(value == null ? '' : value)}</td>`).join('')}</tr>`).join('')}</table>
+                <footer>${esc(footerFor(index + 1))}</footer>
+            </section>`).join('');
+    return `<!doctype html>
+<html><head><meta charset="utf-8"><title>${esc(title)}</title>
+<style>
+@page { size: ${pageSize} ${orientation}; margin: ${marginMm}mm; }
+body { font-family: system-ui, sans-serif; margin: 0; }
+.print-page { break-after: page; page-break-after: always; padding: 4mm; }
+.print-page:last-child { break-after: auto; page-break-after: auto; }
+.print-scale { transform: scale(${safeScale / 100}); transform-origin: top left; width: ${10000 / safeScale}%; }
+table { border-collapse: collapse; width: 100%; }
+td { border: 1px solid #d1d5db; padding: 4px 6px; font-size: 12px; white-space: pre; }
+header, footer { font-size: 11px; color: #555; padding: 4px 0; }
+</style></head><body><div class="print-scale">${sections}</div>
+<script>window.onload = function () { window.print(); }</script>
+</body></html>`;
 }
 
 export function installDataPanels(ctx) {
@@ -759,6 +806,12 @@ export function installDataPanels(ctx) {
     margins.min = '0';
     margins.value = '15';
     margins.setAttribute('aria-label', 'Margins (mm)');
+    const scaleInput = document.createElement('input');
+    scaleInput.type = 'number';
+    scaleInput.min = '10';
+    scaleInput.max = '200';
+    scaleInput.value = '100';
+    scaleInput.setAttribute('aria-label', 'Scale');
     const rowsPerPage = document.createElement('input');
     rowsPerPage.type = 'number';
     rowsPerPage.min = '1';
@@ -777,7 +830,7 @@ export function installDataPanels(ctx) {
     footerText.type = 'text';
     footerText.placeholder = 'Page footer (use {page} and {pages})';
     footerText.setAttribute('aria-label', 'Page footer');
-    form.append(size, orientation, margins, rowsPerPage, colsPerPage, headerText, footerText);
+    form.append(size, orientation, margins, scaleInput, rowsPerPage, colsPerPage, headerText, footerText);
     body.appendChild(form);
 
     const nav = document.createElement('div');
@@ -882,34 +935,37 @@ export function installDataPanels(ctx) {
         const pageSize = size.value;
         const orient = orientation.value;
         const marginMm = Number(margins.value) || 0;
-        const esc = (value) => window.escapeHtml(String(value));
-        const sections = pages.map((page, index) => `
-            <section class="print-page">
-                <header>${esc(headerText.value || state.title)}</header>
-                <table>${page.rows.map((row) => `<tr>${row.map((value) => `<td>${esc(value == null ? '' : value)}</td>`).join('')}</tr>`).join('')}</table>
-                <footer>${esc(footerFor(index + 1))}</footer>
-            </section>`).join('');
+        const documentHtml = buildPrintDocument({
+            title: state.title,
+            pageSize,
+            orientation: orient,
+            marginMm,
+            scale: scaleInput.value,
+            header: headerText.value || state.title,
+            pages,
+            footerFor,
+        });
         const printWindow = window.open('', '_blank');
         if (!printWindow) {
             window.showToast('Pop-up blocked; allow pop-ups to print.', 'warning');
             return;
         }
-        printWindow.document.write(`<!doctype html>
-    <html><head><meta charset="utf-8"><title>${esc(state.title)}</title>
-    <style>
-    @page { size: ${pageSize} ${orient}; margin: ${marginMm}mm; }
-    body { font-family: system-ui, sans-serif; }
-    .print-page { break-after: page; page-break-after: always; }
-    .print-page:last-child { break-after: auto; page-break-after: auto; }
-    table { border-collapse: collapse; width: 100%; }
-    td { border: 1px solid #d1d5db; padding: 4px 6px; font-size: 12px; white-space: pre; }
-    header, footer { font-size: 11px; color: #555; padding: 4px 0; }
-    </style></head><body>${sections}
-    <script>window.onload = function () { window.print(); }</script>
-    </body></html>`);
+        printWindow.document.write(documentHtml);
         printWindow.document.close();
     });
-    body.appendChild(print);
+
+    const exportPdf = document.createElement('button');
+    exportPdf.type = 'button';
+    exportPdf.className = 'btn btn-secondary btn-sm';
+    exportPdf.textContent = 'Export to PDF';
+    exportPdf.setAttribute('aria-label', 'Export to PDF');
+    exportPdf.addEventListener('click', () => {
+        // The browser print pipeline renders the bounded, paginated used range;
+        // choosing "Save as PDF" there produces the exported document.
+        print.click();
+        api.setStatus('Print dialog opened — choose Save as PDF', 'success');
+    });
+    body.append(print, exportPdf);
     }
     Object.assign(api, { openDataHubPanel, openNamedRangesPanel, renderNamedRangeList, openScenariosPanel, renderScenarioList, openGoalSeekPanel, openSolverPanel, openDataTablePanel, openSortFilterPanel, openPrintPanel });
 }
