@@ -4,8 +4,41 @@
  */
 
 import { currentUser } from '../state.js';
-import { settingsEscapeHtml } from '../utils.js';
+import { settingsEscapeHtml, sanitizeUrl } from '../utils.js';
 import { PlexiAPI } from '../../api.js';
+
+/**
+ * Remove every one-time credential the setup flow renders into the DOM.
+ *
+ * The QR image encodes the TOTP secret in its `/qr?...&data=` URL, and the
+ * secret and backup codes are printed as text. Once setup is cancelled or 2FA
+ * is disabled those values are live secrets that no longer belong in the
+ * document: a later DOM-scripting bug, a browser extension, or a screenshot of
+ * a still-hidden panel could otherwise harvest them. This helper is called on
+ * cancel, after a successful disable, and before rendering a fresh setup so a
+ * previous attempt's credentials are never left behind.
+ *
+ * @function
+ * @name clear2FASetupCredentials
+ */
+function clear2FASetupCredentials() {
+    const qrImg = document.getElementById('2fa-qr-code');
+    if (qrImg) {
+        // Clear the src as well as the class: the URL itself is the
+        // secret-bearing value, so it must not linger as an attribute.
+        qrImg.removeAttribute('src');
+        qrImg.classList.remove('settings-qr-image');
+    }
+
+    const secret = document.getElementById('2fa-secret');
+    if (secret) secret.textContent = '';
+
+    const backupSection = document.getElementById('backup-codes-section');
+    if (backupSection) backupSection.classList.add('hidden');
+
+    const backupList = document.getElementById('backup-codes-list');
+    if (backupList) backupList.replaceChildren();
+}
 
 /**
  * Loads the 2FA status
@@ -76,6 +109,9 @@ export async function startEnable2FA() {
 export async function doEnable2FA(password) {
     if (!password) return;
 
+    // Drop credentials from any earlier attempt before rendering new ones.
+    clear2FASetupCredentials();
+
     const result = await PlexiAPI.enable2FA(password);
 
     if (result.error) {
@@ -90,25 +126,30 @@ export async function doEnable2FA(password) {
     document.getElementById('2fa-setup-container').classList.remove('hidden');
 
     const qrImg = document.getElementById('2fa-qr-code');
-    if (result.qr_uri) {
-        const qrContainer = qrImg.parentElement;
-        if (qrContainer) {
-            const qrApiUrl = `${PlexiAPI.baseUrl}/qr?size=200x200&data=${encodeURIComponent(result.qr_uri)}`;
-            qrContainer.innerHTML = `
-                <img src="${window.sanitizeUrl(qrApiUrl)}" alt="2FA QR Code" class="settings-qr-image">
-            `;
-        }
+    if (result.qr_uri && qrImg) {
+        const qrApiUrl = `${PlexiAPI.baseUrl}/qr?size=200x200&data=${encodeURIComponent(result.qr_uri)}`;
+        // Build the attribute through the DOM instead of interpolating into an
+        // innerHTML string, and use the module's own canonical sanitizer rather
+        // than the mutable `window.sanitizeUrl` global. The old string build
+        // also replaced the <img> with one that had no id, so a second enable
+        // threw on `getElementById(...).parentElement`. Keeping the same node
+        // here fixes both the unguarded sink and that follow-on failure.
+        qrImg.setAttribute('src', sanitizeUrl(qrApiUrl));
+        qrImg.classList.add('settings-qr-image');
     }
 
-    if (result.secret) {
-        document.getElementById('2fa-secret').textContent = result.secret;
+    const secret = document.getElementById('2fa-secret');
+    if (result.secret && secret) {
+        secret.textContent = result.secret;
     }
 
     if (result.backup_codes && result.backup_codes.length > 0) {
         const backupSection = document.getElementById('backup-codes-section');
         const backupList = document.getElementById('backup-codes-list');
-        backupSection.classList.remove('hidden');
-        backupList.innerHTML = result.backup_codes.map(code => `<code>${settingsEscapeHtml(code)}</code>`).join('');
+        if (backupSection) backupSection.classList.remove('hidden');
+        if (backupList) {
+            backupList.innerHTML = result.backup_codes.map(code => `<code>${settingsEscapeHtml(code)}</code>`).join('');
+        }
     }
 }
 
@@ -170,6 +211,10 @@ export async function handleDisable2FA(e) {
         return;
     }
 
+    // The QR, secret, and backup codes from the setup that just got disabled
+    // are no longer valid credentials and must not remain in the DOM.
+    clear2FASetupCredentials();
+
     window.showToast('Two-factor authentication disabled.', 'success');
     document.getElementById('2fa-disable-container').classList.add('hidden');
     document.getElementById('2fa-actions').classList.remove('hidden');
@@ -225,6 +270,10 @@ export async function handleConfirm2FA(e) {
  * @name handleCancel2FA
  */
 export function handleCancel2FA() {
+    // Cancelling setup abandons the generated secret; wipe every copy of it
+    // from the document before hiding the panel.
+    clear2FASetupCredentials();
+
     document.getElementById('2fa-setup-container').classList.add('hidden');
     document.getElementById('2fa-actions').classList.remove('hidden');
     document.getElementById('2fa-confirm-code').value = '';
