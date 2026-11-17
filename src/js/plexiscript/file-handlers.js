@@ -1,3 +1,5 @@
+import { sanitizePath as sanitizePathSegment } from "./security.js";
+
 export function openFileFromDisk() {
   var input = document.createElement('input');
   input.type = 'file';
@@ -136,7 +138,11 @@ export function downloadBlob(content, filename, mimeType) {
   var url = URL.createObjectURL(blob);
   var a = document.createElement('a');
   a.href = url;
-  a.download = filename;
+  // A download filename is attacker-influenced (e.g. a shared workbook title).
+  // Route it through the same sanitizer as every other save path so directory
+  // components, "..", reserved characters, NUL bytes and over-long names
+  // cannot leak into the suggested file name.
+  a.download = sanitizePath(filename);
   a.style.display = 'none';
   document.body.appendChild(a);
   a.click();
@@ -146,26 +152,12 @@ export function downloadBlob(content, filename, mimeType) {
 }
 
 function sanitizePath(filename) {
-   if (!filename || typeof filename !== 'string') return 'untitled.txt';
-   var basename = filename;
-   var idx = basename.lastIndexOf('/');
-   if (idx >= 0) basename = basename.substring(idx + 1);
-   idx = basename.lastIndexOf('\\');
-   if (idx >= 0) basename = basename.substring(idx + 1);
-   var parts = basename.split('/');
-   var resolved = [];
-   for (var i = 0; i < parts.length; i++) {
-     if (parts[i] === '' || parts[i] === '.') continue;
-     if (parts[i] === '..') {
-       if (resolved.length > 0) resolved.pop();
-       continue;
-     }
-     resolved.push(parts[i]);
-   }
-   basename = resolved.join('/');
-   if (!basename) basename = 'untitled.txt';
-   return basename;
- }
+  // Delegate to the shared sanitizer so this module cannot drift into a
+  // weaker clone again. It strips directory/traversal segments, reserved
+  // characters, NUL bytes and caps the length; it returns '' for empty
+  // input, so fall back to a usable default here.
+  return sanitizePathSegment(filename) || 'untitled.txt';
+}
 
 export default {
   openFileFromDisk: openFileFromDisk,
