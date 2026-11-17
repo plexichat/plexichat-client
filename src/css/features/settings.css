@@ -782,6 +782,10 @@
 
 .setting-tooltip:hover::after {
     content: attr(title);
+
+    /* Informational tooltip only: never let it intercept clicks meant for the
+       settings controls it floats over (matches the canonical .tooltip). */
+    pointer-events: none;
     position: absolute;
     bottom: 120%;
     left: 50%;
