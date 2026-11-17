@@ -49,7 +49,7 @@ export async function loadApplications() {
                             (app.description ? '<div class="application-description">' + settingsEscapeHtml(app.description) + '</div>' : '') +
                             '<div class="application-meta">' +
                                 '<span>Bot: ' + (app.bot ? 'Yes' : 'No') + '</span>' +
-                                '<span>ID: ' + String(app.id).slice(-8) + '</span>' +
+                                '<span>ID: ' + settingsEscapeHtml(String(app.id).slice(-8)) + '</span>' +
                             '</div>' +
                         '</div>' +
                         '<div class="application-actions">' +

@@ -5,6 +5,7 @@
 
 import { syncSettingToCloud, applyTheme, applyAccentColor, applyLayoutMode } from '../utils.js';
 import { readLocalSetting, writeLocalSetting } from '../storage.js';
+import { normalizeFontSize, findInputByValue } from './safe-style.js';
 
 
 /**
@@ -28,7 +29,7 @@ export function setupTheme() {
             if (outcome && outcome.ok === false) {
                 if (previousTheme) {
                     applyTheme(previousTheme, true);
-                    const prevInput = document.querySelector(`input[name="theme"][value="${previousTheme}"]`);
+                    const prevInput = findInputByValue('theme', previousTheme);
                     if (prevInput) prevInput.checked = true;
                 }
                 window.showToast('Failed to update theme', 'error');
@@ -47,7 +48,7 @@ export function setupTheme() {
             if (outcome && outcome.ok === false) {
                 if (previousAccent) {
                     applyAccentColor(previousAccent, true);
-                    const prevInput = document.querySelector(`input[name="accent"][value="${previousAccent}"]`);
+                    const prevInput = findInputByValue('accent', previousAccent);
                     if (prevInput) prevInput.checked = true;
                 }
                 window.showToast('Failed to update accent color', 'error');
@@ -62,11 +63,13 @@ export function setupTheme() {
     // Track the last saved font size so a refused write can restore it, and
     // keep the pending debounced write so the change handler can report its
     // real outcome instead of toasting success unconditionally.
-    let lastSavedFontSize = readLocalSetting('plexichat-font-size', '14');
+    let lastSavedFontSize = normalizeFontSize(readLocalSetting('plexichat-font-size', '14'));
     let pendingFontSizeSync = null;
     let fontSizeSyncTimer = null;
     fontSizeInput?.addEventListener('input', (e) => {
-        const size = e.target.value;
+        // A poisoned slider value (or a DOM-tampered one) must never reach
+        // the CSS custom property or the cloud writer unvalidated.
+        const size = normalizeFontSize(e.target.value);
         if (fontSizeValue) fontSizeValue.textContent = size + 'px';
         document.documentElement.style.setProperty('--font-size-base', size + 'px');
         writeLocalSetting('plexichat-font-size', size);
@@ -89,7 +92,7 @@ export function setupTheme() {
             window.showToast('Failed to update font size', 'error');
             return;
         }
-        if (fontSizeInput) lastSavedFontSize = fontSizeInput.value;
+        if (fontSizeInput) lastSavedFontSize = normalizeFontSize(fontSizeInput.value);
         window.showToast('Font size updated', 'success');
     });
 
@@ -175,7 +178,7 @@ export function setupTheme() {
             if (outcome && outcome.ok === false) {
                 if (previousLayout) {
                     applyLayoutMode(previousLayout, true);
-                    const prevInput = document.querySelector(`input[name="layout-mode"][value="${previousLayout}"]`);
+                    const prevInput = findInputByValue('layout-mode', previousLayout);
                     if (prevInput) prevInput.checked = true;
                 }
                 window.showToast('Failed to update layout mode', 'error');
@@ -186,7 +189,7 @@ export function setupTheme() {
     });
 
     const layoutMode = readLocalSetting('plexichat-layout-mode', 'next');
-    const layoutModeInput = document.querySelector(`input[name="layout-mode"][value="${layoutMode}"]`);
+    const layoutModeInput = findInputByValue('layout-mode', layoutMode);
     if (layoutModeInput) layoutModeInput.checked = true;
     applyLayoutMode(layoutMode);
 }
@@ -204,15 +207,15 @@ export function loadSavedTheme() {
         (window.PlexiTheme && window.PlexiTheme.getDefaultAccent && window.PlexiTheme.getDefaultAccent()) || '#54a98c';
     const theme = readLocalSetting('plexichat-theme', fallbackTheme);
     const accent = readLocalSetting('plexichat-accent', fallbackAccent);
-    const fontSize = readLocalSetting('plexichat-font-size', '14');
+    const fontSize = normalizeFontSize(readLocalSetting('plexichat-font-size', '14'));
     const compact = readLocalSetting('plexichat-compact') === 'true';
 
     applyTheme(theme);
-    const themeInput = document.querySelector(`input[name="theme"][value="${theme}"]`);
+    const themeInput = findInputByValue('theme', theme);
     if (themeInput) themeInput.checked = true;
 
     applyAccentColor(accent);
-    const accentInput = document.querySelector(`input[name="accent"][value="${accent}"]`);
+    const accentInput = findInputByValue('accent', accent);
     if (accentInput) accentInput.checked = true;
 
     const fontSizeInput = document.getElementById('font-size');

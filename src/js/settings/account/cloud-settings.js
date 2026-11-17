@@ -7,21 +7,7 @@ import { PlexiAPI } from '../../api.js';
 import { applyTheme, applyAccentColor, applyLayoutMode } from '../utils.js';
 import { readStorage, writeStorage } from '../../storage.js';
 import { settingFlag } from '../../ui/theme.js';
-
-/**
- * Safely finds a radio/checkbox input by its name and value without injecting
- * the (server-controlled) value into a CSS selector string.
- * @param {string} name - Input group name (constant, not user-supplied)
- * @param {string} value - Value to match against
- * @returns {HTMLInputElement|null}
- */
-function selectInputByValue(name, value) {
-    const inputs = document.querySelectorAll(`input[name="${name}"]`);
-    for (const input of inputs) {
-        if (input.value === String(value)) return input;
-    }
-    return null;
-}
+import { normalizeFontSize, findInputByValue } from '../appearance/safe-style.js';
 
 /**
  * Loads cloud settings and applies them to the UI
@@ -43,14 +29,14 @@ export async function loadCloudSettingsForSettingsPage() {
         if (settings.theme) {
             applyTheme(settings.theme);
             writeStorage('plexichat-theme', settings.theme);
-            const themeInput = selectInputByValue('theme', settings.theme);
+            const themeInput = findInputByValue('theme', settings.theme);
             if (themeInput) themeInput.checked = true;
         }
 
         if (settings.accent_color) {
             applyAccentColor(settings.accent_color);
             writeStorage('plexichat-accent', settings.accent_color);
-            const accentInput = selectInputByValue('accent', settings.accent_color);
+            const accentInput = findInputByValue('accent', settings.accent_color);
             if (accentInput) accentInput.checked = true;
         }
 
@@ -58,10 +44,14 @@ export async function loadCloudSettingsForSettingsPage() {
             const fontSizeInput = document.getElementById('font-size');
             const fontSizeValue = document.getElementById('font-size-value');
             if (fontSizeInput) {
-                fontSizeInput.value = settings.font_size;
-                if (fontSizeValue) fontSizeValue.textContent = settings.font_size + 'px';
-                document.documentElement.style.setProperty('--font-size-base', settings.font_size + 'px');
-                writeStorage('plexichat-font-size', settings.font_size);
+                // Server-supplied font size is untrusted: clamp it to the
+                // slider range before it reaches a CSS custom property or
+                // localStorage so a poisoned value cannot break the UI.
+                const fontSize = normalizeFontSize(settings.font_size);
+                fontSizeInput.value = fontSize;
+                if (fontSizeValue) fontSizeValue.textContent = fontSize + 'px';
+                document.documentElement.style.setProperty('--font-size-base', fontSize + 'px');
+                writeStorage('plexichat-font-size', fontSize);
             }
         }
 
@@ -91,7 +81,7 @@ export async function loadCloudSettingsForSettingsPage() {
         if (settings.layout_mode) {
             applyLayoutMode(settings.layout_mode);
             writeStorage('plexichat-layout-mode', settings.layout_mode);
-            const layoutModeInput = selectInputByValue('layout-mode', settings.layout_mode);
+            const layoutModeInput = findInputByValue('layout-mode', settings.layout_mode);
             if (layoutModeInput) layoutModeInput.checked = true;
         }
 
