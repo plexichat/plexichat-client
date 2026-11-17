@@ -4,7 +4,7 @@
  * Extracted from message-ui.js
  */
 
-import { escapeHtml, escapeAttribute, setSafeInnerHtml } from './message-sanitize.js';
+import { escapeHtml, escapeAttribute, escapeCssSelector, setSafeInnerHtml } from './message-sanitize.js';
 
 const MessageActions = {
     /**
@@ -222,7 +222,13 @@ const MessageActions = {
 
     /** Re-render a single message element in place using the renderer. */
     rerenderMessageElement(message, channelId) {
-        const el = document.querySelector(`.message[data-message-id="${window.CSS && window.CSS.escape ? window.CSS.escape(String(message.id)) : String(message.id)}"]`);
+        // Use the canonical selector escaper instead of an ad-hoc CSS.escape
+        // check with a raw fallback. In environments without window.CSS.escape
+        // the old fallback interpolated message.id verbatim, so a quote/bracket
+        // in a gateway-supplied id could widen the selector and replace an
+        // unrelated message row (or throw and abort the conversion flow).
+        const safeId = escapeCssSelector(String(message?.id ?? ''));
+        const el = document.querySelector(`.message[data-message-id="${safeId}"]`);
         if (!el || !window.MessageRenderer) return;
         const messages = (channelId && window.AppState?.messages?.[channelId]) || [message];
         const index = messages.findIndex((m) => String(m.id) === String(message.id));

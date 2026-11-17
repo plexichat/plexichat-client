@@ -372,7 +372,16 @@ window.MessageUI = window.MessageUI || (function () {
             });
         },
         updateMessageStatusInDOM(messageId, message) {
-            const msgEl = document.querySelector(`[data-message-id="${messageId}"]`);
+            // messageId ultimately comes from gateway/REST message payloads, i.e.
+            // untrusted data. Interpolating it verbatim into an attribute selector
+            // is a selector-injection sink: a value like
+            //   x"],[data-message-id="victim
+            // turns this into `[data-message-id="x"],[data-message-id="victim"]`
+            // and makes us mutate (and attach an onclick to) an unrelated row --
+            // or throw a SyntaxError that aborts the whole ack handler. Escape it
+            // the same way the other DOM lookups in this module do.
+            const safeMessageId = escapeCssSelector(String(messageId ?? ''));
+            const msgEl = document.querySelector(`[data-message-id="${safeMessageId}"]`);
             if (!msgEl) return;
 
             const statusEl = msgEl.querySelector('.status-icon');
