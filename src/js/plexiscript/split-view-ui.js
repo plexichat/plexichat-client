@@ -9,11 +9,13 @@ import {
   lineNumbers,
   highlightActiveLine,
   drawSelection,
+} from '@codemirror/view';
+import {
   syntaxHighlighting,
   defaultHighlightStyle,
   bracketMatching,
   indentOnInput,
-} from '@codemirror/view';
+} from '@codemirror/language';
 import { history, defaultKeymap, historyKeymap } from '@codemirror/commands';
 import { javascript } from '@codemirror/lang-javascript';
 

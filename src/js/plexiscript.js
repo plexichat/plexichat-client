@@ -12,6 +12,18 @@ import { createQuickOpen } from './plexiscript/quick-open.js';
 import { createPersist } from './plexiscript/persist.js';
 import { createLifecycle } from './plexiscript/lifecycle.js';
 import { diffReplaceOp } from './plexiscript/vcs.js';
+// Deep feature factories. These were authored as self-contained modules but
+// were never registered in this entry point, leaving their features unreachable
+// from the editor. Each factory only closes over __ctx, so registering them here
+// (after the core factories) makes them live without changing the extracted
+// sections themselves. The DOM-free helpers they build on (split-panes,
+// quick-open-rank, recent-files, param-hints, staging, commit-message) are
+// imported transitively by these factories.
+import { createSplitViewUI } from './plexiscript/split-view-ui.js';
+import { createDebugWorkbench } from './plexiscript/debug-workbench.js';
+import { createQuickOpenPalette } from './plexiscript/quick-open-palette.js';
+import { createIntellisenseUX } from './plexiscript/intellisense-ux.js';
+import { createVcsWorkbench } from './plexiscript/vcs-workbench.js';
 
 /**
  * Plexiscript Code Editor Artifact
@@ -313,6 +325,17 @@ var PlexiscriptManager = (function () {
         if ((e.ctrlKey || e.metaKey) && e.key === "p") {
           e.preventDefault();
           openQuickOpen();
+        }
+        // Deep workbench shortcuts (distinct from F5/F9/F10/F11 debug steps and
+        // Ctrl+P quick open). These are the UI entry points for the debug
+        // workbench and the local VCS workbench.
+        if ((e.ctrlKey || e.metaKey) && e.shiftKey && String(e.key).toLowerCase() === "d") {
+          e.preventDefault();
+          __ctx.debugWorkbench.open();
+        }
+        if ((e.ctrlKey || e.metaKey) && e.shiftKey && String(e.key).toLowerCase() === "g") {
+          e.preventDefault();
+          __ctx.vcsWorkbench.open();
         }
         if (e.key === "Escape") {
           closeFindReplace();
@@ -827,6 +850,9 @@ var PlexiscriptManager = (function () {
     updateStatusBar,
     closePlexiscript,
     onLocalContentChange,
+    // Late-bound editor accessors consumed by the IntelliSense UX factory.
+    getContent: getContentModule,
+    getCursorPosition: getCursorPositionModule,
   });
 
   Object.assign(__ctx, createIcons(__ctx));
@@ -841,6 +867,48 @@ var PlexiscriptManager = (function () {
   Object.assign(__ctx, createFindReplace(__ctx));
   Object.assign(__ctx, createPersist(__ctx));
   Object.assign(__ctx, createLifecycle(__ctx));
+
+  // ---- Deep feature factories ---------------------------------------------
+  // Register each factory under its own key (their `open`/`close`/`render`
+  // methods would otherwise clobber one another when flattened into __ctx),
+  // then bridge the shared entry points the rest of the editor already calls.
+  var splitViewUI = createSplitViewUI(__ctx);
+  var debugWorkbench = createDebugWorkbench(__ctx);
+  var quickOpenPalette = createQuickOpenPalette(__ctx);
+  var intellisenseUX = createIntellisenseUX(__ctx);
+  var vcsWorkbench = createVcsWorkbench(__ctx);
+
+  __ctx.splitViewUI = splitViewUI;
+  __ctx.debugWorkbench = debugWorkbench;
+  __ctx.quickOpenPalette = quickOpenPalette;
+  __ctx.intellisenseUX = intellisenseUX;
+  __ctx.vcsWorkbench = vcsWorkbench;
+
+  // Split editor: the existing "-split-view" toolbar button calls the
+  // `toggleSplitView` delegate, which now drives the richer two-pane UI.
+  __ctx.toggleSplitView = function (...a) { return splitViewUI.toggleSplit(...a); };
+  __ctx.renderSplitView = function (...a) { return splitViewUI.updateSplitButton(...a); };
+
+  // Quick Open: the recency-aware palette supersedes the older basic palette so
+  // there is a single Quick Open feature behind Ctrl+P and the toolbar button.
+  __ctx.openQuickOpen = function (...a) { return quickOpenPalette.open(...a); };
+  __ctx.closeQuickOpen = function (...a) { return quickOpenPalette.close(...a); };
+
+  // IntelliSense UX: route the existing Ctrl+Space / signature triggers to the
+  // richer completion+documentation layer (the older runpanel implementation
+  // stays registered but is no longer the active completion UI).
+  __ctx.showCompletions = function (...a) { return intellisenseUX.showCompletions(...a); };
+  __ctx.showSignatureHelp = function (...a) { return intellisenseUX.showSignatureHelp(...a); };
+
+  // Introspectable registry used by the registration test and by callers that
+  // want a feature handle without reaching into the private __ctx bag.
+  __ctx.deepFeatures = {
+    splitView: splitViewUI,
+    debugWorkbench: debugWorkbench,
+    quickOpenPalette: quickOpenPalette,
+    intellisenseUX: intellisenseUX,
+    vcsWorkbench: vcsWorkbench,
+  };
 
   // Hoisted delegates so the rest of this module and its public API can
   // keep referencing extracted sections by their original names.
@@ -885,6 +953,17 @@ var PlexiscriptManager = (function () {
     close: closePlexiscript,
     handleRemoteOp: handleRemoteOp,
     handleRemoteSync: handleRemoteSync,
+
+    // Deep PlexiScript feature entry points. Each is registered in __ctx above
+    // and reachable from the editor via a toolbar hook or keyboard shortcut.
+    getContext: function () { return __ctx; },
+    openDebugWorkbench: function (...a) { return debugWorkbench.open(...a); },
+    closeDebugWorkbench: function (...a) { return debugWorkbench.close(...a); },
+    openVcsWorkbench: function (...a) { return vcsWorkbench.open(...a); },
+    closeVcsWorkbench: function (...a) { return vcsWorkbench.close(...a); },
+    openQuickOpenPalette: function (...a) { return quickOpenPalette.open(...a); },
+    toggleSplitView: function (...a) { return splitViewUI.toggleSplit(...a); },
+    showIntellisenseCompletions: function (...a) { return intellisenseUX.showCompletions(...a); },
   };
 })();
 
