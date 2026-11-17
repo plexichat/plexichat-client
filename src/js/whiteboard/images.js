@@ -16,6 +16,39 @@ export function createImagesUi(ctx) {
 
   const MAX_IMAGE_DATA_URL = 650000;
 
+  // Locally embedded images are always downscaled to a PNG data URL (see
+  // insertImageFromFile), and the same policy is enforced for imported boards
+  // by sanitizeBoard(). A live `image` op from a collaborator must obey it too:
+  // otherwise a peer could push `http://attacker/track.png` and make every
+  // viewer's browser fetch it (privacy leak / tracking beacon), or smuggle a
+  // `data:image/svg+xml` or `javascript:` URL into an <img> sink. The whitelist
+  // below only accepts bounded raster data URLs.
+  const REMOTE_IMAGE_SRC_RE =
+    /^data:image\/(?:png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=\s]+$/;
+
+  function sanitizeRemoteImage(image) {
+    if (!image || typeof image !== "object") return null;
+    var src = typeof image.src === "string" ? image.src : "";
+    if (src.length > MAX_IMAGE_DATA_URL || !REMOTE_IMAGE_SRC_RE.test(src)) {
+      return null;
+    }
+    var id = (typeof image.id === "string" || typeof image.id === "number")
+      ? String(image.id) : "";
+    if (!id || id.length > 128) return null;
+    function finite(value, fallback) {
+      var n = Number(value);
+      return Number.isFinite(n) ? n : fallback;
+    }
+    return {
+      id: id,
+      x: finite(image.x, 0),
+      y: finite(image.y, 0),
+      w: Math.min(1024, Math.max(1, finite(image.w, 100))),
+      h: Math.min(1024, Math.max(1, finite(image.h, 80))),
+      src: src,
+    };
+  }
+
   function insertImageFromFile(file) {
     if (!file) return;
     if (!/^image\//.test(file.type)) {

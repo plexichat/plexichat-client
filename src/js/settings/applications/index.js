@@ -3,7 +3,7 @@
  * @module settings/applications
  */
 
-import { settingsEscapeHtml } from '../utils.js';
+import { settingsEscapeHtml, settingsEscapeAttribute } from '../utils.js';
 import { PlexiAPI } from '../../api.js';
 
 let currentAppId = null;
@@ -32,8 +32,18 @@ export async function loadApplications() {
                 list.innerHTML = '<div class="empty-state"><p>No applications yet. Create one to get started!</p></div>';
             } else {
                 list.innerHTML = apps.map(function(app) {
-                    return '<div class="application-card" data-app-id="' + String(app.id) + '">' +
-                        '<div class="application-icon">' + (app.icon_emoji || '<i class="ph ph-robot"></i>') + '</div>' +
+                    // `icon_emoji` is a free-form, user-editable field (see the
+                    // create/edit form below) served back by the API. Interpolating
+                    // it raw into innerHTML is a stored-XSS sink: a value such as
+                    // `<img src=x onerror=...>` became live markup. Escape the
+                    // field as text and keep only the hardcoded robot glyph as
+                    // trusted markup. `id` lands in an attribute, so it goes
+                    // through the attribute escaper rather than String().
+                    var icon = app.icon_emoji
+                        ? settingsEscapeHtml(app.icon_emoji)
+                        : '<i class="ph ph-robot"></i>';
+                    return '<div class="application-card" data-app-id="' + settingsEscapeAttribute(app.id) + '">' +
+                        '<div class="application-icon">' + icon + '</div>' +
                         '<div class="application-info">' +
                             '<div class="application-name">' + settingsEscapeHtml(app.name || 'Unnamed') + '</div>' +
                             (app.description ? '<div class="application-description">' + settingsEscapeHtml(app.description) + '</div>' : '') +
