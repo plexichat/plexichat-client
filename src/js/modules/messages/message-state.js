@@ -893,6 +893,16 @@ window.MessageState = window.MessageState || (function() {
             this.stopTypingIndicator();
         },
 
+        // Presence updates change a dot class, not the message itself. Apply
+        // them in place so a status flip never triggers a message-list repaint.
+        refreshMessagePresence(authorId) {
+            const ui = window.MessageUI;
+            if (ui && typeof ui.updatePresenceInDOM === 'function') {
+                return ui.updatePresenceInDOM(authorId);
+            }
+            return 0;
+        },
+
         incrementUnreadBelow() {
             const scrollBtn = document.getElementById("scroll-to-bottom-btn");
             if (!scrollBtn || scrollBtn.classList.contains("hidden")) return;

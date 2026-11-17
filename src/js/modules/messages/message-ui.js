@@ -92,6 +92,102 @@ window.MessageUI = window.MessageUI || (function () {
             return batch.length;
         },
 
+        // Rows are reused across repaints unless a render-relevant field
+        // changed. Presence is deliberately excluded: status flips are applied
+        // in place by updatePresenceInDOM so they never rebuild the list, and
+        // typing events only touch the indicator.
+        messageSignature(message, compact = false) {
+            const reactions = (message.reactions || []).map(r => `${r.emoji}:${r.count}:${r.me ? 1 : 0}`).join(',');
+            const readers = (message.read_by || []).map(r => String((r && r.id) ?? r)).join(',');
+            return [
+                String(message.id ?? ''), String(message.content ?? ''),
+                String(message.edited_at ?? ''), String(message.author_id ?? ''),
+                String(message.author_username ?? ''), String(message.reply_to_id ?? ''),
+                String(message.deleted === true), String(message.metadata?.automod_removed === true),
+                String(message.metadata?.system === true), String(message.message_type ?? ''),
+                String(message.embeds_suppressed === true), String(message.metadata?.embeds_suppressed === true),
+                reactions, readers, String(message.read_count || 0),
+                String(message.delivery_count || 0), String((message.attachments || []).length),
+                String((message.embeds || []).length), String(compact ? 1 : 0),
+                message.poll ? JSON.stringify(message.poll) : '',
+            ].join('|');
+        },
+
+        _shouldCompactAt(messages, index) {
+            const compactEnabled = AppState.messagingSettings?.compact_messages_enabled
+                ?? (readStorage('plexichat-compact-messages-enabled') !== 'false');
+            if (!compactEnabled || index <= 0) return false;
+            const current = messages[index];
+            const prev = messages[index - 1];
+            const timeDiff = Math.abs(normalizeTimestampMs(current.created_at) - normalizeTimestampMs(prev.created_at));
+            return String(current.author_id) === String(prev.author_id)
+                && timeDiff < 5 * 60 * 1000
+                && !current.reply_to_id;
+        },
+
+        /** Update presence dots for one author in place; never rebuild rows. */
+        updatePresenceInDOM(authorId) {
+            let updated = 0;
+            document.querySelectorAll('.message[data-author-id]').forEach((row) => {
+                if (String(row.dataset.authorId) !== String(authorId)) return;
+                const dot = row.querySelector('.presence-dot');
+                if (!dot) return;
+                const status = (typeof window.getAuthorPresence === 'function'
+                    ? window.getAuthorPresence(authorId)
+                    : 'offline') || 'offline';
+                const className = `presence-dot ${status}`;
+                if (dot.className !== className) {
+                    dot.className = className;
+                    updated += 1;
+                }
+            });
+            return updated;
+        },
+
+        /**
+         * Reconcile the existing rows against channel state. Unchanged rows keep
+         * their DOM node (and therefore focus, listeners and media state); only
+         * rows whose signature changed are rebuilt. Returns counters so perf
+         * tests can assert how little work a repaint performed.
+         */
+        patchMessages(channelId, handlers) {
+            const list = document.getElementById('messages-list');
+            const result = { reused: 0, replaced: 0, removed: 0, total: 0, virtual: false };
+            if (!list) return result;
+            if (list._virtual) { result.virtual = true; return result; }
+
+            const messages = AppState.messages[channelId] || [];
+            const existing = new Map();
+            list.querySelectorAll('.message').forEach((el) => {
+                existing.set(String(el.dataset.messageId), el);
+            });
+            const wanted = new Set();
+            result.total = messages.length;
+
+            messages.forEach((message, index) => {
+                const id = String(message.id ?? '');
+                wanted.add(id);
+                const signature = this.messageSignature(message, this._shouldCompactAt(messages, index));
+                let el = existing.get(id);
+                if (el && el._signature === signature) {
+                    result.reused += 1;
+                } else {
+                    const fresh = this.createMessageElement(message, messages, index, handlers);
+                    fresh._signature = signature;
+                    if (el) el.remove();
+                    el = fresh;
+                    result.replaced += 1;
+                }
+                // Re-appending an existing node preserves its identity while
+                // restoring the order of the channel's messages.
+                list.appendChild(el);
+            });
+            existing.forEach((el, id) => {
+                if (!wanted.has(id)) { el.remove(); result.removed += 1; }
+            });
+            return result;
+        },
+
         renderMessages(channelId, handlers, force) {
             const now = Date.now();
             // Only throttle repeated re-renders of the SAME channel (e.g. rapid WS
@@ -150,6 +246,13 @@ window.MessageUI = window.MessageUI || (function () {
             }
             if (window.MessageVirtualList) window.MessageVirtualList.clear(list);
 
+            // A repaint of the same channel can reuse every unchanged row.
+            // Presence/typing events therefore cost no message DOM work at all.
+            if (list.dataset.renderedChannel === String(channelId) && list.querySelector('.message')) {
+                const patched = this.patchMessages(channelId, handlers);
+                if (!patched.virtual) return patched;
+            }
+
             const INITIAL_RENDER_COUNT = 100;
             const totalCount = messages.length;
             const startIndex = Math.max(0, totalCount - INITIAL_RENDER_COUNT);
@@ -187,6 +290,7 @@ window.MessageUI = window.MessageUI || (function () {
 
             list.innerHTML = "";
             list.appendChild(fragment);
+            list.dataset.renderedChannel = String(channelId);
         },
 
         renderFullConversation(channelId, handlers, force) {
@@ -337,6 +441,7 @@ window.MessageUI = window.MessageUI || (function () {
             if (typeof MessageRenderer !== 'undefined' && typeof MessageRenderer.labelMessageRow === 'function') {
                 MessageRenderer.labelMessageRow(el, msg);
             }
+            el._signature = this.messageSignature(msg, shouldCompact);
             return el;
         },
 
