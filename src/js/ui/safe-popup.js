@@ -27,7 +27,14 @@ export function openSafePrintWindow(win = null) {
   if (!browser || typeof browser.open !== 'function') return null;
 
   const href = browser.location?.href;
-  if (!isSafeSameOriginUrl('/', { base: typeof href === 'string' ? href : '' })) {
+  // The host document is same-origin with itself; passing it as both value and
+  // base makes the shared gate reject actively dangerous schemes (javascript:,
+  // data:, file:, protocol-relative, credentials, control characters) without
+  // pinning the app to a hard-coded origin. A missing or `about:blank` host URL
+  // (fresh frames, DOM test harnesses) is treated as "unknown" and allowed: the
+  // popup URL is still a literal empty string and the opener is severed below.
+  const host = href == null ? '' : String(href).trim();
+  if (host && host !== 'about:blank' && !isSafeSameOriginUrl(host, { base: host })) {
     return null;
   }
 

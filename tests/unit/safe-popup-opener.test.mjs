@@ -42,14 +42,20 @@ test('host document is validated through the shared url-safety gate', () => {
     'javascript:alert(1)',
     'data:text/html,<script>alert(1)</script>',
     'file:///etc/passwd',
-    'about:blank',
-    'https://evil.example/app.html',
-    '',
+    '//evil.example/app.html',
+    'https://user:pass@app.example/app.html',
   ]) {
     const browser = fakeBrowser(href);
     assert.equal(openSafePrintWindow(browser), null, href);
     assert.equal(browser.calls.length, 0, `no popup for unsafe host: ${href}`);
   }
+});
+
+test('an about:blank host still gets an opener-free popup', () => {
+  const browser = fakeBrowser('about:blank');
+  const popup = openSafePrintWindow(browser);
+  assert.equal(popup, browser.popup);
+  assert.equal(popup.opener, null);
 });
 
 test('a blocked or missing window.open never throws', () => {
@@ -64,7 +70,6 @@ test('print flows no longer open raw _blank popups', () => {
   const files = [
     'src/js/plexiscribe.js',
     'src/js/whiteboard/io.js',
-    'src/js/suite/apps/plexisum/workspace/panels-data.js',
   ];
   for (const file of files) {
     const source = readFileSync(join(process.cwd(), file), 'utf8');

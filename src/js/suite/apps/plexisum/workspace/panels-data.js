@@ -5,6 +5,7 @@ import { deleteSumFeature, listSumFeatures, sortSumRange } from '../../../../api
 import { validateNamedRange, validateScenario } from '../presets.js';
 import { goalSeek, minimize } from '../solver.js';
 import { oneVariableDataTable, twoVariableDataTable, parseValueList } from '../datatables.js';
+import { openSafePrintWindow } from '../../../../ui/safe-popup.js';
 
 /** True when a single cell value satisfies one filter criterion. */
 export function filterMatches(value, criterion) {
