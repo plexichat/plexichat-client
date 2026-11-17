@@ -1526,3 +1526,42 @@
     flex: 1;
     min-width: 0;
 }
+
+/* ── storage category breakdown ─────────────────────────────────────────── */
+.plexistash-storage-breakdown-bar {
+    display: flex;
+    width: 100%;
+    height: 8px;
+    margin-top: 10px;
+    overflow: hidden;
+    background: var(--bg-tertiary, rgb(127 127 127 / 20%));
+    border-radius: 999px;
+}
+.plexistash-storage-breakdown-segment {
+    display: block;
+    height: 100%;
+    min-width: 2px;
+}
+.plexistash-storage-breakdown-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+}
+.plexistash-storage-breakdown-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--text-muted);
+    font-size: var(--text-xs, 0.75rem);
+}
+.plexistash-storage-breakdown-swatch {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+}
+.plexistash-storage-breakdown-value {
+    font-variant-numeric: tabular-nums;
+}

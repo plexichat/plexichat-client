@@ -8,6 +8,7 @@
  */
 
 import { ensureStashDropzone } from './upload.js';
+import { renderStorageBreakdown } from './storage-breakdown.js';
 import { bindFileManagerKeyboard } from './file-manager-keys.js';
 import { formatStorageBytes, getStorageQuota } from '../../../api/storage-quota.js';
 
@@ -734,6 +735,14 @@ export async function hydrateStashStorage(container) {
                 : `Tier: ${status.tier || 'standard'}`;
             card.appendChild(source);
         }
+        // Optional per-category breakdown from the quota endpoint. The bars
+        // and legend are additive; totals above remain authoritative.
+        const breakdown = renderStorageBreakdown({
+            breakdown: status.breakdown || status.categories || status.usage_by_category,
+            usedBytes: status.used_bytes,
+            formatBytes: formatStorageBytes,
+        });
+        if (breakdown) card.appendChild(breakdown);
     } catch {
         card.replaceChildren();
         const failed = document.createElement('span');
