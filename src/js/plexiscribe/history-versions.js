@@ -6,6 +6,20 @@
 
 const BUCKET_MS = 5 * 60 * 1000;
 
+// Bounds for history data supplied by getArtifactOps(). The op log is
+// attacker-influenced (a hostile peer or a compromised API response): an
+// unbounded log used to produce an unbounded number of version objects, an
+// unbounded per-version `counts` map (one key per distinct op_type string),
+// and ultimately one DOM row per version in the history panel. Cap all of
+// these so grouping and painting stay constant-bounded.
+export const MAX_HISTORY_OPS = 2000;
+export const MAX_HISTORY_VERSIONS = 250;
+export const MAX_OP_TYPE_LENGTH = 64;
+export const MAX_OP_TYPES = 24;
+export const MAX_SUMMARY_LENGTH = 300;
+export const MAX_LABEL_LENGTH = 120;
+export const MAX_HISTORY_LABELS = 500;
+
 function opOf(entry) {
     return (entry && entry.op) || entry || {};
 }
@@ -19,8 +33,8 @@ function timestampOf(entry) {
 
 function actorOf(entry) {
     const op = opOf(entry);
-    if (entry && entry.actor_id != null) return String(entry.actor_id);
-    if (op.actor_id != null) return String(op.actor_id);
+    if (entry && entry.actor_id != null) return String(entry.actor_id).slice(0, 128);
+    if (op.actor_id != null) return String(op.actor_id).slice(0, 128);
     return 'unknown';
 }
 
@@ -33,9 +47,13 @@ function actorOf(entry) {
 export function groupHistoryOps(ops) {
     const versions = [];
     let current = null;
+    // Sort then keep only the most recent ops. Slicing by count (instead of
+    // breaking out of the grouping loop) keeps the newest revisions, which is
+    // what the reversed, newest-first result is meant to show.
     const sorted = (Array.isArray(ops) ? ops : [])
         .slice()
-        .sort((a, b) => timestampOf(a) - timestampOf(b));
+        .sort((a, b) => timestampOf(a) - timestampOf(b))
+        .slice(-MAX_HISTORY_OPS);
 
     sorted.forEach((entry) => {
         const op = opOf(entry);
@@ -61,18 +79,28 @@ export function groupHistoryOps(ops) {
         if (snapshot) current = null;
     });
 
-    return versions.reverse();
+    // Keep only the newest versions before handing them to the DOM renderer.
+    return versions.reverse().slice(0, MAX_HISTORY_VERSIONS);
 }
 
 /** Short human-readable summary of a version for the history list. */
 export function summarizeVersion(version) {
-    const counts = {};
+    // Null prototype: op_type is attacker-controlled, so a plain `{}` would
+    // let keys like "__proto__"/"constructor" hit inherited properties.
+    const counts = Object.create(null);
     (version.ops || []).forEach((entry) => {
-        const type = opOf(entry).op_type || 'edit';
+        const type = String(opOf(entry).op_type || 'edit').slice(0, MAX_OP_TYPE_LENGTH);
+        // Once the distinct-type budget is spent, keep counting only types we
+        // already track; never grow the map without bound.
+        if (!Object.prototype.hasOwnProperty.call(counts, type) &&
+            Object.keys(counts).length >= MAX_OP_TYPES) return;
         counts[type] = (counts[type] || 0) + 1;
     });
     const parts = Object.keys(counts).sort().map((type) => counts[type] + ' ' + type);
-    return parts.length ? parts.join(' · ') : 'No operations';
+    const summary = parts.length ? parts.join(' · ') : 'No operations';
+    return summary.length > MAX_SUMMARY_LENGTH
+        ? summary.slice(0, MAX_SUMMARY_LENGTH) + '…'
+        : summary;
 }
 
 /** Stable key for a version so user labels survive re-grouping. */
@@ -82,8 +110,15 @@ export function versionKey(version) {
 
 /** Resolve a user-defined checkpoint label, falling back to the generated one. */
 export function labelOf(version, labels) {
-    const custom = labels && labels[versionKey(version)];
-    return custom ? String(custom) : String((version && version.label) || 'Edits');
+    const key = versionKey(version);
+    // Only honour an own property: an inherited Object.prototype key must
+    // never be treated as a stored checkpoint name. Clamp the length so a
+    // poisoned label cannot produce an unbounded text/DOM node.
+    const custom = labels && Object.prototype.hasOwnProperty.call(labels, key)
+        ? labels[key]
+        : null;
+    if (custom) return String(custom).slice(0, MAX_LABEL_LENGTH);
+    return String((version && version.label) || 'Edits').slice(0, MAX_LABEL_LENGTH);
 }
 
 /** A bounded, escaped-free snippet of a saved snapshot for preview panes. */

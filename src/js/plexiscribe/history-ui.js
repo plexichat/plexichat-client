@@ -1,6 +1,9 @@
 // Revision history UI with a version browser: ops are grouped into reviewable
 // revisions, each with a preview and (for saved snapshots) a restore action.
-import { groupHistoryOps, summarizeVersion, snapshotSnippet, versionKey, labelOf } from './history-versions.js';
+import {
+  groupHistoryOps, summarizeVersion, snapshotSnippet, versionKey, labelOf,
+  MAX_LABEL_LENGTH, MAX_HISTORY_LABELS,
+} from './history-versions.js';
 
 export function createHistoryUi(ctx) {
   const state = ctx.state;
@@ -40,7 +43,9 @@ export function createHistoryUi(ctx) {
   function renderHistoryPanel(ops) {
     closeHistory();
     const versions = groupHistoryOps(ops);
-    const labels = state.historyLabels || (state.historyLabels = {});
+    // Null-prototype label map: version keys are attacker-influenced strings,
+    // so inherited Object.prototype keys must never be readable as labels.
+    const labels = state.historyLabels || (state.historyLabels = Object.create(null));
     const panel = document.createElement('div');
     panel.id = 'plexiscribe-history-panel';
     panel.className = 'plexiscribe-history-panel';
@@ -168,12 +173,22 @@ export function createHistoryUi(ctx) {
         labelInput.type = 'text';
         labelInput.className = 'plexiscribe-history-label-input';
         labelInput.placeholder = 'Name this checkpoint';
-        labelInput.value = labels[versionKey(version)] || '';
+        const versionLabelKey = versionKey(version);
+        labelInput.value = Object.prototype.hasOwnProperty.call(labels, versionLabelKey)
+          ? labels[versionLabelKey] : '';
         labelInput.setAttribute('aria-label', 'Label for ' + displayLabel);
         labelInput.addEventListener('change', function () {
-          const value = String(labelInput.value || '').trim().slice(0, 80);
-          if (value) labels[versionKey(version)] = value;
-          else delete labels[versionKey(version)];
+          const value = String(labelInput.value || '').trim().slice(0, MAX_LABEL_LENGTH);
+          if (value) {
+            // Bound the map: updates to existing keys stay allowed, but once
+            // the budget is spent no new checkpoint names are stored.
+            if (Object.prototype.hasOwnProperty.call(labels, versionLabelKey) ||
+                Object.keys(labels).length < MAX_HISTORY_LABELS) {
+              labels[versionLabelKey] = value;
+            }
+          } else {
+            delete labels[versionLabelKey];
+          }
           const named = labelOf(version, labels);
           label.textContent = named + (version.created_at ? ' · ' + formatTimestamp(version.created_at) : '');
           previewBtn.setAttribute('aria-label', 'Preview ' + named);
