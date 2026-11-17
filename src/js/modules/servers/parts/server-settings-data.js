@@ -121,16 +121,25 @@ async function loadServerInvites(serverId) {
         return;
     }
     
-    list.innerHTML = invites.map(invite => `
+    const toCount = (value) => {
+        const n = Number(value);
+        return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+    };
+    list.innerHTML = invites.map(invite => {
+        const uses = toCount(invite.uses);
+        const maxUses = invite.max_uses ? toCount(invite.max_uses) : 0;
+        const usesText = `${uses}${maxUses ? '/' + maxUses : ''} uses`;
+        return `
         <div class="invite-item" data-code="${window.escapeAttribute(encodeURIComponent(invite.code))}">
             <div class="invite-info">
                 <span class="invite-code">${window.escapeHtml(invite.code)}</span>
-                <span class="invite-uses">${invite.uses || 0}${invite.max_uses ? '/' + invite.max_uses : ''} uses</span>
+                <span class="invite-uses">${window.escapeHtml(usesText)}</span>
                 <span class="invite-creator">by ${window.escapeHtml(invite.inviter?.username || 'Unknown')}</span>
             </div>
             <button class="btn btn-small btn-danger delete-invite-btn" title="Delete this invite">Delete</button>
         </div>
-    `).join('');
+    `;
+    }).join('');
     
     list.querySelectorAll('.delete-invite-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
