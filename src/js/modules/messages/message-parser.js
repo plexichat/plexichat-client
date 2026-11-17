@@ -79,6 +79,23 @@ const MessageParser = {
         // point: it lifts ``//x`` to ``https://x`` first and then
         // routes back through this gate.
         const trimmed = String(url).trim();
+        if (!trimmed) return false;
+        // The WHATWG URL parser strips ASCII tab/newline (and other C0
+        // control characters) *anywhere* in a URL before resolving the
+        // scheme and authority.  Our separator guard below only inspects the
+        // first two code units, so "/\t/evil.com" or "/\n\\evil.com" slip
+        // past it and the browser resolves them as the off-site authority
+        // "//evil.com" — an open redirect / off-site resource load even
+        // though the gate reported the URL as safe.  Legitimate media URLs
+        // never contain raw control characters, so reject them outright.
+        // This also neutralises attempts to smuggle a different scheme past
+        // the allow list with embedded control characters ("java\tscript:").
+        // Check code units directly rather than with a control-character
+        // regex literal (which linters reject and is easy to mis-escape).
+        for (let i = 0; i < trimmed.length; i += 1) {
+            const code = trimmed.charCodeAt(i);
+            if (code <= 0x1F || code === 0x7F) return false;
+        }
         const lower = trimmed.toLowerCase();
         // Reject protocol-relative URLs explicitly. The allow list below
         // contains "/" and "//host/path".startsWith("/") is true, so

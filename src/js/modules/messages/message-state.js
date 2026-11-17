@@ -19,6 +19,21 @@ function isSystemEvent(message) {
     return String(message.author_id) === '0';
 }
 
+// Gateway/REST payload fields (channel_id, user_id, author_id, ...) are used
+// as keys on plain-object state maps (AppState.messages / unreadCounts /
+// typingUsers).  A compromised or malicious peer can send the special object
+// keys below: indexing AppState.typingUsers with "__proto__" resolves to
+// Object.prototype, so writing/deleting a nested property mutates every
+// object in the realm (e.g. `delete Object.prototype.toString`, or planting
+// `Object.prototype.isAdmin`).  "constructor" / "prototype" cause the same
+// inherited-key confusion and make lookups call Object.prototype methods,
+// throwing TypeErrors inside gateway handlers.  Real ids are numeric or
+// UUID-like strings, so rejecting these three keys loses no valid traffic.
+const UNSAFE_STATE_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
+function isSafeStateKey(value) {
+    return value !== null && value !== undefined && !UNSAFE_STATE_KEYS.has(String(value));
+}
+
 window.MessageState = window.MessageState || (function() {
     return {
         messagesFetchedAt: {},
@@ -601,6 +616,7 @@ window.MessageState = window.MessageState || (function() {
         },
 
         handleNewMessage(data, handlers) {
+            if (!data || !isSafeStateKey(data.channel_id)) return;
             const channelId = data.channel_id;
             if (!AppState.messages[channelId]) AppState.messages[channelId] = [];
             if (!AppState.messages[channelId].find(m => String(m.id) === String(data.id))) {
@@ -635,7 +651,7 @@ window.MessageState = window.MessageState || (function() {
                     }
                 }
             }
-            if (AppState.typingUsers[channelId]?.[data.author_id]) {
+            if (isSafeStateKey(data.author_id) && AppState.typingUsers[channelId]?.[data.author_id]) {
                 const entry = AppState.typingUsers[channelId][data.author_id];
                 if (entry.timeoutId) clearTimeout(entry.timeoutId);
                 delete AppState.typingUsers[channelId][data.author_id];
@@ -644,6 +660,7 @@ window.MessageState = window.MessageState || (function() {
         },
 
         handleMessageUpdate(data, handlers) {
+            if (!data || !isSafeStateKey(data.channel_id)) return;
             const channelId = data.channel_id;
             if (!AppState.messages[channelId]) return;
             const index = AppState.messages[channelId].findIndex(m => String(m.id) === String(data.id));
@@ -662,6 +679,9 @@ window.MessageState = window.MessageState || (function() {
         },
 
         handleMessageDelete(data, handlers) {
+            // A missing channel_id is allowed (the handler searches for the
+            // message below), but an unsafe *present* key must be rejected.
+            if (!data || (data.channel_id != null && !isSafeStateKey(data.channel_id))) return;
             let channelId = data.channel_id;
             const msgIdStr = String(data.id);
 
@@ -708,6 +728,7 @@ window.MessageState = window.MessageState || (function() {
         },
 
         handleMessageAck(data) {
+            if (!data || !isSafeStateKey(data.channel_id) || !isSafeStateKey(data.user_id)) return;
             const { channel_id, user_id, message_id } = data;
             if (!AppState.messages[channel_id]) return;
 
@@ -783,6 +804,7 @@ window.MessageState = window.MessageState || (function() {
         },
 
         handleReactionAdd(data, renderCallback) {
+            if (!data || !isSafeStateKey(data.channel_id)) return;
             const channelId = String(data.channel_id);
             if (!AppState.messages[channelId]) return;
             const message = AppState.messages[channelId].find(m => String(m.id) === String(data.message_id));
@@ -799,6 +821,7 @@ window.MessageState = window.MessageState || (function() {
         },
 
         handleReactionRemove(data, renderCallback) {
+            if (!data || !isSafeStateKey(data.channel_id)) return;
             const channelId = String(data.channel_id);
             if (!AppState.messages[channelId]) return;
             const message = AppState.messages[channelId].find(m => String(m.id) === String(data.message_id));
@@ -814,6 +837,7 @@ window.MessageState = window.MessageState || (function() {
 
         // Moderator cleared every reaction of one emoji on this message.
         handleReactionRemoveEmoji(data, renderCallback) {
+            if (!data || !isSafeStateKey(data.channel_id)) return;
             const channelId = String(data.channel_id);
             if (!AppState.messages[channelId]) return;
             const message = AppState.messages[channelId].find(m => String(m.id) === String(data.message_id));
@@ -826,6 +850,7 @@ window.MessageState = window.MessageState || (function() {
         },
 
         handleReactionRemoveAll(data, renderCallback) {
+            if (!data || !isSafeStateKey(data.channel_id)) return;
             const channelId = String(data.channel_id);
             if (!AppState.messages[channelId]) return;
             const message = AppState.messages[channelId].find(m => String(m.id) === String(data.message_id));
@@ -850,6 +875,7 @@ window.MessageState = window.MessageState || (function() {
         },
 
         handleTypingStart(data) {
+            if (!data || !isSafeStateKey(data.channel_id) || !isSafeStateKey(data.user_id)) return;
             if (String(data.channel_id) !== String(AppState.currentChannel?.id)) return;
             if (String(data.user_id) === String(AppState.currentUser?.id)) return;
             if (!AppState.typingUsers[data.channel_id]) AppState.typingUsers[data.channel_id] = {};
@@ -866,6 +892,7 @@ window.MessageState = window.MessageState || (function() {
         },
 
         handleTypingStop(data) {
+            if (!data || !isSafeStateKey(data.channel_id) || !isSafeStateKey(data.user_id)) return;
             const channelId = data.channel_id;
             if (AppState.typingUsers[channelId]?.[data.user_id]) {
                 if (AppState.typingUsers[channelId][data.user_id].timeoutId) clearTimeout(AppState.typingUsers[channelId][data.user_id].timeoutId);
