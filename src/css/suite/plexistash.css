@@ -1678,3 +1678,17 @@
     outline: 2px solid var(--accent);
     outline-offset: 1px;
 }
+
+/* ── one-click version restore ──────────────────────────────────────────── */
+.plexistash-version-quick-restore {
+    border-color: var(--accent-color, #4f8cff);
+    color: var(--accent-color, #4f8cff);
+}
+.plexistash-version-quick-restore:hover:not(:disabled) {
+    background: var(--accent-color, #4f8cff);
+    color: var(--text-on-accent, #fff);
+}
+.plexistash-version-quick-restore[aria-busy='true'] {
+    opacity: 0.7;
+    cursor: progress;
+}

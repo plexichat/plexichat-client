@@ -38,6 +38,8 @@ function displayValue(key, value) {
  * @param {object} after
  * @returns {Array<{field:string,key:string,before:string,after:string,changed:boolean}>}
  */
+import { createQuickRestoreButton } from './quick-restore.js';
+
 export function buildVersionComparison(before = {}, after = {}) {
     return COMPARED_FIELDS.map(([field, key]) => {
         const left = displayValue(key, before[key] ?? before[key.replace('_bytes', '')]);
@@ -168,6 +170,7 @@ export function createVersionHistory({
     versions = [],
     currentVersionId = null,
     onRestore,
+    onQuickRestore,
     onCompare,
 } = {}) {
     const root = document.createElement('div');
@@ -210,7 +213,12 @@ export function createVersionHistory({
             handle.focus();
         });
 
-        entry.append(select, meta, restore);
+        const quick = createQuickRestoreButton({
+            version,
+            disabled: String(version.id) === String(currentVersionId),
+            onRestore: onQuickRestore || onRestore,
+        });
+        entry.append(select, meta, quick, restore);
         root.appendChild(entry);
     }
 

@@ -344,6 +344,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             versions,
             currentVersionId: state.item?.current_version_id,
             onRestore: (version) => void restoreVersion(version),
+            onQuickRestore: (version) => void restoreVersion(version),
             onCompare: (a, b) => showVersionCompare(a, b),
         });
         listEl.appendChild(history);
