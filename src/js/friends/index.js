@@ -164,7 +164,7 @@ export function renderFriendsList() {
         if (items.length > 0) {
             const header = document.createElement('div');
             header.className = 'channel-category';
-            header.innerHTML = `<span>${title} — ${items.length}</span>`;
+            header.innerHTML = `<span>${window.escapeHtml(title)} — ${items.length}</span>`;
             list.appendChild(header);
 
             items.forEach(item => {
