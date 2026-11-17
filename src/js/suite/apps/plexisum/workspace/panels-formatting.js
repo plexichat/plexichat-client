@@ -273,7 +273,14 @@ export function installFormattingPanels(ctx) {
                 preview.appendChild(table);
             };
             const form = panel.querySelector('.plexisum-format-rules-form');
-            form.addEventListener('input', renderPreview);
+            // renderPreview() re-reads the grid and repaints the sample; coalesce
+            // input events, but keep change (discrete commits) immediate.
+            let previewTimer = null;
+            const schedulePreview = () => {
+                clearTimeout(previewTimer);
+                previewTimer = setTimeout(renderPreview, 100);
+            };
+            form.addEventListener('input', schedulePreview);
             form.addEventListener('change', renderPreview);
 
             // Refresh the rule list from the server so the panel always shows the
