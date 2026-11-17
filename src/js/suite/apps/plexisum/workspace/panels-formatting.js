@@ -242,6 +242,9 @@ export function installFormattingPanels(ctx) {
                     }
                     grid.push(row);
                 }
+                // Keep the preview focused on the populated part of the range:
+                // drop trailing fully-blank rows instead of showing an empty grid.
+                while (grid.length > 1 && grid[grid.length - 1].every((value) => value === '')) grid.pop();
                 const type = ruleType.value;
                 const rule = {
                     rule_type: type,
