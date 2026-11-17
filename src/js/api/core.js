@@ -21,6 +21,8 @@ import {
   _peekCached,
   _setCache,
   _setEtagCache,
+  _getEtagCache,
+  configureCacheLimits,
   _getCacheTTL,
   configureCacheTTL,
   invalidateCache,
@@ -382,7 +384,9 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
   // Capture what the conditional path needs BEFORE the fresh-cache check
   // below: _getCached() DROPS an expired entry, so a lookup taken afterwards
   // would find nothing and a 304 could not be answered from the stale body.
-  const etagForRevalidation = method === "GET" ? _etagCache.get(cacheKey) : null;
+  // MRU-promoting read so frequently revalidated endpoints keep their ETag
+  // when the bounded map truncates.
+  const etagForRevalidation = method === "GET" ? _getEtagCache(cacheKey) : null;
   const staleBodyForRevalidation = etagForRevalidation
     ? _peekCached(cacheKey)
     : null;
@@ -937,6 +941,8 @@ export {
   _getCached,
   _peekCached,
   _setCache,
+  _getEtagCache,
+  configureCacheLimits,
   invalidateCache,
   _schedulePersistentSave,
   cancelScheduledPersistentSave,

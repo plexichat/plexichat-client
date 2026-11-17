@@ -23,12 +23,32 @@ const cacheVersion = "1.1";
 const _cloneStats = { shallow: 0, deep: 0 };
 
 /**
- * Hard bound on the in-memory Maps. Keys are request URLs / server ETags;
- * without a cap a caller that drives many distinct endpoints (or a server
- * that rotates ETags) grows them without limit and pins the tab in memory.
- * Oldest-inserted entries are evicted first (Map preserves insertion order).
+ * Hard bounds on the in-memory caches. A caller that drives many distinct
+ * endpoints (or a rotating ETag server) otherwise grows them without limit.
+ * The response cache is bounded by BOTH entry count and approximate bytes so
+ * a handful of huge snapshots cannot pin the tab under the entry cap, and it
+ * evicts least-recently-used first (a read moves an entry to the MRU end).
  */
 export const MAX_CACHE_ENTRIES = 500;
+export const MAX_CACHE_BYTES = 4 * 1024 * 1024;
+const _limits = { entries: MAX_CACHE_ENTRIES, bytes: MAX_CACHE_BYTES };
+const _evictionStats = { lru: 0, expired: 0, bytes: 0 };
+
+/** Adjust bounds at runtime (tests / low-memory devices). */
+export function configureCacheLimits({ entries, bytes } = {}) {
+    if (Number.isFinite(entries) && entries > 0) _limits.entries = Math.floor(entries);
+    if (Number.isFinite(bytes) && bytes > 0) _limits.bytes = Math.floor(bytes);
+    _trimCache();
+}
+
+/** Rough UTF-16 footprint of a cached value (strings are 2 bytes/char). */
+function _estimateSize(data) {
+    try {
+        return JSON.stringify(data).length * 2;
+    } catch {
+        return 256;
+    }
+}
 
 /**
  * In-memory cache with TTL
@@ -134,10 +154,8 @@ function _getCached(key, opts = {}) {
     const clone = opts.deepClone ? _deepCloneCachedValue : _cloneCachedValue;
     const cached = _cache.get(key);
     if (!cached) return null;
-    if (Date.now() < cached.expires) {
-        return clone(cached.data);
-    }
-    if (opts.allowStale) {
+    if (Date.now() < cached.expires || opts.allowStale) {
+        _touchCache(key); // MRU promotion — this is what makes eviction LRU
         return clone(cached.data);
     }
     _cache.delete(key);
@@ -155,6 +173,7 @@ function _getCached(key, opts = {}) {
 function _peekCached(key, opts = {}) {
     const cached = _cache.get(key);
     if (!cached) return null;
+    _touchCache(key);
     return (opts.deepClone ? _deepCloneCachedValue : _cloneCachedValue)(cached.data);
 }
 
@@ -165,7 +184,7 @@ function _peekCached(key, opts = {}) {
  * @param {number} ttl
  */
 function _trimMap(map) {
-    let excess = map.size - MAX_CACHE_ENTRIES;
+    let excess = map.size - _limits.entries;
     if (excess <= 0) return;
     for (const key of map.keys()) {
         if (excess-- <= 0) break;
@@ -173,9 +192,45 @@ function _trimMap(map) {
     }
 }
 
+/** Move a live entry to the most-recently-used end of the Map. */
+function _touchCache(key) {
+    const entry = _cache.get(key);
+    if (!entry) return;
+    _cache.delete(key);
+    _cache.set(key, entry);
+}
+
+/**
+ * Evict expired entries, then LRU entries until both bounds are satisfied.
+ * Map iteration order is LRU -> MRU because reads promote via _touchCache.
+ */
+function _trimCache() {
+    const now = Date.now();
+    for (const [key, entry] of _cache.entries()) {
+        if (entry.expires < now) {
+            _cache.delete(key);
+            _evictionStats.expired += 1;
+        }
+    }
+    let total = 0;
+    for (const entry of _cache.values()) total += entry.size || 0;
+    for (const [key, entry] of _cache.entries()) {
+        if (_cache.size <= _limits.entries && total <= _limits.bytes) break;
+        total -= entry.size || 0;
+        _cache.delete(key);
+        _evictionStats.lru += 1;
+        _evictionStats.bytes += entry.size || 0;
+    }
+}
+
 function _setCache(key, data, ttl) {
-    _cache.set(key, { data: _cloneCachedValue(data), expires: Date.now() + ttl });
-    _trimMap(_cache);
+    const value = _cloneCachedValue(data);
+    _cache.set(key, {
+        data: value,
+        expires: Date.now() + ttl,
+        size: _estimateSize(value),
+    });
+    _trimCache();
     _schedulePersistentSave();
 }
 
@@ -183,6 +238,15 @@ function _setCache(key, data, ttl) {
 function _setEtagCache(key, etag) {
     _etagCache.set(key, etag);
     _trimMap(_etagCache);
+}
+
+/** Read an ETag and promote it to MRU so hot keys survive truncation. */
+function _getEtagCache(key) {
+    if (!_etagCache.has(key)) return null;
+    const etag = _etagCache.get(key);
+    _etagCache.delete(key);
+    _etagCache.set(key, etag);
+    return etag;
 }
 
 /**
@@ -286,12 +350,17 @@ function _loadPersistentCache() {
                 if (envelopeAge > ttl / 2) return;
                 // Also drop if remaining lifetime is suspiciously short due to
                 // clock skew / long suspend — treat as stale.
-                _cache.set(key, { data: _cloneCachedValue(value.data), expires: value.expires });
+                const restored = _cloneCachedValue(value.data);
+                _cache.set(key, {
+                    data: restored,
+                    expires: value.expires,
+                    size: _estimateSize(restored),
+                });
                 // If envelope is older than a few minutes, schedule a
                 // background revalidation via the ETag path on next request
                 // (handled in core.js via If-None-Match). No inline fetch here.
             });
-            _trimMap(_cache);
+            _trimCache();
         }
     } catch (e) {
         console.warn("Failed to load persistent API cache:", e);
@@ -365,10 +434,15 @@ function getCacheStats() {
         if (value.expires < now) expiredCount++;
     }
 
+    let bytes = 0;
+    for (const value of _cache.values()) bytes += value.size || 0;
     return {
         totalEntries: totalSize,
         expiredEntries: expiredCount,
         activeEntries: totalSize - expiredCount,
+        bytes,
+        lruEvictions: _evictionStats.lru,
+        expiredEvictions: _evictionStats.expired,
     };
 }
 
@@ -376,12 +450,7 @@ function getCacheStats() {
  * Clean up expired cache entries.
  */
 function cleanupCache() {
-    const now = Date.now();
-    for (const [key, value] of _cache.entries()) {
-        if (value.expires < now) {
-            _cache.delete(key);
-        }
-    }
+    _trimCache();
 }
 
 export {
@@ -397,6 +466,7 @@ export {
     _peekCached,
     _setCache,
     _setEtagCache,
+    _getEtagCache,
     invalidateCache,
     _schedulePersistentSave,
     _loadPersistentCache,
