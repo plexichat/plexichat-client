@@ -80,5 +80,5 @@ export function renderLoadingBlock(message = 'Loading...') {
  * @returns {string}
  */
 export function renderSpinner(size = 'md') {
-    return `<div class="spinner spinner-${size}"></div>`;
+    return `<div class="spinner spinner-${size}" role="status" aria-label="Loading"></div>`;
 }
