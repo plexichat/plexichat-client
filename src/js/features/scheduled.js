@@ -78,7 +78,7 @@ export function showCreateScheduledMessageForm() {
     form.innerHTML = `
         <div class="form-group">
             <label>Message Content</label>
-            <textarea id="sched-msg-content" class="form-input" rows="3" placeholder="Type your message..."></textarea>
+            <textarea id="sched-msg-content" class="form-input" rows="3" maxlength="4000" placeholder="Type your message..."></textarea>
         </div>
         <div class="form-row">
             <div class="form-group col">
