@@ -28,6 +28,8 @@
     border-radius: var(--radius);
     cursor: pointer;
     transition: var(--transition);
+    content-visibility: auto;
+    contain-intrinsic-size: auto 46px;
 }
 
 .mention-item:hover,

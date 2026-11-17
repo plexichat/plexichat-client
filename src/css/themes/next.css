@@ -147,6 +147,11 @@ body.theme-next .channel-item {
     corner-shape: var(--corner-smoothing);
     margin-bottom: 1px;
     transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+
+    /* Skip layout/paint for off-screen rows; the remembered real height keeps
+       the scrollbar stable once a row has been rendered once. */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 36px;
 }
 
 body.theme-next .channel-item:hover {
@@ -256,6 +261,11 @@ body.theme-next .message {
     padding: var(--space-2xs) var(--message-padding-right) var(--space-2xs) var(--message-padding-left);
     margin: 0;
     transition: background var(--dur-fast) var(--ease-out);
+
+    /* 80px matches MessageVirtualList.MESSAGE_HEIGHT_ESTIMATE so the virtual
+       spacers and the browser's placeholder agree on scroll height. */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 80px;
 }
 
 body.theme-next .message:hover {
@@ -333,6 +343,8 @@ body.theme-next .member-item {
     corner-shape: var(--corner-smoothing);
     margin-bottom: 2px;
     transition: background var(--dur-fast) var(--ease-out);
+    content-visibility: auto;
+    contain-intrinsic-size: auto 44px;
 }
 
 body.theme-next .member-item:hover {
