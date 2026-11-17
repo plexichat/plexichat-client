@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { Window } from 'happy-dom';
@@ -101,6 +101,9 @@ test('conditional preview updates when criteria change', () => {
   panel.querySelector('.cf-rule-type').dispatchEvent(new window.Event('change', { bubbles: true }));
   panel.querySelector('.cf-text').value = 'apple';
   panel.querySelector('.cf-text').dispatchEvent(new window.Event('input', { bubbles: true }));
+  // The preview coalesces `input` events on a timer; `change` is committed
+  // immediately, so dispatch it too to observe the updated sample synchronously.
+  panel.querySelector('.cf-text').dispatchEvent(new window.Event('change', { bubbles: true }));
   const matched = preview.querySelectorAll('td.is-cf-match');
   assert.equal(matched.length, 1);
   assert.equal(matched[0].textContent, 'Apple');

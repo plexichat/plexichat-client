@@ -106,5 +106,8 @@ test('conditional formatting panel renders actionable rules and a live preview',
   panel.querySelector('.cf-rule-type').dispatchEvent(new window.Event('change', { bubbles: true }));
   panel.querySelector('.cf-text').value = 'apple';
   panel.querySelector('.cf-text').dispatchEvent(new window.Event('input', { bubbles: true }));
+  // The preview coalesces `input` events on a timer; `change` is committed
+  // immediately, so dispatch it too to observe the updated sample synchronously.
+  panel.querySelector('.cf-text').dispatchEvent(new window.Event('change', { bubbles: true }));
   assert.equal(preview.querySelectorAll('td.is-cf-match').length, 1, 'live cell preview keeps working');
 });
