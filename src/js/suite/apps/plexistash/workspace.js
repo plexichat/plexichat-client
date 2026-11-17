@@ -26,6 +26,7 @@ import { searchUsersGlobal } from '../../../api/search.js';
 import { createDebounceGate } from '../../shared/search.js';
 import { renderStashItemPreview } from './preview.js';
 import { createInlineRename, openDeleteDialog } from './dialogs.js';
+import { renderStashEmptyState } from './empty-states.js';
 import { createVersionHistory, renderVersionCompare } from './versions.js';
 import {
     createShareLink,
@@ -330,6 +331,11 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         listEl.innerHTML = '';
         if (!Array.isArray(versions) || !versions.length) {
             statusElV.textContent = 'No versions yet';
+            listEl.appendChild(renderStashEmptyState({
+                variant: 'no-versions',
+                context: 'Versions you upload become restore points for this item.',
+                onAction: () => void uploadNewVersion(),
+            }));
             return;
         }
         statusElV.textContent = `${versions.length} version${versions.length === 1 ? '' : 's'}`;
