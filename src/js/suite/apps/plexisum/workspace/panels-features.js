@@ -7,6 +7,18 @@ import { PivotTableEngine, autoConfigurePivot, pivotToGrid } from '../pivot.js';
 import { createSparkline } from '../sparklines.js';
 
 
+/** Escape a field name before it is interpolated into picker markup. */
+function escapeFieldName(value) {
+    const text = String(value);
+    if (typeof window !== 'undefined' && typeof window.escapeHtml === 'function') {
+        return window.escapeHtml(text);
+    }
+    return text.replace(/[&<>"']/g, (char) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[char]);
+}
+
+
 /** Stable step labels for the chart wizard; exported for tests and a11y. */
 export const CHART_WIZARD_STEPS = ['Data', 'Style', 'Preview'];
 
@@ -257,7 +269,7 @@ export function installFeaturePanels(ctx) {
             select.setAttribute('aria-label', `Add field to ${def.label}`);
             select.innerHTML = `<option value="">Add field…</option>${fields
                 .filter((field) => !buckets[def.key].some((entry) => entry.field === field))
-                .map((field) => `<option value="${window.escapeHtml(String(field))}">${window.escapeHtml(String(field))}</option>`).join('')}`;
+                .map((field) => `<option value="${escapeFieldName(field)}">${escapeFieldName(field)}</option>`).join('')}`;
             select.addEventListener('change', () => {
                 if (!select.value) return;
                 buckets[def.key].push({ field: select.value, agg: 'sum', value: '' });
