@@ -26,6 +26,36 @@ import {
 } from './settings.js';
 
 /**
+ * Reduce a server-supplied download filename to a single safe basename.
+ *
+ * Content-Disposition is derived data: a compromised or MITM'd server can put
+ * path separators, control characters or quotes in it. Assigning that string
+ * to an anchor's `download` attribute is a path-traversal / filename-injection
+ * sink, so keep only the last path component and strip anything unsafe.
+ *
+ * @param {*} value
+ * @param {string} [fallback]
+ * @returns {string}
+ */
+function sanitizeDownloadFilename(value, fallback = "download.bin") {
+  let name = typeof value === "string" ? value : "";
+  try {
+    name = decodeURIComponent(name);
+  } catch {
+    // A literal '%' is legal in a filename; keep the raw value on decode failure.
+  }
+  name = name.split(/[\\/]/).pop() || "";
+  name = name.replace(/["'<>|]/g, "");
+  // Char-code filter avoids a no-control-regex lint error, same result.
+  name = Array.from(name).filter((ch) => {
+    const code = ch.charCodeAt(0);
+    return code >= 0x20 && code !== 0x7f;
+  }).join("");
+  name = name.replace(/^\.+/, "");
+  return name.slice(0, 200) || fallback;
+}
+
+/**
  * Get current user profile.
  * @param {boolean} [useCache=true]
  * @returns {Promise<ApiResponse<User>>}
@@ -108,7 +138,10 @@ async function cancelDataExport(requestId) {
  * @returns {Promise<{blob: Blob, filename: string, checksum: string, size: number, format: string} | ApiResponse<never>>}
  */
 async function downloadDataExport(requestId) {
-  const url = `/users/@me/data-export/${requestId}/download`;
+  // requestId is caller-controlled; encoding it keeps separators, query and
+  // fragment characters from rewriting the endpoint path.
+  const safeRequestId = encodeURIComponent(String(requestId));
+  const url = `/users/@me/data-export/${safeRequestId}/download`;
   const headers = { Accept: "*/*" };
 
   if (state.token) {
@@ -125,10 +158,15 @@ async function downloadDataExport(requestId) {
   }
 
   try {
+    // Use the *prepared* headers/credentials, never the originals. For a
+    // cross-origin base URL prepareFetch() strips Authorization /
+    // X-API-Access-Token and downgrades to credentials:"omit"; sending the raw
+    // `headers` object with `credentials:"include"` here would hand the bearer
+    // token and cookies to a different origin.
     const response = await fetch(prepared.url, {
       method: "GET",
-      headers,
-      credentials: "include",
+      headers: prepared.headers,
+      credentials: prepared.credentials,
     });
 
     if (!response.ok) {
@@ -150,9 +188,9 @@ async function downloadDataExport(requestId) {
     const blob = await response.blob();
     const disposition = response.headers.get("Content-Disposition") || "";
     const filenameMatch = disposition.match(/filename="?([^";]+)"?/i);
-    const filename = filenameMatch
-      ? filenameMatch[1]
-      : `dsar_export_${requestId}.bin`;
+    const filename = sanitizeDownloadFilename(
+      filenameMatch ? filenameMatch[1] : `dsar_export_${safeRequestId}.bin`,
+    );
 
     return {
       blob,
