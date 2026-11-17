@@ -4,7 +4,7 @@
  * Extracted from message-ui.js
  */
 
-import { escapeHtml, sanitizeCssColor, setSafeInnerHtml, stripDangerousMarkup } from './message-sanitize.js';
+import { escapeHtml, sanitizeCssColor, setSafeInnerHtml, stripDangerousMarkup, sanitizeMessageHtml } from './message-sanitize.js';
 
 const MessageParser = {
     _emojiLookupMap: null,
@@ -413,7 +413,7 @@ const MessageParser = {
             voteButton ? `<button class="btn btn-primary btn-sm poll-vote-submit" data-poll-id="${escapeHtml(String(pollId))}" data-message-id="${escapeHtml(String(message.id))}">Vote</button>` : ''
         ].filter(Boolean).join('');
         const hiddenNote = !showResults && !showResultsButton ? `<div class="poll-results-hidden">Results hidden</div>` : '';
-        return `<div class="message-poll" data-poll-id="${escapeHtml(String(pollId))}"><div class="poll-question">${escapeHtml(poll.question || "")}</div><div class="poll-meta">${escapeHtml(metaText)}</div><div class="poll-options">${optionsHtml}</div><div class="poll-footer">${hiddenNote}${footerButtons}</div></div>`;
+        return sanitizeMessageHtml(`<div class="message-poll" data-poll-id="${escapeHtml(String(pollId))}"><div class="poll-question">${escapeHtml(poll.question || "")}</div><div class="poll-meta">${escapeHtml(metaText)}</div><div class="poll-options">${optionsHtml}</div><div class="poll-footer">${hiddenNote}${footerButtons}</div></div>`);
     },
 
     renderEmbeds(embeds, isOwn = false) {
@@ -434,7 +434,7 @@ const MessageParser = {
         // or angle characters cannot break out of the attribute.
         const stickerUrl = escapeHtml(this._normalizeMediaUrl(embed.url || ''));
         const stickerName = escapeHtml(embed.title || 'sticker');
-        return `<div class="message-sticker" style="max-width:160px;max-height:160px;margin-top:8px;"><img src="${stickerUrl}" alt="${stickerName}" loading="lazy" style="max-width:100%;max-height:100%;object-fit:contain;"></div>`;
+        return sanitizeMessageHtml(`<div class="message-sticker" style="max-width:160px;max-height:160px;margin-top:8px;"><img src="${stickerUrl}" alt="${stickerName}" loading="lazy" style="max-width:100%;max-height:100%;object-fit:contain;"></div>`);
     },
 
     renderServerInviteEmbed(embed, isOwn = false) {
@@ -456,7 +456,7 @@ const MessageParser = {
         if (isOwn) actionButton = `<button class="btn btn-secondary btn-sm" disabled>You sent this</button>`;
         else if (isJoined) actionButton = `<button class="btn btn-success btn-sm open-server-btn" type="button" data-server-id="${safeServerId}">Already Joined</button>`;
         else actionButton = `<button class="btn btn-primary btn-sm join-server-btn" type="button" data-invite-code="${safeInviteCode}">Join Server</button>`;
-        return `<div class="message-embed server-invite-embed${isOwn ? ' greyed-out' : ''}" style="border-left-color:${color}"><div class="embed-content">${thumbnailHtml}<div class="embed-body"><div class="embed-header"><span class="embed-title">${serverName}</span></div>${description ? `<div class="embed-description">${description}</div>` : ''}<div class="embed-fields"><div class="embed-field inline"><span class="field-name">Members</span><span class="field-value">${memberCount}</span></div></div><div class="embed-actions">${actionButton}</div></div></div></div>`;
+        return sanitizeMessageHtml(`<div class="message-embed server-invite-embed${isOwn ? ' greyed-out' : ''}" style="border-left-color:${color}"><div class="embed-content">${thumbnailHtml}<div class="embed-body"><div class="embed-header"><span class="embed-title">${serverName}</span></div>${description ? `<div class="embed-description">${description}</div>` : ''}<div class="embed-fields"><div class="embed-field inline"><span class="field-name">Members</span><span class="field-value">${memberCount}</span></div></div><div class="embed-actions">${actionButton}</div></div></div></div>`);
     },
 
     renderGenericEmbed(embed) {
@@ -483,7 +483,7 @@ const MessageParser = {
             const titleHtml = title
                 ? `<div class="embed-header"><span class="embed-title">${safeLink ? `<a href="${safeLink}" target="_blank" rel="noopener" class="message-link">${title}</a>` : title}</span></div>`
                 : '';
-            return `<div class="message-embed embed-video-card" style="border-left-color:${color}"><div class="embed-content">${mediaBody}<div class="embed-body">${titleHtml}${description ? `<div class="embed-description">${description}</div>` : ''}${footerText ? `<div class="embed-footer">${footerText}</div>` : ''}</div></div></div>`;
+            return sanitizeMessageHtml(`<div class="message-embed embed-video-card" style="border-left-color:${color}"><div class="embed-content">${mediaBody}<div class="embed-body">${titleHtml}${description ? `<div class="embed-description">${description}</div>` : ''}${footerText ? `<div class="embed-footer">${footerText}</div>` : ''}</div></div></div>`);
         }
 
         let fieldsHtml = '';
@@ -498,7 +498,7 @@ const MessageParser = {
         // safety granted to ``renderStickerEmbed`` and is only
         // computed inside the truthy branch so empty URLs don't pay
         // the escape cost.
-        return `<div class="message-embed" style="border-left-color:${color}"><div class="embed-content">${thumbnailUrl ? `<div class="embed-thumbnail"><img src="${escapeHtml(thumbnailUrl)}" alt=""></div>` : ''}<div class="embed-body">${title ? `<div class="embed-header"><span class="embed-title">${title}</span></div>` : ''}${description ? `<div class="embed-description">${description}</div>` : ''}${fieldsHtml}${imageUrl ? `<div class="embed-image"><img src="${escapeHtml(imageUrl)}" alt=""></div>` : ''}${footerText ? `<div class="embed-footer">${footerText}</div>` : ''}</div></div></div>`;
+        return sanitizeMessageHtml(`<div class="message-embed" style="border-left-color:${color}"><div class="embed-content">${thumbnailUrl ? `<div class="embed-thumbnail"><img src="${escapeHtml(thumbnailUrl)}" alt=""></div>` : ''}<div class="embed-body">${title ? `<div class="embed-header"><span class="embed-title">${title}</span></div>` : ''}${description ? `<div class="embed-description">${description}</div>` : ''}${fieldsHtml}${imageUrl ? `<div class="embed-image"><img src="${escapeHtml(imageUrl)}" alt=""></div>` : ''}${footerText ? `<div class="embed-footer">${footerText}</div>` : ''}</div></div></div>`);
     }
 };
 

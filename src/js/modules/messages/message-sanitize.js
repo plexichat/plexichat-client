@@ -7,9 +7,12 @@
  * interpolation" contract explicit (and lintable — see
  * tests/unit/message-template-escape-lint.test.mjs).
  *
- * A second layer, stripDangerousMarkup(), neutralises any markup that still
- * survives escaping — event-handler attributes, javascript:/data: URLs and
- * nested active elements — before the string reaches an HTML sink.
+ * Two defence layers sit behind setSafeInnerHtml():
+ *  * stripDangerousMarkup() — removes event handlers, javascript:/data: URLs
+ *    and active elements (script/iframe/...) from any parsed markup.
+ *  * sanitizeMessageHtml() — the strict allowlist used for embeds,
+ *    attachments and polls: only the tags/attributes the UI actually emits
+ *    survive, plus quote-safe escaping of their values.
  *
  * The window.* bridges are deliberately NOT consulted here: a missing or
  * replaced bridge must never be able to turn an escaped value back into live
@@ -25,7 +28,11 @@ import {
 
 export { escapeHtml, escapeAttribute, escapeCssSelector, sanitizeUrl, sanitizeCssColor };
 
-/** Elements that are never valid in a message and must be dropped wholesale. */
+/**
+ * Active elements that are never valid in a message and must be dropped
+ * wholesale. SVG itself is allowed in the embed allowlist (attachment icons
+ * use it) but never in plain message text.
+ */
 const DANGEROUS_TAGS = new Set([
     'script', 'iframe', 'object', 'embed', 'form', 'link', 'meta', 'base',
     'style', 'frame', 'frameset', 'applet', 'template', 'math',
@@ -35,11 +42,53 @@ const DANGEROUS_TAGS = new Set([
 /** Text content must never emit SVG even though embed icons may. */
 const TEXT_DANGEROUS_TAGS = new Set([...DANGEROUS_TAGS, 'svg']);
 
+/**
+ * Allowlist of tags a rendered message (including embeds/attachments) may
+ * contain. Anything outside this set is removed with its subtree.
+ */
+const ALLOWED_TAGS = new Set([
+    'a', 'abbr', 'audio', 'b', 'blockquote', 'br', 'button', 'circle', 'code',
+    'del', 'div', 'em', 'g', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'i',
+    'img', 'input', 'label', 'li', 'line', 'ol', 'p', 'path', 'polyline',
+    'polygon', 'pre', 'rect', 's', 'small', 'source', 'span', 'strong', 'sub',
+    'sup', 'svg', 'table', 'tbody', 'td', 'th', 'thead', 'tr', 'u', 'ul',
+    'video',
+]);
+
+/**
+ * Allowlist of attributes. `data-*` is allowed as a pattern (message ids,
+ * attachment hashes, poll option ids, …) but never used as an execution sink.
+ * `on*` is rejected by construction; there is no "on" entry here.
+ */
+const ALLOWED_ATTRS = new Set([
+    'class', 'id', 'role', 'tabindex', 'title', 'aria-label', 'aria-labelledby',
+    'aria-hidden', 'aria-pressed', 'aria-roledescription', 'aria-live',
+    'aria-expanded', 'aria-controls', 'aria-describedby',
+    // `name` is intentionally absent: named form controls are a DOM-clobbering
+    // primitive and no message/embed/attachment renderer emits one.
+    'type', 'value', 'disabled', 'checked', 'readonly', 'min', 'max',
+    'step', 'placeholder', 'maxlength', 'for',
+    'href', 'target', 'rel', 'download', 'src', 'alt', 'loading', 'poster',
+    'controls', 'preload', 'width', 'height', 'colspan', 'rowspan',
+    'viewbox', 'd', 'fill', 'stroke', 'stroke-width', 'stroke-linecap',
+    'stroke-linejoin', 'xmlns', 'preserveaspectratio',
+    'style',
+]);
+
 /** Attributes whose values are URLs and must pass the scheme gate. */
 const URL_ATTRS = new Set([
     'href', 'src', 'srcdoc', 'action', 'formaction', 'poster',
     'xlink:href', 'background', 'cite', 'longdesc',
 ]);
+
+/** Inline-style properties the message UI emits, with their value grammar. */
+const SAFE_STYLE_PROPERTIES = new Set([
+    'width', 'height', 'max-width', 'max-height', 'min-width', 'min-height',
+    'margin', 'margin-top', 'margin-bottom', 'margin-left', 'margin-right',
+    'padding', 'padding-top', 'padding-bottom', 'padding-left', 'padding-right',
+]);
+
+const SAFE_CSS_COLOR_FALLBACK = '';
 
 const NAMED_ENTITIES = {
     amp: '&', lt: '<', gt: '>', quot: '"', apos: "'",
@@ -93,32 +142,55 @@ export function isUnsafeUrlValue(value) {
     return false;
 }
 
-function scrubStyle(value, changed) {
+/** Allow only the tiny subset of CSS the message renderers actually emit. */
+export function sanitizeStyleValue(value) {
     const raw = String(value ?? '');
-    if (/(?:javascript|vbscript|expression\s*\()/i.test(raw)) {
-        changed.value = true;
-        return '';
+    const declarations = raw.split(';').map((part) => part.trim()).filter(Boolean);
+    const clean = [];
+    for (const declaration of declarations) {
+        const colon = declaration.indexOf(':');
+        if (colon < 0) continue;
+        const property = declaration.slice(0, colon).trim().toLowerCase();
+        const rawValue = declaration.slice(colon + 1).trim();
+        if (/(?:javascript|vbscript|expression\s*\()/i.test(declaration)) continue;
+        if (property === 'object-fit') {
+            if (/^(?:contain|cover|fill|none|scale-down)$/i.test(rawValue)) {
+                clean.push(`object-fit: ${rawValue.toLowerCase()}`);
+            }
+            continue;
+        }
+        if (property === 'background' || property === 'background-color'
+            || property === 'color' || property === 'border-left-color') {
+            const color = sanitizeCssColor(rawValue, SAFE_CSS_COLOR_FALLBACK);
+            if (color) clean.push(`${property}: ${color}`);
+            continue;
+        }
+        if (SAFE_STYLE_PROPERTIES.has(property)
+            && /^\d+(?:\.\d+)?(?:px|%|em|rem)?$/i.test(rawValue)) {
+            clean.push(`${property}: ${rawValue.toLowerCase()}`);
+        }
     }
-    return raw;
+    return clean.join('; ');
 }
 
-function scrubAttributes(element, changed) {
+function scrubAttributes(element, changed, allowlist) {
     for (const attr of [...element.attributes]) {
         const name = attr.name.toLowerCase();
         let unsafe = false;
-        if (name.startsWith('on')) {
-            unsafe = true;
-        } else if (name === 'srcdoc') {
+        if (name.startsWith('on') || name === 'srcdoc') {
             unsafe = true;
         } else if (URL_ATTRS.has(name) && isUnsafeUrlValue(attr.value)) {
             unsafe = true;
         } else if (name === 'style') {
-            const clean = scrubStyle(attr.value, changed);
+            const clean = sanitizeStyleValue(attr.value);
             if (clean !== attr.value) {
-                element.setAttribute(attr.name, clean);
+                if (clean) element.setAttribute(attr.name, clean);
+                else element.removeAttribute(attr.name);
                 changed.value = true;
             }
             continue;
+        } else if (allowlist && !ALLOWED_ATTRS.has(name) && !name.startsWith('data-')) {
+            unsafe = true;
         }
         if (unsafe) {
             element.removeAttribute(attr.name);
@@ -128,14 +200,14 @@ function scrubAttributes(element, changed) {
 }
 
 /**
- * Neutralise active markup in a string of HTML. The string is parsed in an
- * inert <template>; only when something was actually removed is it
- * re-serialised, so already-clean renderer output is returned byte-for-byte.
+ * Parse markup in an inert <template> and scrub it in place. Only the tags,
+ * attributes and URLs permitted above survive. When nothing needed removing
+ * the original string is returned, so clean renderer output is byte-for-byte
+ * unchanged (important for tests and for CSS that depends on exact markup).
  */
-export function stripDangerousMarkup(html) {
+export function sanitizeMessageHtml(html) {
     if (!html) return html || '';
     const source = String(html);
-    // Cheap pre-filter: no risk marker means there is nothing to scrub.
     if (!/[<]/.test(source)) return source;
 
     if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
@@ -156,8 +228,8 @@ export function stripDangerousMarkup(html) {
     for (const element of elements) {
         if (!element.parentNode) continue;
         const tag = String(element.localName || element.tagName || '').toLowerCase();
-        scrubAttributes(element, changed);
-        if (TEXT_DANGEROUS_TAGS.has(tag)) {
+        scrubAttributes(element, changed, true);
+        if (DANGEROUS_TAGS.has(tag) || !ALLOWED_TAGS.has(tag)) {
             element.parentNode.removeChild(element);
             changed.value = true;
             continue;
@@ -179,6 +251,38 @@ export function stripDangerousMarkup(html) {
     return changed.value ? template.innerHTML : source;
 }
 
+/** Active-markup-only scrubber (no tag allowlist) used for message text. */
+export function stripDangerousMarkup(html) {
+    if (!html) return html || '';
+    const source = String(html);
+    if (!/[<]/.test(source)) return source;
+
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+        return regexScrub(source);
+    }
+
+    let template;
+    try {
+        template = document.createElement('template');
+        if (!template.content) return regexScrub(source);
+        template.innerHTML = source;
+    } catch {
+        return regexScrub(source);
+    }
+
+    const changed = { value: false };
+    for (const element of [...template.content.querySelectorAll('*')]) {
+        if (!element.parentNode) continue;
+        const tag = String(element.localName || element.tagName || '').toLowerCase();
+        scrubAttributes(element, changed, false);
+        if (TEXT_DANGEROUS_TAGS.has(tag)) {
+            element.parentNode.removeChild(element);
+            changed.value = true;
+        }
+    }
+    return changed.value ? template.innerHTML : source;
+}
+
 /** Conservative fallback for environments without a DOM template. */
 function regexScrub(html) {
     let out = html.replace(/<[^>]*>/g, (tag) => {
@@ -194,8 +298,6 @@ function regexScrub(html) {
         return clean;
     });
     if (/javascript\s*:/i.test(out) || /on[a-z]+\s*=/i.test(out)) {
-        // Last-resort neutralisation: a raw `javascript:` or handler-shaped
-        // token that survived parsing must not stay live.
         out = out.replace(/javascript\s*:/gi, 'javascript&#58;');
         out = out.replace(/\son[a-z]+\s*=/gi, ' data-scrubbed-on=');
     }
@@ -212,5 +314,5 @@ function regexScrub(html) {
  */
 export function setSafeInnerHtml(element, html) {
     if (!element) return;
-    element.innerHTML = html == null ? '' : stripDangerousMarkup(String(html));
+    element.innerHTML = html == null ? '' : sanitizeMessageHtml(String(html));
 }
