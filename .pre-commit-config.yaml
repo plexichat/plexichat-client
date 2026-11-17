@@ -67,12 +67,18 @@ repos:
     hooks:
       - id: detect-secrets
         name: detect-secrets
+        # Use the reviewed baseline so known false positives (e.g. the
+        # "lint:secrets" npm script name) are not re-reported. Without this
+        # arg the hook scans from scratch and has no way to see allowlisted
+        # findings. The backend wires its baseline the same way.
+        args: [--baseline, .secrets.baseline]
         exclude: |
           (?x)^(
               tests/.*|
               docs/.*|
               .*/README\.md|
               \.gitlab-ci\.yml|
+              \.secrets\.baseline|
               package-lock\.json|
               .*\.lock$
           )$
