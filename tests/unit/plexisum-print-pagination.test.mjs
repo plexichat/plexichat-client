@@ -93,6 +93,9 @@ test('print panel paginates the preview and supports page navigation', () => {
 
   panel.querySelector('[aria-label="Rows per page"]').value = '2';
   panel.querySelector('[aria-label="Rows per page"]').dispatchEvent(new window.Event('input', { bubbles: true }));
+  // Recompute coalesces `input` events on a timer; `change` is committed
+  // immediately, so dispatch it too to observe the new page count synchronously.
+  panel.querySelector('[aria-label="Rows per page"]').dispatchEvent(new window.Event('change', { bubbles: true }));
   assert.match(label.textContent, /^Page 1 of 2$/, 'two row bands now');
 
   panel.querySelector('[aria-label="Next page"]').click();
@@ -102,6 +105,7 @@ test('print panel paginates the preview and supports page navigation', () => {
 
   panel.querySelector('[aria-label="Page footer"]').value = 'Page {page} of {pages}';
   panel.querySelector('[aria-label="Page footer"]').dispatchEvent(new window.Event('input', { bubbles: true }));
+  panel.querySelector('[aria-label="Page footer"]').dispatchEvent(new window.Event('change', { bubbles: true }));
   assert.equal(panel.querySelector('.plexisum-print-footer').textContent, 'Page 2 of 2');
   assert.ok(panel.querySelector('.plexisum-print-header').textContent.length > 0);
 });

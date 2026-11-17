@@ -74,6 +74,9 @@ test('navigation preserves the live label element across recomputes', () => {
   const rowsInput = panel.querySelector('[aria-label="Rows per page"]');
   rowsInput.value = '2';
   rowsInput.dispatchEvent(new window.Event('input', { bubbles: true }));
+  // Recompute coalesces `input` events on a timer; `change` is committed
+  // immediately, so dispatch it too to observe the new page count synchronously.
+  rowsInput.dispatchEvent(new window.Event('change', { bubbles: true }));
   assert.equal(label.textContent, 'Page 1 of 2', 'the same label node reflects the new page count');
   assert.equal(label.isConnected, true);
 
@@ -84,5 +87,6 @@ test('navigation preserves the live label element across recomputes', () => {
 
   panel.querySelector('[aria-label="Page footer"]').value = 'Page {page} of {pages}';
   panel.querySelector('[aria-label="Page footer"]').dispatchEvent(new window.Event('input', { bubbles: true }));
+  panel.querySelector('[aria-label="Page footer"]').dispatchEvent(new window.Event('change', { bubbles: true }));
   assert.equal(panel.querySelector('.plexisum-print-footer').textContent, 'Page 2 of 2');
 });
