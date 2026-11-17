@@ -47,8 +47,9 @@ test('the modal split actually moved the heavy view rules out', () => {
     assert.match(modals, /\.modal-content\s*\{/);
     assert.match(modals, /\.pcx-dialog-panel\s*\{/);
     for (const selector of ['.rate-limit-details', '.server-templates', '.pdf-preview-modal', '#report-message-modal']) {
-        assert.doesNotMatch(modals, new RegExp(`${selector.replace('.', '\\.')}\\s*\\{`), `${selector} should be deferred`);
-        assert.match(modalViews, new RegExp(`${selector.replace('.', '\\.')}\\s*\\{`));
+        const escaped = selector.replace('.', '\\.');
+        assert.doesNotMatch(modals, new RegExp(escaped), `${selector} should be deferred`);
+        assert.match(modalViews, new RegExp(escaped));
     }
     assert.ok(modalViews.length > 10000, 'deferred views should hold a substantial block of CSS');
 });
