@@ -4,7 +4,7 @@
  * Extracted from message-ui.js
  */
 
-import { escapeHtml, sanitizeCssColor, setSafeInnerHtml } from './message-sanitize.js';
+import { escapeHtml, sanitizeCssColor, setSafeInnerHtml, stripDangerousMarkup } from './message-sanitize.js';
 
 const MessageParser = {
     _emojiLookupMap: null,
@@ -51,7 +51,7 @@ const MessageParser = {
                 // execution in chat rendering).
                 if (!this._isSafeUrl(resolvedUrl)) return `:${name}:`;
                 const safeSrc = escapeHtml(resolvedUrl);
-                return `<img class="custom-emoji${animated ? " animated" : ""}" src="${safeSrc}" alt=":${escapeHtml(name)}:" title=":${escapeHtml(name)}:">`;
+                return stripDangerousMarkup(`<img class="custom-emoji${animated ? " animated" : ""}" src="${safeSrc}" alt=":${escapeHtml(name)}:" title=":${escapeHtml(name)}:">`);
             }
             return `:${name}:`;
         }
@@ -167,7 +167,7 @@ const MessageParser = {
             const serverEmoji = this._getEmojiLookupMap().get(id);
             if (serverEmoji && serverEmoji.url) {
                 const safeUrl = this._isSafeUrl(serverEmoji.url)
-                    ? serverEmoji.url
+                    ? this._normalizeMediaUrl(serverEmoji.url)
                     : "";
                 if (!safeUrl) return `:${name}:`;
                 const safeEmojiSrc = escapeHtml(safeUrl);
@@ -212,12 +212,13 @@ const MessageParser = {
                 }
             }
             const resolvedUrl = this._normalizeMediaUrl(url);
+            if (!resolvedUrl) return escapeHtml(url);
             const safeResolvedUrl = escapeHtml(resolvedUrl);
             return `<a href="${safeResolvedUrl}" target="_blank" rel="noopener" class="message-link">${safeResolvedUrl}</a>`;
         });
 
         if (typeof renderMentions === "function") html = renderMentions(html);
-        return html;
+        return stripDangerousMarkup(html);
     },
 
     async autoRenderInviteEmbed(elementId, inviteCode) {
@@ -240,7 +241,7 @@ const MessageParser = {
                 const html = typeof MessageRenderer !== 'undefined' && MessageRenderer.renderServerInviteEmbed
                     ? MessageRenderer.renderServerInviteEmbed(embed)
                     : '';
-                setSafeInnerHtml(container, html);
+                setSafeInnerHtml(container, stripDangerousMarkup(html));
 
                 const btn = container.querySelector('.join-server-btn');
                 if (btn) {
