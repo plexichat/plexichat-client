@@ -204,9 +204,11 @@ export function resolveSafeFetchTarget(value, options = {}) {
   const { parsed } = parsedPair;
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
 
-  if (isCredentialedCrossOrigin(value, options)) return null;
-  if (!isSafeSameOriginUrl(value, options)) {
-    if (!options.allowCrossOriginWithoutCredentials) return null;
+  // Cross-origin is refused by default. An explicit opt-in means the caller
+  // (prepareFetch) will strip credentials before the request is made; the
+  // isCredentialedCrossOrigin() predicate stays available for reporting.
+  if (!isSafeSameOriginUrl(value, options) && !options.allowCrossOriginWithoutCredentials) {
+    return null;
   }
   return parsed.href;
 }
