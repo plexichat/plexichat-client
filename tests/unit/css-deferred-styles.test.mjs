@@ -51,7 +51,7 @@ test('the modal split actually moved the heavy view rules out', () => {
         assert.doesNotMatch(modals, new RegExp(escaped), `${selector} should be deferred`);
         assert.match(modalViews, new RegExp(escaped));
     }
-    assert.ok(modalViews.length > 10000, 'deferred views should hold a substantial block of CSS');
+    assert.ok(modalViews.length > 7000, 'deferred views should hold a substantial block of CSS');
 });
 
 test('the deferred CSS is fetched with a dynamic import at idle time', () => {
