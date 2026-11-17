@@ -21,6 +21,7 @@ import { readStorage, writeStorage } from '../../storage.js';
 import { setHighlightedText } from './highlight.js';
 import { attachInfiniteScroll, createScrollSentinel, paginate, renderPagination } from './pagination.js';
 import { observeLazyThumbnail } from './lazy-media.js';
+import { getMetadataCache, stashMetaSignature, cachedFormatDate } from './metadata-cache.js';
 import { mountVirtualList } from './virtual-grid.js';
 import {
     applyStoredOrder,
@@ -451,7 +452,7 @@ export function renderDomainCard(item, appId) {
         const title = document.createElement('strong');
         setHighlightedText(title, item.title || 'Untitled', cardQuery());
         const detail = document.createElement('span');
-        setHighlightedText(detail, stashItemMetaLine(item) || (item.scope === 'server' ? 'Shared' : 'Personal'), cardQuery());
+        setHighlightedText(detail, getMetadataCache().get(`stash-meta:${item.id}`, stashMetaSignature(item), () => stashItemMetaLine(item)) || (item.scope === 'server' ? 'Shared' : 'Personal'), cardQuery());
         copy.append(title, detail);
         primary.appendChild(copy);
         if (item.pinned) {
@@ -681,7 +682,7 @@ export function renderArtifactDomainCard(item, appId) {
     const updatedValue = Number(item.updatedAt || item.createdAt);
     if (Number.isFinite(updatedValue) && updatedValue > 0) {
         updated.dateTime = new Date(updatedValue).toISOString();
-        updated.textContent = new Date(updatedValue).toLocaleDateString();
+        updated.textContent = cachedFormatDate(updatedValue, getMetadataCache());
     }
     meta.appendChild(updated);
     card.appendChild(meta);
