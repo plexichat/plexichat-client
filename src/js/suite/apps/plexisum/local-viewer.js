@@ -33,6 +33,7 @@ import { installPersistence } from './local-viewer/persistence.js';
 import { installSearchReplace } from './local-viewer/search-replace.js';
 import { installStatus } from './local-viewer/status.js';
 import { installShortcuts } from './local-viewer/shortcuts.js';
+import { createAnnouncer } from './local-viewer/a11y.js';
 
 export function mountLocalPlexisum(container, {
     handle,
@@ -138,6 +139,11 @@ export function mountLocalPlexisum(container, {
     banner.className = 'plexisum-local-banner';
     banner.setAttribute('role', 'status');
     root.appendChild(banner);
+
+    // Screen-reader announcements live outside the visible banner so a status
+    // change and a tooltip never compete for the same live region.
+    const announcer = createAnnouncer();
+    root.appendChild(announcer);
 
     // ── formula bar ──────────────────────────────────────────────────────
     const formulaBar = document.createElement('div');
@@ -350,6 +356,7 @@ export function mountLocalPlexisum(container, {
     // Composition root: the phase modules receive this context instead of
     // closing over the mount scope, so each phase lives in its own file.
     const api = {};
+    api.announce = (message, tone) => announcer.announce(message, tone);
     const ctx = {
         container,
         handle,
@@ -367,6 +374,7 @@ export function mountLocalPlexisum(container, {
         root,
         toolbar,
         banner,
+        announcer,
         title,
         address,
         input,
@@ -423,6 +431,7 @@ export function mountLocalPlexisum(container, {
             }
             disposeErrorTooltips();
             api.disposeShortcuts?.();
+            announcer.clear();
             root.remove();
             flush
                 .catch(() => {})

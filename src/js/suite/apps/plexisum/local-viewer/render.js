@@ -5,6 +5,7 @@
  */
 import { MAX_ROWS, MAX_COLUMNS, columnLabel, cellKey, decodeCellKey, cellAddress, rawCellText } from '../sheet-coords.js';
 import { smartDisplayValue } from '../client-formulas.js';
+import { rovingTabindex } from './a11y.js';
 export function installRender(ctx) {
     const { handle, state, runtime, cellEls, banner, title, address, input, sheetTabs, gridWrap, api, live } = ctx;
     // ── data + rendering ─────────────────────────────────────────────────
@@ -28,8 +29,10 @@ export function installRender(ctx) {
         api.updateDirtyUi();
     }
 
+    let detachTabRoving = null;
     function renderSheetTabs() {
         sheetTabs.innerHTML = '';
+        detachTabRoving?.();
         for (const sheet of state.sheets) {
             const tab = document.createElement('button');
             tab.type = 'button';
@@ -46,6 +49,7 @@ export function installRender(ctx) {
             });
             sheetTabs.appendChild(tab);
         }
+        detachTabRoving = rovingTabindex(sheetTabs);
     }
 
     function updateDirtyUi() {
@@ -144,10 +148,15 @@ export function installRender(ctx) {
     function selectCell(row, column, { extend = false } = {}) {
         const clampedRow = Math.max(0, Math.min(MAX_ROWS - 1, Number(row) || 0));
         const clampedCol = Math.max(0, Math.min(MAX_COLUMNS - 1, Number(column) || 0));
+        const previous = state.selected;
+        const changed = previous.row !== clampedRow || previous.column !== clampedCol;
         if (!extend) state.anchor = { row: clampedRow, column: clampedCol };
         state.selected = { row: clampedRow, column: clampedCol };
-        address.textContent = cellAddress(clampedRow, clampedCol);
-        input.value = rawCellText(state.cells.get(cellKey(clampedRow, clampedCol)));
+        const label = cellAddress(clampedRow, clampedCol);
+        address.textContent = label;
+        const cell = state.cells.get(cellKey(clampedRow, clampedCol));
+        input.value = rawCellText(cell);
+        if (changed) api.announce?.(`${label}: ${smartDisplayValue(cell) || 'empty'}`, 'info');
         api.paintSelection();
         api.updateSelectionStats?.();
         const td = cellEls.get(cellKey(clampedRow, clampedCol));

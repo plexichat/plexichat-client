@@ -38,6 +38,7 @@ export function installPersistence(ctx) {
         banner.replaceChildren();
         banner.appendChild(document.createTextNode(message));
         if (action) banner.appendChild(action);
+        api.announce?.(message, /fail|conflict|could not|error/i.test(message) ? 'error' : 'info');
     }
 
     async function syncToServer(syncBtn) {
