@@ -3,14 +3,17 @@ import {
     createSumSnapshot,
     deleteSumWorkbook,
     downloadSumWorkbookFile,
+    applySumOperation,
     exportSumCsv,
     exportSumXlsx,
+    getSumViewport,
     getSumWorkbook,
     importSumCsv,
     importSumXlsx,
     listSumSnapshots,
     uploadSumWorkbookFile,
 } from '../../../../api/sum.js';
+import { buildCellDiff, createAuditTrail, renderConflictResolver } from '../workspace-conflict.js';
 
 // ── Import mapping wizard ────────────────────────────────────────────────────
 //
@@ -534,7 +537,7 @@ export function installIo(ctx) {
                 api.setStatus(result.error.message || 'Could not import CSV', 'error');
                 window.showToast(`Could not import CSV: ${result.error.message || 'request failed'}`, 'error');
                 if (Number(result.error.code) === 409) {
-                    api.surfaceConflict('The CSV import conflicted with another editor’s changes and was not applied. Reload the server copy and try again.');
+                    api.openConflictResolver('The CSV import conflicted with another editor’s changes and was not applied. Reload the server copy and try again.');
                 }
                 return;
             }
@@ -637,7 +640,7 @@ export function installIo(ctx) {
                     api.setStatus(result.error.message || 'Could not import XLSX', 'error');
                     window.showToast(`Could not import XLSX: ${result.error.message || 'request failed'}`, 'error');
                     if (Number(result.error.code) === 409) {
-                        api.surfaceConflict('The XLSX import conflicted with another editor\u2019s changes and was not applied. Reload the server copy and try again.');
+                        api.openConflictResolver('The XLSX import conflicted with another editor\u2019s changes and was not applied. Reload the server copy and try again.');
                     }
                     return;
                 }
@@ -714,7 +717,7 @@ export function installIo(ctx) {
                     api.setStatus(result.error.message || 'Could not upload workbook', 'error');
                     window.showToast(`Could not upload workbook: ${result.error.message || 'request failed'}`, 'error');
                     if (Number(result.error.code) === 409) {
-                        api.surfaceConflict('The workbook upload conflicted with another editor\u2019s changes and was not applied. Reload the server copy and try again.');
+                        api.openConflictResolver('The workbook upload conflicted with another editor\u2019s changes and was not applied. Reload the server copy and try again.');
                     }
                     return;
                 }
@@ -768,5 +771,88 @@ export function installIo(ctx) {
         }
     }
 
-    Object.assign(api, { exportCsv, importCsv, exportXlsx, importXlsx, downloadWorkbookFile, uploadWorkbookFile, deleteWorkbook, takeSnapshot, loadSnapshots });
+
+    /**
+     * Surface a write conflict with the actual cell data when it is available:
+     * fetch the authoritative viewport, diff it against the optimistic local
+     * grid, and let the user accept a value cell by cell. Falls back to the
+     * simple banner when no per-cell difference can be shown (or the fetch
+     * fails), so conflict surfacing never disappears entirely.
+     */
+    async function openConflictResolver(message) {
+        let serverCells = [];
+        try {
+            const viewport = await getSumViewport(state.workbookId, state.activeSheetId, {
+                rowStart: 0,
+                rowEnd: 500,
+                columnStart: 0,
+                columnEnd: 50,
+            });
+            if (!viewport?.error && Array.isArray(viewport.cells)) serverCells = viewport.cells;
+        } catch {
+            // Best-effort: a failed read still surfaces the plain banner.
+        }
+        const localCells = [];
+        for (const [key, cell] of state.cells) {
+            if (!cell) continue;
+            const coords = typeof api.parseCellKey === 'function'
+                ? api.parseCellKey(key)
+                : { row: Math.floor(Number(key) / 16384), column: Number(key) % 16384 };
+            localCells.push({ row: coords.row, column: coords.column, ...cell });
+        }
+        const conflicts = buildCellDiff(localCells, serverCells);
+        if (!conflicts.length) {
+            api.surfaceConflict(message);
+            return;
+        }
+        const audit = createAuditTrail({ actor: `user-${window.AppState?.currentUser?.id ?? 'local'}` });
+        const resolver = renderConflictResolver({
+            conflicts,
+            audit,
+            onCancel: () => api.surfaceConflict(message),
+            onResolve: async (decisions) => {
+                api.setBusy(true, 'Applying conflict resolution...');
+                try {
+                    const byKey = new Map(conflicts.map((conflict) => [conflict.key, conflict]));
+                    const cells = [];
+                    for (const decision of decisions) {
+                        if (decision.choice !== 'local') continue; // server values land with the reload
+                        const conflict = byKey.get(decision.key);
+                        if (!conflict?.local) continue;
+                        cells.push({
+                            row: conflict.row,
+                            column: conflict.column,
+                            value_type: conflict.local.value_type || 'blank',
+                            value: conflict.local.value ?? null,
+                            formula: conflict.local.formula ?? null,
+                            style: conflict.local.style ?? null,
+                        });
+                    }
+                    if (cells.length) {
+                        const result = await applySumOperation(state.workbookId, state.activeSheetId, {
+                            operation_id: `conflict-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+                            operation_type: 'set_cell',
+                            base_revision: state.revision,
+                            cells,
+                        });
+                        if (result?.error) {
+                            window.showToast(`Could not apply resolution: ${result.error.message || 'request failed'}`, 'error');
+                            api.surfaceConflict(message);
+                            return;
+                        }
+                        state.revision = Number(result.revision) || state.revision;
+                    }
+                    window.showToast(`Resolved ${decisions.length} conflict${decisions.length === 1 ? '' : 's'}`, 'success');
+                    await api.loadViewport();
+                } catch (error) {
+                    window.showToast(`Could not apply resolution: ${error.message || 'request failed'}`, 'error');
+                } finally {
+                    api.setBusy(false);
+                }
+            },
+        });
+        document.body.appendChild(resolver);
+    }
+
+    Object.assign(api, { exportCsv, importCsv, exportXlsx, importXlsx, downloadWorkbookFile, uploadWorkbookFile, deleteWorkbook, takeSnapshot, loadSnapshots, openConflictResolver });
 }
