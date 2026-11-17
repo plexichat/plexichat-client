@@ -1,4 +1,4 @@
-import test, { afterEach } from 'node:test';
+import test, { afterEach, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 
@@ -9,7 +9,13 @@ globalThis.document = window.document;
 const { createToastManager, showActionToast, dismissAllToasts } = await import('../../src/js/ui/toast-manager.js');
 
 const managers = [];
+// Auto-dismiss timers are real setTimeout calls. Drive them with Node's fake
+// timers so a tick is deterministic instead of racing a wall-clock sleep.
+beforeEach(() => {
+    mock.timers.enable({ apis: ['setTimeout'] });
+});
 afterEach(() => {
+    mock.timers.reset();
     managers.forEach((manager) => manager.destroy());
     managers.length = 0;
     dismissAllToasts();
@@ -22,7 +28,7 @@ function makeManager(options) {
     return manager;
 }
 
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const tick = (ms) => mock.timers.tick(ms);
 
 test('shows a dismissible toast that auto-dismisses', async () => {
     const manager = makeManager({ defaultDuration: 25 });
@@ -31,7 +37,7 @@ test('shows a dismissible toast that auto-dismisses', async () => {
     assert.equal(toast.element.querySelector('.pcx-toast-message').textContent, 'Saved');
     assert.equal(manager.size, 1);
 
-    await wait(60);
+    tick(60);
     assert.equal(manager.size, 0, 'auto-dismiss timer fired');
     assert.equal(document.body.contains(toast.element), false);
 });
@@ -56,7 +62,7 @@ test('manual dismiss clears the timer so a late tick cannot double-remove', asyn
     const toast = manager.show({ message: 'Working' });
     toast.dismiss();
     assert.equal(manager.dismiss(toast.id), false, 'already gone');
-    await wait(50);
+    tick(50);
     assert.equal(manager.size, 0);
 });
 
@@ -85,7 +91,7 @@ test('destroy clears timers and removes a self-created container', async () => {
     manager.destroy();
     assert.equal(manager.size, 0);
     assert.equal(document.getElementById('toast-container'), null);
-    await wait(30);
+    tick(30);
 });
 
 test('shared showActionToast works and dismissAllToasts clears it', () => {

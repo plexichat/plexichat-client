@@ -45,8 +45,25 @@ function joinSafeMediaUrl(url) {
  * endpoint (a confused-deputy CSRF). Encoding keeps the id inside its own
  * path segment while preserving legitimate ids verbatim after server decode.
  */
+const JOIN_PATH_ESCAPES = {
+    '/': '%2F',
+    '\\': '%5C',
+    '?': '%3F',
+    '#': '%23',
+};
+
 function joinPathSegment(value) {
-    return encodeURIComponent(String(value ?? ''));
+    const text = String(value ?? '');
+    if (text === '.') return '%2E';
+    // Only characters that can change URL structure are escaped: `/`, `\`,
+    // `?`, `#`, control chars, and runs of two or more dots (a dot-segment
+    // such as `../`). A single dot inside an id (e.g. `window.__pwned`) is
+    // harmless and stays unchanged so ids keep their existing wire form.
+    return text.replace(/\.\.+|[\\/?#\u0000-\u001f\u007f]/g, (ch) => (
+        ch[0] === '.'
+            ? ch.replace(/./g, '%2E')
+            : (JOIN_PATH_ESCAPES[ch] || encodeURIComponent(ch))
+    ));
 }
 
 // Status values style the Join panel dot via .Join-status.<state> (see

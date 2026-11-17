@@ -45,7 +45,7 @@ test('approveRequest keeps a hostile request id inside its path segment', async 
     const url = lastActionUrl('/approve');
     assert.equal(url.includes('/auth/sessions/revoke-all'), false, url);
     assert.equal(url.includes('../'), false, url);
-    assert.equal(url, '/Join/..%2F..%2F..%2Fauth%2Fsessions%2Frevoke-all%3Fx%3D/approve');
+    assert.equal(url, '/Join/%2E%2E%2F%2E%2E%2F%2E%2E%2Fauth%2Fsessions%2Frevoke-all%3Fx=/approve');
 });
 
 test('rejectRequest keeps a hostile request id inside its path segment', async () => {
@@ -54,7 +54,7 @@ test('rejectRequest keeps a hostile request id inside its path segment', async (
     const url = lastActionUrl('/reject');
     assert.equal(url.includes('/auth/sessions/revoke-all'), false, url);
     assert.equal(url.includes('../'), false, url);
-    assert.equal(url, '/Join/..%2F..%2F..%2Fauth%2Fsessions%2Frevoke-all%3Fx%3D/reject');
+    assert.equal(url, '/Join/%2E%2E%2F%2E%2E%2F%2E%2E%2Fauth%2Fsessions%2Frevoke-all%3Fx=/reject');
 });
 
 test('breakJoin keeps a hostile join id inside its path segment', async () => {
@@ -63,7 +63,7 @@ test('breakJoin keeps a hostile join id inside its path segment', async () => {
     const url = lastActionUrl('/break');
     assert.equal(url.includes('/auth/sessions/revoke-all'), false, url);
     assert.equal(url.includes('../'), false, url);
-    assert.equal(url, '/Join/..%2F..%2F..%2Fauth%2Fsessions%2Frevoke-all%3Fx%3D/break');
+    assert.equal(url, '/Join/%2E%2E%2F%2E%2E%2F%2E%2E%2Fauth%2Fsessions%2Frevoke-all%3Fx=/break');
 });
 
 test('sendJoinMessage keeps a hostile join id inside its path segment', async () => {
@@ -72,7 +72,7 @@ test('sendJoinMessage keeps a hostile join id inside its path segment', async ()
     const url = lastActionUrl('/message');
     assert.equal(url.includes('/auth/sessions/revoke-all'), false, url);
     assert.equal(url.includes('../'), false, url);
-    assert.equal(url, '/Join/..%2F..%2F..%2Fauth%2Fsessions%2Frevoke-all%3Fx%3D/message');
+    assert.equal(url, '/Join/%2E%2E%2F%2E%2E%2F%2E%2E%2Fauth%2Fsessions%2Frevoke-all%3Fx=/message');
 });
 
 test('legitimate ids are unchanged in the request path', async () => {
