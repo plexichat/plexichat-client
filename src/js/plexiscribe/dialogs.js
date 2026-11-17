@@ -201,15 +201,42 @@ function applyReplace(query, replace, _editor) {
 }
 
 function replaceAllMatches(query, replace, editor) {
-    if (!editor || !editor.element) return;
+    if (!editor || !editor.element || !query) return 0;
     var el = editor.element;
-    var html = el.innerHTML;
-    var regex = new RegExp(escapeRegExp(query), "gi");
-    el.innerHTML = html.replace(regex, replace);
-}
+    var needle = String(query);
+    if (!needle) return 0;
+    var lowerNeedle = needle.toLowerCase();
+    var replacement = String(replace == null ? "" : replace);
 
-function escapeRegExp(str) {
-    return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    // Replace inside text nodes only. Reassigning el.innerHTML with the user's
+    // "Replace with" string parses markup such as `<img src=x onerror=...>`
+    // into live, scriptable nodes (stored/DOM XSS). Writing through
+    // textContent keeps the replacement as inert text.
+    var nodes = [];
+    var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null, false);
+    var node;
+    while ((node = walker.nextNode()) !== null) {
+        var parent = node.parentElement;
+        if (parent && /^(SCRIPT|STYLE)$/i.test(parent.tagName)) continue;
+        nodes.push(node);
+    }
+    var count = 0;
+    nodes.forEach(function (n) {
+        var text = n.textContent || "";
+        var lower = text.toLowerCase();
+        if (lower.indexOf(lowerNeedle) === -1) return;
+        var out = "";
+        var pos = 0;
+        var idx;
+        while ((idx = lower.indexOf(lowerNeedle, pos)) !== -1) {
+            out += text.slice(pos, idx) + replacement;
+            pos = idx + needle.length;
+            count++;
+        }
+        out += text.slice(pos);
+        n.textContent = out;
+    });
+    return count;
 }
 
 export function showInsertTable(editor, rows, cols) {

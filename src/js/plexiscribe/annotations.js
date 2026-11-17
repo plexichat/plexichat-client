@@ -64,7 +64,15 @@ export function createAnnotations(ctx) {
       last = m.index + m[0].length;
     }
     if (last < text.length) parts.push(JSON.stringify(text.slice(last)));
-    return parts.length ? parts.join(" ") : JSON.stringify(text);
+    var value = parts.length ? parts.join(" ") : JSON.stringify(text);
+    // This CSS value is written verbatim into a <style> element in the print
+    // window (printDocument -> document.write). JSON.stringify escapes quotes
+    // and control characters but NOT '<', so a header loaded from a shared
+    // artifact payload such as `</style><img src=x onerror=alert(1)>` would
+    // close the <style> element and inject live markup (stored XSS).
+    // HTML-significant characters are encoded as CSS hex escapes: they render
+    // as the same visible text but can never terminate the <style> element.
+    return value.replace(/</g, "\\3C ").replace(/>/g, "\\3E ").replace(/&/g, "\\26 ");
   }
 
   function setHeaderFooter(header, footer) {
