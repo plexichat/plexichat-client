@@ -2,6 +2,267 @@
 import { getSumWorkbook, setSumPresence } from '../../../../api/sum.js';
 import { SumRealtime } from '../../../shared/sum-realtime.js';
 
+// ── Offline operation queue ──────────────────────────────────────────────────
+//
+// A spreadsheet edit is a two-step operation: the REST apply persists it, then
+// a WebSocket SUM_OP frame tells collaborators about it. When the socket drops
+// (or the browser goes offline) the second step used to be lost silently, so
+// collaborators never saw the edit until a full reload. The queue below keeps
+// those broadcasts visible and retryable; reconnection replays them in order
+// with exponential backoff, and the UI shows every attempt.
+
+const DEFAULT_MAX_QUEUED = 500;
+
+function defaultOperationId() {
+    return `offline-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/** Retry delay grows 1s → 2s → 4s … capped at 30s. */
+export function backoffDelay(attempts) {
+    return Math.min(30000, 1000 * 2 ** Math.min(Math.max(0, attempts), 5));
+}
+
+/**
+ * A bounded FIFO of pending operations with per-item retry state. Pure of the
+ * DOM and transport so it can be unit-tested; ``retry`` receives an injected
+ * handler that actually transmits an entry.
+ */
+export class OperationQueue {
+    constructor({ maxSize = DEFAULT_MAX_QUEUED, now = () => Date.now(), id = defaultOperationId } = {}) {
+        this._items = [];
+        this.maxSize = Math.max(1, Number(maxSize) || DEFAULT_MAX_QUEUED);
+        this._now = typeof now === 'function' ? now : () => Date.now();
+        this._id = typeof id === 'function' ? id : defaultOperationId;
+    }
+
+    /** Add an operation; the oldest is evicted when the bound is reached. */
+    enqueue(operation = {}) {
+        const entry = {
+            id: operation.id || operation.operationId || this._id(),
+            type: operation.type || operation.operationType || 'sum_op',
+            payload: operation.payload ?? operation ?? null,
+            status: 'queued',
+            attempts: 0,
+            createdAt: operation.createdAt ?? this._now(),
+            updatedAt: this._now(),
+            nextAttemptAt: 0,
+            lastError: null,
+        };
+        if (this._items.length >= this.maxSize) this._items.shift();
+        this._items.push(entry);
+        return { ...entry };
+    }
+
+    list() {
+        return this._items.map((entry) => ({ ...entry }));
+    }
+
+    get(id) {
+        const entry = this._items.find((item) => item.id === id);
+        return entry ? { ...entry } : null;
+    }
+
+    pending() {
+        return this._items.filter((entry) => entry.status === 'queued' || entry.status === 'failed');
+    }
+
+    markRetrying(id) {
+        const entry = this._items.find((item) => item.id === id);
+        if (!entry) return null;
+        entry.status = 'retrying';
+        entry.updatedAt = this._now();
+        return { ...entry };
+    }
+
+    markFailed(id, error = null) {
+        const entry = this._items.find((item) => item.id === id);
+        if (!entry) return null;
+        entry.attempts += 1;
+        entry.status = 'failed';
+        entry.lastError = error ? String(error.message || error) : 'Retry failed';
+        entry.nextAttemptAt = this._now() + backoffDelay(entry.attempts);
+        entry.updatedAt = this._now();
+        return { ...entry };
+    }
+
+    markDone(id) {
+        const entry = this._items.find((item) => item.id === id);
+        if (!entry) return null;
+        entry.status = 'done';
+        entry.lastError = null;
+        entry.updatedAt = this._now();
+        return { ...entry };
+    }
+
+    remove(id) {
+        const index = this._items.findIndex((item) => item.id === id);
+        if (index < 0) return false;
+        this._items.splice(index, 1);
+        return true;
+    }
+
+    /** Drop completed entries (called after a successful reconnect). */
+    pruneDone() {
+        const before = this._items.length;
+        this._items = this._items.filter((entry) => entry.status !== 'done');
+        return before - this._items.length;
+    }
+
+    clear() {
+        this._items.length = 0;
+    }
+
+    get size() {
+        return this._items.length;
+    }
+
+    get pendingCount() {
+        return this.pending().length;
+    }
+
+    toJSON() {
+        return JSON.stringify(this._items);
+    }
+
+    static fromJSON(text, options = {}) {
+        const queue = new OperationQueue(options);
+        try {
+            const items = JSON.parse(text);
+            if (Array.isArray(items)) queue._items = items.slice(-queue.maxSize).filter((item) => item && item.id);
+        } catch {
+            // A corrupt WAL snapshot simply starts with an empty queue.
+        }
+        return queue;
+    }
+
+    /**
+     * Retry every pending operation whose backoff window has elapsed.
+     * @param {(entry: Object) => Promise<*>|*} handler
+     * @returns {Promise<{succeeded: Array, failed: Array}>}
+     */
+    async retry(handler, { now = this._now } = {}) {
+        const succeeded = [];
+        const failed = [];
+        if (typeof handler !== 'function') return { succeeded, failed };
+        for (const entry of this.pending()) {
+            if (Number(entry.nextAttemptAt) > Number(now())) continue;
+            this.markRetrying(entry.id);
+            try {
+                await handler({ ...entry });
+                this.markDone(entry.id);
+                succeeded.push(entry.id);
+            } catch (error) {
+                this.markFailed(entry.id, error);
+                failed.push(entry.id);
+            }
+        }
+        return { succeeded, failed };
+    }
+}
+
+/** Best-effort connectivity probe safe in tests and SSR-like environments. */
+export function isOffline(win = typeof window !== 'undefined' ? window : null) {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+    const manager = win && win.WebSocketManager;
+    if (manager && typeof manager.isConnected === 'function' && manager.isConnected() === false) return true;
+    return false;
+}
+
+/**
+ * Render the visible offline panel. It exposes ``setConnection``/``refresh``
+ * so the workspace can drive it from connectivity events and queue changes.
+ */
+export function renderOfflineQueue({ queue, onRetryAll, onRetryOne, onReconnect, onDismiss } = {}) {
+    let connection = 'offline';
+    let dismissed = false;
+
+    const panel = document.createElement('div');
+    panel.className = 'plexisum-offline-panel';
+    panel.setAttribute('role', 'status');
+    panel.setAttribute('aria-live', 'polite');
+
+    const header = document.createElement('div');
+    header.className = 'poff-header';
+    const status = document.createElement('span');
+    status.className = 'poff-status';
+    const count = document.createElement('span');
+    count.className = 'poff-count';
+    const reconnect = document.createElement('button');
+    reconnect.type = 'button';
+    reconnect.className = 'btn btn-primary btn-sm poff-reconnect';
+    reconnect.textContent = 'Reconnect now';
+    reconnect.addEventListener('click', () => onReconnect?.());
+    const dismiss = document.createElement('button');
+    dismiss.type = 'button';
+    dismiss.className = 'icon-btn poff-dismiss';
+    dismiss.textContent = '×';
+    dismiss.setAttribute('aria-label', 'Dismiss offline notice');
+    dismiss.addEventListener('click', () => {
+        dismissed = true;
+        panel.remove();
+        onDismiss?.();
+    });
+    header.append(status, count, reconnect, dismiss);
+    panel.appendChild(header);
+
+    const list = document.createElement('ul');
+    list.className = 'poff-list';
+    panel.appendChild(list);
+
+    const footer = document.createElement('div');
+    footer.className = 'poff-footer';
+    const retryAll = document.createElement('button');
+    retryAll.type = 'button';
+    retryAll.className = 'btn btn-secondary btn-sm poff-retry-all';
+    retryAll.textContent = 'Retry all';
+    retryAll.addEventListener('click', () => onRetryAll?.());
+    footer.appendChild(retryAll);
+    panel.appendChild(footer);
+
+    function refresh() {
+        const entries = queue ? queue.list() : [];
+        const pending = entries.filter((entry) => ['queued', 'retrying', 'failed'].includes(entry.status));
+        status.className = `poff-status is-${connection}`;
+        const labels = {
+            offline: 'Offline',
+            reconnecting: 'Reconnecting…',
+            online: 'Connected',
+        };
+        status.textContent = labels[connection] || connection;
+        count.textContent = `${pending.length} operation${pending.length === 1 ? '' : 's'} queued`;
+        list.innerHTML = '';
+        for (const entry of pending) {
+            const item = document.createElement('li');
+            item.className = `poff-item is-${entry.status}`;
+            item.dataset.id = entry.id;
+            const type = document.createElement('span');
+            type.className = 'poff-type';
+            type.textContent = entry.type;
+            const detail = document.createElement('span');
+            detail.className = 'poff-detail';
+            detail.textContent = entry.lastError || (entry.attempts ? `attempt ${entry.attempts} failed` : 'waiting to sync');
+            const retryOne = document.createElement('button');
+            retryOne.type = 'button';
+            retryOne.className = 'btn btn-secondary btn-sm poff-retry-one';
+            retryOne.textContent = 'Retry';
+            retryOne.setAttribute('aria-label', `Retry operation ${entry.id}`);
+            retryOne.addEventListener('click', () => onRetryOne?.(entry.id));
+            item.append(type, detail, retryOne);
+            list.appendChild(item);
+        }
+        retryAll.disabled = pending.length === 0 || connection === 'reconnecting';
+    }
+
+    panel.setConnection = (next) => {
+        connection = next;
+        refresh();
+    };
+    panel.refresh = refresh;
+    Object.defineProperty(panel, 'dismissed', { get: () => dismissed });
+    refresh();
+    return panel;
+}
+
 export function installRealtime(ctx) {
         const { state, root, toolbar, api } = ctx;
 
@@ -128,25 +389,141 @@ export function installRealtime(ctx) {
         void api.loadViewport();
     }
 
+    // ── offline queue plumbing ───────────────────────────────────────────────
+
+    const queue = state.offlineQueue || (state.offlineQueue = new OperationQueue());
+    let offlinePanel = null;
+    let reconnecting = false;
+
+    function updateOfflineUi() {
+        if (state.disposed) return;
+        const show = isOffline() || reconnecting || queue.pendingCount > 0;
+        if (!show) {
+            if (offlinePanel) {
+                offlinePanel.remove();
+                offlinePanel = null;
+            }
+            return;
+        }
+        if (!offlinePanel && !state.offlineDismissed) {
+            offlinePanel = renderOfflineQueue({
+                queue,
+                onRetryAll: () => void flushOfflineQueue(),
+                onRetryOne: (id) => void retryQueuedOperation(id),
+                onReconnect: () => void reconnectFlow(),
+                onDismiss: () => { state.offlineDismissed = true; },
+            });
+            root.appendChild(offlinePanel);
+        }
+        if (offlinePanel) {
+            offlinePanel.setConnection(reconnecting ? 'reconnecting' : (isOffline() ? 'offline' : 'online'));
+            offlinePanel.refresh();
+        }
+    }
+
+    /** Send one queued broadcast; the transport is injected on the window. */
+    async function transmitQueuedOperation(entry) {
+        const manager = typeof window !== 'undefined' ? window.WebSocketManager : null;
+        if (manager && typeof manager.sendSumOp === 'function') {
+            manager.sendSumOp(state.workbookId, entry.payload);
+            return;
+        }
+        if (typeof api.applyOfflineOperation === 'function') {
+            await api.applyOfflineOperation(entry.payload);
+            return;
+        }
+        throw new Error('No realtime transport available');
+    }
+
+    async function retryQueuedOperation(id) {
+        const entry = queue.get(id);
+        if (!entry || entry.status === 'retrying') return;
+        queue.markRetrying(id);
+        updateOfflineUi();
+        try {
+            await transmitQueuedOperation(entry);
+            queue.markDone(id);
+            window.showToast?.(`Synced queued operation ${id}`, 'success');
+        } catch (error) {
+            queue.markFailed(id, error);
+            window.showToast?.(`Could not sync operation: ${error.message || 'failed'}`, 'warning');
+        }
+        updateOfflineUi();
+    }
+
+    /** Replay all eligible operations with the visible reconnecting state. */
+    async function flushOfflineQueue() {
+        if (reconnecting) return { succeeded: [], failed: [] };
+        reconnecting = true;
+        updateOfflineUi();
+        try {
+            const result = await queue.retry((entry) => transmitQueuedOperation(entry));
+            queue.pruneDone();
+            if (result.succeeded.length && typeof window.showToast === 'function') {
+                window.showToast(`Reconnected — synced ${result.succeeded.length} queued operation${result.succeeded.length === 1 ? '' : 's'}`, 'success');
+            }
+            updateOfflineUi();
+            return result;
+        } finally {
+            reconnecting = false;
+            updateOfflineUi();
+        }
+    }
+
+    async function reconnectFlow() {
+        if (isOffline()) {
+            window.showToast?.('Still offline — check your connection and try again', 'warning');
+            updateOfflineUi();
+            return;
+        }
+        state.offlineDismissed = false;
+        await flushOfflineQueue();
+    }
+
+    function queueOperation(operation) {
+        const entry = queue.enqueue(operation);
+        updateOfflineUi();
+        return entry;
+    }
+
+    function onOfflineChange() {
+        updateOfflineUi();
+        if (!isOffline() && queue.pendingCount) void flushOfflineQueue();
+    }
+
     /**
      * Broadcast a locally-applied operation to the workbook's other
      * subscribers. The REST apply endpoint remains authoritative; the relay
-     * is idempotent by operation_id.
+     * is idempotent by operation_id. When offline, the broadcast is queued
+     * and replayed on reconnect instead of vanishing.
      */
     function broadcastSumOp(operationId, operationType, baseRevision, cells) {
         if (state.disposed) return;
-        if (
-            typeof window.WebSocketManager !== 'undefined' &&
-            typeof window.WebSocketManager.sendSumOp === 'function'
-        ) {
-            window.WebSocketManager.sendSumOp(state.workbookId, {
-                operation_id: operationId,
-                operation_type: operationType,
-                sheet_id: state.activeSheetId,
-                base_revision: baseRevision,
-                result_revision: state.revision,
-                cells,
-            });
+        const payload = {
+            operation_id: operationId,
+            operation_type: operationType,
+            sheet_id: state.activeSheetId,
+            base_revision: baseRevision,
+            result_revision: state.revision,
+            cells,
+        };
+        if (isOffline()) {
+            queueOperation({ id: operationId, type: operationType, payload });
+            return;
+        }
+        try {
+            if (
+                typeof window.WebSocketManager !== 'undefined' &&
+                typeof window.WebSocketManager.sendSumOp === 'function'
+            ) {
+                window.WebSocketManager.sendSumOp(state.workbookId, payload);
+                return;
+            }
+            // No transport wired (e.g. deployments without a gateway): keep the
+            // op visible so a later reconnect still delivers it.
+            queueOperation({ id: operationId, type: operationType, payload });
+        } catch {
+            queueOperation({ id: operationId, type: operationType, payload });
         }
     }
 
@@ -205,6 +582,7 @@ export function installRealtime(ctx) {
                 && typeof window.WebSocketManager.isConnected === 'function'
                 && window.WebSocketManager.isConnected();
             if (connected) return;
+            updateOfflineUi();
             state.syncPolling = true;
             try {
                 const fresh = await getSumWorkbook(state.workbookId);
@@ -225,7 +603,12 @@ export function installRealtime(ctx) {
             state.liveHandler = (eventData) => api.onRemoteWorkbookUpdate(eventData);
             window.LiveUpdate.on('WORKBOOK_UPDATE', state.liveHandler);
         }
+        state.onlineHandler = () => api.onOfflineChange();
+        state.offlineHandler = () => api.onOfflineChange();
+        window.addEventListener('online', state.onlineHandler);
+        window.addEventListener('offline', state.offlineHandler);
         void api.refreshPresence();
+        updateOfflineUi();
     }
 
     function stopRealtimeSync() {
@@ -238,6 +621,9 @@ export function installRealtime(ctx) {
         if (state.liveHandler && window.LiveUpdate && typeof window.LiveUpdate.off === 'function') {
             window.LiveUpdate.off('WORKBOOK_UPDATE', state.liveHandler);
         }
+        if (state.onlineHandler) window.removeEventListener('online', state.onlineHandler);
+        if (state.offlineHandler) window.removeEventListener('offline', state.offlineHandler);
+        if (offlinePanel) offlinePanel.remove();
         if (state.pendingTimer) window.clearTimeout(state.pendingTimer);
         if (state.keydownHandler) {
             document.removeEventListener('keydown', state.keydownHandler, true);
@@ -250,5 +636,22 @@ export function installRealtime(ctx) {
         api.unmountUniver();
     }
 
-    Object.assign(api, { refreshPresence, renderPresenceChips, applyRemoteOp, onSumSync, broadcastSumOp, onRemoteWorkbookUpdate, startRealtimeSync, stopRealtimeSync });
+    Object.assign(api, {
+        refreshPresence,
+        renderPresenceChips,
+        applyRemoteOp,
+        onSumSync,
+        broadcastSumOp,
+        onRemoteWorkbookUpdate,
+        startRealtimeSync,
+        stopRealtimeSync,
+        queueOperation,
+        retryQueuedOperation,
+        flushOfflineQueue,
+        reconnectFlow,
+        updateOfflineUi,
+        onOfflineChange,
+        offlineQueue: queue,
+        isOffline: () => isOffline(),
+    });
 }

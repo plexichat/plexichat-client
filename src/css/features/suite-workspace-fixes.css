@@ -107,3 +107,270 @@
 .plexisuite-shell.plexisuite-workspace-mode .plexisum-grid-host {
     flex: 1 1 auto;
 }
+
+/* ── 4. PlexiSum UX surfaces: mapping wizard, conflict resolver, offline
+ *      queue and formula-error tooltips. All are scoped by their own class so
+ *      they cannot leak into chat or artifact-modal surfaces. ────────────── */
+.plexisum-import-wizard,
+.plexisum-conflict-resolver {
+    position: fixed;
+    inset: 0;
+    z-index: 1100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgb(0 0 0 / 55%);
+}
+
+.piw-dialog,
+.psr-dialog {
+    width: min(960px, 94vw);
+    max-height: 88vh;
+    overflow-y: auto;
+    padding: 1.25rem;
+    border-radius: 8px;
+    background: var(--bg-secondary, #fff);
+    color: var(--text-primary, #222);
+    box-shadow: 0 16px 48px rgb(0 0 0 / 30%);
+}
+
+.piw-heading h2,
+.psr-heading h2 {
+    margin: 0 0 0.25rem;
+    font-size: 1.25rem;
+}
+
+.piw-subtitle,
+.psr-subtitle {
+    margin: 0 0 1rem;
+    color: var(--text-secondary, #666);
+    font-size: 0.9rem;
+}
+
+.piw-header-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-bottom: 0.75rem;
+    font-size: 0.9rem;
+}
+
+.piw-columns {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 0.6rem;
+    margin-bottom: 1rem;
+}
+
+.piw-column-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 0.6rem;
+    border: 1px solid var(--border, #ccc);
+    border-radius: 6px;
+}
+
+.piw-column-name {
+    font-weight: 600;
+    font-size: 0.9rem;
+}
+
+.piw-column-name-input,
+.piw-column-type {
+    width: 100%;
+    padding: 0.35rem 0.5rem;
+    border: 1px solid var(--border, #ccc);
+    border-radius: 4px;
+    background: var(--bg-primary, #fff);
+    color: inherit;
+    font-size: 0.9rem;
+}
+
+.piw-confidence {
+    color: var(--text-tertiary, #888);
+    font-size: 0.75rem;
+}
+
+.piw-preview {
+    max-height: 240px;
+    overflow: auto;
+    margin-bottom: 0.75rem;
+    border: 1px solid var(--border, #ccc);
+    border-radius: 6px;
+}
+
+.piw-preview-caption,
+.piw-error-caption {
+    padding: 0.4rem 0.6rem;
+    font-weight: 600;
+    font-size: 0.85rem;
+}
+
+.piw-preview-table,
+.psr-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+}
+
+.piw-preview-table th,
+.piw-preview-table td,
+.psr-table th,
+.psr-table td {
+    padding: 0.35rem 0.5rem;
+    border-bottom: 1px solid var(--border, #ddd);
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+.piw-preview-table td.is-error {
+    background: rgb(220 38 38 / 12%);
+    text-decoration: underline dotted var(--danger, #c00);
+}
+
+.piw-errors {
+    max-height: 180px;
+    overflow-y: auto;
+    margin-bottom: 0.75rem;
+}
+
+.piw-error-item,
+.psr-audit-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.3rem 0.5rem;
+    font-size: 0.85rem;
+}
+
+.piw-error-item.is-error {
+    color: var(--danger, #c00);
+}
+
+.piw-error-item.is-info {
+    color: var(--text-secondary, #666);
+}
+
+.piw-footer,
+.psr-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border, #ddd);
+}
+
+.psr-bulk {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+}
+
+.psr-count {
+    margin-left: auto;
+    color: var(--text-secondary, #666);
+    font-size: 0.85rem;
+}
+
+.psr-row.is-local .psr-local,
+.psr-row.is-server .psr-server {
+    outline: 2px solid var(--accent, #4a90e2);
+    outline-offset: -2px;
+}
+
+.psr-actions {
+    white-space: nowrap;
+}
+
+.psr-choice {
+    padding: 0.25rem 0.45rem;
+    margin-right: 0.25rem;
+    border: 1px solid var(--border, #ccc);
+    border-radius: 4px;
+    background: var(--bg-tertiary, #f5f5f5);
+    color: inherit;
+    font-size: 0.8rem;
+}
+
+.psr-choice.is-active {
+    background: var(--accent, #4a90e2);
+    color: var(--bg-primary, #fff);
+}
+
+.psr-audit {
+    max-height: 140px;
+    overflow-y: auto;
+    margin: 0.5rem 0 0.75rem;
+    padding-left: 1.5rem;
+    font-size: 0.8rem;
+    color: var(--text-secondary, #666);
+}
+
+/* Offline operation queue: pinned under the toolbar, never covers the grid. */
+.plexisum-offline-panel {
+    flex: 0 0 auto;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--border, #ddd);
+    background: var(--bg-tertiary, #f5f5f5);
+    color: var(--text-primary, #222);
+    font-size: 0.85rem;
+}
+
+.poff-header,
+.poff-footer {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.poff-status {
+    font-weight: 600;
+}
+
+.poff-status.is-offline {
+    color: var(--warning, #b8860b);
+}
+
+.poff-status.is-reconnecting {
+    color: var(--accent, #4a90e2);
+}
+
+.poff-status.is-online {
+    color: var(--success, #2e7d32);
+}
+
+.poff-count {
+    margin-right: auto;
+    color: var(--text-secondary, #666);
+}
+
+.poff-list {
+    max-height: 140px;
+    overflow-y: auto;
+    margin: 0.4rem 0;
+    padding-left: 1.25rem;
+}
+
+.poff-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.2rem 0;
+}
+
+.poff-item.is-failed .poff-detail {
+    color: var(--danger, #c00);
+}
+
+.poff-type {
+    font-family: var(--font-mono, monospace);
+    font-size: 0.8rem;
+}
+
+.poff-detail {
+    margin-right: auto;
+    color: var(--text-secondary, #666);
+}
