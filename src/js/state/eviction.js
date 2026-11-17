@@ -53,6 +53,12 @@ export async function enforceMessageCap(appState, channelId) {
 export async function evictExpiredMessages(appState, channelId) {
   if (!appState.db) return;
   const cutoff = Date.now() - MESSAGE_CACHE_TTL_MS;
+  // Only an absent/null channel id means "every channel". A falsy value that
+  // was actually supplied (e.g. "" or 0, which can come from stringifying a
+  // missing/empty server id) must stay scoped to that channel: using a bare
+  // `!channelId` check silently widened TTL deletion to the whole cache.
+  const allChannels = channelId === undefined || channelId === null;
+  const target = allChannels ? null : String(channelId);
   await new Promise((resolve, reject) => {
     const tx = appState.db.transaction("messages", "readwrite");
     const store = tx.objectStore("messages");
@@ -63,7 +69,7 @@ export async function evictExpiredMessages(appState, channelId) {
       const cursor = e.target.result;
       if (!cursor) return;
       const val = cursor.value;
-      if (!channelId || String(val.channel_id) === String(channelId)) cursor.delete();
+      if (allChannels || String(val.channel_id) === target) cursor.delete();
       cursor.continue();
     };
     tx.oncomplete = () => resolve(true);
