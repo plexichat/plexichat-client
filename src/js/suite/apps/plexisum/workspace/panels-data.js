@@ -923,7 +923,14 @@ export function installDataPanels(ctx) {
         if (pageIndex >= pages.length) pageIndex = Math.max(0, pages.length - 1);
         renderPage();
     };
-    form.addEventListener('input', recompute);
+    // recompute() re-runs the data-table engine; coalesce input events but keep
+    // change (discrete commits) immediate.
+    let recomputeTimer = null;
+    const scheduleRecompute = () => {
+        clearTimeout(recomputeTimer);
+        recomputeTimer = setTimeout(recompute, 120);
+    };
+    form.addEventListener('input', scheduleRecompute);
     form.addEventListener('change', recompute);
     recompute();
 
