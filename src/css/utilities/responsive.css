@@ -72,7 +72,11 @@ body.mobile-layout .app-container {
     flex: 0 1 auto;
     height: 100dvh;
     padding-top: 0;
-    transition: height 0.2s ease;
+
+    /* No height transition here: the inline height mobile.js applies when the
+       on-screen keyboard opens is a real layout change. Tweening it used to
+       re-layout the whole shell every frame; the sidebars below still animate
+       with transform/opacity, which stay on the compositor. */
 }
 
 body.mobile-layout .server-sidebar,
