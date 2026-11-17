@@ -23,6 +23,10 @@ const DATA = [
   ['West', 'A', 10],
   ['East', 'B', 20],
   ['West', 'B', 15],
+  ['East', 'A', 31],
+  ['West', 'C', 42],
+  ['East', 'C', 53],
+  ['West', 'A', 64],
 ];
 
 test('pivotFields and pivotConfigFromBuckets build an engine config', () => {
@@ -86,12 +90,9 @@ test('pivot builder assigns fields, previews and saves the config', () => {
 
   const preview = panel.querySelector('.plexisum-pivot-stage');
   assert.ok(preview.querySelector('table'), 'live preview renders a pivot table');
-
-  // Auto-configured fields are shown as removable chips.
   assert.match(panel.querySelector('.plexisum-pivot-builder').textContent, /Region/);
   assert.match(panel.querySelector('.plexisum-pivot-builder').textContent, /Sales/);
 
-  // Change the aggregation of the numeric value.
   const agg = panel.querySelector('[aria-label="Aggregation for Sales"]');
   assert.ok(agg, 'aggregation control rendered for the value field');
   const before = preview.textContent;
@@ -99,7 +100,6 @@ test('pivot builder assigns fields, previews and saves the config', () => {
   agg.dispatchEvent(new window.Event('change', { bubbles: true }));
   assert.notEqual(preview.textContent, before, 'changing aggregation redraws the preview');
 
-  // Add a filter field and narrow the data.
   const filterSelect = panel.querySelector('[aria-label="Add field to Filters"]');
   filterSelect.value = 'Product';
   filterSelect.dispatchEvent(new window.Event('change', { bubbles: true }));

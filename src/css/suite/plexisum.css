@@ -1119,6 +1119,60 @@
 }
 
 
+/* ── permission matrix / link sharing ──────────────────────────────────── */
+
+.plexisum-permission-dialog {
+    width: min(560px, 100%);
+}
+
+.plexisum-permission-table-host {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+
+.plexisum-permission-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-xs);
+}
+
+.plexisum-permission-table th,
+.plexisum-permission-table td {
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    text-align: center;
+}
+
+.plexisum-permission-table thead th {
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    font-weight: 600;
+}
+
+.plexisum-permission-table tbody th {
+    text-align: left;
+}
+
+.plexisum-permission-table td.is-allowed {
+    background: color-mix(in srgb, var(--success) 12%, transparent);
+}
+
+.plexisum-permission-table td.is-denied {
+    color: var(--text-muted);
+}
+
+.plexisum-link-result {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+}
+
+.plexisum-link-result:empty {
+    display: none;
+}
+
+
 /* ── local .plexisum viewer ────────────────────────────────────────────── */
 
 .plexisum-local-viewer {
