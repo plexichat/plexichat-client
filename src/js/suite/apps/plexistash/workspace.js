@@ -26,6 +26,14 @@ import { searchUsersGlobal } from '../../../api/search.js';
 import { createDebounceGate } from '../../shared/search.js';
 import { renderStashItemPreview } from './preview.js';
 import { createInlineRename, openDeleteDialog } from './dialogs.js';
+import { createVersionHistory, renderVersionCompare } from './versions.js';
+import {
+    createShareLink,
+    readMatrixPermissions,
+    renderPermissionMatrix,
+    renderShareLink,
+    renderShareSettings,
+} from './sharing.js';
 
 export function mountStashWorkspace(container, item, { onBack } = {}) {
     if (!container || !item) return;
@@ -325,26 +333,56 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             return;
         }
         statusElV.textContent = `${versions.length} version${versions.length === 1 ? '' : 's'}`;
-        const list = document.createElement('ul');
-        list.className = 'plexistash-version-list';
-        versions.forEach((version) => {
-            const entry = document.createElement('li');
-            entry.className = 'plexistash-version';
-            const meta = document.createElement('span');
-            meta.textContent =
-                `${version.content_type || 'file'}` +
-                `${version.size_bytes != null ? ` · ${formatBytes(version.size_bytes)}` : ''}` +
-                ` · ${new Date(Number(version.created_at)).toLocaleString()}`;
-            const download = document.createElement('button');
-            download.type = 'button';
-            download.className = 'btn btn-secondary btn-sm';
-            download.append(createIcon('download-simple'));
-            download.appendChild(document.createTextNode(' Download'));
-            download.addEventListener('click', () => void downloadVersion(version));
-            entry.append(meta, download);
-            list.appendChild(entry);
+        const history = createVersionHistory({
+            versions,
+            currentVersionId: state.item?.current_version_id,
+            onRestore: (version) => void restoreVersion(version),
+            onCompare: (a, b) => showVersionCompare(a, b),
         });
-        listEl.appendChild(list);
+        listEl.appendChild(history);
+    }
+
+    function showVersionCompare(a, b) {
+        const panel = document.createElement('div');
+        panel.className = 'plexistash-panel plexistash-compare-panel';
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', 'Compare versions');
+        panel.innerHTML = `
+            <div class="plexistash-panel-head">
+                <strong>Compare versions</strong>
+                <button type="button" class="icon-btn plexistash-panel-close" aria-label="Close">×</button>
+            </div>
+            <div class="plexistash-panel-body"></div>
+        `;
+        panel.querySelector('.plexistash-panel-close').addEventListener('click', () => panel.remove());
+        panel.querySelector('.plexistash-panel-body').appendChild(renderVersionCompare({
+            before: a,
+            after: b,
+            beforeLabel: `Version ${a.id}`,
+            afterLabel: `Version ${b.id}`,
+        }));
+        root.appendChild(panel);
+    }
+
+    async function restoreVersion(version) {
+        if (state.busy) return;
+        setBusy(true, 'Restoring version...');
+        // Server-authoritative and auditable: create a new version that points
+        // back at the older media object. The current version stays in history,
+        // so the operation is reversible rather than destructive.
+        const result = await createStashVersion(state.itemId, {
+            media_object_id: String(version.media_object_id ?? ''),
+            content_type: version.content_type || state.item?.metadata?.content_type || 'application/octet-stream',
+            size_bytes: Number(version.size_bytes) || 0,
+            restored_from: version.id,
+        });
+        setBusy(false);
+        if (result?.error) {
+            window.showToast(`Could not restore version: ${result.error.message || 'request failed'}`, 'error');
+            return;
+        }
+        window.showToast('Version restored', 'success');
+        render();
     }
 
     // ---- Actions ----------------------------------------------------------
@@ -699,6 +737,49 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             setSelected(null);
             await renderShareBody(body);
         });
+
+        // ---- Share link + permission matrix --------------------------------
+        const linkSection = document.createElement('div');
+        linkSection.className = 'plexistash-share-section plexistash-share-link-section';
+        const linkHeading = document.createElement('strong');
+        linkHeading.className = 'plexistash-share-heading';
+        linkHeading.textContent = 'Share by link';
+        linkSection.appendChild(linkHeading);
+
+        const matrix = renderPermissionMatrix(['preview']);
+        linkSection.appendChild(matrix);
+        const settings = renderShareSettings({});
+        linkSection.appendChild(settings.element);
+
+        const generateBtn = document.createElement('button');
+        generateBtn.type = 'button';
+        generateBtn.className = 'btn btn-primary btn-sm plexistash-share-generate';
+        generateBtn.textContent = 'Generate link';
+        linkSection.appendChild(generateBtn);
+        const linkHost = document.createElement('div');
+        linkHost.className = 'plexistash-share-link-host';
+        linkSection.appendChild(linkHost);
+
+        generateBtn.addEventListener('click', async () => {
+            if (state.busy) return;
+            setBusy(true, 'Creating link...');
+            const { expiresIn, passwordRequired } = settings.settings();
+            const linkResult = await createShareLink({
+                itemId: state.itemId,
+                permissions: readMatrixPermissions(matrix),
+                expiresIn,
+                passwordRequired,
+                grant: grantStashItem,
+            });
+            setBusy(false);
+            if (linkResult.error) {
+                window.showToast(`Could not create link: ${linkResult.error}`, 'error');
+                return;
+            }
+            linkHost.replaceChildren(renderShareLink(linkResult.url));
+            window.showToast('Share link generated', 'success');
+        });
+        body.appendChild(linkSection);
 
         body.appendChild(addSection);
 
