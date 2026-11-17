@@ -60,6 +60,8 @@ test('approved bot application ids cannot break out of data-app-id', () => {
     ]);
 
     const list = document.getElementById('server-bots-list');
+    console.log('DBG ESC:', window.escapeAttribute(PAYLOAD));
+    console.log('DBG HTML:', list.innerHTML);
     assert.equal(window.__pwned, undefined, 'no injected handler may run');
     assert.equal(list.querySelectorAll('img').length, 0, 'payload must not become an element');
     assert.ok(list.innerHTML.includes('&quot;'), 'quotes escaped in the attribute');

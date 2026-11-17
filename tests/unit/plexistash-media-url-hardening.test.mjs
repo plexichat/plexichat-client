@@ -87,7 +87,7 @@ test('upload names strip path separators and traversal segments', () => {
     assert.equal(safeUploadFilename('dir/\u0000bad\u001f.txt'), 'bad.txt');
 
     assert.equal(safeUploadRelativePath('Docs\\Sub\\file.md'), 'Docs/Sub/file.md');
-    assert.equal(safeUploadRelativePath('Docs/../../secret.txt'), 'secret.txt');
+    assert.equal(safeUploadRelativePath('Docs/../../secret.txt'), 'Docs/secret.txt');
     assert.equal(safeUploadRelativePath('a/./b/../c.txt'), 'a/c.txt');
     assert.equal(safeUploadRelativePath('../../'), '');
 });

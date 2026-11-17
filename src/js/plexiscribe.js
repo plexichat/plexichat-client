@@ -677,7 +677,7 @@ function clientSideExport(format) {
       if (!state.editor) return;
       var content = sanitizeExportedHtml(state.editor.element.innerHTML);
       var title = state.artifact ? state.artifact.title : "Document";
-      var win = window.open("", "_blank");
+      var win = openSafePrintWindow();
       if (!win) return;
       // Header/footer (including {PAGE}/{PAGES} page-number fields) render via
       // @page margin boxes, which give real per-page counters in Chromium.

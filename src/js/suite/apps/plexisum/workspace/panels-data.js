@@ -952,7 +952,7 @@ export function installDataPanels(ctx) {
             pages,
             footerFor,
         });
-        const printWindow = window.open('', '_blank');
+        const printWindow = openSafePrintWindow();
         if (!printWindow) {
             window.showToast('Pop-up blocked; allow pop-ups to print.', 'warning');
             return;

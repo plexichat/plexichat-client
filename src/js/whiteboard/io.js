@@ -43,7 +43,7 @@ export function createBoardIo(ctx) {
     if (typeof dataURL !== "string" || dataURL.indexOf("data:image/") !== 0) return;
     var img = new Image();
     img.onload = function () {
-      var win = window.open("", "_blank");
+      var win = openSafePrintWindow();
       if (!win) return;
       var title = state.artifact && state.artifact.title ? state.artifact.title : "Whiteboard";
       win.document.write("<!DOCTYPE html><html><head><meta charset='utf-8'><title>" + escapeHtmlText(title) + "</title>");
