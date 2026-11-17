@@ -116,7 +116,19 @@ export function getBlockedUserIds(relationships) {
  * Render the friends list in the sidebar
  * @returns {void}
  */
+let friendsRenderFrame = null;
+
 export function renderFriendsList() {
+    // Relationship, presence and live-update events can arrive in bursts;
+    // coalesce them into one rebuild per frame.
+    if (friendsRenderFrame !== null) return;
+    friendsRenderFrame = requestAnimationFrame(() => {
+        friendsRenderFrame = null;
+        renderFriendsListNow();
+    });
+}
+
+function renderFriendsListNow() {
     const list = document.getElementById('channel-list');
     if (!list) return;
 
