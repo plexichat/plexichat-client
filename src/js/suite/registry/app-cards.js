@@ -9,6 +9,23 @@
 
 import { PLEXISUITE_APP_MANIFESTS } from './app-manifests.js';
 import { artifactAppManifest } from '../apps/artifact-apps.js';
+import { capabilityFlagFrom } from './capability.js';
+
+/**
+ * Hard ceiling on how many app cards one grid may build. The catalog is
+ * normally the small frozen manifest list, but the renderer also accepts a
+ * caller-supplied list. Without a bound, a poisoned or oversized catalog would
+ * turn into an unbounded number of view models and DOM nodes.
+ */
+export const MAX_SUITE_APP_CARDS = 64;
+
+/** Bound on any single string copied out of app metadata. */
+const MAX_METADATA_LENGTH = 240;
+
+function boundedText(value, max = MAX_METADATA_LENGTH) {
+    if (value === undefined || value === null) return '';
+    return String(value).slice(0, max);
+}
 
 const CAPABILITY_HINTS = {
     disabled_by_config: 'Disabled by config',
@@ -22,7 +39,7 @@ export function appDescription(app) {
     const artifact = artifactAppManifest(app?.id);
     const description = app?.description || artifact?.description || artifact?.tagline
         || 'A PlexiSuite app.';
-    return String(description).slice(0, 240);
+    return boundedText(description);
 }
 
 /** A short capability/availability hint for the card. */
@@ -55,13 +72,17 @@ export function buildAppCardViewModel(app, capabilities = {}) {
         || availability === 'evaluation'
         || state === 'evaluation'
         || (availability === 'offline' && app?.offlineReady === true);
-    const capabilityAllows = !capability || capabilities[capability] !== false;
+    // Only an explicit, recognized false may disable a capability. Read the
+    // flag as an own property so a polluted prototype cannot bypass the gate,
+    // and normalize false-like JSON values (0, "false", ...) before comparing.
+    const flag = capabilityFlagFrom(capabilities, capability);
+    const capabilityAllows = !capability || flag !== false;
     return {
-        id: String(app?.id || ''),
-        label: String(app?.label || app?.id || ''),
-        fullLabel: String(app?.fullLabel || app?.label || ''),
-        icon: String(app?.icon || artifact?.icon || 'squares-four').replace(/^ph-/, ''),
-        color: String(app?.color || app?.id || 'default'),
+        id: boundedText(app?.id, 64),
+        label: boundedText(app?.label || app?.id, 120),
+        fullLabel: boundedText(app?.fullLabel || app?.label, 120),
+        icon: boundedText(app?.icon || artifact?.icon || 'squares-four', 64).replace(/^ph-/, ''),
+        color: boundedText(app?.color || app?.id || 'default', 64),
         description: appDescription(app),
         capability,
         capabilityHint: capabilityHintFor(app),
@@ -72,6 +93,7 @@ export function buildAppCardViewModel(app, capabilities = {}) {
 
 /** Build card view models for a list of apps (defaults to the full catalog). */
 export function suiteAppCardViewModels(apps = PLEXISUITE_APP_MANIFESTS, capabilities = {}) {
-    return (Array.isArray(apps) ? apps : [])
+    const source = Array.isArray(apps) ? apps : [];
+    return source.slice(0, MAX_SUITE_APP_CARDS)
         .map((app) => buildAppCardViewModel(app, capabilities));
 }

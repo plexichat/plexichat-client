@@ -25,6 +25,48 @@ function stateName(value) {
 }
 
 /**
+ * Normalize a capability flag supplied by a runtime overlay.
+ *
+ * Overlays are usually decoded from JSON, where a disabled capability is just
+ * as likely to arrive as `0` or `"false"` as it is to arrive as real `false`.
+ * Treating every non-`false` value as "not explicitly disabled" lets a
+ * false-like value silently re-enable an app that the backend disabled — a
+ * capability-check bypass. Normalize the common encodings, and fail closed for
+ * unexpected values instead of allowing them to force an enable.
+ *
+ * @param {unknown} value
+ * @returns {boolean|undefined} An explicit flag, or `undefined` when absent.
+ */
+export function normalizeCapabilityFlag(value) {
+    if (value === undefined || value === null) return undefined;
+    if (value === true) return true;
+    if (value === false) return false;
+    if (typeof value === 'number') return value > 0;
+    if (typeof value === 'string') {
+        const normalized = value.trim().toLowerCase();
+        if (normalized === 'true' || normalized === '1') return true;
+        if (normalized === 'false' || normalized === '0' || normalized === 'no'
+            || normalized === 'off' || normalized === '') return false;
+        return false; // Unrecognized flag text: fail closed.
+    }
+    return false; // Unexpected object/array: fail closed.
+}
+
+/**
+ * Read a capability flag by own property only, so a polluted prototype cannot
+ * invent an allow (or a deny) for a capability the overlay never set.
+ *
+ * @param {unknown} flags
+ * @param {string|null} key
+ * @returns {boolean|undefined}
+ */
+export function capabilityFlagFrom(flags, key) {
+    if (!key || !flags || typeof flags !== 'object') return undefined;
+    if (!Object.prototype.hasOwnProperty.call(flags, key)) return undefined;
+    return normalizeCapabilityFlag(flags[key]);
+}
+
+/**
  * Resolve an app's capability from its manifest plus a runtime overlay.
  *
  * @param {string} appId
@@ -32,18 +74,19 @@ function stateName(value) {
  * @returns {{appId:string, feature:string|null, state:string, allowed:boolean, reason:string|null}}
  */
 export function resolveAppCapability(appId, overlay = {}) {
+    const source = overlay && typeof overlay === 'object' ? overlay : {};
     const manifest = getSuiteAppManifest(appId);
     const feature = manifest?.capability ?? null;
-    const state = stateName(overlay.state ?? overlay.capabilityState);
-    const availability = String(overlay.availability || '');
-    const flag = feature ? overlay.flags?.[feature] : undefined;
+    const state = stateName(source.state ?? source.capabilityState);
+    const availability = String(source.availability || '');
+    const flag = capabilityFlagFrom(source.flags, feature);
 
     let allowed;
     if (flag === false) allowed = false;
     else if (flag === true) allowed = true;
     else allowed = AVAILABLE_STATES.includes(state) || AVAILABLE_STATES.includes(availability);
 
-    const reason = allowed ? null : reasonFor(overlay, state);
+    const reason = allowed ? null : reasonFor(source, state);
     return { appId, feature, state, allowed, reason };
 }
 
