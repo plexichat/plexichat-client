@@ -424,7 +424,8 @@ export async function uploadStashFiles(files, options = {}) {
     let cancelled = 0;
     const items = [];
 
-    for (const file of list) {
+    for (const rawFile of list) {
+        const file = sanitizeUploadNames(rawFile);
         const row = addQueueRow(file.name, file.size);
         let settled = false;
 

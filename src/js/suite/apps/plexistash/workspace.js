@@ -464,7 +464,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             window.showToast(`Download denied: ${redeemed.error.message || 'request failed'}`, 'error');
             return;
         }
-        const mediaUrl = redeemed.media_url || redeemed.data?.media_url;
+        const mediaUrl = safeHttpUrl(redeemed.media_url || redeemed.data?.media_url);
         if (!mediaUrl) {
             window.showToast('No downloadable content for this item', 'info');
             return;
