@@ -18,6 +18,7 @@
  */
 
 import { uploadStashFile, uploadStashFileWithProgress } from '../../../api/stash.js';
+import { createUploadQueue, formatUploadSummary } from './upload-queue.js';
 
 /** How long a succeeded queue row lingers before auto-dismiss (ms). */
 const QUEUE_SUCCESS_LINGER_MS = 6000;
@@ -29,6 +30,10 @@ let queueHideTimer = null;
 let dropzoneInstalled = false;
 let dragDepth = 0;
 let dropOverlay = null;
+
+// Mirrors each visible row so pause/cancel/retry and partial-failure
+// reporting are decided by one controller instead of ad-hoc flags.
+const uploadQueue = createUploadQueue();
 
 function formatBytes(bytes) {
     const value = Number(bytes) || 0;
@@ -165,6 +170,7 @@ export function addQueueRow(filename, size) {
     const row = document.createElement('li');
     row.className = 'plexistash-upload-row is-working';
     row.dataset.filename = String(filename || '');
+    const queueTask = uploadQueue.add({ name: String(filename || 'file'), size });
     row.setAttribute('aria-label', `Upload ${filename || 'file'}`);
 
     const icon = document.createElement('i');
@@ -200,6 +206,34 @@ export function addQueueRow(filename, size) {
     retry.hidden = true;
     actions.append(cancel, retry);
 
+    // Pause/resume is cooperative: the transfer checks the queue gate between
+    // progress ticks. The button stays local to the row it controls.
+    const pause = document.createElement('button');
+    pause.type = 'button';
+    pause.className = 'plexistash-upload-pause';
+    pause.setAttribute('aria-label', `Pause upload of ${filename || 'file'}`);
+    pause.title = 'Pause upload';
+    pause.textContent = '⏸';
+    actions.append(pause);
+    let paused = false;
+    pause.addEventListener('click', (event) => {
+        event.stopPropagation();
+        paused = !paused;
+        if (paused) {
+            uploadQueue.pause(queueTask.id);
+            state.textContent = 'Paused';
+            pause.textContent = '▶';
+            pause.title = 'Resume upload';
+            pause.setAttribute('aria-label', `Resume upload of ${filename || 'file'}`);
+        } else {
+            uploadQueue.resume(queueTask.id);
+            state.textContent = 'Uploading…';
+            pause.textContent = '⏸';
+            pause.title = 'Pause upload';
+            pause.setAttribute('aria-label', `Pause upload of ${filename || 'file'}`);
+        }
+    });
+
     let cancelled = false;
     let onCancel = null;
     let onRetry = null;
@@ -230,6 +264,9 @@ export function addQueueRow(filename, size) {
 
     function setWorking() {
         cancelled = false;
+        paused = false;
+        uploadQueue.start(queueTask.id);
+        pause.hidden = false;
         row.classList.remove('is-done', 'is-error', 'is-cancelled');
         row.classList.add('is-working');
         icon.className = 'ph ph-spinner';
@@ -246,6 +283,8 @@ export function addQueueRow(filename, size) {
         event.stopPropagation();
         if (cancelled) return;
         cancelled = true;
+        uploadQueue.cancel(queueTask.id);
+        pause.hidden = true;
         row.classList.remove('is-working', 'is-error', 'is-done');
         row.classList.add('is-cancelled');
         icon.className = 'ph ph-prohibit';
@@ -275,6 +314,8 @@ export function addQueueRow(filename, size) {
             }
         },
         markDone(message = 'Done') {
+            uploadQueue.complete(queueTask.id);
+            pause.hidden = true;
             row.classList.remove('is-working', 'is-error', 'is-cancelled');
             row.classList.add('is-done');
             icon.className = 'ph ph-check-circle';
@@ -287,6 +328,8 @@ export function addQueueRow(filename, size) {
             scheduleQueueDismiss();
         },
         markFailed(message = 'Failed') {
+            uploadQueue.fail(queueTask.id, message);
+            pause.hidden = true;
             row.classList.remove('is-working', 'is-done', 'is-cancelled');
             row.classList.add('is-error');
             icon.className = 'ph ph-warning-circle';
@@ -302,6 +345,7 @@ export function addQueueRow(filename, size) {
             }
         },
         isCancelled: () => cancelled,
+        shouldProceed: () => uploadQueue.shouldProceed(queueTask.id),
         reset: setWorking,
         setHandlers(handlers = {}) {
             onCancel = handlers.onCancel || null;
@@ -429,10 +473,14 @@ export async function uploadStashFiles(files, options = {}) {
         );
         await refreshStashHome();
     }
+    const summary = uploadQueue.summary();
+    if (summary.hasPartialFailure) {
+        window.showToast(formatUploadSummary(summary), 'warning');
+    }
     window.dispatchEvent(new CustomEvent('plexistash:items-updated', {
-        detail: { uploaded, failed, cancelled, items },
+        detail: { uploaded, failed, cancelled, items, summary },
     }));
-    return { uploaded, failed, items };
+    return { uploaded, failed, items, summary };
 }
 
 /**
