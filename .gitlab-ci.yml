@@ -61,6 +61,7 @@ variables:
     ee7ced03014f4a015460b12493072f94a9c52aab66a88a8a1fca4e9dbc730a5e  scripts/check-dynamic-import-specifiers.mjs
     42682e5bf7b4b34ef76e1a373f13276fced2089f0bf18686098c728169002048  scripts/check-postmessage-origin.mjs
     80f6afbe60b9199f437275f5d2efdab48faa6e272aa49565896b0e274389c9e3  scripts/check-navigation-targets.mjs
+    35bf5eb5a4fd4f22b4b8b16d3bdf768ac4c42b807cef16edc485fa4152f23612  scripts/check-secure-navigation.mjs
     5be5326e899649a2f7f2205ae84072b882740c67ffd0d20414768025a4dfcff5  scripts/check-pinned-deps.mjs
     a370d4fb5108a0a6277fe91638a5ea6432140f9c164798bc6b54b4a4ccaa4564  scripts/check-secrets-baseline.mjs
     12f3711353e460fe06d0d426f44d4888c700c83a3ca34d5dd1a41a544a159ccc  scripts/secret-baseline.json
@@ -1360,6 +1361,12 @@ release:create_release:
   rules:
     # Only run on version tags matching PEP 440 pattern (e.g., 1.0.0a52)
     - if: '$CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+(?:(a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?(?:\+.+)?$/'
+  # This job runs the checksum verifier that decides what artifact a release
+  # publishes, yet it used to be the one job with no .script_guard: a swapped
+  # check-artifact-checksums.mjs could return success for a tampered dist.zip
+  # and the tag would still ship. Verify scripts/ before trusting the verifier.
+  before_script:
+    - !reference [.script_guard, script]
   script:
     # dist.zip arrives from build:vite; verify its sha256 sidecar before
     # putting it in a release users download.
