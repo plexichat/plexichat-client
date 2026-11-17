@@ -6,7 +6,17 @@ import { showStatusMenu } from './user-panel.js';
 import { readStorage, writeStorage } from '../storage.js';
 import { renderAttachmentPreviews, queueAttachmentError } from './attachments.js';
 
-
+// popstate replays history entries whose state may have been pushed by an
+// older build, a deep link, or any same-origin script. Treat those values as
+// untrusted: bound and type-check them before they reach selectServer /
+// selectChannel, which drive network calls and CSS selectors. This mirrors
+// the deep-link bounds in lifecycle.js.
+const MAX_HISTORY_STATE_VALUE_LENGTH = 256;
+function boundedHistoryValue(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  if (typeof value === 'number' && !Number.isFinite(value)) return null;
+  return String(value).length <= MAX_HISTORY_STATE_VALUE_LENGTH ? value : null;
+}
 
 export function setupShellListeners() {
   // Regenerate the invite when expiry/max-uses change so the settings shown
@@ -322,12 +332,15 @@ export function setupShellListeners() {
     WebSocketManager.disconnect();
   });
 
-  // Handle browser back/forward navigation
+  // Handle browser back/forward navigation. History state is untrusted
+  // input, so only bounded, primitive server/channel values are restored.
   window.addEventListener("popstate", (e) => {
-    if (e.state?.server) {
-      window.selectServer(e.state.server);
-      if (e.state.channel) {
-        window.selectChannel(e.state.channel);
+    const server = boundedHistoryValue(e.state?.server);
+    if (server) {
+      window.selectServer(server);
+      const channel = boundedHistoryValue(e.state?.channel);
+      if (channel) {
+        window.selectChannel(channel);
       }
     }
   });
