@@ -811,6 +811,10 @@ var ArtifactsPane = (function () {
     upload: { id: "plexistash", label: "Stash" },
     file: { id: "plexistash", label: "Stash" },
   };
+  // The open action's app id is read back from a data-suite-app DOM attribute
+  // when a card is clicked. Only ids this renderer emits may drive navigation,
+  // so an injected/mismatched attribute cannot route to an arbitrary app.
+  const SUITE_APP_IDS = new Set(Object.values(SUITE_APP_BY_TYPE).map((a) => a.id));
 
   function suiteAppForType(type) {
     return SUITE_APP_BY_TYPE[type] || null;
@@ -853,7 +857,7 @@ var ArtifactsPane = (function () {
 
   /** Route to the Suite workspace for an artifact (never opens an editor in chat). */
   function openArtifactInSuite(appId, objectId) {
-    if (!appId) return;
+    if (!appId || !SUITE_APP_IDS.has(String(appId))) return;
     window.location.hash = suiteRouteHash(appId, objectId);
   }
 

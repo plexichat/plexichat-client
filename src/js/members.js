@@ -133,7 +133,12 @@ function renderMembersList(serverId) {
     
     // Group online members by hoisted role
     if (hoistedRoles.length > 0 && online.length > 0) {
-        const grouped = {};
+        // Role ids arrive from the server and are untrusted. Keying a plain
+        // object with one let an id such as "__proto__" / "constructor" resolve
+        // to an inherited property, so `.push()` threw and blanked the whole
+        // member list — a remotely triggerable DoS. A Map keys by value with
+        // no prototype chain, so every id is safe.
+        const grouped = new Map();
         const ungrouped = [];
         
         online.forEach(member => {
@@ -142,8 +147,13 @@ function renderMembersList(serverId) {
             
             for (const role of hoistedRoles) {
                 if (memberRoleIds.includes(role.id) || memberRoleIds.includes(String(role.id))) {
-                    if (!grouped[role.id]) grouped[role.id] = [];
-                    grouped[role.id].push(member);
+                    const key = String(role.id);
+                    let bucket = grouped.get(key);
+                    if (!bucket) {
+                        bucket = [];
+                        grouped.set(key, bucket);
+                    }
+                    bucket.push(member);
                     assigned = true;
                     break;
                 }
@@ -154,7 +164,7 @@ function renderMembersList(serverId) {
         
         // Render hoisted role groups
         hoistedRoles.forEach(role => {
-            const roleMembers = grouped[role.id] || [];
+            const roleMembers = grouped.get(String(role.id)) || [];
             if (roleMembers.length > 0) {
                 const header = document.createElement('div');
                 header.className = 'members-header';
