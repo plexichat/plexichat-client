@@ -28,12 +28,27 @@ const { loadServerBans } = await import(
 );
 
 test('ban user ids are attribute-escaped', async () => {
+    // Re-assert globals at run time: node:test may share a process with other
+    // unit files that replace these globals during their own module load.
+    globalThis.window = window;
+    globalThis.document = window.document;
+    window.escapeHtml = sanitize.escapeHtml;
+    window.escapeAttribute = sanitize.escapeAttribute;
+    globalThis.showElementLoading = () => {};
+    globalThis.PlexiAPI = {
+        async getBans() {
+            return [{ user_id: PAYLOAD, user: { username: 'Evil' }, reason: 'x' }];
+        },
+    };
     document.body.innerHTML = '<div id="bans-list"></div>';
     await loadServerBans('srv-1');
 
     assert.equal(window.__pwned, undefined, 'no injected handler may run');
     const html = String(document.getElementById('bans-list').innerHTML);
-    assert.ok(!html.includes('<img'), 'payload must not become an element');
+    // happy-dom may re-serialize `<` inside quoted attributes literally; the
+    // escaped quotes keep the payload in the attribute, so assert on the DOM.
+    assert.equal(document.querySelectorAll('img').length, 0,
+        'payload must not become a real element');
     assert.ok(html.includes('&quot;'), 'quote characters escaped');
     assert.ok(html.includes('Evil'), 'legitimate text still renders');
 });
