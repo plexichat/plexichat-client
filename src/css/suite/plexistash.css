@@ -1668,3 +1668,13 @@
 .plexistash-empty-no-versions {
     padding: 20px 12px;
 }
+
+/* ── focus-trapped share / permission matrix dialog ─────────────────────── */
+.plexistash-share-panel[aria-modal='true'] {
+    box-shadow: 0 0 0 9999px rgb(0 0 0 / 45%), var(--shadow-lg, 0 18px 48px rgb(0 0 0 / 45%));
+}
+.plexistash-share-panel .plexistash-share-permission:focus-visible,
+.plexistash-share-panel .form-input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}

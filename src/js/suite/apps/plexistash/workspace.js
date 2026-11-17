@@ -27,6 +27,7 @@ import { createDebounceGate } from '../../shared/search.js';
 import { renderStashItemPreview } from './preview.js';
 import { createInlineRename, openDeleteDialog } from './dialogs.js';
 import { renderStashEmptyState } from './empty-states.js';
+import { attachFocusTrap, focusFirst } from './focus-trap.js';
 import { createVersionHistory, renderVersionCompare } from './versions.js';
 import {
     createShareLink,
@@ -534,6 +535,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         const panel = document.createElement('div');
         panel.className = 'plexistash-panel plexistash-share-panel';
         panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-modal', 'true');
         panel.setAttribute('aria-label', 'Share item');
         panel.innerHTML = `
             <div class="plexistash-panel-head">
@@ -542,9 +544,21 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             </div>
             <div class="plexistash-panel-body"></div>
         `;
+        const previouslyFocused = document.activeElement;
+        function closeSharePanel() {
+            detachTrap();
+            panel.remove();
+            if (previouslyFocused && document.contains(previouslyFocused)) {
+                previouslyFocused.focus?.();
+            }
+        }
         const close = panel.querySelector('.plexistash-panel-close');
-        close.addEventListener('click', () => panel.remove());
+        close.addEventListener('click', closeSharePanel);
+        // The permission matrix and link settings are only usable if keyboard
+        // focus cannot wander into the workspace behind the dialog.
+        const detachTrap = attachFocusTrap(panel, { onEscape: closeSharePanel });
         root.appendChild(panel);
+        focusFirst(panel);
         const body = panel.querySelector('.plexistash-panel-body');
         void renderShareBody(body);
     }
