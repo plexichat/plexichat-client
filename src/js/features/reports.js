@@ -38,11 +38,11 @@ export async function showEnhancedReportModal(message = null, userId = null) {
                     </div>
                     <div class="form-group">
                         <label for="report-reason">Reason</label>
-                        <textarea id="report-reason" class="form-input" rows="3" placeholder="Describe the issue..." required></textarea>
+                        <textarea id="report-reason" class="form-input" rows="3" maxlength="500" placeholder="Describe the issue..." required></textarea>
                     </div>
                     <div class="form-group">
                         <label for="report-evidence-urls">Evidence URLs (one per line, optional)</label>
-                        <textarea id="report-evidence-urls" class="form-input" rows="2" placeholder="https://..."></textarea>
+                        <textarea id="report-evidence-urls" class="form-input" rows="2" maxlength="8000" placeholder="https://..."></textarea>
                     </div>
                     <div id="report-error" class="error-message"></div>
                     <div class="modal-actions">
