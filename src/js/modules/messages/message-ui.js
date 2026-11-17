@@ -18,6 +18,80 @@ window.MessageUI = window.MessageUI || (function () {
         _lastRenderTime: 0,
         RENDER_THROTTLE_MS: 500,
 
+        // Incoming messages often arrive in bursts (gateway backfill, a busy
+        // channel, or a reconnect replay). Appending each row as it arrives
+        // forces a layout/read/scroll cycle per message. Queue them and do one
+        // fragment append + one scroll + one ack per animation frame instead.
+        _pendingAppends: [],
+        _appendFrame: 0,
+
+        queueMessageAppend(message, handlers) {
+            this._pendingAppends.push({ message, handlers });
+            if (this._appendFrame) return;
+            const flush = () => {
+                this._appendFrame = 0;
+                this.flushMessageAppends();
+            };
+            if (typeof requestAnimationFrame === 'function') {
+                this._appendFrame = requestAnimationFrame(flush);
+            } else {
+                // Node/test environment without a frame scheduler: a microtask
+                // still coalesces a synchronous burst into one DOM update.
+                this._appendFrame = -1;
+                Promise.resolve().then(flush);
+            }
+        },
+
+        flushMessageAppends() {
+            const items = this._pendingAppends.splice(0);
+            if (items.length === 0) return 0;
+            const list = document.getElementById("messages-list");
+            if (!list) return 0;
+
+            const channelId = String(window.AppState?.currentChannel?.id ?? '');
+            const batch = items.filter(({ message }) => String(message.channel_id) === channelId);
+            if (batch.length === 0) return 0;
+
+            const container = list.closest(".messages-container") || list.parentElement;
+            const scroller = window.MessageScroller;
+            const wasAtBottom = scroller && typeof scroller.isNearBottom === 'function'
+                ? scroller.isNearBottom(container, 150)
+                : true;
+            list.querySelector(".no-messages")?.remove();
+
+            const handlers = {
+                setupMessageEventHandlers: (batch[0].handlers && batch[0].handlers.setupMessageEventHandlers)
+                    || window.setupMessageEventHandlers
+                    || undefined,
+            };
+            const fragment = document.createDocumentFragment();
+            const myId = String(window.AppState?.currentUser?.id || window.AppState?.currentUser?.user_id || "");
+            let anyOwn = false;
+            let lastMessage = null;
+            for (const { message } of batch) {
+                const channelMessages = window.AppState.messages[message.channel_id] || [];
+                const el = this.createMessageElement(message, channelMessages, channelMessages.length - 1, handlers);
+                if (el) fragment.appendChild(el);
+                if (String(message.author_id) === myId || message._isOwnMessage) anyOwn = true;
+                lastMessage = message;
+            }
+            // One DOM insertion for the entire burst.
+            list.appendChild(fragment);
+
+            if (wasAtBottom || anyOwn) {
+                // One scroll/resize-observer setup instead of one per message.
+                if (scroller && typeof scroller.scrollToBottom === 'function') scroller.scrollToBottom(true);
+                if (!anyOwn && lastMessage && typeof window.PlexiAPI?.acknowledgeMessages === 'function'
+                    && typeof document.hasFocus === 'function' && document.hasFocus()) {
+                    setTimeout(() => window.PlexiAPI.acknowledgeMessages(channelId, lastMessage.id), 100);
+                }
+            } else if (window.MessageState && typeof window.MessageState.incrementUnreadBelow === 'function') {
+                // One badge bump for the burst rather than one per message.
+                window.MessageState.incrementUnreadBelow();
+            }
+            return batch.length;
+        },
+
         renderMessages(channelId, handlers, force) {
             const now = Date.now();
             // Only throttle repeated re-renders of the SAME channel (e.g. rapid WS

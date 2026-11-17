@@ -575,7 +575,12 @@ window.MessageState = window.MessageState || (function() {
                 const currentChannelId = AppState.currentChannel?.id;
                 const systemEvent = isSystemEvent(data);
                 if (currentChannelId && String(currentChannelId) === String(channelId)) {
-                    if (handlers && handlers.onNewMessageRender) handlers.onNewMessageRender(data);
+                    const ui = window.MessageUI;
+                    if (ui && typeof ui.queueMessageAppend === 'function') {
+                        ui.queueMessageAppend(data, handlers);
+                    } else if (handlers && handlers.onNewMessageRender) {
+                        handlers.onNewMessageRender(data);
+                    }
                 } else {
                     const myId = String(AppState.currentUser?.id || AppState.currentUser?.user_id || "");
                     if (!systemEvent && String(data.author_id) !== myId && !data._isOwnMessage) {
