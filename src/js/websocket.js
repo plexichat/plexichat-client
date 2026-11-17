@@ -98,18 +98,39 @@ var WebSocketManager = window.WebSocketManager || {
     eventDroppedCount: 0,
     // Only these event types are deferred. Ordering-sensitive/latency-critical
     // dispatches (READY, MESSAGE_CREATE, voice, ...) keep the synchronous path.
+    // The additions below are all idempotent state merges (reaction/receipt
+    // counts, bookmark rows, notification read flags, edit merge): FIFO order is
+    // preserved inside the queue, so batching them cannot reorder an event
+    // relative to another queued event. They previously paid one state batch
+    // (and one subscriber notification) per frame during a busy-channel burst.
     BATCHABLE_EVENTS: new Set([
         'TYPING_START',
         'TYPING_STOP',
         'PRESENCE_UPDATE',
         'MESSAGE_ACK',
+        'MESSAGE_UPDATE',
         'MESSAGE_REACTION_ADD',
         'MESSAGE_REACTION_REMOVE',
         'MESSAGE_REACTION_REMOVE_EMOJI',
+        'MESSAGE_REACTION_REMOVE_ALL',
+        'MESSAGE_BOOKMARK_ADD',
+        'MESSAGE_BOOKMARK_REMOVE',
         'GUILD_MEMBER_UPDATE',
         'USER_UPDATE',
         'POLL_UPDATE',
+        'NOTIFICATION_CREATE',
+        'NOTIFICATION_UPDATE',
     ]),
+
+    // A RESUME replays buffered NOTIFICATION_CREATE frames that were already
+    // applied live. NotificationManager dedups by id, but that is a linear scan
+    // plus a full notification re-render for every duplicate. Keep a bounded
+    // FIFO of ids at the ingress so replays are dropped in O(1) and the seen
+    // set itself can never grow without limit. The server signals edits with
+    // NOTIFICATION_UPDATE, so a repeated CREATE id is always a replay.
+    MAX_SEEN_NOTIFICATIONS: 512,
+    seenNotificationIds: new Set(),
+    droppedNotificationReplays: 0,
 
     connect() {
         if (AppState.ws && AppState.ws.readyState === WebSocket.OPEN) return;
@@ -234,6 +255,9 @@ var WebSocketManager = window.WebSocketManager || {
                 // non-resumable closes, and failed resumes).
                 if (t === 'READY') {
                     this.lastAppliedSequence = null;
+                    // A fresh session restarts notification ids at 1; a stale
+                    // seen-set would silently swallow the first real creates.
+                    this.seenNotificationIds.clear();
                 }
                 // De-duplicate replayed events: after a RESUME the server
                 // replays buffered events with s > client_seq, but any event
@@ -247,6 +271,19 @@ var WebSocketManager = window.WebSocketManager || {
                 // event as a duplicate; instead leave the floor untouched so
                 // the buffered events replay naturally and advance it.
                 if (s && t !== 'RESUMED') this.lastAppliedSequence = s;
+                // Replayed notification creates carry a new sequence, so the
+                // floor above cannot catch them. Drop them here instead; the
+                // bounded seen-set is the only per-notification state we keep.
+                if (t === 'NOTIFICATION_CREATE' && d && d.id != null &&
+                    this.isDuplicateNotification(d.id)) {
+                    break;
+                }
+                // Presence is resolved once per rendered row; a dispatch can
+                // change relationship/member presence, so drop the memo before
+                // any handler reads it (the flush clears it once for a burst).
+                if (window.MessageState && typeof window.MessageState.invalidatePresenceMemo === 'function') {
+                    window.MessageState.invalidatePresenceMemo();
+                }
                 this.routeDispatch(t, d);
                 break;
 
@@ -501,13 +538,29 @@ var WebSocketManager = window.WebSocketManager || {
         const batching = (typeof window !== 'undefined' && window.StateBatching) || null;
         const canBatch = batching && typeof batching.beginStateBatch === 'function' &&
             typeof batching.endStateBatch === 'function';
+        const messageState = (typeof window !== 'undefined' && window.MessageState) || null;
+        // Presence resolution is memoized for rendering. One clear per burst
+        // (not per frame) keeps every handler reading fresh relationship state.
+        if (messageState && typeof messageState.invalidatePresenceMemo === 'function') {
+            messageState.invalidatePresenceMemo();
+        }
+        const presenceIds = new Set();
         if (canBatch) batching.beginStateBatch();
         try {
             for (const item of pending) {
                 this.handleDispatch(item.eventType, item.data);
+                if (item.eventType === 'PRESENCE_UPDATE' && item.data && item.data.user_id != null) {
+                    presenceIds.add(String(item.data.user_id));
+                }
                 if (batching && typeof batching.markStateDirty === 'function') {
                     batching.markStateDirty(scopeForEvent(item.eventType, item.data));
                 }
+            }
+            // All handlers have now written the new presence into AppState.
+            // Patch the affected dots once instead of once per frame, and never
+            // rebuild a message row for a status flip.
+            if (presenceIds.size && messageState && typeof messageState.refreshMessagePresences === 'function') {
+                messageState.refreshMessagePresences(presenceIds);
             }
         } finally {
             if (canBatch) batching.endStateBatch();
@@ -528,6 +581,37 @@ var WebSocketManager = window.WebSocketManager || {
             flushScheduled: this.eventFlushScheduled,
             dropped: this.eventDroppedCount,
             cap: this.MAX_EVENT_QUEUE,
+        };
+    },
+
+    /** True when this notification id was already applied in this session. */
+    isDuplicateNotification(id) {
+        if (id == null) return false;
+        const key = String(id);
+        const seen = this.seenNotificationIds;
+        if (seen.has(key)) {
+            this.droppedNotificationReplays += 1;
+            return true;
+        }
+        const cap = Math.max(1, Number(this.MAX_SEEN_NOTIFICATIONS) || 512);
+        if (seen.size >= cap) {
+            const oldest = seen.values().next().value;
+            if (oldest !== undefined) seen.delete(oldest);
+        }
+        seen.add(key);
+        return false;
+    },
+
+    resetNotificationDedup() {
+        this.seenNotificationIds.clear();
+        this.droppedNotificationReplays = 0;
+    },
+
+    getNotificationDedupStats() {
+        return {
+            seen: this.seenNotificationIds.size,
+            dropped: this.droppedNotificationReplays,
+            cap: this.MAX_SEEN_NOTIFICATIONS,
         };
     },
 

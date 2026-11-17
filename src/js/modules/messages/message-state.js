@@ -28,17 +28,49 @@ window.MessageState = window.MessageState || (function() {
             this.MESSAGES_CACHE_TTL_MS = ttlMs;
         },
 
+        // Presence is resolved once per rendered row on every repaint. Without
+        // a memo each author paid a linear find over relationships AND members,
+        // so a 200-row channel did 200 full scans even when nothing moved. The
+        // memo is bounded and cleared by the gateway dispatch layer whenever a
+        // frame can change presence (and by the in-place dot refresh below).
+        PRESENCE_MEMO_MAX: 512,
+        _presenceMemo: null,
+
+        invalidatePresenceMemo(authorId = null) {
+            if (!this._presenceMemo) return;
+            if (authorId === null || authorId === undefined) {
+                this._presenceMemo.clear();
+                return;
+            }
+            this._presenceMemo.delete(String(authorId));
+        },
+
         getAuthorPresence(authorId) {
             const authorIdStr = String(authorId);
-            if (authorIdStr === String(AppState.currentUser?.id || AppState.currentUser?.user_id)) return "online";
-            const rel = AppState.relationships?.find(r => String(r.user_id) === authorIdStr);
-            if (rel?.presence?.status) return rel.presence.status;
-            if (AppState.currentServer?.id) {
-                const members = AppState.members?.[AppState.currentServer.id] || [];
-                const member = members.find(m => String(m.user_id || m.id) === authorIdStr);
-                if (member?.presence?.status) return member.presence.status;
+            if (!this._presenceMemo) this._presenceMemo = new Map();
+            const cached = this._presenceMemo.get(authorIdStr);
+            if (cached !== undefined) return cached;
+
+            let status;
+            if (authorIdStr === String(AppState.currentUser?.id || AppState.currentUser?.user_id)) {
+                status = "online";
+            } else {
+                const rel = AppState.relationships?.find(r => String(r.user_id) === authorIdStr);
+                status = rel?.presence?.status;
+                if (!status && AppState.currentServer?.id) {
+                    const members = AppState.members?.[AppState.currentServer.id] || [];
+                    const member = members.find(m => String(m.user_id || m.id) === authorIdStr);
+                    status = member?.presence?.status;
+                }
+                if (!status) status = "offline";
             }
-            return "offline";
+            const max = Number(this.PRESENCE_MEMO_MAX) > 0 ? Number(this.PRESENCE_MEMO_MAX) : 512;
+            if (this._presenceMemo.size >= max) {
+                const oldest = this._presenceMemo.keys().next().value;
+                if (oldest !== undefined) this._presenceMemo.delete(oldest);
+            }
+            this._presenceMemo.set(authorIdStr, status);
+            return status;
         },
 
         _isLoading: {},
@@ -896,9 +928,29 @@ window.MessageState = window.MessageState || (function() {
         // Presence updates change a dot class, not the message itself. Apply
         // them in place so a status flip never triggers a message-list repaint.
         refreshMessagePresence(authorId) {
+            // The cached status is stale the moment a presence frame lands.
+            this.invalidatePresenceMemo(authorId);
             const ui = window.MessageUI;
             if (ui && typeof ui.updatePresenceInDOM === 'function') {
                 return ui.updatePresenceInDOM(authorId);
+            }
+            return 0;
+        },
+
+        // One DOM pass for a whole gateway burst. Even a 500-frame presence
+        // flood names only a handful of distinct authors, so this keeps dot
+        // refreshes O(rows), not O(frames x rows).
+        refreshMessagePresences(authorIds) {
+            const ids = new Set();
+            for (const id of authorIds || []) {
+                if (id == null) continue;
+                ids.add(String(id));
+                this.invalidatePresenceMemo(id);
+            }
+            if (ids.size === 0) return 0;
+            const ui = window.MessageUI;
+            if (ui && typeof ui.updatePresenceInDOM === 'function') {
+                return ui.updatePresenceInDOM(null, ids);
             }
             return 0;
         },

@@ -125,15 +125,22 @@ window.MessageUI = window.MessageUI || (function () {
                 && !current.reply_to_id;
         },
 
-        /** Update presence dots for one author in place; never rebuild rows. */
-        updatePresenceInDOM(authorId) {
+        /**
+         * Update presence dots for one author — or a whole Set of authors — in
+         * place; never rebuild rows. A gateway burst passes a Set so every
+         * affected dot is patched with a single DOM query instead of one query
+         * (and one full row scan) per frame.
+         */
+        updatePresenceInDOM(authorId, authorIds = null) {
             let updated = 0;
+            const many = authorIds instanceof Set;
             document.querySelectorAll('.message[data-author-id]').forEach((row) => {
-                if (String(row.dataset.authorId) !== String(authorId)) return;
+                const rowAuthor = String(row.dataset.authorId);
+                if (many ? !authorIds.has(rowAuthor) : rowAuthor !== String(authorId)) return;
                 const dot = row.querySelector('.presence-dot');
                 if (!dot) return;
                 const status = (typeof window.getAuthorPresence === 'function'
-                    ? window.getAuthorPresence(authorId)
+                    ? window.getAuthorPresence(rowAuthor)
                     : 'offline') || 'offline';
                 const className = `presence-dot ${status}`;
                 if (dot.className !== className) {
