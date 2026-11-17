@@ -4,7 +4,7 @@ import {
 } from '../suite/shared/navigation.js';
 import { showStatusMenu } from './user-panel.js';
 import { readStorage, writeStorage } from '../storage.js';
-import { renderAttachmentPreviews } from './attachments.js';
+import { renderAttachmentPreviews, queueAttachmentError } from './attachments.js';
 
 
 
@@ -214,6 +214,19 @@ export function setupShellListeners() {
         async (sticker) => {
           if (!AppState.currentChannel) return;
 
+          // Sticker metadata is server-provided. Refuse non-web URLs so a
+          // data:/javascript: value cannot become a live link or embedded
+          // resource downstream. Relative media paths still resolve to http(s).
+          const safeStickerUrl = typeof window.sanitizeUrl === 'function'
+            ? window.sanitizeUrl(sticker && sticker.url, ['http:', 'https:'])
+            : '';
+          if (!safeStickerUrl) {
+            window.showToast('This sticker has an invalid image URL', 'error');
+            return;
+          }
+          const stickerTitle = typeof sticker.name === 'string' && sticker.name.length <= 120
+            ? sticker.name : 'Sticker';
+
           // Send message with sticker embed.
           // Signature: window.sendMessage(content, replyToId, attachments, embeds, poll)
           // — the embed array belongs in the embeds slot so the request
@@ -221,8 +234,8 @@ export function setupShellListeners() {
           const result = await window.sendMessage("", null, null, null, [
             {
               type: "sticker",
-              url: sticker.url,
-              title: sticker.name,
+              url: safeStickerUrl,
+              title: stickerTitle,
             },
           ]);
 
@@ -280,15 +293,10 @@ export function setupShellListeners() {
           AppState.pendingAttachments = [];
         }
 
-        // Use dynamic max file size from user tier
-        const maxSize = (AppState.maxFileSizeMB || 10) * 1024 * 1024;
-
         files.forEach((file) => {
-          if (file.size > maxSize) {
-            window.showToast(
-              `${file.name} is too large (max ${AppState.maxFileSizeMB || 10}MB)`,
-              "error",
-            );
+          const queueError = queueAttachmentError(file);
+          if (queueError) {
+            window.showToast(queueError, "error");
             return;
           }
 

@@ -4,7 +4,7 @@ import {
 } from '../suite/shared/navigation.js';
 import { openPollComposerGlobal } from './composer-poll.js';
 import { clearAttachmentPreviews } from './attachments.js';
-import { renderAttachmentPreviews } from './attachments.js';
+import { renderAttachmentPreviews, queueAttachmentError } from './attachments.js';
 
 
 
@@ -731,14 +731,9 @@ export function setupComposerListeners() {
             AppState.pendingAttachments = [];
           }
 
-          // Use dynamic max file size from user tier
-          const maxSize = (AppState.maxFileSizeMB || 10) * 1024 * 1024;
-
-          if (file.size > maxSize) {
-            window.showToast(
-              `${file.name} is too large (max ${AppState.maxFileSizeMB || 10}MB)`,
-              "error",
-            );
+          const queueError = queueAttachmentError(file);
+          if (queueError) {
+            window.showToast(queueError, "error");
             continue;
           }
 

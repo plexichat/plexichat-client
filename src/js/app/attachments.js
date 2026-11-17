@@ -4,6 +4,28 @@ import {
 } from '../suite/shared/navigation.js';
 import { autoOpenLastChat } from './lifecycle.js';
 
+// A paste or file pick could queue an unlimited number of near-limit files,
+// pinning the tab while preview object URLs were built. Bound the queue length
+// and its total byte size at a single choke point shared by both entry points.
+export const MAX_PENDING_ATTACHMENTS = 20;
+export const MAX_PENDING_TOTAL_BYTES = 100 * 1024 * 1024;
+
+export function queueAttachmentError(file) {
+  const queue = AppState.pendingAttachments || [];
+  if (queue.length >= MAX_PENDING_ATTACHMENTS) {
+    return `Too many attachments queued (max ${MAX_PENDING_ATTACHMENTS})`;
+  }
+  const maxSize = (AppState.maxFileSizeMB || 10) * 1024 * 1024;
+  if (file.size > maxSize) {
+    return `${file.name} is too large (max ${AppState.maxFileSizeMB || 10}MB)`;
+  }
+  let total = file.size || 0;
+  for (const queued of queue) total += queued.size || 0;
+  if (total > MAX_PENDING_TOTAL_BYTES) {
+    return "Attachments exceed the 100MB batch limit";
+  }
+  return null;
+}
 
 export function renderAttachmentPreviews() {
   let container = document.getElementById("attachment-preview-container");
