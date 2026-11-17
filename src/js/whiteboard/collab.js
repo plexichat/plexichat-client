@@ -2,6 +2,15 @@
 // by W3-RFB refactor. Behavior-preserving: cross-section references
 // resolve late through `ctx` so initialization order never matters.
 
+import {
+  sanitizeRemoteStroke,
+  sanitizeRemoteShape,
+  sanitizeRemoteText,
+  sanitizeRemoteConnector,
+  sanitizeRemoteFrame,
+  REMOTE_LIMITS,
+} from "./remote.js";
+
 export function createCollab(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
   function replayStrokes(...a) { return ctx.replayStrokes(...a); }
@@ -157,35 +166,43 @@ export function createCollab(ctx) {
     }
   }
 
+  // Live ops are untrusted: a peer must not be able to push unbounded or
+  // malformed objects straight into board state the way a crafted import
+  // cannot. Every object is sanitized first, and new objects are only added
+  // while the collection is below its (import-parity) ceiling.
   function applyRemoteShapeUpdate(op) {
-    if (!op.shape || !op.shape.id) return;
-    var existing = shapeById(op.shape.id);
-    if (existing) Object.assign(existing, op.shape);
-    else state.shapes.push(op.shape);
+    var clean = sanitizeRemoteShape(op && op.shape);
+    if (!clean) return;
+    var existing = shapeById(clean.id);
+    if (existing) Object.assign(existing, clean);
+    else if (state.shapes.length < REMOTE_LIMITS.shapes) state.shapes.push(clean);
     replayStrokes();
   }
 
   function applyRemoteTextUpdate(op) {
-    if (!op.text || !op.text.id) return;
-    var existing = state.textElements.find(function (x) { return x.id === op.text.id; });
-    if (existing) Object.assign(existing, op.text);
-    else state.textElements.push(op.text);
+    var clean = sanitizeRemoteText(op && op.text);
+    if (!clean) return;
+    var existing = state.textElements.find(function (x) { return x.id === clean.id; });
+    if (existing) Object.assign(existing, clean);
+    else if (state.textElements.length < REMOTE_LIMITS.textElements) state.textElements.push(clean);
     replayStrokes();
   }
 
   function applyRemoteConnector(op) {
-    if (!op.connector || !op.connector.id) return;
-    var existing = state.connectors.find(function (x) { return x.id === op.connector.id; });
-    if (existing) Object.assign(existing, op.connector);
-    else state.connectors.push(op.connector);
+    var clean = sanitizeRemoteConnector(op && op.connector);
+    if (!clean) return;
+    var existing = state.connectors.find(function (x) { return x.id === clean.id; });
+    if (existing) Object.assign(existing, clean);
+    else if (state.connectors.length < REMOTE_LIMITS.connectors) state.connectors.push(clean);
     replayStrokes();
   }
 
   function applyRemoteFrame(op) {
-    if (!op.frame || !op.frame.id) return;
-    var existing = state.frames.find(function (x) { return x.id === op.frame.id; });
-    if (existing) Object.assign(existing, op.frame);
-    else state.frames.push(op.frame);
+    var clean = sanitizeRemoteFrame(op && op.frame);
+    if (!clean) return;
+    var existing = state.frames.find(function (x) { return x.id === clean.id; });
+    if (existing) Object.assign(existing, clean);
+    else if (state.frames.length < REMOTE_LIMITS.frames) state.frames.push(clean);
     replayStrokes();
   }
 
@@ -217,15 +234,13 @@ export function createCollab(ctx) {
       return;
     }
     if (op.op_type === "stroke") {
-      drawRemoteStroke(op);
-      if (op.points && op.points.length > 1) {
-        var remoteStroke = {
-          points: op.points,
-          color: op.color,
-          width: op.width,
-          actor_id: op.actor_id || actorId,
-        };
-        state.strokes.push(remoteStroke);
+      var stroke = sanitizeRemoteStroke(op, actorId);
+      if (!stroke) return;
+      drawRemoteStroke(stroke);
+      // Keep persisted strokes within the same ceiling as an imported board;
+      // the stroke still renders transiently, it just is not accumulated.
+      if (state.strokes.length < REMOTE_LIMITS.strokes) {
+        state.strokes.push(stroke);
       }
     } else if (op.op_type === "cursor") {
       applyRemoteCursor(op);
