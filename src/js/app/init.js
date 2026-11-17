@@ -14,6 +14,7 @@ import { handleInitialRoute } from './lifecycle.js';
 import { startStatusPolling } from './lifecycle.js';
 import { loadCurrentUser } from './user-panel.js';
 import { updateUserPanel } from './user-panel.js';
+import { readStorage } from '../storage.js';
 
 
 export async function init() {
@@ -29,12 +30,12 @@ export async function init() {
   // Priority: config.js serverUrl > localStorage > default
   const cfg = window.PLEXICHAT_CONFIG || {};
   const configUrl = (cfg.serverUrl || "").trim();
-  let savedServerUrl = "";
-  try {
-    savedServerUrl = localStorage.getItem("plexichat_server_url") || "";
-  } catch {
-    // The API facade's same-origin fallback remains usable.
-  }
+  // Read through the bounded, throw-safe storage helper. The stored server
+  // URL becomes PlexiAPI's base URL, so an oversized or stale value must not
+  // flow into every subsequent request. readStorage rejects oversized values
+  // and degrades cleanly when storage is blocked; the same-origin fallback
+  // below remains usable in that case.
+  const savedServerUrl = readStorage("plexichat_server_url", "") || "";
   const savedApiUrl = configUrl ||
     savedServerUrl ||
     window.PLEXICHAT_DEFAULT_SERVER ||
