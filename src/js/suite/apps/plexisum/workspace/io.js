@@ -14,6 +14,7 @@ import {
     uploadSumWorkbookFile,
 } from '../../../../api/sum.js';
 import { buildCellDiff, createAuditTrail, renderConflictResolver } from '../workspace-conflict.js';
+import { downloadBlob, renderExportDialog } from '../local-viewer/export-dialog.js';
 
 // ── Import mapping wizard ────────────────────────────────────────────────────
 //
@@ -483,7 +484,20 @@ export function renderImportWizard({ rows = [], headerRow = true, mapping = null
 }
 
 export function installIo(ctx) {
-        const { onBack, state, api } = ctx;
+        const { onBack, state, api, toolbar } = ctx;
+
+    // A single entry point for format + scope selection. The existing direct
+    // CSV/XLSX buttons stay functional for power users and tests; this button
+    // is the discoverable path that opens the dialog.
+    if (toolbar && typeof toolbar.appendChild === 'function') {
+        const exportBtn = document.createElement('button');
+        exportBtn.type = 'button';
+        exportBtn.className = 'btn btn-secondary btn-sm plexisum-export-dialog-btn';
+        exportBtn.textContent = 'Export…';
+        exportBtn.setAttribute('aria-label', 'Choose export format and scope');
+        exportBtn.addEventListener('click', () => openExportDialog());
+        toolbar.appendChild(exportBtn);
+    }
 
     async function exportCsv() {
         api.setBusy(true, 'Exporting CSV...');
@@ -578,9 +592,9 @@ export function installIo(ctx) {
         fileInput.click();
     }
 
-    async function exportXlsx() {
+    async function exportXlsx(sheetId = state.activeSheetId) {
         api.setBusy(true, 'Exporting XLSX...');
-        const result = await exportSumXlsx(state.workbookId, state.activeSheetId);
+        const result = await exportSumXlsx(state.workbookId, sheetId);
         api.setBusy(false);
         if (result?.error) {
             api.setStatus(result.error.message || 'Could not export XLSX', 'error');
@@ -609,6 +623,64 @@ export function installIo(ctx) {
         }
         api.setStatus('XLSX exported', 'success');
         window.showToast('XLSX exported', 'success');
+    }
+
+    /** Download one sheet's CSV, used by the all-sheets export path. */
+    async function fetchCsv(sheetId) {
+        const result = await exportSumCsv(state.workbookId, sheetId);
+        if (result?.error) throw new Error(result.error.message || 'Could not export CSV');
+        return result.content || '';
+    }
+
+    async function exportAllSheetsCsv(filename) {
+        api.setBusy(true, 'Exporting all sheets...');
+        try {
+            const sheets = Array.isArray(state.sheets) ? state.sheets : [];
+            const parts = [];
+            for (const sheet of sheets) {
+                const content = await fetchCsv(sheet.id);
+                parts.push(`# Sheet: ${sheet.name || sheet.id}\n${content.trim()}`);
+            }
+            const blob = new Blob([parts.join('\n\n')], { type: 'text/csv;charset=utf-8' });
+            downloadBlob(blob, filename || `${state.title || 'workbook'}-all-sheets.csv`);
+            api.setStatus(`Exported ${parts.length} sheets as CSV`, 'success');
+            window.showToast(`Exported ${parts.length} sheets as CSV`, 'success');
+        } catch (error) {
+            api.setStatus(error.message || 'Could not export sheets', 'error');
+            window.showToast(`Could not export sheets: ${error.message || 'request failed'}`, 'error');
+        } finally {
+            api.setBusy(false);
+        }
+    }
+
+    /** Apply the choices made in the export dialog. */
+    async function applyExportOptions({ format, scope, filename }) {
+        if (format === 'plexisum') {
+            await downloadWorkbookFile();
+            return;
+        }
+        if (format === 'xlsx') {
+            // A null sheet id asks the server for the whole workbook.
+            await exportXlsx(scope === 'workbook' ? null : state.activeSheetId);
+            return;
+        }
+        if (scope === 'workbook') {
+            await exportAllSheetsCsv(filename);
+            return;
+        }
+        await exportCsv();
+    }
+
+    function openExportDialog() {
+        const active = (state.sheets || []).find((sheet) => String(sheet.id) === String(state.activeSheetId));
+        const dialog = renderExportDialog({
+            sheets: state.sheets || [],
+            activeSheetName: active?.name || `sheet ${state.activeSheetId}`,
+            title: state.title || 'workbook',
+            onExport: (options) => void applyExportOptions(options),
+            onCancel: () => api.setStatus('Export cancelled', 'info'),
+        });
+        document.body.appendChild(dialog);
     }
 
     function importXlsx() {
@@ -854,5 +926,5 @@ export function installIo(ctx) {
         document.body.appendChild(resolver);
     }
 
-    Object.assign(api, { exportCsv, importCsv, exportXlsx, importXlsx, downloadWorkbookFile, uploadWorkbookFile, deleteWorkbook, takeSnapshot, loadSnapshots, openConflictResolver });
+    Object.assign(api, { exportCsv, importCsv, exportXlsx, importXlsx, downloadWorkbookFile, uploadWorkbookFile, deleteWorkbook, takeSnapshot, loadSnapshots, openConflictResolver, openExportDialog, applyExportOptions, exportAllSheetsCsv });
 }

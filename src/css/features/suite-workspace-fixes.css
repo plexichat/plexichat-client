@@ -571,3 +571,89 @@
     text-align: left;
     overflow-wrap: anywhere;
 }
+
+/* ── 5. Export dialog: format + scope selection ──────────────────────────── */
+.plexisum-export-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1120;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgb(0 0 0 / 55%);
+}
+
+.plexisum-export-dialog {
+    width: min(520px, 94vw);
+    max-height: 88vh;
+    overflow-y: auto;
+    padding: 1.25rem;
+    border-radius: 8px;
+    background: var(--bg-secondary, #fff);
+    color: var(--text-primary, #222);
+    box-shadow: 0 16px 48px rgb(0 0 0 / 30%);
+}
+
+.plexisum-export-dialog:focus {
+    outline: none;
+}
+
+.plexisum-export-subtitle,
+.plexisum-export-summary {
+    color: var(--text-secondary, #666);
+    font-size: 0.9rem;
+}
+
+.plexisum-export-group {
+    margin: 0 0 1rem;
+    padding: 0.75rem;
+    border: 1px solid var(--border, #ddd);
+    border-radius: 6px;
+}
+
+.plexisum-export-group legend {
+    padding: 0 0.3rem;
+    font-weight: 600;
+}
+
+.plexisum-export-option {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.3rem 0;
+    cursor: pointer;
+}
+
+.plexisum-export-option small {
+    flex-basis: 100%;
+    padding-left: 1.4rem;
+    color: var(--text-secondary, #666);
+}
+
+.plexisum-export-option:has(input:disabled) {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.plexisum-export-filename {
+    display: block;
+    margin-bottom: 0.75rem;
+    font-size: 0.9rem;
+}
+
+.plexisum-export-filename input {
+    display: block;
+    width: 100%;
+    margin-top: 0.25rem;
+    padding: 0.4rem 0.5rem;
+    border: 1px solid var(--border, #ccc);
+    border-radius: 4px;
+}
+
+.plexisum-export-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-top: 1rem;
+}
