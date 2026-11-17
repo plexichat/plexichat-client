@@ -83,6 +83,27 @@ const _rateLimits = new Map();
 /** Hard bound on rate-limit buckets (keyed by a server-supplied header). */
 export const MAX_RATE_LIMIT_ENTRIES = 100;
 
+/**
+ * The bucket name comes straight off a response header and is used as a Map
+ * key (and handed to the rate-limit modal). The entry COUNT is bounded, but
+ * without a per-value cap a hostile/compromised server could still pin memory
+ * with one enormous bucket per slot. Fall back to the endpoint when the value
+ * is missing, non-string, or too long.
+ */
+export const MAX_RATE_LIMIT_BUCKET_CHARS = 256;
+
+function _readRateLimitBucket(response, endpoint) {
+  try {
+    const raw = response.headers?.get?.("X-RateLimit-Bucket");
+    if (typeof raw === "string" && raw && raw.length <= MAX_RATE_LIMIT_BUCKET_CHARS) {
+      return raw;
+    }
+  } catch {
+    // Malformed headers object — keep the endpoint fallback.
+  }
+  return endpoint;
+}
+
 /** Store a rate-limit entry, evicting the oldest when the map is full. */
 function _setRateLimit(key, info) {
   if (!_rateLimits.has(key) && _rateLimits.size >= MAX_RATE_LIMIT_ENTRIES) {
@@ -890,11 +911,10 @@ function _parseRetryAfter(response) {
  * @param {number} retryAfter
  */
 function _notifyRateLimit(endpoint, response, retryAfter) {
-  let bucket = endpoint;
+  const bucket = _readRateLimitBucket(response, endpoint);
   let remaining = null;
   let reset = null;
   try {
-    bucket = response.headers?.get?.("X-RateLimit-Bucket") || endpoint;
     remaining = response.headers?.get?.("X-RateLimit-Remaining") ?? null;
     reset = response.headers?.get?.("X-RateLimit-Reset") ?? null;
   } catch {
@@ -911,11 +931,10 @@ function _notifyRateLimit(endpoint, response, retryAfter) {
  * @param {Response} response
  */
 function _updateRateLimitInfo(endpoint, response) {
-  let bucket = endpoint;
+  const bucket = _readRateLimitBucket(response, endpoint);
   let remaining = 999;
   let reset = 0;
   try {
-    bucket = response.headers?.get?.("X-RateLimit-Bucket") || endpoint;
     const remRaw = response.headers?.get?.("X-RateLimit-Remaining");
     const resetRaw = response.headers?.get?.("X-RateLimit-Reset");
     const r = remRaw != null ? parseInt(remRaw, 10) : NaN;
