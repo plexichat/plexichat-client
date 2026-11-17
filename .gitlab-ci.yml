@@ -61,6 +61,13 @@ variables:
     ee7ced03014f4a015460b12493072f94a9c52aab66a88a8a1fca4e9dbc730a5e  scripts/check-dynamic-import-specifiers.mjs
     42682e5bf7b4b34ef76e1a373f13276fced2089f0bf18686098c728169002048  scripts/check-postmessage-origin.mjs
     80f6afbe60b9199f437275f5d2efdab48faa6e272aa49565896b0e274389c9e3  scripts/check-navigation-targets.mjs
+    5be5326e899649a2f7f2205ae84072b882740c67ffd0d20414768025a4dfcff5  scripts/check-pinned-deps.mjs
+    a370d4fb5108a0a6277fe91638a5ea6432140f9c164798bc6b54b4a4ccaa4564  scripts/check-secrets-baseline.mjs
+    12f3711353e460fe06d0d426f44d4888c700c83a3ca34d5dd1a41a544a159ccc  scripts/secret-baseline.json
+    c796715dec091f787467c5cc74d28c0a05ea53b6deb3210b4f102042c98a4879  scripts/check-ci-permissions.mjs
+    34896f3d70f3b5e93af686851308ce521cab2875d216daf9ce2404135c7093cd  scripts/ci-permissions-policy.json
+    70c5298f637d6a1287483f1a41c217bf17b43c7a31ef1c292293251cc0b042ab  scripts/check-artifact-checksums.mjs
+    37e903ae37ee13274877e92ec620d470ed4b54424edf83662bbd10c3102aa3f3  scripts/supply-chain-regression.test.mjs
     1a2ff956ae361bfa16afc79df3fa19d3f6a16c20eae5bf764899e06fea8d26ad  scripts/check-large-files.mjs
     63d613e8ff683cc7a0729eb3b82040c0dd937d4fafab34cbba267a4f8c9bc4ee  scripts/check-storage-access.mjs
     5118503212e0c4c1fb9b02866219defb3d985b8bcca067cc7df9807fc1e488a6  scripts/check-precompressed.cjs
@@ -393,6 +400,46 @@ security:license_audit:
   # Hard-fail: a copyleft or unidentifiable dependency must never ship.
   allow_failure: false
 
+# Supply-chain gates. Each is blocking, reads the checkout only, and runs
+# before npm ci installs anything, so a regression fails the pipeline without
+# depending on the dependency tree it is judging.
+
+security:pinned_deps:
+  extends: .alpine_node_base
+  stage: security
+  timeout: 10m
+  script:
+    - node scripts/check-pinned-deps.mjs
+  needs: []
+  allow_failure: false
+
+security:secrets_baseline:
+  extends: .alpine_node_base
+  stage: security
+  timeout: 10m
+  script:
+    - node scripts/check-secrets-baseline.mjs
+  needs: []
+  allow_failure: false
+
+security:permissions:
+  extends: .alpine_node_base
+  stage: security
+  timeout: 10m
+  script:
+    - node scripts/check-ci-permissions.mjs
+  needs: []
+  allow_failure: false
+
+security:checksums:
+  extends: .alpine_node_base
+  stage: security
+  timeout: 10m
+  script:
+    - node scripts/check-artifact-checksums.mjs
+  needs: []
+  allow_failure: false
+
 # =============================================================================
 # TEST STAGE (unit + bench + Playwright e2e)
 # =============================================================================
@@ -416,6 +463,17 @@ security:license_audit:
 # reporting the previous version. This runs the internal check on every
 # pipeline and additionally asserts the tag on tag pipelines, where the tag is
 # the thing users will download.
+# Every supply-chain gate must pass on the tree and fail on a synthetic
+# regression; this suite is that second half of the contract.
+test:supply_chain:
+  extends: .alpine_node_base
+  stage: test
+  timeout: 15m
+  script:
+    - node --test scripts/supply-chain-regression.test.mjs
+  needs: []
+  allow_failure: false
+
 test:version_consistency:
   extends: .alpine_node_base
   stage: test
@@ -929,6 +987,9 @@ performance:no_slow_tests:
 # append, render, push back. allow_failure keeps a transient push race from
 # reddening the pipeline; the next run catches the branch up.
 metrics:trend:
+  id_tokens:
+    PLEXICHAT_CI_OIDC:
+      aud: "plexichat-client-ci"
   stage: metrics
   timeout: 15m
   image: ${ALPINE_NODE_IMAGE}
@@ -1096,6 +1157,9 @@ ots:timestamp_commit:
   allow_failure: true
 
 ots:push_proofs:
+  id_tokens:
+    PLEXICHAT_CI_OIDC:
+      aud: "plexichat-client-ci"
   interruptible: false
   stage: test-and-release
   timeout: 20m
@@ -1165,6 +1229,9 @@ ots:push_proofs:
   allow_failure: true
 
 docker:nginx_bundle:
+  id_tokens:
+    PLEXICHAT_CI_OIDC:
+      aud: "plexichat-client-ci"
   interruptible: false
   stage: docker
   timeout: 1h
@@ -1281,6 +1348,9 @@ docker:cleanup_old_images:
 # =============================================================================
 
 release:create_release:
+  id_tokens:
+    PLEXICHAT_CI_OIDC:
+      aud: "plexichat-client-ci"
   interruptible: false
   stage: release
   timeout: 30m
@@ -1291,6 +1361,9 @@ release:create_release:
     # Only run on version tags matching PEP 440 pattern (e.g., 1.0.0a52)
     - if: '$CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+(?:(a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?(?:\+.+)?$/'
   script:
+    # dist.zip arrives from build:vite; verify its sha256 sidecar before
+    # putting it in a release users download.
+    - node scripts/check-artifact-checksums.mjs --verify dist.zip
     - |
       # The container-registry images are listed on the project's packages
       # page. The page lives on the GitLab WEB host (gitlab.plexichat.com),
@@ -1324,6 +1397,9 @@ release:create_release:
   allow_failure: false
 
 create_merge_request:
+  id_tokens:
+    PLEXICHAT_CI_OIDC:
+      aud: "plexichat-client-ci"
   stage: request-merge
   timeout: 20m
   image: alpine:latest
@@ -1468,6 +1544,9 @@ create_merge_request:
 # carry -- so a version bump moves the marker with it instead of leaving
 # ``a.1.0-build<n>`` on an ``a.2.0`` tree.
 validate_master_and_tag:
+  id_tokens:
+    PLEXICHAT_CI_OIDC:
+      aud: "plexichat-client-ci"
   extends: .alpine_node_base
   stage: test-and-release
   timeout: 1h

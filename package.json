@@ -28,7 +28,12 @@
     "lint:postmessage": "node scripts/check-postmessage-origin.mjs",
     "lint:navigation": "node scripts/check-navigation-targets.mjs",
     "lint:imports": "node scripts/check-import-paths.mjs",
-    "lint:storage": "node scripts/check-storage-access.mjs"
+    "lint:storage": "node scripts/check-storage-access.mjs",
+    "lint:deps": "node scripts/check-pinned-deps.mjs",
+    "lint:secrets": "node scripts/check-secrets-baseline.mjs",
+    "lint:permissions": "node scripts/check-ci-permissions.mjs",
+    "lint:checksums": "node scripts/check-artifact-checksums.mjs",
+    "test:supply-chain": "node --test scripts/supply-chain-regression.test.mjs"
   },
   "keywords": [
     "plexichat",
