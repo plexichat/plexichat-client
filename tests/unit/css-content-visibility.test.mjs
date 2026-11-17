@@ -19,8 +19,13 @@ const mentions = read('src/css/components/mentions.css');
 const virtualList = read('src/js/modules/messages/message-virtual-list.js');
 
 function blockFor(css, selector) {
+    // Match the selector exactly: a plain indexOf would find ".message" inside
+    // ".messages-container" and silently inspect the wrong block.
+    const match = css.match(new RegExp(selector.replace(/[.*+?^${}()|[\]\\]/g, '\\function blockFor(css, selector) {
     const at = css.indexOf(selector);
-    assert.notEqual(at, -1, `${selector} not found`);
+    assert.notEqual(at, -1, `${selector} not found`);') + '\\s*\\{'));
+    assert.ok(match, `${selector} not found`);
+    const at = match.index;
     const open = css.indexOf('{', at);
     let depth = 0;
     for (let i = open; i < css.length; i += 1) {
