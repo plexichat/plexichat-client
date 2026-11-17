@@ -85,6 +85,14 @@ You receive `read_by` updates through gateway dispatches. You open the readers l
 * Sanitize highlight HTML and allow only `<mark>`.
 * Use `fetchMediaSecure` for PDF and media previews.
 
+## Performance invariants
+
+* Large channels are window-rendered by `message-virtual-list.js`: only the visible slice plus a buffer becomes DOM nodes. Spacers preserve scroll height, and `scrollTop` is captured and restored on every window swap.
+* Parsed content is memoized in `MessageRenderer` by message id + edit revision, with a bounded (256-entry) oldest-first cache. Content that produces random placeholder ids or media timers is deliberately not cached.
+* Incoming messages are queued in `MessageState` and flushed by `MessageUI` in one `requestAnimationFrame`: one fragment insertion, one scroll setup, one ack, one unread bump per burst.
+* Repaints reuse unchanged rows. `MessageUI.messageSignature` excludes presence; `MessageState.refreshMessagePresence` updates dots in place and typing events only touch the indicator.
+* `tests/unit/message-list-perf-regression.test.mjs` guards render counts and DOM node counts against a full-render baseline computed from the real renderer markup.
+
 ## Limitations
 
 This module does not support the following features. They have no backing code:
