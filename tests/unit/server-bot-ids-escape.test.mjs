@@ -60,8 +60,6 @@ test('approved bot application ids cannot break out of data-app-id', () => {
     ]);
 
     const list = document.getElementById('server-bots-list');
-    console.log('DBG ESC:', window.escapeAttribute(PAYLOAD));
-    console.log('DBG HTML:', list.innerHTML);
     assert.equal(window.__pwned, undefined, 'no injected handler may run');
     assert.equal(list.querySelectorAll('img').length, 0, 'payload must not become an element');
     assert.ok(list.innerHTML.includes('&quot;'), 'quotes escaped in the attribute');
@@ -94,7 +92,7 @@ test('bot directory option values cannot break out of value="..."', async () => 
     await extras.loadServerBots('srv-1');
 
     const select = document.getElementById('bot-request-app-select');
-    const option = select.querySelector('option[value]');
+    const option = select.querySelectorAll('option')[1];
     assert.ok(option, 'an option was rendered');
     assert.equal(window.__pwned, undefined);
     assert.equal(select.querySelectorAll('img').length, 0);
