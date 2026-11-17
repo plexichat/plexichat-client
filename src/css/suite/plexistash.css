@@ -1577,3 +1577,49 @@
     font-size: var(--text-sm);
     font-weight: normal;
 }
+
+/* ── accessible cards + sortable list headers ───────────────────────────── */
+.plexistash-sort-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 160px 100px;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-secondary);
+}
+.plexistash-sort-header-cell {
+    min-width: 0;
+}
+.plexistash-sort-header-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 6px;
+    color: var(--text-muted);
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-sm, 6px);
+    cursor: pointer;
+    font: inherit;
+}
+.plexistash-sort-header-btn:hover,
+.plexistash-sort-header-btn.is-active {
+    color: var(--text-primary);
+}
+.plexistash-sort-header-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+.plexistash-sort-arrow {
+    color: var(--accent-color, #4f8cff);
+    font-size: 0.9em;
+}
+.plexistash-file-card[role='option']:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+.plexistash-file-card[aria-selected='true'] {
+    border-color: var(--accent-color, #4f8cff);
+    background: var(--bg-hover, rgb(127 127 127 / 10%));
+}
