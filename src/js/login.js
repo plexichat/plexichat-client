@@ -27,14 +27,26 @@ let _capabilityDebounce = null;
 /**
  * OAuth authorization URLs come from the server, but they are handed straight
  * to `window.location.href`. A `javascript:` (or `data:`) URL would execute in
- * the login page's origin, so allow only real web origins.
+ * the login page's origin, so allow only real web URLs. Control characters can
+ * be stripped by the URL parser to smuggle a scheme, and embedded credentials
+ * (`https://trusted.example@evil.example/...`) produce look-alike links that
+ * navigate somewhere other than the host the user sees, so reject both. The
+ * authorization provider is legitimately cross-origin, so the origin itself
+ * is not restricted here.
  * @param {unknown} value
  * @returns {boolean}
  */
 function isSafeRedirectUrl(value) {
   try {
-    const url = new URL(String(value), window.location.origin);
-    return url.protocol === "http:" || url.protocol === "https:";
+    const text = String(value);
+    for (let i = 0; i < text.length; i += 1) {
+      const code = text.charCodeAt(i);
+      if (code < 0x20 || code === 0x7f) return false;
+    }
+    const url = new URL(text, window.location.origin);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+    if (url.username || url.password) return false;
+    return true;
   } catch {
     return false;
   }
@@ -417,4 +429,4 @@ function setSubmitLoading(loading, formId, label) {
   }
 }
 
-window.PlexiLogin = { initLoginPage, handleLoginSubmit, handleTwoFaSubmit };
+window.PlexiLogin = { initLoginPage, handleLoginSubmit, handleTwoFaSubmit, isSafeRedirectUrl };

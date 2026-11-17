@@ -8,6 +8,28 @@ import { resolveSafeNavigationTarget, prepareFetch } from './api/url-safety.js';
 // providers the server actually implements.
 const OAUTH_PROVIDERS = new Set(['google', 'github', 'gitlab', 'microsoft']);
 
+/**
+ * `resolveSafeNavigationTarget()` returns a normalized *path*, which is safe
+ * to assign to `location.href` on this origin. It is not, by itself, safe to
+ * hand to the OAuth server: a same-origin URL whose pathname begins with a
+ * second slash normalizes to a protocol-relative string. For example,
+ * `https://host.example//evil.example/phish` has this origin, but its path is
+ * `//evil.example/phish`. The server echoes `redirect_uri` into a `Location`
+ * header, where the browser parses that value as `https://evil.example/phish`
+ * — re-opening the cross-origin redirect the URL gate was meant to close.
+ * Reject any normalized path that could be read as an authority target.
+ * @param {unknown} raw
+ * @returns {string|null}
+ */
+function safeOAuthRedirectUri(raw) {
+    const normalized = resolveSafeNavigationTarget(raw);
+    if (!normalized) return null;
+    // `//`, `/\`, `\\`, `\/` and a leading `\` are all authority prefixes for
+    // the browser's URL parser once the value lands in a Location header.
+    if (/^[\\/]{2}|^\\/.test(normalized)) return null;
+    return normalized;
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
     const params = new URLSearchParams(window.location.search);
     const code = params.get('code');
@@ -18,7 +40,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // targets are accepted; javascript:, data: and protocol-relative values
     // fall back to the local callback page.
     const rawRedirectUri = params.get('redirect_uri') || readStorage('plexichat_oauth_redirect_uri');
-    const redirectUri = resolveSafeNavigationTarget(rawRedirectUri)
+    const redirectUri = safeOAuthRedirectUri(rawRedirectUri)
         || window.location.origin + '/oauth-callback.html';
     const statusEl = document.getElementById('oauth-status');
 
@@ -90,12 +112,18 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
         }
 
-        // Persist the returned bearer token, then redirect to app
+        // The server returns a bearer SESSION token. Keep it only in the
+        // Authorization slot. Copying it into the X-API-Access-Token slot (as
+        // this used to do) conflates two distinct credential classes: every
+        // subsequent request would send the session token as an API access
+        // credential, and a stale access token from a previous sign-in could
+        // otherwise survive. OAuth provides no separate access token, so
+        // clear that slot instead.
         if (result.token && window.PlexiAPI) {
-            window.PlexiAPI.token = result.token;
             if (typeof window.PlexiAPI._setAccessToken === 'function') {
-                window.PlexiAPI._setAccessToken(result.token);
+                window.PlexiAPI._setAccessToken(null);
             }
+            window.PlexiAPI.token = result.token;
         }
         window.location.href = '/app.html';
     } catch (err) {
