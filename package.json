@@ -15,6 +15,7 @@
     "test:debug": "npx playwright test --debug",
     "test:unit": "node --test tests/unit/*.test.mjs",
     "test:unit:watch": "node --test --watch tests/unit/*.test.mjs",
+    "test:unit:coverage": "node --test --experimental-test-coverage tests/unit/*.test.mjs",
     "test:report": "npx playwright show-report test-results/html-report",
     "playwright:install": "npx playwright install",
     "bench": "node scripts/bench.cjs",
