@@ -447,7 +447,7 @@ async function loadServerBans(serverId) {
     }
     
     list.innerHTML = bans.map(ban => `
-        <div class="ban-item" data-user-id="${ban.user_id}">
+        <div class="ban-item" data-user-id="${window.escapeAttribute(String(ban.user_id))}">
             <div class="ban-info">
                 <span class="ban-username">${window.escapeHtml(ban.user?.username || 'Unknown User')}</span>
                 <span class="ban-reason">${ban.reason ? window.escapeHtml(ban.reason) : 'No reason provided'}</span>
