@@ -1565,3 +1565,15 @@
 .plexistash-storage-breakdown-value {
     font-variant-numeric: tabular-nums;
 }
+
+/* ── folder-aware dropzone hint ──────────────────────────────────────────── */
+.plexistash-dropzone-inner i.ph-folder-open {
+    color: var(--accent-color, #4f8cff);
+}
+.plexistash-dropzone .plexistash-dropzone-hint {
+    display: block;
+    margin-top: 6px;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    font-weight: normal;
+}

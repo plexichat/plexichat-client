@@ -414,7 +414,7 @@ export async function uploadStashFiles(files, options = {}) {
                 const bytes = await readFileAsBytes(file);
                 if (row.isCancelled()) return;
                 const payload = {
-                    title: file.name,
+                    title: file.webkitRelativePath || file.name,
                     filename: file.name,
                     content: bytesToBase64(bytes),
                     content_type: file.type || guessContentType(file.name) || 'application/octet-stream',
@@ -525,7 +525,7 @@ function showDropOverlay() {
     const icon = document.createElement('i');
     icon.className = 'ph ph-upload-simple';
     const text = document.createElement('strong');
-    text.textContent = 'Drop files to upload to Stash';
+    text.textContent = 'Drop files or folders to upload to Stash';
     inner.append(icon, text);
     dropOverlay.appendChild(inner);
     home.appendChild(dropOverlay);
@@ -535,6 +535,83 @@ function hideDropOverlay() {
     dropOverlay?.remove();
     dropOverlay = null;
     dragDepth = 0;
+}
+
+// ---- Dropped folder traversal --------------------------------------------
+
+const MAX_DROP_DEPTH = 20;
+const MAX_DROP_FILES = 2000;
+
+function readEntryFile(entry) {
+    return new Promise((resolve) => {
+        try {
+            entry.file((file) => resolve(file || null), () => resolve(null));
+        } catch {
+            resolve(null);
+        }
+    });
+}
+
+function readDirectoryBatch(reader) {
+    return new Promise((resolve) => {
+        try {
+            reader.readEntries((entries) => resolve(Array.isArray(entries) ? entries : []), () => resolve([]));
+        } catch {
+            resolve([]);
+        }
+    });
+}
+
+async function walkDropEntry(entry, prefix, out, depth = 0) {
+    if (!entry || depth > MAX_DROP_DEPTH || out.length >= MAX_DROP_FILES) return;
+    const name = String(entry.name || '');
+    if (!name || name === '.' || name === '..') return;
+    const relativePath = prefix ? `${prefix}/${name}` : name;
+
+    if (entry.isFile) {
+        const file = await readEntryFile(entry);
+        if (!file) return;
+        if (prefix) {
+            // Keep the folder-relative path visible in the upload title while
+            // preserving the real filename for the media layer.
+            try {
+                Object.defineProperty(file, 'webkitRelativePath', {
+                    value: relativePath, configurable: true, writable: false,
+                });
+            } catch {
+                // Some engines expose a read-only property; the file still uploads.
+            }
+        }
+        out.push(file);
+        return;
+    }
+    if (!entry.isDirectory || !entry.createReader) return;
+    const reader = entry.createReader();
+    // A reader returns entries in batches; an empty batch ends the walk.
+    for (let batchIndex = 0; batchIndex < 1000 && out.length < MAX_DROP_FILES; batchIndex += 1) {
+        const batch = await readDirectoryBatch(reader);
+        if (!batch.length) break;
+        await Promise.all(batch.map((child) => walkDropEntry(child, relativePath, out, depth + 1)));
+    }
+}
+
+/**
+ * Resolve every file from a drop, walking dropped directories recursively.
+ * Browsers without the webkit entry API fall back to ``dataTransfer.files``.
+ * @param {DataTransfer} dataTransfer
+ * @returns {Promise<File[]>}
+ */
+export async function collectDroppedFiles(dataTransfer) {
+    const items = dataTransfer?.items ? Array.from(dataTransfer.items) : [];
+    const entries = items
+        .filter((item) => item && item.kind === 'file' && typeof item.webkitGetAsEntry === 'function')
+        .map((item) => item.webkitGetAsEntry())
+        .filter(Boolean);
+    if (!entries.length) return Array.from(dataTransfer?.files || []);
+
+    const files = [];
+    await Promise.all(entries.map((entry) => walkDropEntry(entry, '', files)));
+    return files;
 }
 
 /**
@@ -565,10 +642,10 @@ export function ensureStashDropzone() {
         if (!stashHomeVisible()) return;
         event.preventDefault();
         hideDropOverlay();
-        const files = event.dataTransfer?.files;
-        if (files && files.length) {
-            void uploadStashFiles(files);
-        }
+        const transfer = event.dataTransfer;
+        void collectDroppedFiles(transfer).then((files) => {
+            if (files && files.length) void uploadStashFiles(files);
+        });
     });
 }
 
