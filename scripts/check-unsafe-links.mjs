@@ -32,6 +32,17 @@ function isComment(line) {
   return trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*");
 }
 
+// `_blank` appears in hand-written markup and in JSX/template attributes.
+// Every spelling below is equivalent at runtime, so the guard must see them
+// all: target="_blank", target='_blank', target=`_blank`, target=_blank,
+// TARGET="_BLANK" and target={"_blank"}. The backreference keeps the quote
+// balanced; the lookahead stops `target="_blankish"` from being mistaken for
+// the real thing.
+const BLANK_TARGET = /\btarget\s*=\s*(?:\{\s*)?(["'`])?_blank\1(?![\w-])/i;
+// The companion `rel` may use any of the same spellings, and is a
+// space-separated token list, so accept any value holding a valid token.
+const SAFE_REL = /\brel\s*=\s*(?:\{\s*)?(["'`])?[^"'`]*\b(?:noopener|noreferrer)\b[^"'`]*\1/i;
+
 const failures = [];
 
 for (const root of ROOTS) {
@@ -42,11 +53,11 @@ for (const root of ROOTS) {
       if (/\.innerHTML\s*\+=/.test(line)) {
         failures.push(`${file}:${index + 1} innerHTML += (build a string and assign once)`);
       }
-      if (/target\s*=\s*["']_blank["']/.test(line)) {
+      if (BLANK_TARGET.test(line)) {
         // DOM property assignment usually sets .rel on the following line, so
         // check a small window instead of the single line.
         const window = lines.slice(Math.max(0, index - 2), index + 3).join("\n");
-        if (!/rel\s*=\s*["'][^"']*(noopener|noreferrer)/.test(window)) {
+        if (!SAFE_REL.test(window)) {
           failures.push(`${file}:${index + 1} target="_blank" without rel="noopener noreferrer"`);
         }
       }
