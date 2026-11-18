@@ -6,6 +6,8 @@ export function createSelfItem() {
     const item = document.createElement('div');
     item.className = 'friend-item self-item';
     item.dataset.userId = AppState.currentUser?.id;
+    item.setAttribute('role', 'button');
+    item.setAttribute('tabindex', '0');
 
     const displayName = AppState.currentUser?.username || 'You';
     const presenceStatus = 'online'; // Self is always online when viewing
@@ -33,6 +35,11 @@ export function createSelfItem() {
     }
 
     item.addEventListener('click', () => openPersonalNotes());
+    item.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        item.click();
+    });
     item.querySelector('.dm-btn').addEventListener('click', (e) => {
         e.stopPropagation();
         openPersonalNotes();
