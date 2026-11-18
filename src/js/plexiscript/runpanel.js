@@ -5,7 +5,7 @@ import { getContent as getContentModule, setContent as setContentModule, getCurs
 import { runCodeSandboxed, isRunnableInBrowser } from "../plexiscript/runtime.js";
 import { suggestCompletions, expandSnippet } from "../plexiscript/intellisense.js";
 import { wordAt, hoverDocs, signatureHelp } from "../plexiscript/docs.js";
-import { filterOutput } from "../plexiscript/output-filter.js";
+import { filterOutput, appendOutputEntry } from "../plexiscript/output-filter.js";
 
 export function createRunPanel(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -21,8 +21,10 @@ export function createRunPanel(ctx) {
   }
 
   function appendTerminalLine(text, kind) {
-    if (!Array.isArray(state.terminalEntries)) state.terminalEntries = [];
-    state.terminalEntries.push({ text: String(text == null ? "" : text), kind: kind || "log" });
+    // Keep the output buffer bounded: a sandboxed program that logs in a loop
+    // can otherwise grow this array without limit and force a full DOM rebuild
+    // on every line, exhausting memory and freezing the main thread.
+    state.terminalEntries = appendOutputEntry(state.terminalEntries, text, kind);
     rerenderTerminal();
   }
 

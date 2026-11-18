@@ -2,6 +2,32 @@
 // by W3-RFB refactor. Behavior-preserving: cross-section references
 // resolve late through `ctx` so initialization order never matters.
 import { getContent as getContentModule, setContent as setContentModule, hasSelection as hasSelectionModule, replaceSelection as replaceSelectionModule, focus as focusModule, getView as getViewModule } from "../plexiscript/editor.js";
+import { sanitizePath } from "../plexiscript/security.js";
+
+/**
+ * Build a browser-safe download filename from an untrusted file name.
+ *
+ * `state.filename` originates from the artifact title, which can come from a
+ * shared/untrusted artifact. A raw value such as `../../etc/passwd` used to be
+ * assigned straight to `a.download`; route the base name through the shared
+ * path sanitizer so directory/traversal segments, reserved characters, NUL
+ * bytes and over-long names cannot leak into the suggested filename. The
+ * extension comes from a fixed language map and is additionally restricted to
+ * alphanumerics. Kept DOM-free so the rule can be unit tested in isolation.
+ */
+export function buildSafeDownloadFilename(filename, extension) {
+  // Sanitize the whole name first: stripping the extension with a regex on the
+  // raw value would let `[^.]` swallow path separators (`../../etc/passwd`).
+  // sanitizePath reduces any name to a safe basename (and falls back to
+  // 'untitled.txt' for empty/traversal-only input), so removing the extension
+  // afterwards can only affect a single, harmless name component.
+  var base = sanitizePath(filename).replace(/\.[^.]+$/, '');
+  // sanitizePath returns '' for empty/non-string input (it only substitutes
+  // 'untitled.txt' after its resolution pass), so supply a usable basename.
+  if (!base) base = 'untitled';
+  var ext = String(extension == null ? '' : extension).replace(/[^A-Za-z0-9]/g, '');
+  return base + (ext ? '.' + ext : '');
+}
 
 export function createFindReplace(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -241,7 +267,7 @@ export function createFindReplace(ctx) {
      if (!state.editor) return;
      var content = getContentModule();
      var ext = getExtensionForLanguage(state.language);
-     var filename = (state.filename || "untitled").replace(/\.[^.]+$/, "") + "." + ext;
+     var filename = buildSafeDownloadFilename(state.filename, ext);
      var blob = new Blob([content], { type: "text/plain" });
     var url = URL.createObjectURL(blob);
     var a = document.createElement("a");
