@@ -2,6 +2,10 @@
  * Plexichat Server Member Management
  */
 
+// Windowed rendering for large rosters. Exposes window.BoundedList; the member
+// list uses it to cap mounted rows instead of building a node per member.
+import './ui/bounded-list.js';
+
 function getSafeRoleColor(color) {
     return typeof color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(color) ? color : '';
 }
@@ -147,20 +151,32 @@ async function loadRolesForMembers(serverId) {
 function renderMembersList(serverId) {
     const list = document.getElementById('members-list');
     if (!list) return;
-    
+
     const members = AppState.members[serverId] || [];
     const serverRoles = AppState.roles?.[serverId] || [];
-    
+
     // Get hoisted roles sorted by position
     const hoistedRoles = serverRoles
         .filter(r => r.hoist && !r.is_default)
         .sort((a, b) => (b.position || 0) - (a.position || 0));
-    
+
     const online = members.filter(m => m.presence?.status === 'online' || m.presence?.status === 'idle' || m.presence?.status === 'dnd');
     const offline = members.filter(m => !m.presence || m.presence.status === 'offline' || m.presence.status === 'invisible');
-    
-    list.innerHTML = '';
-    
+
+    // Build a flat, keyed row model in exactly the old visual order (role
+    // groups, ungrouped online, offline) and let BoundedList mount only a
+    // window of it. Headers are rows too, so the mounted-node cap covers
+    // everything, not just the member items.
+    const rows = [];
+    const pushHeader = (label, color, key) => rows.push({ type: 'header', label, color, key });
+    const pushMembers = (bucket) => bucket.forEach((member) => {
+        rows.push({
+            type: 'member',
+            member,
+            key: `member:${member.user_id ?? member.id ?? rows.length}`,
+        });
+    });
+
     // Group online members by hoisted role
     if (hoistedRoles.length > 0 && online.length > 0) {
         // Role ids arrive from the server and are untrusted. Keying a plain
@@ -170,11 +186,11 @@ function renderMembersList(serverId) {
         // no prototype chain, so every id is safe.
         const grouped = new Map();
         const ungrouped = [];
-        
+
         online.forEach(member => {
             const memberRoleIds = member.roles || [];
             let assigned = false;
-            
+
             for (const role of hoistedRoles) {
                 if (memberRoleIds.includes(role.id) || memberRoleIds.includes(String(role.id))) {
                     const key = String(role.id);
@@ -188,61 +204,57 @@ function renderMembersList(serverId) {
                     break;
                 }
             }
-            
+
             if (!assigned) ungrouped.push(member);
         });
-        
-        // Render hoisted role groups
+
         hoistedRoles.forEach(role => {
             const roleMembers = grouped.get(String(role.id)) || [];
             if (roleMembers.length > 0) {
+                pushHeader(`${role.name} — ${roleMembers.length}`, getSafeRoleColor(role.color), `header:role:${role.id}`);
+                pushMembers(roleMembers);
+            }
+        });
+
+        if (ungrouped.length > 0) {
+            pushHeader(`Online — ${ungrouped.length}`, '', 'header:online');
+            pushMembers(ungrouped);
+        }
+    } else if (online.length > 0) {
+        pushHeader(`Online — ${online.length}`, '', 'header:online');
+        pushMembers(online);
+    }
+
+    if (offline.length > 0) {
+        pushHeader(`Offline — ${offline.length}`, '', 'header:offline');
+        pushMembers(offline);
+    }
+
+    const viewportContainer = list.closest('.members-sidebar') || list;
+    window.BoundedList.render(list, rows, {
+        viewportContainer,
+        // A member row is ~44px tall; buffer/estimate only drive spacers and
+        // the window slice, the hard MAX cap is what bounds mounted nodes.
+        estimate: 44,
+        buffer: 20,
+        maxMounted: window.BoundedList.MAX_MOUNTED_ROWS,
+        getKey: (row) => row.key,
+        createItem: (row) => {
+            if (row.type === 'header') {
                 const header = document.createElement('div');
                 header.className = 'members-header';
                 const title = document.createElement('h3');
-                const roleColor = getSafeRoleColor(role.color);
-                if (roleColor) {
-                    title.style.color = roleColor;
+                if (row.color) {
+                    title.style.color = row.color;
                 }
-                title.textContent = `${role.name} — ${roleMembers.length}`;
+                title.textContent = row.label;
                 header.replaceChildren(title);
-                list.appendChild(header);
-                
-                roleMembers.forEach(member => list.appendChild(createMemberItem(member)));
+                return header;
             }
-        });
-        
-        // Render ungrouped online members
-        if (ungrouped.length > 0) {
-            const header = document.createElement('div');
-            header.className = 'members-header';
-            const title = document.createElement('h3');
-            title.textContent = `Online — ${ungrouped.length}`;
-            header.replaceChildren(title);
-            list.appendChild(header);
-            
-            ungrouped.forEach(member => list.appendChild(createMemberItem(member)));
-        }
-    } else if (online.length > 0) {
-        const header = document.createElement('div');
-        header.className = 'members-header';
-        const title = document.createElement('h3');
-        title.textContent = `Online — ${online.length}`;
-        header.replaceChildren(title);
-        list.appendChild(header);
-        
-        online.forEach(member => list.appendChild(createMemberItem(member)));
-    }
-    
-    if (offline.length > 0) {
-        const header = document.createElement('div');
-        header.className = 'members-header';
-        const title = document.createElement('h3');
-        title.textContent = `Offline — ${offline.length}`;
-        header.replaceChildren(title);
-        list.appendChild(header);
-        
-        offline.forEach(member => list.appendChild(createMemberItem(member)));
-    }
+            // createMemberItem keeps every existing escaping/attribute guard.
+            return createMemberItem(row.member);
+        },
+    });
 
     // Update the sidebar header to a single, informative title (e.g. "Members — N")
     const total = members.length;
