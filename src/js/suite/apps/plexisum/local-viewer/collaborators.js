@@ -10,6 +10,14 @@
 
 const CURSOR_TTL_MS = 6000;
 
+// Badges are keyed by the actor id carried on each remote operation frame.
+// Without a bound, a stream of frames with many distinct ids (or a large
+// collaborator list) can pin an unbounded number of badge nodes and timer
+// handles in the DOM for the whole TTL. Cap the live badges and evict the
+// oldest when a new actor arrives; a single badge is purely cosmetic and its
+// loss never affects the underlying cell data.
+export const CURSOR_BADGE_LIMIT = 50;
+
 /** Stable 32-bit hash of an arbitrary id (FNV-1a). */
 export function hashId(value) {
     const text = String(value ?? '');
@@ -80,6 +88,15 @@ export function createCursorLayer(host, doc = globalThis.document) {
     function show({ userId, name, row, column, address }) {
         if (userId == null) return null;
         hide(userId);
+        // Evict the least-recently shown badge before adding a new one so both
+        // `badges` and `timers` stay bounded (hide clears both for the evicted
+        // key). Re-showing the same user deletes/re-adds its key, so repeatedly
+        // active collaborators are never the ones dropped.
+        while (badges.size >= CURSOR_BADGE_LIMIT) {
+            const oldest = badges.keys().next().value;
+            if (oldest === undefined) break;
+            hide(oldest);
+        }
         const badge = doc.createElement('div');
         badge.className = 'plexisum-collab-cursor';
         const color = collaboratorColor(userId);

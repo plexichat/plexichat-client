@@ -230,6 +230,14 @@ export function setStashViewMode(mode, storage = null) {
     }
 }
 
+// The thumbnail cache lives for the whole page session. Without a bound, a
+// user who browses thousands of Stash items (or a scripted caller feeding many
+// ids) accumulates one Map entry per id — each holding a signed media URL —
+// until the tab runs out of memory. Cap the entry count and evict the oldest
+// (least-recently fetched) entry; this is a pure convenience cache, so eviction
+// only costs a fresh ticket the next time that item is rendered.
+export const THUMBNAIL_CACHE_LIMIT = 200;
+
 /**
  * Build a permission-checked thumbnail URL resolver with an in-memory cache.
  *
@@ -266,6 +274,13 @@ export function createThumbnailResolver({
         const expiresAt = Number(redeemed.expires_at || ticket.expires_at || 0)
             || now() + 3_600_000;
         cache.set(itemId, { url, expiresAt });
+        // Bound the cache: a re-fetch (delete + set above) moves an item to the
+        // end, so the first Map key is the least-recently fetched entry.
+        while (cache.size > THUMBNAIL_CACHE_LIMIT) {
+            const oldest = cache.keys().next().value;
+            if (oldest === undefined) break;
+            cache.delete(oldest);
+        }
         return url;
     };
 }
