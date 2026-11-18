@@ -185,7 +185,7 @@ export async function showEditProfileModal() {
             if (Array.isArray(profile.social_links) && profile.social_links.length) {
                 modal._existingSocialLinks = profile.social_links;
                 profile.social_links.forEach(link => {
-                    const field = modal.querySelector(`#profile-${link.platform}`);
+                    const field = modal.querySelector(`#profile-${window.escapeCssSelector(String(link.platform ?? ''))}`);
                     if (field) field.value = link.url;
                 });
             } else {
