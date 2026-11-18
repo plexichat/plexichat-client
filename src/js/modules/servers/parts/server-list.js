@@ -14,6 +14,10 @@ import {
   escapeCssSelector,
 } from './server-join-ui.js';
 
+import {
+  normalizeUnreadCount,
+} from '../../../unread-badge.js';
+
 async function loadServers() {
     // Load from cache first for instant UI if not already populated
     if (AppState.servers.length === 0) {
@@ -465,7 +469,9 @@ function createChannelItem(channel) {
         ? '<i class="ph ph-speaker-high"></i>'
         : '<i class="ph ph-hash"></i>';
     
-    const unreadCount = AppState.unreadCounts[channel.id] || 0;
+    // unread_counts comes from the server; coerce before interpolating into
+    // innerHTML so a non-numeric payload cannot become live markup.
+    const unreadCount = normalizeUnreadCount(AppState.unreadCounts[channel.id]);
     const badgeHtml = unreadCount > 0 
         ? `<span class="unread-count-badge">${unreadCount > 99 ? '99+' : unreadCount}</span>` 
         : '';
