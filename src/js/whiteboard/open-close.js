@@ -327,7 +327,7 @@ export function createOpenClose(ctx) {
           '<span class="whiteboard-hint">Shift+click / drag: multi-select</span>' +
         '</div>' +
         '<div style="flex:1;position:relative;min-height:0;">' +
-          '<canvas id="' + MODAL_ID + '-canvas" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;"></canvas>' +
+          '<canvas id="' + MODAL_ID + '-canvas" role="img" aria-label="Whiteboard canvas" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;"></canvas>' +
           '<canvas id="' + MODAL_ID + '-overlay" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;"></canvas>' +
           '<canvas id="' + MODAL_ID + '-minimap" class="whiteboard-minimap"></canvas>' +
         '</div>' +
