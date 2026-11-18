@@ -608,6 +608,20 @@ const MessageRenderer = {
     _normalizeMediaUrl(url) {
         if (!url) return url;
         const trimmed = String(url).trim();
+        // The WHATWG URL parser silently strips ASCII control characters
+        // (tab, newline, carriage return, ...) from a URL *before* resolving
+        // it. A payload such as "/\t/evil.example/x.png" therefore has its
+        // tab removed by `sanitizeUrl`'s `new URL(value, origin)` and becomes
+        // the off-site authority "//evil.example/x.png", even though the
+        // leading-separator guard below only sees "/\t" and mistakes it for
+        // a relative path. MessageParser._isSafeUrl already rejects raw
+        // control characters; apply the same rule here so an
+        // attacker-controlled attachment/sticker URL cannot smuggle an
+        // off-site resource or navigation past the scheme gate.
+        for (let i = 0; i < trimmed.length; i += 1) {
+            const code = trimmed.charCodeAt(i);
+            if (code <= 0x1F || code === 0x7F) return '';
+        }
         // Scheme allow-list (mirrors MessageParser._isSafeUrl): reject
         // javascript:/data:/vbscript: payloads before any rewriting so a
         // hostile attachment URL can never reach a ``src``/``href``

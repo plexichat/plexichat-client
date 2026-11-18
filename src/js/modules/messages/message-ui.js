@@ -842,6 +842,18 @@ window.MessageUI = window.MessageUI || (function () {
         safeImagePreviewUrl(url) {
             if (!url || !this.isImageUrl(url)) return "";
             const trimmed = String(url).trim();
+            // `sanitizeUrl` resolves with `new URL(...)`, which strips ASCII
+            // control characters before parsing. A tab between the leading
+            // slash and the host therefore turns the value into the off-site
+            // authority "//evil.example/x.jpg" *after* the leading-separator
+            // check below has already accepted it as a relative path. Reject
+            // raw control characters so a hostile attachment cannot smuggle
+            // an off-site image load past this gate (same rule as the message
+            // URL gates).
+            for (let i = 0; i < trimmed.length; i += 1) {
+                const code = trimmed.charCodeAt(i);
+                if (code <= 0x1F || code === 0x7F) return "";
+            }
             // Protocol-relative (and its backslash spellings, which the URL
             // parser reads as slashes) inherits the page scheme and loads an
             // off-site host — the same tracking/referrer leak the message URL
