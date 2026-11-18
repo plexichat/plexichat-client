@@ -1,6 +1,12 @@
 import { importFromHTML } from './import.js';
 import { sanitizeNoteValue } from './notes.js';
 
+// Imported documents and remote snapshots are untrusted. Cap the amount of
+// data we materialize so a crafted artifact cannot freeze the editor with an
+// unbounded number of blocks (or inline marks on a single block).
+export const MAX_IMPORT_BLOCKS = 20000;
+export const MAX_MARKS_PER_BLOCK = 4000;
+
 export function serializeToContentXml(doc) {
     var blocks = (doc && doc.blocks) || [];
     var xmlParts = ['<?xml version="1.0" encoding="UTF-8"?>', '<document>'];
@@ -97,7 +103,7 @@ export function sanitizeStyles(styles) {
 export function sanitizeMarks(marks) {
     var out = [];
     if (!Array.isArray(marks)) return out;
-    marks.forEach(function (m) {
+    marks.slice(0, MAX_MARKS_PER_BLOCK).forEach(function (m) {
         if (!m || typeof m !== "object") return;
         if (SAFE_MARK_KEYS.indexOf(m.key) === -1) return;
         var value = m.value;
@@ -122,7 +128,7 @@ export function sanitizeMarks(marks) {
 
 export function sanitizeBlocks(blocks) {
     if (!Array.isArray(blocks)) return [];
-    return blocks.map(function (block) {
+    return blocks.slice(0, MAX_IMPORT_BLOCKS).map(function (block) {
         if (!block || typeof block !== "object") return { type: "paragraph", content: "", styles: {}, marks: [] };
         var out = {
             id: typeof block.id === "string" ? block.id : undefined,
