@@ -11,7 +11,7 @@ const win = new Window({ url: 'https://plexichat.example' });
 globalThis.window = win;
 globalThis.document = win.document;
 
-const { createImagesUi } = await import('../../src/js/whiteboard/images.js');
+const { createImagesUi, MAX_REMOTE_IMAGES } = await import('../../src/js/whiteboard/images.js');
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
 
@@ -73,4 +73,21 @@ test('a peer cannot replace a valid image with a hostile source', () => {
     ui.applyRemoteImage({ image: { id: 'im-1', src: 'https://attacker.example/x.png' } });
     assert.equal(ctx.state.images.length, 1);
     assert.equal(ctx.state.images[0].src, PNG, 'the original data URL is preserved');
+});
+
+test('a peer cannot flood a board with unbounded images (import-parity cap)', () => {
+    const { ui, ctx } = makeUi();
+    // Start at the same ceiling an imported .plexiboard would produce.
+    ctx.state.images = Array.from({ length: MAX_REMOTE_IMAGES }, (_, i) => ({
+        id: 'im-' + i, x: 0, y: 0, w: 100, h: 80, src: PNG,
+    }));
+
+    ui.applyRemoteImage({ image: { id: 'im-flood', src: PNG, x: 1, y: 1 } });
+    assert.equal(ctx.state.images.length, MAX_REMOTE_IMAGES, 'new images are refused at the cap');
+    assert.ok(!ctx.state.images.some((im) => im.id === 'im-flood'));
+
+    // Updates to an existing image must still work while the board is full.
+    ui.applyRemoteImage({ image: { id: 'im-0', src: PNG, x: 42, y: 7 } });
+    assert.equal(ctx.state.images.length, MAX_REMOTE_IMAGES);
+    assert.equal(ctx.state.images[0].x, 42, 'existing images remain editable at the cap');
 });

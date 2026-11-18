@@ -2,6 +2,14 @@
 // by W3-RFB refactor. Behavior-preserving: cross-section references
 // resolve late through `ctx` so initialization order never matters.
 
+// Imported boards cap embedded images at 50 (see sanitizeBoard() in
+// whiteboard.js). A live `image` op must obey the same ceiling: otherwise a
+// single peer could push an unlimited number of ~0.6MB data URLs, exhausting
+// memory on every viewer and bloating every persisted snapshot. The other
+// remote collection handlers already apply their import-parity caps; images
+// were the one collection left unbounded.
+export const MAX_REMOTE_IMAGES = 50;
+
 export function createImagesUi(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
   function replayStrokes(...a) { return ctx.replayStrokes(...a); }
@@ -131,7 +139,7 @@ export function createImagesUi(ctx) {
     if (!clean) return;
     var existing = state.images.find(function (x) { return x.id === clean.id; });
     if (existing) Object.assign(existing, clean);
-    else state.images.push(clean);
+    else if (state.images.length < MAX_REMOTE_IMAGES) state.images.push(clean);
     replayStrokes();
   }
 
