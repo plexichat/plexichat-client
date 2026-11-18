@@ -7,6 +7,9 @@ export function createFriendItem(rel) {
     const item = document.createElement('div');
     item.className = 'friend-item';
     item.dataset.userId = rel.user_id;
+    // The whole row opens the DM; make it keyboard-operable, not just clickable.
+    item.setAttribute('role', 'button');
+    item.setAttribute('tabindex', '0');
 
     // Use the username from the relationship data (already enriched by server)
     const displayName = rel.username || 'User ' + String(rel.user_id).slice(-4);
@@ -43,6 +46,12 @@ export function createFriendItem(rel) {
         } else {
             openDM(rel.user_id);
         }
+    });
+
+    item.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        item.click();
     });
 
     item.querySelector('.dm-btn').addEventListener('click', (e) => {
