@@ -180,7 +180,7 @@
                                 Refresh
                             </button>
                         </div>
-                        <div id="data-export-rate-limit-info" class="data-export-hint"></div>
+                        <div id="data-export-rate-limit-info" class="data-export-hint" aria-live="polite"></div>
                         <div
                             id="data-export-list"
                             class="data-export-list"
@@ -379,11 +379,11 @@
                     <!-- Passkey (WebAuthn) Management -->
                     <div class="settings-card">
                         <h3>Passkeys</h3>
-                        <p id="passkey-status">
+                        <p id="passkey-status" role="status">
                             Manage your passkeys for passwordless
                             authentication.
                         </p>
-                        <div id="passkey-list" class="passkey-list" data-loading-label="Loading passkeys..."></div>
+                        <div id="passkey-list" class="passkey-list" data-loading-label="Loading passkeys..." aria-live="polite"></div>
                         <div id="passkey-actions" class="passkey-actions">
                             <button
                                 class="btn btn-secondary"
@@ -521,6 +521,7 @@
                             id="devices-list"
                             class="sessions-list"
                             data-loading-label="Loading devices..."
+                            aria-live="polite"
                         ></div>
                     </div>
                 </section>
