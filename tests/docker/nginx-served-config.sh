@@ -17,6 +17,12 @@
 #     that accepts gzip (gzip_static must stay off for this location);
 #   * the rest of the bundle is still served gzipped from its pre-built twin.
 #
+# Before any of that, the script pins the build-time invariants that make the
+# image safe to ship at all: the non-root worker user, the absence of baked-in
+# secrets, the security headers on every header-emitting location, the multi-
+# stage build, and a /health location behind the Dockerfile HEALTHCHECK. Those
+# checks need no daemon and run even on a bare checkout.
+#
 # SKIPS (exit 0, loudly) without docker, so it stays runnable on a bare
 # checkout. Set PLEXICHAT_DOCKER_TEST=1 to make a missing daemon a failure; the
 # `test:nginx_served_config` CI job supplies docker-in-docker and exports it.
@@ -24,6 +30,9 @@ set -uo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TEMPLATE="$REPO_DIR/docker/nginx/default.conf.template"
+MAINCONF="$REPO_DIR/docker/nginx/nginx.conf"
+DOCKERFILE="$REPO_DIR/Dockerfile"
+DOCKERIGNORE="$REPO_DIR/.dockerignore"
 
 PASS=0
 FAIL=0
@@ -40,6 +49,130 @@ skip_or_fail() {
     echo "nginx-served-config checks: skipped"
     exit 0
 }
+
+echo "== client image: build/start invariants =="
+
+# The image owns its main nginx.conf so the worker user cannot drift with a
+# base image update. The master necessarily stays root (0600 private key,
+# privileged ports); every request handler must not be.
+if grep -Eq '^[[:space:]]*user[[:space:]]+nginx;' "$MAINCONF"; then
+    ok "nginx workers run as the unprivileged nginx user"
+else
+    bad "nginx.conf does not drop workers to nginx"
+fi
+if grep -Fq 'COPY docker/nginx/nginx.conf /etc/nginx/nginx.conf' "$DOCKERFILE"; then
+    ok "the image ships its own nginx.conf (worker user + server_tokens are pinned)"
+else
+    bad "the image still inherits nginx.conf from the base image"
+fi
+if grep -Eqi '^USER[[:space:]]+root' "$DOCKERFILE"; then
+    bad "the Dockerfile sets USER root"
+else
+    ok "the Dockerfile does not set USER root"
+fi
+
+# No token, password, private key or env file may be baked into an image that
+# is pushed to a registry. PLEXICHAT_CONNECT_SRC is a public origin, not a
+# credential, and is the only ENV the image sets.
+if grep -Eiq '(ENV|ARG)[[:space:]]+[A-Za-z0-9_]*(TOKEN|PASSWORD|SECRET|API_KEY|PRIVATE_KEY)' "$DOCKERFILE"; then
+    bad "a credential-looking ENV/ARG is baked into the image"
+else
+    ok "no credential-looking ENV/ARG in the Dockerfile"
+fi
+if grep -Eiq '^COPY[[:space:]].*(\.env|privkey|\.pem|\.key)' "$DOCKERFILE"; then
+    bad "the Dockerfile copies a secret file into an image layer"
+else
+    ok "the Dockerfile does not copy secret files into an image layer"
+fi
+for pattern in '.git' 'node_modules' '.env' '.env.*' '*.pem' '*.key'; do
+    if grep -Fxq "$pattern" "$DOCKERIGNORE"; then
+        ok ".dockerignore excludes $pattern"
+    else
+        bad ".dockerignore does not exclude $pattern"
+    fi
+done
+
+# nginx drops inherited add_header directives in any location that sets its
+# own, so every header-emitting location must repeat the full set. The server
+# block plus /assets/, /config.js and the .html location = four each.
+for header in Strict-Transport-Security X-Frame-Options X-Content-Type-Options Referrer-Policy Permissions-Policy Content-Security-Policy; do
+    count="$(grep -c "add_header $header .* always;" "$TEMPLATE")"
+    if [ "$count" -ge 4 ]; then
+        ok "$header is re-applied in all $count header-emitting blocks"
+    else
+        bad "$header appears in only $count header-emitting blocks (expected >= 4)"
+    fi
+done
+if grep -Fq "default-src 'none';" "$TEMPLATE" && grep -Fq "frame-ancestors 'none'" "$TEMPLATE"; then
+    ok "the CSP denies by default and cannot be framed"
+else
+    bad "the CSP lost default-src 'none' or frame-ancestors 'none'"
+fi
+if grep -Fq 'connect-src ${PLEXICHAT_CONNECT_SRC};' "$TEMPLATE"; then
+    ok "the CSP connect-src stays runtime-configurable"
+else
+    bad "the CSP connect-src was hard-coded again"
+fi
+if grep -Fq 'server_tokens off;' "$TEMPLATE" && grep -Fq 'server_tokens off;' "$MAINCONF"; then
+    ok "the nginx version is hidden in both configs"
+else
+    bad "server_tokens off is missing"
+fi
+
+# Build deps belong to the builder stage only; the final stage is nginx + the
+# built bundle + curl for the probe.
+if grep -Eq '^FROM node:.* AS builder' "$DOCKERFILE" && grep -Eq '^FROM nginx:' "$DOCKERFILE"; then
+    ok "the image is a multi-stage node build / nginx runtime"
+else
+    bad "the image is not a multi-stage build"
+fi
+final_stage="$(sed -n '/^FROM nginx:/,$p' "$DOCKERFILE")"
+if printf '%s\n' "$final_stage" | grep -Eq 'npm (ci|install|run build)'; then
+    bad "build dependencies leaked into the final stage"
+else
+    ok "no build steps run in the final stage"
+fi
+if grep -Fq 'COPY --from=builder /app/dist /usr/share/nginx/html' "$DOCKERFILE"; then
+    ok "only build output is copied from the builder"
+else
+    bad "the final stage does not take the bundle from the builder"
+fi
+
+# A healthcheck against an SPA fallback always passes. It must hit an exact
+# /health location that proxies to the same scaled backend upstream as /api/.
+if grep -Eq '^HEALTHCHECK' "$DOCKERFILE" && grep -q '/health' "$DOCKERFILE"; then
+    ok "the image has a HEALTHCHECK on /health"
+else
+    bad "the image has no /health HEALTHCHECK"
+fi
+if grep -Eq '^[[:space:]]*location = /health \{' "$TEMPLATE" && grep -Eq 'proxy_pass http://backend/health;' "$TEMPLATE"; then
+    ok "/health proxies to the backend instead of the SPA fallback"
+else
+    bad "/health is not proxied to the backend"
+fi
+health_line="$(grep -n '^    location = /health {' "$TEMPLATE" | cut -d: -f1 | head -n 1)"
+fallback_line="$(grep -n '^    location / {' "$TEMPLATE" | cut -d: -f1 | head -n 1)"
+if [ -n "$health_line" ] && [ -n "$fallback_line" ] && [ "$health_line" -lt "$fallback_line" ]; then
+    ok "/health is matched before the SPA fallback"
+else
+    bad "/health is shadowed by the SPA fallback"
+fi
+if grep -Fq 'try_files $uri $uri/ /index.html;' "$TEMPLATE"; then
+    ok "the SPA fallback is still present for client-side routes"
+else
+    bad "the SPA fallback was lost"
+fi
+if grep -Eq '^[[:space:]]*gzip on;' "$TEMPLATE" && grep -Eq '^[[:space:]]*gzip_static on;' "$TEMPLATE"; then
+    ok "gzip and pre-compressed gzip_static are enabled"
+else
+    bad "gzip compression was disabled"
+fi
+
+if [ "$FAIL" -ne 0 ]; then
+    echo ""
+    echo "nginx-served-config checks: $PASS passed, $FAIL failed"
+    exit 1
+fi
 
 echo "== client nginx: the shipped server block, executed =="
 

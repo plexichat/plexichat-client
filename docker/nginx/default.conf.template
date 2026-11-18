@@ -1,6 +1,10 @@
 server {
     listen 80;
     server_name _;
+    # Repeated here as well as in the shipped nginx.conf: a location or a
+    # replacement http block must never reintroduce the nginx version in a
+    # redirect or an error page.
+    server_tokens off;
     return 301 https://$host$request_uri;
 }
 
@@ -18,8 +22,14 @@ server {
     listen 443 ssl;
     server_name _;
 
+    server_tokens off;
+
     ssl_certificate /etc/nginx/certs/fullchain.pem;
     ssl_certificate_key /etc/nginx/certs/privkey.pem;
+    # Match the reference deployment (nginx.conf.example): no TLS below 1.2,
+    # no stateless ticket keys that outlive a session.
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_tickets off;
 
     # Match the backend/API request body cap (10MB). nginx's built-in default
     # is 1MB, which 413-rejects avatar/attachment/voice uploads BEFORE they
@@ -104,6 +114,21 @@ server {
         # to buffer the proxied stream to do it.
         gzip off;
         proxy_pass http://backend;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Liveness probe for the container and for the scaled backend behind it.
+    # Without an exact location this fell through to `location /` and was
+    # answered with index.html -- a 200 that said "healthy" while the API was
+    # down. It uses the same upstream as /api/, so every replica set is
+    # probed through the same load balancer (and the same ip_hash stickiness)
+    # the real traffic uses. The Dockerfile HEALTHCHECK calls this URL.
+    location = /health {
+        proxy_pass http://backend/health;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
