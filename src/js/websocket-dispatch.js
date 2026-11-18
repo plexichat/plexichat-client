@@ -12,6 +12,23 @@
  * globals registered by their own modules.
  */
 
+// Payload fields below are interpolated into an HTML attribute. Escape it at
+// the point of use with the app globals, falling back to a local
+// implementation so a missing global never turns into an injection sink. A
+// hostile `message_id` could otherwise break out of a `data-*` attribute and
+// inject markup.
+function escapeGatewayAttr(value) {
+    const str = value == null ? '' : String(value);
+    if (typeof window !== 'undefined' && typeof window.escapeAttribute === 'function') {
+        return window.escapeAttribute(str);
+    }
+    if (typeof window !== 'undefined' && typeof window.escapeHtml === 'function') {
+        return window.escapeHtml(str);
+    }
+    return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+}
+
 /**
  * Route a gateway DISPATCH event to its client-side handler.
  * @param {object} manager - window.WebSocketManager instance
@@ -19,6 +36,10 @@
  * @param {object} data - Event payload
  */
 export function handleGatewayDispatch(manager, eventType, data) {
+    // A malformed DISPATCH frame can omit `d` or carry a non-object payload.
+    // Without this guard the first `data.<field>` deref throws, and onMessage's
+    // catch silently aborts the rest of the frame (dropping the event).
+    if (!data || typeof data !== 'object' || Array.isArray(data)) data = {};
     switch (eventType) {
         case 'READY': {
             // The dedup floor was already reset for this fresh session
@@ -204,11 +225,18 @@ export function handleGatewayDispatch(manager, eventType, data) {
                 if (list) {
                     const empty = list.querySelector('.feature-empty');
                     if (empty) empty.remove();
-                    const exists = list.querySelector(`[data-bookmark-id="${data.bookmark_id}"]`);
+                    // Compare dataset values directly instead of interpolating
+                    // a server-supplied id into a CSS selector, where quotes or
+                    // brackets could inject a second selector.
+                    const bookmarkId = data.bookmark_id == null ? '' : String(data.bookmark_id);
+                    const exists = Array.prototype.some.call(
+                        list.querySelectorAll('.feature-list-item'),
+                        (row) => row.dataset.bookmarkId === bookmarkId,
+                    );
                     if (!exists && data.message_id) {
                         const item = document.createElement('div');
                         item.className = 'feature-list-item';
-                        item.dataset.bookmarkId = data.bookmark_id || '';
+                        item.dataset.bookmarkId = bookmarkId;
                         item.innerHTML = `
                             <div class="feature-item-icon"><i class="ph ph-bookmark"></i></div>
                             <div class="feature-item-content">
@@ -216,7 +244,7 @@ export function handleGatewayDispatch(manager, eventType, data) {
                                 <div class="feature-item-preview">${window.escapeHtml((data.message_content || '').substring(0, 120))}</div>
                                 <div class="feature-item-meta">${typeof formatTimestamp === 'function' ? formatTimestamp(data.created_at) : ''}</div>
                             </div>
-                            <button class="icon-btn feature-item-remove" data-bookmark-msg-id="${data.message_id}" title="Remove bookmark">&times;</button>
+                            <button class="icon-btn feature-item-remove" data-bookmark-msg-id="${escapeGatewayAttr(data.message_id)}" title="Remove bookmark">&times;</button>
                         `;
                         const removeBtn = item.querySelector('.feature-item-remove');
                         if (removeBtn && typeof PlexiAPI !== 'undefined') {
