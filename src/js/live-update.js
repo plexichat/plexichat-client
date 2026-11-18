@@ -80,6 +80,38 @@ var LiveUpdate = window.LiveUpdate || (function () {
         return out;
     }
 
+    // ---- bounded gateway caches ----
+    // Gateway CREATE/ADD events are attacker-influenced in *count*: a malicious
+    // or compromised gateway (or a replayed / buggy event stream) can emit an
+    // unlimited number of dispatches. Each handler below caches the payload in
+    // a long-lived AppState bucket keyed by a server/parent id. Without bounds
+    // those arrays grow forever (memory exhaustion) and every later
+    // findIndex()/some() scan is O(n) — quadratic total work over a flood. Cap
+    // both the entries in each bucket and the number of buckets per map,
+    // evicting oldest first. A CREATE for an existing id replaces it rather
+    // than appending a duplicate (THREAD_CREATE previously had no dedup at all).
+    var MAX_GATEWAY_CACHE_ENTRIES = 200;
+    var MAX_GATEWAY_CACHE_BUCKETS = 256;
+
+    function boundCacheList(list) {
+        if (list.length > MAX_GATEWAY_CACHE_ENTRIES) {
+            list.splice(0, list.length - MAX_GATEWAY_CACHE_ENTRIES);
+        }
+        return list;
+    }
+
+    function boundCacheMap(map) {
+        var keys = Object.keys(map);
+        for (var i = 0; i < keys.length - MAX_GATEWAY_CACHE_BUCKETS; i++) {
+            delete map[keys[i]];
+        }
+    }
+
+    function commitCacheList(map, key, list) {
+        map[key] = boundCacheList(list);
+        boundCacheMap(map);
+    }
+
     // ---- helper: re-render a server-settings tab only if it's currently open ----
 
     function serverSettingsTabOpen(tabId) {
@@ -245,7 +277,7 @@ var LiveUpdate = window.LiveUpdate || (function () {
                 var roles = AppState.roles[serverId] || [];
                 var idx = roles.findIndex(function (r) { return String(r.id) === String(d.role.id); });
                 if (idx >= 0) roles[idx] = d.role; else roles.push(d.role);
-                AppState.roles[serverId] = roles;
+                commitCacheList(AppState.roles, serverId, roles);
                 refreshRolesIfOpen(serverId);
             }
         }
@@ -261,7 +293,7 @@ var LiveUpdate = window.LiveUpdate || (function () {
             var idx = roles.findIndex(function (r) { return String(r.id) === String(d.role.id); });
             if (idx >= 0) roles[idx] = safeMerge(roles[idx], d.role);
             else roles.push(d.role);
-            AppState.roles[serverId] = roles;
+            commitCacheList(AppState.roles, serverId, roles);
             refreshRolesIfOpen(serverId);
             // Member list rendering depends on role hoist/colors.
             if (AppState.currentServer && String(AppState.currentServer.id) === String(serverId) && typeof renderMembersList === 'function') {
@@ -277,7 +309,7 @@ var LiveUpdate = window.LiveUpdate || (function () {
         if (serverId !== null) {
             AppState.roles = AppState.roles || {};
             var roles = AppState.roles[serverId] || [];
-            AppState.roles[serverId] = roles.filter(function (r) { return String(r.id) !== String(d.role_id); });
+            commitCacheList(AppState.roles, serverId, roles.filter(function (r) { return String(r.id) !== String(d.role_id); }));
             refreshRolesIfOpen(serverId);
         }
         emit('GUILD_ROLE_DELETE', d);
@@ -292,7 +324,7 @@ var LiveUpdate = window.LiveUpdate || (function () {
             if (d.user_id && !bans.some(function (b) { return String(b.user_id) === String(d.user_id); })) {
                 bans.push({ user_id: d.user_id, reason: d.reason });
             }
-            AppState.bans[serverId] = bans;
+            commitCacheList(AppState.bans, serverId, bans);
             refreshBansIfOpen(serverId);
         }
         emit('GUILD_BAN_ADD', d);
@@ -303,9 +335,9 @@ var LiveUpdate = window.LiveUpdate || (function () {
         var serverId = safeStateKey(d.guild_id);
         if (serverId !== null) {
             AppState.bans = AppState.bans || {};
-            AppState.bans[serverId] = (AppState.bans[serverId] || []).filter(function (b) {
+            commitCacheList(AppState.bans, serverId, (AppState.bans[serverId] || []).filter(function (b) {
                 return String(b.user_id) !== String(d.user_id);
-            });
+            }));
             refreshBansIfOpen(serverId);
         }
         emit('GUILD_BAN_REMOVE', d);
@@ -322,7 +354,7 @@ var LiveUpdate = window.LiveUpdate || (function () {
                 var idx = invites.findIndex(function (inv) { return String(inv.code) === String(code); });
                 if (idx >= 0) invites[idx] = d.invite; else invites.push(d.invite);
             }
-            AppState.invites[serverId] = invites;
+            commitCacheList(AppState.invites, serverId, invites);
             refreshInvitesIfOpen(serverId);
         }
         emit('INVITE_CREATE', d);
@@ -333,9 +365,9 @@ var LiveUpdate = window.LiveUpdate || (function () {
         var serverId = safeStateKey(d.guild_id);
         if (serverId !== null) {
             AppState.invites = AppState.invites || {};
-            AppState.invites[serverId] = (AppState.invites[serverId] || []).filter(function (inv) {
+            commitCacheList(AppState.invites, serverId, (AppState.invites[serverId] || []).filter(function (inv) {
                 return String(inv.code) !== String(d.code);
-            });
+            }));
             refreshInvitesIfOpen(serverId);
         }
         emit('INVITE_DELETE', d);
@@ -347,6 +379,7 @@ var LiveUpdate = window.LiveUpdate || (function () {
         if (serverId !== null) {
             AppState.webhooks = AppState.webhooks || {};
             AppState.webhooks[serverId] = true; // cache invalidation marker
+            boundCacheMap(AppState.webhooks);
             refreshWebhooksIfOpen(serverId);
         }
         emit('WEBHOOKS_UPDATE', d);
@@ -357,7 +390,11 @@ var LiveUpdate = window.LiveUpdate || (function () {
         var parentId = safeStateKey(d.parent_id);
         if (parentId !== null) {
             AppState.threads = AppState.threads || {};
-            (AppState.threads[parentId] = AppState.threads[parentId] || []).push(d);
+            var created = AppState.threads[parentId] || [];
+            // A replayed CREATE used to append indefinitely; replace by id.
+            var createIdx = created.findIndex(function (t) { return String(t.id) === String(d.id); });
+            if (createIdx >= 0) created[createIdx] = d; else created.push(d);
+            commitCacheList(AppState.threads, parentId, created);
             // No threads UI exists yet — cache only.
             if (typeof console !== 'undefined' && console.debug) {
                 console.debug('[LiveUpdate] THREAD_CREATE cached (no UI):', d.id);
@@ -374,7 +411,7 @@ var LiveUpdate = window.LiveUpdate || (function () {
             var list = AppState.threads[parentId] || [];
             var idx = list.findIndex(function (t) { return String(t.id) === String(d.id); });
             if (idx >= 0) list[idx] = safeMerge(list[idx], d); else list.push(d);
-            AppState.threads[parentId] = list;
+            commitCacheList(AppState.threads, parentId, list);
             if (typeof console !== 'undefined' && console.debug) {
                 console.debug('[LiveUpdate] THREAD_UPDATE cached (no UI):', d.id);
             }
@@ -388,9 +425,9 @@ var LiveUpdate = window.LiveUpdate || (function () {
         if (parentId !== null) {
             AppState.threads = AppState.threads || {};
             if (AppState.threads[parentId]) {
-                AppState.threads[parentId] = AppState.threads[parentId].filter(function (t) {
+                commitCacheList(AppState.threads, parentId, AppState.threads[parentId].filter(function (t) {
                     return String(t.id) !== String(d.id);
-                });
+                }));
             }
             if (typeof console !== 'undefined' && console.debug) {
                 console.debug('[LiveUpdate] THREAD_DELETE cached (no UI):', d.id);
