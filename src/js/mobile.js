@@ -864,7 +864,10 @@ var MobileManager = window.MobileManager || {
 
     setActiveNav(activeId = 'nav-home') {
         document.querySelectorAll('.mobile-nav-item').forEach(item => {
-            item.classList.toggle('active', item.id === activeId);
+            const active = item.id === activeId;
+            item.classList.toggle('active', active);
+            if (active) item.setAttribute('aria-current', 'page');
+            else item.removeAttribute('aria-current');
         });
     },
 
