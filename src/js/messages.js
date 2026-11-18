@@ -284,7 +284,9 @@
             indicator = document.createElement("div"); indicator.className = "reply-indicator";
             document.getElementById("message-input-container")?.prepend(indicator);
         }
-        indicator.innerHTML = `<span>Replying to</span><span class="reply-author">${window.escapeHtml(message.author_username || "Unknown")}</span><span class="reply-content">${window.escapeHtml((message.content || "").substring(0, 50))}</span><button class="cancel-reply">&times;</button>`;
+        indicator.innerHTML = `<span>Replying to</span><span class="reply-author">${window.escapeHtml(message.author_username || "Unknown")}</span><span class="reply-content">${window.escapeHtml((message.content || "").substring(0, 50))}</span><button class="cancel-reply" aria-label="Cancel reply">&times;</button>`;
+        indicator.setAttribute("role", "status");
+        indicator.setAttribute("aria-live", "polite");
         indicator.querySelector(".cancel-reply").addEventListener("click", window.clearReplyTo);
         document.getElementById("message-input")?.focus();
     };
