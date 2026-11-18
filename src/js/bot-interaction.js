@@ -141,11 +141,28 @@ var BotInteractionHandler = window.BotInteractionHandler || {
         var label = escapeHtml(btn.label || '');
         var cid = escapeAttribute(btn.custom_id || '');
         var disabled = btn.disabled ? ' disabled' : '';
-        var s = btn.style || 1;
+
+        // Button style is a closed numeric enum (1-5). It used to be
+        // concatenated verbatim from the bot-controlled payload into the
+        // class attribute, so `1" onmouseover="alert(1)` could break out and
+        // inject an event handler (stored XSS). Coerce to an integer in range.
+        var s = Number(btn.style);
+        if (!Number.isInteger(s) || s < 1 || s > 5) s = 1;
+
         var emojiHtml = '';
         if (btn.emoji) {
-            if (btn.emoji.id) emojiHtml = '<img class="interaction-emoji" src="/api/v1/emojis/' + btn.emoji.id + '.png" alt="" /> ';
-            else if (btn.emoji.name) emojiHtml = '<span class="interaction-emoji">' + escapeHtml(btn.emoji.name) + '</span> ';
+            if (btn.emoji.id) {
+                // Emoji ids are decimal snowflakes. Validate the shape before
+                // interpolation and escape defensively: previously any string
+                // (e.g. `1" onerror="alert(1)//`) landed in the img src and
+                // could break out into an executable event handler.
+                var emojiId = String(btn.emoji.id);
+                if (/^\d{1,20}$/.test(emojiId)) {
+                    emojiHtml = '<img class="interaction-emoji" src="/api/v1/emojis/' + escapeAttribute(emojiId) + '.png" alt="" /> ';
+                }
+            } else if (btn.emoji.name) {
+                emojiHtml = '<span class="interaction-emoji">' + escapeHtml(btn.emoji.name) + '</span> ';
+            }
         }
         return '<button class="interaction-button style-' + s + '" data-custom-id="' + cid + '" type="button"' + disabled + '>' + emojiHtml + label + '</button>';
     },

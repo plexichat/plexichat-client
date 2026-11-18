@@ -55,3 +55,38 @@ test('numeric application-command payload keeps command data without replacing e
     assert.equal(handled.user_id, 'user-7');
     assert.equal(handled.message_id, 'message-8');
 });
+
+test('bot-controlled button style cannot break out of the class attribute', () => {
+    const html = window.BotInteractionHandler.renderButton({
+        label: 'Click',
+        custom_id: 'btn_1',
+        style: '1" onmouseover="alert(1)'
+    });
+
+    assert.ok(!/onmouseover/i.test(html), 'style payload must not inject an event handler');
+    assert.match(html, /class="interaction-button style-1"/);
+});
+
+test('bot-controlled emoji id cannot break out of the img src attribute', () => {
+    const html = window.BotInteractionHandler.renderButton({
+        label: 'React',
+        custom_id: 'btn_2',
+        style: 2,
+        emoji: { id: '1" onerror="alert(1)//' }
+    });
+
+    assert.ok(!/onerror/i.test(html), 'emoji id payload must not inject an event handler');
+    assert.ok(!/<img/i.test(html), 'invalid (non-snowflake) emoji id must not produce an img tag');
+});
+
+test('valid numeric style and decimal emoji id still render', () => {
+    const html = window.BotInteractionHandler.renderButton({
+        label: 'Apply',
+        custom_id: 'apply',
+        style: 5,
+        emoji: { id: '123456789012345678' }
+    });
+
+    assert.match(html, /class="interaction-button style-5"/);
+    assert.match(html, /src="\/api\/v1\/emojis\/123456789012345678\.png"/);
+});
