@@ -71,7 +71,7 @@ export function createOutgoingRequestItem(rel) {
             <span class="friend-status">Outgoing friend request</span>
         </div>
         <div class="friend-buttons">
-            <button class="icon-btn cancel-btn" title="Cancel Request"><i class="ph ph-x"></i></button>
+            <button class="icon-btn cancel-btn" title="Cancel Request" aria-label="Cancel request"><i class="ph ph-x"></i></button>
         </div>
     `;
 

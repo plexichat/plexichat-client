@@ -17,7 +17,7 @@ export function createBlockedItem(rel) {
             <span class="friend-status">Blocked</span>
         </div>
         <div class="friend-buttons">
-            <button class="icon-btn unblock-btn" title="Unblock"><i class="ph ph-lock-open"></i></button>
+            <button class="icon-btn unblock-btn" title="Unblock" aria-label="Unblock user"><i class="ph ph-lock-open"></i></button>
         </div>
     `;
 
