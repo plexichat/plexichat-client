@@ -548,6 +548,8 @@ var ArtifactPanel = (function () {
     panel.className = embedded ? "artifact-panel artifact-panel-embedded" : "artifact-panel hidden";
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-hidden", embedded ? "false" : "true");
+    panel.setAttribute("aria-modal", embedded ? "false" : "true");
+    panel.setAttribute("aria-labelledby", config.modalId + "-title");
 
     var icon = config.icon || "ph-cube";
     var title = config.title || "Artifact";
@@ -556,13 +558,13 @@ var ArtifactPanel = (function () {
       '<div class="artifact-panel-header">' +
         '<div class="artifact-panel-drag-handle">' +
           '<i class="ph ' + escapeHtml(icon) + '"></i>' +
-          '<span class="artifact-panel-title">' + escapeHtml(title) + '</span>' +
+          '<span class="artifact-panel-title" id="' + escapeHtml(config.modalId) + '-title">' + escapeHtml(title) + '</span>' +
         '</div>' +
         '<div class="artifact-panel-controls">' +
-          '<button class="artifact-panel-btn" data-action="minimize" title="Minimize"><i class="ph ph-minus"></i></button>' +
-          '<button class="artifact-panel-btn" data-action="restore" title="Restore" style="display:none"><i class="ph ph-arrows-in"></i></button>' +
-          '<button class="artifact-panel-btn" data-action="maximize" title="Maximize"><i class="ph ph-arrows-out"></i></button>' +
-          '<button class="artifact-panel-btn artifact-panel-close" data-action="close" title="Close"><i class="ph ph-x"></i></button>' +
+          '<button class="artifact-panel-btn" data-action="minimize" title="Minimize" aria-label="Minimize"><i class="ph ph-minus"></i></button>' +
+          '<button class="artifact-panel-btn" data-action="restore" title="Restore" aria-label="Restore" style="display:none"><i class="ph ph-arrows-in"></i></button>' +
+          '<button class="artifact-panel-btn" data-action="maximize" title="Maximize" aria-label="Maximize"><i class="ph ph-arrows-out"></i></button>' +
+          '<button class="artifact-panel-btn artifact-panel-close" data-action="close" title="Close" aria-label="Close"><i class="ph ph-x"></i></button>' +
         '</div>' +
       '</div>' +
       '<div class="artifact-panel-body">' + sanitizeHtml(config.contentHtml || "") + '</div>' +
