@@ -120,8 +120,9 @@ var NotificationManager = window.NotificationManager || {
         
         btn?.addEventListener('click', async (e) => {
             e.stopPropagation();
-            dropdown?.classList.toggle('hidden');
-            
+            const hidden = dropdown?.classList.toggle('hidden');
+            btn.setAttribute('aria-expanded', String(!hidden));
+
             // Request permission on first interaction if not yet decided
             if (this.browserEnabled && 'Notification' in window && Notification.permission === 'default') {
                 this.permission = await Notification.requestPermission();
@@ -132,6 +133,7 @@ var NotificationManager = window.NotificationManager || {
         document.addEventListener('click', (e) => {
             if (!e.target.closest('.notification-bell') && !e.target.closest('.notification-dropdown')) {
                 dropdown?.classList.add('hidden');
+                btn?.setAttribute('aria-expanded', 'false');
             }
         });
         
