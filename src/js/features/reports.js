@@ -127,7 +127,7 @@ export async function showUserAuditLogsModal(serverId = null) {
                             <option value="">All Servers</option>
                         </select>
                     </div>
-                    <div id="user-audit-logs-list" class="feature-list"></div>
+                    <div id="user-audit-logs-list" class="feature-list" aria-live="polite"></div>
                 </div>
             </div>
         `;
