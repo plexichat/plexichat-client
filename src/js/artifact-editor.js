@@ -577,7 +577,7 @@ var ArtifactEditor = (function () {
         modal.className = "modal artifact-editor-modal hidden";
         modal.innerHTML = `
             <div class="modal-overlay" data-close></div>
-            <div class="modal-content artifact-editor-content">
+            <div class="modal-content artifact-editor-content" role="dialog" aria-modal="true" aria-labelledby="${MODAL_ID}-title">
                 <div class="modal-header artifact-editor-header">
                     <div class="artifact-editor-title-wrap">
                         <i class="ph ph-code"></i>
@@ -585,7 +585,7 @@ var ArtifactEditor = (function () {
                     </div>
                     <div class="artifact-editor-header-actions">
                         <span id="${MODAL_ID}-live" class="artifact-editor-live"></span>
-                        <button class="icon-btn" data-close title="Close"><i class="ph ph-x"></i></button>
+                        <button class="icon-btn" data-close title="Close" aria-label="Close"><i class="ph ph-x"></i></button>
                     </div>
                 </div>
                 <div class="artifact-editor-toolbar">
