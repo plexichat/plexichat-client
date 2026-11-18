@@ -42,7 +42,7 @@ export async function showBookmarksModal(conversationId = null) {
                     <div class="feature-item-preview">${window.escapeHtml((bm.message_content || '').substring(0, 120))}</div>
                     <div class="feature-item-meta">${formatTimestamp(bm.created_at)}</div>
                 </div>
-                <button class="icon-btn feature-item-remove" data-bookmark-msg-id="${window.escapeAttribute(bm.message_id)}" title="Remove bookmark">&times;</button>
+                <button class="icon-btn feature-item-remove" data-bookmark-msg-id="${window.escapeAttribute(bm.message_id)}" title="Remove bookmark" aria-label="Remove bookmark">&times;</button>
             </div>
         `).join('');
 

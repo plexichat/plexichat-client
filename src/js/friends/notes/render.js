@@ -23,8 +23,8 @@ export function createNoteHTML(note) {
                 <div class="message-text">${window.escapeHtml(note.content || '')}${edited}</div>
             </div>
             <div class="message-actions">
-                <button class="icon-btn edit-btn" title="Edit"><i class="ph ph-pencil-simple"></i></button>
-                <button class="icon-btn delete-btn" title="Delete"><i class="ph ph-trash"></i></button>
+                <button class="icon-btn edit-btn" title="Edit" aria-label="Edit note"><i class="ph ph-pencil-simple"></i></button>
+                <button class="icon-btn delete-btn" title="Delete" aria-label="Delete note"><i class="ph ph-trash"></i></button>
             </div>
         </div>
     `;

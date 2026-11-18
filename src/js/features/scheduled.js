@@ -46,7 +46,7 @@ export async function showScheduledMessagesModal() {
                     <div class="feature-item-title">${window.escapeHtml((msg.content || '').substring(0, 80))}</div>
                     <div class="feature-item-meta">Scheduled for: ${formatTimestamp(msg.scheduled_at)}</div>
                 </div>
-                <button class="icon-btn feature-item-remove" data-scheduled-id="${window.escapeAttribute(msg.id)}" title="Cancel scheduled message">&times;</button>
+                <button class="icon-btn feature-item-remove" data-scheduled-id="${window.escapeAttribute(msg.id)}" title="Cancel scheduled message" aria-label="Cancel scheduled message">&times;</button>
             </div>
         `).join('');
 

@@ -115,8 +115,8 @@ export async function showThreadsPane() {
             <div class="threads-pane-header">
                 <h3>Threads</h3>
                 <div style="display:flex;gap:6px">
-                    <button class="icon-btn" id="threads-create-btn" title="New thread"><i class="ph ph-plus"></i></button>
-                    <button class="icon-btn" id="threads-close-btn" title="Close"><i class="ph ph-x"></i></button>
+                    <button class="icon-btn" id="threads-create-btn" title="New thread" aria-label="New thread"><i class="ph ph-plus"></i></button>
+                    <button class="icon-btn" id="threads-close-btn" title="Close" aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
             </div>
             <div id="threads-list" class="threads-list"></div>
@@ -225,9 +225,9 @@ export async function openThread(threadId) {
         drawer.id='thread-drawer'; drawer.className='thread-drawer';
         drawer.innerHTML = `
             <div class="thread-drawer-header">
-                <button class="icon-btn" id="thread-back-btn"><i class="ph ph-arrow-left"></i></button>
+                <button class="icon-btn" id="thread-back-btn" aria-label="Back to threads"><i class="ph ph-arrow-left"></i></button>
                 <h3 id="thread-title">Thread</h3>
-                <button class="icon-btn" id="thread-close-btn"><i class="ph ph-x"></i></button>
+                <button class="icon-btn" id="thread-close-btn" aria-label="Close thread"><i class="ph ph-x"></i></button>
             </div>
             <div id="thread-messages" class="thread-messages"></div>
             <form id="thread-form" class="thread-form"><input id="thread-input" class="form-input" placeholder="Reply in thread…" autocomplete="off"><button type="submit" class="btn btn-primary">Send</button></form>
