@@ -23,6 +23,10 @@ const {
   MAX_DIM,
   MAX_REMOTE_BATCH,
   REMOTE_LIMITS,
+  MAX_REMOTE_COLLABORATORS,
+  MAX_COLLAB_NAME_LENGTH,
+  sanitizeRemoteCollaborator,
+  safeCollaboratorId,
 } = await import("../../src/js/whiteboard/remote.js");
 const { createCollab } = await import("../../src/js/whiteboard/collab.js");
 const { createTemplatesUi } = await import("../../src/js/whiteboard/templates.js");
@@ -171,4 +175,85 @@ test("remote template and note ops cannot flood or oversize a board", () => {
   noteState.notes = Array.from({ length: REMOTE_LIMITS.notes }, (_, i) => ({ id: "n" + i }));
   notes.applyRemoteNote({ note: { id: "n2", text: "hi" } });
   assert.equal(noteState.notes.length, REMOTE_LIMITS.notes, "note count stays within the cap");
+});
+
+// ---- Live cursor / presence collaborators --------------------------------
+
+test("remote collaborator sanitizer bounds ids, names, coordinates and colours", () => {
+  const clean = sanitizeRemoteCollaborator(
+    {
+      actor_id: "peer-1",
+      x: 5e12, y: NaN,
+      name: "A".repeat(MAX_COLLAB_NAME_LENGTH + 500),
+      color: "url(https://attacker.example/track.gif)",
+    },
+    "fallback",
+    "#abcdef",
+  );
+  assert.equal(clean.id, "peer-1");
+  assert.equal(clean.x, MAX_COORD, "coordinates are clamped");
+  assert.equal(clean.y, 0, "non-finite coordinates fall back to zero");
+  assert.equal(clean.name.length, MAX_COLLAB_NAME_LENGTH);
+  assert.match(clean.color, /^#[0-9a-f]{6}$/, "CSS-ish colour sinks only receive safe colours");
+
+  assert.equal(sanitizeRemoteCollaborator({ actor_id: {} }, "fallback", "#fff"), null,
+    "structured ids cannot become map keys");
+  assert.equal(sanitizeRemoteCollaborator({ actor_id: "p" }, "fallback", "url(javascript:alert(1))").color,
+    "#b78bff", "an unsafe local fallback is filtered too");
+  assert.equal(safeCollaboratorId("x".repeat(200)), null, "oversized ids are rejected");
+  assert.equal(safeCollaboratorId(42), "42");
+});
+
+test("cursor and presence floods cannot grow collaborator maps or inject CSS", () => {
+  const state = freshState();
+  const participantHost = win.document.createElement("span");
+  const { collab } = makeCollab(state);
+  // Re-wire the participant sink so the rendered CSS value can be asserted.
+  const hostCollab = createCollab({
+    MODAL_ID: "wb", SNAPSHOT_INTERVAL_MS: 10000, CURSOR_THROTTLE_MS: 50,
+    MAX_CURSORS_AGE_MS: 8000, state,
+    $: () => participantHost,
+    currentUserId: () => "me", currentUserName: () => "Me", colorForPeer: () => "#aabbcc",
+    applySnapshotDataUrl() {}, serializeBoard() {}, loadBoardFromPayload() {}, applyView() {},
+    shapeById: () => null, drawRemoteStroke() {}, replayStrokes() {},
+    applyRemoteImage() {}, applyRemoteNote() {}, applyRemoteTemplate() {},
+  });
+
+  const hostile = {
+    x: Infinity, y: -1e9,
+    name: "A".repeat(10000),
+    color: "url(https://attacker.example/track.gif)",
+  };
+  // The plain collab has a null `$`, so the flood is cheap; entries that age
+  // out mid-loop are legitimately reaped, hence `<=` rather than equality.
+  for (let i = 0; i < MAX_REMOTE_COLLABORATORS + 50; i += 1) {
+    collab.handleRemoteOp("a1", "peer", { op_type: "cursor", actor_id: "c" + i, ...hostile });
+    collab.handleRemoteOp("a1", "peer", { op_type: "presence", actor_id: "p" + i, ...hostile });
+  }
+  assert.ok(state.peers.size > 0 && state.peers.size <= MAX_REMOTE_COLLABORATORS,
+    "cursor map is bounded");
+  assert.ok(state.participants.size > 0 && state.participants.size <= MAX_REMOTE_COLLABORATORS,
+    "participant map is bounded");
+  for (const peer of state.peers.values()) {
+    assert.ok(Number.isFinite(peer.x) && Number.isFinite(peer.y));
+    assert.equal(peer.name.length, MAX_COLLAB_NAME_LENGTH);
+  }
+
+  // Update an existing participant so the render path is exercised at the cap.
+  const existingId = state.participants.keys().next().value;
+  hostCollab.handleRemoteOp("a1", "peer", {
+    op_type: "presence", actor_id: existingId, ...hostile,
+  });
+  const dot = participantHost.querySelector(".whiteboard-participant-dot");
+  assert.ok(dot, "participant chips still render at the cap");
+  assert.ok(!dot.style.background.includes("attacker"), "no remote url() reaches the CSS sink");
+  assert.equal(dot.style.background, "#aabbcc");
+
+  // Invalid ids never enter either map, and a leave cannot delete an arbitrary key.
+  const before = state.participants.size;
+  collab.handleRemoteOp("a1", "peer", { op_type: "presence", actor_id: {} });
+  hostCollab.handleRemoteOp("a1", "peer", { op_type: "presence_leave", actor_id: {} });
+  assert.equal(state.participants.size, before);
+  hostCollab.handleRemoteOp("a1", "peer", { op_type: "presence_leave", actor_id: existingId });
+  assert.equal(state.participants.size, before - 1, "a valid leave still removes its entry");
 });

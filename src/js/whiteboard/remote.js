@@ -28,6 +28,14 @@ export const REMOTE_LIMITS = {
 export const MAX_STROKE_POINTS = 5000;
 export const MAX_TEXT_LENGTH = 5000;
 export const MAX_ID_LENGTH = 128;
+// Live cursor / presence ops are untrusted too. Unlike the board collections
+// above they had no ceiling at all: a peer could churn unique actor ids to
+// grow `state.peers` / `state.participants` without limit, push a megabyte-long
+// name into `measureText()` on every cursor frame, and set an arbitrary string
+// (`url(https://attacker/track.gif)`) straight into an inline `style.background`
+// CSS sink on the participant chips.
+export const MAX_REMOTE_COLLABORATORS = 128;
+export const MAX_COLLAB_NAME_LENGTH = 80;
 export const MAX_COORD = 1e6;
 export const MAX_DIM = 20000;
 export const MAX_COLOR_LENGTH = 64;
@@ -74,6 +82,35 @@ function safeId(value) {
   const id = String(value);
   if (!id || id.length > MAX_ID_LENGTH) return null;
   return id;
+}
+
+/** Only scalar, bounded ids are valid collaborator map keys. */
+export function safeCollaboratorId(value) {
+  return safeId(value);
+}
+
+/**
+ * Sanitize a live `cursor` / `presence` op before it enters a collaborator map.
+ * `fallbackColor` is the locally-derived peer colour and is itself filtered,
+ * so only hex/rgb values can reach a canvas fillStyle or a CSS background.
+ * No timestamp is set here: the caller stamps `ts` when it actually stores the
+ * entry, keeping this helper pure and easy to unit-test.
+ */
+export function sanitizeRemoteCollaborator(op, actorId, fallbackColor) {
+  if (!op || typeof op !== "object" || Array.isArray(op)) return null;
+  const id = safeId(op.actor_id != null ? op.actor_id : actorId);
+  if (!id) return null;
+  const rawName = op.name;
+  const name = typeof rawName === "string" && rawName
+    ? rawName.slice(0, MAX_COLLAB_NAME_LENGTH)
+    : "User " + id;
+  return {
+    id,
+    x: coord(op.x),
+    y: coord(op.y),
+    color: safeColor(op.color, safeColor(fallbackColor, "#b78bff")),
+    name,
+  };
 }
 
 function width(value, fallback) {

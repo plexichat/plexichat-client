@@ -8,6 +8,9 @@ import {
   sanitizeRemoteText,
   sanitizeRemoteConnector,
   sanitizeRemoteFrame,
+  sanitizeRemoteCollaborator,
+  safeCollaboratorId,
+  MAX_REMOTE_COLLABORATORS,
   REMOTE_LIMITS,
 } from "./remote.js";
 
@@ -51,18 +54,40 @@ export function createCollab(ctx) {
     }
   }
 
-  function applyRemoteCursor(op) {
-    const actorId = op.actor_id == null
-      ? op.user_id
-      : op.actor_id;
-    if (actorId == null) return;
-    state.peers.set(actorId, {
-      x: op.x,
-      y: op.y,
-      color: op.color || colorForPeer(actorId),
-      name: op.name || ("User " + actorId),
-      ts: Date.now(),
+  // Both collaborator maps are keyed by server/peer-provided ids. A flood of
+  // unique ids used to grow them without limit, and each new cursor also
+  // forced a full O(n) redraw. Drop stale entries first (the 1s reaper may not
+  // have run yet), then refuse new ids once the cap is reached. Existing peers
+  // are always updated so a busy board stays usable at the cap.
+  function pruneStaleCollaborators(map) {
+    const now = Date.now();
+    map.forEach((peer, id) => {
+      if (now - peer.ts > MAX_CURSORS_AGE_MS) map.delete(id);
     });
+  }
+
+  function applyRemoteCursor(op) {
+    const actorId = op && op.actor_id == null ? op.user_id : op && op.actor_id;
+    const id = safeCollaboratorId(actorId);
+    if (!id) return;
+    const peer = sanitizeRemoteCollaborator(op, id, colorForPeer(id));
+    if (!peer) return;
+    pruneStaleCollaborators(state.peers);
+    const now = Date.now();
+    const existing = state.peers.get(peer.id);
+    if (existing) {
+      existing.x = peer.x;
+      existing.y = peer.y;
+      existing.color = peer.color;
+      existing.name = peer.name;
+      existing.ts = now;
+    } else if (state.peers.size < MAX_REMOTE_COLLABORATORS) {
+      state.peers.set(peer.id, {
+        x: peer.x, y: peer.y, color: peer.color, name: peer.name, ts: now,
+      });
+    } else {
+      return;
+    }
     renderCursors();
   }
 
@@ -247,8 +272,9 @@ export function createCollab(ctx) {
     } else if (op.op_type === "presence") {
       applyRemotePresence(actorId, op);
     } else if (op.op_type === "presence_leave") {
-      var leaveId = op.actor_id != null ? op.actor_id : actorId;
-      state.participants.delete(String(leaveId));
+      var leaveId = safeCollaboratorId(op.actor_id != null ? op.actor_id : actorId);
+      if (!leaveId) return;
+      state.participants.delete(leaveId);
       renderParticipants();
     } else if (op.op_type === "template") {
       applyRemoteTemplate(op);
@@ -296,10 +322,19 @@ export function createCollab(ctx) {
   // ---- Presence roster ---------------------------------------------------
 
   function applyRemotePresence(actorId, op) {
-    var id = String(op.actor_id != null ? op.actor_id : actorId);
-    state.participants.set(id, {
-      name: op.name || ("User " + id),
-      color: op.color || colorForPeer(id),
+    var rawId = op && op.actor_id != null ? op.actor_id : actorId;
+    var id = safeCollaboratorId(rawId);
+    if (!id) return;
+    var peer = sanitizeRemoteCollaborator(op, id, colorForPeer(id));
+    if (!peer) return;
+    pruneStaleCollaborators(state.participants);
+    if (!state.participants.has(peer.id) &&
+        state.participants.size >= MAX_REMOTE_COLLABORATORS) return;
+    state.participants.set(peer.id, {
+      name: peer.name,
+      // `renderParticipants` writes this to `style.background`; the sanitizer
+      // only lets hex/rgb colours through, never a url()/expression string.
+      color: peer.color,
       ts: Date.now(),
     });
     renderParticipants();
