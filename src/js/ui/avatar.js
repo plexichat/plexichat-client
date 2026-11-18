@@ -14,6 +14,44 @@ import { getAvatarUrl, getServerIconUrl } from './media.js';
 const SAFE_CSS_COLOR = /^(#[0-9a-fA-F]{3,8}|rgba?\(\s*[\d.]+\s*[, ]\s*[\d.]+\s*[, ]\s*[\d.]+\s*[,/]?\s*[\d.%]*\s*\)|hsla?\(\s*[\d.]+(?:deg)?\s*[, ]\s*[\d.]+%?\s*[, ]\s*[\d.]+%?\s*[,/]?\s*[\d.%]*\s*\)|oklch\(\s*[\d.]+%?\s+[\d.]+\s+[\d.]+deg\s*\))$/;
 const DEFAULT_AVATAR_COLOR = '#4a5568';
 
+// Member lists and message rows derive an avatar colour and initials once per
+// visible item on every render (including virtual-list scroll passes). Both
+// derivations are pure for a given input, but the djb2 hash/text-encoder and
+// the unicode strip+slice were recomputed on every pass. These bounded LRUs
+// cache only the *validated* result: the CSS allowlist and the non-markup
+// character filter still execute on every miss, so neither guard is bypassed.
+// Keys include every relevant input (normalised seed + the exact palette for
+// colours, raw username for initials), so a server capability change can
+// never leave a stale colour in the DOM.
+export const AVATAR_COLOR_CACHE_CAP = 512;
+export const avatarColorCache = new Map();
+export const AVATAR_INITIALS_CACHE_CAP = 512;
+export const avatarInitialsCache = new Map();
+
+function _memoDerive(cache, cap, key, compute) {
+    const cached = cache.get(key);
+    if (cached !== undefined) {
+        // Refresh LRU recency so hot avatars survive eviction.
+        cache.delete(key);
+        cache.set(key, cached);
+        return cached;
+    }
+    const value = compute();
+    if (cache.size >= cap) {
+        const oldest = cache.keys().next().value;
+        if (oldest !== undefined) cache.delete(oldest);
+    }
+    cache.set(key, value);
+    return value;
+}
+
+function _paletteSignature(colors) {
+    if (!Array.isArray(colors) || colors.length === 0) {
+        return `0\u0000${DEFAULT_AVATAR_COLOR}`;
+    }
+    return `${colors.length}\u0000${colors.map((c) => String(c ?? '')).join('\u0000')}`;
+}
+
 export function getAvatarColor(seed) {
     const caps = window.PLEXICHAT_CAPABILITIES || {};
     const avatars = caps.avatars || {};
@@ -23,16 +61,20 @@ export function getAvatarColor(seed) {
     if (!Array.isArray(colors) || colors.length === 0) {
         colors = [DEFAULT_AVATAR_COLOR];
     }
-    // Must match src/core/avatars/manager/defaults.py:_djb2 so the client
-    // placeholder colour equals the server-rendered default SVG colour.
-    const bytes = new TextEncoder().encode(String(seed).trim().toLowerCase());
-    let h = 5381;
-    for (let i = 0; i < bytes.length; i++) {
-        h = ((h << 5) + h + bytes[i]) >>> 0;
-    }
-    const chosen = colors[h % colors.length];
-    const value = String(chosen ?? '').trim();
-    return SAFE_CSS_COLOR.test(value) ? value : DEFAULT_AVATAR_COLOR;
+    const normalized = String(seed).trim().toLowerCase();
+    const key = `${_paletteSignature(colors)}\u0000${normalized}`;
+    return _memoDerive(avatarColorCache, AVATAR_COLOR_CACHE_CAP, key, () => {
+        // Must match src/core/avatars/manager/defaults.py:_djb2 so the client
+        // placeholder colour equals the server-rendered default SVG colour.
+        const bytes = new TextEncoder().encode(normalized);
+        let h = 5381;
+        for (let i = 0; i < bytes.length; i++) {
+            h = ((h << 5) + h + bytes[i]) >>> 0;
+        }
+        const chosen = colors[h % colors.length];
+        const value = String(chosen ?? '').trim();
+        return SAFE_CSS_COLOR.test(value) ? value : DEFAULT_AVATAR_COLOR;
+    });
 }
 
 /**
@@ -48,16 +90,19 @@ export function refreshAvatarCache() {
  */
 export function getAvatarInitials(username) {
     if (!username) return '?';
-    // Strip everything that is not a letter, digit or combining mark before
-    // slicing. The result is interpolated into innerHTML at several call
-    // sites, so this is a display string, not markup: reducing it to
-    // harmless code points here means callers do not each have to remember
-    // to escape it. Also collapses whitespace so a name that starts with a
-    // space does not render as an empty-looking avatar.
-    const name = String(username).trim().replace(/[^\p{L}\p{N}\p{M}]+/gu, '');
-    if (name.length === 0) return '?';
-    // Return first 2 characters, or just 1 if username is 1 char
-    return Array.from(name).slice(0, 2).join('').toUpperCase();
+    const key = String(username);
+    return _memoDerive(avatarInitialsCache, AVATAR_INITIALS_CACHE_CAP, key, () => {
+        // Strip everything that is not a letter, digit or combining mark before
+        // slicing. The result is interpolated into innerHTML at several call
+        // sites, so this is a display string, not markup: reducing it to
+        // harmless code points here means callers do not each have to remember
+        // to escape it. Also collapses whitespace so a name that starts with a
+        // space does not render as an empty-looking avatar.
+        const name = key.trim().replace(/[^\p{L}\p{N}\p{M}]+/gu, '');
+        if (name.length === 0) return '?';
+        // Return first 2 characters, or just 1 if username is 1 char
+        return Array.from(name).slice(0, 2).join('').toUpperCase();
+    });
 }
 
 /**
