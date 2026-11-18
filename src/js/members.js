@@ -6,6 +6,18 @@ function getSafeRoleColor(color) {
     return typeof color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(color) ? color : '';
 }
 
+// Presence status is supplied by the server (REST getPresence and gateway
+// presence events) and is interpolated into CSS class names on the member list
+// and the profile sheet. Restrict it to the tokens the client actually styles:
+// a crafted value such as "online hidden" or "dnd admin-badge" would otherwise
+// inject arbitrary classes, allowing a hostile server to restyle or hide parts
+// of the profile modal (UI redressing). Anything unknown degrades to "offline",
+// which is the same fallback createMemberItem has always used.
+const PRESENCE_STATUSES = new Set(['online', 'idle', 'dnd', 'offline']);
+function normalizePresenceStatus(status) {
+    return PRESENCE_STATUSES.has(status) ? status : 'offline';
+}
+
 // Gateway member chunks are untrusted. Bound both the number of entries one
 // chunk may contribute and the size of the accumulated roster so a hostile or
 // malformed payload cannot grow memory without limit (or blank the sidebar by
@@ -245,10 +257,7 @@ function createMemberItem(member) {
     item.className = 'member-item';
     item.dataset.userId = member.user_id || member.id;
     
-    const status = member.presence?.status || 'offline';
-    const presenceClass = status === 'online' ? 'online' : 
-                          status === 'idle' ? 'idle' : 
-                          status === 'dnd' ? 'dnd' : 'offline';
+    const presenceClass = normalizePresenceStatus(member.presence?.status);
     
     // Get member's highest role color
     const roleColor = getMemberRoleColor(member);
@@ -544,7 +553,7 @@ async function showMemberProfile(member) {
     // Populate presence dot
     const presenceDot = modal.querySelector('#profile-presence-dot');
     if (presenceDot) {
-        const status = presenceData.status || 'offline';
+        const status = normalizePresenceStatus(presenceData.status);
         presenceDot.className = `profile-presence-dot ${status}`;
     }
     
@@ -563,7 +572,7 @@ async function showMemberProfile(member) {
     // Populate status
     const statusEl = modal.querySelector('#profile-status');
     if (statusEl) {
-        const status = presenceData.status || 'offline';
+        const status = normalizePresenceStatus(presenceData.status);
         const statusText = presenceData.custom_status || 
                           (status === 'online' ? 'Online' : 
                            status === 'idle' ? 'Away' : 
@@ -920,6 +929,7 @@ function hideTierLimitsTooltip() {
     }
 }
 
+window.normalizePresenceStatus = normalizePresenceStatus;
 window.loadMembers = loadMembers;
 window.renderMembersList = renderMembersList;
 window.showMemberProfile = showMemberProfile;

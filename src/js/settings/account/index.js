@@ -31,8 +31,10 @@ export async function loadUser() {
     try {
         console.log('Loading user data...');
         const result = await PlexiAPI.getMe(false);
-        console.log('User API response:', result);
-
+        // Do not log the raw /me response: it carries account PII and may
+        // include sensitive fields (email, MFA state, tokens). Browser console
+        // output is readable by extensions, other scripts and anyone with
+        // physical access to the tab, so it must never mirror the full payload.
         if (result.error) {
             if (result.error.code === 401 || result.error.code === 403) {
                 handleAuthFailure('Settings auth failed: ' + result.error.message);
@@ -45,7 +47,6 @@ export async function loadUser() {
 
         const user = result.user || result;
         setCurrentUser(user);
-        console.log('Current user set to:', currentUser);
         updateAccountDisplay();
     } catch (err) {
         console.error('Exception loading user:', err);
@@ -64,8 +65,6 @@ export function updateAccountDisplay() {
         console.warn('updateAccountDisplay called but currentUser is null');
         return;
     }
-
-    console.log('Updating account display with:', currentUser);
 
     const usernameEl = document.getElementById('account-username');
     const emailEl = document.getElementById('account-email');
