@@ -6,7 +6,6 @@
 import {
   request,
   clearSessionState,
-  _setAccessToken,
 } from './core.js';
 import { state } from './state.js';
 import { safeStorageRemove } from './storage.js';
@@ -96,7 +95,15 @@ async function isAuthenticated() {
 }
 
 /**
- * Refresh the access token.
+ * Refresh the bearer session token.
+ *
+ * The rotated credential belongs ONLY in the bearer slot (`state.token`),
+ * exactly as on login/register/OAuth/2FA. Copying it into the
+ * X-API-Access-Token slot clobbers a legitimately registered API access token
+ * and leaks the session bearer as a second credential header on every request;
+ * callers with `access_token_required=true` then 401 and the two credential
+ * classes are conflated. That slot is reserved for the distinct API access
+ * token, so it is deliberately left untouched here.
  * @returns {Promise<ApiResponse<{token: string}>>}
  */
 async function refreshToken() {
@@ -104,7 +111,6 @@ async function refreshToken() {
     const result = await request("POST", "/auth/refresh", null, false);
     if (result && result.status === "success" && result.token) {
       state.token = result.token;
-      _setAccessToken(result.token);
       safeStorageRemove(localStorage, "plexichat_user");
       return result;
     }

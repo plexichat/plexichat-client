@@ -9,6 +9,52 @@ function readStored(key) {
     }
 }
 
+// Every candidate below feeds a credentialed fetch that carries the reset
+// token. A tampered runtime config or a poisoned stored value must not turn it
+// into an exfiltration channel, so apply the same validation config-bootstrap
+// uses for PLEXICHAT_DEFAULT_SERVER to *all* sources (not just the config
+// global): http(s) only, an explicit host, no embedded credentials, no control
+// characters and no protocol-relative / backslash authority prefix.
+function isValidServerUrl(value) {
+    if (window.PlexiTheme && typeof window.PlexiTheme.isValidServerUrl === "function") {
+        return window.PlexiTheme.isValidServerUrl(value);
+    }
+    if (typeof value !== "string") return false;
+    var candidate = value.trim();
+    if (!candidate || /^[\\/]{2}/.test(candidate)) return false;
+    for (var i = 0; i < candidate.length; i += 1) {
+        var code = candidate.charCodeAt(i);
+        if (code < 0x20 || code === 0x7f) return false;
+    }
+    try {
+        var base = (window.location && window.location.href)
+            ? window.location.href
+            : "https://localhost/";
+        var parsed = new URL(candidate, base);
+        return (parsed.protocol === "http:" || parsed.protocol === "https:")
+            && !!parsed.hostname && !parsed.username && !parsed.password;
+    } catch {
+        return false;
+    }
+}
+
+function resolveServerAddress() {
+    var candidates = [
+        window.PLEXICHAT_CONFIG && window.PLEXICHAT_CONFIG.serverUrl,
+        readStored("plexichat_server_url"),
+        readStored("plexichat_server_address"),
+        window.PLEXICHAT_DEFAULT_SERVER,
+        window.location.origin,
+    ];
+    for (var i = 0; i < candidates.length; i += 1) {
+        var value = candidates[i];
+        if (typeof value === "string" && isValidServerUrl(value)) {
+            return value.trim();
+        }
+    }
+    return window.location.origin;
+}
+
 (function () {
     // Token arrives ONLY via the URL fragment (#token=...): a fragment is
     // NEVER sent to the server, so it stays out of access logs, proxy logs,
@@ -45,12 +91,7 @@ function readStored(key) {
         var password = document.getElementById("password").value;
         var confirmPassword =
             document.getElementById("confirm-password").value;
-        var serverAddress =
-            (window.PLEXICHAT_CONFIG?.serverUrl || "").trim() ||
-            readStored("plexichat_server_url") ||
-            readStored("plexichat_server_address") ||
-            window.PLEXICHAT_DEFAULT_SERVER ||
-            window.location.origin;
+        var serverAddress = resolveServerAddress();
 
         if (password !== confirmPassword) {
             errorMessage.textContent = "Passwords do not match.";
