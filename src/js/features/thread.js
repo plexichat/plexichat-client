@@ -1,4 +1,12 @@
 
+import { escapeAttribute, escapeHtml } from '../ui/sanitize.js';
+
+// Thread names, ids, states, author names, message bodies and API error
+// strings are all server-controlled and land in the innerHTML templates
+// below. Use the statically imported escapers, never the mutable
+// `window.escapeHtml` / `window.escapeAttribute` bridges: a clobbered bridge
+// (DOM clobbering or another script) can be replaced with an identity
+// function, turning every one of those templates into a stored-XSS sink.
 
 // --- Slowmode (legacy) ---
 export async function showThreadSlowmodeDialog(channelOrThreadId) {
@@ -159,10 +167,10 @@ function renderThreadsList(threads, archived=false) {
     el.innerHTML = threads.map(t => {
         const state = t.state || (t.locked?'locked':'active');
         const count = t.message_count ?? 0;
-        return `<div class="thread-row" data-thread-id="${window.escapeAttribute(String(t.id))}" role="button" tabindex="0" aria-label="Open thread ${window.escapeAttribute(t.name || "Untitled")}">
+        return `<div class="thread-row" data-thread-id="${escapeAttribute(String(t.id))}" role="button" tabindex="0" aria-label="Open thread ${escapeAttribute(t.name || "Untitled")}">
             <div class="thread-row-main">
-                <span class="thread-name">${window.escapeHtml(t.name||'Untitled')}</span>
-                <span class="thread-meta">${window.escapeHtml(state)} · ${count} msgs</span>
+                <span class="thread-name">${escapeHtml(t.name||'Untitled')}</span>
+                <span class="thread-meta">${escapeHtml(state)} · ${count} msgs</span>
             </div>
             <span class="thread-chevron"><i class="ph ph-caret-right"></i></span>
         </div>`;
@@ -288,12 +296,12 @@ async function refreshThreadMessages() {
     container.innerHTML = '<div class="empty-state"><p>Loading…</p></div>';
     try {
         const res = await PlexiAPI.getThreadMessages(_activeThreadId, {limit:50});
-        if (res.error) { container.innerHTML = `<div class="empty-state"><p>Failed to load: ${window.escapeHtml(res.error.message)}</p></div>`; return; }
+        if (res.error) { container.innerHTML = `<div class="empty-state"><p>Failed to load: ${escapeHtml(res.error.message)}</p></div>`; return; }
         const msgs = Array.isArray(res) ? res : (res.messages||res.results||[]);
         if (msgs.length===0) { container.innerHTML='<div class="empty-state"><p>No messages yet</p></div>'; return; }
-        container.innerHTML = msgs.map(m=>{ const _d = normalizeThreadTimestamp(m.created_at||m.timestamp||0); return `<div class="thread-msg"><div class="thread-msg-author">${window.escapeHtml(m.author_username||m.author_name||'Unknown')}</div><div class="thread-msg-content">${window.escapeHtml(m.content||'')}</div><div class="thread-msg-time">${_d.toLocaleString()}</div></div>`; }).join('');
+        container.innerHTML = msgs.map(m=>{ const _d = normalizeThreadTimestamp(m.created_at||m.timestamp||0); return `<div class="thread-msg"><div class="thread-msg-author">${escapeHtml(m.author_username||m.author_name||'Unknown')}</div><div class="thread-msg-content">${escapeHtml(m.content||'')}</div><div class="thread-msg-time">${_d.toLocaleString()}</div></div>`; }).join('');
         container.scrollTop = container.scrollHeight;
-    } catch(e){ container.innerHTML = `<div class="empty-state"><p>Failed to load: ${window.escapeHtml(e.message)}</p></div>`; }
+    } catch(e){ container.innerHTML = `<div class="empty-state"><p>Failed to load: ${escapeHtml(e.message)}</p></div>`; }
 }
 
 // context menu hook: add "Create thread" for messages

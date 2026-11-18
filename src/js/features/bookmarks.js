@@ -1,4 +1,11 @@
 import { formatTimestamp } from './utils.js';
+import { escapeAttribute, escapeHtml } from '../ui/sanitize.js';
+
+// Bookmark ids, labels and message bodies come from the API and are
+// interpolated into the innerHTML template below. Escape with the statically
+// imported helpers, not the mutable `window.escapeHtml` / `window.escapeAttribute`
+// bridges: those can be clobbered (DOM clobbering or another script) with
+// identity functions, which would let a stored bookmark inject markup.
 
 export async function showBookmarksModal(conversationId = null) {
     const result = await PlexiAPI.listBookmarks(conversationId);
@@ -35,14 +42,14 @@ export async function showBookmarksModal(conversationId = null) {
         list.innerHTML = '<div class="feature-empty">No bookmarks yet. Right-click a message to bookmark it.</div>';
     } else {
         list.innerHTML = bookmarks.map(bm => `
-            <div class="feature-list-item" data-bookmark-id="${window.escapeAttribute(bm.id)}" data-bookmark-msg-id="${window.escapeAttribute(bm.message_id)}" data-bookmark-conv-id="${window.escapeAttribute(bm.conversation_id)}">
+            <div class="feature-list-item" data-bookmark-id="${escapeAttribute(bm.id)}" data-bookmark-msg-id="${escapeAttribute(bm.message_id)}" data-bookmark-conv-id="${escapeAttribute(bm.conversation_id)}">
                 <div class="feature-item-icon"><i class="ph ph-bookmark"></i></div>
                 <div class="feature-item-content">
-                    <div class="feature-item-title">${window.escapeHtml(bm.label || (bm.message_content || '').substring(0, 80) || 'Bookmarked message')}</div>
-                    <div class="feature-item-preview">${window.escapeHtml((bm.message_content || '').substring(0, 120))}</div>
+                    <div class="feature-item-title">${escapeHtml(bm.label || (bm.message_content || '').substring(0, 80) || 'Bookmarked message')}</div>
+                    <div class="feature-item-preview">${escapeHtml((bm.message_content || '').substring(0, 120))}</div>
                     <div class="feature-item-meta">${formatTimestamp(bm.created_at)}</div>
                 </div>
-                <button class="icon-btn feature-item-remove" data-bookmark-msg-id="${window.escapeAttribute(bm.message_id)}" title="Remove bookmark" aria-label="Remove bookmark">&times;</button>
+                <button class="icon-btn feature-item-remove" data-bookmark-msg-id="${escapeAttribute(bm.message_id)}" title="Remove bookmark" aria-label="Remove bookmark">&times;</button>
             </div>
         `).join('');
 
