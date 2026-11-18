@@ -22,7 +22,7 @@ export async function showOnboardingPresets(serverId) {
                 </div>
                 <div class="modal-body">
                     <p class="settings-description">Choose a preset to quickly set up your server with recommended onboarding steps.</p>
-                    <div id="onboarding-presets-grid" class="feature-presets-grid"></div>
+                    <div id="onboarding-presets-grid" class="feature-presets-grid" aria-live="polite"></div>
                 </div>
             </div>
         `;

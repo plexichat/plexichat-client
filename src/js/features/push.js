@@ -115,7 +115,7 @@ export async function showPushSettingsModal() {
         </div>
         <div class="form-group">
             <label>Registered Devices</label>
-            <div id="push-devices-list">${renderLoadingBlock('Loading devices...')}</div>
+            <div id="push-devices-list" aria-live="polite">${renderLoadingBlock('Loading devices...')}</div>
         </div>
     `;
 
