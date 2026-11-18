@@ -6,6 +6,13 @@ function getSafeRoleColor(color) {
     return typeof color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(color) ? color : '';
 }
 
+// Gateway member chunks are untrusted. Bound both the number of entries one
+// chunk may contribute and the size of the accumulated roster so a hostile or
+// malformed payload cannot grow memory without limit (or blank the sidebar by
+// poisoning the cached array with a non-array/non-object value).
+const MAX_MEMBERS_PER_CHUNK = 5000;
+const MAX_MEMBERS_PER_SERVER = 50000;
+
 // Web storage can be refused (private mode, policy). Reading the last chosen
 // status must not abort the member list that is being enriched.
 function readStoredStatus() {
@@ -77,26 +84,37 @@ async function loadMembers(serverId) {
  * Handle batch of members received via WebSocket
  */
 function handleMembersChunk(data) {
-    const serverId = data.guild_id;
-    const members = data.members || [];
-    
+    const serverId = data?.guild_id;
     if (!serverId) return;
-    
-    // If it's the first chunk (index 0), reset the list
-    if (data.chunk_index === 0) {
-        AppState.members[serverId] = members;
-    } else {
-        // Otherwise append and deduplicate
-        const existing = AppState.members[serverId] || [];
-        members.forEach(m => {
-            const mId = String(m.user_id || m.id);
-            if (!existing.find(ex => String(ex.user_id || ex.id) === mId)) {
-                existing.push(m);
-            }
-        });
-        AppState.members[serverId] = existing;
+
+    // A non-array `members` value used to be stored wholesale on chunk 0;
+    // renderMembersList then called .filter() on it and threw, blanking the
+    // entire member sidebar. Keep only real member objects with a usable id
+    // and cap the per-chunk input before anything reaches the cache/DOM.
+    const members = Array.isArray(data?.members)
+        ? data.members
+            .filter(m => m && typeof m === 'object' && (m.user_id != null || m.id != null))
+            .slice(0, MAX_MEMBERS_PER_CHUNK)
+        : [];
+
+    // Reset on the first chunk, or when the cached value is not an array
+    // (e.g. poisoned by an earlier malformed payload or another caller).
+    if (data.chunk_index === 0 || !Array.isArray(AppState.members[serverId])) {
+        AppState.members[serverId] = [];
     }
-    
+
+    const existing = AppState.members[serverId];
+    // Use a Set keyed by value: an object keyed by the server-supplied id
+    // would inherit Object.prototype entries ("__proto__", "constructor", ...).
+    const seen = new Set(existing.map(m => String(m?.user_id || m?.id)));
+    for (const m of members) {
+        if (existing.length >= MAX_MEMBERS_PER_SERVER) break;
+        const mId = String(m.user_id || m.id);
+        if (seen.has(mId)) continue;
+        seen.add(mId);
+        existing.push(m);
+    }
+
     // Render if we're looking at this server
     if (String(AppState.currentServer?.id) === String(serverId)) {
         renderMembersList(serverId);

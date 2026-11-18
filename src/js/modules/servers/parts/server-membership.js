@@ -6,6 +6,7 @@
  */
 
 import { getAuthenticatedMediaUrl } from '../../../ui/media.js';
+import { sanitizeCssColor, sanitizeUrl } from '../../../ui/sanitize.js';
 import {
   generateInviteQRCode,
 } from './server-join-ui.js';
@@ -180,16 +181,28 @@ async function loadFriendsForInvite(serverId) {
 
         const displayName = friend.username || 'User ' + String(friend.user_id).slice(-4);
 
+        // `getAvatarColor` indexes a server-supplied palette
+        // (capabilities.avatars.default_colors) and this value lands in a
+        // `style` attribute. Run it through the shared allowlist too, exactly
+        // as the member list does, so a quote/`;`/`}` in the palette can never
+        // break out of the attribute and inject extra CSS or markup.
+        const avatarColor = sanitizeCssColor(getAvatarColor(friend.user_id));
+
         item.innerHTML = `
-            <div class="friend-invite-avatar" style="background: ${getAvatarColor(friend.user_id)}"></div>
+            <div class="friend-invite-avatar" style="background: ${avatarColor}"></div>
             <span class="friend-invite-name">${window.escapeHtml(displayName)}</span>
             <button class="btn btn-primary btn-sm invite-friend-btn">Invite</button>
         `;
 
         if (friend.avatar_url) {
             const avatarEl = item.querySelector('.friend-invite-avatar');
-            avatarEl.style.backgroundImage = `url(${getAuthenticatedMediaUrl(friend.avatar_url)})`;
-            avatarEl.style.backgroundSize = 'cover';
+            // `avatar_url` is server-controlled: only http(s)/blob URLs may be
+            // used as a CSS background, matching the emoji/webhook renderers.
+            const avatarUrl = sanitizeUrl(getAuthenticatedMediaUrl(friend.avatar_url));
+            if (avatarUrl) {
+                avatarEl.style.backgroundImage = `url("${avatarUrl.replace(/["\\]/g, '\\$&')}")`;
+                avatarEl.style.backgroundSize = 'cover';
+            }
         }
 
         item.querySelector('.invite-friend-btn').addEventListener('click', async (e) => {
