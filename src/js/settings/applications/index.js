@@ -12,6 +12,77 @@ let currentAppId = null;
 // button targets the right application even without a prior edit.
 let tokenAppId = null;
 
+// The live bot-token secret is kept in module state, never in a DOM attribute.
+// A value stored on `dataset.token` is readable by any script on the page and
+// survives until explicitly deleted, so the masked display was only cosmetic.
+const MASKED_TOKEN_DISPLAY = '••••••••••••••••';
+let currentBotToken = null;
+let tokenRevealed = false;
+let tokenPanelCleanupBound = false;
+
+/**
+ * Resets the token display to its masked, attribute-free state. Also scrubs
+ * legacy `dataset.token`/`dataset.revealed` attributes in case an older code
+ * path (or a cached page) wrote the secret there.
+ */
+function maskTokenDisplay() {
+    var tokenDisplay = document.getElementById('bot-token-value');
+    if (!tokenDisplay) return;
+    delete tokenDisplay.dataset.token;
+    delete tokenDisplay.dataset.revealed;
+    tokenDisplay.textContent = MASKED_TOKEN_DISPLAY;
+    tokenRevealed = false;
+}
+
+/**
+ * Drops the in-memory secret and restores the masked display.
+ * @function
+ * @export
+ * @name clearBotToken
+ */
+export function clearBotToken() {
+    currentBotToken = null;
+    maskTokenDisplay();
+}
+
+/**
+ * Hides the token panel and clears any secret it was holding. Called whenever
+ * the user leaves the Applications section so the secret cannot linger while
+ * another settings panel is open.
+ * @function
+ * @export
+ * @name hideBotTokenPanel
+ */
+export function hideBotTokenPanel() {
+    clearBotToken();
+    document.getElementById('app-token-container')?.classList.add('hidden');
+}
+
+/**
+ * Wires panel-hide detection: leaving the Applications settings section
+ * discards the secret so it cannot outlive the panel that displayed it.
+ */
+function bindTokenPanelCleanup() {
+    if (tokenPanelCleanupBound) return;
+    tokenPanelCleanupBound = true;
+
+    var clearWhenSectionChanges = function() {
+        var active = document.querySelector('.settings-section.active');
+        if (active && active.id === 'applications-section') return;
+        hideBotTokenPanel();
+    };
+    window.addEventListener('hashchange', clearWhenSectionChanges);
+    window.addEventListener('popstate', clearWhenSectionChanges);
+
+    // Capture phase runs before navigation.js can stop propagation on the link.
+    document.addEventListener('click', function(event) {
+        var target = event.target;
+        if (!target || !target.closest) return;
+        var link = target.closest('.settings-nav a[data-section]');
+        if (link && link.dataset.section !== 'applications') hideBotTokenPanel();
+    }, true);
+}
+
 /**
  * Loads applications from the API
  * @async
@@ -137,6 +208,9 @@ export function showAppForm(app) {
  */
 export async function editApplication(appId) {
     currentAppId = appId;
+    // Switching to edit a different application must discard any token that
+    // was fetched for the previously selected app.
+    clearBotToken();
     try {
         var result = await PlexiAPI.getApplication(appId);
         if (result && !result.error) {
@@ -162,6 +236,7 @@ export async function deleteApplication(appId) {
         var result = await PlexiAPI.deleteApplication(appId);
         if (result && !result.error) {
             if (tokenAppId === String(appId)) tokenAppId = null;
+            clearBotToken();
             window.showToast('Application deleted', 'success');
             loadApplications();
         } else {
@@ -182,6 +257,10 @@ export async function deleteApplication(appId) {
 export async function showBotToken(appId) {
     var container = document.getElementById('app-token-container');
     var tokenDisplay = document.getElementById('bot-token-value');
+    // A new fetch (including switching to another app's token) must drop the
+    // previous secret before any request is made, so it cannot linger in the
+    // DOM or memory while the new token is in flight.
+    clearBotToken();
     tokenAppId = String(appId);
     tokenDisplay.innerHTML = window.renderInlineLoading('Loading...');
     container.classList.remove('hidden');
@@ -189,21 +268,17 @@ export async function showBotToken(appId) {
     try {
         var result = await PlexiAPI.getBotToken(appId);
         if (result && !result.error && result.token) {
-            tokenDisplay.textContent = '••••••••••••••••';
-            tokenDisplay.dataset.token = result.token || '';
+            currentBotToken = result.token;
+            tokenDisplay.textContent = MASKED_TOKEN_DISPLAY;
         } else if (result?.error?.code === 400) {
             // Bot already exists: tokens are shown exactly once at creation
             // and cannot be retrieved again. Show state instead of failure.
-            delete tokenDisplay.dataset.token;
-            delete tokenDisplay.dataset.revealed;
             tokenDisplay.textContent = 'Token was shown only when the bot was created. Use Regenerate Token to issue a new one.';
             window.showToast('Bot already exists — use Regenerate Token to get a new token', 'info');
         } else {
-            delete tokenDisplay.dataset.token;
             tokenDisplay.textContent = 'Failed to load token';
         }
     } catch {
-        delete tokenDisplay.dataset.token;
         tokenDisplay.textContent = 'Failed to load token';
     }
 }
@@ -217,12 +292,14 @@ export async function showBotToken(appId) {
 export function setupApplicationHandlers() {
     document.getElementById('create-app-btn')?.addEventListener('click', function() {
         currentAppId = null;
+        clearBotToken();
         showAppForm(null);
     });
 
     document.getElementById('cancel-app-btn')?.addEventListener('click', function() {
         document.getElementById('app-form-container').classList.add('hidden');
         currentAppId = null;
+        clearBotToken();
     });
 
     document.getElementById('app-form')?.addEventListener('submit', async function(e) {
@@ -278,24 +355,18 @@ export function setupApplicationHandlers() {
         }
     });
 
-    // Token handlers
+    // Token handlers — the secret lives in module state, never in the DOM.
     document.getElementById('copy-token-btn')?.addEventListener('click', function() {
-        var tokenDisplay = document.getElementById('bot-token-value');
-        var token = tokenDisplay.dataset.token;
-        if (token) {
-            window.copyToClipboard(token, 'Token copied to clipboard');
+        if (currentBotToken) {
+            window.copyToClipboard(currentBotToken, 'Token copied to clipboard');
         }
     });
 
     document.getElementById('reveal-token-btn')?.addEventListener('click', function() {
         var tokenDisplay = document.getElementById('bot-token-value');
-        if (tokenDisplay.dataset.revealed === 'true') {
-            tokenDisplay.textContent = '••••••••••••••••';
-            tokenDisplay.dataset.revealed = 'false';
-        } else {
-            tokenDisplay.textContent = tokenDisplay.dataset.token || 'No token';
-            tokenDisplay.dataset.revealed = 'true';
-        }
+        if (!currentBotToken) return;
+        tokenRevealed = !tokenRevealed;
+        tokenDisplay.textContent = tokenRevealed ? currentBotToken : MASKED_TOKEN_DISPLAY;
     });
 
     document.getElementById('regenerate-token-btn')?.addEventListener('click', async function() {
@@ -310,10 +381,14 @@ export function setupApplicationHandlers() {
         try {
             var result = await PlexiAPI.regenerateBotToken(appId);
             if (result && !result.error) {
-                var tokenDisplay = document.getElementById('bot-token-value');
-                tokenDisplay.dataset.token = result.secret || result.token || '';
-                tokenDisplay.textContent = result.secret || result.token || 'Token regenerated';
-                tokenDisplay.dataset.revealed = 'true';
+                var newSecret = result.secret || result.token || '';
+                currentBotToken = newSecret;
+                // Keep the freshly issued secret masked by default; it is
+                // exposed through Reveal/Copy and cleared on panel hide.
+                maskTokenDisplay();
+                if (!newSecret) {
+                    document.getElementById('bot-token-value').textContent = 'Token regenerated';
+                }
                 window.showToast('Token regenerated', 'success');
             } else {
                 window.showToast(result?.error?.message || 'Failed to regenerate token', 'error');
@@ -322,6 +397,8 @@ export function setupApplicationHandlers() {
             window.showToast('Failed to regenerate token', 'error');
         }
     });
+
+    bindTokenPanelCleanup();
 }
 
 // Classic-script callers resolve this through the bare global.
