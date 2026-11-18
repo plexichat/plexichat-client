@@ -22,7 +22,7 @@ export function createSelfItem() {
             <span class="friend-status">Personal Notes</span>
         </div>
         <div class="friend-buttons">
-            <button class="icon-btn dm-btn" title="Personal Notes"><i class="ph ph-pencil-simple"></i></button>
+            <button class="icon-btn dm-btn" title="Personal Notes" aria-label="Personal Notes"><i class="ph ph-pencil-simple"></i></button>
         </div>
     `;
 

@@ -29,7 +29,7 @@ export function createFriendItem(rel) {
             <span class="friend-status">${window.escapeHtml(statusText)}</span>
         </div>
         <div class="friend-buttons">
-            ${isSelf ? '<button class="icon-btn dm-btn" title="Personal Notes"><i class="ph ph-pencil-simple"></i></button>' : '<button class="icon-btn dm-btn" title="Message"><i class="ph ph-chat-text"></i></button>'}
+            ${isSelf ? '<button class="icon-btn dm-btn" title="Personal Notes" aria-label="Personal Notes"><i class="ph ph-pencil-simple"></i></button>' : '<button class="icon-btn dm-btn" title="Message" aria-label="Message"><i class="ph ph-chat-text"></i></button>'}
         </div>
     `;
 
