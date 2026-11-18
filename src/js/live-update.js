@@ -46,6 +46,40 @@ var LiveUpdate = window.LiveUpdate || (function () {
         }
     }
 
+    // Gateway frames are stripped of dangerous *keys* at the receive boundary,
+    // but the *values* they carry are opaque strings. Those values are used
+    // below as plain-object keys (AppState.roles[guild_id], ...). A value of
+    // "__proto__", "constructor" or "prototype" resolves to an inherited
+    // Object.prototype member instead of a fresh bucket: `.findIndex`/`.push`
+    // then throw and abort the dispatch, and an assignment such as
+    // `AppState.bans[id] = list` rewrites the shared map's prototype. Only
+    // accept primitive, non-dangerous keys.
+    function safeStateKey(value) {
+        if (typeof value !== 'string' && typeof value !== 'number') return null;
+        var key = String(value);
+        if (key === '__proto__' || key === 'constructor' || key === 'prototype') return null;
+        return key;
+    }
+
+    // Object.assign() copies with [[Set]], so an own "__proto__" key on a
+    // JSON-parsed gateway payload sets the *merged object's* prototype; a
+    // later `merged.isAdmin` read then resolves to an attacker-chosen value.
+    // Define each own key explicitly so dangerous names stay inert own
+    // properties and cannot reach a setter.
+    function safeMerge() {
+        var out = {};
+        for (var i = 0; i < arguments.length; i++) {
+            var src = arguments[i];
+            if (!src || typeof src !== 'object') continue;
+            Object.keys(src).forEach(function (key) {
+                Object.defineProperty(out, key, {
+                    value: src[key], enumerable: true, configurable: true, writable: true,
+                });
+            });
+        }
+        return out;
+    }
+
     // ---- helper: re-render a server-settings tab only if it's currently open ----
 
     function serverSettingsTabOpen(tabId) {
@@ -103,8 +137,9 @@ var LiveUpdate = window.LiveUpdate || (function () {
         var avatarUrl = user.avatar_url !== undefined ? user.avatar_url : user.avatar;
 
         if (isCurrent) {
-            // Merge fields into current user cache.
-            AppState.currentUser = Object.assign({}, current, user);
+            // Merge fields into current user cache. A gateway payload can carry
+            // an own "__proto__" key, so merge without invoking setters.
+            AppState.currentUser = safeMerge(current, user);
             if (typeof updateUserPanel === 'function') updateUserPanel();
             var avatarEl = document.getElementById('user-avatar');
             if (avatarEl && typeof renderAvatar === 'function') window.renderAvatar(avatarEl, AppState.currentUser);
@@ -202,27 +237,29 @@ var LiveUpdate = window.LiveUpdate || (function () {
     }
 
     function handleGuildRoleCreate(d) {
-        if (!d || !d.guild_id) return;
-        AppState.roles = AppState.roles || {};
-        var serverId = d.guild_id;
-        if (d.role) {
-            var roles = AppState.roles[serverId] || [];
-            var idx = roles.findIndex(function (r) { return String(r.id) === String(d.role.id); });
-            if (idx >= 0) roles[idx] = d.role; else roles.push(d.role);
-            AppState.roles[serverId] = roles;
-            refreshRolesIfOpen(serverId);
+        if (!d) return;
+        var serverId = safeStateKey(d.guild_id);
+        if (serverId !== null) {
+            AppState.roles = AppState.roles || {};
+            if (d.role) {
+                var roles = AppState.roles[serverId] || [];
+                var idx = roles.findIndex(function (r) { return String(r.id) === String(d.role.id); });
+                if (idx >= 0) roles[idx] = d.role; else roles.push(d.role);
+                AppState.roles[serverId] = roles;
+                refreshRolesIfOpen(serverId);
+            }
         }
         emit('GUILD_ROLE_CREATE', d);
     }
 
     function handleGuildRoleUpdate(d) {
-        if (!d || !d.guild_id) return;
-        var serverId = d.guild_id;
-        if (d.role) {
+        if (!d) return;
+        var serverId = safeStateKey(d.guild_id);
+        if (serverId !== null && d.role) {
             AppState.roles = AppState.roles || {};
             var roles = AppState.roles[serverId] || [];
             var idx = roles.findIndex(function (r) { return String(r.id) === String(d.role.id); });
-            if (idx >= 0) roles[idx] = Object.assign({}, roles[idx], d.role);
+            if (idx >= 0) roles[idx] = safeMerge(roles[idx], d.role);
             else roles.push(d.role);
             AppState.roles[serverId] = roles;
             refreshRolesIfOpen(serverId);
@@ -235,106 +272,129 @@ var LiveUpdate = window.LiveUpdate || (function () {
     }
 
     function handleGuildRoleDelete(d) {
-        if (!d || !d.guild_id) return;
-        var serverId = d.guild_id;
-        AppState.roles = AppState.roles || {};
-        var roles = AppState.roles[serverId] || [];
-        AppState.roles[serverId] = roles.filter(function (r) { return String(r.id) !== String(d.role_id); });
-        refreshRolesIfOpen(serverId);
+        if (!d) return;
+        var serverId = safeStateKey(d.guild_id);
+        if (serverId !== null) {
+            AppState.roles = AppState.roles || {};
+            var roles = AppState.roles[serverId] || [];
+            AppState.roles[serverId] = roles.filter(function (r) { return String(r.id) !== String(d.role_id); });
+            refreshRolesIfOpen(serverId);
+        }
         emit('GUILD_ROLE_DELETE', d);
     }
 
     function handleGuildBanAdd(d) {
-        if (!d || !d.guild_id) return;
-        AppState.bans = AppState.bans || {};
-        var bans = AppState.bans[d.guild_id] || [];
-        if (d.user_id && !bans.some(function (b) { return String(b.user_id) === String(d.user_id); })) {
-            bans.push({ user_id: d.user_id, reason: d.reason });
+        if (!d) return;
+        var serverId = safeStateKey(d.guild_id);
+        if (serverId !== null) {
+            AppState.bans = AppState.bans || {};
+            var bans = AppState.bans[serverId] || [];
+            if (d.user_id && !bans.some(function (b) { return String(b.user_id) === String(d.user_id); })) {
+                bans.push({ user_id: d.user_id, reason: d.reason });
+            }
+            AppState.bans[serverId] = bans;
+            refreshBansIfOpen(serverId);
         }
-        AppState.bans[d.guild_id] = bans;
-        refreshBansIfOpen(d.guild_id);
         emit('GUILD_BAN_ADD', d);
     }
 
     function handleGuildBanRemove(d) {
-        if (!d || !d.guild_id) return;
-        AppState.bans = AppState.bans || {};
-        AppState.bans[d.guild_id] = (AppState.bans[d.guild_id] || []).filter(function (b) {
-            return String(b.user_id) !== String(d.user_id);
-        });
-        refreshBansIfOpen(d.guild_id);
+        if (!d) return;
+        var serverId = safeStateKey(d.guild_id);
+        if (serverId !== null) {
+            AppState.bans = AppState.bans || {};
+            AppState.bans[serverId] = (AppState.bans[serverId] || []).filter(function (b) {
+                return String(b.user_id) !== String(d.user_id);
+            });
+            refreshBansIfOpen(serverId);
+        }
         emit('GUILD_BAN_REMOVE', d);
     }
 
     function handleInviteCreate(d) {
-        if (!d || !d.guild_id) return;
-        AppState.invites = AppState.invites || {};
-        var invites = AppState.invites[d.guild_id] || [];
-        if (d.invite) {
-            var code = d.invite.code;
-            var idx = invites.findIndex(function (inv) { return String(inv.code) === String(code); });
-            if (idx >= 0) invites[idx] = d.invite; else invites.push(d.invite);
+        if (!d) return;
+        var serverId = safeStateKey(d.guild_id);
+        if (serverId !== null) {
+            AppState.invites = AppState.invites || {};
+            var invites = AppState.invites[serverId] || [];
+            if (d.invite) {
+                var code = d.invite.code;
+                var idx = invites.findIndex(function (inv) { return String(inv.code) === String(code); });
+                if (idx >= 0) invites[idx] = d.invite; else invites.push(d.invite);
+            }
+            AppState.invites[serverId] = invites;
+            refreshInvitesIfOpen(serverId);
         }
-        AppState.invites[d.guild_id] = invites;
-        refreshInvitesIfOpen(d.guild_id);
         emit('INVITE_CREATE', d);
     }
 
     function handleInviteDelete(d) {
-        if (!d || !d.guild_id) return;
-        AppState.invites = AppState.invites || {};
-        AppState.invites[d.guild_id] = (AppState.invites[d.guild_id] || []).filter(function (inv) {
-            return String(inv.code) !== String(d.code);
-        });
-        refreshInvitesIfOpen(d.guild_id);
+        if (!d) return;
+        var serverId = safeStateKey(d.guild_id);
+        if (serverId !== null) {
+            AppState.invites = AppState.invites || {};
+            AppState.invites[serverId] = (AppState.invites[serverId] || []).filter(function (inv) {
+                return String(inv.code) !== String(d.code);
+            });
+            refreshInvitesIfOpen(serverId);
+        }
         emit('INVITE_DELETE', d);
     }
 
     function handleWebhooksUpdate(d) {
-        if (!d || !d.guild_id) return;
-        AppState.webhooks = AppState.webhooks || {};
-        AppState.webhooks[d.guild_id] = true; // cache invalidation marker
-        refreshWebhooksIfOpen(d.guild_id);
+        if (!d) return;
+        var serverId = safeStateKey(d.guild_id);
+        if (serverId !== null) {
+            AppState.webhooks = AppState.webhooks || {};
+            AppState.webhooks[serverId] = true; // cache invalidation marker
+            refreshWebhooksIfOpen(serverId);
+        }
         emit('WEBHOOKS_UPDATE', d);
     }
 
     function handleThreadCreate(d) {
         if (!d || !d.id) return;
-        AppState.threads = AppState.threads || {};
-        var parentId = d.parent_id;
-        (AppState.threads[parentId] = AppState.threads[parentId] || []).push(d);
-        // No threads UI exists yet — cache only.
-        if (typeof console !== 'undefined' && console.debug) {
-            console.debug('[LiveUpdate] THREAD_CREATE cached (no UI):', d.id);
+        var parentId = safeStateKey(d.parent_id);
+        if (parentId !== null) {
+            AppState.threads = AppState.threads || {};
+            (AppState.threads[parentId] = AppState.threads[parentId] || []).push(d);
+            // No threads UI exists yet — cache only.
+            if (typeof console !== 'undefined' && console.debug) {
+                console.debug('[LiveUpdate] THREAD_CREATE cached (no UI):', d.id);
+            }
         }
         emit('THREAD_CREATE', d);
     }
 
     function handleThreadUpdate(d) {
         if (!d || !d.id) return;
-        AppState.threads = AppState.threads || {};
-        var parentId = d.parent_id;
-        var list = AppState.threads[parentId] || [];
-        var idx = list.findIndex(function (t) { return String(t.id) === String(d.id); });
-        if (idx >= 0) list[idx] = Object.assign({}, list[idx], d); else list.push(d);
-        AppState.threads[parentId] = list;
-        if (typeof console !== 'undefined' && console.debug) {
-            console.debug('[LiveUpdate] THREAD_UPDATE cached (no UI):', d.id);
+        var parentId = safeStateKey(d.parent_id);
+        if (parentId !== null) {
+            AppState.threads = AppState.threads || {};
+            var list = AppState.threads[parentId] || [];
+            var idx = list.findIndex(function (t) { return String(t.id) === String(d.id); });
+            if (idx >= 0) list[idx] = safeMerge(list[idx], d); else list.push(d);
+            AppState.threads[parentId] = list;
+            if (typeof console !== 'undefined' && console.debug) {
+                console.debug('[LiveUpdate] THREAD_UPDATE cached (no UI):', d.id);
+            }
         }
         emit('THREAD_UPDATE', d);
     }
 
     function handleThreadDelete(d) {
         if (!d || !d.id) return;
-        AppState.threads = AppState.threads || {};
-        var parentId = d.parent_id;
-        if (AppState.threads[parentId]) {
-            AppState.threads[parentId] = AppState.threads[parentId].filter(function (t) {
-                return String(t.id) !== String(d.id);
-            });
-        }
-        if (typeof console !== 'undefined' && console.debug) {
-            console.debug('[LiveUpdate] THREAD_DELETE cached (no UI):', d.id);
+        var parentId = safeStateKey(d.parent_id);
+        if (parentId !== null) {
+            AppState.threads = AppState.threads || {};
+            if (AppState.threads[parentId]) {
+                AppState.threads[parentId] = AppState.threads[parentId].filter(function (t) {
+                    return String(t.id) !== String(d.id);
+                });
+            }
+            if (typeof console !== 'undefined' && console.debug) {
+                console.debug('[LiveUpdate] THREAD_DELETE cached (no UI):', d.id);
+            }
         }
         emit('THREAD_DELETE', d);
     }
