@@ -226,6 +226,54 @@ async function getUploadSessions() {
 }
 
 /**
+ * Hard bounds for a server-supplied chunked-upload plan.
+ *
+ * `chunk_size` and `total_chunks` arrive in the /media/upload/session response
+ * and used to drive the loop below verbatim. A broken or hostile session that
+ * reports `chunk_size: 1, total_chunks: 1e9` made the client slice, SHA-256 hash
+ * and (three times, with backoff) POST a billion chunks, pinning the tab and
+ * exhausting memory/CPU. Treat both fields as untrusted: they must be bounded
+ * integers that actually describe the local file before any work is done.
+ */
+export const MAX_CHUNK_BYTES = 64 * 1024 * 1024;
+export const MAX_UPLOAD_CHUNKS = 4096;
+export const MAX_UPLOAD_SESSION_ID_CHARS = 512;
+
+/**
+ * Validate a server-supplied upload session into a bounded, safe plan.
+ * @param {*} session - Parsed /media/upload/session response
+ * @param {number} fileSize - Size of the local File being uploaded
+ * @returns {{sessionId: string, chunkSize: number, totalChunks: number}|null}
+ *   null when the session is missing, malformed or would drive an unbounded /
+ *   nonsensical upload loop.
+ */
+export function normalizeUploadPlan(session, fileSize) {
+  if (!session || typeof session !== "object") return null;
+
+  let sessionId;
+  try {
+    sessionId = String(session.session_id);
+  } catch {
+    return null;
+  }
+  // The id is interpolated into a request path (encodeURIComponent); bound it
+  // so a hostile response cannot build a multi-megabyte URL.
+  if (!sessionId || sessionId.length > MAX_UPLOAD_SESSION_ID_CHARS) return null;
+
+  if (!Number.isSafeInteger(fileSize) || fileSize <= 0) return null;
+  const { chunk_size: chunkSize, total_chunks: totalChunks } = session;
+  if (!Number.isSafeInteger(chunkSize) || chunkSize <= 0 || chunkSize > MAX_CHUNK_BYTES) return null;
+  if (!Number.isSafeInteger(totalChunks) || totalChunks <= 0 || totalChunks > MAX_UPLOAD_CHUNKS) return null;
+
+  // The count must match the file at the reported chunk size. A larger count
+  // walks past EOF producing empty chunks; a smaller one silently truncates.
+  // Both mean the session is broken or hostile, so fail closed.
+  if (totalChunks > Math.ceil(fileSize / chunkSize)) return null;
+
+  return { sessionId, chunkSize, totalChunks };
+}
+
+/**
  * Smart upload - auto chunked for large files.
  * @param {File} file
  * @param {Function} [onProgress]
@@ -247,8 +295,13 @@ async function smartUpload(file, onProgress = null) {
     return session;
   }
 
-  const chunkSize = session.chunk_size;
-  const totalChunks = session.total_chunks;
+  // Fail closed instead of trusting whatever the server reported. Without
+  // this, one malformed session can drive an effectively unbounded loop.
+  const plan = normalizeUploadPlan(session, file.size);
+  if (!plan) {
+    return { error: { code: 0, message: "Invalid or unsafe upload session" } };
+  }
+  const { sessionId, chunkSize, totalChunks } = plan;
   let uploadedChunks = 0;
 
   for (let i = 0; i < totalChunks; i++) {
@@ -266,7 +319,7 @@ async function smartUpload(file, onProgress = null) {
     let result = null;
     const maxAttempts = 3;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      result = await uploadChunk(session.session_id, i, chunkData, checksum);
+      result = await uploadChunk(sessionId, i, chunkData, checksum);
       if (result && result.success) break;
       if (attempt < maxAttempts) {
         await new Promise((resolve) => {
@@ -294,7 +347,7 @@ async function smartUpload(file, onProgress = null) {
     if (result.is_complete) break;
   }
 
-  const completeResult = await completeUploadSession(session.session_id);
+  const completeResult = await completeUploadSession(sessionId);
   return { chunked: true, ...completeResult };
 }
 
