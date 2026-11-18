@@ -133,11 +133,32 @@ export async function handleInitialRoute() {
   }
 }
 
+// Browser-scoped caches that are NOT namespaced by user id. The notification
+// and relationship caches build per-user keys, but these do not: if a second
+// account signs in on this browser (an account switch that never goes through
+// clearCache/logout), the previous account's data is still sitting here.
+//  * plexichat-recent-dms / last-channel-id / last-dm / fixed-dm-id leak the
+//    previous user's channel ids and drive prefetches to channels they cannot
+//    see (spurious 404s).
+//  * plexichat_api_cache holds persisted GET responses for user-specific
+//    endpoints (/users/@me/settings, /users/@me/features). A fresh load within
+//    the TTL would restore the *previous* account's settings snapshot.
+//  * plexichat_url_previews is a browsing-history-like cache of URLs seen in
+//    the previous account's messages; it is cleared on logout too.
+const USER_SCOPED_BROWSER_CACHE_KEYS = [
+  "plexichat-recent-dms",
+  "plexichat-last-channel-id",
+  "plexichat-last-dm",
+  "plexichat-fixed-dm-id",
+  "plexichat_api_cache",
+  "plexichat_url_previews",
+];
+
 /**
- * Clear browser-scoped conversation caches when a different user logs in on
- * this browser. These keys are not synced from the server, so without this a
- * new account inherits the previous user's channel IDs (e.g. their notes/DM
- * channels) and prefetches them, causing spurious 404s.
+ * Clear browser-scoped caches when a different user logs in on this browser.
+ * These keys are not synced from the server and are not per-user namespaced,
+ * so without this a new account inherits the previous user's channel IDs and
+ * persisted API/settings data.
  * @param {string|number} userId - The authenticated user's ID
  */
 export function reconcileUserScopedCache(userId) {
@@ -146,14 +167,9 @@ export function reconcileUserScopedCache(userId) {
     const key = "plexichat-active-user-id";
     const previous = localStorage.getItem(key);
     if (previous !== null && String(previous) !== String(userId)) {
-      [
-        "plexichat-recent-dms",
-        "plexichat-last-channel-id",
-        "plexichat-last-dm",
-        "plexichat-fixed-dm-id",
-      ].forEach((k) => localStorage.removeItem(k));
+      USER_SCOPED_BROWSER_CACHE_KEYS.forEach((k) => localStorage.removeItem(k));
       console.log(
-        "[reconcileUserScopedCache] User changed; cleared stale conversation caches",
+        "[reconcileUserScopedCache] User changed; cleared stale browser caches",
       );
     }
     localStorage.setItem(key, String(userId));
