@@ -5,11 +5,23 @@
 
 (function() {
     const findMessageElement = (messageId) => {
-        const safeMessageId = window.escapeCssSelector
-            ? window.escapeCssSelector(messageId)
-            : String(messageId ?? '');
-        return document.querySelector(`[data-message-id="${safeMessageId}"]`);
+        if (messageId == null || messageId === '') return null;
+        const target = String(messageId);
+        // Message ids come from gateway/REST payloads and are untrusted. The old
+        // code interpolated them into an attribute selector, falling back to the
+        // raw value whenever the replaceable window.escapeCssSelector bridge was
+        // absent. A quote/bracket payload (e.g. `x"],[data-message-id="victim`)
+        // then widened the selector to hit an unrelated row, or threw a
+        // SyntaxError that aborted the delete/edit flow. Compare the attribute
+        // value as data instead: the selector is a constant and cannot be
+        // influenced by the id at all.
+        const rows = document.querySelectorAll('[data-message-id]');
+        for (const row of rows) {
+            if (String(row.getAttribute('data-message-id')) === target) return row;
+        }
+        return null;
     };
+    window.findMessageElement = findMessageElement;
 
     const state = window.MessageState;
     const ui = window.MessageUI;

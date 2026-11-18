@@ -9,7 +9,7 @@
 import { createDebounceGate } from '../../suite/shared/search.js';
 // Canonical quote-safe escapers (ui/sanitize.js): used directly so markup
 // never depends on the window-global bridge installed at app runtime.
-import { escapeAttribute, escapeHtml, escapeCssSelector, sanitizeMessageHtml, setSafeInnerHtml } from './message-sanitize.js';
+import { escapeAttribute, escapeHtml, escapeCssSelector, sanitizeMessageHtml, sanitizeUrl, setSafeInnerHtml } from './message-sanitize.js';
 import { normalizeTimestampMs } from '../../ui/format.js';
 import { readStorage } from '../../storage.js';
 
@@ -816,8 +816,40 @@ window.MessageUI = window.MessageUI || (function () {
 
         updateReportPreview() {
             const sel = document.getElementById("report-attachment"), pre = document.getElementById("report-image-preview"), img = document.getElementById("report-preview-img");
+            if (!sel || !pre || !img) return;
             const url = sel.options[sel.selectedIndex]?.dataset?.url;
-            if (url && this.isImageUrl(url)) { img.src = url; pre.style.display = "block"; } else pre.style.display = "none";
+            const safeUrl = this.safeImagePreviewUrl(url);
+            if (safeUrl) {
+                img.src = safeUrl;
+                pre.style.display = "block";
+            } else {
+                // Drop any URL left on the element by a previous selection so a
+                // hostile attachment can never keep a live off-site load going.
+                img.removeAttribute("src");
+                pre.style.display = "none";
+            }
+        },
+
+        /**
+         * Attachment URLs arrive with the message payload and are untrusted.
+         * The extension-only check in isImageUrl() is not a scheme gate:
+         * `javascript:...jpg`, `data:image/svg+xml,...png` and other hostile
+         * schemes all contain an image extension and used to be assigned
+         * straight to the <img src> sink. Resolve against the page origin and
+         * allow only known image-safe schemes before assigning (the same gate
+         * renderReadersList() uses for avatars below).
+         */
+        safeImagePreviewUrl(url) {
+            if (!url || !this.isImageUrl(url)) return "";
+            const trimmed = String(url).trim();
+            // Protocol-relative (and its backslash spellings, which the URL
+            // parser reads as slashes) inherits the page scheme and loads an
+            // off-site host — the same tracking/referrer leak the message URL
+            // gates reject. Refuse it here too.
+            if (/^[/\\][/\\]/.test(trimmed)) return "";
+            const resolved = sanitizeUrl(trimmed, ["http:", "https:", "blob:"]);
+            if (!resolved || !/^(https?:|blob:)/i.test(resolved)) return "";
+            return resolved;
         },
 
         isImageUrl(url) {
