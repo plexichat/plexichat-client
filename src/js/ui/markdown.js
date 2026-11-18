@@ -2,7 +2,7 @@
  * Plexichat UI Utilities - Markdown rendering and message scrolling
  */
 
-import { sanitizeUrl } from './sanitize.js';
+import { escapeAttribute, escapeCssSelector, escapeHtml, sanitizeUrl } from './sanitize.js';
 
 /**
  * Scroll to a rendered message by id and flash-highlight it.
@@ -15,9 +15,9 @@ export function scrollToMessage(messageId) {
     if (!messageId) return;
 
     const attempt = () => {
-        const safeId = typeof window.escapeCssSelector === "function"
-            ? window.escapeCssSelector(messageId)
-            : String(messageId ?? "");
+        // Use the statically imported escaper, not the mutable window bridge:
+        // a clobbered bridge would make this selector attacker-controlled.
+        const safeId = escapeCssSelector(messageId);
         const el = document.querySelector(`[data-message-id="${safeId}"]`);
         if (!el) return false;
 
@@ -57,8 +57,11 @@ export function renderMarkdown(text) {
 
     // Always escape raw text first — this keeps any user-supplied HTML
     // inert and is the single source of truth for XSS safety.  Everything
-    // below operates on the already-escaped string.
-    let src = window.escapeHtml(text);
+    // below operates on the already-escaped string. Use the statically
+    // imported escaper: `window.escapeHtml` is a mutable bridge that another
+    // script (or DOM clobbering) can replace with an identity function, which
+    // turned every markdown message into a stored-XSS sink.
+    let src = escapeHtml(text);
 
     // Pull fenced code blocks out FIRST so their contents are never
     // interpreted as markdown (including inline code).  Then extract
@@ -172,7 +175,7 @@ export function renderMarkdown(text) {
     html = html.replace(new RegExp(`${NS}L(\\d+)${NS}`, 'g'), (m, i) => {
         const link = links[+i];
         if (!link) return '';
-        return `<a href="${window.escapeAttribute(link.url)}" target="_blank" rel="noopener noreferrer">${window.escapeHtml(link.label)}</a>`;
+        return `<a href="${escapeAttribute(link.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.label)}</a>`;
     });
     return html;
 }

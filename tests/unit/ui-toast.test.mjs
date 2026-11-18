@@ -59,6 +59,16 @@ test('type is allowlisted so it cannot inject extra classes or desync aria-live'
     assert.equal(toast.getAttribute('aria-live'), 'assertive', 'known error type still announced');
 });
 
+test('a burst of toasts is capped so the shared container cannot grow unbounded', () => {
+    // No timers are advanced: every toast created here is still live, so the
+    // container must never hold more than the one-shot helper's cap.
+    for (let i = 0; i < 50; i += 1) showToast(`burst ${i}`, 'info');
+    const container = document.getElementById('toast-container');
+    assert.ok(container);
+    assert.ok(container.children.length <= 8, `expected at most 8 live toasts, saw ${container.children.length}`);
+    assert.equal(container.lastElementChild.textContent, 'burst 49', 'the newest toast survives');
+});
+
 test('the window.showToast bridge cannot be clobbered by page scripts', () => {
     assert.equal(window.showToast, showToast, 'the global still resolves to the real helper');
 

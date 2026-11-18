@@ -9,6 +9,14 @@
 // arbitrary classes onto the live region (UI redressing) and desync aria-live.
 const TOAST_TYPES = new Set(['info', 'success', 'error', 'warning']);
 
+// Every gateway event or burst of API errors can route through this helper.
+// Without a cap, a flood appended an unbounded number of live nodes to the
+// shared container (each surviving ~3.3s), growing the DOM until the browser
+// stalled. Keep only the newest few one-shot toasts, matching the caps the
+// promise-backed managers already enforce.
+const MAX_LIVE_TOASTS = 8;
+const liveToasts = [];
+
 export function showToast(message, type = 'info') {
     const safeType = TOAST_TYPES.has(type) ? type : 'info';
 
@@ -20,15 +28,25 @@ export function showToast(message, type = 'info') {
         document.body.appendChild(container);
     }
 
+    // Retire the oldest toasts before adding a new one. Only toasts created
+    // here are tracked, so a coexisting manager's nodes are left untouched.
+    while (liveToasts.length >= MAX_LIVE_TOASTS) {
+        const oldest = liveToasts.shift();
+        if (oldest) oldest.remove();
+    }
+
     const toast = document.createElement('div');
     toast.className = `toast ${safeType}`;
     toast.setAttribute('role', 'status');
     toast.setAttribute('aria-live', safeType === 'error' ? 'assertive' : 'polite');
     // The message is always a text node; never route it through an HTML sink.
     toast.textContent = message;
+    liveToasts.push(toast);
     container.appendChild(toast);
 
     setTimeout(() => {
+        const idx = liveToasts.indexOf(toast);
+        if (idx !== -1) liveToasts.splice(idx, 1);
         toast.style.opacity = '0';
         setTimeout(() => toast.remove(), 300);
     }, 3000);
