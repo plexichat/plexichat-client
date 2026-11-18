@@ -115,7 +115,18 @@ export function resolveSafeNavigationTarget(value, fallback = null, options = {}
   if (!isSafeSameOriginUrl(value, options)) return fallback;
   const parsedPair = _parse(value, options.base);
   const { parsed } = parsedPair;
-  return `${parsed.pathname}${parsed.search}${parsed.hash}` || "/";
+  const target = `${parsed.pathname}${parsed.search}${parsed.hash}` || "/";
+  // The INPUT being same-origin does not guarantee the emitted path is safe to
+  // hand to a navigation sink. The URL parser normalizes backslashes to
+  // forward slashes, so a same-origin URL such as
+  // `https://app.example//evil.example/phish` yields the pathname
+  // `//evil.example/phish`. Assigning that string to `location.href` (or
+  // passing it to window.open) re-parses it as a network-path reference and
+  // navigates to https://evil.example/phish — an open redirect past this gate.
+  // Re-validate the normalized output through the same same-origin predicate;
+  // a path that would resolve to another origin is rejected. This also covers
+  // `/\`, `\\`, `\/` and the `///` variants produced by backslash sequences.
+  return isSafeSameOriginUrl(target, options) ? target : fallback;
 }
 
 /**
