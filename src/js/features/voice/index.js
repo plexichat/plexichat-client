@@ -24,7 +24,7 @@ export async function showVoiceRecorder() {
         recorder.className = 'voice-recorder-panel';
         recorder.innerHTML = `
             <div class="voice-recorder-inner">
-                <div class="voice-recorder-status">
+                <div class="voice-recorder-status" role="status" aria-live="polite">
                     <span class="voice-rec-dot"></span>
                     <span id="voice-rec-timer">0:00</span>
                 </div>
