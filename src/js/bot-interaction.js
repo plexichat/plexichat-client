@@ -70,7 +70,7 @@ var BotInteractionHandler = window.BotInteractionHandler || {
 
         // Show loading on clicked button
         var btn = document.querySelector('[data-custom-id="' + String(customId).replace(/"/g, '&quot;') + '"]');
-        if (btn) { btn.disabled = true; btn.dataset.originalText = btn.textContent; btn.innerHTML = window.renderSpinner('xs') + ' ' + btn.textContent; }
+        if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.dataset.originalText = btn.textContent; btn.innerHTML = window.renderSpinner('xs') + ' ' + btn.textContent; }
 
         // Respond with deferred update
         if (channelId && data.interaction_token) {
@@ -83,7 +83,10 @@ var BotInteractionHandler = window.BotInteractionHandler || {
 
         // Reload messages
         if (channelId && typeof loadMessages === 'function') {
-            setTimeout(function() { loadMessages(channelId); }, 500);
+            setTimeout(function() {
+                loadMessages(channelId);
+                if (btn) btn.removeAttribute('aria-busy');
+            }, 500);
         }
     },
 
