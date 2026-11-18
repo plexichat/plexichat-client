@@ -296,6 +296,10 @@ export function startStatusPolling() {
   }
 
   pollServerStatus();
+  // startStatusPolling can be called from both the visibility handler and the
+  // WebSocket disconnect path. Clear any existing loop first, otherwise the
+  // old interval is orphaned and keeps polling forever.
+  if (statusPollInterval) clearInterval(statusPollInterval);
   statusPollInterval = setInterval(pollServerStatus, statusPollRate);
   window.statusPollInterval = statusPollInterval;
 }
