@@ -14,6 +14,15 @@ var NotificationManager = window.NotificationManager || {
         const userId = window.AppState?.currentUser?.id;
         return userId ? `${this._STORAGE_KEY}:${String(userId)}` : this._STORAGE_KEY;
     },
+    // Muted-channel ids are per-user preferences. Persisting them under one
+    // global key leaked a shared browser profile's mute list across accounts:
+    // switching users silently inherited (and then overwrote) another user's
+    // mutes. Scope the key the same way the notification feed is scoped.
+    _MUTED_STORAGE_KEY: 'plexichat-muted-channels',
+    _mutedStorageKey() {
+        const userId = window.AppState?.currentUser?.id;
+        return userId ? `${this._MUTED_STORAGE_KEY}:${String(userId)}` : this._MUTED_STORAGE_KEY;
+    },
     _initialized: false,
     _lastCount: 0,
     _loading: null,
@@ -292,16 +301,30 @@ var NotificationManager = window.NotificationManager || {
             return;
         }
         
-        list.innerHTML = this.notifications.map(notif => `
-            <div class="notification-item ${notif.read ? '' : 'unread'}" data-id="${notif.id}">
-                <div class="notification-avatar" id="notif-avatar-${notif.id}"></div>
+        // `notif.id` comes from the server/gateway (`srv-<id>`,
+        // `friend-<user_id>`) and is interpolated into quoted HTML attributes.
+        // A single `"` in an id used to break out of `data-id`/`id` and inject
+        // arbitrary markup + event handlers into the dropdown (stored XSS).
+        // escapeAttribute escapes quotes; escapeHtml (the fallback) does too.
+        const escAttr = (typeof window.escapeAttribute === 'function')
+            ? (v) => window.escapeAttribute(v)
+            : (typeof window.escapeHtml === 'function'
+                ? (v) => window.escapeHtml(v)
+                : (v) => String(v ?? ''));
+        const escText = (v) => (typeof window.escapeHtml === 'function' ? window.escapeHtml(v) : String(v ?? ''));
+
+        list.innerHTML = this.notifications.map(notif => {
+            const safeId = escAttr(notif.id);
+            return `
+            <div class="notification-item ${notif.read ? '' : 'unread'}" data-id="${safeId}">
+                <div class="notification-avatar" id="notif-avatar-${safeId}"></div>
                 <div class="notification-content">
-                    <div class="notification-title">${window.escapeHtml(notif.title || 'New notification')}</div>
-                    <div class="notification-preview">${window.escapeHtml(notif.content_preview || '')}</div>
-                    <div class="notification-time">${formatTimestamp(notif.created_at)}</div>
+                    <div class="notification-title">${escText(notif.title || 'New notification')}</div>
+                    <div class="notification-preview">${escText(notif.content_preview || '')}</div>
+                    <div class="notification-time">${escText(formatTimestamp(notif.created_at))}</div>
                 </div>
             </div>
-        `).join('');
+        `; }).join('');
         
         // Render avatars and add click handlers
         this.notifications.forEach(notif => {
@@ -497,19 +520,33 @@ var NotificationManager = window.NotificationManager || {
     mutedChannels: new Set(),
     
     loadMutedChannels() {
+        // Always start empty. Switch accounts to a user who has never muted a
+        // channel and there is nothing stored under their key -- without this
+        // reset the previous user's in-memory mutes carried straight over.
+        this.mutedChannels = new Set();
         try {
-            const stored = localStorage.getItem('plexichat-muted-channels');
+            const stored = localStorage.getItem(this._mutedStorageKey());
             if (stored) {
-                this.mutedChannels = new Set(JSON.parse(stored));
+                const parsed = JSON.parse(stored);
+                // Keep read/parse defensive: a tampered or corrupt entry must
+                // not grow an unbounded set of non-string ids.
+                this.mutedChannels = new Set(
+                    (Array.isArray(parsed) ? parsed : []).slice(-200).map(String)
+                );
             }
         } catch (e) {
             console.warn('Failed to load muted channels:', e);
         }
     },
-    
+
     saveMutedChannels() {
         try {
-            localStorage.setItem('plexichat-muted-channels', JSON.stringify([...this.mutedChannels]));
+            // Cap the persisted list: a long-lived profile that has visited
+            // many channels must not accumulate an unbounded mute map.
+            localStorage.setItem(
+                this._mutedStorageKey(),
+                JSON.stringify([...this.mutedChannels].slice(-200))
+            );
         } catch (e) {
             console.warn('Failed to save muted channels:', e);
         }
