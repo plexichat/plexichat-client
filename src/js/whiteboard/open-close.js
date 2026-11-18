@@ -274,11 +274,11 @@ export function createOpenClose(ctx) {
         '<div class="whiteboard-toolbar" style="padding:8px 12px;background:#16161f;border-bottom:1px solid #2a2a36;display:flex;align-items:center;gap:12px;flex-shrink:0;">' +
           '<div class="whiteboard-field">' +
             '<label for="' + MODAL_ID + '-color-std"><i class="ph ph-palette"></i></label>' +
-            '<input type="color" id="' + MODAL_ID + '-color-std" value="#e6e6e6">' +
+            '<input type="color" id="' + MODAL_ID + '-color-std" aria-label="Stroke color" value="#e6e6e6">' +
           '</div>' +
           '<div class="whiteboard-field">' +
             '<label for="' + MODAL_ID + '-width-std"><i class="ph ph-circle"></i></label>' +
-            '<input type="range" id="' + MODAL_ID + '-width-std" min="1" max="20" value="3">' +
+            '<input type="range" id="' + MODAL_ID + '-width-std" aria-label="Stroke width" min="1" max="20" value="3">' +
           '</div>' +
           '<button id="' + MODAL_ID + '-tool-pen-std" class="whiteboard-tool-btn active" title="Pen" aria-label="Pen"><i class="ph ph-pencil-simple"></i></button>' +
           '<button id="' + MODAL_ID + '-tool-select-std" class="whiteboard-tool-btn" title="Select / move / resize" aria-label="Select / move / resize"><i class="ph ph-cursor"></i></button>' +
