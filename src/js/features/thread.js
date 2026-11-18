@@ -159,7 +159,7 @@ function renderThreadsList(threads, archived=false) {
     el.innerHTML = threads.map(t => {
         const state = t.state || (t.locked?'locked':'active');
         const count = t.message_count ?? 0;
-        return `<div class="thread-row" data-thread-id="${window.escapeAttribute(String(t.id))}">
+        return `<div class="thread-row" data-thread-id="${window.escapeAttribute(String(t.id))}" role="button" tabindex="0" aria-label="Open thread ${window.escapeAttribute(t.name || "Untitled")}">
             <div class="thread-row-main">
                 <span class="thread-name">${window.escapeHtml(t.name||'Untitled')}</span>
                 <span class="thread-meta">${window.escapeHtml(state)} · ${count} msgs</span>
@@ -167,7 +167,16 @@ function renderThreadsList(threads, archived=false) {
             <span class="thread-chevron"><i class="ph ph-caret-right"></i></span>
         </div>`;
     }).join('');
-    el.querySelectorAll('.thread-row').forEach(row => row.addEventListener('click', () => openThread(row.dataset.threadId)));
+    el.querySelectorAll('.thread-row').forEach(row => {
+        const open = () => openThread(row.dataset.threadId);
+        row.addEventListener('click', open);
+        row.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                open();
+            }
+        });
+    });
 }
 
 export async function showCreateThreadModal(parentMessageId=null) {
