@@ -6,6 +6,8 @@
  * in the caller's ``onExport`` callback.
  */
 
+import { safeDownloadFilename } from '../../../shared/download-filename.js';
+
 export const EXPORT_FORMATS = [
     { value: 'csv', label: 'CSV (.csv)', hint: 'Plain text, one sheet per file.' },
     { value: 'xlsx', label: 'Excel workbook (.xlsx)', hint: 'Keeps cell types and formulas.' },
@@ -22,7 +24,9 @@ export function downloadBlob(blob, filename, doc = globalThis.document) {
     const url = URL.createObjectURL(blob);
     const anchor = doc.createElement('a');
     anchor.href = url;
-    anchor.download = filename;
+    // `filename` may originate from an API response or a workbook title. Bound
+    // it here so every blob download through this helper gets a safe basename.
+    anchor.download = safeDownloadFilename(filename, 'workbook');
     doc.body.appendChild(anchor);
     anchor.click();
     anchor.remove();

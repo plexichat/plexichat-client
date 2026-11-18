@@ -15,6 +15,7 @@ import {
 } from '../../../../api/sum.js';
 import { buildCellDiff, createAuditTrail, renderConflictResolver } from '../workspace-conflict.js';
 import { downloadBlob, renderExportDialog } from '../local-viewer/export-dialog.js';
+import { safeDownloadFilename } from '../../../shared/download-filename.js';
 
 // ── Import mapping wizard ────────────────────────────────────────────────────
 //
@@ -512,7 +513,10 @@ export function installIo(ctx) {
         const url = URL.createObjectURL(blob);
         const anchor = document.createElement('a');
         anchor.href = url;
-        anchor.download = result.filename || `sheet-${state.activeSheetId}.csv`;
+        anchor.download = safeDownloadFilename(
+            result.filename || `sheet-${state.activeSheetId}.csv`,
+            'sheet.csv',
+        );
         document.body.appendChild(anchor);
         anchor.click();
         anchor.remove();
@@ -611,7 +615,10 @@ export function installIo(ctx) {
             const url = URL.createObjectURL(blob);
             const anchor = document.createElement('a');
             anchor.href = url;
-            anchor.download = result.filename || `${state.title || 'workbook'}.xlsx`;
+            anchor.download = safeDownloadFilename(
+                result.filename || `${state.title || 'workbook'}.xlsx`,
+                'workbook.xlsx',
+            );
             document.body.appendChild(anchor);
             anchor.click();
             anchor.remove();
@@ -746,7 +753,10 @@ export function installIo(ctx) {
             const url = URL.createObjectURL(blob);
             const anchor = document.createElement('a');
             anchor.href = url;
-            anchor.download = result.filename || `${state.title || 'workbook'}.plexisum`;
+            anchor.download = safeDownloadFilename(
+                result.filename || `${state.title || 'workbook'}.plexisum`,
+                'workbook.plexisum',
+            );
             document.body.appendChild(anchor);
             anchor.click();
             anchor.remove();

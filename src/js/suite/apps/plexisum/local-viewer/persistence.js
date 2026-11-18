@@ -2,6 +2,9 @@
  * Durability for a locally opened workbook: draft auto-save, the merge back to
  * the server, the offline cache refresh and the file download.
  */
+
+import { safeDownloadFilename } from '../../../shared/download-filename.js';
+
 export function installPersistence(ctx) {
     const { handle, filename, onResyncFromServer, state, linkedToServer, draftId, draftBaseline, banner, api, live } = ctx;
     async function autoSave() {
@@ -135,7 +138,10 @@ export function installPersistence(ctx) {
             const url = URL.createObjectURL(blob);
             const anchor = document.createElement('a');
             anchor.href = url;
-            anchor.download = filename || `${handle.workbook.title || 'workbook'}.plexisum`;
+            anchor.download = safeDownloadFilename(
+                filename || `${handle.workbook.title || 'workbook'}.plexisum`,
+                'workbook.plexisum',
+            );
             document.body.appendChild(anchor);
             anchor.click();
             anchor.remove();

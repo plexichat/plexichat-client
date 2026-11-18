@@ -13,6 +13,7 @@ import {
     redeemStashDownloadTicket,
 } from '../../../api/stash.js';
 import { renderStashItemPreview } from './preview.js';
+import { safeDownloadFilename } from '../../shared/download-filename.js';
 import {
     createPreviewControls,
     createPreviewTransformer,
@@ -73,7 +74,10 @@ export async function downloadStashItem(item) {
     anchor.href = url;
     anchor.target = '_blank';
     anchor.rel = 'noopener noreferrer';
-    anchor.download = String(item.title || 'download');
+    // A shared item's title is app data, not a path chosen by the user. Keep
+    // directory/traversal segments, control chars and over-long names out of
+    // the suggested filename.
+    anchor.download = safeDownloadFilename(item.title, 'download');
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();

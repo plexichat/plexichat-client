@@ -23,8 +23,25 @@ import { ClientWAL } from './client-wal.js';
 var SumRealtime = window.SumRealtime || (function () {
     "use strict";
 
-    /** @type {Object<string, {baseRevision: number, onOp: ?Function, onSync: ?Function}>} */
-    var subscriptions = {};
+    /**
+     * Subscription registry keyed by workbook id. The key is external input:
+     * deep links, artifact ids and SUM_OP/SUM_SYNC gateway frames all supply it.
+     * With a plain `{}`, `subscriptions['__proto__'] = {...}` rewrites the map's
+     * prototype and `subscriptions['constructor']` (or any key inherited after
+     * an unrelated prototype pollution) resolves to a truthy value, so a frame
+     * for a workbook nobody subscribed to could dispatch into an inherited
+     * callback. A null-prototype map plus own-property reads keeps dispatch
+     * capability-checked: only an explicit subscribe() can register a handler.
+     * @type {Object<string, {baseRevision: number, onOp: ?Function, onSync: ?Function}>}
+     */
+    var subscriptions = Object.create(null);
+
+    /** Own-property helpers; never consult the prototype chain. */
+    function subscriptionFor(key) {
+        return Object.prototype.hasOwnProperty.call(subscriptions, key)
+            ? subscriptions[key]
+            : null;
+    }
 
     /**
      * Replay a workbook's pending client-WAL operations against the REST
@@ -114,7 +131,8 @@ var SumRealtime = window.SumRealtime || (function () {
      */
     function resubscribeAll() {
         for (const workbookId of Object.keys(subscriptions)) {
-            const sub = subscriptions[workbookId];
+            const sub = subscriptionFor(workbookId);
+            if (!sub) continue;
 
             // Replay any pending WAL ops first (page reload or a failed
             // flush while offline), then re-establish the subscription. The
@@ -160,7 +178,7 @@ var SumRealtime = window.SumRealtime || (function () {
      */
     function handleGatewayOp(data) {
         if (!data) return;
-        const sub = subscriptions[String(data.workbook_id)];
+        const sub = subscriptionFor(String(data.workbook_id));
         if (sub && sub.onOp) {
             try {
                 sub.onOp(data);
@@ -177,7 +195,7 @@ var SumRealtime = window.SumRealtime || (function () {
      */
     function handleGatewaySync(data) {
         if (!data) return;
-        const sub = subscriptions[String(data.workbook_id)];
+        const sub = subscriptionFor(String(data.workbook_id));
         if (sub && sub.onSync) {
             try {
                 sub.onSync(data);
@@ -189,7 +207,7 @@ var SumRealtime = window.SumRealtime || (function () {
 
     /** @returns {boolean} Whether a subscription exists for a workbook. */
     function has(workbookId) {
-        return workbookId != null && !!subscriptions[String(workbookId)];
+        return workbookId != null && !!subscriptionFor(String(workbookId));
     }
 
     return {
