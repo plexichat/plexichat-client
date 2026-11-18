@@ -21,7 +21,7 @@ export async function showBookmarksModal(conversationId = null) {
                     <button class="icon-btn" data-close aria-label="Close">&times;</button>
                 </div>
                 <div class="modal-body">
-                    <div id="bookmarks-list" class="feature-list"></div>
+                    <div id="bookmarks-list" class="feature-list" aria-live="polite"></div>
                 </div>
             </div>
         `;

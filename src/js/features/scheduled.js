@@ -23,7 +23,7 @@ export async function showScheduledMessagesModal() {
                 </div>
                 <div class="modal-body">
                     <button class="btn btn-primary btn-sm" id="create-scheduled-msg-btn" style="margin-bottom:12px;">+ Schedule a Message</button>
-                    <div id="scheduled-messages-list" class="feature-list"></div>
+                    <div id="scheduled-messages-list" class="feature-list" aria-live="polite"></div>
                 </div>
             </div>
         `;

@@ -229,7 +229,7 @@ export async function openThread(threadId) {
                 <h3 id="thread-title">Thread</h3>
                 <button class="icon-btn" id="thread-close-btn" aria-label="Close thread"><i class="ph ph-x"></i></button>
             </div>
-            <div id="thread-messages" class="thread-messages"></div>
+            <div id="thread-messages" class="thread-messages" aria-live="polite"></div>
             <form id="thread-form" class="thread-form"><input id="thread-input" class="form-input" placeholder="Reply in thread…" autocomplete="off"><button type="submit" class="btn btn-primary">Send</button></form>
             <div class="thread-actions-bar">
                 <button id="thread-join-btn" class="btn btn-secondary btn-sm">Join</button>
