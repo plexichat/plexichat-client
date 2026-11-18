@@ -24,6 +24,21 @@
  * dependency-free and side-effect-ordered.
  */
 (function () {
+    // Gate debug logging. The client has ~86 console.log calls; left on, they
+    // add noise (and can leak internals) in production. Enable with ?debug or
+    // localStorage.plexi-debug = "1".
+    var _pcDebug = false;
+    try {
+        var _pcDebugParams = new URLSearchParams(window.location.search);
+        _pcDebug = _pcDebugParams.has("debug")
+            || window.localStorage.getItem("plexi-debug") === "1";
+    } catch (e) {
+        _pcDebug = false;
+    }
+    if (!_pcDebug) {
+        console.log = function () {};
+    }
+
     function normalizeHexColor(color) {
         if (typeof color !== 'string') return '#4ade80';
         var normalized = color.trim();
