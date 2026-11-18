@@ -35,6 +35,11 @@ import {
 } from './cache.js';
 import { safeStorageRemove } from './storage.js';
 import { navigateTo, prepareFetch } from './url-safety.js';
+import {
+  BoundedRequestDedup,
+  createDedupKey,
+  credentialFingerprint,
+} from './request-dedup.js';
 
 /**
  * Pending requests for deduplication
@@ -70,7 +75,31 @@ function _credentialedFetchTarget(url, headers = {}) {
   return prepared;
 }
 
-const _pendingRequests = new Map();
+/**
+ * In-flight GET dedup. Bounded and keyed by the full credentialed URL plus a
+ * fingerprint of the active credential — see ./request-dedup.js. The old
+ * unbounded `${method}:${endpoint}` Map let one user's in-flight response be
+ * handed to another user on the same path, and let a hung fetch pin waiters.
+ * @type {BoundedRequestDedup}
+ */
+const _pendingRequests = new BoundedRequestDedup();
+
+/**
+ * Scope of the credential + API origin currently issuing requests. Only a
+ * short, non-reversible fingerprint is kept; the bearer itself never becomes
+ * part of a key, is never persisted and is never logged.
+ * @returns {string}
+ */
+function _requestCredentialScope() {
+  // Both fields are kept in sync by init()/_setAccessToken()/the silent
+  // refresh path, so reading state avoids a second storage round-trip (and
+  // any side effects) on every request.
+  const token = state.token || state.accessToken || "";
+  return `${state.baseUrl || ""}|u:${credentialFingerprint(token)}`;
+}
+
+/** Last scope observed by request(); a change invalidates all cached bodies. */
+let _lastRequestScope = null;
 
 /**
  * Rate limit tracking — keyed by bucket header when present, with an
@@ -122,6 +151,13 @@ const _retryQueue = [];
 /** @type {number} */
 let _sessionGeneration = 0;
 
+/**
+ * Bumped on every successful mutation. A GET that started before a write must
+ * not repopulate the cache with its pre-write body when it finally settles.
+ * @type {number}
+ */
+let _mutationGeneration = 0;
+
 /** @type {Set<AbortController>} */
 const _activeControllers = new Set();
 
@@ -167,6 +203,9 @@ async function _initAsync(apiUrl, bearerToken = null) {
   }
 
   _cache.clear();
+  // A re-init may be a different signed-in user. Never let an in-flight GET
+  // from the previous session be handed to the new one on the same path.
+  _pendingRequests.clear();
   _loadPersistentCache();
 
   return PlexiAPI;
@@ -409,8 +448,12 @@ async function _trySilentTokenRefresh() {
       const token =
         body && (body.token || body.access_token || body.data?.token);
       if (token) {
+        // The rotated value is a bearer SESSION token: keep it only in the
+        // bearer slot (login/register/OAuth/2FA all follow this rule). Writing
+        // it to the X-API-Access-Token slot would clobber a distinct,
+        // legitimately registered API access token and echo the session
+        // credential as a second header on every subsequent request.
         state.token = token;
-        _setAccessToken(token);
       } else {
         // Cookie flow: drop any stale in-memory bearer (and the DOM bootstrap
         // copy) so the freshly rotated cookie is the only credential sent.
@@ -446,6 +489,22 @@ async function _trySilentTokenRefresh() {
 async function request(method, endpoint, data = null, useCache = true, retryCount = 0, timeout = 30000) {
   const cacheKey = `${method}:${endpoint}`;
   const requestGeneration = _sessionGeneration;
+  const mutationGeneration = _mutationGeneration;
+
+  const credentialScope = _requestCredentialScope();
+  if (credentialScope !== _lastRequestScope) {
+    // The credential or API origin changed since the last request. Nothing
+    // cached or in flight under the previous identity may be served now, even
+    // though the endpoint path is identical (defense in depth for token swaps
+    // that do not go through init()/clearSessionState()).
+    _lastRequestScope = credentialScope;
+    _cache.clear();
+    _etagCache.clear();
+    _pendingRequests.clear();
+  }
+  const dedupKey = method === "GET"
+    ? createDedupKey(method, `${state.baseUrl}${endpoint}`, credentialScope)
+    : null;
 
   // Capture what the conditional path needs BEFORE the fresh-cache check
   // below: _getCached() DROPS an expired entry, so a lookup taken afterwards
@@ -463,7 +522,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
   }
 
   if (method === "GET") {
-    const pending = _pendingRequests.get(cacheKey);
+    const pending = _pendingRequests.get(dedupKey);
     if (pending) {
       return await pending;
     }
@@ -549,7 +608,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
           if (requestGeneration !== _sessionGeneration) {
             return { error: { code: 0, message: "Session ended" } };
           }
-          if (method === "GET") _pendingRequests.delete(cacheKey);
+          if (method === "GET") _pendingRequests.delete(dedupKey);
           return request(method, endpoint, data, useCache, retryCount + 1);
         }
         throw fetchError;
@@ -569,7 +628,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
           if (requestGeneration !== _sessionGeneration) {
             return { error: { code: 0, message: "Session ended" } };
           }
-          if (method === "GET") _pendingRequests.delete(cacheKey);
+          if (method === "GET") _pendingRequests.delete(dedupKey);
           return request(method, endpoint, data, useCache, retryCount + 1);
         }
 
@@ -620,7 +679,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
               // request would await itself forever — the caller hangs, the
               // sign-out below never runs, and every later /users/@me waits
               // on the same dead promise for the life of the page.
-              if (method === "GET") _pendingRequests.delete(cacheKey);
+              if (method === "GET") _pendingRequests.delete(dedupKey);
               return request(method, endpoint, data, false, retryCount + 1);
             }
             console.log("Session expired, signing out...");
@@ -661,7 +720,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
               // Drop our own pending-dedup entry first: recursing with the
               // same cacheKey would otherwise find THIS in-flight promise and
               // await itself forever.
-              if (method === "GET") _pendingRequests.delete(cacheKey);
+              if (method === "GET") _pendingRequests.delete(dedupKey);
               return request(method, endpoint, data, false, retryCount + 1);
             }
           }
@@ -711,7 +770,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
           // (guarded so a mid-flight session change cannot repopulate the new
           // session's cache with the old session's body, mirroring the 200
           // path below).
-          if (requestGeneration === _sessionGeneration) {
+          if (requestGeneration === _sessionGeneration && mutationGeneration === _mutationGeneration) {
             _setCache(cacheKey, cached, _getCacheTTL(endpoint));
           }
           return cached;
@@ -731,11 +790,22 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
         return { error: { code: response.status || 0, message: `Request failed (${response.status})` } };
       }
 
-      if (method === "GET" && !result.error && requestGeneration === _sessionGeneration) {
+      if (
+        method === "GET" && !result.error &&
+        requestGeneration === _sessionGeneration &&
+        mutationGeneration === _mutationGeneration
+      ) {
         _setCache(cacheKey, result, _getCacheTTL(endpoint));
       }
 
       if (method !== "GET" && !result.error) {
+        // A successful mutation may have changed any of the resources other
+        // callers are coalescing. Drop in-flight dedup state so the next GET
+        // cannot reuse a promise (or cached body) from before the write, and
+        // stop any GET that started earlier from caching its pre-write body
+        // when it settles later.
+        _mutationGeneration += 1;
+        _pendingRequests.clear();
         await _invalidateRelatedCaches(endpoint);
       }
 
@@ -744,14 +814,14 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
       return { error: { code: 0, message: error?.message || String(error) } };
     } finally {
       if (method === "GET") {
-        _pendingRequests.delete(cacheKey);
+        _pendingRequests.delete(dedupKey);
       }
       _activeControllers.delete(controller);
     }
   })();
 
   if (method === "GET") {
-    _pendingRequests.set(cacheKey, requestPromise);
+    _pendingRequests.set(dedupKey, requestPromise);
   }
 
   return requestPromise;
