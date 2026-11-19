@@ -445,7 +445,7 @@ async function openMemberRolesModal(member) {
             return `
                 <div class="role-selection-item ${hasRole ? 'active' : ''}" data-role-id="${window.escapeAttribute(String(role.id))}" style="${colorStyle}">
                     <span>${window.escapeHtml(role.name)}</span>
-                    <input type="checkbox" ${hasRole ? 'checked' : ''}>
+                    <input type="checkbox" aria-label="${window.escapeAttribute(role.name)}" ${hasRole ? 'checked' : ''}>
                 </div>
             `;
         }).join('');
