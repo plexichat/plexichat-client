@@ -38,6 +38,20 @@ export const settingsEscapeAttribute = typeof escapeAttribute === 'function'
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
 
+// `type` is interpolated into the toast's class list, so it must come from a
+// fixed allowlist. An untrusted value containing spaces could otherwise tack
+// arbitrary classes onto the live region (UI redressing — e.g. `hidden` to make
+// an error invisible, or `danger` to spoof a warning) and desync aria-live.
+const TOAST_TYPES = new Set(['info', 'success', 'error', 'warning']);
+
+// A gateway event or a burst of API errors can route through this helper many
+// times at once. Without a cap the shared container grows unbounded (each node
+// survives ~3.3s), stalling the DOM until the browser becomes unresponsive.
+// Track only nodes created here so a coexisting manager's nodes are untouched,
+// and keep only the newest few one-shot toasts (matching ui/toast.js).
+const MAX_LIVE_TOASTS = 8;
+const liveToasts = [];
+
 /**
  * Shows a toast notification
  * @param {string} message - Message to display
@@ -47,6 +61,8 @@ export const settingsEscapeAttribute = typeof escapeAttribute === 'function'
  * @name showToast
  */
 export function showToast(message, type = 'info') {
+    const safeType = TOAST_TYPES.has(type) ? type : 'info';
+
     let container = document.getElementById('toast-container');
     if (!container) {
         container = document.createElement('div');
@@ -55,12 +71,25 @@ export function showToast(message, type = 'info') {
         document.body.appendChild(container);
     }
 
+    // Retire the oldest tracked toasts before adding a new one. Only toasts
+    // created here are in `liveToasts`, so other surfaces' nodes are left alone.
+    while (liveToasts.length >= MAX_LIVE_TOASTS) {
+        const oldest = liveToasts.shift();
+        if (oldest) oldest.remove();
+    }
+
     const toast = document.createElement('div');
-    toast.className = `toast ${type}`;
+    toast.className = `toast ${safeType}`;
+    toast.setAttribute('role', 'status');
+    toast.setAttribute('aria-live', safeType === 'error' ? 'assertive' : 'polite');
+    // The message is always a text node; never route it through an HTML sink.
     toast.textContent = message;
+    liveToasts.push(toast);
     container.appendChild(toast);
 
     setTimeout(() => {
+        const idx = liveToasts.indexOf(toast);
+        if (idx !== -1) liveToasts.splice(idx, 1);
         toast.style.opacity = '0';
         setTimeout(() => toast.remove(), 300);
     }, 3000);
