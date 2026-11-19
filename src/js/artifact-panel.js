@@ -568,7 +568,7 @@ var ArtifactPanel = (function () {
         '</div>' +
       '</div>' +
       '<div class="artifact-panel-body">' + sanitizeHtml(config.contentHtml || "") + '</div>' +
-      '<div class="artifact-panel-status-bar" id="' + escapeHtml(config.modalId) + '-status-bar"></div>' +
+      '<div class="artifact-panel-status-bar" id="' + escapeHtml(config.modalId) + '-status-bar" role="status" aria-live="polite"></div>' +
       '<div class="artifact-panel-resize-handle" data-direction="se"></div>';
 
     if (embedded) {
