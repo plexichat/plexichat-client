@@ -16,9 +16,9 @@ _showRecordingConsentModal() {
         modal.className = 'modal recording-consent-modal';
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content">
+            <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="recording-consent-title">
                 <div class="modal-header">
-                    <h2><i class="ph ph-warning"></i> Recording in Progress</h2>
+                    <h2 id="recording-consent-title"><i class="ph ph-warning"></i> Recording in Progress</h2>
                 </div>
                 <div class="modal-body">
                     <p>This voice call is being recorded.</p>
