@@ -126,6 +126,7 @@ _showParticipantContextMenu(e, peerId) {
         const menu = document.createElement('div');
         menu.id = 'voice-context-menu';
         menu.className = 'voice-context-menu';
+        menu.setAttribute('role', 'menu');
         menu.style.left = e.clientX + 'px';
         menu.style.top = e.clientY + 'px';
 
@@ -142,6 +143,8 @@ _showParticipantContextMenu(e, peerId) {
         // both values strictly as data, so no bridge is involved.
         const muteItem = document.createElement('div');
         muteItem.className = 'voice-context-menu-item';
+        muteItem.setAttribute('role', 'menuitem');
+        muteItem.tabIndex = 0;
         muteItem.dataset.action = 'mute';
         muteItem.textContent = `${isMuted ? 'Unmute' : 'Mute'} @${username}`;
 
@@ -160,6 +163,8 @@ _showParticipantContextMenu(e, peerId) {
 
         const profileItem = document.createElement('div');
         profileItem.className = 'voice-context-menu-item';
+        profileItem.setAttribute('role', 'menuitem');
+        profileItem.tabIndex = 0;
         profileItem.dataset.action = 'profile';
         profileItem.textContent = 'View Profile';
 
