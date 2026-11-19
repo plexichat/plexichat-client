@@ -42,7 +42,7 @@ export async function showOnboardingPresets(serverId) {
             <div class="feature-preset-icon">${presetIcons[preset.key || preset] || '<i class="ph ph-target"></i>'}</div>
             <div class="feature-preset-name">${window.escapeHtml(preset.name || preset.key || preset)}</div>
             <div class="feature-preset-desc">${window.escapeHtml(preset.description || 'Quick setup for your server')}</div>
-            <button class="btn btn-primary btn-sm feature-apply-preset-btn" data-preset="${window.escapeAttribute(preset.key || preset)}">Apply</button>
+            <button class="btn btn-primary btn-sm feature-apply-preset-btn" data-preset="${window.escapeAttribute(preset.key || preset)}" aria-label="Apply ${window.escapeAttribute(preset.name || preset.key || preset)} preset">Apply</button>
         </div>
     `).join('');
 
