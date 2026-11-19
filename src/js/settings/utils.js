@@ -4,6 +4,15 @@
  */
 
 import { writeLocalSetting } from './storage.js';
+// Bind the canonical escapers directly rather than reading the mutable
+// `window.escapeHtml` / `window.escapeAttribute` bridges. ui/index.js installs
+// those as plain writable globals; a page script or DOM clobbering that swaps
+// them for identity functions before this module loads used to make every
+// settings sink below an XSS vector, and the old guard could not tell because
+// an identity function still satisfies `typeof === 'function'`. A module import
+// is immutable and independent of load order, so these helpers are now safe
+// no matter what happens to the global bridge.
+import { escapeHtml, escapeAttribute } from '../ui/sanitize.js';
 
 /**
  * Escapes HTML special characters in a string
@@ -13,13 +22,7 @@ import { writeLocalSetting } from './storage.js';
  * @export
  * @name settingsEscapeHtml
  */
-export const settingsEscapeHtml = typeof escapeHtml === 'function'
-    ? escapeHtml
-    : (text) => {
-        const div = document.createElement('div');
-        div.textContent = text;
-        return div.innerHTML;
-    };
+export const settingsEscapeHtml = escapeHtml;
 
 /**
  * Escapes HTML attribute special characters in a string
@@ -29,14 +32,7 @@ export const settingsEscapeHtml = typeof escapeHtml === 'function'
  * @export
  * @name settingsEscapeAttribute
  */
-export const settingsEscapeAttribute = typeof escapeAttribute === 'function'
-    ? escapeAttribute
-    : (value) => String(value ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
+export const settingsEscapeAttribute = escapeAttribute;
 
 // `type` is interpolated into the toast's class list, so it must come from a
 // fixed allowlist. An untrusted value containing spaces could otherwise tack

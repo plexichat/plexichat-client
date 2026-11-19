@@ -259,6 +259,13 @@ export async function handleConfirm2FA(e) {
     document.getElementById('2fa-confirm-code').value = '';
     error.textContent = '';
 
+    // Setup is complete. Hiding the panel is not enough: the QR URL encodes
+    // the TOTP secret and the secret + backup codes are still live, valid
+    // credentials sitting in the document. A later DOM bug, an extension, or
+    // a screenshot of the still-hidden panel could harvest them, so wipe every
+    // copy now (the same way cancel and disable already do).
+    clear2FASetupCredentials();
+
     if (currentUser) currentUser.totp_enabled = true;
     await load2FAStatus();
 }
