@@ -148,12 +148,18 @@ var ArtifactEditor = (function () {
         const myId = String(me.id != null ? me.id : me.user_id);
         // Author can always edit their own artifact.
         if (artifact && String(artifact.author_id) === myId) return true;
-        // Server permission `artifact.edit` overrides otherwise.
+        // Server permission `artifact.edit` overrides otherwise. Grant keys are
+        // read from OWN properties only: a polluted Object.prototype that
+        // supplies `artifact.edit` must not fabricate edit rights.
         const perms = me.permissions || me.server_permissions || {};
-        if (typeof perms === "object" && perms["artifact.edit"]) return true;
+        if (typeof perms === "object"
+            && Object.prototype.hasOwnProperty.call(perms, "artifact.edit")
+            && perms["artifact.edit"]) return true;
         if (window.AppState && window.AppState.currentServer) {
             const sp = window.AppState.currentServer.permissions;
-            if (sp && sp["artifact.edit"]) return true;
+            if (sp && typeof sp === "object"
+                && Object.prototype.hasOwnProperty.call(sp, "artifact.edit")
+                && sp["artifact.edit"]) return true;
         }
         return false;
     }

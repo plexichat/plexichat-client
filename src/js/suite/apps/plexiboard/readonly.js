@@ -13,6 +13,15 @@ export const EDIT_SCOPE = 'artifact.edit';
 
 const READONLY_REASON = `You have view access to this board. Editing requires the ${EDIT_SCOPE} permission.`;
 
+/** Read the first non-null value that lives on the object itself (never inherited). */
+function firstOwn(obj, keys) {
+    if (!obj || typeof obj !== 'object') return undefined;
+    for (const key of keys) {
+        if (Object.prototype.hasOwnProperty.call(obj, key) && obj[key] != null) return obj[key];
+    }
+    return undefined;
+}
+
 /**
  * Decide whether the current user may edit a board. Fail closed.
  *
@@ -25,26 +34,26 @@ const READONLY_REASON = `You have view access to this board. Editing requires th
  */
 export function canEditBoard(artifact, options = {}) {
     if (options.forceReadOnly === true) return false;
-    const permissions = artifact?.my_permissions ?? artifact?.permissions;
+    // Permission and identity fields are read from OWN properties only: a
+    // polluted Object.prototype must not invent `can_edit`, scopes or ownership.
+    const permissions = firstOwn(artifact, ['my_permissions', 'permissions']);
 
-    if (permissions && typeof permissions === 'object' && !Array.isArray(permissions)) {
+    if (permissions && typeof permissions === 'object' && !Array.isArray(permissions)
+        && firstOwn(permissions, ['can_edit']) !== undefined) {
         if (permissions.can_edit === false) return false;
         if (permissions.can_edit === true) return true;
     }
 
     const scopes = Array.isArray(permissions) ? permissions
-        : (Array.isArray(artifact?.scopes) ? artifact.scopes : []);
+        : (Array.isArray(firstOwn(artifact, ['scopes'])) ? firstOwn(artifact, ['scopes']) : []);
     // A wildcard is deliberately NOT accepted: read-only enforcement fails
     // closed when the exact edit scope is missing.
     if (scopes.includes(EDIT_SCOPE)) return true;
 
-    const ownerId = artifact?.owner_id ?? artifact?.ownerId ?? artifact?.author_id ?? artifact?.authorId;
-    const userId = options.currentUserId
-        ?? options.currentUser?.id
-        ?? options.currentUser?.user_id
-        ?? options.currentUser?.userId;
-    if (ownerId !== null && ownerId !== undefined && userId !== null && userId !== undefined
-        && String(ownerId) === String(userId)) {
+    const ownerId = firstOwn(artifact, ['owner_id', 'ownerId', 'author_id', 'authorId']);
+    const userId = firstOwn(options, ['currentUserId'])
+        ?? firstOwn(options.currentUser, ['id', 'user_id', 'userId']);
+    if (ownerId !== undefined && userId !== undefined && String(ownerId) === String(userId)) {
         return true;
     }
     return false;

@@ -59,13 +59,23 @@ function sanitizeDownloadFilename(value, fallback = "download.bin") {
 export function resolveArtifactCanDelete(artifact, currentUser) {
   if (!artifact || typeof artifact !== 'object') return false;
   const perms = artifact.my_permissions;
-  if (perms && typeof perms === 'object' && typeof perms.can_delete === 'boolean') {
+  // Read the grant from an OWN property. A polluted Object.prototype that
+  // supplies `can_delete` must never fabricate delete rights for a viewer the
+  // server did not authorize. (Keeps fail-closed on an explicit own `false`.)
+  if (perms && typeof perms === 'object'
+      && Object.prototype.hasOwnProperty.call(perms, 'can_delete')
+      && typeof perms.can_delete === 'boolean') {
     return perms.can_delete;
   }
   if (!currentUser || typeof currentUser !== 'object') return false;
-  const myId = currentUser.id != null ? currentUser.id : currentUser.user_id;
+  const myId = Object.prototype.hasOwnProperty.call(currentUser, 'id') && currentUser.id != null
+    ? currentUser.id
+    : (Object.prototype.hasOwnProperty.call(currentUser, 'user_id') ? currentUser.user_id : undefined);
   if (myId == null || myId === '') return false;
-  return artifact.author_id != null && String(artifact.author_id) === String(myId);
+  // Identity is likewise read from own properties only, so a polluted
+  // `author_id` cannot manufacture an ownership match.
+  if (!Object.prototype.hasOwnProperty.call(artifact, 'author_id') || artifact.author_id == null) return false;
+  return String(artifact.author_id) === String(myId);
 }
 
 /**

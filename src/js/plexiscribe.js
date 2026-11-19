@@ -125,18 +125,25 @@ var PlexiscribeManager = (function () {
   function canEdit(artifact) {
     // Prefer the server's authoritative per-artifact projection when present;
     // it is computed by the exact authorization path that enforces edits.
+    // Grants are read from OWN properties only so a polluted prototype cannot
+    // invent edit rights via inherited `can_edit` / `artifact.edit` keys.
     if (artifact && artifact.my_permissions && typeof artifact.my_permissions === "object") {
-      return artifact.my_permissions.can_edit === true;
+      return Object.prototype.hasOwnProperty.call(artifact.my_permissions, "can_edit")
+        && artifact.my_permissions.can_edit === true;
     }
     const me = window.AppState && window.AppState.currentUser;
     if (!me) return false; // fail closed: unknown user is never editable
     const myId = currentUserId();
     if (artifact && String(artifact.author_id) === myId) return true;
     const perms = me.permissions || me.server_permissions || {};
-    if (typeof perms === "object" && perms["artifact.edit"]) return true;
+    if (typeof perms === "object"
+        && Object.prototype.hasOwnProperty.call(perms, "artifact.edit")
+        && perms["artifact.edit"]) return true;
     if (window.AppState && window.AppState.currentServer) {
       const sp = window.AppState.currentServer.permissions;
-      if (sp && sp["artifact.edit"]) return true;
+      if (sp && typeof sp === "object"
+          && Object.prototype.hasOwnProperty.call(sp, "artifact.edit")
+          && sp["artifact.edit"]) return true;
     }
     return false;
   }

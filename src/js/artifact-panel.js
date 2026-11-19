@@ -222,18 +222,27 @@ var ArtifactPanel = (function () {
     // the same authorization path that enforces edits) wins when present.
     // Mirrors artifact-editor.js / plexiscribe.js / plexiscript.js /
     // whiteboard.js and resolveArtifactCanDelete in api/artifacts.js.
+    //
+    // Every grant key below is read from an OWN property only. A polluted
+    // Object.prototype that supplies `can_edit` / `artifact.edit` must never
+    // fabricate edit rights for a viewer the server did not authorize.
     if (artifact && artifact.my_permissions && typeof artifact.my_permissions === "object") {
-      return artifact.my_permissions.can_edit === true;
+      return Object.prototype.hasOwnProperty.call(artifact.my_permissions, "can_edit")
+        && artifact.my_permissions.can_edit === true;
     }
     var me = window.AppState && window.AppState.currentUser;
     if (!me) return false; // fail closed: unknown user is never editable
     var myId = currentUserId();
     if (artifact && String(artifact.author_id) === myId) return true;
     var perms = me.permissions || me.server_permissions || {};
-    if (typeof perms === "object" && perms["artifact.edit"]) return true;
+    if (typeof perms === "object"
+        && Object.prototype.hasOwnProperty.call(perms, "artifact.edit")
+        && perms["artifact.edit"]) return true;
     if (window.AppState && window.AppState.currentServer) {
       var sp = window.AppState.currentServer.permissions;
-      if (sp && sp["artifact.edit"]) return true;
+      if (sp && typeof sp === "object"
+          && Object.prototype.hasOwnProperty.call(sp, "artifact.edit")
+          && sp["artifact.edit"]) return true;
     }
     return false;
   }
