@@ -32,27 +32,47 @@ export function connectionLabel(state) {
     return CONNECTION_LABELS[normalizeConnection(state)];
 }
 
+/** Hard cap on how many presence rows a single feed may contribute. */
+const MAX_COLLABORATORS = 50;
+
 /**
  * Normalize raw presence entries into a bounded view model.
+ *
+ * Presence is realtime, attacker-influenced data: a malformed or oversized
+ * snapshot must not make the render path allocate an unbounded array of objects
+ * (with per-entry string work) on every update. Rows are de-duplicated by user
+ * id and the result is capped, mirroring `normalizeCursors`.
+ *
  * @param {Object[]} list
+ * @param {number} [max] Soft cap, itself bounded to `MAX_COLLABORATORS`.
  * @returns {{id: string, name: string, initials: string, isSelf: boolean, isIdle: boolean}[]}
  */
-export function normalizeCollaborators(list) {
-    return (Array.isArray(list) ? list : [])
-        .map((raw) => {
-            if (!raw || (raw.id === undefined && raw.user_id === undefined && raw.userId === undefined)) return null;
-            const name = String(raw.name || raw.username || raw.display_name || 'Guest').trim() || 'Guest';
-            const words = name.split(/\s+/).slice(0, 2);
-            const initials = words.map((word) => word[0] || '').join('').toUpperCase().slice(0, 2) || '?';
-            return {
-                id: String(raw.id ?? raw.user_id ?? raw.userId),
-                name: name.slice(0, 80),
-                initials,
-                isSelf: Boolean(raw.is_self || raw.self || raw.isSelf),
-                isIdle: String(raw.state || raw.presence || '').toLowerCase() === 'idle',
-            };
-        })
-        .filter(Boolean);
+export function normalizeCollaborators(list, max = MAX_COLLABORATORS) {
+    const requested = Number(max);
+    const limit = Math.max(1, Math.min(
+        MAX_COLLABORATORS,
+        Number.isFinite(requested) ? Math.floor(requested) : MAX_COLLABORATORS,
+    ));
+    const seen = new Set();
+    const result = [];
+    for (const raw of Array.isArray(list) ? list : []) {
+        if (!raw || (raw.id === undefined && raw.user_id === undefined && raw.userId === undefined)) continue;
+        const id = String(raw.id ?? raw.user_id ?? raw.userId);
+        if (!id || seen.has(id)) continue;
+        const name = String(raw.name || raw.username || raw.display_name || 'Guest').trim() || 'Guest';
+        const words = name.split(/\s+/).slice(0, 2);
+        const initials = words.map((word) => word[0] || '').join('').toUpperCase().slice(0, 2) || '?';
+        seen.add(id);
+        result.push({
+            id,
+            name: name.slice(0, 80),
+            initials,
+            isSelf: Boolean(raw.is_self || raw.self || raw.isSelf),
+            isIdle: String(raw.state || raw.presence || '').toLowerCase() === 'idle',
+        });
+        if (result.length >= limit) break;
+    }
+    return result;
 }
 
 /**

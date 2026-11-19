@@ -47,6 +47,36 @@ test('normalizeCollaborators maps fields, computes initials and drops invalid ro
     assert.equal(normalizeCollaborators(null).length, 0);
 });
 
+test('normalizeCollaborators de-dupes by id and bounds oversized realtime feeds', () => {
+    // A malformed/hostile presence snapshot must not make the render path
+    // allocate an unbounded array of objects on every update.
+    const huge = Array.from({ length: 5000 }, (_, i) => ({
+        id: `u${i % 25}`, // only 25 unique ids, repeated many times
+        name: `User ${i}`,
+    }));
+    const bounded = normalizeCollaborators(huge, 10);
+    assert.equal(bounded.length, 10, 'result capped at the requested limit');
+    assert.equal(new Set(bounded.map((p) => p.id)).size, 10, 'duplicate ids are dropped');
+
+    const defaultCapped = normalizeCollaborators(
+        Array.from({ length: 500 }, (_, i) => ({ id: `x${i}` })),
+    );
+    assert.equal(defaultCapped.length, 50, 'default cap applies to oversized feeds');
+
+    const one = normalizeCollaborators(PEOPLE, 1);
+    assert.equal(one.length, 1);
+    assert.equal(one[0].id, '1');
+});
+
+test('renderCollaboratorPresence stays bounded against an oversized feed', () => {
+    const huge = Array.from({ length: 1000 }, (_, i) => ({ id: `u${i}`, username: `User ${i}` }));
+    const root = renderCollaboratorPresence({ collaborators: huge, max: 5 });
+    assert.equal(root.querySelectorAll('.plexiboard-avatar').length, 5);
+    const overflow = root.querySelector('.plexiboard-avatar-overflow').textContent;
+    assert.match(overflow, /^\+\d+$/);
+    assert.ok(Number(overflow.slice(1)) <= 45, 'overflow reflects the bounded view, not the raw feed');
+});
+
 test('renderCollaboratorPresence renders avatars, self/idle state and overflow', () => {
     let clicked = null;
     const root = renderCollaboratorPresence({
