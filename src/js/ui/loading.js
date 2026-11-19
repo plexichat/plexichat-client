@@ -1,3 +1,5 @@
+import { escapeHtml } from './sanitize.js';
+
 /**
  * Loading messages with weights for random selection
  * @type {Array<{msg: string, weight: number}>}
@@ -76,7 +78,7 @@ export function renderLoadingBlock(message = 'Loading...', options = {}) {
     const variant = options.variant || 'orbital';
     const size = options.size || 'md';
     const text = getLoadingMessage(message);
-    return `<div class="skeleton-loading-overlay pcx-loading-overlay">${window.renderSpinner(size, variant)}<span class="pcx-loading-message">${window.escapeHtml(text)}</span></div>`;
+    return `<div class="skeleton-loading-overlay pcx-loading-overlay">${renderSpinner(size, variant)}<span class="pcx-loading-message">${escapeHtml(text)}</span></div>`;
 }
 
 /**
@@ -86,7 +88,7 @@ export function renderLoadingBlock(message = 'Loading...', options = {}) {
  * @returns {string} Inline loading HTML
  */
 export function renderInlineLoading(message = 'Loading...', variant = 'dots') {
-    return `<span class="inline-loading">${window.renderSpinner('sm', variant)}<span class="pcx-loading-message">${window.escapeHtml(message)}</span></span>`;
+    return `<span class="inline-loading">${renderSpinner('sm', variant)}<span class="pcx-loading-message">${escapeHtml(message)}</span></span>`;
 }
 
 /**
@@ -95,7 +97,7 @@ export function renderInlineLoading(message = 'Loading...', variant = 'dots') {
  * @returns {string} Menu loading HTML
  */
 export function renderMenuLoading(message = 'Loading...') {
-    return `<div class="pcx-loading-bar pcx-menu-loading">${window.renderSpinner('sm', 'morph')}<span class="pcx-loading-message">${window.escapeHtml(message)}</span></div>`;
+    return `<div class="pcx-loading-bar pcx-menu-loading">${renderSpinner('sm', 'morph')}<span class="pcx-loading-message">${escapeHtml(message)}</span></div>`;
 }
 
 window.PCX_LOADING_MESSAGES = PCX_LOADING_MESSAGES;
