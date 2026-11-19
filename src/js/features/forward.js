@@ -17,7 +17,7 @@ export async function showForwardModal(message) {
                     <div class="feature-forward-preview" id="forward-preview"></div>
                     <div class="form-group">
                         <label>Select Target Conversation</label>
-                        <select id="forward-target" class="form-input">
+                        <select id="forward-target" class="form-input" aria-label="Forward to">
                             <option value="">Loading channels...</option>
                         </select>
                     </div>
