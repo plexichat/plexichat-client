@@ -23,8 +23,12 @@ import {
  */
 export async function isChannelRatchetEnabled(force = false) {
     const now = Date.now();
-    if (!force && getRatchetFeatureCache() !== null && (now - getRatchetFeatureCheckedAt()) < 60000) {
-        return getRatchetFeatureCache();
+    const cached = getRatchetFeatureCache();
+    // Only a real boolean is a trustworthy cache hit. A poisoned truthy value
+    // (string/object) must not be returned as if the server had granted the
+    // feature, no matter who wrote it through the public cache slot.
+    if (!force && typeof cached === 'boolean' && (now - getRatchetFeatureCheckedAt()) < 60000) {
+        return cached;
     }
     let enabled = false;
     try {
@@ -35,10 +39,19 @@ export async function isChannelRatchetEnabled(force = false) {
                 if (Array.isArray(features)) {
                     enabled = features.some((f) => {
                         if (typeof f === 'string') return f === 'channel_ratchet_encryption';
-                        return f && (f.name === 'channel_ratchet_encryption' || f.key === 'channel_ratchet_encryption');
+                        // Read name/key as own properties only: a polluted
+                        // Object.prototype must not turn an unrelated feature
+                        // entry into a ratchet grant.
+                        if (!f || typeof f !== 'object') return false;
+                        return (Object.prototype.hasOwnProperty.call(f, 'name') && f.name === 'channel_ratchet_encryption')
+                            || (Object.prototype.hasOwnProperty.call(f, 'key') && f.key === 'channel_ratchet_encryption');
                     });
                 } else if (features && typeof features === 'object') {
-                    enabled = Boolean(features.channel_ratchet_encryption);
+                    // Own-property check: an inherited `channel_ratchet_encryption`
+                    // (prototype pollution elsewhere in the app) must not grant a
+                    // feature the server never returned.
+                    enabled = Object.prototype.hasOwnProperty.call(features, 'channel_ratchet_encryption')
+                        && Boolean(features.channel_ratchet_encryption);
                 }
             }
         }
@@ -58,7 +71,17 @@ export async function isChannelRatchetEnabled(force = false) {
  * @returns {Promise<number|null>}
  */
 export async function getChannelRatchetSnapshot(channelId) {
-    if (!channelId) return null;
+    // A truthy non-channel value (e.g. [] or {}) passed the old `!channelId`
+    // guard and reached the API/cache as String(channelId) == ''. Restrict the
+    // identifier to a non-empty string or a finite number so hostile/odd
+    // values cannot become cache keys or be sent upstream.
+    if (typeof channelId === 'string') {
+        if (channelId.trim() === '') return null;
+    } else if (typeof channelId === 'number') {
+        if (!Number.isFinite(channelId)) return null;
+    } else {
+        return null;
+    }
     if (typeof PlexiAPI === 'undefined' || typeof PlexiAPI.getChannelRatchet !== 'function') {
         return null;
     }
