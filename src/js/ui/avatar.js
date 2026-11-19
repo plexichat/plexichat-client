@@ -162,7 +162,16 @@ export function renderProfileAvatar(element, user) {
  * Shows initials as fallback if avatar doesn't exist
  * Supports both background-image (div) and src (img)
  */
-const _avatarLoadCache = new Map(); // Cache for loaded avatar URLs to avoid flickering/re-loading
+// `loadAvatarByUserId` runs for every avatar in every message/member render.
+// Keys are full avatar URLs, which include a per-load cache-bust value and an
+// untrusted id, so the set of keys grows with every distinct peer and every
+// avatar refresh. The old unbounded Map was a slow client-side memory leak (a
+// flood of messages from distinct authors, or a hostile server list, could grow
+// it without limit). Bound it with the same LRU policy used by the colour and
+// initials memos above: a hit only means "image is already loadable", so
+// evicting the oldest entries can only cost one redundant image load.
+export const AVATAR_LOAD_CACHE_CAP = 512;
+export const avatarLoadCache = new Map();
 
 export function loadAvatarByUserId(element, userId, cacheBust = null) {
     if (!element || !userId) return;
@@ -170,8 +179,10 @@ export function loadAvatarByUserId(element, userId, cacheBust = null) {
     const avatarUrl = getAvatarUrl(userId, cacheBust);
     if (!avatarUrl) return;
 
-    // Check cache first - if already loaded, apply immediately
-    if (_avatarLoadCache.has(avatarUrl)) {
+    // Check cache first - if already loaded, apply immediately. Refresh LRU
+    // recency so frequently re-rendered avatars are not the ones evicted.
+    if (avatarLoadCache.has(avatarUrl)) {
+        _memoDerive(avatarLoadCache, AVATAR_LOAD_CACHE_CAP, avatarUrl, () => true);
         const isImg = element.tagName.toLowerCase() === 'img';
         if (isImg) {
             element.src = avatarUrl;
@@ -190,7 +201,7 @@ export function loadAvatarByUserId(element, userId, cacheBust = null) {
     const img = new Image();
     img.crossOrigin = 'anonymous'; // Enable CORS to prevent OpaqueResponseBlocking
     img.onload = () => {
-        _avatarLoadCache.set(avatarUrl, true);
+        _memoDerive(avatarLoadCache, AVATAR_LOAD_CACHE_CAP, avatarUrl, () => true);
         if (isImg) {
             element.src = avatarUrl;
         } else {
