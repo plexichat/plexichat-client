@@ -3,6 +3,7 @@
  */
 
 import { getAvatarUrl, getServerIconUrl } from './media.js';
+import { sanitizeUrl } from './sanitize.js';
 
 // Only these colour syntaxes may ever reach a `style="background: ..."`
 // attribute. Callers interpolate getAvatarColor() straight into inline
@@ -133,20 +134,11 @@ export function renderAvatar(element, user, showInitials = true) {
         element.appendChild(initialsEl);
     }
 
-    // Try to load avatar image
+    // Try to load avatar image. Route through the shared safety gate + dedup
+    // so repeated renders of the same peer share one network request.
     if (userId) {
-        const avatarUrl = getAvatarUrl(userId);
-        const img = new Image();
-        img.onload = () => {
-            element.style.backgroundImage = `url(${avatarUrl})`;
-            element.style.backgroundSize = 'cover';
-            element.style.backgroundPosition = 'center';
-            // Hide initials when image loads
-            const initEl = element.querySelector('.avatar-initials');
-            if (initEl) initEl.style.display = 'none';
-        };
-        // On error, initials remain visible (already set)
-        img.src = avatarUrl;
+        const url = safeImageUrl(getAvatarUrl(userId));
+        if (url) loadAvatarImage(element, url);
     }
 }
 
@@ -173,48 +165,133 @@ export function renderProfileAvatar(element, user) {
 export const AVATAR_LOAD_CACHE_CAP = 512;
 export const avatarLoadCache = new Map();
 
+// The "already loaded" LRU above does nothing for the window *between* the
+// first render and the image settling: a dozen message rows or member-list
+// scroll passes for the same peer each construct their own Image() and fire
+// their own request. Track the single in-flight Image per full URL so those
+// callers share one load. The map is bounded too, so a flood of distinct URLs
+// whose loads never settle cannot grow it without limit (a settled load is
+// removed immediately; the cap only guards the pathological stalled case).
+export const AVATAR_INFLIGHT_CACHE_CAP = AVATAR_LOAD_CACHE_CAP;
+export const avatarInflightLoads = new Map();
+
+// Bumped on an account switch. An in-flight callback captures the epoch at
+// creation time and refuses to apply itself once the identity changed, so a
+// load started for user A can never paint their avatar onto user B's element
+// or repopulate the cache after revocation.
+let avatarCacheEpoch = 0;
+
+/**
+ * Revoke every avatar / server-icon image cache. Wired into the account-switch
+ * seam (app/lifecycle.js#clearInMemoryUserState) so a new account never
+ * inherits the previous account's loaded or in-flight images.
+ */
+export function revokeAvatarCaches() {
+    avatarCacheEpoch += 1;
+    for (const entry of avatarInflightLoads.values()) {
+        try {
+            entry.img.onload = null;
+            entry.img.onerror = null;
+        } catch { /* image already settled */ }
+    }
+    avatarInflightLoads.clear();
+    avatarLoadCache.clear();
+    avatarColorCache.clear();
+    avatarInitialsCache.clear();
+}
+
+/**
+ * Run a generated media URL through the client's shared safety gate before it
+ * is ever handed to an Image() or used as a cache key. The gate rejects raw
+ * control characters (which the URL parser would otherwise strip to smuggle a
+ * scheme) and anything that is not plain http(s); the normalized absolute URL
+ * it returns is used identically as the cache key and as `img.src`, so the two
+ * can never disagree. Returns null for an unsafe value.
+ */
+function safeImageUrl(url) {
+    return sanitizeUrl(url, ['http:', 'https:']) || null;
+}
+
+function _boundInflight(url, entry) {
+    avatarInflightLoads.set(url, entry);
+    if (avatarInflightLoads.size > AVATAR_INFLIGHT_CACHE_CAP) {
+        const oldest = avatarInflightLoads.keys().next().value;
+        if (oldest !== undefined && oldest !== url) avatarInflightLoads.delete(oldest);
+    }
+}
+
+/**
+ * Dedupe an image load by its full (safety-checked) URL. Multiple callers can
+ * register their own `apply(loaded)` waiter for the same URL; only the first
+ * constructs an Image(). Revocation on account switch detaches every waiter.
+ */
+function loadImageDeduped(url, apply, recordLoaded = true) {
+    let entry = avatarInflightLoads.get(url);
+    const isNew = !entry;
+    if (isNew) {
+        entry = {
+            img: new Image(),
+            waiters: new Set(),
+            epoch: avatarCacheEpoch,
+            settled: false,
+        };
+        _boundInflight(url, entry);
+        entry.img.crossOrigin = 'anonymous'; // Enable CORS to avoid OpaqueResponseBlocking
+        const finish = (loaded) => {
+            if (entry.settled) return;
+            entry.settled = true;
+            if (avatarInflightLoads.get(url) === entry) avatarInflightLoads.delete(url);
+            if (entry.epoch !== avatarCacheEpoch) return; // revoked by account switch
+            if (loaded && recordLoaded) {
+                _memoDerive(avatarLoadCache, AVATAR_LOAD_CACHE_CAP, url, () => true);
+            }
+            for (const waiter of entry.waiters) {
+                try { waiter(loaded); } catch { /* keep the other waiters alive */ }
+            }
+            entry.waiters.clear();
+        };
+        entry.img.onload = () => finish(true);
+        entry.img.onerror = () => finish(false);
+    }
+    // Register before assigning `src`: a synchronous test/loader can fire
+    // onload from the setter, and the waiter must already be attached.
+    if (entry.epoch === avatarCacheEpoch && !entry.settled) entry.waiters.add(apply);
+    if (isNew) {
+        try { entry.img.src = url; } catch { /* initials stay visible */ }
+    }
+    return entry.img;
+}
+
+function _applyAvatarToElement(element, url, loaded) {
+    if (!loaded) return; // initials remain visible (already set by the caller)
+    const isImg = element.tagName && element.tagName.toLowerCase() === 'img';
+    if (isImg) {
+        element.src = url;
+    } else {
+        element.style.backgroundImage = `url(${url})`;
+        element.style.backgroundSize = 'cover';
+        element.style.backgroundPosition = 'center';
+    }
+    const initEl = element.querySelector('.avatar-initials');
+    if (initEl) initEl.style.display = 'none';
+}
+
+function loadAvatarImage(element, url) {
+    if (avatarLoadCache.has(url)) {
+        _memoDerive(avatarLoadCache, AVATAR_LOAD_CACHE_CAP, url, () => true);
+        _applyAvatarToElement(element, url, true);
+        return;
+    }
+    loadImageDeduped(url, (loaded) => _applyAvatarToElement(element, url, loaded));
+}
+
 export function loadAvatarByUserId(element, userId, cacheBust = null) {
     if (!element || !userId) return;
 
-    const avatarUrl = getAvatarUrl(userId, cacheBust);
-    if (!avatarUrl) return;
+    const url = safeImageUrl(getAvatarUrl(userId, cacheBust));
+    if (!url) return;
 
-    // Check cache first - if already loaded, apply immediately. Refresh LRU
-    // recency so frequently re-rendered avatars are not the ones evicted.
-    if (avatarLoadCache.has(avatarUrl)) {
-        _memoDerive(avatarLoadCache, AVATAR_LOAD_CACHE_CAP, avatarUrl, () => true);
-        const isImg = element.tagName.toLowerCase() === 'img';
-        if (isImg) {
-            element.src = avatarUrl;
-        } else {
-            element.style.backgroundImage = `url(${avatarUrl})`;
-            element.style.backgroundSize = 'cover';
-            element.style.backgroundPosition = 'center';
-        }
-        const initEl = element.querySelector('.avatar-initials');
-        if (initEl) initEl.style.display = 'none';
-        return;
-    }
-
-    const isImg = element.tagName.toLowerCase() === 'img';
-
-    const img = new Image();
-    img.crossOrigin = 'anonymous'; // Enable CORS to prevent OpaqueResponseBlocking
-    img.onload = () => {
-        _memoDerive(avatarLoadCache, AVATAR_LOAD_CACHE_CAP, avatarUrl, () => true);
-        if (isImg) {
-            element.src = avatarUrl;
-        } else {
-            element.style.backgroundImage = `url(${avatarUrl})`;
-            element.style.backgroundSize = 'cover';
-            element.style.backgroundPosition = 'center';
-        }
-        // Hide initials when image loads
-        const initEl = element.querySelector('.avatar-initials');
-        if (initEl) initEl.style.display = 'none';
-    };
-    // On error, initials remain visible (already set in HTML)
-    img.src = avatarUrl;
+    loadAvatarImage(element, url);
 }
 
 /**
@@ -224,22 +301,26 @@ export function loadAvatarByUserId(element, userId, cacheBust = null) {
 export function loadServerIconByServerId(element, serverId, cacheBust = null) {
     if (!element || !serverId) return;
 
-    const iconUrl = getServerIconUrl(serverId, cacheBust);
-    if (!iconUrl) return;
+    const url = safeImageUrl(getServerIconUrl(serverId, cacheBust));
+    if (!url) return;
 
-    const isImg = element.tagName.toLowerCase() === 'img';
-
-    const img = new Image();
-    img.crossOrigin = 'anonymous'; // Enable CORS to prevent OpaqueResponseBlocking
-    img.onload = () => {
+    const apply = (loaded) => {
+        if (!loaded) return;
+        const isImg = element.tagName && element.tagName.toLowerCase() === 'img';
         if (isImg) {
-            element.src = iconUrl;
+            element.src = url;
         } else {
-            element.style.backgroundImage = `url(${iconUrl})`;
+            element.style.backgroundImage = `url(${url})`;
             element.style.backgroundSize = 'cover';
             element.style.backgroundPosition = 'center';
             element.textContent = '';
         }
     };
-    img.src = iconUrl;
+
+    if (avatarLoadCache.has(url)) {
+        _memoDerive(avatarLoadCache, AVATAR_LOAD_CACHE_CAP, url, () => true);
+        apply(true);
+        return;
+    }
+    loadImageDeduped(url, apply);
 }

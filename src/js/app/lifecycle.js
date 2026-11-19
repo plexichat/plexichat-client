@@ -5,6 +5,7 @@ import {
 } from '../suite/shared/navigation.js';
 import { loadCurrentUser } from './user-panel.js';
 import { readStorage } from '../storage.js';
+import { revokeAvatarCaches } from '../ui/avatar.js';
 
 // Deep links feed decodeURIComponent and then network calls. A malformed
 // percent escape threw out of startup, and an unbounded add_friend / invite
@@ -169,6 +170,10 @@ let lastReconciledUserId = null;
  * markers (and retain those identifiers for the whole session).
  */
 function clearInMemoryUserState() {
+  // Image URL caches are not namespaced by user id. A same-tab account switch
+  // must drop loaded and in-flight avatars so user A's image can never be
+  // painted onto user B's element after the switch.
+  try { revokeAvatarCaches(); } catch { /* avatar caches unavailable */ }
   try {
     const state = globalThis.AppState || (globalThis.window && globalThis.window.AppState);
     if (!state) return;
