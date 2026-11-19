@@ -2,6 +2,8 @@
 // by W3-RFB refactor. Behavior-preserving: cross-section references
 // resolve late through `ctx` so initialization order never matters.
 import { buildBoardSvg } from "../whiteboard/svg.js";
+import { safeDownloadFilename } from "../suite/shared/download-filename.js";
+import { openSafePrintWindow } from "../ui/safe-popup.js";
 
 export function createBoardIo(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -20,7 +22,11 @@ export function createBoardIo(ctx) {
     var a = document.createElement("a");
     a.href = dataURL;
     var title = state.artifact && state.artifact.title ? state.artifact.title.replace(/\s+/g, "-") : "whiteboard";
-    a.download = title + ".png";
+    // A shared artifact's title is app data, not a local path. Reduce it to a
+    // single bounded basename before it becomes the suggested download name,
+    // otherwise "../../x", NUL/control characters or an over-long title leak
+    // into the save dialog (the same sink PlexiSuite already guards).
+    a.download = safeDownloadFilename(title, "whiteboard") + ".png";
     a.click();
   }
 
@@ -30,7 +36,7 @@ export function createBoardIo(ctx) {
     var a = document.createElement("a");
     a.href = dataURL;
     var title = state.artifact && state.artifact.title ? state.artifact.title.replace(/\s+/g, "-") : "whiteboard";
-    a.download = title + ".jpg";
+    a.download = safeDownloadFilename(title, "whiteboard") + ".jpg";
     a.click();
   }
 
@@ -80,7 +86,7 @@ export function createBoardIo(ctx) {
       state.artifact && state.artifact.title
         ? state.artifact.title.replace(/\s+/g, "-")
         : "whiteboard";
-    a.download = title + ".svg";
+    a.download = safeDownloadFilename(title, "whiteboard") + ".svg";
     a.click();
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }

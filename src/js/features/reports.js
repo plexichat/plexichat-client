@@ -177,6 +177,22 @@ const actionIcons = {
     message_delete: '<i class="ph ph-trash"></i>', invite_create: '<i class="ph ph-link"></i>', invite_delete: '<i class="ph ph-link"></i>',
 };
 
+// `actionIcons` is a plain object, so a bare `actionIcons[key]` read also sees
+// inherited properties. With `entry.action_type` supplied by the audit-log API,
+// a key such as `__proto__`, `constructor` or `toString` resolves to an
+// inherited object/function, and — worse — if any code has polluted
+// `Object.prototype` (e.g. `{ iconHtml: '<img onerror=...>' }`), an unknown
+// action whose name matches that key would splice attacker-controlled markup
+// straight into the list's innerHTML. Restrict the lookup to own keys and fall
+// back to the inert default icon for everything else.
+const DEFAULT_ACTION_ICON = '<i class="ph ph-clipboard"></i>';
+function auditActionIcon(actionType) {
+    const key = typeof actionType === 'string' ? actionType : '';
+    return Object.prototype.hasOwnProperty.call(actionIcons, key)
+        ? actionIcons[key]
+        : DEFAULT_ACTION_ICON;
+}
+
 export function _renderAuditLogEntries(container, entries) {
     if (entries.length === 0) {
         container.innerHTML = '<div class="feature-empty">No audit log entries found.</div>';
@@ -185,7 +201,7 @@ export function _renderAuditLogEntries(container, entries) {
 
     container.innerHTML = entries.map(entry => `
         <div class="feature-list-item">
-            <div class="feature-item-icon">${actionIcons[entry.action_type] || '<i class="ph ph-clipboard"></i>'}</div>
+            <div class="feature-item-icon">${auditActionIcon(entry.action_type)}</div>
             <div class="feature-item-content">
                 <div class="feature-item-title">${escapeHtml(entry.action_type || 'Action')}</div>
                 <div class="feature-item-meta">
