@@ -227,6 +227,32 @@ _showParticipantContextMenu(e, peerId) {
             if (!this._contextMenuDismissHandler || !menu.isConnected) return;
             document.addEventListener('click', this._contextMenuDismissHandler);
         }, 0);
+
+        this._contextMenuKeyHandler = (ev) => {
+            if (ev.key === 'Escape') {
+                this._hideParticipantContextMenu();
+            }
+        };
+        document.addEventListener('keydown', this._contextMenuKeyHandler);
+    },
+
+    _hideParticipantContextMenu() {
+        // Cancel a pending bind first, otherwise it attaches a listener after
+        // this cleanup has already run.
+        if (this._contextMenuBindTimer) {
+            clearTimeout(this._contextMenuBindTimer);
+            this._contextMenuBindTimer = null;
+        }
+        const menu = document.getElementById('voice-context-menu');
+        if (menu) menu.remove();
+        if (this._contextMenuDismissHandler) {
+            document.removeEventListener('click', this._contextMenuDismissHandler);
+            this._contextMenuDismissHandler = null;
+        }
+        if (this._contextMenuKeyHandler) {
+            document.removeEventListener('keydown', this._contextMenuKeyHandler);
+            this._contextMenuKeyHandler = null;
+        }
     },
 
 _hideParticipantContextMenu() {
