@@ -132,16 +132,38 @@ _showParticipantContextMenu(e, peerId) {
         const username = peerId === 'local' ? (AppState.currentUser?.username || 'You') : 'User';
         const isMuted = this.remoteStreams.has(peerId) && document.getElementById(`voice-audio-${this._sanitizePeerId(peerId)}`)?.muted;
 
-        menu.innerHTML = `
-            <div class="voice-context-menu-item" data-action="mute">
-                ${isMuted ? 'Unmute' : 'Mute'} @${window.escapeHtml(username)}
-            </div>
-            <div class="voice-context-menu-item" data-action="volume">
-                Adjust Volume
-                <input type="range" min="0" max="200" value="100" class="voice-volume-slider" data-peer="${window.escapeAttribute(peerId)}">
-            </div>
-            <div class="voice-context-menu-item" data-action="profile">View Profile</div>
-        `;
+        // Build the menu with the DOM API instead of an innerHTML template. The
+        // display name comes from the server and `peerId` arrives in voice
+        // signalling frames, so interpolating either through the replaceable
+        // `window.escapeHtml` / `window.escapeAttribute` bridges turned this
+        // menu into a stored-XSS / attribute-injection sink whenever a bridge
+        // was clobbered by another script or not installed at all (the voice
+        // module also loads without the UI barrel). textContent/dataset treat
+        // both values strictly as data, so no bridge is involved.
+        const muteItem = document.createElement('div');
+        muteItem.className = 'voice-context-menu-item';
+        muteItem.dataset.action = 'mute';
+        muteItem.textContent = `${isMuted ? 'Unmute' : 'Mute'} @${username}`;
+
+        const volumeItem = document.createElement('div');
+        volumeItem.className = 'voice-context-menu-item';
+        volumeItem.dataset.action = 'volume';
+        volumeItem.appendChild(document.createTextNode('Adjust Volume '));
+        const slider = document.createElement('input');
+        slider.type = 'range';
+        slider.min = '0';
+        slider.max = '200';
+        slider.value = '100';
+        slider.className = 'voice-volume-slider';
+        slider.dataset.peer = String(peerId);
+        volumeItem.appendChild(slider);
+
+        const profileItem = document.createElement('div');
+        profileItem.className = 'voice-context-menu-item';
+        profileItem.dataset.action = 'profile';
+        profileItem.textContent = 'View Profile';
+
+        menu.append(muteItem, volumeItem, profileItem);
 
         menu.querySelector('[data-action="mute"]').addEventListener('click', () => {
             const audioEl = document.getElementById(`voice-audio-${this._sanitizePeerId(peerId)}`);

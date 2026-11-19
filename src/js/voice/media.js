@@ -152,14 +152,18 @@ _updateVoiceParticipants() {
             const localEl = document.createElement('div');
             localEl.className = 'voice-participant';
             localEl.dataset.voiceUser = 'local';
+            // Server-controlled username must not pass through the replaceable
+            // `window.escapeHtml` bridge: a clobbered or missing bridge made it
+            // live markup. Set it as text after the template is parsed instead.
             localEl.innerHTML = `
                 <div class="voice-participant-avatar" style="background: ${getAvatarColor(AppState.currentUser?.id)}"></div>
-                <span class="voice-participant-name">${window.escapeHtml(AppState.currentUser?.username || 'You')}</span>
+                <span class="voice-participant-name"></span>
                 ${this._pttMode ? '<span class="voice-participant-ptt-hint">Hold V to speak</span>' : ''}
                 ${this.isMuted ? '<span class="voice-participant-muted"><i class="ph ph-speaker-x"></i></span>' : ''}
                 <span class="voice-quality-dot" style="background:green"></span>
                 <div class="voice-volume-bar"><div class="voice-volume-fill" style="width:0%"></div></div>
             `;
+            localEl.querySelector('.voice-participant-name').textContent = AppState.currentUser?.username || 'You';
             container.appendChild(localEl);
         }
 
