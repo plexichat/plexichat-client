@@ -124,11 +124,24 @@ function escapeAttr(value) {
     return String(value ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+// Server-controlled fields (session IP, the user-agent-derived device name,
+// passkey device name/type) are interpolated into the innerHTML templates
+// above/below through this helper. Escape with this module's own DOM-free
+// implementation, NOT the mutable `window.escapeHtml` bridge: that bridge is a
+// plain writable global installed by ui/index.js, so a page script or DOM
+// clobbering can replace it with an identity function and turn every template
+// into a stored-XSS sink. The old code guarded on the bare `escapeHtml` global
+// but then called `window.escapeHtml`, so a clobbered bridge slipped straight
+// through the guard. The `textContent -> innerHTML` fallback was also weaker
+// than the real escaper (it left quotes intact); escape all five HTML-significant
+// characters here so the result is safe in both text and attribute contexts.
 function escapeHtmlStr(text) {
-    if (typeof escapeHtml === 'function') return window.escapeHtml(text);
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
+    return String(text ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 }
 
 // Passkey management
