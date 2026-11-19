@@ -9,8 +9,10 @@ import {
   sanitizeRemoteConnector,
   sanitizeRemoteFrame,
   sanitizeRemoteCollaborator,
+  sanitizeRemoteGroup,
   safeCollaboratorId,
   MAX_REMOTE_COLLABORATORS,
+  MAX_REMOTE_GROUPS,
   REMOTE_LIMITS,
 } from "./remote.js";
 
@@ -239,7 +241,12 @@ export function createCollab(ctx) {
     state.frames = state.frames.filter(function (f) { return f.id !== op.id; });
     state.images = state.images.filter(function (im) { return im.id !== op.id; });
     state.notes = state.notes.filter(function (n) { return n.id !== op.id; });
-    state.groups = state.groups.filter(function (g) { return g.childIds.indexOf(op.id) === -1; });
+    // `childIds` must be an array before it can be searched. Remote groups are
+    // sanitized on ingest, but a group already in state from an older frame
+    // could be malformed; skip it instead of throwing out of this handler.
+    state.groups = state.groups.filter(function (g) {
+      return Array.isArray(g && g.childIds) && g.childIds.indexOf(op.id) === -1;
+    });
     replayStrokes();
   }
 
@@ -296,7 +303,14 @@ export function createCollab(ctx) {
       applyRemoteNote(op);
     } else if (op.op_type === "groups") {
       if (Array.isArray(op.groups)) {
-        state.groups = op.groups.slice(0, 500);
+        // Untrusted like every other element op: cap the number of groups and
+        // sanitize each record so one peer cannot flood every viewer with
+        // huge childIds arrays or wedge later delete/marquee handlers with a
+        // non-array childIds.
+        state.groups = op.groups
+          .slice(0, MAX_REMOTE_GROUPS)
+          .map(sanitizeRemoteGroup)
+          .filter(Boolean);
         replayStrokes();
       }
     } else if (op.op_type === "delete") {

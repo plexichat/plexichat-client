@@ -28,6 +28,12 @@ export const REMOTE_LIMITS = {
 export const MAX_STROKE_POINTS = 5000;
 export const MAX_TEXT_LENGTH = 5000;
 export const MAX_ID_LENGTH = 128;
+// A remote `groups` op ships a whole array of group records. The group count
+// used to be capped with a bare .slice(0, 500), but each record's `childIds`
+// was forwarded verbatim: one op could carry 500 groups each holding a
+// multi-megabyte array, and a non-array `childIds` later threw in
+// applyRemoteDelete()/marquee.js. Apply the same per-field bounds as frames.
+export const MAX_REMOTE_GROUPS = 500;
 // Live cursor / presence ops are untrusted too. Unlike the board collections
 // above they had no ceiling at all: a peer could churn unique actor ids to
 // grow `state.peers` / `state.participants` without limit, push a megabyte-long
@@ -230,6 +236,23 @@ export function sanitizeRemoteFrame(f) {
     fill: safeFill(f.fill, "transparent"),
     childIds,
   };
+}
+
+/**
+ * Sanitize one record from a remote `groups` op. Groups are the only board
+ * collection whose live op was not funnelled through a sanitizer; without this
+ * a peer could push an unbounded `childIds` array (memory/CPU DoS on every
+ * viewer and every persisted snapshot) or a non-array `childIds` that makes
+ * later delete/marquee handlers throw and drop the rest of the gateway frame.
+ */
+export function sanitizeRemoteGroup(group) {
+  if (!group || typeof group !== "object" || Array.isArray(group)) return null;
+  const id = safeId(group.id);
+  if (!id) return null;
+  const childIds = Array.isArray(group.childIds)
+    ? group.childIds.slice(0, MAX_REMOTE_BATCH).map((c) => String(c).slice(0, MAX_ID_LENGTH))
+    : [];
+  return { id, childIds };
 }
 
 /** Sanitize a remote comment/note. */
