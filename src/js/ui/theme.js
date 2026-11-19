@@ -272,12 +272,61 @@ const _pendingSyncValues = {};
  */
 const _pendingSyncResolvers = {};
 
+/**
+ * Account that queued each pending write. These maps are module-level and
+ * survive a logout or in-tab account switch, while window.PlexiAPI is
+ * re-pointed to the new session. A debounced write queued by user A can
+ * therefore fire (or be flushed on pagehide) after user B signs in, silently
+ * writing A's value into B's account. Record the owner at queue time and drop
+ * any pending write whose owner no longer matches.
+ */
+const _pendingSyncOwners = {};
+
+/** Identity that owns a setting write; 'anonymous' before a user is known. */
+function settingsSyncOwner() {
+    try {
+        const state = globalThis.AppState || (globalThis.window && globalThis.window.AppState);
+        const id = state && state.currentUser ? state.currentUser.id : null;
+        return id === null || id === undefined || id === '' ? 'anonymous' : String(id);
+    } catch {
+        return 'anonymous';
+    }
+}
+
+function _accountSwitchSyncError() {
+    return new Error('Setting sync cancelled: signed-in account changed');
+}
+
 /** Settle every waiter for `key` with the write outcome. */
 function _settleSettingSync(key, outcome) {
     const waiters = _pendingSyncResolvers[key];
     delete _pendingSyncResolvers[key];
     if (!waiters) return;
     for (const resolve of waiters) resolve(outcome);
+}
+
+/**
+ * Drop every queued/resolved write that belongs to a different account than
+ * `owner`. Waiters settle with a failure so callers never treat a dropped
+ * write as persisted and can revert an optimistic UI change. This is the
+ * account-switch seam: the new account must never inherit the previous
+ * account's pending setting writes.
+ */
+function _dropStaleSettingSyncs(owner) {
+    const keys = new Set([
+        ...Object.keys(_pendingSyncValues),
+        ...Object.keys(_pendingSyncResolvers),
+    ]);
+    for (const key of keys) {
+        if (_pendingSyncOwners[key] === owner) continue;
+        if (_settingSyncTimers[key]) {
+            clearTimeout(_settingSyncTimers[key]);
+            delete _settingSyncTimers[key];
+        }
+        delete _pendingSyncValues[key];
+        delete _pendingSyncOwners[key];
+        _settleSettingSync(key, { ok: false, error: _accountSwitchSyncError() });
+    }
 }
 
 /**
@@ -338,8 +387,18 @@ function _flushSettingSync(key) {
         _settleSettingSync(key, { ok: true });
         return;
     }
+    // A late timer (or an unload flush) must not apply a value that was queued
+    // while a different account was signed in — window.PlexiAPI now points at
+    // the new account's session, so doing so would leak A's setting to B.
+    if (_pendingSyncOwners[key] !== settingsSyncOwner()) {
+        delete _pendingSyncValues[key];
+        delete _pendingSyncOwners[key];
+        _settleSettingSync(key, { ok: false, error: _accountSwitchSyncError() });
+        return;
+    }
     const value = _pendingSyncValues[key];
     delete _pendingSyncValues[key];
+    delete _pendingSyncOwners[key];
     _runSettingSync(key, value).then(
         (outcome) => _settleSettingSync(key, outcome),
         (err) => _settleSettingSync(key, { ok: false, error: err }),
@@ -355,6 +414,9 @@ function _flushSettingSync(key) {
  * locally but reverted on the next sign-in from another device.
  */
 export function flushPendingSettingSyncs() {
+    // Settle any waiters left over from a previous account before flushing the
+    // current account's writes; their values must never reach the new session.
+    _dropStaleSettingSyncs(settingsSyncOwner());
     for (const key of Object.keys(_pendingSyncValues)) {
         _flushSettingSync(key);
     }
@@ -371,6 +433,12 @@ if (typeof window !== 'undefined' && !window.PLEXICHAT_SYNC_FLUSH_BOUND) {
 }
 
 export function syncSettingToCloud(key, value, delay = 1000) {
+    const owner = settingsSyncOwner();
+    // The tab's module state survives an in-tab account switch while
+    // window.PlexiAPI is re-pointed. Drop the previous account's queued writes
+    // before adding this one so they can never be flushed under the new
+    // identity. The flush-time owner check is a second, independent guard.
+    _dropStaleSettingSyncs(owner);
     // Return a promise for the real write outcome. The debounce may coalesce
     // several calls for the same key; every waiter settles with the outcome of
     // the write that actually runs.
@@ -381,6 +449,16 @@ export function syncSettingToCloud(key, value, delay = 1000) {
         clearTimeout(_settingSyncTimers[key]);
     }
     _pendingSyncValues[key] = value;
+    _pendingSyncOwners[key] = owner;
     _settingSyncTimers[key] = setTimeout(() => _flushSettingSync(key), delay);
     return settled;
+}
+
+/**
+ * Drop every pending/coalesced setting write regardless of owner. Exposed so
+ * an explicit logout can discard this tab's queued writes before the session
+ * is torn down, instead of relying solely on the identity-change detection.
+ */
+export function resetPendingSettingSyncs() {
+    _dropStaleSettingSyncs(/* owner that matches nothing */ Symbol('reset'));
 }
