@@ -45,7 +45,7 @@ _setupVoiceUI() {
             voicePanel.innerHTML = `
                 <div class="voice-info">
                     <span class="voice-channel-name"></span>
-                    <span class="voice-status" id="voice-connection-status">Connecting...</span>
+                    <span class="voice-status" id="voice-connection-status" role="status" aria-live="polite">Connecting...</span>
                 </div>
                 <div id="voice-recording-indicator" class="recording-indicator hidden">
                     <span class="recording-dot"></span> Recording
