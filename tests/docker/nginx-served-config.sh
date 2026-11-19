@@ -113,6 +113,40 @@ if grep -Fq 'connect-src ${PLEXICHAT_CONNECT_SRC};' "$TEMPLATE"; then
 else
     bad "the CSP connect-src was hard-coded again"
 fi
+
+# Neither base-uri nor form-action falls back to default-src, so a bare
+# "default-src 'none'" does NOT block an injected <base> retargeting relative
+# URLs or an injected <form> posting credentials off-origin. Both must be
+# spelled out, and in every header-emitting block (locations with their own
+# add_header lose the server-level set).
+for token in "base-uri 'none'" "form-action 'self'"; do
+    count="$(grep -F -c "$token" "$TEMPLATE")"
+    if [ "$count" -ge 4 ]; then
+        ok "the CSP pins $token in all $count header-emitting blocks"
+    else
+        bad "the CSP $token appears in only $count blocks (expected >= 4)"
+    fi
+done
+
+# Slowloris: a client that trickles request bytes must not pin a worker for the
+# nginx default 60s per read. Both client-side read timeouts must be present and
+# bounded (0 disables the guard, a large value reopens the window). These do not
+# touch the 3600s proxy_*_timeout that long-lived WebSockets in /gateway need.
+for directive in client_header_timeout client_body_timeout; do
+    secs="$(grep -E "^[[:space:]]*${directive}[[:space:]]+[0-9]+s;" "$TEMPLATE" | head -n 1 | grep -oE '[0-9]+' | head -n 1)"
+    if [ -n "$secs" ] && [ "$secs" -gt 0 ] && [ "$secs" -le 30 ]; then
+        ok "$directive bounds slow request reads to ${secs}s"
+    else
+        bad "$directive is missing or too permissive (${secs:-none})"
+    fi
+done
+if grep -Eq '^[[:space:]]*proxy_read_timeout[[:space:]]+3600s;' "$TEMPLATE" && \
+   grep -Eq '^[[:space:]]*proxy_send_timeout[[:space:]]+3600s;' "$TEMPLATE"; then
+    ok "the WebSocket upstream timeouts stay long despite the tightened client timeouts"
+else
+    bad "the /gateway WebSocket upstream timeouts were shortened with the client timeouts"
+fi
+
 if grep -Fq 'server_tokens off;' "$TEMPLATE" && grep -Fq 'server_tokens off;' "$MAINCONF"; then
     ok "the nginx version is hidden in both configs"
 else
@@ -263,6 +297,14 @@ if printf '%s\n' "$headers" | grep -qi '^cloudflare-cdn-cache-control:[[:space:]
     ok "/config.js sends an edge no-store header"
 else
     bad "/config.js does not stop an edge cache from storing it"
+fi
+
+# Prove the directives survive rendering + execution, not just a text grep.
+if printf '%s\n' "$headers" | grep -i '^content-security-policy:' | \
+   grep -Fq "base-uri 'none'; form-action 'self'"; then
+    ok "the served CSP header carries base-uri 'none' and form-action 'self'"
+else
+    bad "the served CSP header lost base-uri/form-action: $(printf '%s\n' "$headers" | grep -i '^content-security-policy:' || echo '<no CSP>')"
 fi
 
 # gzip_static off: a gzip-capable browser must get the deployed file, not the
