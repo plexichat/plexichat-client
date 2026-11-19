@@ -127,7 +127,7 @@ export async function showThreadsPane() {
                     <button class="icon-btn" id="threads-close-btn" title="Close" aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
             </div>
-            <div id="threads-list" class="threads-list"></div>
+            <div id="threads-list" class="threads-list" aria-live="polite"></div>
             <div class="threads-pane-footer"><button id="threads-archived-toggle" class="btn btn-secondary btn-sm">Show archived</button></div>
         `;
         document.querySelector('.app-container')?.appendChild(pane);
