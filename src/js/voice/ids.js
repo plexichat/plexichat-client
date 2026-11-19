@@ -52,6 +52,14 @@ export function normalizeIceServers(value) {
     return out.length > 0 ? out : null;
 }
 
+// JSON.parse keeps `__proto__` / `constructor` / `prototype` as ordinary own
+// keys. `out[key] = ...` on a fresh `{}` with key `__proto__` invokes the
+// inherited setter and reparents `out` to an attacker-chosen object, so a
+// normalized voice frame could inherit arbitrary fields. Drop those keys at
+// the copy boundary (same guard as snowflakes.js and the websocket receive
+// boundary) so they stay inert even if a caller passes untrusted JSON here.
+var UNSAFE_COPY_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 export function stringifySnowflakeIds(value) {
     if (Array.isArray(value)) {
         return value.map(function (item) { return stringifySnowflakeIds(item); });
@@ -59,6 +67,7 @@ export function stringifySnowflakeIds(value) {
     if (value && typeof value === 'object') {
         var out = {};
         Object.keys(value).forEach(function (key) {
+            if (UNSAFE_COPY_KEYS.has(key)) return;
             var item = value[key];
             if (key === 'id' || key.endsWith('_id') || key.endsWith('_ids') ||
                 key.endsWith('Id') || key.endsWith('Ids')) {
