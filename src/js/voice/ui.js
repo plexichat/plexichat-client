@@ -158,6 +158,7 @@ _showParticipantContextMenu(e, peerId) {
         slider.max = '200';
         slider.value = '100';
         slider.className = 'voice-volume-slider';
+        slider.setAttribute('aria-label', 'Volume');
         slider.dataset.peer = String(peerId);
         volumeItem.appendChild(slider);
 
