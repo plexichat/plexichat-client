@@ -1,4 +1,8 @@
 import { escapeHtml, showToast, formatTimestamp } from './utils.js';
+// Windowed rendering for the server-controlled audit-log list. A hostile or
+// oversized API response must not mount one DOM node per entry. Installing
+// window.BoundedList here is a side effect (same pattern as bookmarks/bots).
+import '../ui/bounded-list.js';
 
 export async function showEnhancedReportModal(message = null, userId = null) {
     let modal = document.getElementById('enhanced-report-modal');
@@ -160,12 +164,12 @@ export async function showUserAuditLogsModal(serverId = null) {
                 return;
             }
             const filtered = res.entries || res || [];
-            _renderAuditLogEntries(modal.querySelector('#user-audit-logs-list'), filtered);
+            _renderAuditLogEntries(modal.querySelector('#user-audit-logs-list'), filtered, modal.querySelector('.modal-content'));
         });
     }
 
     const list = modal.querySelector('#user-audit-logs-list');
-    _renderAuditLogEntries(list, entries);
+    _renderAuditLogEntries(list, entries, modal.querySelector('.modal-content'));
     modal.classList.remove('hidden');
 }
 
@@ -193,13 +197,12 @@ function auditActionIcon(actionType) {
         : DEFAULT_ACTION_ICON;
 }
 
-export function _renderAuditLogEntries(container, entries) {
-    if (entries.length === 0) {
-        container.innerHTML = '<div class="feature-empty">No audit log entries found.</div>';
-        return;
-    }
-
-    container.innerHTML = entries.map(entry => `
+// The row markup the unwindowed renderer produced, kept as one template so the
+// mounted head of a large list is byte-for-byte identical to a small list's
+// full render. Every value still flows through the same escapers/helpers; only
+// the number of rows mounted by the caller changes.
+function auditEntryHtml(entry) {
+    return `
         <div class="feature-list-item">
             <div class="feature-item-icon">${auditActionIcon(entry.action_type)}</div>
             <div class="feature-item-content">
@@ -210,5 +213,23 @@ export function _renderAuditLogEntries(container, entries) {
                 </div>
             </div>
         </div>
-    `).join('');
+    `;
+}
+
+export function _renderAuditLogEntries(container, entries, viewportContainer) {
+    if (!container) return;
+    if (!Array.isArray(entries) || entries.length === 0) {
+        window.BoundedList.dispose(container);
+        container.innerHTML = '<div class="feature-empty">No audit log entries found.</div>';
+        return;
+    }
+
+    window.BoundedList.render(container, entries, {
+        viewportContainer: viewportContainer || container,
+        // An index-based key is unique even when the API repeats ids, and is
+        // stable for the lifetime of one render, so a scroll swap reuses the
+        // exact node (and any listeners) for rows that survive it.
+        getKey: (entry, index) => `audit:${index}:${String(entry?.id ?? '')}`,
+        createItem: (entry) => auditEntryHtml(entry),
+    });
 }
