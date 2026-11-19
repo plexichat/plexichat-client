@@ -11,6 +11,15 @@
  * Dependency-light so it can be unit-tested in isolation (node --test): the
  * only import is the pure, canonical sanitizer from ui/sanitize.js — no
  * window-global coupling.
+ *
+ * The derived notes section (buildNotesSectionHtml) and inline references
+ * (buildNoteReferenceHtml) are rebuilt on every note edit pass even when the
+ * note list has not changed. Every derivation here is pure, so the repeated
+ * escaping/HTML assembly is memoized in bounded LRU caches. Only already-
+ * escaped values are cached: the attribute escaper and the canonical HTML
+ * escaper still run on every miss, so memoization never bypasses an XSS
+ * guard. Keys include every input (for the section, every field of every
+ * note in document order), so an edit can never return stale markup.
  */
 
 import { escapeHtml } from "../ui/sanitize.js";
@@ -20,15 +29,61 @@ export const NOTE_REF_CLASS = "plexiscribe-note-ref";
 
 let _noteSeq = 0;
 
+/**
+ * Bounded memoization shared by the per-note render derivations. A fixed entry
+ * cap keeps a hostile document from growing memory without limit, while
+ * evicting least-recently-used entries lets the small set of hot notes keep
+ * hitting.
+ */
+export const NOTE_RENDER_CACHE_CAP = 256;
+export const noteAttrCache = new Map();
+export const noteBodyCache = new Map();
+export const noteRefHtmlCache = new Map();
+export const notesSectionHtmlCache = new Map();
+
+/** Diagnostics: how many derivations actually ran (i.e. cache misses). */
+export const noteRenderComputes = { count: 0 };
+
+function _memoDerive(cache, key, compute) {
+    if (cache.has(key)) {
+        const value = cache.get(key);
+        // Refresh recency without changing the (immutable) cached value.
+        cache.delete(key);
+        cache.set(key, value);
+        return value;
+    }
+    noteRenderComputes.count += 1;
+    const value = compute();
+    if (cache.size >= NOTE_RENDER_CACHE_CAP) {
+        const oldest = cache.keys().next().value;
+        if (oldest !== undefined) cache.delete(oldest);
+    }
+    cache.set(key, value);
+    return value;
+}
+
+/** Collision-free key from every input part (length-prefixed encoding). */
+function _renderKey(...parts) {
+    return parts
+        .map(function (part) { return String(part == null ? "" : part); })
+        .map(function (part) { return part.length + ":" + part; })
+        .join("|");
+}
+
 function escapeAttr(text) {
-    return String(text == null ? "" : text)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;")
-        .replace(/\r/g, "")
-        .replace(/\n/g, "&#10;");
+    const key = String(text == null ? "" : text);
+    return _memoDerive(noteAttrCache, key, function () {
+        // The full escape chain still runs on every miss: hostile values are
+        // escaped exactly as before the memo was added, never served raw.
+        return key
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;")
+            .replace(/\r/g, "")
+            .replace(/\n/g, "&#10;");
+    });
 }
 
 /**
@@ -92,14 +147,20 @@ export function makeNoteMark(type, id, text, start, end, number) {
 export function buildNoteReferenceHtml(type, id, number, text) {
     const t = type === "endnote" ? "endnote" : "footnote";
     const num = String(number == null ? "" : number);
-    return (
-        '<sup class="' + NOTE_REF_CLASS + '" contenteditable="false" ' +
-        'data-note-type="' + escapeAttr(t) + '" ' +
-        'data-note-id="' + escapeAttr(id == null ? "" : id) + '" ' +
-        'data-note-number="' + escapeAttr(num) + '" ' +
-        'data-note-text="' + escapeAttr(text == null ? "" : text) + '">' +
-        escapeHtml(num) + "</sup>"
-    );
+    const noteId = String(id == null ? "" : id);
+    const noteText = String(text == null ? "" : text);
+    // The key carries all four inputs (after the same normalization the
+    // renderer applies), so no two distinct references can share an entry.
+    return _memoDerive(noteRefHtmlCache, _renderKey(t, noteId, num, noteText), function () {
+        return (
+            '<sup class="' + NOTE_REF_CLASS + '" contenteditable="false" ' +
+            'data-note-type="' + escapeAttr(t) + '" ' +
+            'data-note-id="' + escapeAttr(noteId) + '" ' +
+            'data-note-number="' + escapeAttr(num) + '" ' +
+            'data-note-text="' + escapeAttr(noteText) + '">' +
+            escapeHtml(num) + "</sup>"
+        );
+    });
 }
 
 /**
@@ -275,20 +336,34 @@ export function renumberNotes(blocks) {
  * @param {Array<{type:string,id:string,number:number,text:string}>} notes
  */
 export function buildNotesSectionHtml(notes) {
-    const footnotes = (notes || []).filter(function (n) {
-        return (n && n.type) !== "endnote";
+    const list = notes || [];
+    // Every field the renderer reads is part of the key, in document order,
+    // so adding/removing/editing/reordering a note always misses and rebuilds
+    // fresh markup instead of returning a stale section.
+    const key = JSON.stringify(list.map(function (n) {
+        return [n && n.type, n && n.id, n && n.number, n && n.text];
+    }));
+    return _memoDerive(notesSectionHtmlCache, key, function () {
+        const footnotes = list.filter(function (n) {
+            return (n && n.type) !== "endnote";
+        });
+        const endnotes = list.filter(function (n) {
+            return n && n.type === "endnote";
+        });
+        const parts = [];
+        if (footnotes.length) parts.push(buildNotesGroupHtml("footnote", "Footnotes", footnotes));
+        if (endnotes.length) parts.push(buildNotesGroupHtml("endnote", "Endnotes", endnotes));
+        return parts.join("");
     });
-    const endnotes = (notes || []).filter(function (n) {
-        return n && n.type === "endnote";
-    });
-    const parts = [];
-    if (footnotes.length) parts.push(buildNotesGroupHtml("footnote", "Footnotes", footnotes));
-    if (endnotes.length) parts.push(buildNotesGroupHtml("endnote", "Endnotes", endnotes));
-    return parts.join("");
 }
 
 function noteBodyHtml(text) {
-    return escapeHtml(text).replace(/\n/g, "<br>");
+    const key = String(text == null ? "" : text);
+    return _memoDerive(noteBodyCache, key, function () {
+        // Canonical escaping still runs on every miss; only its result is
+        // reused, so hostile note bodies stay inert on hits and misses alike.
+        return escapeHtml(key).replace(/\n/g, "<br>");
+    });
 }
 
 function buildNotesGroupHtml(type, label, notes) {
