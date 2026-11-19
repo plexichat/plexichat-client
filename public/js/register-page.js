@@ -16,6 +16,39 @@ function writeStored(key, value) {
     }
 }
 
+// The server address is both shown in the field and persisted for the other
+// entry pages (including the OAuth callback), so validate every source with the
+// same rules config-bootstrap applies to PLEXICHAT_DEFAULT_SERVER. A tampered
+// config or a poisoned stored value must never be displayed as a look-alike
+// authority or written back to storage.
+function isValidServerUrl(value) {
+    if (window.PlexiTheme && typeof window.PlexiTheme.isValidServerUrl === "function") {
+        return window.PlexiTheme.isValidServerUrl(value);
+    }
+    if (typeof value !== "string") return false;
+    var candidate = value.trim();
+    if (!candidate || /^[\\/]{2}/.test(candidate)) return false;
+    for (var i = 0; i < candidate.length; i += 1) {
+        var code = candidate.charCodeAt(i);
+        if (code < 0x20 || code === 0x7f) return false;
+    }
+    try {
+        var base = (window.location && window.location.href)
+            ? window.location.href
+            : "https://localhost/";
+        var parsed = new URL(candidate, base);
+        return (parsed.protocol === "http:" || parsed.protocol === "https:")
+            && !!parsed.hostname && !parsed.username && !parsed.password;
+    } catch {
+        return false;
+    }
+}
+
+function readValidStoredServer() {
+    var value = readStored("plexichat_server_url") || readStored("plexichat_server_address") || "";
+    return isValidServerUrl(value) ? String(value).trim() : "";
+}
+
 // Pre-fill invite code and server address from URL params
 (function () {
     var params = new URLSearchParams(window.location.search);
@@ -30,17 +63,13 @@ function writeStored(key, value) {
     }
 
     var cfg = window.PLEXICHAT_CONFIG || {};
-    var configuredUrl = (cfg.serverUrl || "").trim();
+    var configuredUrl = isValidServerUrl(cfg.serverUrl) ? String(cfg.serverUrl).trim() : "";
     var hideField = cfg.hideServerField === true;
     var serverInput = document.getElementById("server-address");
     var serverGroup = document.getElementById("server-address-group");
 
     if (serverInput) {
-        serverInput.value =
-            configuredUrl ||
-            readStored("plexichat_server_url") ||
-            readStored("plexichat_server_address") ||
-            "";
+        serverInput.value = configuredUrl || readValidStoredServer();
     }
 
     if (configuredUrl) {
