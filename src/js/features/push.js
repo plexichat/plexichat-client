@@ -80,7 +80,7 @@ export async function showPushSettingsModal() {
                 </div>
                 <div class="modal-body">
                     <div id="push-settings-loading">${renderLoadingBlock('Loading settings...')}</div>
-                    <div id="push-settings-content" class="hidden"></div>
+                    <div id="push-settings-content" class="hidden" aria-live="polite"></div>
                 </div>
             </div>
         `;
