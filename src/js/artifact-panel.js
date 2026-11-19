@@ -569,7 +569,7 @@ var ArtifactPanel = (function () {
       '</div>' +
       '<div class="artifact-panel-body">' + sanitizeHtml(config.contentHtml || "") + '</div>' +
       '<div class="artifact-panel-status-bar" id="' + escapeHtml(config.modalId) + '-status-bar" role="status" aria-live="polite"></div>' +
-      '<div class="artifact-panel-resize-handle" data-direction="se"></div>';
+      '<div class="artifact-panel-resize-handle" data-direction="se" role="separator" aria-label="Resize artifact panel"></div>';
 
     if (embedded) {
       config.attachTo.appendChild(panel);
