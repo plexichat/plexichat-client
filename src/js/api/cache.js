@@ -47,12 +47,24 @@ export const MAX_ETAG_CHARS = 1024;
  * prototype can never turn it into a never-expiring or non-expiring entry.
  */
 const DEFAULT_TTL_MS = 60000;
+/**
+ * Largest TTL the cache will honour. The longest value the client itself uses
+ * is /version (10 min), so nothing legitimate needs more. A merely finite TTL
+ * is not enough: `configureCacheTTL` is a public runtime hook and its config
+ * can come from server-supplied data, so a poisoned numeric value such as 1e12
+ * would pin `/users/@me` (and the other short auth-sensitive F9 entries) for
+ * decades. A rolled/expired cookie would then keep being served a stale body
+ * and the 401 would be deferred indefinitely. Treat an out-of-range numeric
+ * TTL exactly like the non-numeric / Infinity values already rejected: as an
+ * invalid configuration the cache refuses to honour.
+ */
+export const MAX_TTL_MS = 10 * 60 * 1000;
 const _limits = { entries: MAX_CACHE_ENTRIES, bytes: MAX_CACHE_BYTES };
 const _evictionStats = { lru: 0, expired: 0, bytes: 0 };
 
-/** True only for a TTL the cache can actually honour (finite, positive ms). */
+/** True only for a TTL the cache can actually honour (finite, positive, bounded ms). */
 function _isValidTtl(value) {
-    return Number.isFinite(value) && value > 0;
+    return Number.isFinite(value) && value > 0 && value <= MAX_TTL_MS;
 }
 
 /** Adjust bounds at runtime (tests / low-memory devices). */
