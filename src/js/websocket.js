@@ -309,6 +309,14 @@ var WebSocketManager = window.WebSocketManager || {
                 // non-resumable closes, and failed resumes).
                 if (t === 'READY') {
                     this.lastAppliedSequence = null;
+                    // A fresh server session restarts its sequence at 1. Drop
+                    // the previous session's *received* cursor too: it is no
+                    // longer meaningful, and a READY that arrives without its
+                    // own `s` (malformed/hostile frame) would otherwise leave
+                    // the stale high-water mark for the READY dispatch handler
+                    // to re-adopt as the dedup floor, swallowing every
+                    // low-sequence event in the new session.
+                    this.lastSequence = null;
                     // A fresh session restarts notification ids at 1; a stale
                     // seen-set would silently swallow the first real creates.
                     this.seenNotificationIds.clear();

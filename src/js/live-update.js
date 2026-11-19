@@ -65,6 +65,13 @@ var LiveUpdate = window.LiveUpdate || (function () {
         if (typeof value !== 'string' && typeof value !== 'number') return null;
         var key = String(value);
         if (key === '__proto__' || key === 'constructor' || key === 'prototype') return null;
+        // AppState buckets are plain objects with Object.prototype. A gateway
+        // id of "toString" / "valueOf" / "hasOwnProperty" resolves to an
+        // inherited method instead of a fresh array bucket: the subsequent
+        // .findIndex/.some/.filter call then throws and aborts the whole
+        // dispatch, so subscribers never receive the event. Snowflake ids are
+        // numeric strings and can never collide with these names.
+        if (key in Object.prototype) return null;
         return key;
     }
 

@@ -53,13 +53,13 @@ export function handleGatewayDispatch(manager, eventType, data) {
     if (!data || typeof data !== 'object' || Array.isArray(data)) data = {};
     switch (eventType) {
         case 'READY': {
-            // The dedup floor was already reset for this fresh session
-            // in the DISPATCH handler above (it must be cleared before
-            // the READY frame itself is evaluated, or READY would be
-            // swallowed by a stale sequence from the previous session).
-            // Pin the floor at READY's own sequence so nothing older
-            // can slip through.
-            if (manager.lastSequence) manager.lastAppliedSequence = manager.lastSequence;
+            // The dedup floor is owned by the ingress (websocket.js): it is
+            // cleared before READY is evaluated and pinned to *READY's own*
+            // frame sequence there. Do NOT re-adopt `manager.lastSequence`
+            // here. After a re-identify an unsequenced/malformed READY leaves
+            // the previous session's high-water mark in `lastSequence`;
+            // adopting it would pin the floor above every event of the fresh
+            // session and freeze the client until the old cursor is passed.
             manager.sessionId = data.session_id;
             if (data.user) {
                 AppState.currentUser = data.user;
