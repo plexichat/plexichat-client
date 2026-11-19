@@ -330,6 +330,7 @@ _addRemoteAudio(peerId, stream) {
             audioEl.id = `voice-audio-${safePeerId}`;
             audioEl.autoplay = true;
             audioEl.muted = this.isDeafened;
+            audioEl.setAttribute('aria-label', 'Remote voice audio');
             document.body.appendChild(audioEl);
         }
         audioEl.srcObject = stream;
