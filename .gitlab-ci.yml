@@ -57,6 +57,8 @@ variables:
     7ec4b68ff180a3e3a06dca7a520e8b72a6db747109c1d9960c4e9de42e92a0cc  scripts/bench-sum.cjs
     574e433de998432f311eb7d32967236e3771efeb0e8df219ed0030be386d13bc  scripts/bench-univer.mjs
     840380170f4f47fe1d6b8998d1893e90c2fc361523b0414fadcce348d80c11f3  scripts/bench.cjs
+    0efa57c46d496bbbe305b4cba2476c0d0f3b63c5f492544b0580b18c34354b28  scripts/check-aria.mjs
+    158e6914e8bfb7ac9bcdc693019c7d74e1e31bcdc0a190caff21f947e1bacc16  scripts/check-console-log.mjs
     8d0868d1e087461c5a8569218dfd83e6a83e23daf08d535c01b82b4c6afdc812  scripts/check-import-paths.mjs
     ee7ced03014f4a015460b12493072f94a9c52aab66a88a8a1fca4e9dbc730a5e  scripts/check-dynamic-import-specifiers.mjs
     385da9930061fb2f459fbdcc1371b178cdaa1132a7680e879f73d1bde9e9ef9e  scripts/check-postmessage-origin.mjs
