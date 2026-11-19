@@ -308,10 +308,10 @@ const MessageActions = {
             modal.className = "modal hidden";
             modal.innerHTML = `
                 <div class="modal-overlay"></div>
-                <div class="modal-content">
+                <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="convert-to-artifact-title">
                     <div class="modal-header">
-                        <h2>Convert to artifact</h2>
-                        <button class="icon-btn" data-close><i class="ph ph-x"></i></button>
+                        <h2 id="convert-to-artifact-title">Convert to artifact</h2>
+                        <button class="icon-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                     </div>
                     <div class="modal-body">
                         <p class="convert-to-edit-message">This file isn't an artifact yet. Convert it to an artifact to edit?</p>

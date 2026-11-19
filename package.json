@@ -28,6 +28,7 @@
     "lint:fix": "eslint . --fix && stylelint \"src/**/*.css\" --fix",
     "lint:links": "node scripts/check-unsafe-links.mjs",
     "lint:console": "node scripts/check-console-log.mjs",
+    "lint:aria": "node scripts/check-aria.mjs",
     "lint:size": "node scripts/check-large-files.mjs",
     "lint:dynamic-imports": "node scripts/check-dynamic-import-specifiers.mjs",
     "lint:postmessage": "node scripts/check-postmessage-origin.mjs",
