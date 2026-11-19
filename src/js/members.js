@@ -267,6 +267,7 @@ function renderMembersList(serverId) {
 function createMemberItem(member) {
     const item = document.createElement('div');
     item.className = 'member-item';
+    item.setAttribute('role', 'listitem');
     item.dataset.userId = member.user_id || member.id;
     
     const presenceClass = normalizePresenceStatus(member.presence?.status);
