@@ -319,6 +319,13 @@
     margin-bottom: var(--space-md);
 }
 
+/* The device list is windowed: only a bounded number of rows are mounted.
+   Give it its own scroll viewport so the off-screen rows remain reachable. */
+#devices-list.sessions-list {
+    max-height: 60vh;
+    overflow-y: auto;
+}
+
 /* ==================== Feedback Form ==================== */
 .rating-stars {
     display: flex;

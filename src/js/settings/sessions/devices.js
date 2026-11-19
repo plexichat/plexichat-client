@@ -11,6 +11,10 @@
 
 import { formatDate, settingsEscapeHtml, settingsEscapeAttribute } from '../utils.js';
 import { PlexiAPI } from '../../api.js';
+// Windowed rendering for the server-controlled device list. Exposes
+// window.BoundedList so a hostile/oversized /auth/devices response cannot
+// mount one DOM node (and format one date) per device.
+import '../../ui/bounded-list.js';
 
 /**
  * Loads the known devices into `#devices-list`.
@@ -26,6 +30,7 @@ export async function loadDevices() {
     const result = await PlexiAPI.getDevices();
 
     if (result && result.error) {
+        window.BoundedList.dispose(container);
         container.innerHTML = '<p>Unable to load devices.</p>';
         return;
     }
@@ -33,6 +38,7 @@ export async function loadDevices() {
     const devices = Array.isArray(result) ? result : [];
 
     if (devices.length === 0) {
+        window.BoundedList.dispose(container);
         container.innerHTML = '<p class="text-muted">No devices recorded yet. They appear after your next sign-in.</p>';
         return;
     }
@@ -52,28 +58,36 @@ export async function loadDevices() {
         container.dataset.deviceHandlerBound = 'true';
     }
 
-    container.innerHTML = devices.map(device => {
-        const name = device.name || device.device_type || 'Unknown device';
-        const trusted = device.trusted === true;
-        return `
-            <div class="session-item device-item" data-device-id="${settingsEscapeAttribute(device.id)}">
-                <div class="session-info">
-                    <div class="session-device">${settingsEscapeHtml(name)}${trusted ? ' <span class="device-trusted">(trusted)</span>' : ''}</div>
-                    <div class="session-details">
-                        <span>First seen: ${formatDate(device.first_seen_at)}</span>
-                        <span>Last seen: ${formatDate(device.last_seen_at)}</span>
+    // Mount only a bounded window of device rows. The template below is byte
+    // for byte the old full render (same static escapers and date formatter),
+    // so escaping is unchanged; formatDate is now only called for mounted rows.
+    window.BoundedList.render(container, devices, {
+        getKey: (device, index) => `device:${index}:${String(device?.id ?? '')}`,
+        createItem: (device) => {
+            const name = device.name || device.device_type || 'Unknown device';
+            const trusted = device.trusted === true;
+            const template = document.createElement('template');
+            template.innerHTML = `
+                <div class="session-item device-item" data-device-id="${settingsEscapeAttribute(device.id)}">
+                    <div class="session-info">
+                        <div class="session-device">${settingsEscapeHtml(name)}${trusted ? ' <span class="device-trusted">(trusted)</span>' : ''}</div>
+                        <div class="session-details">
+                            <span>First seen: ${formatDate(device.first_seen_at)}</span>
+                            <span>Last seen: ${formatDate(device.last_seen_at)}</span>
+                        </div>
+                    </div>
+                    <div class="device-actions">
+                        <button class="btn btn-small rename-device-btn" type="button"
+                            data-device-id="${settingsEscapeAttribute(device.id)}"
+                            data-device-name="${settingsEscapeAttribute(device.name || '')}">Rename</button>
+                        <button class="btn btn-small btn-danger revoke-device-btn" type="button"
+                            data-device-id="${settingsEscapeAttribute(device.id)}">Forget</button>
                     </div>
                 </div>
-                <div class="device-actions">
-                    <button class="btn btn-small rename-device-btn" type="button"
-                        data-device-id="${settingsEscapeAttribute(device.id)}"
-                        data-device-name="${settingsEscapeAttribute(device.name || '')}">Rename</button>
-                    <button class="btn btn-small btn-danger revoke-device-btn" type="button"
-                        data-device-id="${settingsEscapeAttribute(device.id)}">Forget</button>
-                </div>
-            </div>
-        `;
-    }).join('');
+            `;
+            return template.content.firstElementChild;
+        },
+    });
 }
 
 /**
