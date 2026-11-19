@@ -588,7 +588,7 @@ var ArtifactEditor = (function () {
                         <button class="icon-btn" data-close title="Close" aria-label="Close"><i class="ph ph-x"></i></button>
                     </div>
                 </div>
-                <div class="artifact-editor-toolbar">
+                <div class="artifact-editor-toolbar" role="toolbar" aria-label="Editor tools">
                     <label class="artifact-editor-field">
                         <span>Language</span>
                         <select id="${MODAL_ID}-language" class="form-input" aria-label="Language"></select>
