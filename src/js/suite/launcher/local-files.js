@@ -1,4 +1,10 @@
 import { setWorkspaceMode } from './shell.js';
+// The upload-confirmation dialog interpolates a (user-controlled) picked-file
+// name into an `innerHTML` template. Use the static escaper from
+// `ui/sanitize.js`: the `window.escapeHtml` bridge is a plain writable global
+// that any page script or DOM-clobbering gadget can replace with an identity
+// function, turning the filename into a stored-XSS payload.
+import { escapeHtml } from '../../ui/sanitize.js';
 import { renderArtifactDomainView } from './domain-items.js';
 import { renderDomainItems } from './domain-items.js';
 import { renderRecent } from './home-view.js';
@@ -172,7 +178,7 @@ export function askUploadToStash(filename) {
         dialog.setAttribute('aria-label', 'Upload to PlexiStash?');
         dialog.innerHTML = `
             <h3>Upload to PlexiStash?</h3>
-            <p>“${window.escapeHtml(filename)}” is open locally. Upload it to PlexiStash to keep it in your vault, or keep it local only.</p>
+            <p>“${escapeHtml(filename)}” is open locally. Upload it to PlexiStash to keep it in your vault, or keep it local only.</p>
             <div class="plexisuite-dialog-actions">
                 <button type="button" class="btn btn-secondary" data-choice="open">Open locally</button>
                 <button type="button" class="btn btn-primary" data-choice="upload">Upload to PlexiStash</button>

@@ -23,6 +23,12 @@ import {
     uploadStashFile,
 } from '../../../api/stash.js';
 import { searchUsersGlobal } from '../../../api/search.js';
+// The share-panel title is interpolated into an `innerHTML` template, so it
+// must be escaped with the static escaper. The `window.escapeHtml` bridge is a
+// plain writable global (installed by ui/index.js); a clobbered bridge returns
+// the raw title and re-opens a stored-XSS path for attacker-influenced item
+// titles. Never read that mutable bridge here.
+import { escapeHtml } from '../../../ui/sanitize.js';
 import { createDebounceGate } from '../../shared/search.js';
 import { renderStashItemPreview } from './preview.js';
 import { safeAvatarUrl } from './media-url.js';
@@ -983,12 +989,10 @@ function createIcon(name) {
 }
 
 function escapeHtmlText(text) {
-    if (typeof window.escapeHtml === 'function') return window.escapeHtml(text);
-    return String(text == null ? '' : text)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+    // Use the statically imported escaper, never the mutable `window.escapeHtml`
+    // bridge (which also fails to escape single quotes). A clobbered or missing
+    // bridge must not downgrade escaping of the share-panel title.
+    return escapeHtml(text == null ? '' : text);
 }
 
 /**
