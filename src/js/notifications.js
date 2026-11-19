@@ -3,6 +3,12 @@
  * Handles browser notifications, in-app notifications, and sounds
  */
 
+// Notification ids, titles and previews are server/gateway-controlled and are
+// interpolated into innerHTML below. Use the statically imported escapers so a
+// replaced `window.escapeHtml` / `window.escapeAttribute` bridge cannot turn
+// that render into a stored-XSS sink.
+import { escapeHtml, escapeAttribute } from './ui/sanitize.js';
+
 var NotificationManager = window.NotificationManager || {
     permission: 'default',
     soundEnabled: true,
@@ -303,17 +309,17 @@ var NotificationManager = window.NotificationManager || {
             return;
         }
         
-        // `notif.id` comes from the server/gateway (`srv-<id>`,
-        // `friend-<user_id>`) and is interpolated into quoted HTML attributes.
-        // A single `"` in an id used to break out of `data-id`/`id` and inject
-        // arbitrary markup + event handlers into the dropdown (stored XSS).
-        // escapeAttribute escapes quotes; escapeHtml (the fallback) does too.
-        const escAttr = (typeof window.escapeAttribute === 'function')
-            ? (v) => window.escapeAttribute(v)
-            : (typeof window.escapeHtml === 'function'
-                ? (v) => window.escapeHtml(v)
-                : (v) => String(v ?? ''));
-        const escText = (v) => (typeof window.escapeHtml === 'function' ? window.escapeHtml(v) : String(v ?? ''));
+        // `notif.id`, `notif.title` and `notif.content_preview` come from the
+        // server/gateway and are interpolated into quoted HTML attributes and
+        // text nodes. A single `"` in an id used to break out of `data-id`/`id`
+        // and inject arbitrary markup + event handlers into the dropdown
+        // (stored XSS). These helpers used to be read from the mutable
+        // `window.escapeAttribute` / `window.escapeHtml` bridges at render
+        // time; any script on the page could replace those with identity
+        // functions and re-open the sink. Bind the statically imported
+        // escapers directly so escaping cannot be weakened at runtime.
+        const escAttr = escapeAttribute;
+        const escText = escapeHtml;
 
         list.innerHTML = this.notifications.map(notif => {
             const safeId = escAttr(notif.id);

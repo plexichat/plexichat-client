@@ -13,7 +13,14 @@
  */
 
 var LiveUpdate = window.LiveUpdate || (function () {
-    var listeners = {};
+    // Event names come from gateway DISPATCH frames, i.e. they are
+    // attacker-influenced. A plain `{}` resolves inherited Object.prototype
+    // keys: `on('__proto__', handler)` reads the prototype as a truthy bucket
+    // and then throws on `.push`, and an event named `hasOwnProperty` /
+    // `valueOf` makes `emit` treat an inherited method as a handler list. A
+    // null-prototype map has no inherited keys, so only names explicitly
+    // registered through `on()` can ever be emitted to.
+    var listeners = Object.create(null);
 
     function on(event, handler) {
         if (typeof handler !== 'function') return;
@@ -467,7 +474,14 @@ var LiveUpdate = window.LiveUpdate || (function () {
 
     // ---- gateway -> LiveUpdate event mapping ----
 
-    var GATEWAY_HANDLERS = {
+    // Null-prototype for the same reason as `listeners` above: `handleGateway`
+    // indexes this map with the gateway-supplied event name. With a plain `{}`
+    // a frame named `hasOwnProperty` / `valueOf` resolved to an inherited
+    // Object.prototype method and `fn(data)` invoked it with `this` undefined,
+    // throwing a TypeError that aborted dispatch. `constructor` silently
+    // called `Object(data)`. No inherited key can be mistaken for a handler
+    // now; unknown names simply fall through to `emit` as before.
+    var GATEWAY_HANDLERS = Object.assign(Object.create(null), {
         USER_UPDATE: handleUserUpdate,
         MESSAGE_DELETE_BULK: handleMessageDeleteBulk,
         MESSAGE_REACTION_REMOVE_ALL: handleReactionRemoveAll,
@@ -485,7 +499,7 @@ var LiveUpdate = window.LiveUpdate || (function () {
         THREAD_UPDATE: handleThreadUpdate,
         THREAD_DELETE: handleThreadDelete,
         SECURITY_ALERT: handleSecurityAlert
-    };
+    });
 
     /**
      * Single entry point called by the WebSocket manager for every dispatch.
