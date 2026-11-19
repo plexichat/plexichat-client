@@ -318,7 +318,7 @@ var NotificationManager = window.NotificationManager || {
         list.innerHTML = this.notifications.map(notif => {
             const safeId = escAttr(notif.id);
             return `
-            <div class="notification-item ${notif.read ? '' : 'unread'}" data-id="${safeId}">
+            <div class="notification-item ${notif.read ? '' : 'unread'}" data-id="${safeId}" role="button" tabindex="0">
                 <div class="notification-avatar" id="notif-avatar-${safeId}"></div>
                 <div class="notification-content">
                     <div class="notification-title">${escText(notif.title || 'New notification')}</div>
@@ -341,7 +341,7 @@ var NotificationManager = window.NotificationManager || {
         });
 
         list.querySelectorAll('.notification-item').forEach(item => {
-            item.addEventListener('click', () => {
+            const open = () => {
                 const id = item.dataset.id;
                 const notif = this.notifications.find(
                     (n) => String(n.id) === String(id)
@@ -354,6 +354,12 @@ var NotificationManager = window.NotificationManager || {
                     if (dropdown) dropdown.classList.add('hidden');
                 }
                 this.markRead(id);
+            };
+            item.addEventListener('click', open);
+            item.addEventListener('keydown', (e) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                e.preventDefault();
+                open();
             });
         });
     },
