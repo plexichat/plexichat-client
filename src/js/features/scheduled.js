@@ -78,16 +78,16 @@ export function showCreateScheduledMessageForm() {
     form.innerHTML = `
         <div class="form-group">
             <label>Message Content</label>
-            <textarea id="sched-msg-content" class="form-input" rows="3" maxlength="4000" placeholder="Type your message..."></textarea>
+            <textarea id="sched-msg-content" class="form-input" rows="3" maxlength="4000" aria-label="Message content" placeholder="Type your message..."></textarea>
         </div>
         <div class="form-row">
             <div class="form-group col">
                 <label>Date</label>
-                <input type="date" id="sched-msg-date" class="form-input" min="${new Date().toISOString().split('T')[0]}">
+                <input type="date" id="sched-msg-date" class="form-input" aria-label="Scheduled date" min="${new Date().toISOString().split('T')[0]}">
             </div>
             <div class="form-group col">
                 <label>Time</label>
-                <input type="time" id="sched-msg-time" class="form-input">
+                <input type="time" id="sched-msg-time" class="form-input" aria-label="Scheduled time">
             </div>
         </div>
         <div class="form-actions" style="margin-top:8px;">
