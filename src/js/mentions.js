@@ -115,6 +115,7 @@ var MentionAutocomplete = window.MentionAutocomplete || {
             dropdown.id = 'mention-autocomplete';
             dropdown.className = 'mention-autocomplete';
             dropdown.setAttribute('role', 'listbox');
+            dropdown.setAttribute('aria-label', 'Mentions');
             document.body.appendChild(dropdown);
         }
         
@@ -158,7 +159,7 @@ var MentionAutocomplete = window.MentionAutocomplete || {
         if (!dropdown) return;
         
         if (this.matches.length === 0) {
-            dropdown.innerHTML = '<div class="mention-empty">No users found</div>';
+            dropdown.innerHTML = '<div class="mention-empty" role="status">No users found</div>';
             return;
         }
         
