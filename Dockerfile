@@ -22,10 +22,28 @@ RUN npm run build
 # config against it (see docker/nginx/30-client-config-version.sh).
 RUN node -p "require('./package.json').version" > /app/VERSION
 
-# Base image currency checked 2026-11-18 against the registry: nginx:stable-alpine
-# resolves to nginx 1.30.6 on Alpine 3.24.3. As with the builder, the floating
-# stable tag is deliberate so patched rebuilds are picked up.
+# Base image currency checked 2026-11-19: nginx:stable-alpine tracks the stable
+# line, whose current release is 1.30.7. As with the builder, the floating
+# stable tag is deliberate so patched rebuilds are picked up -- a digest pin
+# would freeze the image, including any advisory it later receives.
 FROM nginx:stable-alpine
+
+# 1.30.7 (stable) and 1.31.9 (mainline), both released 2026-11-18, fix ten
+# CVEs. Five are pre-authentication memory-safety bugs in HTTP/2, HTTP/3, the
+# resolver, the mail proxy and TLS request-body handling (CVE-2026-123007,
+# CVE-2026-123633, CVE-2026-121810, CVE-2026-123634, CVE-2026-113425,
+# CVE-2026-118899), published as NGINX2Shell/NGINX2Root; the rest are a
+# PROXY-protocol NULL dereference (CVE-2026-120993), an alias/try_files overflow
+# (CVE-2026-125283), an SNI bypass in stream (CVE-2026-120967) and a stream
+# ssl_preread validation gap (CVE-2026-123640). Releases up to 1.30.6 are
+# affected, and 1.31.0-1.31.8 needs 1.31.9. This container terminates TLS and
+# speaks HTTP/2, so an old base is exploitable on the perimeter: fail the build
+# rather than ship an image whose base predates the fixes, whatever a stale
+# mirror or a cached layer resolves the floating tag to.
+RUN set -eu; \
+    version="$(nginx -v 2>&1 | sed -n 's#^nginx version: nginx/##p' | sed 's/-.*//')"; \
+    echo "nginx base image version: ${version}"; \
+    awk -F. -v v="$version" 'BEGIN { split(v, a, "."); maj = a[1] + 0; min = a[2] + 0; pat = a[3] + 0; fixed = (maj > 1) || (maj == 1 && ((min == 30 && pat >= 7) || (min == 31 && pat >= 9) || min >= 32)); exit fixed ? 0 : 1 }'
 
 # curl pulls brotli-libs, which the base image pins below the release that fixes
 # CVE-2026-111497 (alpine 3.24 has 1.2.1-r0, the image ships 1.2.0-r1). Nothing
