@@ -1,5 +1,6 @@
 import { importFromHTML } from './import.js';
 import { sanitizeNoteValue } from './notes.js';
+import { stripUrlControlChars } from './url-href.js';
 
 // Imported documents and remote snapshots are untrusted. Cap the amount of
 // data we materialize so a crafted artifact cannot freeze the editor with an
@@ -82,8 +83,11 @@ function sanitizeCssValue(value) {
 }
 
 function sanitizeLinkHref(value) {
-    var v = String(value == null ? "" : value).trim();
+    var v = stripUrlControlChars(String(value == null ? "" : value).trim());
     if (!v) return "";
+    // Control characters are gone: the browser URL parser strips TAB/LF/CR
+    // before resolving an href, so validating the stripped string is what
+    // prevents `java\nscript:` from becoming a javascript: link on click.
     if (/^[a-z][a-z0-9+.-]*:/i.test(v) && !/^(https?|mailto):/i.test(v)) return "";
     return v;
 }

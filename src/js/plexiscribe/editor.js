@@ -5,6 +5,7 @@ const BLOCK_TYPES = [
 
 import { normalizeMarks, visibleMarks } from './ot.js';
 import { buildNoteReferenceHtml, sanitizeNoteValue } from './notes.js';
+import { stripUrlControlChars } from './url-href.js';
 
 const DEFAULT_BLOCKS = [
     { id: "doc-title", type: "heading1", content: "Untitled Document", styles: { fontSize: 32, fontWeight: 700, lineHeight: 1.2, alignment: "left", fontFamily: "Playfair Display" } },
@@ -151,11 +152,14 @@ function safeCss(value) {
 }
 
 function sanitizeLinkHref(value) {
-    var v = String(value == null ? "" : value).trim();
+    var v = stripUrlControlChars(String(value == null ? "" : value).trim());
     if (!v) return "#";
     // Reject scriptable/data/file schemes and any non-http(s)/mailto scheme so
     // a crafted document cannot render a clickable ``javascript:`` URL (stored
     // XSS). Scheme-less paths (relative URLs, ``#`` anchors) are allowed.
+    // Control characters (TAB/LF/CR) are stripped first: the browser URL
+    // parser drops them before resolving the href, so `java\nscript:` would
+    // otherwise sail past this regex and become a javascript: link on click.
     if (/^[a-z][a-z0-9+.-]*:/i.test(v) && !/^(https?|mailto):/i.test(v)) return "#";
     return v;
 }
