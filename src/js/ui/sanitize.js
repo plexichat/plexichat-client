@@ -43,6 +43,21 @@ export function escapeCssSelector(value) {
 
 export function sanitizeUrl(value, allowedSchemes = ['http:', 'https:', 'blob:']) {
     if (!value) return '';
+    const trimmed = String(value).trim();
+    if (!trimmed) return '';
+
+    // The WHATWG URL parser strips ASCII control characters before it resolves
+    // a URL. A payload such as "/\t/evil.example/x.png" therefore parses as the
+    // off-site authority "//evil.example/x.png" even though it starts with a
+    // single "/" and looks like a safe relative path to every caller that
+    // pre-checks the leading separator. Reject raw control characters *before*
+    // parsing so the scheme allow-list below is applied to the URL the caller
+    // actually supplied, not to a parser-normalized lookalike. This mirrors the
+    // rule in api/url-safety.js and in the message media/renderer URL gates.
+    for (let i = 0; i < trimmed.length; i += 1) {
+        const code = trimmed.charCodeAt(i);
+        if (code < 0x20 || code === 0x7f) return '';
+    }
 
     // M7: ``data:`` is deliberately NOT in the default allowlist. A
     // ``data:text/html,<svg onload=...>`` URL interpolated into an
@@ -51,7 +66,7 @@ export function sanitizeUrl(value, allowedSchemes = ['http:', 'https:', 'blob:']
     // it anyway. ``blob:`` stays: local object-URL previews (attachment
     // pickers) and downloaded-media URLs rely on it.
     try {
-        const url = new URL(String(value), window.location.origin);
+        const url = new URL(trimmed, window.location.origin);
         return allowedSchemes.includes(url.protocol) ? url.toString() : '';
     } catch {
         return '';

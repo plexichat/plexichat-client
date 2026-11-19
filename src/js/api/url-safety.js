@@ -150,9 +150,31 @@ export function navigateTo(value, fallback = SAFE_NAVIGATION_FALLBACK, win = nul
 }
 
 /**
+ * Force `noopener`/`noreferrer` into a window.open features string. The
+ * `window.open()` API does NOT imply `noopener` for `_blank` the way an anchor
+ * with `target="_blank"` does, so without this the opened document keeps a
+ * handle on `window.opener` and can reverse-tab-nab this page (`opener.location
+ * = ...`). Caller features are preserved, but any attempt to pass an
+ * `opener`/`referrer` token — including a falsey `noopener=0` spelling — is
+ * replaced with the canonical bare token.
+ * @param {string} features
+ * @returns {string}
+ */
+function _withOpenerProtection(features) {
+  const tokens = String(features || "")
+    .split(",")
+    .map((token) => token.trim())
+    .filter(Boolean)
+    .filter((token) => !/^(?:no)?(?:opener|referrer)\b/i.test(token));
+  tokens.push("noopener", "noreferrer");
+  return tokens.join(",");
+}
+
+/**
  * The one window.open sink. Validates before handing the URL to the browser so
  * an attacker-controlled redirect cannot open a lookalike page with a handle
- * on `window.opener`.
+ * on `window.opener`. The opener is always severed (see _withOpenerProtection)
+ * even when the caller supplies custom window features.
  * @param {*} value
  * @param {string} [target="_blank"]
  * @param {string} [features=""]
@@ -163,8 +185,9 @@ export function openSafeUrl(value, target = "_blank", features = "", win = null)
   const url = resolveSafeNavigationTarget(value, null);
   const browser = win || globalThis.window;
   if (!url || typeof browser?.open !== "function") return null;
-  // Safe by construction: url came from resolveSafeNavigationTarget.
-  return browser.open(url, target, features); // lint-allow: central validated open sink
+  // Safe by construction: url came from resolveSafeNavigationTarget. Features
+  // always carry noopener/noreferrer to prevent reverse tabnabbing.
+  return browser.open(url, target, _withOpenerProtection(features)); // lint-allow: central validated open sink
 }
 
 /**
