@@ -15,6 +15,7 @@ import { startStatusPolling } from './lifecycle.js';
 import { loadCurrentUser } from './user-panel.js';
 import { updateUserPanel } from './user-panel.js';
 import { readStorage } from '../storage.js';
+import { resolveBootServerUrl } from './boot-config.js';
 
 
 export async function init() {
@@ -29,17 +30,22 @@ export async function init() {
   // a resilient fallback; ``credentials: "include"`` keeps that path alive.
   // Priority: config.js serverUrl > localStorage > default
   const cfg = window.PLEXICHAT_CONFIG || {};
-  const configUrl = (cfg.serverUrl || "").trim();
   // Read through the bounded, throw-safe storage helper. The stored server
   // URL becomes PlexiAPI's base URL, so an oversized or stale value must not
   // flow into every subsequent request. readStorage rejects oversized values
   // and degrades cleanly when storage is blocked; the same-origin fallback
   // below remains usable in that case.
   const savedServerUrl = readStorage("plexichat_server_url", "") || "";
-  const savedApiUrl = configUrl ||
-    savedServerUrl ||
-    window.PLEXICHAT_DEFAULT_SERVER ||
-    window.location.origin;
+  // Every candidate is validated before it can become the API base. Using the
+  // raw cfg.serverUrl here used to bypass the checks config-bootstrap.js had
+  // already applied, allowing credentials / non-web schemes to be injected
+  // through a tampered config and shipped as the base of credentialed fetches.
+  const savedApiUrl = resolveBootServerUrl({
+    configServerUrl: cfg.serverUrl,
+    storedServerUrl: savedServerUrl,
+    defaultServerUrl: window.PLEXICHAT_DEFAULT_SERVER,
+    fallbackOrigin: window.location.origin,
+  });
   if (!window.PLEXICHAT_API_READY) {
     // Only call init() here if the IIFE in api.js didn't already do so
     // (it will have run if a #plexichat-config element was present).

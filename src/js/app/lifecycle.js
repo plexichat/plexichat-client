@@ -154,6 +154,31 @@ const USER_SCOPED_BROWSER_CACHE_KEYS = [
   "plexichat_url_previews",
 ];
 
+// In addition to the persisted marker below, remember the last reconciled
+// identity in memory. clearCache()/logout removes "plexichat-active-user-id"
+// from localStorage but does not reset the tab's in-memory maps, so a fresh
+// login in the same tab would otherwise look like a first boot (previous ===
+// null) and keep the previous account's data in memory.
+let lastReconciledUserId = null;
+
+/**
+ * Reset the in-memory, channel-keyed state that is meaningful only for one
+ * signed-in account. lastRead/unreadCounts hold channel IDs and read
+ * positions from whichever account last populated them; leaving them in place
+ * would show the new account the previous account's read dividers and unread
+ * markers (and retain those identifiers for the whole session).
+ */
+function clearInMemoryUserState() {
+  try {
+    const state = globalThis.AppState || (globalThis.window && globalThis.window.AppState);
+    if (!state) return;
+    if (state.lastRead) state.lastRead = {};
+    if (state.unreadCounts) state.unreadCounts = {};
+  } catch {
+    /* state not available in this context */
+  }
+}
+
 /**
  * Clear browser-scoped caches when a different user logs in on this browser.
  * These keys are not synced from the server and are not per-user namespaced,
@@ -163,19 +188,31 @@ const USER_SCOPED_BROWSER_CACHE_KEYS = [
  */
 export function reconcileUserScopedCache(userId) {
   if (userId == null) return;
+  const identity = String(userId);
+  let switched = false;
   try {
     const key = "plexichat-active-user-id";
     const previous = localStorage.getItem(key);
-    if (previous !== null && String(previous) !== String(userId)) {
+    if (previous !== null && String(previous) !== identity) {
       USER_SCOPED_BROWSER_CACHE_KEYS.forEach((k) => localStorage.removeItem(k));
       console.log(
         "[reconcileUserScopedCache] User changed; cleared stale browser caches",
       );
+      switched = true;
     }
-    localStorage.setItem(key, String(userId));
+    localStorage.setItem(key, identity);
   } catch {
-    /* localStorage unavailable */
+    /* localStorage unavailable — still reconcile in-memory state below */
   }
+
+  // Reconcile in-memory state for either kind of switch: a direct account
+  // switch (caught by the localStorage marker) or a logout that wiped the
+  // marker but left this tab's memory intact (caught by the in-memory marker).
+  if (lastReconciledUserId !== null && lastReconciledUserId !== identity) {
+    switched = true;
+  }
+  lastReconciledUserId = identity;
+  if (switched) clearInMemoryUserState();
 }
 
 /**
