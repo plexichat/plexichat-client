@@ -208,8 +208,17 @@ const MessageParser = {
             return `<a href="${safeAttachmentHref}">${escapeHtml(filename)}</a>`;
         });
 
-        // Inline image URLs
-        html = html.replace(/(?<!href=["']|src=["']|data-[^=]*=["']|">|=['"])(https?:\/\/[^\s<"']+\.(jpg|jpeg|png|gif|webp))/gi, (match, url) => {
+        // Inline image URLs. The URL body is a tempered token: it refuses to
+        // consume the start of another `http(s)://` sequence. The old body
+        // `[^\s<"']+` greedily swallowed every `http://` in a token and then
+        // backtracked to find `\.(jpg|...)`, so a message like
+        // `http://a`.repeat(20000) spent ~6s of main-thread CPU (quadratic in
+        // the number of candidate URLs). Stopping the body at the next scheme
+        // makes each candidate scan only up to the following `http://`, which
+        // is linear overall. Normal image URLs (including those with a query
+        // string containing another URL after the extension) still match, and
+        // _normalizeMediaUrl() below remains the authoritative scheme gate.
+        html = html.replace(/(?<!href=["']|src=["']|data-[^=]*=["']|">|=['"])(https?:\/\/(?:(?!https?:\/\/)[^\s<"'])+\.(jpg|jpeg|png|gif|webp))/gi, (match, url) => {
             const resolvedUrl = this._normalizeMediaUrl(url);
             const uniqueId = "inline-" + Math.random().toString(36).substr(2, 9);
             setTimeout(() => this.loadSecureMedia(uniqueId, resolvedUrl, 'img'), 0);

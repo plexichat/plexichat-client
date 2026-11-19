@@ -42,8 +42,16 @@ export function renderMarkdown(text) {
 
     // Extract links before HTML escaping to avoid double-escaping URLs
     // and to prevent bold/italic/strikethrough from corrupting URLs.
+    // The label class used to be `[^\]]+`, which also matched `[`. On a
+    // message of many `[` characters with no `]`/`](`, each candidate start
+    // made `[^\]]+` scan to the end of the string and backtrack one character
+    // at a time -- O(n^2) catastrophic backtracking (a 50k-char message took
+    // ~4s of main-thread CPU). A markdown label never needs a nested `[`, so
+    // excluding it makes each attempt bounded by the text before the next
+    // `[` and keeps the whole pass linear. This only narrows what is parsed
+    // as a link; sanitizeUrl() still gates every href below.
     const links = [];
-    text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, url) => {
+    text = text.replace(/\[([^\[\]]+)\]\(([^)\s]+)\)/g, (m, label, url) => {
         if (/^Attachment:\s/.test(label)) return m;
         // Use the statically imported implementation.  The previous guard
         // tested this import (`typeof sanitizeUrl === "function"`) but then
