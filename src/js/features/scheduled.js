@@ -1,4 +1,12 @@
 import { formatTimestamp } from './utils.js';
+import { escapeAttribute, escapeHtml } from '../ui/sanitize.js';
+
+// Scheduled message ids and bodies are server-controlled and are interpolated
+// into the innerHTML template below. Use the statically imported escapers,
+// never the mutable `window.escapeHtml` / `window.escapeAttribute` bridges:
+// clobbering them with identity functions allows attribute breakout from
+// data-scheduled-id and injection of arbitrary markup from the message body.
+
 
 export async function showScheduledMessagesModal() {
     const channelId = AppState.currentChannel?.id;
@@ -40,13 +48,13 @@ export async function showScheduledMessagesModal() {
         list.innerHTML = '<div class="feature-empty">No scheduled messages. Click the button above to schedule one.</div>';
     } else {
         list.innerHTML = messages.map(msg => `
-            <div class="feature-list-item" data-scheduled-id="${window.escapeAttribute(msg.id)}">
+            <div class="feature-list-item" data-scheduled-id="${escapeAttribute(msg.id)}">
                 <div class="feature-item-icon"><i class="ph ph-clock"></i></div>
                 <div class="feature-item-content">
-                    <div class="feature-item-title">${window.escapeHtml((msg.content || '').substring(0, 80))}</div>
+                    <div class="feature-item-title">${escapeHtml((msg.content || '').substring(0, 80))}</div>
                     <div class="feature-item-meta">Scheduled for: ${formatTimestamp(msg.scheduled_at)}</div>
                 </div>
-                <button class="icon-btn feature-item-remove" data-scheduled-id="${window.escapeAttribute(msg.id)}" title="Cancel scheduled message" aria-label="Cancel scheduled message">&times;</button>
+                <button class="icon-btn feature-item-remove" data-scheduled-id="${escapeAttribute(msg.id)}" title="Cancel scheduled message" aria-label="Cancel scheduled message">&times;</button>
             </div>
         `).join('');
 

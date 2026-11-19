@@ -1,4 +1,11 @@
 
+import { escapeHtml } from '../ui/sanitize.js';
+
+// Server-controlled author names, message bodies and channel/recipient names
+// land in the innerHTML templates below. Use the statically imported escaper,
+// never the mutable `window.escapeHtml` bridge: a clobbered bridge (DOM
+// clobbering or another page script) can be an identity function, which turns
+// every one of those templates into a stored-XSS sink.
 
 export async function showForwardModal(message) {
     let modal = document.getElementById('forward-modal');
@@ -37,8 +44,8 @@ export async function showForwardModal(message) {
     const preview = modal.querySelector('#forward-preview');
     preview.innerHTML = `
         <div class="feature-forward-msg">
-            <strong>${window.escapeHtml(message.author_username || 'Unknown')}</strong>
-            <p>${window.escapeHtml((message.content || '').substring(0, 200))}</p>
+            <strong>${escapeHtml(message.author_username || 'Unknown')}</strong>
+            <p>${escapeHtml((message.content || '').substring(0, 200))}</p>
         </div>
     `;
 
@@ -52,7 +59,7 @@ export async function showForwardModal(message) {
         if (!dmResult.error && Array.isArray(dmResult)) {
             dmResult.forEach(ch => {
                 const name = ch.name || ch.recipient?.username || 'DM';
-                options.push(`<option value="${window.escapeHtml(String(ch.id))}">${window.escapeHtml(name)}</option>`);
+                options.push(`<option value="${escapeHtml(String(ch.id))}">${escapeHtml(name)}</option>`);
             });
         }
     } catch {}
@@ -62,7 +69,7 @@ export async function showForwardModal(message) {
             const server = AppState.servers.find(s => String(s.id) === String(serverId));
             const serverName = server?.name || 'Server';
             channels.filter(c => c.channel_type === 'text').forEach(ch => {
-                options.push(`<option value="${window.escapeHtml(String(ch.id))}"># ${window.escapeHtml(serverName)} / ${window.escapeHtml(ch.name)}</option>`);
+                options.push(`<option value="${escapeHtml(String(ch.id))}"># ${escapeHtml(serverName)} / ${escapeHtml(ch.name)}</option>`);
             });
         }
     });

@@ -1,6 +1,16 @@
 
 import { retryWhenTransient } from '../api/retry.js';
 import { readStorage, writeStorage, removeStorage } from '../storage.js';
+import { escapeAttribute, escapeHtml } from '../ui/sanitize.js';
+
+// Push token rows are built from server-controlled fields (platform,
+// token_hint, device_id, id) interpolated into an innerHTML template. Use the
+// statically imported escapers, never the mutable `window.escapeHtml` /
+// `window.escapeAttribute` bridges, which a page script or DOM clobbering can
+// replace with identity functions to inject markup or break out of
+// data-token-id.
+
+
 
 export async function registerPushNotifications() {
     if (!('Notification' in window)) {
@@ -194,8 +204,8 @@ export async function showPushSettingsModal() {
                         : (hint || `Device ${i + 1}`);
                     return `
                     <div class="feature-list-item">
-                        <span>${window.escapeHtml(label)}</span>
-                        <button class="btn btn-secondary btn-sm unregister-device-btn" data-token-id="${window.escapeAttribute(String(t.id ?? ''))}">Remove</button>
+                        <span>${escapeHtml(label)}</span>
+                        <button class="btn btn-secondary btn-sm unregister-device-btn" data-token-id="${escapeAttribute(String(t.id ?? ''))}">Remove</button>
                     </div>
                     `;
                 }).join('');

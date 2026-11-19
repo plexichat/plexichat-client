@@ -71,7 +71,10 @@ export function showToast(message, type = 'info') {
  * @returns {string}
  */
 export function renderLoadingBlock(message = 'Loading...') {
-    return `<div class="loading-block"><div class="spinner"></div><p>${window.escapeHtml(message)}</p></div>`;
+    // Use this module's own escaper, never the mutable `window.escapeHtml`
+    // bridge. A clobbered bridge (identity function) would let a caller-
+    // controlled message inject markup into this innerHTML string.
+    return `<div class="loading-block"><div class="spinner"></div><p>${escapeHtml(message)}</p></div>`;
 }
 
 /**
