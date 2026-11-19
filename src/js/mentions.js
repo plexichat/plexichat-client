@@ -114,6 +114,7 @@ var MentionAutocomplete = window.MentionAutocomplete || {
             dropdown = document.createElement('div');
             dropdown.id = 'mention-autocomplete';
             dropdown.className = 'mention-autocomplete';
+            dropdown.setAttribute('role', 'listbox');
             document.body.appendChild(dropdown);
         }
         
@@ -175,6 +176,8 @@ var MentionAutocomplete = window.MentionAutocomplete || {
             
             return `
                 <div class="mention-item ${i === this.selectedIndex ? 'selected' : ''}" 
+                     role="option"
+                     aria-selected="${i === this.selectedIndex ? 'true' : 'false'}"
                      data-index="${i}" data-user-id="${escAttr(String(user.id ?? ''))}" data-username="${escAttr(String(user.username ?? ''))}">
                     <div class="mention-avatar" style="${escAttr(avatarStyle)}"></div>
                     <span class="mention-username">${escHtml(user.username)}</span>
