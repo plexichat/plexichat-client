@@ -20,7 +20,7 @@ export function createSelfItem() {
             ${presenceIndicator}
         </div>
         <div class="friend-info">
-            <span class="friend-name">${window.escapeHtml(displayName)} <span class="self-indicator">(You)</span></span>
+            <span class="friend-name">${safeHtmlText(displayName)} <span class="self-indicator">(You)</span></span>
             <span class="friend-status">Personal Notes</span>
         </div>
         <div class="friend-buttons">
@@ -50,4 +50,4 @@ export function createSelfItem() {
 
 // Import dependencies (external modules are exposed as window globals)
 import { openPersonalNotes } from '../notes/index.js';
-import { safeAvatarColor, safeInitials } from './render-safety.js';
+import { safeAvatarColor, safeHtmlText, safeInitials } from './render-safety.js';

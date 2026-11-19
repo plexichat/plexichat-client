@@ -13,7 +13,7 @@ export function createBlockedItem(rel) {
     item.innerHTML = `
         <div class="friend-avatar" style="background: ${safeAvatarColor(rel.user_id)}"></div>
         <div class="friend-info">
-            <span class="friend-name">${window.escapeHtml(displayName)}</span>
+            <span class="friend-name">${safeHtmlText(displayName)}</span>
             <span class="friend-status">Blocked</span>
         </div>
         <div class="friend-buttons">
@@ -21,16 +21,15 @@ export function createBlockedItem(rel) {
         </div>
     `;
 
-    // Set avatar if available
+    // Set avatar if available. Resolution, protocol allowlisting and quote
+    // escaping are memoized so a re-render does not reparse the same URL.
     if (rel.avatar_url) {
-        const avatarEl = item.querySelector('.friend-avatar');
-        try {
-            const resolved = new URL(rel.avatar_url, window.location.origin);
-            if (resolved.protocol === 'http:' || resolved.protocol === 'https:') {
-                avatarEl.style.backgroundImage = `url("${resolved.href.replace(/"/g, '%22')}")`;
-                avatarEl.style.backgroundSize = 'cover';
-            }
-        } catch {}
+        const resolved = safeAvatarUrl(rel.avatar_url, window.location.origin);
+        if (resolved) {
+            const avatarEl = item.querySelector('.friend-avatar');
+            avatarEl.style.backgroundImage = `url("${resolved}")`;
+            avatarEl.style.backgroundSize = 'cover';
+        }
     }
 
     item.querySelector('.unblock-btn').addEventListener('click', (e) => {
@@ -49,4 +48,4 @@ export function createBlockedItem(rel) {
 // Import dependencies (external modules are exposed as window globals)
 import { unblockUser } from '../actions/blocking.js';
 import { loadUserInfo } from '../profile/index.js';
-import { safeAvatarColor } from './render-safety.js';
+import { safeAvatarColor, safeAvatarUrl, safeHtmlText } from './render-safety.js';

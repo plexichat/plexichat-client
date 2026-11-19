@@ -28,8 +28,8 @@ export function createFriendItem(rel) {
             ${presenceIndicator}
         </div>
         <div class="friend-info">
-            <span class="friend-name">${window.escapeHtml(displayName)}${selfIndicator}</span>
-            <span class="friend-status">${window.escapeHtml(statusText)}</span>
+            <span class="friend-name">${safeHtmlText(displayName)}${selfIndicator}</span>
+            <span class="friend-status">${safeHtmlText(statusText)}</span>
         </div>
         <div class="friend-buttons">
             ${isSelf ? '<button class="icon-btn dm-btn" title="Personal Notes" aria-label="Personal Notes"><i class="ph ph-pencil-simple"></i></button>' : '<button class="icon-btn dm-btn" title="Message" aria-label="Message"><i class="ph ph-chat-text"></i></button>'}
@@ -79,4 +79,4 @@ import { openPersonalNotes } from '../notes/index.js';
 import { openDM } from '../actions/dm.js';
 import { showFriendContextMenu } from '../context-menu.js';
 import { loadUserInfo } from '../profile/index.js';
-import { safeAvatarColor, safeInitials, safePresence } from './render-safety.js';
+import { safeAvatarColor, safeHtmlText, safeInitials, safePresence } from './render-safety.js';

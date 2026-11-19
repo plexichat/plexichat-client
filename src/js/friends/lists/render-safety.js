@@ -9,11 +9,54 @@
  * ``online" style="background:url(...)`` would escape the attribute. These
  * helpers whitelist instead of escape.
  *
+ * The friends sidebar rebuilds one row per relationship on every
+ * relationship/presence burst (and on live-update passes), so the same handful
+ * of ids, names and avatar URLs are normalised, escaped and parsed over and
+ * over. The pure derivations below are memoized in bounded LRU caches. Each
+ * cache stores only an *already-validated* value: the presence whitelist, the
+ * digit filter, the non-markup initials filter, the HTML escaper and the URL
+ * protocol allowlist all still execute on every miss, so memoization never
+ * bypasses a guard. Keys include every relevant input (for URLs, the base
+ * origin as well as the raw value), so a changed input can never return a
+ * stale result.
+ *
  * @module friends/lists/render-safety
  */
 
 /** Presence states the stylesheet defines a `.presence-dot.<state>` rule for. */
 const PRESENCE_STATES = new Set(['online', 'idle', 'dnd', 'offline', 'invisible']);
+
+/** Schemes an avatar URL may use after resolution (same gate as before). */
+const AVATAR_URL_SCHEMES = new Set(['http:', 'https:']);
+
+/**
+ * Bounded memoization shared by the per-row derivations. A fixed entry cap
+ * keeps a hostile roster from growing memory without limit, while evicting
+ * least-recently-used entries lets the small set of hot rows keep hitting.
+ */
+export const RENDER_SAFETY_CACHE_CAP = 256;
+export const presenceCache = new Map();
+export const userIdNumberCache = new Map();
+export const initialsCache = new Map();
+export const htmlTextCache = new Map();
+export const avatarUrlCache = new Map();
+
+function _memoDerive(cache, cap, key, compute) {
+    if (cache.has(key)) {
+        const value = cache.get(key);
+        // Refresh recency without changing the (immutable) cached value.
+        cache.delete(key);
+        cache.set(key, value);
+        return value;
+    }
+    const value = compute();
+    if (cache.size >= cap) {
+        const oldest = cache.keys().next().value;
+        if (oldest !== undefined) cache.delete(oldest);
+    }
+    cache.set(key, value);
+    return value;
+}
 
 /**
  * Map a server-reported presence value onto a known state.
@@ -22,7 +65,8 @@ const PRESENCE_STATES = new Set(['online', 'idle', 'dnd', 'offline', 'invisible'
  */
 export function safePresence(status) {
     const value = String(status == null ? '' : status).trim().toLowerCase();
-    return PRESENCE_STATES.has(value) ? value : 'offline';
+    return _memoDerive(presenceCache, RENDER_SAFETY_CACHE_CAP, value, () =>
+        PRESENCE_STATES.has(value) ? value : 'offline');
 }
 
 /**
@@ -36,12 +80,19 @@ export function safePresence(status) {
  * @returns {number}
  */
 export function safeUserIdNumber(userId) {
-    const digits = String(userId ?? '').replace(/\D/g, '');
-    return digits ? Number(digits.slice(-9)) : 0;
+    const key = String(userId ?? '');
+    return _memoDerive(userIdNumberCache, RENDER_SAFETY_CACHE_CAP, key, () => {
+        const digits = key.replace(/\D/g, '');
+        return digits ? Number(digits.slice(-9)) : 0;
+    });
 }
 
 /**
  * Avatar background colour for a user id.
+ *
+ * Deliberately not memoized here: it delegates to getAvatarColor, whose own
+ * bounded cache already keys on the active palette. Caching by user id alone
+ * could otherwise serve a stale colour after a capability update.
  * @param {unknown} userId
  * @returns {string}
  */
@@ -56,9 +107,53 @@ export function safeAvatarColor(userId) {
  * @returns {string}
  */
 export function safeInitials(displayName) {
-    const name = String(displayName == null ? '' : displayName);
-    const initials = typeof getAvatarInitials === 'function'
-        ? getAvatarInitials(name)
-        : name.charAt(0).toUpperCase();
-    return window.escapeHtml(String(initials == null ? '' : initials));
+    const key = String(displayName == null ? '' : displayName);
+    return _memoDerive(initialsCache, RENDER_SAFETY_CACHE_CAP, key, () => {
+        const initials = typeof getAvatarInitials === 'function'
+            ? getAvatarInitials(key)
+            : key.charAt(0).toUpperCase();
+        return window.escapeHtml(String(initials == null ? '' : initials));
+    });
+}
+
+/**
+ * Escape a server-provided string once per distinct value for HTML text
+ * positions. The escaping itself still runs on every cache miss, so hostile
+ * values are escaped exactly as before the memo was added.
+ * @param {unknown} value
+ * @returns {string}
+ */
+export function safeHtmlText(value) {
+    const key = String(value == null ? '' : value);
+    return _memoDerive(htmlTextCache, RENDER_SAFETY_CACHE_CAP, key, () =>
+        window.escapeHtml(key));
+}
+
+/**
+ * Resolve a server-provided avatar URL for a CSS `url("...")` value.
+ *
+ * Blocked rows used to parse each avatar_url inline on every render. URL
+ * resolution is comparatively expensive and the result is stable for a given
+ * (raw url, base origin) pair, so it is memoized. The guards that used to live
+ * inline still run on every miss: only http/https survive resolution and
+ * double quotes are percent-encoded so the value cannot break out of the CSS
+ * string. Returns null for empty, unparseable or disallowed values.
+ *
+ * @param {unknown} rawUrl
+ * @param {string} [base] base used to resolve relative URLs (document origin)
+ * @returns {string|null} an escaped, allowlisted href or null
+ */
+export function safeAvatarUrl(rawUrl, base) {
+    if (!rawUrl) return null;
+    const origin = String(base == null ? '' : base);
+    const key = `${origin}\u0000${String(rawUrl)}`;
+    return _memoDerive(avatarUrlCache, RENDER_SAFETY_CACHE_CAP, key, () => {
+        try {
+            const resolved = new URL(String(rawUrl), origin || undefined);
+            if (!AVATAR_URL_SCHEMES.has(resolved.protocol)) return null;
+            return resolved.href.replace(/"/g, '%22');
+        } catch {
+            return null;
+        }
+    });
 }
