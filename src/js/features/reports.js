@@ -123,7 +123,7 @@ export async function showUserAuditLogsModal(serverId = null) {
                 </div>
                 <div class="modal-body">
                     <div class="form-group">
-                        <select id="audit-log-server-filter" class="form-input">
+                        <select id="audit-log-server-filter" class="form-input" aria-label="Filter by server">
                             <option value="">All Servers</option>
                         </select>
                     </div>
