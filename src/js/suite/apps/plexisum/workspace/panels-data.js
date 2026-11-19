@@ -6,6 +6,13 @@ import { validateNamedRange, validateScenario } from '../presets.js';
 import { goalSeek, minimize } from '../solver.js';
 import { oneVariableDataTable, twoVariableDataTable, parseValueList } from '../datatables.js';
 import { openSafePrintWindow } from '../../../../ui/safe-popup.js';
+// HTML escaping here must come from the statically imported, immutable helper.
+// The old code read the mutable `window.escapeHtml` bridge, which DOM
+// clobbering or another script can replace with an identity function; both the
+// sort/filter header <option>s and the print document (written into a
+// same-origin popup via document.write) embed untrusted, shared-sheet content,
+// so a clobbered bridge turns either sink into stored XSS.
+import { escapeHtml } from '../../../../ui/sanitize.js';
 
 /** True when a single cell value satisfies one filter criterion. */
 export function filterMatches(value, criterion) {
@@ -112,15 +119,21 @@ export function buildPrintDocument({
     title = '', pageSize = 'A4', orientation = 'portrait', marginMm = 0,
     scale = 100, header = '', pages = [], footerFor = () => '',
 } = {}) {
-    const esc = (value) => {
-        const text = String(value);
-        if (typeof window !== 'undefined' && typeof window.escapeHtml === 'function') {
-            return window.escapeHtml(text);
-        }
-        return text.replace(/[&<>"]/g, (char) => ({
-            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;',
-        })[char]);
-    };
+    // Never route escaping through `window.escapeHtml`: that bridge is
+    // replaceable at runtime, and these strings are written verbatim into a
+    // fresh same-origin document with document.write(). A clobbered identity
+    // function would let a shared cell/header/title inject live markup there.
+    const esc = (value) => escapeHtml(value == null ? '' : value);
+    // Page setup is interpolated into a <style> block in that same document.
+    // Restrict it to the values the print form can actually produce so a
+    // crafted `</style>`/CSS payload can never break out of the stylesheet.
+    const PRINT_PAGE_SIZES = new Set(['A3', 'A4', 'A5', 'Letter', 'Legal', 'Tabloid']);
+    const safeSize = PRINT_PAGE_SIZES.has(String(pageSize)) ? String(pageSize) : 'A4';
+    const safeOrientation = orientation === 'landscape' ? 'landscape' : 'portrait';
+    const rawMargin = Number(marginMm);
+    const safeMargin = Number.isFinite(rawMargin)
+        ? Math.max(0, Math.min(100, rawMargin))
+        : 0;
     const safeScale = clampPrintScale(scale);
     const sections = pages.map((page, index) => `
             <section class="print-page">
@@ -131,7 +144,7 @@ export function buildPrintDocument({
     return `<!doctype html>
 <html><head><meta charset="utf-8"><title>${esc(title)}</title>
 <style>
-@page { size: ${pageSize} ${orientation}; margin: ${marginMm}mm; }
+@page { size: ${safeSize} ${safeOrientation}; margin: ${safeMargin}mm; }
 body { font-family: system-ui, sans-serif; margin: 0; }
 .print-page { break-after: page; page-break-after: always; padding: 4mm; }
 .print-page:last-child { break-after: auto; page-break-after: auto; }
@@ -641,7 +654,7 @@ export function installDataPanels(ctx) {
     body.appendChild(hint);
 
     const columnOptions = () => headers
-        .map((header, index) => `<option value="${index}">${columnLabel(index)} — ${window.escapeHtml(header)}</option>`)
+        .map((header, index) => `<option value="${index}">${columnLabel(index)} — ${escapeHtml(header)}</option>`)
         .join('');
 
     // Filter builder -------------------------------------------------------
