@@ -33,12 +33,38 @@ var PlexiCrypto = window.PlexiCrypto || {
     // Encryption prefix for identification
     ENCRYPTED_PREFIX: 'ENC:C2:',  // Client encryption version 2
 
+    // PBKDF2 derivation is deliberately slow. An init() (or a logout's
+    // clear()) that starts while another derivation is in flight can resume
+    // afterwards and overwrite the newer key/identity with stale material.
+    // That leaves freshly written cache rows encrypted under a previous
+    // user's key: a cross-user leak plus silent data loss on the next login.
+    // Every init bumps the generation and clear() bumps it too, so a pending
+    // derivation can neither win a race nor revive a logged-out session.
+    _initGeneration: 0,
+    // Serialize derivations so "the identity requested last wins"
+    // deterministically, instead of "whichever PBKDF2 happens to finish last".
+    _initChain: Promise.resolve(),
+
     /**
      * Initialize encryption for a user using their session token
      * @param {string} userId - The user's ID
      * @param {string} token - The session token (used to derive the key)
      */
     async init(userId, token) {
+        const generation = ++this._initGeneration;
+        const previous = this._initChain;
+        let release;
+        this._initChain = new Promise((resolve) => { release = resolve; });
+        await previous;
+        try {
+            if (generation !== this._initGeneration) return false;
+            return await this._initDerived(userId, token, generation);
+        } finally {
+            release();
+        }
+    },
+
+    async _initDerived(userId, token, generation) {
         if (!userId || !token) {
             // Fail loud ONCE per degraded phase, never silently "disabled":
             // callers must pass the session token so cache-at-rest encryption
@@ -54,12 +80,14 @@ var PlexiCrypto = window.PlexiCrypto || {
                     'cache-at-rest encryption is NOT active.'
                 );
             }
+            this._key = null;
             this._initialized = false;
             return false;
         }
 
         // Check if already initialized for this user/token - must also match token
         const incomingTokenHash = await this._hashToken(token);
+        if (generation !== this._initGeneration) return false;
         if (this._initialized && String(this._userIdRaw) === String(userId) && this._tokenHash === incomingTokenHash) {
             return true;
         }
@@ -75,18 +103,24 @@ var PlexiCrypto = window.PlexiCrypto || {
         this._warnedMissingCredentials = false;
 
         try {
-            this._userIdRaw = userId;
-            this._tokenHash = incomingTokenHash;
-            this._userId = await this._hashUserId(userId);
+            const hashedUserId = await this._hashUserId(userId);
+            if (generation !== this._initGeneration) return false;
 
             // DERIVE KEY FROM TOKEN
             // This ensures the key is consistent across refreshes as long as the token is the same
-            this._key = await this._deriveKeyFromToken(token, userId);
-
-            if (!this._key) {
+            const derivedKey = await this._deriveKeyFromToken(token, userId);
+            if (generation !== this._initGeneration) return false;
+            if (!derivedKey) {
                 throw new Error('Failed to derive encryption key');
             }
 
+            // Commit every field atomically, and only after this request is
+            // still current. A logout/clear() during derivation must not be
+            // undone by a stale init reinstalling its key.
+            this._userIdRaw = userId;
+            this._tokenHash = incomingTokenHash;
+            this._userId = hashedUserId;
+            this._key = derivedKey;
             this._initialized = true;
             // Re-arm the refusal diagnostic: a successful init means a later
             // degradation is a new, reportable condition.
@@ -95,7 +129,7 @@ var PlexiCrypto = window.PlexiCrypto || {
             return true;
         } catch (e) {
             console.error('PlexiCrypto: Initialization failed', e);
-            this._initialized = false;
+            if (generation === this._initGeneration) this._initialized = false;
             return false;
         }
     },
@@ -206,12 +240,11 @@ var PlexiCrypto = window.PlexiCrypto || {
             return null;
         }
 
-        // Not encrypted, try to parse as JSON
-        try {
-            return JSON.parse(encrypted);
-        } catch {
-            return encrypted;
-        }
+        // No plaintext fallback. A value that is not a v2 ciphertext cannot be
+        // authenticated with the session key, and returning its parsed JSON
+        // would silently turn a failed decryption into trusted cache content.
+        // Callers that see null treat the entry as a cache miss and refetch.
+        return null;
     },
 
     /**
@@ -289,6 +322,9 @@ var PlexiCrypto = window.PlexiCrypto || {
      * Clear all encryption state and keys for current user (call on logout)
      */
     async clear() {
+        // Invalidate any derivation still in flight so it cannot reinstall a
+        // key after logout/account switch.
+        this._initGeneration += 1;
         // Clear in-memory state. The session-derived key lives in memory only,
         // so there is no on-disk key store to purge.
         this._key = null;
@@ -309,6 +345,7 @@ var PlexiCrypto = window.PlexiCrypto || {
         // With the session-derived key model there is no separate key
         // database, so this is the same reset as clear() (kept for API
         // compatibility with older callers).
+        this._initGeneration += 1;
         this._key = null;
         this._userId = null;
         this._userIdRaw = null;
