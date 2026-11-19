@@ -383,6 +383,7 @@ _showLocalVideo(stream) {
             videoEl.autoplay = true;
             videoEl.muted = true;
             videoEl.playsInline = true;
+            videoEl.setAttribute('aria-label', 'Your camera preview');
             container.appendChild(videoEl);
         }
         videoEl.srcObject = stream;
@@ -401,6 +402,7 @@ _showRemoteVideo(peerId, stream) {
             videoEl.className = 'voice-video remote';
             videoEl.autoplay = true;
             videoEl.playsInline = true;
+            videoEl.setAttribute('aria-label', 'Remote video');
             container.appendChild(videoEl);
         }
         videoEl.srcObject = stream;
