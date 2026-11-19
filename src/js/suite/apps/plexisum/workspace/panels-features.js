@@ -5,17 +5,17 @@ import { createSumFeature, deleteSumFeature, listSumFeatures } from '../../../..
 import { ChartEngine } from '../charts.js';
 import { PivotTableEngine, autoConfigurePivot, pivotToGrid } from '../pivot.js';
 import { createSparkline } from '../sparklines.js';
+// Pivot field names come from (possibly shared) sheet headers and are
+// interpolated into `<option value="...">` markup. Use the statically imported,
+// immutable escaper — never the mutable `window.escapeHtml` bridge, which DOM
+// clobbering or another page script can replace with an identity function and
+// turn the field picker into a stored-XSS sink.
+import { escapeHtml } from '../../../../ui/sanitize.js';
 
 
 /** Escape a field name before it is interpolated into picker markup. */
 function escapeFieldName(value) {
-    const text = String(value);
-    if (typeof window !== 'undefined' && typeof window.escapeHtml === 'function') {
-        return window.escapeHtml(text);
-    }
-    return text.replace(/[&<>"']/g, (char) => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-    })[char]);
+    return escapeHtml(value);
 }
 
 

@@ -66,6 +66,38 @@ test('renderNewBoardAction renders a working CTA or a disabled one with explanat
     assert.match(renderCapabilityNotice('No flag').textContent, /No flag/);
 });
 
+test('boardCreateGate ignores a prototype-polluted capability allow', () => {
+    // An attacker-controlled pollution of Object.prototype must not invent an
+    // allow for a capability the overlay never set (own-property read only).
+    Object.prototype[BOARD_CAPABILITY] = true;
+    try {
+        const denied = boardCreateGate({ availability: 'unavailable' });
+        assert.equal(denied.allowed, false, 'polluted prototype cannot grant create');
+        const stillDenied = boardCreateGate({ availability: 'unavailable' }, { other: true });
+        assert.equal(stillDenied.allowed, false);
+    } finally {
+        delete Object.prototype[BOARD_CAPABILITY];
+    }
+    assert.equal(boardCreateGate({ availability: 'unavailable' }).allowed, false);
+});
+
+test('boardCreateGate normalizes false-like capability flags (no bypass)', () => {
+    // JSON overlays encode a disabled capability as 0 / "false" / "off" just
+    // as often as literal false. Only literal false was honoured before, so an
+    // available app stayed enabled despite an explicit disable.
+    for (const value of [0, '0', 'false', 'off', 'no', '', {}, []]) {
+        const result = boardCreateGate({ availability: 'available' }, { [BOARD_CAPABILITY]: value });
+        assert.equal(result.allowed, false, `flag ${JSON.stringify(value)} must not silently enable`);
+    }
+    for (const value of [1, '1', true, 'true']) {
+        const result = boardCreateGate({ availability: 'unavailable' }, { [BOARD_CAPABILITY]: value });
+        assert.equal(result.allowed, true, `flag ${JSON.stringify(value)} is an explicit allow`);
+    }
+    // Absent flags still defer to availability/state (no regression).
+    assert.equal(boardCreateGate({ availability: 'available' }).allowed, true);
+    assert.equal(boardCreateGate({ availability: 'available' }, { [BOARD_CAPABILITY]: null }).allowed, true);
+});
+
 test('search import resolves the shared helper (regression)', () => {
     assert.deepEqual(filterBoards([{ id: 1, title: 'Alpha' }], { search: 'alpha' }).map((b) => b.id), [1]);
 });

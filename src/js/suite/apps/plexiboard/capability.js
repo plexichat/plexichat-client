@@ -8,6 +8,11 @@
  */
 
 import { button, el, icon } from './dom.js';
+// A capability overlay is decoded from JSON and can be tampered with. Read the
+// flag by own property only, and normalize false-like encodings, so a polluted
+// prototype or a `"0"`/`"false"` value cannot re-enable a backend-disabled
+// capability (a create-gate bypass).
+import { capabilityFlagFrom } from '../../registry/capability.js';
 
 export const BOARD_CAPABILITY = 'artifacts_whiteboard';
 
@@ -31,7 +36,7 @@ const ALLOWED_STATES = new Set(['available', 'evaluation']);
  */
 export function boardCreateGate(app, capabilityFlags = {}) {
     const state = String(app?.capabilityState?.state || '');
-    const flag = capabilityFlags[BOARD_CAPABILITY];
+    const flag = capabilityFlagFrom(capabilityFlags, BOARD_CAPABILITY);
     const availability = String(app?.availability || '');
 
     if (flag === false) {
