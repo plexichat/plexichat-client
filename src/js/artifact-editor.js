@@ -591,9 +591,9 @@ var ArtifactEditor = (function () {
                 <div class="artifact-editor-toolbar">
                     <label class="artifact-editor-field">
                         <span>Language</span>
-                        <select id="${MODAL_ID}-language" class="form-input"></select>
+                        <select id="${MODAL_ID}-language" class="form-input" aria-label="Language"></select>
                     </label>
-                    <span id="${MODAL_ID}-status" class="artifact-editor-status"></span>
+                    <span id="${MODAL_ID}-status" class="artifact-editor-status" role="status" aria-live="polite"></span>
                     <div class="artifact-editor-toolbar-spacer"></div>
                     <button id="${MODAL_ID}-save" class="btn btn-primary" type="button">
                         <i class="ph ph-floppy-disk"></i> Save
