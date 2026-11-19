@@ -81,88 +81,106 @@ export async function showEditProfileModal() {
 
         modal.querySelector('#edit-profile-form').addEventListener('submit', async (e) => {
             e.preventDefault();
-            const errorEl = modal.querySelector('#edit-profile-error');
-            errorEl.textContent = '';
+            // A double click (or Enter plus click) must not start a second
+            // update while the first is in flight: the two requests can
+            // interleave on the server and the slower response overwrites the
+            // newer profile. Ignore re-entrant submits until one settles.
+            if (modal._saving) return;
+            modal._saving = true;
+            try {
+                const errorEl = modal.querySelector('#edit-profile-error');
+                errorEl.textContent = '';
 
-            const prefilled = modal._prefilled;
-            const existingSocialLinks = modal._existingSocialLinks;
+                const prefilled = modal._prefilled;
+                const existingSocialLinks = modal._existingSocialLinks;
 
-            const socialLinks = [];
-            // Preserve any existing links for platforms the modal does not edit
-            // (e.g. linkedin, youtube) so saving never silently drops them.
-            // The three editable platforms below are authoritative: a cleared
-            // input must clear the stored link, so they are NOT carried over
-            // from the existing set.
-            const editedPlatforms = ['github', 'twitter', 'website'];
-            const byPlatform = {};
-            if (Array.isArray(existingSocialLinks)) {
-                existingSocialLinks.forEach(link => {
-                    if (
-                        link &&
-                        link.platform &&
-                        !editedPlatforms.includes(link.platform)
-                    ) {
-                        byPlatform[link.platform] = link.url;
-                    }
-                });
-            }
-            const github = modal.querySelector('#profile-github').value.trim();
-            const twitter = modal.querySelector('#profile-twitter').value.trim();
-            const website = modal.querySelector('#profile-website').value.trim();
-            if (github) byPlatform.github = github;
-            if (twitter) byPlatform.twitter = twitter;
-            if (website) byPlatform.website = website;
-            Object.entries(byPlatform).forEach(([platform, url]) => {
-                if (url) socialLinks.push({ platform, url });
-            });
-
-            const bio = modal.querySelector('#profile-bio').value.trim();
-            const pronouns = modal.querySelector('#profile-pronouns').value.trim();
-            const location = modal.querySelector('#profile-location').value.trim();
-            const timezone = modal.querySelector('#profile-timezone').value.trim();
-            const banner = modal.querySelector('#profile-banner').value.trim();
-
-            // Clearing semantics: the server treats an omitted/null field as
-            // "leave unchanged" and an empty string as "clear this field"
-            // ([] for social_links). Inputs are prefilled with the current
-            // values, so a field the user emptied is sent as "" and actually
-            // cleared. If prefill FAILED we never send empty values, because
-            // an empty input would then reflect missing data, not intent.
-            // Arrays (social_links) only count as "present" when non-empty —
-            // [] is truthy but would wipe stored links on a prefill failure.
-            const field = (name, value) => {
-                if (
-                    prefilled ||
-                    (value && (!Array.isArray(value) || value.length))
-                ) {
-                    data[name] = value;
+                const socialLinks = [];
+                // Preserve any existing links for platforms the modal does not edit
+                // (e.g. linkedin, youtube) so saving never silently drops them.
+                // The three editable platforms below are authoritative: a cleared
+                // input must clear the stored link, so they are NOT carried over
+                // from the existing set.
+                const editedPlatforms = ['github', 'twitter', 'website'];
+                const byPlatform = {};
+                if (Array.isArray(existingSocialLinks)) {
+                    existingSocialLinks.forEach(link => {
+                        if (
+                            link &&
+                            link.platform &&
+                            !editedPlatforms.includes(link.platform)
+                        ) {
+                            byPlatform[link.platform] = link.url;
+                        }
+                    });
                 }
-            };
-            const data = {};
-            field('bio', bio);
-            field('pronouns', pronouns);
-            field('location', location);
-            field('timezone', timezone);
-            field('banner_url', banner);
-            field('social_links', socialLinks);
+                const github = modal.querySelector('#profile-github').value.trim();
+                const twitter = modal.querySelector('#profile-twitter').value.trim();
+                const website = modal.querySelector('#profile-website').value.trim();
+                if (github) byPlatform.github = github;
+                if (twitter) byPlatform.twitter = twitter;
+                if (website) byPlatform.website = website;
+                Object.entries(byPlatform).forEach(([platform, url]) => {
+                    if (url) socialLinks.push({ platform, url });
+                });
 
-            const status = modal.querySelector('#profile-status').value.trim();
-            const statusEmoji = modal.querySelector('#profile-status-emoji').value.trim();
-            field('status', status);
-            field('status_emoji', statusEmoji);
+                const bio = modal.querySelector('#profile-bio').value.trim();
+                const pronouns = modal.querySelector('#profile-pronouns').value.trim();
+                const location = modal.querySelector('#profile-location').value.trim();
+                const timezone = modal.querySelector('#profile-timezone').value.trim();
+                const banner = modal.querySelector('#profile-banner').value.trim();
 
-            const result = await PlexiAPI.updateMyProfile(data);
-            if (result.error) {
-                errorEl.textContent = result.error.message;
-            } else {
-                window.showToast('Profile updated!', 'success');
-                modal.classList.add('hidden');
+                // Clearing semantics: the server treats an omitted/null field as
+                // "leave unchanged" and an empty string as "clear this field"
+                // ([] for social_links). Inputs are prefilled with the current
+                // values, so a field the user emptied is sent as "" and actually
+                // cleared. If prefill FAILED we never send empty values, because
+                // an empty input would then reflect missing data, not intent.
+                // Arrays (social_links) only count as "present" when non-empty —
+                // [] is truthy but would wipe stored links on a prefill failure.
+                const field = (name, value) => {
+                    if (
+                        prefilled ||
+                        (value && (!Array.isArray(value) || value.length))
+                    ) {
+                        data[name] = value;
+                    }
+                };
+                const data = {};
+                field('bio', bio);
+                field('pronouns', pronouns);
+                field('location', location);
+                field('timezone', timezone);
+                field('banner_url', banner);
+                field('social_links', socialLinks);
+
+                const status = modal.querySelector('#profile-status').value.trim();
+                const statusEmoji = modal.querySelector('#profile-status-emoji').value.trim();
+                field('status', status);
+                field('status_emoji', statusEmoji);
+
+                const result = await PlexiAPI.updateMyProfile(data);
+                if (result.error) {
+                    errorEl.textContent = result.error.message;
+                } else {
+                    window.showToast('Profile updated!', 'success');
+                    modal.classList.add('hidden');
+                }
+            } finally {
+                modal._saving = false;
             }
         });
     }
 
+    // The modal element is reused across opens, so two quick opens leave two
+    // `getUserProfile()` requests in flight against the same form. Tag this
+    // open with a generation and let only the newest response write prefill:
+    // an older reply resolving last must not overwrite the newer profile (or
+    // clobber values the user typed while it was in flight).
+    const generation = (modal._prefillGeneration = (modal._prefillGeneration || 0) + 1);
+
     try {
         const resp = await PlexiAPI.getUserProfile(AppState.currentUser?.id);
+        if (generation !== modal._prefillGeneration) return;
         // The API wraps the profile under ``profile``; fall back to a flat
         // object so prefill works regardless of envelope shape.
         const profile = (resp && resp.profile) ? resp.profile : (resp || {});
@@ -193,6 +211,7 @@ export async function showEditProfileModal() {
             }
         }
     } catch {
+        if (generation !== modal._prefillGeneration) return;
         modal._prefilled = false;
         modal._existingSocialLinks = [];
     }
