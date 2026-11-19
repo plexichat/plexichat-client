@@ -29,7 +29,9 @@ globalThis.PlexiAPI = {
     setSetting: async () => ({}),
 };
 
-const STORAGE_KEY = 'plexichat_personal_notes';
+// Notes are now namespaced per account; this suite runs as user id "1", so
+// that is the key the reader/writer must use. The assertions below are unchanged.
+const STORAGE_KEY = 'plexichat_personal_notes:1';
 const freshNotes = (tag) => import(`../../src/js/friends/notes/index.js?v=${tag}`);
 
 test('a non-array stored value is ignored instead of reaching notes.map()', async () => {

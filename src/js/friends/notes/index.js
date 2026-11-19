@@ -91,6 +91,51 @@ export async function loadPersonalNotes() {
 // Personal notes cache
 let _personalNotesCache = null;
 let _personalNotesLoaded = false;
+/**
+ * Identity whose notes the two module-level variables above belong to. They
+ * are private module state that survives an in-tab account switch, so without
+ * this guard a second account inherits the previous account's cached notes and
+ * (via isPersonalNotesLoaded) skips re-reading its own cloud setting.
+ */
+let _notesOwner = undefined;
+
+// Notes were historically stored under a single global key, so a second
+// account signing in on the same browser read (and overwrote) the first
+// account's notes. New writes are namespaced per account; the legacy key is
+// migrated into the current account once so existing notes are not lost.
+export const PERSONAL_NOTES_KEY = 'plexichat_personal_notes';
+const PERSONAL_NOTES_KEY_PREFIX = 'plexichat_personal_notes:';
+const ANONYMOUS_NOTES_OWNER = 'anonymous';
+
+function notesOwnerId() {
+  try {
+    const state = globalThis.AppState || (globalThis.window && globalThis.window.AppState);
+    const id = state && state.currentUser ? state.currentUser.id : null;
+    return id === null || id === undefined || id === '' ? ANONYMOUS_NOTES_OWNER : String(id);
+  } catch {
+    return ANONYMOUS_NOTES_OWNER;
+  }
+}
+
+/**
+ * Per-account storage key. The owner is URI-encoded so a crafted id containing
+ * separators cannot produce an ambiguous key colliding with another account's
+ * namespace.
+ */
+export function personalNotesStorageKey(owner) {
+  return `${PERSONAL_NOTES_KEY_PREFIX}${encodeURIComponent(String(owner || ANONYMOUS_NOTES_OWNER))}`;
+}
+
+/** Reset the cached notes/loaded flag when the signed-in account changes. */
+function syncNotesOwner() {
+  const owner = notesOwnerId();
+  if (_notesOwner !== owner) {
+    _notesOwner = owner;
+    _personalNotesCache = null;
+    _personalNotesLoaded = false;
+  }
+  return owner;
+}
 
 /**
  * Notes are restored from localStorage and from a JSON-valued cloud setting,
@@ -140,6 +185,7 @@ export function normalizePersonalNotes(value) {
  * @returns {boolean}
  */
 export function isPersonalNotesLoaded() {
+    syncNotesOwner();
     return _personalNotesLoaded;
 }
 
@@ -148,19 +194,36 @@ export function isPersonalNotesLoaded() {
  * @param {boolean} v - Loaded state
  */
 export function setPersonalNotesLoaded(v) {
+    syncNotesOwner();
     _personalNotesLoaded = v;
 }
 
 /**
- * Get personal notes - loads from cloud first, falls back to local
+ * Get personal notes - loads from cloud first, falls back to local.
+ *
+ * The persisted list is namespaced per account: switching accounts in the same
+ * tab must never expose the previous account's notes, and the private cache
+ * must be rebuilt for the new identity (both handled by syncNotesOwner). A
+ * pre-namespacing global list is migrated into the current account once.
  * @returns {import('../types.js').PersonalNote[]}
  */
 export function getPersonalNotes() {
+    const owner = syncNotesOwner();
     if (_personalNotesCache !== null) {
         return _personalNotesCache;
     }
     try {
-        const stored = localStorage.getItem('plexichat_personal_notes');
+        const key = personalNotesStorageKey(owner);
+        let stored = localStorage.getItem(key);
+        if (stored === null && owner !== ANONYMOUS_NOTES_OWNER) {
+            // Legacy global list: migrate it once into this account's key, then
+            // drop the shared key so no later account can inherit these notes.
+            stored = localStorage.getItem(PERSONAL_NOTES_KEY);
+            if (stored !== null) {
+                try { localStorage.setItem(key, stored); } catch {}
+                try { localStorage.removeItem(PERSONAL_NOTES_KEY); } catch {}
+            }
+        }
         _personalNotesCache = normalizePersonalNotes(stored ? JSON.parse(stored) : []);
         return _personalNotesCache;
     } catch {
@@ -175,10 +238,11 @@ export function getPersonalNotes() {
  * @param {import('../types.js').PersonalNote[]} notes - Notes to save
  */
 export function savePersonalNotes(notes) {
+    const owner = syncNotesOwner();
     const safeNotes = normalizePersonalNotes(notes);
     _personalNotesCache = safeNotes;
     try {
-        localStorage.setItem('plexichat_personal_notes', JSON.stringify(safeNotes));
+        localStorage.setItem(personalNotesStorageKey(owner), JSON.stringify(safeNotes));
     } catch (e) {
         console.error('Failed to save notes locally:', e);
     }
