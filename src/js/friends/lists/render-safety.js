@@ -23,6 +23,16 @@
  * @module friends/lists/render-safety
  */
 
+// Renderers must not read the mutable `window.escapeHtml` / `window.escapeAttribute`
+// bridges installed by ui/index.js. Those bridges are plain writable globals:
+// a DOM-clobbered name, a third-party script, or a load order where the UI barrel
+// has not run can replace them with an identity function (or remove them), which
+// turns every `innerHTML` template fed by safeHtmlText()/safeInitials() into a
+// stored-XSS sink for attacker-controlled friend names and request messages.
+// Escape with the statically imported canonical helpers instead; these cannot be
+// rebound by page code regardless of load order.
+import { escapeHtml } from '../../ui/sanitize.js';
+
 /** Presence states the stylesheet defines a `.presence-dot.<state>` rule for. */
 const PRESENCE_STATES = new Set(['online', 'idle', 'dnd', 'offline', 'invisible']);
 
@@ -112,7 +122,7 @@ export function safeInitials(displayName) {
         const initials = typeof getAvatarInitials === 'function'
             ? getAvatarInitials(key)
             : key.charAt(0).toUpperCase();
-        return window.escapeHtml(String(initials == null ? '' : initials));
+        return escapeHtml(String(initials == null ? '' : initials));
     });
 }
 
@@ -126,7 +136,7 @@ export function safeInitials(displayName) {
 export function safeHtmlText(value) {
     const key = String(value == null ? '' : value);
     return _memoDerive(htmlTextCache, RENDER_SAFETY_CACHE_CAP, key, () =>
-        window.escapeHtml(key));
+        escapeHtml(key));
 }
 
 /**

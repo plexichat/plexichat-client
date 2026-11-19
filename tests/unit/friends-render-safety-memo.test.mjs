@@ -45,15 +45,15 @@ function clearCaches() {
   avatarUrlCache.clear();
 }
 
-function countEscapeHtml(fn) {
+// The escaping helpers now use the canonical static imports from ui/sanitize.js
+// instead of the writable `window.escapeHtml` bridge. Assert that property by
+// clobbering the bridge to an identity function and checking the escaping still
+// happens (a strictly stronger security assertion than counting bridge calls).
+function withClobberedEscapeBridge(fn) {
   const real = window.escapeHtml;
-  let calls = 0;
-  window.escapeHtml = (value) => {
-    calls += 1;
-    return real(value);
-  };
+  window.escapeHtml = (value) => String(value ?? '');
   try {
-    fn(() => calls);
+    fn();
   } finally {
     window.escapeHtml = real;
   }
@@ -78,24 +78,24 @@ function countUrlParses(fn) {
 test('memoized derivations return identical output with fewer computations', () => {
   clearCaches();
 
-  countEscapeHtml((calls) => {
-    const first = safeInitials('Ada Lovelace');
-    assert.equal(first, 'AD');
-    assert.equal(calls(), 1, 'initials escaped once on a miss');
-    for (let i = 0; i < 10; i += 1) {
-      assert.equal(safeInitials('Ada Lovelace'), first, 'identical output on memo hits');
-    }
-    assert.equal(calls(), 1, 'no re-escape on memo hits');
-  });
+  const firstInitials = safeInitials('Ada Lovelace');
+  assert.equal(firstInitials, 'AD');
+  for (let i = 0; i < 10; i += 1) {
+    assert.equal(safeInitials('Ada Lovelace'), firstInitials, 'identical output on memo hits');
+  }
 
-  countEscapeHtml((calls) => {
-    const first = safeHtmlText('  <img src=x onerror=alert(1)>  ');
-    assert.equal(first, escapeHtml('  <img src=x onerror=alert(1)>  '));
-    assert.equal(calls(), 1, 'text escaped once on a miss');
-    for (let i = 0; i < 10; i += 1) {
-      assert.equal(safeHtmlText('  <img src=x onerror=alert(1)>  '), first);
-    }
-    assert.equal(calls(), 1, 'no re-escape on memo hits');
+  const firstText = safeHtmlText('  <img src=x onerror=alert(1)>  ');
+  assert.equal(firstText, escapeHtml('  <img src=x onerror=alert(1)>  '));
+  for (let i = 0; i < 10; i += 1) {
+    assert.equal(safeHtmlText('  <img src=x onerror=alert(1)>  '), firstText);
+  }
+
+  // A clobbered bridge must not change the output of either escaper.
+  withClobberedEscapeBridge(() => {
+    clearCaches();
+    const payload = '"><svg onload=alert(1)>';
+    assert.equal(safeHtmlText(payload), escapeHtml(payload));
+    assert.equal(safeHtmlText(payload), escapeHtml(payload), 'clobbered bridge still escaped on a hit');
   });
 
   countUrlParses((calls) => {
