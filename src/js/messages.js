@@ -3,6 +3,8 @@
  * Bridge for functional modules to legacy global scripts.
  */
 
+import { escapeHtml } from './ui/sanitize.js';
+
 (function() {
     const findMessageElement = (messageId) => {
         if (messageId == null || messageId === '') return null;
@@ -284,7 +286,13 @@
             indicator = document.createElement("div"); indicator.className = "reply-indicator";
             document.getElementById("message-input-container")?.prepend(indicator);
         }
-        indicator.innerHTML = `<span>Replying to</span><span class="reply-author">${window.escapeHtml(message.author_username || "Unknown")}</span><span class="reply-content">${window.escapeHtml((message.content || "").substring(0, 50))}</span><button class="cancel-reply" aria-label="Cancel reply">&times;</button>`;
+        // message.author_username / message.content come from gateway/REST
+        // payloads. Escape with the statically imported helper, NOT the
+        // mutable `window.escapeHtml` bridge: a page script or DOM clobbering
+        // can replace that global with an identity function, which turned
+        // this innerHTML template into a stored-XSS sink (the reply indicator
+        // is the one message surface here with no sanitizer downstream).
+        indicator.innerHTML = `<span>Replying to</span><span class="reply-author">${escapeHtml(message.author_username || "Unknown")}</span><span class="reply-content">${escapeHtml((message.content || "").substring(0, 50))}</span><button class="cancel-reply" aria-label="Cancel reply">&times;</button>`;
         indicator.setAttribute("role", "status");
         indicator.setAttribute("aria-live", "polite");
         indicator.querySelector(".cancel-reply").addEventListener("click", window.clearReplyTo);

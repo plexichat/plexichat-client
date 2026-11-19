@@ -1,4 +1,12 @@
 import { getAuthenticatedMediaUrl } from './ui/media.js';
+// These must be the statically imported implementations, not the mutable
+// `window.escapeHtml` / `window.escapeAttribute` / `window.sanitizeUrl` globals
+// installed by ui/index.js. A page script or DOM clobbering can overwrite those
+// globals with identity functions; the dropdown below then interpolated a
+// server-controlled avatar_url into `style="background-image: url("...")"`
+// with a quote breakout (stored XSS), and mention display names were emitted
+// raw. Importing the helpers keeps every sink safe regardless of global state.
+import { escapeHtml, escapeAttribute, sanitizeUrl } from './ui/sanitize.js';
 /**
  * Plexichat Mentions System
  * Handles @mentions with autocomplete
