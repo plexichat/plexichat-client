@@ -171,12 +171,20 @@ _showParticipantContextMenu(e, peerId) {
 
         menu.append(muteItem, volumeItem, profileItem);
 
-        menu.querySelector('[data-action="mute"]').addEventListener('click', () => {
+        const muteAction = () => {
             const audioEl = document.getElementById(`voice-audio-${this._sanitizePeerId(peerId)}`);
             if (audioEl) {
                 audioEl.muted = !audioEl.muted;
             }
             this._hideParticipantContextMenu();
+        };
+        const muteEl = menu.querySelector('[data-action="mute"]');
+        muteEl.addEventListener('click', muteAction);
+        muteEl.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter' || ev.key === ' ') {
+                ev.preventDefault();
+                muteAction();
+            }
         });
 
         menu.querySelector('.voice-volume-slider')?.addEventListener('input', (ev) => {
@@ -186,11 +194,19 @@ _showParticipantContextMenu(e, peerId) {
             }
         });
 
-        menu.querySelector('[data-action="profile"]').addEventListener('click', () => {
+        const profileAction = () => {
             if (typeof showUserProfile === 'function') {
                 showUserProfile(peerId);
             }
             this._hideParticipantContextMenu();
+        };
+        const profileEl = menu.querySelector('[data-action="profile"]');
+        profileEl.addEventListener('click', profileAction);
+        profileEl.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter' || ev.key === ' ') {
+                ev.preventDefault();
+                profileAction();
+            }
         });
 
         document.body.appendChild(menu);
