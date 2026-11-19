@@ -98,8 +98,48 @@ function _requestCredentialScope() {
   return `${state.baseUrl || ""}|u:${credentialFingerprint(token)}`;
 }
 
+/**
+ * Whether the credential/origin that issued a request is still the active one.
+ *
+ * The signed-in user (or API origin) can change while a GET is on the wire.
+ * That response still belongs to its original caller, so it is returned to
+ * them, but writing it into the shared response/ETag cache under the new
+ * identity would hand one user's data to the next one on the same endpoint.
+ * init()/logout clear the caches on switch, but a response landing AFTER that
+ * switch and after the new user's first request would otherwise repopulate
+ * them. Checking the scope at write time closes that window without changing
+ * what the original caller receives.
+ *
+ * @param {string} credentialScope
+ * @returns {boolean}
+ */
+function _scopeStillCurrent(credentialScope) {
+  return credentialScope === _requestCredentialScope();
+}
+
 /** Last scope observed by request(); a change invalidates all cached bodies. */
 let _lastRequestScope = null;
+
+/**
+ * Remove an in-flight dedup entry only when it still belongs to `promise`.
+ *
+ * A mutation, logout, credential switch, or scope change clears the dedup map
+ * while older GETs are still on the wire. A newer request may then register the
+ * same key. Deleting unconditionally in the older request's `finally` (or on
+ * its retry path) would evict that newer entry, so the next mount would issue a
+ * duplicate fetch — dedup silently stops working right after invalidation.
+ *
+ * @param {string|null} dedupKey
+ * @param {Promise<*>} promise
+ */
+function _deleteOwnPending(dedupKey, promise) {
+  if (!dedupKey) return;
+  // get() also drops an expired entry, which is correct: a stale entry must
+  // never be handed to a later caller anyway.
+  if (_pendingRequests.get(dedupKey) === promise) {
+    _pendingRequests.delete(dedupKey);
+  }
+}
 
 /**
  * Rate limit tracking — keyed by bucket header when present, with an
@@ -608,7 +648,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
           if (requestGeneration !== _sessionGeneration) {
             return { error: { code: 0, message: "Session ended" } };
           }
-          if (method === "GET") _pendingRequests.delete(dedupKey);
+          _deleteOwnPending(dedupKey, requestPromise);
           return request(method, endpoint, data, useCache, retryCount + 1);
         }
         throw fetchError;
@@ -628,7 +668,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
           if (requestGeneration !== _sessionGeneration) {
             return { error: { code: 0, message: "Session ended" } };
           }
-          if (method === "GET") _pendingRequests.delete(dedupKey);
+          _deleteOwnPending(dedupKey, requestPromise);
           return request(method, endpoint, data, useCache, retryCount + 1);
         }
 
@@ -679,7 +719,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
               // request would await itself forever — the caller hangs, the
               // sign-out below never runs, and every later /users/@me waits
               // on the same dead promise for the life of the page.
-              if (method === "GET") _pendingRequests.delete(dedupKey);
+              _deleteOwnPending(dedupKey, requestPromise);
               return request(method, endpoint, data, false, retryCount + 1);
             }
             console.log("Session expired, signing out...");
@@ -720,7 +760,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
               // Drop our own pending-dedup entry first: recursing with the
               // same cacheKey would otherwise find THIS in-flight promise and
               // await itself forever.
-              if (method === "GET") _pendingRequests.delete(dedupKey);
+              _deleteOwnPending(dedupKey, requestPromise);
               return request(method, endpoint, data, false, retryCount + 1);
             }
           }
@@ -756,7 +796,9 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
       // headers or opaque responses that would throw on .get().
       try {
         const etag = response.headers?.get?.("ETag") || response.headers?.get?.("etag");
-        if (etag && method === "GET") _setEtagCache(cacheKey, etag);
+        if (etag && method === "GET" && _scopeStillCurrent(credentialScope)) {
+          _setEtagCache(cacheKey, etag);
+        }
       } catch {
         // Ignore header access errors
       }
@@ -770,7 +812,11 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
           // (guarded so a mid-flight session change cannot repopulate the new
           // session's cache with the old session's body, mirroring the 200
           // path below).
-          if (requestGeneration === _sessionGeneration && mutationGeneration === _mutationGeneration) {
+          if (
+            requestGeneration === _sessionGeneration &&
+            mutationGeneration === _mutationGeneration &&
+            _scopeStillCurrent(credentialScope)
+          ) {
             _setCache(cacheKey, cached, _getCacheTTL(endpoint));
           }
           return cached;
@@ -793,7 +839,8 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
       if (
         method === "GET" && !result.error &&
         requestGeneration === _sessionGeneration &&
-        mutationGeneration === _mutationGeneration
+        mutationGeneration === _mutationGeneration &&
+        _scopeStillCurrent(credentialScope)
       ) {
         _setCache(cacheKey, result, _getCacheTTL(endpoint));
       }
@@ -813,9 +860,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
     } catch (error) {
       return { error: { code: 0, message: error?.message || String(error) } };
     } finally {
-      if (method === "GET") {
-        _pendingRequests.delete(dedupKey);
-      }
+      _deleteOwnPending(dedupKey, requestPromise);
       _activeControllers.delete(controller);
     }
   })();
