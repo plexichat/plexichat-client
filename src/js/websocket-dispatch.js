@@ -29,6 +29,17 @@ function escapeGatewayAttr(value) {
         .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
 }
 
+// Gateway presence status (READY.user.presence.status and PRESENCE_UPDATE.status)
+// is server-controlled and is interpolated into the user-panel `className`
+// below. A crafted value such as "online hidden admin-badge" injected arbitrary
+// CSS classes (UI redressing / hiding security-relevant UI). Whitelist the
+// tokens the client actually styles; anything unknown degrades to "offline",
+// the same fallback members.js uses for server presence.
+const PRESENCE_CLASS_TOKENS = new Set(['online', 'idle', 'dnd', 'invisible', 'offline']);
+function safePresenceClass(status) {
+    return PRESENCE_CLASS_TOKENS.has(status) ? status : 'offline';
+}
+
 /**
  * Route a gateway DISPATCH event to its client-side handler.
  * @param {object} manager - window.WebSocketManager instance
@@ -72,7 +83,7 @@ export function handleGatewayDispatch(manager, eventType, data) {
                 statusDisplay.textContent = typeof window.formatUserStatus === 'function' ? window.formatUserStatus(displayStatus) : (displayStatus.charAt(0).toUpperCase() + displayStatus.slice(1));
             }
             if (presenceDot) {
-                presenceDot.className = `presence-dot ${displayStatus}`;
+                presenceDot.className = `presence-dot ${safePresenceClass(displayStatus)}`;
             }
 
             AppState.currentUserStatus = status;
@@ -356,7 +367,7 @@ export function handleGatewayDispatch(manager, eventType, data) {
                     statusDisplay.textContent = data.custom_status || statusText;
                 }
                 if (presenceDot) {
-                    presenceDot.className = `presence-dot ${data.status}`;
+                    presenceDot.className = `presence-dot ${safePresenceClass(data.status)}`;
                 }
             }
             // Update friend list presence indicators

@@ -6,6 +6,18 @@ import { reconcileUserScopedCache } from './lifecycle.js';
 import { readStorage, writeStorage } from '../storage.js';
 import { } from './init.js';
 
+// The connected status is echoed from web storage ("plexichat-connected-status")
+// and from setUserStatus callers into a `className` template below. A crafted
+// value such as "online hidden admin-badge" would otherwise inject arbitrary
+// CSS classes into the user panel (UI redressing / hiding security-relevant
+// UI) — the same sink already hardened for server presence in members.js via
+// normalizePresenceStatus. Restrict the value that reaches the class attribute
+// to the tokens the client actually styles; anything unknown degrades to the
+// long-standing "offline" fallback.
+const PRESENCE_CLASS_TOKENS = new Set(["online", "idle", "dnd", "offline"]);
+function safePresenceClass(status) {
+  return PRESENCE_CLASS_TOKENS.has(status) ? status : "offline";
+}
 
 export async function loadCurrentUser() {
   // Skip redundant cache read if already populated by main init
@@ -120,7 +132,7 @@ export async function updateUserPanel() {
     status.textContent = formatUserStatus(displayStatus);
   }
   if (presenceDot) {
-    presenceDot.className = `presence-dot ${displayStatus}`;
+    presenceDot.className = `presence-dot ${safePresenceClass(displayStatus)}`;
   }
   AppState.currentUserStatus = preferredStatus;
 }
@@ -194,7 +206,7 @@ export async function setUserStatus(status) {
   const displayStatus = status === "invisible" ? "offline" : status;
 
   if (statusDisplay) statusDisplay.textContent = formatUserStatus(displayStatus);
-  if (presenceDot) presenceDot.className = `presence-dot ${displayStatus}`;
+  if (presenceDot) presenceDot.className = `presence-dot ${safePresenceClass(displayStatus)}`;
 
   window.showToast("Status updated", "success");
 }
