@@ -9,6 +9,48 @@
 // that render into a stored-XSS sink.
 import { escapeHtml, escapeAttribute } from './ui/sanitize.js';
 
+// `renderNotifications()` is a hot path: every addNotification / markRead /
+// markAllRead / load rebuilds the whole dropdown. The stored feed is already
+// capped at 100 rows (`_pruneToNewest`), but mounting all 100 still formatted
+// 100 timestamps, rendered 100 avatars and bound 200 listeners on *every*
+// render. The dropdown can only show a handful of rows at once, so mount only
+// the newest window. The full feed stays in memory for unread counts/badge
+// parity; only the DOM is bounded.
+const MAX_RENDERED_NOTIFICATIONS = 30;
+
+// Pure values derived from notification fields are memoized across re-renders.
+// The cache is keyed by the primitive inputs, never by the notification object
+// (those are replaced by spread merges in addNotification /
+// addServerNotification), and namespaced per value kind so an id string can
+// never collide with a title, preview or timestamp. Bounded so a hostile feed
+// of unique values cannot grow it without limit.
+const DERIVED_CACHE_LIMIT = 256;
+const _derivedCache = new Map();
+function cachedDerived(kind, keyInput, compute) {
+    const key = `${kind}\u0000${keyInput}`;
+    if (_derivedCache.has(key)) return _derivedCache.get(key);
+    const value = compute();
+    if (_derivedCache.size >= DERIVED_CACHE_LIMIT) _derivedCache.clear();
+    _derivedCache.set(key, value);
+    return value;
+}
+function cachedEscapeAttribute(value) {
+    const raw = String(value ?? '');
+    return cachedDerived('attr', raw, () => escapeAttribute(raw));
+}
+function cachedEscapeHtml(value) {
+    const raw = String(value ?? '');
+    return cachedDerived('html', raw, () => escapeHtml(raw));
+}
+function cachedFormatTimestamp(createdAt) {
+    const tsKey = Number(createdAt) || 0;
+    // Relative formatters ("2m ago") depend on the wall clock as well as the
+    // timestamp. Bucketing the key by minute keeps the label fresh (never more
+    // than a minute stale) while still making bursts of re-renders cache hits.
+    const clockBucket = Math.floor(Date.now() / 60000);
+    return cachedDerived('time', `${tsKey}:${clockBucket}`, () => formatTimestamp(createdAt));
+}
+
 var NotificationManager = window.NotificationManager || {
     permission: 'default',
     soundEnabled: true,
@@ -316,12 +358,19 @@ var NotificationManager = window.NotificationManager || {
         // (stored XSS). These helpers used to be read from the mutable
         // `window.escapeAttribute` / `window.escapeHtml` bridges at render
         // time; any script on the page could replace those with identity
-        // functions and re-open the sink. Bind the statically imported
-        // escapers directly so escaping cannot be weakened at runtime.
-        const escAttr = escapeAttribute;
-        const escText = escapeHtml;
+        // functions and re-open the sink. The aliases below are thin memoizers
+        // that still call the statically imported escapers, so escaping cannot
+        // be weakened at runtime (the cache key is the raw input value).
+        // Only the newest window is mounted. `_pruneToNewest` keeps the feed
+        // sorted newest-first, so slicing the head is exactly what the previous
+        // full render showed first — the visible markup is byte-for-byte
+        // unchanged, only the tail that was never on screen is skipped.
+        const visible = this.notifications.slice(0, MAX_RENDERED_NOTIFICATIONS);
 
-        list.innerHTML = this.notifications.map(notif => {
+        const escAttr = cachedEscapeAttribute;
+        const escText = cachedEscapeHtml;
+
+        list.innerHTML = visible.map(notif => {
             const safeId = escAttr(notif.id);
             return `
             <div class="notification-item ${notif.read ? '' : 'unread'}" data-id="${safeId}" role="button" tabindex="0">
@@ -329,13 +378,13 @@ var NotificationManager = window.NotificationManager || {
                 <div class="notification-content">
                     <div class="notification-title">${escText(notif.title || 'New notification')}</div>
                     <div class="notification-preview">${escText(notif.content_preview || '')}</div>
-                    <div class="notification-time">${escText(formatTimestamp(notif.created_at))}</div>
+                    <div class="notification-time">${escText(cachedFormatTimestamp(notif.created_at))}</div>
                 </div>
             </div>
         `; }).join('');
         
-        // Render avatars and add click handlers
-        this.notifications.forEach(notif => {
+        // Render avatars and add click handlers for the mounted window only.
+        visible.forEach(notif => {
             const avatarEl = document.getElementById(`notif-avatar-${notif.id}`);
             if (avatarEl && typeof renderAvatar === 'function') {
                 try {
