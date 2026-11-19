@@ -67,11 +67,17 @@ function resolveServerAddress() {
     var tokenField = document.getElementById("token");
     if (tokenParam && tokenField) {
         tokenField.value = tokenParam;
-        // Strip token from the visible URL.
+    }
+    // Scrub the token from the visible URL and history even when the form (or
+    // its token input) is absent. Tying the scrub to the input's existence
+    // meant a stripped/partial DOM left a live token in the address bar and in
+    // browser history; a query-only ?token= (already sent to the server) was
+    // left behind too. Never keep a credential in the URL.
+    var hasTokenInUrl = !!tokenParam
+        || /(?:^|[?&])token=/.test(window.location.search || "");
+    if (hasTokenInUrl && window.history && typeof window.history.replaceState === "function") {
         var cleanedUrl = window.location.origin + window.location.pathname;
-        if (window.history && typeof window.history.replaceState === "function") {
-            window.history.replaceState(null, "", cleanedUrl);
-        }
+        window.history.replaceState(null, "", cleanedUrl);
     }
 
     var form = document.getElementById("reset-password-form");
