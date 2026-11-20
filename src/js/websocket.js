@@ -180,6 +180,20 @@ var WebSocketManager = window.WebSocketManager || {
     seenNotificationIds: new Set(),
     droppedNotificationReplays: 0,
 
+    // Byte-identical gateway frames (HEARTBEAT_ACK, RESUME replays, repeated
+    // presence/typing frames) were each paying a fresh JSON.parse at the
+    // receive boundary. Memoize the PARSED form of identical raw frames in a
+    // bounded FIFO. Only the parse is cached: every frame still runs BOTH
+    // receive-boundary guards (stripUnsafeFrameKeys + stringifySnowflakeIds)
+    // below, and the cached object is never handed to a handler, so no handler
+    // can mutate a future frame through it. Oversized frames bypass the cache
+    // so a flood of unique multi-MB payloads cannot pin memory.
+    MAX_PARSED_FRAME_CACHE: 32,
+    MAX_PARSED_FRAME_CACHE_BYTES: 262144,
+    parsedFrameCache: new Map(),
+    parsedFrameHits: 0,
+    parsedFrameMisses: 0,
+
     connect() {
         if (AppState.ws && AppState.ws.readyState === WebSocket.OPEN) return;
 
@@ -262,8 +276,10 @@ var WebSocketManager = window.WebSocketManager || {
 
     onMessage(event) {
         try {
-            const data = JSON.parse(event.data);
-            this.handleMessage(data);
+            // Pass the raw frame through; handleMessage parses it via the
+            // bounded memo and applies the receive-boundary guards. A malformed
+            // frame still throws here and is reported as before.
+            this.handleMessage(event.data);
         } catch (err) {
             console.error('Failed to parse WebSocket message:', err);
         }
@@ -274,7 +290,12 @@ var WebSocketManager = window.WebSocketManager || {
         // funnel. A frame that (regression) carries a numeric snowflake would
         // otherwise round past 2**53 and poison every comparison and cache key
         // derived from it. Non-id values are untouched.
-        const data = stringifySnowflakeIds(stripUnsafeFrameKeys(rawData));
+        // The parse is memoized for byte-identical frames, but both guards run
+        // on EVERY frame: stripUnsafeFrameKeys() drops prototype-dangerous keys
+        // and stringifySnowflakeIds() coerces ids into a fresh copy. A cached
+        // parse of a poisoned frame is therefore sanitized exactly like a new
+        // one, and handlers only ever see the fresh, guarded copy.
+        const data = stringifySnowflakeIds(stripUnsafeFrameKeys(this._parseInboundFrame(rawData)));
         const { op, d, s, t } = data;
 
         // Validate the sequence before it can touch the dedup floor. Invalid
@@ -675,6 +696,60 @@ var WebSocketManager = window.WebSocketManager || {
             seen: this.seenNotificationIds.size,
             dropped: this.droppedNotificationReplays,
             cap: this.MAX_SEEN_NOTIFICATIONS,
+        };
+    },
+
+    /**
+     * Parse a raw inbound frame, memoizing the result for byte-identical frames.
+     *
+     * Security invariants (kept outside the memo on purpose):
+     *  - only exact raw strings are cached, and then only under a byte cap;
+     *  - the cached value is the raw JSON.parse result, which is NEVER returned
+     *    to a caller/handler — handleMessage always re-runs stripUnsafeFrameKeys
+     *    and stringifySnowflakeIds to build a fresh, sanitized copy;
+     *  - JSON.parse errors are not cached and still propagate to onMessage.
+     * Direct handleMessage() callers that pass an object (tests) skip the memo.
+     */
+    _parseInboundFrame(rawData) {
+        const isString = typeof rawData === 'string';
+        const cacheable = isString && rawData.length <= this.MAX_PARSED_FRAME_CACHE_BYTES;
+        if (cacheable) {
+            const cached = this.parsedFrameCache.get(rawData);
+            if (cached !== undefined) {
+                this.parsedFrameHits += 1;
+                return cached;
+            }
+            this.parsedFrameMisses += 1;
+        }
+        const parsed = isString ? JSON.parse(rawData) : rawData;
+        if (cacheable) this._cacheParsedFrame(rawData, parsed);
+        return parsed;
+    },
+
+    /** Insert a parsed frame into the FIFO, evicting the oldest at the cap. */
+    _cacheParsedFrame(raw, parsed) {
+        const cache = this.parsedFrameCache;
+        const cap = Math.max(1, Number(this.MAX_PARSED_FRAME_CACHE) || 32);
+        if (!cache.has(raw) && cache.size >= cap) {
+            const oldest = cache.keys().next().value;
+            cache.delete(oldest);
+        }
+        cache.set(raw, parsed);
+    },
+
+    resetParsedFrameCache() {
+        this.parsedFrameCache.clear();
+        this.parsedFrameHits = 0;
+        this.parsedFrameMisses = 0;
+    },
+
+    getParsedFrameCacheStats() {
+        return {
+            entries: this.parsedFrameCache.size,
+            hits: this.parsedFrameHits,
+            misses: this.parsedFrameMisses,
+            cap: this.MAX_PARSED_FRAME_CACHE,
+            bytesCap: this.MAX_PARSED_FRAME_CACHE_BYTES,
         };
     },
 
