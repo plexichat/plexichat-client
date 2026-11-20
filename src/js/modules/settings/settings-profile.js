@@ -4,6 +4,15 @@
  * Extracted from settings.js
  */
 
+// The 2FA setup response is server-controlled. Use the statically imported
+// escapers, never the mutable `window.settingsEscapeHtml` /
+// `window.sanitizeUrl` bridges published by settings/utils.js: a page script
+// (or DOM clobbering) can replace those with identity functions, and the old
+// `typeof ... === 'function' ? ... : code` fallback emitted a raw backup code
+// into innerHTML whenever the bridge was absent. That is stored XSS via a
+// poisoned enable-2FA response.
+import { settingsEscapeHtml, sanitizeUrl } from '../../settings/utils.js';
+
 let currentUser = null;
 let twoFASecret = null;
 let twoFABackupCodes = null;
@@ -116,7 +125,7 @@ async function doEnable2FA(password) {
         const qrContainer = document.getElementById('2fa-qr-code')?.parentElement;
         if (qrContainer) {
             const qrApiUrl = `${PlexiAPI.baseUrl}/qr?size=200x200&data=${encodeURIComponent(result.qr_uri)}`;
-            qrContainer.innerHTML = `<img src="${window.sanitizeUrl(qrApiUrl)}" alt="2FA QR Code" class="settings-qr-image">`;
+            qrContainer.innerHTML = `<img src="${settingsEscapeHtml(sanitizeUrl(qrApiUrl))}" alt="2FA QR Code" class="settings-qr-image">`;
         }
     }
 
@@ -133,7 +142,7 @@ async function doEnable2FA(password) {
         if (backupSection) backupSection.classList.remove('hidden');
         if (backupList) {
             backupList.innerHTML = result.backup_codes.map(code =>
-                `<code>${typeof settingsEscapeHtml === 'function' ? settingsEscapeHtml(code) : code}</code>`
+                `<code>${settingsEscapeHtml(code)}</code>`
             ).join('');
         }
     }

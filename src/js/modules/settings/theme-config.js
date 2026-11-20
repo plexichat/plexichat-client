@@ -9,6 +9,13 @@
 // to the validated messaging-settings API instead of the raw KV store.
 import { syncSettingToCloud, applyTheme, applyAccentColor, applyLayoutMode } from '../../ui/theme.js';
 import { readStorage, writeStorage } from '../../storage.js';
+// Theme/accent/layout values are mirrored into storage from the cloud-settings
+// API, so they are server-controlled. Interpolating them into a CSS selector
+// lets a value such as `x"],[data-x="` break out of the attribute selector:
+// at best a SyntaxError that aborts theme loading, at worst a selector that
+// matches (and checks) inputs the attacker did not intend. Compare as data
+// with the same helper the settings page already uses.
+import { findInputByValue } from '../../settings/appearance/safe-style.js';
 
 /**
  * Await the cloud write for `key`, gate the success toast on its real outcome
@@ -36,13 +43,13 @@ function loadSavedTheme() {
     if (typeof applyTheme === 'function') {
         applyTheme(theme);
     }
-    const themeInput = document.querySelector(`input[name="theme"][value="${theme}"]`);
+    const themeInput = findInputByValue('theme', theme);
     if (themeInput) themeInput.checked = true;
 
     if (typeof applyAccentColor === 'function') {
         applyAccentColor(accent);
     }
-    const accentInput = document.querySelector(`input[name="accent"][value="${accent}"]`);
+    const accentInput = findInputByValue('accent', accent);
     if (accentInput) accentInput.checked = true;
 
     const fontSizeInput = document.getElementById('font-size');
@@ -70,7 +77,7 @@ function setupTheme() {
             void persistSetting('theme', requested, 'Theme updated', 'Failed to update theme', () => {
                 if (previous) applyTheme(previous);
                 writeStorage('plexichat-theme', previous || '');
-                const prevInput = document.querySelector(`input[name="theme"][value="${previous}"]`);
+                const prevInput = findInputByValue('theme', previous);
                 if (prevInput) prevInput.checked = true;
             });
         });
@@ -85,7 +92,7 @@ function setupTheme() {
             void persistSetting('accent_color', requested, 'Accent color updated', 'Failed to update accent color', () => {
                 if (previous) applyAccentColor(previous);
                 writeStorage('plexichat-accent', previous || '');
-                const prevInput = document.querySelector(`input[name="accent"][value="${previous}"]`);
+                const prevInput = findInputByValue('accent', previous);
                 if (prevInput) prevInput.checked = true;
             });
         });
@@ -243,14 +250,14 @@ function setupTheme() {
             void persistSetting('layout_mode', requested, 'Layout mode updated', 'Failed to update layout mode', () => {
                 if (previous) applyLayoutMode(previous);
                 writeStorage('plexichat-layout-mode', previous || '');
-                const prevInput = document.querySelector(`input[name="layout-mode"][value="${previous}"]`);
+                const prevInput = findInputByValue('layout-mode', previous);
                 if (prevInput) prevInput.checked = true;
             });
         });
     });
 
     const layoutMode = readStorage('plexichat-layout-mode') || 'next';
-    const layoutModeInput = document.querySelector(`input[name="layout-mode"][value="${layoutMode}"]`);
+    const layoutModeInput = findInputByValue('layout-mode', layoutMode);
     if (layoutModeInput) layoutModeInput.checked = true;
     if (typeof applyLayoutMode === 'function') {
         applyLayoutMode(layoutMode);
