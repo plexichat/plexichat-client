@@ -5,6 +5,61 @@
 import { escapeAttribute, escapeCssSelector, escapeHtml, sanitizeUrl } from './sanitize.js';
 
 /**
+ * renderMarkdown() is the single markdown -> HTML parser behind message
+ * content, search results, pins/bookmarks and reply quotes. The same body is
+ * re-parsed with identical inputs many times (virtual-list scroll passes,
+ * reconnect re-renders, re-opening a thread, duplicating a message into a
+ * quote, ...). The parser is pure for a given input: every text node goes
+ * through escapeHtml() and every link through sanitizeUrl() on the miss path,
+ * so caching the finished HTML can never bypass an XSS / URL guard — the
+ * guards still execute in full on every miss.
+ *
+ * This is a bounded LRU (same policy as ui/avatar.js#_memoDerive): a hit only
+ * refreshes recency, and once the cap is reached the least-recently-used key
+ * is evicted, so a hostile stream of unique messages cannot grow it without
+ * limit. The key is the FULL source text (never a prefix/hash that could
+ * collide) plus the options bag and the origin relative URLs resolve against,
+ * so a stale cross-origin link can never be served on a different origin.
+ */
+export const MARKDOWN_CACHE_CAP = 256;
+export const markdownCache = new Map();
+export const markdownCacheStats = { hits: 0, misses: 0 };
+
+function _markdownCacheKey(text, options) {
+    let origin = '';
+    try {
+        origin = (typeof window !== 'undefined' && window.location && window.location.origin) || '';
+    } catch { /* non-browser context: no origin to fold in */ }
+    // JSON encoding of [origin, fullText, options] is unambiguous even when
+    // the message itself contains the separator or quote characters.
+    return JSON.stringify([origin, String(text), options == null ? null : options]);
+}
+
+function _memoMarkdown(cache, cap, key, compute) {
+    const cached = cache.get(key);
+    if (cached !== undefined) {
+        markdownCacheStats.hits += 1;
+        // Refresh LRU recency so hot messages survive eviction.
+        cache.delete(key);
+        cache.set(key, cached);
+        return cached;
+    }
+    markdownCacheStats.misses += 1;
+    const value = compute();
+    if (cache.size >= cap) {
+        const oldest = cache.keys().next().value;
+        if (oldest !== undefined) cache.delete(oldest);
+    }
+    cache.set(key, value);
+    return value;
+}
+
+/** Drop every memoized render (e.g. after a capability/origin change). */
+export function clearMarkdownCache() {
+    markdownCache.clear();
+}
+
+/**
  * Scroll to a rendered message by id and flash-highlight it.
  * Reused by the pinned-messages "Jump to Message", search results,
  * reply jumps, and the Bookmarks modal.  Highlight re-uses the
@@ -35,9 +90,19 @@ export function scrollToMessage(messageId) {
     setTimeout(attempt, 200);
 }
 
-export function renderMarkdown(text) {
+export function renderMarkdown(text, options) {
     if (!text) return "";
+    // `options` is reserved for future renderer flags but already participates
+    // in the key, so adding one later can never return a stale render.
+    const key = _markdownCacheKey(text, options);
+    return _memoMarkdown(markdownCache, MARKDOWN_CACHE_CAP, key, () => renderMarkdownUncached(text));
+}
 
+/**
+ * The unguarded-by-cache parser. Every call performs the full link extraction,
+ * HTML escaping and markdown pass below; only the final HTML is memoized.
+ */
+function renderMarkdownUncached(text) {
     const NS = 'MDSENT' + Math.random().toString(36).slice(2) + '_';
 
     // Extract links before HTML escaping to avoid double-escaping URLs
