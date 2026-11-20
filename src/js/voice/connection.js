@@ -1,6 +1,6 @@
 import { } from '../app/init.js';
 import { readStorage } from '../storage.js';
-import { normalizeIceServers } from './ids.js';
+import { fetchIceConfig } from './ice-fetch.js';
 // Voice state and the method groups merged onto VoiceManager by voice.js.
 // Peer connections and the SFU session.
 
@@ -113,22 +113,21 @@ async joinChannel(channelId) {
             // Fetch ICE servers from server (includes TURN credentials). The
             // request is time-boxed: with the uplink down this fetch used to
             // hang, so clicking a voice channel did nothing at all for a
-            // minute or more before the join even started.
+            // minute or more before the join even started. Concurrent joins and
+            // rapid switch/reconnect replays now share one request, and a
+            // validated config is reused briefly (credential-scoped TTL) so a
+            // re-join does not re-mint TURN credentials unnecessarily.
             try {
-                const iceResponse = await fetch(`${PlexiAPI.baseUrl}/voice/ice-servers`, {
-                    headers: {
-                        'Authorization': `Bearer ${PlexiAPI?.token || window.PLEXICHAT_TOKEN || ''}`
-                    },
-                    signal: this._iceFetchSignal(5000)
+                const iceServers = await fetchIceConfig({
+                    baseUrl: PlexiAPI.baseUrl,
+                    token: PlexiAPI?.token || window.PLEXICHAT_TOKEN || '',
+                    signal: this._iceFetchSignal(5000),
+                    doFetch: (url, options) => fetch(url, options),
                 });
-                if (iceResponse.ok) {
-                    const iceData = await iceResponse.json();
-                    const normalized = normalizeIceServers(iceData && iceData.ice_servers);
-                    if (normalized) {
-                        this.iceServers = normalized;
-                        this.iceServersFetched = true;
-                        console.log('Fetched ICE servers from server:', this.iceServers.length);
-                    }
+                if (iceServers) {
+                    this.iceServers = iceServers;
+                    this.iceServersFetched = true;
+                    console.log('Fetched ICE servers from server:', this.iceServers.length);
                 }
             } catch (iceErr) {
                 console.warn('Failed to fetch ICE servers, using fallback:', iceErr);
