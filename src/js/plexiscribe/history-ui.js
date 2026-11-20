@@ -4,6 +4,24 @@ import {
   groupHistoryOps, summarizeVersion, snapshotSnippet, versionKey, labelOf,
   MAX_LABEL_LENGTH, MAX_HISTORY_LABELS,
 } from './history-versions.js';
+// A revision list formats one timestamp per row on every filter keystroke and
+// one per op when a preview opens. `Date.prototype.toLocaleString()` builds a
+// fresh Intl.DateTimeFormat on each call. Reuse the shared bounded formatter
+// cache from ui/format.js instead: only the immutable formatter is cached, the
+// date is still passed to .format() on every call, so no label can go stale and
+// no caller-supplied value is ever retained as a cache key.
+import { getDateTimeFormatter } from '../ui/format.js';
+
+const HISTORY_TIME_FORMAT_KIND = 'plexiscribe-history';
+// ECMA-402 ToDateTimeOptions("date", "any"): with no caller options,
+// toLocaleString() fills in these seven fields as "numeric". Using that exact
+// option bag keeps the emitted text byte-for-byte identical to the old
+// toLocaleString() call in every locale (a bare DateTimeFormat would default
+// to a date-only format and drop the time).
+const HISTORY_TIME_FORMAT_OPTIONS = Object.freeze({
+  year: 'numeric', month: 'numeric', day: 'numeric',
+  hour: 'numeric', minute: 'numeric', second: 'numeric',
+});
 
 export function createHistoryUi(ctx) {
   const state = ctx.state;
@@ -12,7 +30,8 @@ export function createHistoryUi(ctx) {
   function formatTimestamp(value) {
     const num = Number(value);
     if (!Number.isFinite(num) || num <= 0) return '';
-    return new Date(num).toLocaleString();
+    return getDateTimeFormatter(HISTORY_TIME_FORMAT_KIND, HISTORY_TIME_FORMAT_OPTIONS)
+      .format(new Date(num));
   }
 
   function openHistory() {
@@ -43,6 +62,13 @@ export function createHistoryUi(ctx) {
   function renderHistoryPanel(ops) {
     closeHistory();
     const versions = groupHistoryOps(ops);
+    // A summary is a pure function of a version's `ops`, and those ops are
+    // fixed for the lifetime of this panel: every renderHistoryPanel() call
+    // closes the old panel before building a new one. Computing each summary
+    // once here removes the duplicate summarizeVersion() work the filter
+    // predicate and the row renderer used to each repeat on EVERY filter
+    // keystroke (O(total ops) per keystroke for an unchanged string).
+    const summaries = versions.map((version) => summarizeVersion(version));
     // Null-prototype label map: version keys are attacker-influenced strings,
     // so inherited Object.prototype keys must never be readable as labels.
     const labels = state.historyLabels || (state.historyLabels = Object.create(null));
@@ -119,8 +145,18 @@ export function createHistoryUi(ctx) {
     function renderList(query) {
       list.innerHTML = '';
       const needle = String(query || '').trim().toLowerCase();
-      const visible = versions.filter((v) => !needle ||
-        (v.actor + ' ' + summarizeVersion(v) + ' ' + v.label).toLowerCase().includes(needle));
+      // Carry the precomputed summary alongside each version so the filter
+      // and the row below share one value instead of deriving it twice.
+      const visible = [];
+      for (let i = 0; i < versions.length; i++) {
+        const version = versions[i];
+        const summary = summaries[i];
+        if (needle &&
+            !(version.actor + ' ' + summary + ' ' + version.label).toLowerCase().includes(needle)) {
+          continue;
+        }
+        visible.push({ version, summary });
+      }
       if (!visible.length) {
         const empty = document.createElement('p');
         empty.className = 'plexiscribe-history-empty';
@@ -130,7 +166,7 @@ export function createHistoryUi(ctx) {
         list.appendChild(empty);
         return;
       }
-      visible.forEach((version) => {
+      visible.forEach(({ version, summary }) => {
         const row = document.createElement('div');
         row.className = 'plexiscribe-history-row';
         const meta = document.createElement('div');
@@ -141,7 +177,7 @@ export function createHistoryUi(ctx) {
         label.textContent = displayLabel + (version.created_at ? ' · ' + formatTimestamp(version.created_at) : '');
         const actor = document.createElement('span');
         actor.className = 'plexiscribe-history-actor';
-        actor.textContent = 'by user ' + version.actor + ' · ' + summarizeVersion(version);
+        actor.textContent = 'by user ' + version.actor + ' · ' + summary;
         meta.append(label, actor);
         row.appendChild(meta);
 
