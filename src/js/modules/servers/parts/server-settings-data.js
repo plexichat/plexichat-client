@@ -27,6 +27,13 @@ import {
   sanitizeUrl,
 } from '../../../ui/sanitize.js';
 
+// Windowed rendering for the server-controlled ban list. A server can carry an
+// arbitrary number of bans; mounting one row (and one listener) per entry made
+// opening the moderation tab a DOM/CPU DoS, and the whole set was rebuilt on
+// every unban. Importing this installs window.BoundedList (same pattern as the
+// audit-log, bot-directory and scheduled-message lists).
+import '../../../ui/bounded-list.js';
+
 async function loadChannelSettings(serverId) {
     const defaultSelect = document.getElementById('default-channel-select');
     const systemSelect = document.getElementById('system-channel-select');
@@ -449,10 +456,40 @@ async function sendWebhookTestMessage() {
     window.showToast('Webhook test message sent', 'success');
 }
 
+// Counters make the before/after effect of windowing measurable in the unit
+// test: the row template is now built only for mounted rows instead of once per
+// ban in the response. This does not change the rendered markup.
+export const banRowStats = { computations: 0 };
+export function resetBanRowStats() { banRowStats.computations = 0; }
+
+/**
+ * The exact markup the former full-render path produced for one ban. Every
+ * value still goes through the same static escapers (never the mutable
+ * window.* bridges), so the attribute/text XSS guards are unchanged.
+ * @param {*} ban
+ * @returns {string}
+ */
+export function banRowHtml(ban) {
+    banRowStats.computations += 1;
+    return `
+        <div class="ban-item" data-user-id="${escapeAttribute(String(ban.user_id))}">
+            <div class="ban-info">
+                <span class="ban-username">${escapeHtml(ban.user?.username || 'Unknown User')}</span>
+                <span class="ban-reason">${ban.reason ? escapeHtml(ban.reason) : 'No reason provided'}</span>
+            </div>
+            <button class="btn btn-small btn-secondary unban-btn" title="Unban this user">Unban</button>
+        </div>
+    `;
+}
+
 async function loadServerBans(serverId) {
     const list = document.getElementById('bans-list');
     if (!list) return;
 
+    // Drop any scroll listener/bookkeeping left by a previous render (also on
+    // the error/empty paths below) so switching servers cannot leave a stale
+    // window pointing at the old server's data.
+    window.BoundedList.dispose(list);
     showElementLoading(list, 'Loading bans...');
 
     const result = await PlexiAPI.getBans(serverId);
@@ -467,28 +504,34 @@ async function loadServerBans(serverId) {
         list.innerHTML = '<div class="empty-state">No banned users</div>';
         return;
     }
-    
-    list.innerHTML = bans.map(ban => `
-        <div class="ban-item" data-user-id="${escapeAttribute(String(ban.user_id))}">
-            <div class="ban-info">
-                <span class="ban-username">${escapeHtml(ban.user?.username || 'Unknown User')}</span>
-                <span class="ban-reason">${ban.reason ? escapeHtml(ban.reason) : 'No reason provided'}</span>
-            </div>
-            <button class="btn btn-small btn-secondary unban-btn" title="Unban this user">Unban</button>
-        </div>
-    `).join('');
-    
-    list.querySelectorAll('.unban-btn').forEach(btn => {
-        btn.addEventListener('click', async () => {
-            const userId = btn.closest('.ban-item').dataset.userId;
-            const result = await PlexiAPI.unbanMember(serverId, userId);
-            if (result.error) {
-                window.showToast('Failed to unban user', 'error');
-            } else {
-                window.showToast('User unbanned', 'success');
-                loadServerBans(serverId);
-            }
-        });
+
+    // Only a bounded, keyed window is mounted. The spacers keep the scroll
+    // height of the full list and rows that survive a scroll swap keep their
+    // exact node (and listener). Row markup is byte-for-byte the old template.
+    window.BoundedList.render(list, bans, {
+        viewportContainer: list,
+        getKey: (ban, index) => `ban:${index}:${String(ban?.user_id ?? '')}`,
+        createItem: (ban) => {
+            const template = document.createElement('template');
+            template.innerHTML = banRowHtml(ban);
+            const row = template.content.firstElementChild;
+            // The listener is bound to the mounted row and captures the
+            // serverId of THIS render. A later render for another server
+            // replaces every node, so no old handler can unban on the wrong
+            // server. Keyed reconciliation reuses the same node/listener for
+            // rows that stay in the window.
+            row.querySelector('.unban-btn').addEventListener('click', async () => {
+                const userId = row.dataset.userId;
+                const res = await PlexiAPI.unbanMember(serverId, userId);
+                if (res.error) {
+                    window.showToast('Failed to unban user', 'error');
+                } else {
+                    window.showToast('User unbanned', 'success');
+                    loadServerBans(serverId);
+                }
+            });
+            return row;
+        },
     });
 }
 
@@ -575,32 +618,60 @@ async function loadOnboardingPresets(serverId) {
     });
 }
 
+// This catalogue used to be built as a fresh 20-entry object on EVERY call —
+// once per audit-log row, on every load. It is a module constant now, so the
+// audit-log render no longer allocates a throwaway table per row.
+const AUDIT_ACTION_LABELS = Object.freeze({
+    'CHANNEL_CREATE': 'created channel',
+    'CHANNEL_UPDATE': 'updated channel',
+    'CHANNEL_DELETE': 'deleted channel',
+    'MEMBER_JOIN': 'joined server',
+    'MEMBER_LEAVE': 'left server',
+    'MEMBER_KICK': 'kicked member',
+    'MEMBER_BAN': 'banned member',
+    'MEMBER_UNBAN': 'unbanned member',
+    'ROLE_CREATE': 'created role',
+    'ROLE_UPDATE': 'updated role',
+    'ROLE_DELETE': 'deleted role',
+    'INVITE_CREATE': 'created invite',
+    'INVITE_DELETE': 'deleted invite',
+    'SERVER_CREATE': 'created server',
+    'SERVER_UPDATE': 'updated server',
+    'SERVER_DELETE': 'deleted server',
+    'OVERRIDE_CREATE': 'created permission override',
+    'OVERRIDE_UPDATE': 'updated permission override',
+    'OVERRIDE_DELETE': 'deleted permission override',
+});
+
+// Unknown action keys are server-controlled, so the derived-label memo is
+// bounded: a hostile feed of unique actions can never grow it without limit.
+// Only the pure string derivation is cached; the caller still runs every value
+// through escapeHtml at the sink.
+const AUDIT_LABEL_CACHE_LIMIT = 256;
+const _auditLabelCache = new Map();
+export const auditLabelStats = { computations: 0, hits: 0 };
+export function resetAuditLabelStats() {
+    auditLabelStats.computations = 0;
+    auditLabelStats.hits = 0;
+}
+export function auditLabelCacheSize() { return _auditLabelCache.size; }
+
 function formatAuditAction(action) {
     if (!action) return 'performed action';
-    
+
     const actionKey = String(action).toUpperCase();
-    const actions = {
-        'CHANNEL_CREATE': 'created channel',
-        'CHANNEL_UPDATE': 'updated channel',
-        'CHANNEL_DELETE': 'deleted channel',
-        'MEMBER_JOIN': 'joined server',
-        'MEMBER_LEAVE': 'left server',
-        'MEMBER_KICK': 'kicked member',
-        'MEMBER_BAN': 'banned member',
-        'MEMBER_UNBAN': 'unbanned member',
-        'ROLE_CREATE': 'created role',
-        'ROLE_UPDATE': 'updated role',
-        'ROLE_DELETE': 'deleted role',
-        'INVITE_CREATE': 'created invite',
-        'INVITE_DELETE': 'deleted invite',
-        'SERVER_CREATE': 'created server',
-        'SERVER_UPDATE': 'updated server',
-        'SERVER_DELETE': 'deleted server',
-        'OVERRIDE_CREATE': 'created permission override',
-        'OVERRIDE_UPDATE': 'updated permission override',
-        'OVERRIDE_DELETE': 'deleted permission override'
-    };
-    return actions[actionKey] || action.toLowerCase().replace(/_/g, ' ');
+    if (Object.prototype.hasOwnProperty.call(AUDIT_ACTION_LABELS, actionKey)) {
+        return AUDIT_ACTION_LABELS[actionKey];
+    }
+    if (_auditLabelCache.has(actionKey)) {
+        auditLabelStats.hits += 1;
+        return _auditLabelCache.get(actionKey);
+    }
+    auditLabelStats.computations += 1;
+    const label = String(action).toLowerCase().replace(/_/g, ' ');
+    if (_auditLabelCache.size >= AUDIT_LABEL_CACHE_LIMIT) _auditLabelCache.clear();
+    _auditLabelCache.set(actionKey, label);
+    return label;
 }
 
 /**
