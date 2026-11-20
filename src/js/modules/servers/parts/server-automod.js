@@ -5,6 +5,17 @@
  * entry point so the historical "import './servers'" path stays stable.
  */
 
+// Rule names / ids and role names below are server-controlled and interpolated
+// into `innerHTML`. Use the canonical static escapers from ui/sanitize.js rather
+// than the mutable `window.escapeHtml` / `window.escapeAttribute` bridges: those
+// globals are plain writable properties installed by ui/index.js, so a clobbered
+// bridge (page script, DOM-clobbering gadget, load-order race) is a stored-XSS
+// vector. Static imports are the exact same functions, so behaviour is unchanged.
+import {
+  escapeHtml,
+  escapeAttribute,
+} from '../../../ui/sanitize.js';
+
 // ==================== AutoMod Management ====================
 
 let currentEditingRuleId = null;
@@ -49,9 +60,9 @@ function renderAutomodRules(serverId, rules) {
     
     rules.forEach(rule => {
         html += `
-            <tr data-rule-id="${window.escapeAttribute(rule.id)}">
-                <td><strong>${window.escapeHtml(rule.name)}</strong></td>
-                <td><span class="badge">${window.escapeHtml(rule.rule_type)}</span></td>
+            <tr data-rule-id="${escapeAttribute(rule.id)}">
+                <td><strong>${escapeHtml(rule.name)}</strong></td>
+                <td><span class="badge">${escapeHtml(rule.rule_type)}</span></td>
                 <td><span class="status-dot ${rule.enabled ? 'active' : 'inactive'}"></span> ${rule.enabled ? 'Enabled' : 'Disabled'}</td>
                 <td>
                     <div class="table-actions">
@@ -100,8 +111,8 @@ function populateAutomodRoleSelector(serverId) {
             : 'var(--text-muted)';
         return `
         <label class="checkbox-label">
-            <input type="checkbox" class="automod-role-check" value="${window.escapeAttribute(String(role.id))}">
-            <span class="role-pill-mini" style="border-left: 3px solid ${roleColor}">${window.escapeHtml(role.name)}</span>
+            <input type="checkbox" class="automod-role-check" value="${escapeAttribute(String(role.id))}">
+            <span class="role-pill-mini" style="border-left: 3px solid ${roleColor}">${escapeHtml(role.name)}</span>
         </label>
     `;
     }).join('');
