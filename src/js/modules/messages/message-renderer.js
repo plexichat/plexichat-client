@@ -26,6 +26,32 @@ const SYSTEM_EVENT_ICONS = {
 const DEFAULT_SYSTEM_ICON = "ph-info";
 
 /**
+ * Build an id -> message lookup for reply references, once per render pass.
+ *
+ * Every row with `reply_to_id` used to run its own linear `.find()` over the
+ * whole channel array. For a busy channel where many messages are replies that
+ * made a full repaint O(replies x messages); with N replies the index makes it
+ * O(messages + replies) instead.
+ *
+ * The index carries the channel it was built for and is created afresh from the
+ * current `AppState` on every render, so an edited/removed message can never
+ * serve a stale reply preview and a different channel's map is never reused.
+ * First occurrence wins, matching the old `.find()` on duplicate ids.
+ * @param {string|number} channelId
+ * @param {Array} messages
+ * @returns {{channelId: string, byId: Map<string, object>}}
+ */
+function buildReplyIndex(channelId, messages) {
+    const byId = new Map();
+    for (const m of messages) {
+        if (!m || m.id == null) continue;
+        const key = String(m.id);
+        if (!byId.has(key)) byId.set(key, m);
+    }
+    return { channelId: String(channelId), byId };
+}
+
+/**
  * Accessible name for a reaction chip: the visible chip is an emoji glyph plus
  * a bare number, which reads as "thumbs up three" without context.
  * @param {string} emoji
@@ -126,6 +152,8 @@ const MessageRenderer = {
             setSafeInnerHtml(list, this.emptyStateHTML());
             return;
         }
+        // One index per render pass, not one linear scan per reply reference.
+        const replyIndex = buildReplyIndex(channelId, messages);
 
         // Large channels use windowed rendering: only the visible slice (plus
         // a buffer) becomes DOM nodes, with spacers preserving scroll height.
@@ -142,7 +170,7 @@ const MessageRenderer = {
             return window.MessageVirtualList.renderWindow(
                 list,
                 messages,
-                (msg, all, index, h) => this.createMessageElement(msg, all, index, h),
+                (msg, all, index, h) => this.createMessageElement(msg, all, index, h, replyIndex),
                 window.MessageVirtualList.measure(container),
                 { handlers, lastReadIndex, channelId, container },
             );
@@ -180,7 +208,7 @@ const MessageRenderer = {
                 fragment.appendChild(divider);
                 dividerInserted = true;
             }
-            const el = this.createMessageElement(msg, messages, globalIndex, handlers);
+            const el = this.createMessageElement(msg, messages, globalIndex, handlers, replyIndex);
             fragment.appendChild(el);
         });
 
@@ -199,6 +227,7 @@ const MessageRenderer = {
         const list = document.getElementById("messages-list");
         const messages = AppState.messages[channelId] || [];
         if (!list || messages.length === 0) return;
+        const replyIndex = buildReplyIndex(channelId, messages);
 
         const lastReadInfo = AppState.lastRead[String(channelId)];
         let lastReadIndex = -1;
@@ -223,7 +252,7 @@ const MessageRenderer = {
                     shouldCompact = true;
                 }
             }
-            html.push(this.createMessageHTML(msg, shouldCompact));
+            html.push(this.createMessageHTML(msg, shouldCompact, replyIndex));
         });
         setSafeInnerHtml(list, html.join(""));
 
@@ -291,7 +320,7 @@ const MessageRenderer = {
     /**
      * Create a DOM element for a single message.
      */
-    createMessageElement(msg, messages, globalIndex, handlers) {
+    createMessageElement(msg, messages, globalIndex, handlers, replyIndex = null) {
         const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (readStorage('plexichat-compact-messages-enabled') !== 'false');
         let shouldCompact = false;
         const COMPACT_THRESHOLD = 5 * 60 * 1000;
@@ -304,7 +333,7 @@ const MessageRenderer = {
         }
 
         const temp = document.createElement("div");
-        setSafeInnerHtml(temp, this.createMessageHTML(msg, shouldCompact));
+        setSafeInnerHtml(temp, this.createMessageHTML(msg, shouldCompact, replyIndex));
         const el = temp.firstElementChild;
 
         if (handlers && typeof handlers.setupMessageEventHandlers === 'function') {
@@ -322,7 +351,7 @@ const MessageRenderer = {
     /**
      * Generate HTML for a single message.
      */
-    createMessageHTML(message, shouldCompact = false) {
+    createMessageHTML(message, shouldCompact = false, replyIndex = null) {
         // Tombstone rendering is flag-driven only: a user typing "Message
         // deleted by user" or "Message removed by Automod" is never affected.
         const isDeletedTombstone = message.deleted === true;
@@ -342,7 +371,14 @@ const MessageRenderer = {
         let replyRef = "";
         if (message.reply_to_id) {
             const channelId = message.channel_id || AppState.currentChannel?.id;
-            const replyMsg = AppState.messages[channelId]?.find(m => String(m.id) === String(message.reply_to_id));
+            // The per-render index resolves the target in O(1) instead of
+            // scanning the whole channel once per reply. Only use it when it
+            // was built for this exact channel; otherwise (direct/legacy
+            // callers, or an inconsistent payload pointing at another channel)
+            // fall back to the original lookup so the result is unchanged.
+            const replyMsg = replyIndex && replyIndex.channelId === String(channelId)
+                ? replyIndex.byId.get(String(message.reply_to_id))
+                : AppState.messages[channelId]?.find(m => String(m.id) === String(message.reply_to_id));
             const replyId = escapeAttribute(String(message.reply_to_id ?? ''));
             // A <button> so the reference is keyboard-reachable; it jumps to
             // the original message on click (see setupMessageEventHandlers).
