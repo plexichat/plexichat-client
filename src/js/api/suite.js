@@ -7,6 +7,7 @@
  */
 
 import { request } from './core.js';
+import { searchDedup } from './search-dedup.js';
 
 /**
  * Fetch the server-authoritative app catalog and capability projections.
@@ -44,7 +45,12 @@ async function getSuiteActivity(limit = 24) {
 async function searchSuite(query, limit = 24) {
   const bounded = Math.max(1, Math.min(50, Number(limit) || 24));
   const encoded = encodeURIComponent(String(query || '').trim());
-  return request('GET', `/suite/search?q=${encoded}&limit=${bounded}`, null, false);
+  const endpoint = `/suite/search?q=${encoded}&limit=${bounded}`;
+  // This endpoint opts out of the long-lived response cache (useCache=false),
+  // so identical keystroke-settled queries would otherwise hit the network on
+  // every retype. The short-TTL dedup restores the win without serving stale
+  // results for the 60s response-cache window.
+  return searchDedup.dedupe(endpoint, () => request('GET', endpoint, null, false));
 }
 
 export {
