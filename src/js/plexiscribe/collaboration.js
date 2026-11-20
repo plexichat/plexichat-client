@@ -1,5 +1,5 @@
 import { stringifySnowflakeIds } from '../snowflakes.js';
-import { sanitizeStyles } from './document.js';
+import { sanitizeStyles, sanitizeStyleAssignment } from './document.js';
 
 // A remote full-content sync / replace-all payload is influenced by another
 // collaborator (or a forged snapshot). Bound the number of blocks it may
@@ -98,9 +98,15 @@ function applyFormatOp(editorEl, op) {
     if (op.blockIndex >= blocks.length) return false;
 
     var node = blocks[op.blockIndex];
-    if (node.nodeType === 1 && op.property) {
-        node.style[op.property] = op.value != null ? op.value : "";
-        if (op.property === "fontWeight" && op.value === "normal") {
+    if (node.nodeType === 1) {
+        // Remote ops are attacker-influenced: never assign `op.property` /
+        // `op.value` straight to the style object. Route them through the same
+        // allowlist + CSS scrubbing the full-content sync path uses, so a
+        // `cssText`, `backgroundImage: url(...)` or `__proto__` op is refused.
+        var safe = sanitizeStyleAssignment(op.property, op.value);
+        if (!safe) return false;
+        node.style[safe.property] = safe.value;
+        if (safe.property === "fontWeight" && safe.value === "normal") {
             node.style.removeProperty("fontWeight");
         }
     }
