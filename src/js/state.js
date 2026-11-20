@@ -7,8 +7,8 @@ import {
   RELATIONSHIP_STORE,
   getNamespacedDBName as _getNamespacedDBName,
   getRelationshipStorageKey as _getRelationshipStorageKey,
-  normalizeCreatedAt,
   normalizeMessageRecord,
+  sortByNormalizedCreatedAt,
 } from "./state-helpers.js";
 import {
   evictMessagesByIds as _evictMessagesByIds,
@@ -511,8 +511,10 @@ async function getCachedMessages(channelId, limit = 50) {
     }
   }
 
-  messages.sort((a, b) => normalizeCreatedAt(a.created_at) - normalizeCreatedAt(b.created_at));
-  return messages.slice(-boundedLimit);
+  // Normalize each timestamp once (bounded by this batch) instead of O(n log n)
+  // times inside the comparator. Returns a new array, so the shared cache rows
+  // are not reordered in place by this read path.
+  return sortByNormalizedCreatedAt(messages).slice(-boundedLimit);
 }
 
 async function clearChannelMessages(channelId) {

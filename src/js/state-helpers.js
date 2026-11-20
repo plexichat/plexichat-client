@@ -32,6 +32,35 @@ export function normalizeCreatedAt(v) {
   return Date.now();
 }
 
+/**
+ * Sort records by normalized `created_at`, normalizing each value exactly once.
+ *
+ * The cache here is a per-call decorated array: one `{ row, ts }` pair per
+ * input row, discarded as soon as the sorted result is built. It is therefore
+ * bounded by the caller's own (already capped) batch size, never shared between
+ * calls or users, and cannot go stale when a new batch arrives.
+ *
+ * The previous `sort((a, b) => normalizeCreatedAt(a.created_at) -
+ * normalizeCreatedAt(b.created_at))` recomputed the normalization O(n log n)
+ * times — thousands of `Date.parse` calls per message-cache load. It also made
+ * the `Date.now()` fallback for malformed timestamps non-deterministic (a
+ * fresh value on every comparison), so equal-invalid rows could order
+ * arbitrarily. Decorating fixes both: the fallback is pinned per row.
+ *
+ * @template T
+ * @param {Array<T>} rows
+ * @param {(value: *) => number} [normalize] Injectable for instrumentation.
+ * @returns {Array<T>} A new array in ascending timestamp order; inputs are not mutated.
+ */
+export function sortByNormalizedCreatedAt(rows, normalize = normalizeCreatedAt) {
+  const decorated = (Array.isArray(rows) ? rows : []).map((row) => ({
+    row,
+    ts: normalize(row?.created_at),
+  }));
+  decorated.sort((a, b) => a.ts - b.ts);
+  return decorated.map((entry) => entry.row);
+}
+
 export function normalizeMessageRecord(msg) {
   if (!msg || typeof msg !== "object") return msg;
   const out = { ...msg };
