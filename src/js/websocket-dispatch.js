@@ -8,25 +8,22 @@
  * module is loaded through the existing `import './websocket'` path.
  *
  * All helpers referenced below (handleNewMessage, showToast,
- * escapeHtml, LiveUpdate, NotificationManager, ...) are window
- * globals registered by their own modules.
+ * LiveUpdate, NotificationManager, ...) are window globals registered by
+ * their own modules. Escaping/CSS-selector helpers are imported statically
+ * from ui/sanitize.js instead: the `window.escapeHtml`,
+ * `window.escapeAttribute` and `window.escapeCssSelector` bridges are plain
+ * writable globals that any page script (or DOM clobbering of a named
+ * element) can replace with a no-op. Routing gateway-controlled payloads
+ * through those bridges turned the innerHTML sinks below into stored XSS.
  */
+import { escapeHtml, escapeAttribute, escapeCssSelector } from './ui/sanitize.js';
 
-// Payload fields below are interpolated into an HTML attribute. Escape it at
-// the point of use with the app globals, falling back to a local
-// implementation so a missing global never turns into an injection sink. A
-// hostile `message_id` could otherwise break out of a `data-*` attribute and
-// inject markup.
+// Payload fields below are interpolated into an HTML attribute. Escape with
+// the statically imported escaper, never a mutable window bridge. A hostile
+// `message_id` could otherwise break out of a `data-*` attribute and inject
+// markup (or, with a clobbered bridge, be emitted completely unescaped).
 function escapeGatewayAttr(value) {
-    const str = value == null ? '' : String(value);
-    if (typeof window !== 'undefined' && typeof window.escapeAttribute === 'function') {
-        return window.escapeAttribute(str);
-    }
-    if (typeof window !== 'undefined' && typeof window.escapeHtml === 'function') {
-        return window.escapeHtml(str);
-    }
-    return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+    return escapeAttribute(value == null ? '' : String(value));
 }
 
 // Gateway presence status (READY.user.presence.status and PRESENCE_UPDATE.status)
@@ -251,8 +248,8 @@ export function handleGatewayDispatch(manager, eventType, data) {
                         item.innerHTML = `
                             <div class="feature-item-icon"><i class="ph ph-bookmark"></i></div>
                             <div class="feature-item-content">
-                                <div class="feature-item-title">${window.escapeHtml(data.label || (data.message_content || '').substring(0, 80) || 'Bookmarked message')}</div>
-                                <div class="feature-item-preview">${window.escapeHtml((data.message_content || '').substring(0, 120))}</div>
+                                <div class="feature-item-title">${escapeHtml(data.label || (data.message_content || '').substring(0, 80) || 'Bookmarked message')}</div>
+                                <div class="feature-item-preview">${escapeHtml((data.message_content || '').substring(0, 120))}</div>
                                 <div class="feature-item-meta">${typeof formatTimestamp === 'function' ? formatTimestamp(data.created_at) : ''}</div>
                             </div>
                             <button class="icon-btn feature-item-remove" data-bookmark-msg-id="${escapeGatewayAttr(data.message_id)}" title="Remove bookmark">&times;</button>
