@@ -1,5 +1,10 @@
 
 import { escapeAttribute, escapeHtml } from '../ui/sanitize.js';
+// Windowed rendering for the server-controlled thread list. A channel can
+// accumulate an arbitrary number of threads; mounting one row (and two
+// listeners) per entry made opening the threads pane a DOM/CPU DoS. Exposes
+// window.BoundedList, which caps mounted rows regardless of list length.
+import '../ui/bounded-list.js';
 
 // Thread names, ids, states, author names, message bodies and API error
 // strings are all server-controlled and land in the innerHTML templates
@@ -157,34 +162,50 @@ export async function showThreadsPane() {
     renderThreadsList(threads);
 }
 
-function renderThreadsList(threads, archived=false) {
+export function renderThreadsList(threads, archived=false) {
     const el = document.getElementById('threads-list');
     if (!el) return;
     if (!threads || threads.length===0) {
+        window.BoundedList.dispose(el);
         el.innerHTML = `<div class="empty-state"><p>${archived?'No archived threads':'No threads yet. Create one!'}</p></div>`;
         return;
     }
-    el.innerHTML = threads.map(t => {
-        const state = t.state || (t.locked?'locked':'active');
-        const count = t.message_count ?? 0;
-        return `<div class="thread-row" data-thread-id="${escapeAttribute(String(t.id))}" role="button" tabindex="0" aria-label="Open thread ${escapeAttribute(t.name || "Untitled")}">
+    // Only a bounded window of rows is mounted. The row markup is the old
+    // full-render template verbatim (same statically imported escapers), so the
+    // XSS guards are unchanged; only the number of mounted nodes is capped.
+    window.BoundedList.render(el, threads, {
+        getKey: (t, index) => `thread:${index}:${String(t?.id ?? '')}`,
+        createItem: (t) => {
+            const state = t.state || (t.locked?'locked':'active');
+            const count = t.message_count ?? 0;
+            const template = document.createElement('template');
+            template.innerHTML = `<div class="thread-row" data-thread-id="${escapeAttribute(String(t.id))}" role="button" tabindex="0" aria-label="Open thread ${escapeAttribute(t.name || "Untitled")}">
             <div class="thread-row-main">
                 <span class="thread-name">${escapeHtml(t.name||'Untitled')}</span>
                 <span class="thread-meta">${escapeHtml(state)} · ${count} msgs</span>
             </div>
             <span class="thread-chevron"><i class="ph ph-caret-right"></i></span>
         </div>`;
-    }).join('');
-    el.querySelectorAll('.thread-row').forEach(row => {
-        const open = () => openThread(row.dataset.threadId);
-        row.addEventListener('click', open);
-        row.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                open();
-            }
-        });
+            return template.content.firstElementChild;
+        },
     });
+    // Delegate open from the stable container: O(1) listeners instead of two
+    // per thread, and they keep working across window swaps because they are
+    // bound to the container, not to individual rows.
+    if (!el.dataset.threadHandlerBound) {
+        el.dataset.threadHandlerBound = '1';
+        el.addEventListener('click', (e) => {
+            const row = e.target.closest?.('.thread-row[data-thread-id]');
+            if (row) openThread(row.dataset.threadId);
+        });
+        el.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            const row = e.target.closest?.('.thread-row[data-thread-id]');
+            if (!row) return;
+            e.preventDefault();
+            openThread(row.dataset.threadId);
+        });
+    }
 }
 
 export async function showCreateThreadModal(parentMessageId=null) {
