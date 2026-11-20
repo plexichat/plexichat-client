@@ -163,6 +163,51 @@ export function autoFitRow(cells, maxHeight = 100) {
 }
 
 /**
+ * Bounded cache of Intl.NumberFormat / Intl.DateTimeFormat instances.
+ *
+ * `formatSmartValue` runs once per rendered cell, and PlexiSum grids can hold
+ * thousands of cells. `Number.prototype.toLocaleString('en-US', options)` and
+ * `Date.prototype.toLocaleDateString(...)` construct a fresh Intl formatter on
+ * every call, and that constructor is orders of magnitude more expensive than
+ * the actual `.format()` (see the before/after in the unit test). The option
+ * bags below are fixed literals, so there are only a handful of distinct
+ * formatters; reusing one per (kind, options) shape removes the repeated
+ * constructor work from every cell render.
+ *
+ * Only the formatter is cached — the value is still passed to `.format()` on
+ * every call, so no formatted output can go stale, and the locale is pinned to
+ * the same explicit 'en-US' the original used. No caller-provided value is ever
+ * stored as a key, so there is no cross-cell/cross-user state to leak.
+ */
+export const SMART_FORMATTER_CACHE_CAP = 16;
+export const smartFormatterCache = new Map();
+
+function _getFormatter(kind, locale, options) {
+    const key = `${kind}\u0000${locale}\u0000${JSON.stringify(options || {})}`;
+    const cached = smartFormatterCache.get(key);
+    if (cached !== undefined) {
+        // Refresh LRU recency; the formatter itself is immutable after creation.
+        smartFormatterCache.delete(key);
+        smartFormatterCache.set(key, cached);
+        return cached;
+    }
+    const formatter = kind === 'date'
+        ? new Intl.DateTimeFormat(locale, options)
+        : new Intl.NumberFormat(locale, options);
+    if (smartFormatterCache.size >= SMART_FORMATTER_CACHE_CAP) {
+        const oldest = smartFormatterCache.keys().next().value;
+        if (oldest !== undefined) smartFormatterCache.delete(oldest);
+    }
+    smartFormatterCache.set(key, formatter);
+    return formatter;
+}
+
+/** Diagnostics/maintenance seam: drop every cached Intl formatter. */
+export function clearSmartFormatterCache() {
+    smartFormatterCache.clear();
+}
+
+/**
  * Format a number based on its content type
  * @param {*} value - The cell value
  * @param {string} type - Optional content type override
@@ -179,20 +224,20 @@ export function formatSmartValue(value, type = null) {
         case 'number':
             if (typeof value === 'number') {
                 if (Number.isInteger(value)) {
-                    return value.toLocaleString('en-US');
+                    return _getFormatter('number', 'en-US', undefined).format(value);
                 }
-                return value.toLocaleString('en-US', { maximumFractionDigits: 4 });
+                return _getFormatter('number', 'en-US', { maximumFractionDigits: 4 }).format(value);
             }
             return String(value);
             
         case 'currency': {
             const num = typeof value === 'number' ? value : parseFloat(String(value).replace(/[$,\s]/g, ''));
             if (!isNaN(num)) {
-                return num.toLocaleString('en-US', {
+                return _getFormatter('number', 'en-US', {
                     style: 'currency',
                     currency: 'USD',
                     maximumFractionDigits: 2
-                });
+                }).format(num);
             }
             return String(value);
         }
@@ -200,10 +245,10 @@ export function formatSmartValue(value, type = null) {
         case 'percent': {
             const pct = typeof value === 'number' ? value : parseFloat(String(value).replace(/[%\s]/g, ''));
             if (!isNaN(pct)) {
-                return (pct / 100).toLocaleString('en-US', {
+                return _getFormatter('number', 'en-US', {
                     style: 'percent',
                     maximumFractionDigits: 2
-                });
+                }).format(pct / 100);
             }
             return String(value);
         }
@@ -211,11 +256,11 @@ export function formatSmartValue(value, type = null) {
         case 'date': {
             const date = parseDate(value);
             if (date) {
-                return date.toLocaleDateString('en-US', {
+                return _getFormatter('date', 'en-US', {
                     year: 'numeric',
                     month: 'short',
                     day: 'numeric'
-                });
+                }).format(date);
             }
             return String(value);
         }
