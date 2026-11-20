@@ -66,18 +66,65 @@ function _baseHref(base) {
 }
 
 /**
- * Parse a candidate URL against a base, returning null when either side is
- * unusable.
+ * Bounded LRU of successfully parsed (raw value, resolved base) pairs.
+ *
+ * This gate sits on every request: `prepareFetch()` alone parses the same
+ * target up to three times (once for the cross-origin decision, once for the
+ * fetch target and once more inside `resolveSafeFetchTarget`). Each parse
+ * constructs two `URL` objects and re-runs the WHATWG parser. Repeated renders
+ * and dedup'd requests hit the exact same endpoint/base pairs, so the work is
+ * pure and worth caching.
+ *
+ * The cache is bounded by `URL_PARSE_MEMO_CAP` with LRU eviction, so a stream of
+ * attacker-supplied unique URLs cannot grow memory without limit. It caches
+ * only *successful* pairs and keys on the fully resolved base (which may come
+ * from the live `window.location`), so a base/origin change can never hand back
+ * a parse from another origin. No credential or user identity is part of a
+ * key, and the pair holds only the parsed URL objects — nothing from one user
+ * can leak into another's validation. All shape/scheme/authority guards still
+ * run on every call through `_normalize()`; a cache hit only skips the parser.
+ */
+export const URL_PARSE_MEMO_CAP = 256;
+const _urlParseMemo = new Map();
+let _urlParseComputations = 0;
+
+/** Diagnostics for the perf regression test. */
+export function getUrlParseMemoStats() {
+  return {
+    computations: _urlParseComputations,
+    size: _urlParseMemo.size,
+    cap: URL_PARSE_MEMO_CAP,
+  };
+}
+
+export function resetUrlParseMemoStats() {
+  _urlParseComputations = 0;
+}
+
+/** Drop every memoized parse (e.g. when the app origin is replaced wholesale). */
+export function invalidateUrlParseMemo() {
+  _urlParseMemo.clear();
+}
+
+/**
+ * Cheap, always-executed input guards. Returns the normalized raw value and
+ * the fully resolved base, or null when this value must be refused. Keeping
+ * this outside the memo means a cache hit can never weaken a URL guard.
  * @param {*} value
  * @param {string|null|undefined} [base]
- * @returns {{parsed: URL, baseParsed: URL}|null}
+ * @returns {{raw: string, baseUrl: string}|null}
  */
-function _parse(value, base) {
+function _normalize(value, base) {
   if (typeof value !== "string") return null;
   const raw = value.trim();
   if (!raw || _hasControlChars(raw) || AUTHORITY_PREFIX.test(raw)) return null;
   const baseUrl = _baseHref(base);
   if (!baseUrl) return null;
+  return { raw, baseUrl };
+}
+
+/** The two `new URL` constructions, shared by the cached and uncached paths. */
+function _buildPair({ raw, baseUrl }) {
   try {
     const baseParsed = new URL(baseUrl);
     const parsed = new URL(raw, baseParsed);
@@ -85,6 +132,49 @@ function _parse(value, base) {
   } catch {
     return null;
   }
+}
+
+/**
+ * Uncached parse, kept as the "before" baseline for the perf regression test
+ * and bench. It runs the same guards and parser the memoized path uses.
+ * @param {*} value
+ * @param {string|null|undefined} [base]
+ * @returns {{parsed: URL, baseParsed: URL}|null}
+ */
+export function parseUrlUncached(value, base) {
+  const norm = _normalize(value, base);
+  return norm ? _buildPair(norm) : null;
+}
+
+/**
+ * Parse a candidate URL against a base, returning null when either side is
+ * unusable. Repeated (value, base) pairs reuse the bounded memo.
+ * @param {*} value
+ * @param {string|null|undefined} [base]
+ * @returns {{parsed: URL, baseParsed: URL}|null}
+ */
+function _parse(value, base) {
+  const norm = _normalize(value, base);
+  if (!norm) return null;
+  // JSON.stringify is injective for string arrays, so distinct pairs cannot
+  // collide and smuggle one origin's parse into another's key.
+  const key = JSON.stringify([norm.raw, norm.baseUrl]);
+  const cached = _urlParseMemo.get(key);
+  if (cached !== undefined) {
+    // LRU recency refresh; the pair itself is immutable to callers.
+    _urlParseMemo.delete(key);
+    _urlParseMemo.set(key, cached);
+    return cached;
+  }
+  const pair = _buildPair(norm);
+  if (!pair) return null; // never cache failures (a future base may be valid)
+  _urlParseComputations += 1;
+  if (_urlParseMemo.size >= URL_PARSE_MEMO_CAP) {
+    const oldest = _urlParseMemo.keys().next().value;
+    if (oldest !== undefined) _urlParseMemo.delete(oldest);
+  }
+  _urlParseMemo.set(key, pair);
+  return pair;
 }
 
 /**
