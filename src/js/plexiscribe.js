@@ -559,7 +559,11 @@ var PlexiscribeManager = (function () {
       state.mutationObserver = null;
     }
 
-    if (state.artifactId && !state.readOnly) {
+    // Flush a queued per-keystroke note write before the document switches.
+    // If no note write was pending, fall back to the normal dirty flush.
+    const flushedNoteSave =
+      typeof __ctx.flushNoteSaves === "function" ? __ctx.flushNoteSaves() : false;
+    if (!flushedNoteSave && state.artifactId && !state.readOnly) {
       persistSnapshot();
     }
 

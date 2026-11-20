@@ -3,6 +3,36 @@
 // resolve late through `ctx` so initialization order never matters.
 import { insertTableRow, deleteTableRow, insertTableColumn, deleteTableColumn, deleteTable } from "../plexiscribe/format.js";
 import { generateNoteId, buildNotesSectionHtml, NOTE_REF_CLASS } from "../plexiscribe/notes.js";
+import { createNoteSaveQueue } from "./note-save-queue.js";
+
+/**
+ * Account that owns a pending note write. Mirrors the identity seam used by
+ * the settings sync writer: a debounced write queued by user A must never fire
+ * after user B signs in, because the API client is re-pointed to B's session.
+ */
+function noteSaveOwner() {
+  try {
+    const st = globalThis.AppState || (globalThis.window && globalThis.window.AppState);
+    const id = st && st.currentUser ? st.currentUser.id : null;
+    return id === null || id === undefined || id === "" ? "anonymous" : String(id);
+  } catch {
+    return "anonymous";
+  }
+}
+
+// The most recently mounted notes UI owns the single in-flight queue. Bound
+// once so a queued note edit is flushed when the tab is hidden/unloaded instead
+// of being lost with the timer (pagehide also covers bfcache eviction).
+let activeNoteSaveQueue = null;
+if (typeof window !== "undefined" && typeof document !== "undefined" &&
+    !window.PLEXICHAT_NOTE_SAVE_FLUSH_BOUND) {
+  window.PLEXICHAT_NOTE_SAVE_FLUSH_BOUND = true;
+  const flushActive = () => { if (activeNoteSaveQueue) activeNoteSaveQueue.flush(); };
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") flushActive();
+  });
+  window.addEventListener("pagehide", flushActive);
+}
 
 export function createNotesUi(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -13,6 +43,17 @@ export function createNotesUi(ctx) {
   function pushUndoSnapshot(...a) { return ctx.pushUndoSnapshot(...a); }
   function persistSnapshot(...a) { return ctx.persistSnapshot(...a); }
   function editorRoot(...a) { return ctx.editorRoot(...a); }
+
+  // Note bodies are edited one keystroke at a time; coalesce the full-document
+  // draft writes so a long note does not issue one artifact update per key.
+  const noteSaveQueue = createNoteSaveQueue({
+    write: () => { void persistSnapshot(true); },
+    ownerOf: () => ({
+      owner: noteSaveOwner(),
+      artifactId: state.artifactId == null ? null : String(state.artifactId),
+    }),
+  });
+  activeNoteSaveQueue = noteSaveQueue;
 
   // ---- Table context menu ------------------------------------------------
 
@@ -166,7 +207,12 @@ export function createNotesUi(ctx) {
     if (sup) sup.setAttribute("data-note-text", String(text == null ? "" : text).slice(0, 10000));
     state.dirty = true;
     emitGranularOps();
-    void persistSnapshot(true);
+    noteSaveQueue.scheduleWrite();
+  }
+
+  /** Flush a queued note write (unload/switch); true when a write was issued. */
+  function flushNoteSaves() {
+    return noteSaveQueue.flush();
   }
 
   function deleteNote(id) {
@@ -318,6 +364,7 @@ export function createNotesUi(ctx) {
     insertNoteRefAtCaret,
     insertNote,
     updateNoteText,
+    flushNoteSaves,
     deleteNote,
     jumpToNote,
     jumpToReference,
