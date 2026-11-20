@@ -3,6 +3,50 @@
  */
 
 /**
+ * Bounded LRU of Intl.DateTimeFormat instances.
+ *
+ * `Date.prototype.toLocaleTimeString` / `toLocaleDateString` allocate a fresh
+ * formatter on every call in most engines. Rendering a channel re-formats
+ * hundreds of rows with the same handful of option shapes, so build each
+ * formatter once and reuse it. The key is only a fixed call-site label and a
+ * literal options object -- never row content, user input or a formatted
+ * value -- so a cache hit cannot serve one row's time to another row. The
+ * local timezone/locale are fixed for a page lifetime (a change reloads the
+ * page), and `clearDateFormatterCache()` is available for the rare case that
+ * needs an explicit reset.
+ */
+export const DATE_FORMATTER_CACHE_CAP = 32;
+export const dateFormatterCache = new Map();
+
+/**
+ * Return a shared formatter for a call site and option shape.
+ * @param {string} key - Fixed call-site label (e.g. 'time-24').
+ * @param {Intl.DateTimeFormatOptions} options - Literal formatting options.
+ * @returns {Intl.DateTimeFormat}
+ */
+export function getDateTimeFormatter(key, options) {
+    const cacheKey = `${key}\u0000${JSON.stringify(options)}`;
+    const cached = dateFormatterCache.get(cacheKey);
+    if (cached) {
+        // Refresh recency so the least-recently-used entry is evicted first.
+        dateFormatterCache.delete(cacheKey);
+        dateFormatterCache.set(cacheKey, cached);
+        return cached;
+    }
+    const formatter = new Intl.DateTimeFormat([], options);
+    dateFormatterCache.set(cacheKey, formatter);
+    while (dateFormatterCache.size > DATE_FORMATTER_CACHE_CAP) {
+        dateFormatterCache.delete(dateFormatterCache.keys().next().value);
+    }
+    return formatter;
+}
+
+/** Drop all cached formatters (e.g. after a locale/timezone change). */
+export function clearDateFormatterCache() {
+    dateFormatterCache.clear();
+}
+
+/**
  * Normalize a server timestamp to Unix milliseconds.
  *
  * Server timestamps may arrive as Unix milliseconds, as legacy seconds, or as
@@ -42,7 +86,7 @@ export function formatTimestamp(timestamp, short = false, allowFuture = false) {
     const date = new Date(normalizedTimestamp);
 
     if (short) {
-        return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+        return getDateTimeFormatter('time-24', { hour: '2-digit', minute: '2-digit', hour12: false }).format(date);
     }
 
     const now = new Date();
@@ -52,17 +96,17 @@ export function formatTimestamp(timestamp, short = false, allowFuture = false) {
         const absDiff = Math.abs(diff);
         if (!allowFuture) {
             if (absDiff < 300000) return 'Just now';
-            return date.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+            return getDateTimeFormatter('date', { month: 'short', day: 'numeric', year: 'numeric' }).format(date);
         }
         if (absDiff < 60000) return 'In less than a minute';
         if (absDiff < 3600000) return `In ${Math.floor(absDiff / 60000)}m`;
         if (absDiff < 86400000) return `In ${Math.floor(absDiff / 3600000)}h`;
-        return date.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+        return getDateTimeFormatter('date', { month: 'short', day: 'numeric', year: 'numeric' }).format(date);
     }
 
     if (diff < 60000) return 'Just now';
     if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
-    if (diff < 86400000) return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    if (diff < 604800000) return date.toLocaleDateString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
-    return date.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+    if (diff < 86400000) return getDateTimeFormatter('time', { hour: '2-digit', minute: '2-digit' }).format(date);
+    if (diff < 604800000) return getDateTimeFormatter('weekday-time', { weekday: 'short', hour: '2-digit', minute: '2-digit' }).format(date);
+    return getDateTimeFormatter('date', { month: 'short', day: 'numeric', year: 'numeric' }).format(date);
 }
