@@ -65,6 +65,136 @@ function _hasUnsafeJsonKeys(value, seen = new Set()) {
 }
 
 /**
+ * Bounded LRU memo for guarded JSON reads from localStorage.
+ *
+ * A single user action can read and parse the same key more than once (channel
+ * selection reads `plexichat-recent-dms` before and after updating it, 300ms
+ * apart). Each read pays for a `localStorage.getItem` plus a full `JSON.parse`
+ * even though the stored value has not changed. The memo keeps a small set of
+ * successfully parsed values so repeat reads become an in-memory lookup.
+ *
+ * Correctness properties:
+ *  - Bounded: at most JSON_READ_CACHE_CAP entries; least-recently-used eviction.
+ *  - Writes/removes of a key invalidate every cached entry for that key, so a
+ *    read after a write always sees the new value.
+ *  - The memo key includes the signed-in account id. Switching accounts either
+ *    misses the old entry or explicitly clears the cache, so one account's
+ *    parsed snapshot can never be served to another.
+ *  - Only the unvalidated parse path is memoized. Every guard (valid key, size
+ *    limit, prototype-pollution scan, corrupt-payload removal) still runs on a
+ *    miss, and a caller-supplied validator disables memoization entirely.
+ *  - On a hit the top-level container is shallow-cloned, so a caller that
+ *    pushes/splices the returned array cannot corrupt the cached value. Nested
+ *    records are shared by reference and treated as immutable, matching the
+ *    convention used by the API response cache.
+ */
+export const JSON_READ_CACHE_CAP = 64;
+const _jsonReadCache = new Map(); // memoKey -> { key, value }
+let _jsonReadScope = null;
+export const jsonReadCacheStats = {
+  hits: 0,
+  misses: 0,
+  invalidations: 0,
+  accountClears: 0,
+  /** Live number of memoized entries (bounded by JSON_READ_CACHE_CAP). */
+  get size() { return _jsonReadCache.size; },
+  /** Test/diagnostic hook: drop all memoized reads and reset counters. */
+  reset() {
+    _jsonReadCache.clear();
+    _jsonReadScope = null;
+    this.hits = 0;
+    this.misses = 0;
+    this.invalidations = 0;
+    this.accountClears = 0;
+  },
+};
+const MEMO_SCOPE_SEP = "\u0000";
+
+/** Current account id, or '' when signed out/no window (node tests). */
+function _storageAccountScope() {
+  try {
+    if (typeof window === "undefined" || !window.AppState) return "";
+    const user = window.AppState.currentUser;
+    return user && user.id != null ? String(user.id) : "";
+  } catch {
+    return "";
+  }
+}
+
+/** Detect an account switch and drop all entries from the previous account. */
+function _syncJsonReadScope() {
+  const scope = _storageAccountScope();
+  if (scope !== _jsonReadScope) {
+    if (_jsonReadScope !== null && _jsonReadCache.size) {
+      jsonReadCacheStats.accountClears += 1;
+    }
+    _jsonReadCache.clear();
+    _jsonReadScope = scope;
+  }
+  return scope;
+}
+
+function _jsonMemoKey(scope, key) {
+  return scope + MEMO_SCOPE_SEP + key;
+}
+
+function _invalidateJsonMemo(key) {
+  if (!_isValidKey(key)) return;
+  for (const [memoKey, entry] of _jsonReadCache) {
+    if (entry.key === key) {
+      _jsonReadCache.delete(memoKey);
+      jsonReadCacheStats.invalidations += 1;
+    }
+  }
+}
+
+function _jsonMemoGet(memoKey) {
+  const entry = _jsonReadCache.get(memoKey);
+  if (entry === undefined) return null;
+  // Recency promotion: Map iteration order is insertion order.
+  _jsonReadCache.delete(memoKey);
+  _jsonReadCache.set(memoKey, entry);
+  jsonReadCacheStats.hits += 1;
+  return entry;
+}
+
+function _jsonMemoSet(memoKey, key, value) {
+  if (_jsonReadCache.has(memoKey)) _jsonReadCache.delete(memoKey);
+  while (_jsonReadCache.size >= JSON_READ_CACHE_CAP) {
+    const oldest = _jsonReadCache.keys().next().value;
+    if (oldest === undefined) break;
+    _jsonReadCache.delete(oldest);
+  }
+  _jsonReadCache.set(memoKey, { key, value });
+}
+
+/** Shallow clone so top-level mutation by a caller never changes cached data. */
+function _cloneJsonResult(value) {
+  if (value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.slice();
+  const out = {};
+  for (const k of Object.keys(value)) out[k] = value[k];
+  return out;
+}
+
+// A change made in another tab is invisible to our write hooks; the browser's
+// storage event is the cross-tab invalidation signal. Guarded so importing this
+// module in a non-browser test context has no side effects.
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  try {
+    window.addEventListener("storage", (event) => {
+      if (!event || event.key === null) {
+        _jsonReadCache.clear(); // localStorage.clear() in the other tab
+      } else {
+        _invalidateJsonMemo(event.key);
+      }
+    });
+  } catch {
+    // A webview with a broken event target must not break storage helpers.
+  }
+}
+
+/**
  * Read a localStorage value, returning `fallback` when the key is invalid,
  * missing, oversized, or storage is unavailable.
  * @param {string} key
@@ -95,6 +225,9 @@ export function readStorage(key, fallback = null) {
  * @returns {boolean}
  */
 export function writeStorage(key, value) {
+    // The raw value for this key is changing: drop any memoized parse of it so
+    // the next read cannot observe the previous snapshot.
+    _invalidateJsonMemo(key);
     const text = _storedText(key, value);
     if (text === null) return false;
     try {
@@ -111,6 +244,7 @@ export function writeStorage(key, value) {
  * @param {string} key
  */
 export function removeStorage(key) {
+    _invalidateJsonMemo(key);
     if (!_isValidKey(key)) return;
     try {
         localStorage.removeItem(key);
@@ -184,19 +318,24 @@ export function removeSessionStorage(key) {
  * @param {*} [fallback=null]
  * @returns {*}
  */
-export const readJsonStorage = (key, validator, fallback = null) => {
+/**
+ * Guarded parse of a localStorage JSON value. Every guard runs on a miss;
+ * successful unvalidated parses are memoized (bounded, account-scoped).
+ * @returns {{ok: boolean, value: *}}
+ */
+function _readJsonStorageChecked(key, validator, fallback) {
     const raw = readStorage(key);
-    if (raw === null) return fallback;
+    if (raw === null) return { ok: false, value: fallback };
     let parsed;
     try {
         parsed = JSON.parse(raw);
     } catch {
         removeStorage(key);
-        return fallback;
+        return { ok: false, value: fallback };
     }
     if (_hasUnsafeJsonKeys(parsed)) {
         removeStorage(key);
-        return fallback;
+        return { ok: false, value: fallback };
     }
     if (typeof validator === 'function') {
         let accepted;
@@ -207,10 +346,28 @@ export const readJsonStorage = (key, validator, fallback = null) => {
         }
         if (!accepted) {
             removeStorage(key);
-            return fallback;
+            return { ok: false, value: fallback };
         }
     }
-    return parsed;
+    return { ok: true, value: parsed };
+}
+
+export const readJsonStorage = (key, validator, fallback = null) => {
+    // Validators may be stateful or caller-specific: keep the full guard chain
+    // running on every validated read instead of memoizing its result.
+    if (typeof validator === 'function') {
+        return _readJsonStorageChecked(key, validator, fallback).value;
+    }
+    const scope = _syncJsonReadScope();
+    const memoKey = _jsonMemoKey(scope, key);
+    const hit = _jsonMemoGet(memoKey);
+    if (hit) return _cloneJsonResult(hit.value);
+    jsonReadCacheStats.misses += 1;
+    const result = _readJsonStorageChecked(key, null, fallback);
+    // Cache only successful parses. Fallbacks (missing/corrupt/refused) stay
+    // caller-owned and are re-evaluated on the next read.
+    if (result.ok && _isValidKey(key)) _jsonMemoSet(memoKey, key, result.value);
+    return result.ok ? _cloneJsonResult(result.value) : result.value;
 };
 
 /**
