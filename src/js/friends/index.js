@@ -56,6 +56,7 @@ export async function loadRelationships() {
         const cached = await window.getCachedRelationships();
         if (cached.length > 0) {
             AppState.relationships = cached;
+            invalidateFriendListModel();
             // If we are currently on the home screen, render them immediately
             if (!AppState.currentServer) {
                 window.renderFriendsList();
@@ -87,6 +88,7 @@ export async function loadRelationships() {
         AppState.relationships,
     );
     await cacheRelationships(AppState.relationships);
+    invalidateFriendListModel();
 
     // Only re-render if we are on the home screen
     if (!AppState.currentServer) {
@@ -94,23 +96,9 @@ export async function loadRelationships() {
     }
 }
 
-/**
- * M4: canonical blocked-ids source for the sidebar render path. Blocks live
- * in the relationships store (`status === 'blocked'`); no separate loaded
- * block-list exists in this module, so derive the set here and filter DM
- * entries against it before render.
- * @param {Array<Object>} relationships - Relationship entries.
- * @returns {Set<string>} Blocked user ids as strings.
- */
-export function getBlockedUserIds(relationships) {
-    const ids = new Set();
-    for (const r of Array.isArray(relationships) ? relationships : []) {
-        if (r?.status === 'blocked' && r.user_id !== undefined && r.user_id !== null) {
-            ids.add(String(r.user_id));
-        }
-    }
-    return ids;
-}
+// M4: canonical blocked-ids source for the sidebar render path now lives with
+// the derivation it belongs to; re-exported here for the public friends API.
+export { getBlockedUserIds } from './lists/derive.js';
 
 /**
  * Render the friends list in the sidebar
@@ -155,21 +143,20 @@ function renderFriendsListNow() {
         list.appendChild(selfItem);
     }
 
-    // Filter and Deduplicate Relationships
-    const otherRelationships = AppState.relationships.filter(r => String(r.user_id) !== String(AppState.currentUser?.id || AppState.currentUser?.user_id));
-    const seenUserIds = new Set();
-    const uniqueRelationships = otherRelationships.filter(r => {
-        const uid = String(r.user_id);
-        if (seenUserIds.has(uid)) return false;
-        seenUserIds.add(uid);
-        return true;
-    });
-
-    // Group by status
-    const pendingIncoming = uniqueRelationships.filter(r => r.status === 'pending_incoming');
-    const pendingOutgoing = uniqueRelationships.filter(r => r.status === 'pending_outgoing');
-    const friends = uniqueRelationships.filter(r => r.status === 'friend');
-    const blocked = uniqueRelationships.filter(r => r.status === 'blocked');
+    // Structural derivation (self-filter, dedupe, status buckets, blocked
+    // filtering and DM-only merge) is pure. It is memoized so a burst of
+    // renders over the same roster reuses one model instead of re-running
+    // every pass -- including the O(dm^2) DM dedupe -- on each rebuild.
+    const {
+        pendingIncoming,
+        pendingOutgoing,
+        blocked,
+        directMessages,
+    } = getFriendListModel(
+        AppState.relationships,
+        AppState.dmChannels,
+        AppState.currentUser?.id || AppState.currentUser?.user_id,
+    );
 
     // Helper to add a section
     const appendSection = (title, items, createFn) => {
@@ -198,33 +185,7 @@ function renderFriendsListNow() {
     // Merge active DM conversations (may include non-friends) with friends.
     // Users with a blocked or pending relationship must never surface as
     // clickable DM entries (M4: blocked ids filtered before render).
-    const blockedIds = getBlockedUserIds(AppState.relationships);
-    const friendUserIds = new Set(friends.map(f => String(f.user_id)));
-    const hiddenUserIds = new Set(
-        [...pendingIncoming, ...pendingOutgoing].map(r => String(r.user_id))
-    );
-    for (const id of blockedIds) hiddenUserIds.add(id);
-    // Defense in depth: a stale duplicate 'friend' row for an id that also
-    // has a 'blocked' row must not leak into the DM section via the merge.
-    const visibleFriends = friends.filter(f => !blockedIds.has(String(f.user_id)));
-    const dmOnly = [];
-    (AppState.dmChannels || []).forEach(ch => {
-        const rid = ch.recipient?.id || ch.recipient_id;
-        if (!rid) return;
-        const uid = String(rid);
-        if (uid === String(AppState.currentUser?.id || AppState.currentUser?.user_id)) return;
-        if (friendUserIds.has(uid)) return;
-        if (hiddenUserIds.has(uid)) return;
-        if (dmOnly.some(d => String(d.user_id) === uid)) return;
-        dmOnly.push({
-            user_id: rid,
-            username: ch.recipient?.username,
-            status: 'dm',
-            channel_id: ch.id,
-        });
-    });
-
-    appendSection('Direct Messages', [...visibleFriends, ...dmOnly], createFriendItem);
+    appendSection('Direct Messages', directMessages, createFriendItem);
     appendSection(
         'Blocked',
         blocked,
@@ -250,6 +211,7 @@ export async function loadDMChannels() {
         const result = await PlexiAPI.getDMChannels();
         if (Array.isArray(result)) {
             AppState.dmChannels = result;
+            invalidateFriendListModel();
         }
     } catch {
         // Non-fatal: sidebar still renders from relationships
@@ -281,6 +243,7 @@ if (typeof window !== 'undefined') {
 
 // Import dependencies (external modules state, api, ui are exposed as window globals)
 import { mergeRelationshipSnapshot } from './merge-snapshot.js';
+import { getFriendListModel, invalidateFriendListModel } from './lists/derive.js';
 import { QRScanner, generateFriendQRCode } from './qr.js';
 import { createSelfItem } from './lists/self.js';
 import { createFriendItem, createFriendRequestItem, createOutgoingRequestItem, createBlockedItem } from './lists/index.js';
