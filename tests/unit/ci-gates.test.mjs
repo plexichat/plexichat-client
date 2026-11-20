@@ -106,9 +106,10 @@ test('the unit job bounds test-file concurrency by the container CPU budget', ()
     );
     assert.match(
         unit,
-        /BUDGET" -gt 4 \]; then BUDGET=4/,
-        'the budget is capped at four concurrent files: each extra co-resident DOM and sqlite '
-            + 'fixture inflates the per-test wall clock, and a CPU-scaled ceiling cannot see it',
+        /BUDGET" -gt 2 \]; then BUDGET=2/,
+        'the budget is capped at two concurrent files: each co-resident DOM and sqlite fixture '
+            + 'adds its whole resident set to the job, and a CPU-scaled ceiling cannot see the '
+            + 'memory it costs',
     );
 });
 

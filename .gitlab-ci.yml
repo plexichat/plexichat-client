@@ -539,12 +539,13 @@ test:unit:
     # four against 37.1s at two, wall clock 31s against 44s), so the cap trades
     # 13s of a job that takes minutes for a gate that tracks the code.
     #
-    # The cap is four now that the runner itself is capped (concurrent = 4 in
-    # the runner's config.toml). The reds above were the suite sharing the box
-    # with five other jobs; four files on a box carrying four jobs is the load
-    # the gate's calibration and load sampling are written for, and four is
-    # also the faster configuration on an otherwise idle box (wall clock 31s
-    # against 44s at two).
+    # The cap is two, for memory. Four files is the faster configuration on an
+    # idle box (wall clock 31s against 44s at two), but each co-resident file
+    # adds its entire resident set to the job and the ceilings above are CPU
+    # probes, so they cannot see it: a 13 GB box running the suite at node's
+    # default nine concurrent files swapped 24 GB and had to be starved by hand.
+    # Measured on six mid-weight files: 146 MB peak at one file, 350 MB at six,
+    # so two caps the job near twice a single file instead of nine times it.
     - mkdir -p test-results
     - |
       # nproc, not getconf: nproc respects the CPU affinity mask a container is
@@ -566,7 +567,7 @@ test:unit:
       # Plain ``if``s, not ``[ ... ] && X=``: a false test as the last command
       # of a script line returns non-zero and fails the job.
       if [ "$BUDGET" -gt "$CORES" ]; then BUDGET="$CORES"; fi
-      if [ "$BUDGET" -gt 4 ]; then BUDGET=4; fi
+      if [ "$BUDGET" -gt 2 ]; then BUDGET=2; fi
       if [ "$BUDGET" -lt 1 ]; then BUDGET=1; fi
       echo "unit suite: $CORES visible core(s), running --test-concurrency=$BUDGET"
       # Sample the box's load while the suite runs, one "<load> <cores>" line
