@@ -63,9 +63,83 @@ export function computeSelectionStats(cells, bounds, { key } = {}) {
     };
 }
 
+/**
+ * Bounded memo for the stats-strip number formatter.
+ *
+ * `createStatsStrip().update()` calls `formatStatNumber()` several times per
+ * render burst (sum + average for both the visible text and the aria-label),
+ * and selection drags / paint batches issue many bursts with the same handful
+ * of recurring sums and averages. Formatting is a pure function of a finite
+ * number, so the result is cached in an insertion-ordered LRU map: hits refresh
+ * recency, misses evict the least-recently-used entry at the cap. A single
+ * `Intl.NumberFormat` instance is shared across misses instead of constructing
+ * a new (comparatively expensive) formatter on every call.
+ *
+ * Every cache key is a finite number (or the INVALID sentinel), so a changed
+ * numeric value always produces a different key and can never return a stale
+ * formatted string. The entry cap keeps a long editing session from growing
+ * the cache without bound.
+ */
+export const STAT_FORMAT_CACHE_CAP = 256;
+const INVALID_STAT_VALUE = Symbol('invalid-stat-number');
+const statFormatCache = new Map();
+let statFormatter = null;
+const statFormatStats = { hits: 0, misses: 0, evictions: 0, formatterCreates: 0 };
+
 export function formatStatNumber(value) {
-    if (value === null || value === undefined || !Number.isFinite(value)) return '—';
-    return new Intl.NumberFormat(undefined, { maximumFractionDigits: 10 }).format(value);
+    const key = value === null || value === undefined || !Number.isFinite(value)
+        ? INVALID_STAT_VALUE
+        : value;
+    if (statFormatCache.has(key)) {
+        statFormatStats.hits += 1;
+        const cached = statFormatCache.get(key);
+        // Refresh LRU recency without altering the (immutable) cached string.
+        statFormatCache.delete(key);
+        statFormatCache.set(key, cached);
+        return cached;
+    }
+    statFormatStats.misses += 1;
+    let formatted;
+    if (key === INVALID_STAT_VALUE) {
+        formatted = '—';
+    } else {
+        if (!statFormatter) {
+            statFormatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 10 });
+            statFormatStats.formatterCreates += 1;
+        }
+        formatted = statFormatter.format(key);
+    }
+    if (statFormatCache.size >= STAT_FORMAT_CACHE_CAP) {
+        const oldest = statFormatCache.keys().next().value;
+        if (oldest !== undefined) {
+            statFormatCache.delete(oldest);
+            statFormatStats.evictions += 1;
+        }
+    }
+    statFormatCache.set(key, formatted);
+    return formatted;
+}
+
+/** Test/diagnostic snapshot of the bounded formatter memo. */
+export function getSelectionStatsCacheStats() {
+    return {
+        size: statFormatCache.size,
+        cap: STAT_FORMAT_CACHE_CAP,
+        hits: statFormatStats.hits,
+        misses: statFormatStats.misses,
+        evictions: statFormatStats.evictions,
+        formatterCreates: statFormatStats.formatterCreates,
+    };
+}
+
+/** Test/maintenance helper: drop all memoized formatted numbers. */
+export function clearSelectionStatsCaches() {
+    statFormatCache.clear();
+    statFormatter = null;
+    statFormatStats.hits = 0;
+    statFormatStats.misses = 0;
+    statFormatStats.evictions = 0;
+    statFormatStats.formatterCreates = 0;
 }
 
 /**
