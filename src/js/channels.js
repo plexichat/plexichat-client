@@ -2,6 +2,8 @@
  * Plexichat Channel Management
  */
 
+import { bumpChannelStateVersion } from './modules/servers/channels-list-memo.js';
+
 // Gateway payload fields (`server_id`) are used as keys into the plain-object
 // maps below (AppState.channels). A hostile server_id equal to one of these
 // keys would either resolve to an inherited Object.prototype member (making
@@ -210,6 +212,7 @@ function handleChannelCreate(data) {
     
     if (!AppState.channels[serverId].find(c => c.id === data.id)) {
         AppState.channels[serverId].push(data);
+        bumpChannelStateVersion();
         window.upsertCachedChannel?.(data)?.catch?.(() => {});
         if (AppState.currentServer?.id === serverId) {
             renderChannelList(serverId);
@@ -225,6 +228,7 @@ function handleChannelUpdate(data) {
     const index = AppState.channels[serverId].findIndex(c => c.id === data.id);
     if (index !== -1) {
         AppState.channels[serverId][index] = { ...AppState.channels[serverId][index], ...data };
+        bumpChannelStateVersion();
         window.upsertCachedChannel?.(AppState.channels[serverId][index])?.catch?.(() => {});
         if (AppState.currentServer?.id === serverId) {
             renderChannelList(serverId);

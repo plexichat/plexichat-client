@@ -1,5 +1,10 @@
 import { readStorage, writeStorage, removeStorage } from '../../storage.js';
 import { getUnreadBadgeHtml } from '../../unread-badge-memo.js';
+import {
+    bumpChannelStateVersion,
+    emptyChannelBucket,
+    getCachedChannelGroups,
+} from './channels-list-memo.js';
 /**
  * Channels Module
  * Channels rendering, category toggle, and category grouping logic.
@@ -21,6 +26,7 @@ async function loadChannels(serverId, autoSelect = true) {
     const cached = await getCachedChannels(serverId);
     if (cached.length > 0) {
         AppState.channels[serverId] = cached;
+        bumpChannelStateVersion();
         renderChannelList(serverId);
     }
 
@@ -31,6 +37,7 @@ async function loadChannels(serverId, autoSelect = true) {
     }
 
     AppState.channels[serverId] = Array.isArray(result) ? result : [];
+    bumpChannelStateVersion();
     await cacheChannels(serverId, AppState.channels[serverId]);
     renderChannelList(serverId);
 
@@ -45,8 +52,9 @@ function renderChannelList(serverId) {
     if (!list) return;
 
     const channels = AppState.channels[serverId] || [];
-    const categories = channels.filter(c => c.channel_type === 'category');
-    const uncategorized = channels.filter(c => !c.category_id && c.channel_type !== 'category');
+    // Grouping is cached per (server, channel-state version); the old code
+    // re-ran these filter passes on every single render.
+    const { categories, uncategorized, byCategory } = getCachedChannelGroups(serverId, channels);
 
     list.innerHTML = '';
 
@@ -87,7 +95,7 @@ function renderChannelList(serverId) {
         catEl.innerHTML = `<span>${window.escapeHtml(category.name)}</span>`;
         list.appendChild(catEl);
 
-        channels.filter(c => c.category_id === category.id).forEach(channel => {
+        (byCategory.get(category.id) || emptyChannelBucket()).forEach(channel => {
             list.appendChild(createChannelItem(channel));
         });
     });
