@@ -6,7 +6,11 @@
  */
 
 import { getAuthenticatedMediaUrl } from '../../../ui/media.js';
-import { sanitizeCssColor, sanitizeUrl } from '../../../ui/sanitize.js';
+// Friend usernames are server-controlled. The window.escapeHtml bridge is a
+// plain writable global; a later page script or DOM-clobbering gadget can
+// replace it with an identity function and turn the invite-row innerHTML into
+// stored XSS. Use the static implementation instead.
+import { escapeHtml, sanitizeCssColor, sanitizeUrl } from '../../../ui/sanitize.js';
 import {
   generateInviteQRCode,
 } from './server-join-ui.js';
@@ -190,7 +194,7 @@ async function loadFriendsForInvite(serverId) {
 
         item.innerHTML = `
             <div class="friend-invite-avatar" style="background: ${avatarColor}"></div>
-            <span class="friend-invite-name">${window.escapeHtml(displayName)}</span>
+            <span class="friend-invite-name">${escapeHtml(displayName)}</span>
             <button class="btn btn-primary btn-sm invite-friend-btn">Invite</button>
         `;
 

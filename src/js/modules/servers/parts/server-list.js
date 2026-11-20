@@ -18,6 +18,12 @@ import {
   getUnreadBadgeHtml,
 } from '../../../unread-badge-memo.js';
 
+// Channel/category names are server-controlled. The window.escapeHtml bridge is
+// a plain writable global installed by ui/index.js: a page script, DOM-clobbering
+// gadget or load-order race can replace it with an identity function and turn
+// the innerHTML sinks below into stored XSS. Use the static implementation.
+import { escapeHtml } from '../../../ui/sanitize.js';
+
 import {
   bumpChannelStateVersion,
   emptyChannelBucket,
@@ -456,7 +462,7 @@ function renderChannelList(serverId) {
     categories.forEach(category => {
         const catEl = document.createElement('div');
         catEl.className = 'channel-category';
-        catEl.innerHTML = `<span>${window.escapeHtml(category.name)}</span>`;
+        catEl.innerHTML = `<span>${escapeHtml(category.name)}</span>`;
         list.appendChild(catEl);
         
         (byCategory.get(category.id) || emptyChannelBucket()).forEach(channel => {
@@ -483,7 +489,7 @@ function createChannelItem(channel) {
     // markup, and memoizes the result by count value across re-renders.
     const badgeHtml = getUnreadBadgeHtml(AppState.unreadCounts[channel.id]);
     
-    item.innerHTML = `${icon}<span>${window.escapeHtml(channel.name)}</span>${badgeHtml}`;
+    item.innerHTML = `${icon}<span>${escapeHtml(channel.name)}</span>${badgeHtml}`;
     
     if (AppState.currentChannel?.id === channel.id) {
         item.classList.add('active');
