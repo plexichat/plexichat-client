@@ -62,7 +62,20 @@ var _languageCompartment = new Compartment();
 // gutter via a decoration field. Positions are mapped through local edits so a
 // peer's cursor stays glued to the right text while you type.
 
+// Remote cursor presence is driven by gateway ops carrying an arbitrary actor
+// id. An unbounded Map here used to let a hostile/corrupt presence stream grow
+// memory without limit and emit one CodeMirror decoration per id on every
+// refresh. Cap it and evict the least-recently-inserted actor on overflow, so
+// both the map and the decoration set stay bounded.
+export var REMOTE_CURSOR_CAP = 64;
+export var remoteCursorStats = { evictions: 0 };
+
 var _remoteCursors = new Map();
+
+/** Diagnostics: actor ids currently held by the bounded cursor map. */
+export function getRemoteCursorIds() {
+  return Array.from(_remoteCursors.keys());
+}
 
 function _cursorColor(id) {
     var palette = ['#f43f5e', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ec4899', '#14b8a6', '#eab308'];
@@ -475,7 +488,17 @@ export function focus() {
 }
 
 export function setRemoteCursor(actorId, name, pos) {
-  _remoteCursors.set(String(actorId), {
+  var id = String(actorId);
+  // Evict before inserting a *new* actor once at the cap. Re-setting an actor
+  // that is already present never evicts anyone, so a high-frequency presence
+  // tick for one peer cannot churn the map.
+  while (_remoteCursors.size >= REMOTE_CURSOR_CAP && !_remoteCursors.has(id)) {
+    var oldest = _remoteCursors.keys().next().value;
+    if (oldest === undefined) break;
+    _remoteCursors.delete(oldest);
+    remoteCursorStats.evictions += 1;
+  }
+  _remoteCursors.set(id, {
     name: String(name == null ? 'User' : name).slice(0, 40),
     pos: Math.max(0, Number(pos) || 0),
     color: _cursorColor(actorId),
