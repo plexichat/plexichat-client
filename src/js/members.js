@@ -281,14 +281,19 @@ function createMemberItem(member) {
             <span class="avatar-initials">${row.initials}</span>
             <span class="presence-dot ${row.presenceClass}"></span>
         </div>
-        <span class="member-name">${row.name}</span>
     `;
 
+    // The server-supplied display name goes in as text, not markup: safeMemberRow
+    // has already escaped it for HTML, so interpolating the escaped copy into a
+    // template would show entities literally, and interpolating the raw value
+    // would be the injection the SEC audit exists to catch.
+    const nameEl = document.createElement('span');
+    nameEl.className = 'member-name';
+    nameEl.textContent = displayName;
+    item.appendChild(nameEl);
+
     if (roleColor) {
-        const nameEl = item.querySelector('.member-name');
-        if (nameEl) {
-            nameEl.style.color = roleColor;
-        }
+        nameEl.style.color = roleColor;
     }
     
     // Try to load avatar by user ID
