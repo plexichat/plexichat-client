@@ -28,6 +28,19 @@ function joinSafeMediaUrl(url) {
     // authority as "//host" — reject a leading pair drawn from both
     // separators, not just "//". (Same rule as
     // plexiscribe/collaboration.js::isSafeUrl.)
+    // The WHATWG URL parser strips ASCII control characters *before* it
+    // resolves a URL. The separator guard above only inspects the first two
+    // code units, so `"/\t/evil.example/x.png"` looks like a safe relative
+    // path here yet the browser resolves it as the protocol-relative authority
+    // `//evil.example/x.png` and loads the avatar from the remote instance.
+    // Legitimate avatar URLs never contain raw control characters, so reject
+    // them outright — the same rule sanitizeUrl(), suite/shared/url-guard and
+    // MessageParser._isSafeUrl already apply. Char-code checks avoid a
+    // no-control-regex lint failure.
+    for (let i = 0; i < trimmed.length; i += 1) {
+        const code = trimmed.charCodeAt(i);
+        if (code < 0x20 || code === 0x7f) return '';
+    }
     if (/^[/\\][/\\]/.test(trimmed)) return '';
     const allowed = ['http:', 'https:', '/'];
     if (!allowed.some((scheme) => lower.startsWith(scheme))) return '';
