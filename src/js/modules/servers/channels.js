@@ -5,6 +5,10 @@ import {
     emptyChannelBucket,
     getCachedChannelGroups,
 } from './channels-list-memo.js';
+// Server-provided category/channel names are untrusted. Use the static
+// escaper, never the writable `window.escapeHtml` bridge: a clobbered bridge
+// turns every rendered name into a stored-XSS sink.
+import { escapeHtml } from '../../ui/sanitize.js';
 /**
  * Channels Module
  * Channels rendering, category toggle, and category grouping logic.
@@ -92,7 +96,7 @@ function renderChannelList(serverId) {
     categories.forEach(category => {
         const catEl = document.createElement('div');
         catEl.className = 'channel-category';
-        catEl.innerHTML = `<span>${window.escapeHtml(category.name)}</span>`;
+        catEl.innerHTML = `<span>${escapeHtml(category.name)}</span>`;
         list.appendChild(catEl);
 
         (byCategory.get(category.id) || emptyChannelBucket()).forEach(channel => {
@@ -119,7 +123,7 @@ function createChannelItem(channel) {
     // markup, and memoizes the result by count value across re-renders.
     const badgeHtml = getUnreadBadgeHtml(AppState.unreadCounts[channel.id]);
 
-    item.innerHTML = `${icon}<span>${window.escapeHtml(channel.name)}</span>${badgeHtml}`;
+    item.innerHTML = `${icon}<span>${escapeHtml(channel.name)}</span>${badgeHtml}`;
 
     if (AppState.currentChannel?.id === channel.id) {
         item.classList.add('active');
