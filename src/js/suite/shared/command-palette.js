@@ -5,12 +5,76 @@
  * registry. The shell only has to provide a root element; matching, keyboard
  * navigation and activation live here so they can be unit-tested without the
  * rest of the suite boot sequence.
+ *
+ * Every keystroke used to rebuild the lowercased haystack for every command.
+ * A haystack depends only on the command's text, never on the query, so it is
+ * now memoized per command in a bounded LRU cache (the same pattern used by
+ * `suite/shared/search.js` for item haystacks). Cache keys are the command
+ * objects themselves - a cheap pointer lookup - and each entry carries the
+ * exact field values it was built from, so an in-place edit of a command can
+ * never be answered with a stale haystack. The fixed entry cap keeps a long
+ * registry from growing memory without bound.
  */
 
 import { listSuiteActions } from './actions.js';
 
 /** Human-readable shortcut shown in the cheatsheet and the palette footer. */
 export const SUITE_PALETTE_SHORTCUT = 'Ctrl/Cmd+K';
+
+/** Hard cap on cached per-command haystacks. */
+export const PALETTE_HAYSTACK_CACHE_CAP = 256;
+
+/** Bounded LRU: command object -> { parts, lower }. */
+export const paletteHaystackCache = new Map();
+
+/** Diagnostics: how many haystacks were actually built (cache misses). */
+export const paletteHaystackComputes = { count: 0 };
+
+/** True when two arrays of values are element-for-element identical. */
+function sameParts(a, b) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i += 1) {
+        // Object.is also treats NaN as equal to itself (stringified as "NaN").
+        if (!Object.is(a[i], b[i])) return false;
+    }
+    return true;
+}
+
+/**
+ * Return the lowercased search haystack for `command`, building it only when
+ * the command's searchable text actually changed. The source fields are read
+ * and compared on every hit, but the array filter, join and lowercase are
+ * skipped; the emitted string is byte-for-byte identical to the old inline
+ * derivation.
+ *
+ * @param {object} command
+ * @returns {string}
+ */
+export function paletteHaystackFor(command) {
+    const keywords = Array.isArray(command?.keywords) ? command.keywords : [];
+    const parts = [command?.label, command?.group, command?.hint, ...keywords];
+    const cached = paletteHaystackCache.get(command);
+    if (cached && sameParts(cached.parts, parts)) {
+        // Refresh recency without changing the (immutable) cached value.
+        paletteHaystackCache.delete(command);
+        paletteHaystackCache.set(command, cached);
+        return cached.lower;
+    }
+    const lower = parts.filter(Boolean).join(' ').toLowerCase();
+    if (paletteHaystackCache.size >= PALETTE_HAYSTACK_CACHE_CAP) {
+        const oldest = paletteHaystackCache.keys().next().value;
+        if (oldest !== undefined) paletteHaystackCache.delete(oldest);
+    }
+    paletteHaystackComputes.count += 1;
+    paletteHaystackCache.set(command, { parts: parts.slice(), lower });
+    return lower;
+}
+
+/** Test/maintenance helper: drop every cached haystack and reset diagnostics. */
+export function clearPaletteHaystackCache() {
+    paletteHaystackCache.clear();
+    paletteHaystackComputes.count = 0;
+}
 
 /**
  * Case-insensitive match over the searchable text of an action.
@@ -23,15 +87,7 @@ export function filterPaletteCommands(commands, query) {
     const list = Array.isArray(commands) ? commands : [];
     const needle = String(query || '').trim().toLowerCase();
     if (!needle) return list.slice();
-    return list.filter((command) => {
-        const haystack = [
-            command?.label,
-            command?.group,
-            command?.hint,
-            ...(Array.isArray(command?.keywords) ? command.keywords : []),
-        ].filter(Boolean).join(' ').toLowerCase();
-        return haystack.includes(needle);
-    });
+    return list.filter((command) => paletteHaystackFor(command).includes(needle));
 }
 
 /**
