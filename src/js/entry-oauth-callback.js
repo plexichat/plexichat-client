@@ -1,6 +1,7 @@
 import './api';
 import { readSessionStorage, readStorage, removeSessionStorage, removeStorage, writeSessionStorage } from './storage.js';
 import { resolveSafeNavigationTarget, prepareFetch } from './api/url-safety.js';
+import { isValidBootServerUrl } from './app/boot-config.js';
 
 // Provider allow-list (M5): `provider` arrives from URL params and used to
 // be spliced straight into the callback fetch URL, so ?provider=../../admin
@@ -50,7 +51,22 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     const safeProvider = String(provider).toLowerCase();
 
-    const apiUrl = (window.PLEXICHAT_CONFIG?.serverUrl || '').trim() || window.PLEXICHAT_DEFAULT_SERVER || readStorage('plexichat_server_url') || readStorage('plexichat_server_address') || '';
+    // The config/stored sources are untrusted: this address becomes the target
+    // of a POST whose body carries the OAuth authorization code and the PKCE
+    // verifier. A tampered config or a poisoned stored value could otherwise
+    // make prepareFetch accept an uncredentialed cross-origin target and ship
+    // both to an attacker origin. Validate every candidate with the same gate
+    // init.js applies to the API base before any of them is used.
+    const serverCandidates = [
+        window.PLEXICHAT_CONFIG?.serverUrl,
+        window.PLEXICHAT_DEFAULT_SERVER,
+        readStorage('plexichat_server_url'),
+        readStorage('plexichat_server_address'),
+        window.location.origin,
+    ];
+    const apiUrl = serverCandidates
+        .filter((candidate) => isValidBootServerUrl(candidate))
+        .map((candidate) => String(candidate).trim())[0] || '';
     if (window.PlexiAPI) {
         window.PlexiAPI.init(apiUrl, null);
     }

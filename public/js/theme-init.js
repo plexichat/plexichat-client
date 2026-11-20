@@ -159,6 +159,12 @@
             var code = candidate.charCodeAt(i);
             if (code < 0x20 || code === 0x7f) return false;
         }
+        // For http(s) the URL parser treats a backslash as a slash, so a value
+        // such as `https:\evil.example` resolves to `https://evil.example/`.
+        // That hides the real host behind a look-alike authority and lets a
+        // tampered config or poisoned stored address redirect a credentialed
+        // request off-origin. Legitimate server URLs never need a backslash.
+        if (candidate.includes('\\')) return false;
         try {
             var base = (window.location && window.location.href)
                 ? window.location.href

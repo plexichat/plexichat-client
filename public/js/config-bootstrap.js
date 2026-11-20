@@ -20,6 +20,10 @@ function _pcIsValidServerUrl(value) {
         var code = candidate.charCodeAt(i);
         if (code < 0x20 || code === 0x7f) return false;
     }
+    // http(s) treats a backslash as a slash, so `https:\evil.example` resolves
+    // to `https://evil.example/`. Reject any backslash: a look-alike authority
+    // would otherwise become an off-origin API/fetch target.
+    if (candidate.includes('\\')) return false;
     try {
         var base = (window.location && window.location.href)
             ? window.location.href
