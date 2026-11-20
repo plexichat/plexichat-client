@@ -236,13 +236,25 @@ async function searchUserByUsername(username) {
 async function getUsersBatch(userIds) {
   if (!userIds || userIds.length === 0) return {};
 
+  // User ids are caller/server-supplied strings. JSON.parse keeps a
+  // "__proto__" key as an ordinary own property, so `results[id] = value` on a
+  // fresh `{}` would invoke the inherited setter and reparent the returned
+  // object — inherited keys (e.g. `isAdmin`) would then look like batch results
+  // to every caller. Drop prototype-dangerous ids at this boundary, matching
+  // the gateway receive boundary and the id normalizers.
+  const UNSAFE_RESULT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
   const results = {};
   const uncachedIds = [];
+  const store = (id, value) => {
+    const key = String(id);
+    if (UNSAFE_RESULT_KEYS.has(key)) return;
+    results[key] = value;
+  };
 
   for (const id of userIds) {
     const cached = _getCached(`GET:/users/${id}`);
     if (cached) {
-      results[id] = cached;
+      store(id, cached);
     } else {
       uncachedIds.push(id);
     }
@@ -254,7 +266,7 @@ async function getUsersBatch(userIds) {
       const batch = uncachedIds.slice(i, i + batchSize);
       const promises = batch.map((id) =>
         getUser(id).then((user) => {
-          if (!user.error) results[id] = user;
+          if (!user.error) store(id, user);
           return user;
         }),
       );

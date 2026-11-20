@@ -1079,7 +1079,24 @@ class EntityIndex {
   }
 
   _list(grouped, containerKey) {
-    if (!grouped[containerKey]) grouped[containerKey] = [];
+    // Container keys come from server-supplied ids (server_id / channel_id) and
+    // land on plain `{}` maps in AppState. A key such as "__proto__",
+    // "constructor" or "toString" otherwise resolves to an inherited, non-array
+    // value and the caller's `.findIndex()`/`.push()` throws (remote DoS), while
+    // `grouped['__proto__'] = []` invokes the inherited setter and reparents the
+    // whole map. Read only own properties and materialize the bucket with
+    // defineProperty, which writes a real own key even for "__proto__".
+    if (
+      !Object.prototype.hasOwnProperty.call(grouped, containerKey) ||
+      !Array.isArray(grouped[containerKey])
+    ) {
+      Object.defineProperty(grouped, containerKey, {
+        value: [],
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
+    }
     return grouped[containerKey];
   }
 
