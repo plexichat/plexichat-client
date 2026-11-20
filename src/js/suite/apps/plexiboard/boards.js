@@ -26,13 +26,68 @@ import { button, el, icon } from './dom.js';
 
 const BOARD_SCOPES = new Set(['personal', 'conversation', 'server']);
 
-/** Parse a numeric epoch, a numeric string, or an ISO date into a timestamp. */
-export function boardTimestamp(value) {
+/**
+ * Bounded LRU memo for the timestamp parser.
+ *
+ * `groupBoards()` parses each board's `updatedAt` to sort it, and the suite
+ * home / PlexiBoard home re-group the same list on every search keystroke and
+ * every gateway refresh. Parsing is a pure function of a primitive input, so a
+ * value -> epoch cache lets those repeated derivations become map lookups.
+ *
+ * Invariants that keep this safe:
+ *  - Only primitive string/number inputs are cached. Objects (which could have
+ *    a valueOf that changes) bypass the memo and take the original path.
+ *  - The key includes the input type, so the string "750" and the number 750
+ *    cannot share an entry even though both resolve to the same epoch.
+ *  - The cache is capped and LRU, so a hostile feed of unique timestamps cannot
+ *    grow memory without bound. A changed value is a different key and can
+ *    never return a stale epoch. No user/session data is held, only scalars.
+ */
+export const BOARD_TIMESTAMP_CACHE_CAP = 256;
+export const boardTimestampCache = new Map();
+export const boardTimestampStats = { hits: 0, misses: 0, evictions: 0 };
+
+function boardTimestampUncached(value) {
     if (value === null || value === undefined || value === '') return 0;
     const numeric = Number(value);
     if (Number.isFinite(numeric) && numeric > 0) return numeric;
     const parsed = Date.parse(String(value));
     return Number.isFinite(parsed) ? parsed : 0;
+}
+
+/** Parse a numeric epoch, a numeric string, or an ISO date into a timestamp. */
+export function boardTimestamp(value) {
+    if (typeof value !== 'string' && typeof value !== 'number') {
+        return boardTimestampUncached(value);
+    }
+    const key = typeof value + ':' + String(value);
+    const hit = boardTimestampCache.get(key);
+    if (hit !== undefined) {
+        boardTimestampStats.hits += 1;
+        // Refresh recency without changing the (immutable) cached value.
+        boardTimestampCache.delete(key);
+        boardTimestampCache.set(key, hit);
+        return hit;
+    }
+    boardTimestampStats.misses += 1;
+    const result = boardTimestampUncached(value);
+    if (boardTimestampCache.size >= BOARD_TIMESTAMP_CACHE_CAP) {
+        const oldest = boardTimestampCache.keys().next().value;
+        if (oldest !== undefined) {
+            boardTimestampCache.delete(oldest);
+            boardTimestampStats.evictions += 1;
+        }
+    }
+    boardTimestampCache.set(key, result);
+    return result;
+}
+
+/** Test/maintenance helper: drop every memoized timestamp and reset counters. */
+export function clearBoardTimestampCache() {
+    boardTimestampCache.clear();
+    boardTimestampStats.hits = 0;
+    boardTimestampStats.misses = 0;
+    boardTimestampStats.evictions = 0;
 }
 
 /**
@@ -71,11 +126,19 @@ export function groupBoards(boards = []) {
     const normalized = (Array.isArray(boards) ? boards : [])
         .map(normalizeBoard)
         .filter(Boolean);
-    const recent = [...normalized].sort(
-        (a, b) => boardTimestamp(b.updatedAt) - boardTimestamp(a.updatedAt),
-    );
+    // Parse each timestamp exactly once per call. The old comparator parsed
+    // both operands on every comparison (O(n log n) Date.parse calls, and the
+    // dominant cost of re-grouping a large board list). Decorating first makes
+    // the sort O(n log n) cheap numeric comparisons and O(n) parses. The
+    // decorated entries are temporary; the returned boards are the same
+    // normalized objects, so output is byte-for-byte identical to before.
+    const decorated = normalized.map((board) => ({
+        board,
+        stamp: boardTimestamp(board.updatedAt),
+    }));
+    decorated.sort((a, b) => b.stamp - a.stamp);
     return {
-        recent,
+        recent: decorated.map((entry) => entry.board),
         pinned: normalized.filter((board) => board.pinned),
         shared: normalized.filter((board) => board.shared),
     };
