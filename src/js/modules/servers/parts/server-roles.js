@@ -9,6 +9,11 @@
 // (previously this file carried its own divergent copy).
 import { AVAILABLE_PERMISSIONS } from '../permissions.js';
 import { showElementLoading } from '../../../ui/dom-loading.js';
+// Role names/ids are server-controlled. The window.* escapers are plain writable
+// globals installed by ui/index.js; a page script, DOM-clobbering gadget or
+// load-order race can replace them with identity functions and turn every
+// innerHTML template below into stored XSS. Use the static implementations.
+import { escapeHtml, escapeAttribute } from '../../../ui/sanitize.js';
 
 const PERMISSION_LABELS = {
     'administrator': 'Administrator (Full Access)',
@@ -119,10 +124,10 @@ function createRoleModal() {
     for (const [key, description] of Object.entries(AVAILABLE_PERMISSIONS)) {
         const label = PERMISSION_LABELS[key] || description;
         permsHtml += `
-            <div class="perm-item" data-label="${window.escapeHtml(label.toLowerCase())}" data-perm="${window.escapeHtml(key)}">
+            <div class="perm-item" data-label="${escapeHtml(label.toLowerCase())}" data-perm="${escapeHtml(key)}">
                 <label class="checkbox-label">
-                    <input type="checkbox" class="perm-checkbox" data-perm="${window.escapeHtml(key)}">
-                    <span>${window.escapeHtml(label)}</span>
+                    <input type="checkbox" class="perm-checkbox" data-perm="${escapeHtml(key)}">
+                    <span>${escapeHtml(label)}</span>
                 </label>
             </div>
         `;
@@ -348,17 +353,17 @@ function renderRolesList(serverId, roles) {
         const color = roleColor ? `style="color:${roleColor}"` : '';
         const permCount = Object.keys(role.permissions || {}).filter(k => role.permissions[k]).length;
         return `
-            <div class="role-item" data-role-id="${window.escapeAttribute(String(role.id))}">
+            <div class="role-item" data-role-id="${escapeAttribute(String(role.id))}">
                 <div class="role-info">
                     <span class="role-dot" ${color}></span>
-                    <span class="role-name" ${color}>${window.escapeHtml(role.name)}</span>
+                    <span class="role-name" ${color}>${escapeHtml(role.name)}</span>
                     <span class="role-count">${permCount} permissions</span>
                 </div>
                 <div class="role-actions">
-                    <button class="icon-btn edit-role-btn" title="Edit role" data-role-id="${window.escapeAttribute(String(role.id))}">
+                    <button class="icon-btn edit-role-btn" title="Edit role" data-role-id="${escapeAttribute(String(role.id))}">
                         <i class="ph ph-pencil-simple"></i>
                     </button>
-                    <button class="icon-btn delete-role-btn danger" title="Delete role" data-role-id="${window.escapeAttribute(String(role.id))}" data-role-name="${window.escapeAttribute(role.name)}">
+                    <button class="icon-btn delete-role-btn danger" title="Delete role" data-role-id="${escapeAttribute(String(role.id))}" data-role-name="${escapeAttribute(role.name)}">
                         <i class="ph ph-trash"></i>
                     </button>
                 </div>
