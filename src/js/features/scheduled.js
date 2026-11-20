@@ -1,5 +1,10 @@
 import { formatTimestamp } from './utils.js';
 import { escapeAttribute, escapeHtml } from '../ui/sanitize.js';
+// Windowed rendering for the server-controlled scheduled-message list. A
+// channel can accumulate an arbitrary number of scheduled messages; mounting
+// one row (and one listener) per entry made opening the modal a DOM/CPU DoS.
+// Exposes window.BoundedList, which caps mounted rows regardless of length.
+import '../ui/bounded-list.js';
 
 // Scheduled message ids and bodies are server-controlled and are interpolated
 // into the innerHTML template below. Use the statically imported escapers,
@@ -45,9 +50,18 @@ export async function showScheduledMessagesModal() {
 
     const list = modal.querySelector('#scheduled-messages-list');
     if (messages.length === 0) {
+        window.BoundedList.dispose(list);
         list.innerHTML = '<div class="feature-empty">No scheduled messages. Click the button above to schedule one.</div>';
     } else {
-        list.innerHTML = messages.map(msg => `
+        // Only a bounded window of rows is mounted. The row markup is exactly
+        // the old full-render template (same static escapers, same attributes),
+        // so the XSS guards and visible content are unchanged; only the number
+        // of mounted nodes is capped.
+        window.BoundedList.render(list, messages, {
+            getKey: (msg, index) => `scheduled:${index}:${String(msg?.id ?? '')}`,
+            createItem: (msg) => {
+                const template = document.createElement('template');
+                template.innerHTML = `
             <div class="feature-list-item" data-scheduled-id="${escapeAttribute(msg.id)}">
                 <div class="feature-item-icon"><i class="ph ph-clock"></i></div>
                 <div class="feature-item-content">
@@ -56,21 +70,41 @@ export async function showScheduledMessagesModal() {
                 </div>
                 <button class="icon-btn feature-item-remove" data-scheduled-id="${escapeAttribute(msg.id)}" title="Cancel scheduled message" aria-label="Cancel scheduled message">&times;</button>
             </div>
-        `).join('');
+        `;
+                return template.content.firstElementChild;
+            },
+        });
 
-        list.querySelectorAll('.feature-item-remove').forEach(btn => {
-            btn.addEventListener('click', async (e) => {
+        // Delegate the cancel action from the stable container: rows are
+        // swapped out as the window scrolls, so a listener per row would be
+        // lost. The delegated handler keeps the original click behavior.
+        if (!list.dataset.scheduledHandlerBound) {
+            list.addEventListener('click', async (e) => {
+                const removeBtn = e.target.closest('.feature-item-remove');
+                if (!removeBtn) return;
                 e.stopPropagation();
-                const id = btn.dataset.scheduledId;
+                const id = removeBtn.dataset.scheduledId;
                 const res = await PlexiAPI.cancelScheduledMessage(id);
                 if (!res.error) {
-                    btn.closest('.feature-list-item').remove();
+                    const state = list.__boundedList;
+                    if (state) {
+                        const idx = state.items.findIndex(
+                            (msg) => String(msg?.id) === String(id),
+                        );
+                        if (idx !== -1) state.items.splice(idx, 1);
+                        // Rebuild from the trimmed model so the mounted window
+                        // and the spacers stay consistent after a removal.
+                        window.BoundedList.render(list, state.items, state.options);
+                    } else {
+                        removeBtn.closest('.feature-list-item')?.remove();
+                    }
                     window.showToast('Scheduled message cancelled', 'success');
                 } else {
                     window.showToast('Failed to cancel', 'error');
                 }
             });
-        });
+            list.dataset.scheduledHandlerBound = 'true';
+        }
     }
 
     modal.classList.remove('hidden');
