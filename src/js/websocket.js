@@ -4,6 +4,12 @@
 
 import { handleGatewayDispatch } from './websocket-dispatch';
 import { stringifySnowflakeIds } from './snowflakes.js';
+// The security-logout and certificate-warning modals interpolate gateway/
+// server-derived data into innerHTML. Use the statically imported helpers,
+// never the plain writable `window.escapeHtml` / `window.sanitizeUrl` bridges
+// that any page script or DOM-clobbering gadget can replace with an identity
+// (or attacker) function.
+import { escapeHtml, sanitizeUrl } from './ui/sanitize.js';
 
 var WS_OPCODES = window.WS_OPCODES || {
     DISPATCH: 0,
@@ -769,7 +775,7 @@ var WebSocketManager = window.WebSocketManager || {
         let helpLinkHtml = '';
         if (typeof PlexiAPI !== 'undefined') {
             const apiBase = PlexiAPI.baseUrl.replace(/\/api\/v1$/, '');
-            const helpUrl = window.sanitizeUrl(`${apiBase}/docs/api/security-logout`);
+            const helpUrl = sanitizeUrl(`${apiBase}/docs/api/security-logout`);
             if (helpUrl) {
                 helpLinkHtml = `
                     <div style="margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border-color); font-size: 0.9rem;">
@@ -788,7 +794,7 @@ var WebSocketManager = window.WebSocketManager || {
                     <h2>Security Precaution</h2>
                 </div>
                 <div class="modal-body">
-                    <p>${window.escapeHtml(data.message || 'As a security precaution, you have been logged out of all devices.')}</p>
+                    <p>${escapeHtml(data.message || 'As a security precaution, you have been logged out of all devices.')}</p>
                     <p style="margin-top: 1rem;">Your session has been invalidated. You may log in again to resume access.</p>
                     ${helpLinkHtml}
                 </div>
@@ -1200,7 +1206,7 @@ var WebSocketManager = window.WebSocketManager || {
         const modal = document.createElement('div');
         modal.id = 'cert-warning-modal';
         modal.className = 'modal';
-        const docsUrl = window.sanitizeUrl(`${serverUrl}/docs`);
+        const docsUrl = sanitizeUrl(`${serverUrl}/docs`);
         modal.innerHTML = `
             <div class="modal-overlay"></div>
             <div class="modal-content modal-warning">

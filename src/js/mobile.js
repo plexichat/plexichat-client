@@ -1,3 +1,12 @@
+// Server-controlled names are interpolated into both text and quoted
+// attributes in renderMobileServersGrid(). Use the statically imported
+// escapers from ui/sanitize.js rather than the plain writable
+// `window.escapeHtml` / `window.escapeAttribute` bridges installed by the UI
+// barrel: any page script or DOM-clobbering gadget can replace those globals
+// with identity functions, which turns `title="${server.name}"` into an
+// attribute-breakout / stored-XSS sink.
+import { escapeHtml, escapeAttribute } from './ui/sanitize.js';
+
 /**
  * Plexichat Mobile Theme Handler
  * Auto-detects mobile devices and applies mobile-specific layout.
@@ -801,14 +810,12 @@ var MobileManager = window.MobileManager || {
         }
 
         grid.innerHTML = AppState.servers.map(server => {
-            const escAttr = typeof escapeAttribute === 'function' ? escapeAttribute : (typeof window.escapeAttribute === 'function' ? window.escapeAttribute : escapeHtml);
-            const escHtml = typeof escapeHtml === 'function' ? escapeHtml : (typeof window.escapeHtml === 'function' ? window.escapeHtml : (v) => String(v ?? ''));
             const rawName = server.name || '';
-            const safeServerName = escHtml(rawName);
-            const safeServerNameAttr = escAttr(rawName);
-            const safeServerId = escAttr(String(server.id ?? ''));
+            const safeServerName = escapeHtml(rawName);
+            const safeServerNameAttr = escapeAttribute(rawName);
+            const safeServerId = escapeAttribute(String(server.id ?? ''));
             const initialRaw = server.name ? server.name.charAt(0).toUpperCase() : '?';
-            const safeInitial = escHtml(initialRaw);
+            const safeInitial = escapeHtml(initialRaw);
             const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#4ade80';
             const bgColor = typeof getAvatarColor === 'function' ? getAvatarColor(server.id) : accent;
 
