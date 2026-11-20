@@ -203,7 +203,7 @@ const MessageParser = {
         // contains `[` or whitespace, so refusing to consume those stops the
         // body at the next marker and keeps the whole pass linear. The URL
         // scheme gate below remains the authoritative safety check.
-        html = html.replace(/\[Attachment: ([^\[\]]+)\]\(([^)\s\[]+)\)/g, (match, filename, url) => {
+        html = html.replace(/\[Attachment: ([^[\]]+)\]\(([^)\s[]+)\)/g, (match, filename, url) => {
             let resolvedUrl = url;
             const apiBase = (window.PLEXICHAT_API_URL || "").replace(/\/api\/v1\/?$/, "");
             if (url.includes('supabase.co') && url.includes('/s3/')) {
