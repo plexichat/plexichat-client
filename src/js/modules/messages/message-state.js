@@ -5,6 +5,7 @@
 
 import { retryWhenTransient } from '../../api/retry.js';
 import { setSafeInnerHtml } from './message-sanitize.js';
+import { invalidateReactionAggregate } from './reaction-aggregate.js';
 
 /**
  * Service-generated event (join, leave, rename). These carry author_id 0 and
@@ -357,6 +358,9 @@ window.MessageState = window.MessageState || (function() {
                     message.reactions.push({ emoji: emoji, count: 1, me: true });
                 }
             }
+            // The render signature is memoized; an in-place tally change must
+            // drop the cached entry before the optimistic repaint below.
+            invalidateReactionAggregate(messageId);
 
             // Resolve callback: caller-provided explicit parameter wins,
             // otherwise fall back to the bound instance property, then to
@@ -405,6 +409,7 @@ window.MessageState = window.MessageState || (function() {
                         }
                     }
                 }
+                invalidateReactionAggregate(messageId);
 
                 if (callback) {
                     callback(channelId);
@@ -817,6 +822,7 @@ window.MessageState = window.MessageState || (function() {
             } else {
                 message.reactions.push({ emoji: data.emoji, count: 1, me: String(data.user_id) === String(AppState.currentUser?.id) });
             }
+            invalidateReactionAggregate(message.id);
             if (String(AppState.currentChannel?.id) === channelId) renderCallback(message);
         },
 
@@ -832,6 +838,7 @@ window.MessageState = window.MessageState || (function() {
                 if (String(data.user_id) === String(AppState.currentUser?.id)) existing.me = false;
                 if (existing.count <= 0) message.reactions = message.reactions.filter(r => r.emoji !== data.emoji);
             }
+            invalidateReactionAggregate(message.id);
             if (String(AppState.currentChannel?.id) === channelId) renderCallback(message);
         },
 
@@ -843,6 +850,7 @@ window.MessageState = window.MessageState || (function() {
             const message = AppState.messages[channelId].find(m => String(m.id) === String(data.message_id));
             if (!message || !message.reactions) return;
             message.reactions = message.reactions.filter(r => r.emoji !== data.emoji);
+            invalidateReactionAggregate(message.id);
             if (typeof cacheMessages === 'function') cacheMessages(channelId, AppState.messages[channelId]);
             if (typeof renderCallback === 'function' && String(AppState.currentChannel?.id) === channelId) {
                 renderCallback(message);
@@ -856,6 +864,7 @@ window.MessageState = window.MessageState || (function() {
             const message = AppState.messages[channelId].find(m => String(m.id) === String(data.message_id));
             if (!message) return;
             message.reactions = [];
+            invalidateReactionAggregate(message.id);
             if (typeof cacheMessages === 'function') cacheMessages(channelId, AppState.messages[channelId]);
             if (typeof renderCallback === 'function' && String(AppState.currentChannel?.id) === channelId) {
                 renderCallback(message);
