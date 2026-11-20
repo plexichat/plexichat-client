@@ -2,6 +2,12 @@
 // Media capture, video surfaces and device controls.
 import { readStorage, writeStorage } from '../storage.js';
 
+// The participant strip is windowed: signalling already caps peers opened per
+// update (session.js MAX_PEERS_PER_UPDATE), but frames from several updates can
+// accumulate in remoteStreams. Only the first N peers get a DOM row so a busy
+// call cannot grow the strip without bound.
+const MAX_VOICE_PARTICIPANTS = 64;
+
 export function createMediaMethods() {
     return {
 _showScreenShare(stream) {
@@ -146,6 +152,39 @@ _updateVoiceParticipants() {
         const container = document.getElementById('voice-participants');
         if (!container) return;
 
+        // Window the remote peers before doing any work. Iterating the live map
+        // directly used to create one row per accumulated peer, with no cap.
+        const peerIds = [];
+        for (const peerId of this.remoteStreams.keys()) {
+            if (peerIds.length >= MAX_VOICE_PARTICIPANTS) break;
+            peerIds.push(String(peerId));
+        }
+
+        // Presence ticks (VOICE_STATE_UPDATE, speaking/quality frames,
+        // connection-state changes) all funnel here. They can arrive many times
+        // a second while the participant set is unchanged, and each one used to
+        // tear down and rebuild every row. That churned the DOM and wiped the
+        // in-place speaking / volume / quality updates applied between ticks.
+        //
+        // Memoize the full render on everything that can change the strip. The
+        // memo is one bounded signature string (it never grows with traffic),
+        // plus the container element identity so a rebuilt panel is never
+        // mistaken for a memo hit.
+        const signature = JSON.stringify([
+            this.currentChannelId ? 1 : 0,
+            this.isMuted,
+            this._pttMode,
+            AppState.currentUser?.id,
+            AppState.currentUser?.username,
+            peerIds,
+        ]);
+        if (this._participantRenderSignature === signature &&
+            this._participantRenderContainer === container) {
+            return;
+        }
+        this._participantRenderSignature = signature;
+        this._participantRenderContainer = container;
+
         container.innerHTML = '';
 
         if (this.currentChannelId) {
@@ -167,7 +206,7 @@ _updateVoiceParticipants() {
             container.appendChild(localEl);
         }
 
-        this.remoteStreams.forEach((stream, peerId) => {
+        for (const peerId of peerIds) {
             const safePeerId = this._sanitizePeerId(peerId);
             const el = document.createElement('div');
             el.className = 'voice-participant';
@@ -180,7 +219,7 @@ _updateVoiceParticipants() {
             `;
             el.addEventListener('contextmenu', (e) => this._showParticipantContextMenu(e, peerId));
             container.appendChild(el);
-        });
+        }
     },
 
 async _attemptReconnect() {
@@ -363,6 +402,12 @@ _cleanup() {
         this._removePttListeners();
         this._hideParticipantContextMenu();
         this._hideRecordingIndicator();
+
+        // Force a fresh participant strip on the next join. The panel is hidden
+        // on leave rather than cleared, so a stale memo could otherwise survive
+        // into a new session with a different peer set.
+        this._participantRenderSignature = null;
+        this._participantRenderContainer = null;
     },
 
 async updateInputDevice(deviceId) {

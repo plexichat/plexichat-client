@@ -67,6 +67,12 @@ _connectWatchdog: null,
 
 peers: new Set(),
 
+// Memo for the participant strip: a single bounded render signature and the
+// container it was rendered into (see _updateVoiceParticipants in media.js).
+_participantRenderSignature: null,
+
+_participantRenderContainer: null,
+
 audioContext: null,
 
 analyser: null,
