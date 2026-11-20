@@ -3,6 +3,7 @@
  * Session tracking, device lists, logout-all, and passkey management.
  * Extracted from settings.js
  */
+import { getSessionListModel } from '../../settings/session-list-derive.js';
 
 /**
  * Formats a passkey's creation timestamp for display. The API serves
@@ -46,19 +47,22 @@ async function loadSessions() {
         container.dataset.revokeHandlerBound = 'true';
     }
 
-    container.innerHTML = sessions.map(session => {
-        const isCurrent = session.current === true;
-        const deviceName = parseUserAgent(session.user_agent) || session.device || 'Unknown Device';
+    // The pure row derivation is shared with the canonical settings page
+    // through a bounded, fingerprint-keyed memo. Escaping stays local to this
+    // module so no window-global bridge is trusted here.
+    const { rows } = getSessionListModel(sessions);
+    container.innerHTML = rows.map(row => {
+        const isCurrent = row.isCurrent;
         return `
-            <div class="session-item ${isCurrent ? 'current' : ''}" data-session-id="${escapeAttr(session.id)}">
+            <div class="session-item ${isCurrent ? 'current' : ''}" data-session-id="${escapeAttr(row.id)}">
                 <div class="session-info">
-                    <div class="session-device">${escapeHtmlStr(deviceName)}${isCurrent ? ' (Current)' : ''}</div>
+                    <div class="session-device">${escapeHtmlStr(row.deviceName)}${isCurrent ? ' (Current)' : ''}</div>
                     <div class="session-details">
-                        <span>IP: ${escapeHtmlStr(session.ip_address || session.ip || 'Unknown')}</span>
-                        <span>Last active: ${formatDate(session.last_activity || session.last_used)}</span>
+                        <span>IP: ${escapeHtmlStr(row.ipText)}</span>
+                        <span>Last active: ${row.lastActiveText}</span>
                     </div>
                 </div>
-                ${!isCurrent ? `<button class="btn btn-small btn-danger revoke-session-btn" type="button" data-session-id="${escapeAttr(session.id)}">Revoke</button>` : ''}
+                ${!isCurrent ? `<button class="btn btn-small btn-danger revoke-session-btn" type="button" data-session-id="${escapeAttr(row.id)}">Revoke</button>` : ''}
             </div>
         `;
     }).join('');
