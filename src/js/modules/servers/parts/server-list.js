@@ -15,8 +15,8 @@ import {
 } from './server-join-ui.js';
 
 import {
-  normalizeUnreadCount,
-} from '../../../unread-badge.js';
+  getUnreadBadgeHtml,
+} from '../../../unread-badge-memo.js';
 
 async function loadServers() {
     // Load from cache first for instant UI if not already populated
@@ -469,12 +469,10 @@ function createChannelItem(channel) {
         ? '<i class="ph ph-speaker-high"></i>'
         : '<i class="ph ph-hash"></i>';
     
-    // unread_counts comes from the server; coerce before interpolating into
-    // innerHTML so a non-numeric payload cannot become live markup.
-    const unreadCount = normalizeUnreadCount(AppState.unreadCounts[channel.id]);
-    const badgeHtml = unreadCount > 0 
-        ? `<span class="unread-count-badge">${unreadCount > 99 ? '99+' : unreadCount}</span>` 
-        : '';
+    // unread_counts comes from the server; the badge helper coerces before
+    // interpolating into innerHTML so a non-numeric payload cannot become live
+    // markup, and memoizes the result by count value across re-renders.
+    const badgeHtml = getUnreadBadgeHtml(AppState.unreadCounts[channel.id]);
     
     item.innerHTML = `${icon}<span>${window.escapeHtml(channel.name)}</span>${badgeHtml}`;
     
