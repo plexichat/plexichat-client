@@ -46,11 +46,28 @@ function _memoDerive(cache, cap, key, compute) {
     return value;
 }
 
+// `getAvatarColor` is called once per visible avatar on every render (message
+// rows, member rows, scroll passes). Its cache key embeds `_paletteSignature`,
+// which used to run a full `map` + `join` over the palette on *every* call --
+// including the overwhelmingly common cache hit. The palette lives on
+// `window.PLEXICHAT_CAPABILITIES` and ui/capabilities.js replaces that object
+// (and its array) wholesale on a refresh; it never mutates the array in place.
+// Memoizing the signature by array identity therefore skips that work without
+// ever serving a stale colour: a capability refresh supplies a new array and
+// produces a fresh signature, and the CSS allowlist still runs on each miss.
+// Store the length alongside the signature as a defensive guard against an
+// in-place length change. A WeakMap keeps these per-palette entries collectable.
+const paletteSignatureCache = new WeakMap();
+
 function _paletteSignature(colors) {
     if (!Array.isArray(colors) || colors.length === 0) {
         return `0\u0000${DEFAULT_AVATAR_COLOR}`;
     }
-    return `${colors.length}\u0000${colors.map((c) => String(c ?? '')).join('\u0000')}`;
+    const cached = paletteSignatureCache.get(colors);
+    if (cached && cached.length === colors.length) return cached.signature;
+    const signature = `${colors.length}\u0000${colors.map((c) => String(c ?? '')).join('\u0000')}`;
+    paletteSignatureCache.set(colors, { length: colors.length, signature });
+    return signature;
 }
 
 export function getAvatarColor(seed) {
