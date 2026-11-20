@@ -13,6 +13,50 @@ import { escapeAttribute, escapeHtml, sanitizeUrl } from './sanitize.js';
 // functions, which turned each of the innerHTML templates below into a
 // stored-XSS sink.
 
+/**
+ * Bounded LRU memo for the picker's pure render derivations.
+ *
+ * `EmojiPicker._renderPicker()` rebuilds the entire category grid on every
+ * open, tab click and emoji-list update. For the static unicode categories
+ * that means re-escaping hundreds of emoji strings on every render — pure,
+ * repeated work whose result depends only on the category name. `_renderTabs()`
+ * rebuilds the tab list just as often. Cache the already-escaped HTML in a
+ * fixed-size LRU so hot categories keep hitting: the statically imported
+ * escapers still run in full on every miss (so a replaced `window.*` bridge
+ * cannot re-open an XSS sink), and the hard entry cap keeps the cache from
+ * growing with server-controlled category data.
+ */
+export const PICKER_HTML_CACHE_CAP = 16;
+export const pickerHtmlCache = new Map();
+
+/**
+ * Bounded LRU memoizer. `cache` is a Map used as an insertion-ordered LRU:
+ * hits refresh recency, misses evict the least-recently-used entry at the cap.
+ * `compute` is called only on a miss and its (already-validated) result is
+ * cached. `key` must encode every input that affects the result.
+ */
+export function memoPickerHtml(key, compute) {
+    if (pickerHtmlCache.has(key)) {
+        const html = pickerHtmlCache.get(key);
+        // Refresh recency without changing the (immutable) cached value.
+        pickerHtmlCache.delete(key);
+        pickerHtmlCache.set(key, html);
+        return html;
+    }
+    const html = compute();
+    if (pickerHtmlCache.size >= PICKER_HTML_CACHE_CAP) {
+        const oldest = pickerHtmlCache.keys().next().value;
+        if (oldest !== undefined) pickerHtmlCache.delete(oldest);
+    }
+    pickerHtmlCache.set(key, html);
+    return html;
+}
+
+/** Test/maintenance helper: drop every memoized picker HTML fragment. */
+export function clearPickerHtmlCache() {
+    pickerHtmlCache.clear();
+}
+
 export const EmojiPicker = {
     element: null,
     callback: null,
@@ -53,15 +97,20 @@ export const EmojiPicker = {
         const tabsContainer = document.getElementById('emoji-category-tabs');
         if (!tabsContainer) return;
 
+        const hasServer = this.serverEmojis.length > 0;
         const categories = [];
-        if (this.serverEmojis.length > 0) categories.push('Server');
+        if (hasServer) categories.push('Server');
         categories.push(...Object.keys(this.unicodeEmojis));
 
-        const html = categories.map(cat =>
-            `<div class="emoji-tab${this.currentCategory === cat ? ' active' : ''}" data-category="${escapeAttribute(cat)}">${this._getCategoryIcon(cat)}</div>`
-        ).join('');
-
-        tabsContainer.innerHTML = html;
+        // The tab list is a pure function of (hasServer, activeCategory): the
+        // category keys are static and _getCategoryIcon() is a constant switch.
+        // Memoize it so repeated renders don't rebuild the same short list.
+        const key = `tabs:${hasServer ? 1 : 0}:${this.currentCategory}`;
+        tabsContainer.innerHTML = memoPickerHtml(key, () =>
+            categories.map(cat =>
+                `<div class="emoji-tab${this.currentCategory === cat ? ' active' : ''}" data-category="${escapeAttribute(cat)}">${this._getCategoryIcon(cat)}</div>`
+            ).join('')
+        );
     },
 
     _getCategoryIcon(cat) {
@@ -101,12 +150,21 @@ export const EmojiPicker = {
             }
             html += '</div></div>';
         } else {
-            const emojis = this.unicodeEmojis[this.currentCategory] || [];
-            html += `<div class="emoji-category"><div class="emoji-category-title">${this.currentCategory}</div><div class="emoji-category-grid">`;
-            html += emojis.map(e =>
-                `<div class="emoji-item" data-emoji="${escapeAttribute(e)}">${escapeHtml(e)}</div>`
-            ).join('');
-            html += '</div></div>';
+            const category = this.currentCategory;
+            const emojis = this.unicodeEmojis[category] || [];
+            // Static unicode category data: the grid HTML is a pure function of
+            // the category name. Escape and build the whole list once, then
+            // serve the validated HTML from the bounded memo on later renders
+            // instead of re-escaping every emoji each time the picker opens.
+            const gridHtml = memoPickerHtml(`unicode:${category}`, () => {
+                let inner = `<div class="emoji-category"><div class="emoji-category-title">${category}</div><div class="emoji-category-grid">`;
+                inner += emojis.map(e =>
+                    `<div class="emoji-item" data-emoji="${escapeAttribute(e)}">${escapeHtml(e)}</div>`
+                ).join('');
+                inner += '</div></div>';
+                return inner;
+            });
+            html += gridHtml;
         }
 
         grid.innerHTML = html;
