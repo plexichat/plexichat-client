@@ -3,6 +3,85 @@
  */
 
 /**
+ * Bounded memo for the two pure escaping primitives below.
+ *
+ * `escapeHtml` / `escapeAttribute` run on nearly every field of every
+ * server-controlled row (messages, members, settings, artifacts, ...). Several
+ * callers already hand-roll a local cache because re-escaping the same id,
+ * username or title on every re-render is pure, repeated work. Sharing one
+ * bounded memo here removes that duplication for everyone.
+ *
+ * SECURITY: the key is the FULL canonicalized input string — never a hash or
+ * prefix — in a separate cache per escaper, so no two distinct values can
+ * collide and a hit can only ever return the output the very same escaper
+ * produced earlier. The complete replace chain runs on every miss, so
+ * memoization never bypasses a guard. The value is a pure function of its
+ * input (no clock, no account, no origin), so there is no stale or cross-user
+ * data to leak. Long inputs are deliberately NOT retained: they are still
+ * escaped in full, but a hostile payload cannot pin large strings in memory.
+ *
+ * The hit path is deliberately minimal: a single Map lookup with no recency
+ * bookkeeping (FIFO eviction). Re-escaping a short string is already fast, so
+ * allocating a composite key or mutating LRU state per hit costs more than the
+ * work it saves. Two dedicated caches avoid even a kind prefix. `compute` is a
+ * module-level function reference, not a per-call closure, for the same reason.
+ */
+export const ESCAPE_MEMO_CAP = 512;
+/** Inputs longer than this are escaped but never cached (memory bound). */
+export const ESCAPE_MEMO_MAX_KEY_LENGTH = 256;
+export const escapeHtmlCache = new Map();
+export const escapeAttributeCache = new Map();
+export const escapeMemoStats = { hits: 0, misses: 0 };
+
+/** Drop every memoized escape (maintenance / memory-pressure escape hatch). */
+export function clearEscapeMemo() {
+    escapeHtmlCache.clear();
+    escapeAttributeCache.clear();
+}
+
+/** Reset hit/miss counters (perf regression tests). */
+export function resetEscapeMemoStats() {
+    escapeMemoStats.hits = 0;
+    escapeMemoStats.misses = 0;
+}
+
+function _memoEscape(cache, value, compute) {
+    const raw = String(value ?? '');
+    // Keep the cache bounded by value size as well as entry count.
+    if (raw.length > ESCAPE_MEMO_MAX_KEY_LENGTH) return compute(raw);
+    const hit = cache.get(raw);
+    if (hit !== undefined) {
+        escapeMemoStats.hits += 1;
+        return hit;
+    }
+    escapeMemoStats.misses += 1;
+    const out = compute(raw);
+    if (cache.size >= ESCAPE_MEMO_CAP) {
+        cache.delete(cache.keys().next().value); // FIFO eviction
+    }
+    cache.set(raw, out);
+    return out;
+}
+
+function _escapeHtmlRaw(raw) {
+    return raw
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function _escapeAttributeRaw(raw) {
+    return raw
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
+/**
  * Escape a string for safe interpolation into HTML text content OR
  * double/single-quoted attribute values.
  *
@@ -16,21 +95,11 @@
  * rendering is unchanged.
  */
 export function escapeHtml(text) {
-    return String(text ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
+    return _memoEscape(escapeHtmlCache, text, _escapeHtmlRaw);
 }
 
 export function escapeAttribute(value) {
-    return String(value ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
+    return _memoEscape(escapeAttributeCache, value, _escapeAttributeRaw);
 }
 
 export function escapeCssSelector(value) {
