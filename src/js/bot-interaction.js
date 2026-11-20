@@ -5,6 +5,17 @@
 
 import { escapeAttribute, escapeHtml } from './ui/sanitize.js';
 
+// JSON.parse keeps `__proto__` / `constructor` / `prototype` as ordinary own
+// keys. Copying those with `Object.assign({}, data)` or `out[key] = ...` into a
+// fresh `{}` invokes the inherited setter for `__proto__` and reparents the
+// target to an attacker-chosen object. The interaction envelope arrives from
+// the gateway (websocket-dispatch.js), so a malicious/compromised server could
+// forge fields the handlers read (custom_id, channel_id, interaction_token,
+// ...) through the prototype without ever declaring them on the frame. Drop
+// the dangerous keys at every copy boundary, matching snowflakes.js and the
+// websocket receive boundary.
+var UNSAFE_COPY_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 var BotInteractionHandler = window.BotInteractionHandler || {
     activeModals: {},
 
@@ -21,18 +32,30 @@ var BotInteractionHandler = window.BotInteractionHandler || {
             4: 'AUTOCOMPLETE',
             5: 'MODAL_SUBMIT'
         };
-        var normalized = Object.assign({}, data, {
+        // Copy the envelope through a filtered helper first: a raw
+        // `Object.assign({}, data, ...)` would honour an own `__proto__` key on
+        // `data` and reparent `normalized` before the explicit fields are even
+        // applied.
+        var safeData = {};
+        Object.keys(data).forEach(function(key) {
+            if (!UNSAFE_COPY_KEYS.has(key)) safeData[key] = data[key];
+        });
+        var normalized = Object.assign(safeData, {
             type: typeNames[data.type] || data.type,
             interaction_token: data.interaction_token || data.token,
             server_id: data.server_id || data.guild_id,
             user_id: data.user_id || (data.user && data.user.id),
             message_id: data.message_id || (data.message && data.message.id)
         });
-        if (normalized.data && typeof normalized.data === 'object') {
+        if (normalized.data && typeof normalized.data === 'object' && !Array.isArray(normalized.data)) {
             Object.keys(normalized.data).forEach(function(key) {
                 // `data.type` is a command/component field, not the
-                // interaction envelope type.
-                if (key !== 'type') normalized[key] = normalized.data[key];
+                // interaction envelope type. The prototype-polluting keys are
+                // dropped here too so a crafted component payload cannot give
+                // `normalized` an inherited `custom_id` / `channel_id` / etc.
+                if (key !== 'type' && !UNSAFE_COPY_KEYS.has(key)) {
+                    normalized[key] = normalized.data[key];
+                }
             });
         }
 

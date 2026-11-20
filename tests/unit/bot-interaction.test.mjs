@@ -56,6 +56,39 @@ test('numeric application-command payload keeps command data without replacing e
     assert.equal(handled.message_id, 'message-8');
 });
 
+test('gateway __proto__/constructor keys cannot reparent the normalized interaction', () => {
+    let handled = null;
+    window.BotInteractionHandler.handleCommand = (data) => { handled = data; };
+    // JSON.parse keeps __proto__/constructor/prototype as ordinary own keys,
+    // exactly like a hostile gateway frame.
+    const payload = JSON.parse([
+        '{',
+        '"application_id":"app-9",',
+        '"type":2,',
+        '"token":"int-token",',
+        '"__proto__":{"envPolluted":true},',
+        '"data":{',
+        '  "type":1,',
+        '  "name":"ping",',
+        '  "__proto__":{"dataPolluted":true},',
+        '  "constructor":{"prototype":{"ctorPolluted":true}},',
+        '  "prototype":{"protoPolluted":true}',
+        '}',
+        '}'
+    ].join(''));
+
+    window.BotInteractionHandler.handleInteraction(payload);
+
+    assert.ok(handled, 'the command must still be dispatched');
+    assert.equal(Object.getPrototypeOf(handled), Object.prototype,
+        'normalized interaction must keep the default prototype');
+    assert.equal(handled.envPolluted, undefined, 'envelope __proto__ must be inert');
+    assert.equal(handled.dataPolluted, undefined, 'component __proto__ must be inert');
+    assert.equal(handled.constructor, Object, 'constructor key must not shadow the built-in');
+    assert.equal(Object.prototype.envPolluted, undefined, 'global Object.prototype untouched');
+    assert.equal(Object.prototype.dataPolluted, undefined, 'global Object.prototype untouched');
+});
+
 test('bot-controlled button style cannot break out of the class attribute', () => {
     const html = window.BotInteractionHandler.renderButton({
         label: 'Click',
