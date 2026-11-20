@@ -7,10 +7,20 @@ import { getAuthenticatedMediaUrl } from './ui/media.js';
 // with a quote breakout (stored XSS), and mention display names were emitted
 // raw. Importing the helpers keeps every sink safe regardless of global state.
 import { escapeHtml, escapeAttribute, sanitizeUrl } from './ui/sanitize.js';
+import { getMentionableUsersView, invalidateMentionableUsers } from './mentions-view.js';
 /**
  * Plexichat Mentions System
  * Handles @mentions with autocomplete
  */
+
+// Gateway state changes (member add/update/remove, channel switch, presence)
+// can change the mentionable roster. The version key already guarantees a
+// stale view is never served; dropping entries at the batch boundary keeps the
+// memo small and makes the invalidation eager rather than lazy.
+if (typeof window !== 'undefined' && window.StateBatching
+    && typeof window.StateBatching.onStateBatch === 'function') {
+  window.StateBatching.onStateBatch(() => invalidateMentionableUsers());
+}
 
 var MentionAutocomplete = window.MentionAutocomplete || {
     isVisible: false,
@@ -19,81 +29,26 @@ var MentionAutocomplete = window.MentionAutocomplete || {
     mentionStart: -1,
     
     /**
-     * Get all mentionable users (server members, DM participants, and friends)
+     * Get all mentionable users (server members, DM participants, and friends).
+     *
+     * The derivation is owned by mentions-view.js and memoized on a version of
+     * exactly the state it reads. Repeated searches while the roster is
+     * unchanged reuse the identical array instead of rebuilding a Map of every
+     * member on every keystroke.
      */
     getMentionableUsers() {
-        const usersMap = new Map();
-        const serverId = AppState.currentServer?.id;
-        const channelId = AppState.currentChannel?.id;
-        const channelType = AppState.currentChannel?.channel_type;
-
-        console.log('[getMentionableUsers] Context:', {
-            serverId,
-            channelId,
-            channelType
+        const channel = AppState.currentChannel;
+        return getMentionableUsersView({
+            currentServerId: AppState.currentServer?.id,
+            currentChannelId: channel?.id,
+            channelType: channel?.channel_type,
+            currentChannel: channel,
+            membersForServer: AppState.currentServer?.id
+                ? (AppState.members?.[AppState.currentServer.id] || [])
+                : [],
+            conversations: AppState.conversations || [],
+            currentUserId: AppState.currentUser?.id,
         });
-        
-        // Helper to add user to map (prevents duplicates)
-        const addUser = (user) => {
-            const id = String(user.id || user.user_id);
-            if (!id || id === 'undefined' || usersMap.has(id)) return;
-            
-            usersMap.set(id, {
-                id: id,
-                username: user.username || user.display_name || `User ${id}`,
-                avatar_url: user.avatar_url
-            });
-        };
-        
-        // 1. If in a server, get members
-        if (serverId) {
-            const members = AppState.members?.[serverId] || [];
-            console.log(`[getMentionableUsers] Server members found: ${members.length}`);
-            for (const member of members) {
-                addUser(member);
-            }
-        }
-        
-        // 2. If in a DM or Group DM, add participants
-        // Fallback: If channelType is 'text' but serverId is missing, treat as DM context
-        const isDMContext = channelType === 'dm' || channelType === 'group_dm' || (!serverId && channelType === 'text');
-        
-        if (isDMContext && AppState.currentChannel) {
-            // Check for recipient (DMs)
-            if (AppState.currentChannel.recipient) {
-                console.log('[getMentionableUsers] Adding DM recipient:', AppState.currentChannel.recipient);
-                addUser(AppState.currentChannel.recipient);
-            }
-
-            // Check for participants directly in channel object
-            if (AppState.currentChannel.participants) {
-                console.log(`[getMentionableUsers] Channel participants found: ${AppState.currentChannel.participants.length}`);
-                for (const p of AppState.currentChannel.participants) {
-                    addUser(p);
-                }
-            }
-            
-            // Fallback to conversations if available
-            const conv = AppState.conversations?.find(c => String(c.id) === String(channelId));
-            if (conv?.participants) {
-                console.log(`[getMentionableUsers] Conversation participants found: ${conv.participants.length}`);
-                for (const p of conv.participants) {
-                    addUser(p);
-                }
-            }
-        }
-        
-        // 3. (REMOVED) Global friends suggestion removed to keep suggestions relevant to the chat
-        
-        // 4. Never mention yourself
-        const currentUserId = String(AppState.currentUser?.id);
-        if (currentUserId) {
-            usersMap.delete(currentUserId);
-        }
-        
-        const result = Array.from(usersMap.values());
-        console.log(`[getMentionableUsers] Total mentionable users: ${result.length}`);
-        return result;
     },
     
     /**
@@ -328,60 +283,161 @@ function handleMentionInput(input) {
 window.MentionAutocomplete = MentionAutocomplete;
 
 /**
+ * Bounded memoization for the per-render mention work.
+ *
+ * A message body is rendered again on every presence / relationship / live
+ * update pass, so the same mention tokens are detected, resolved, escaped and
+ * assembled over and over. The caches below are bounded LRUs: a hostile roster
+ * or a stream of unique messages cannot grow them without limit, while the
+ * small set of hot messages keeps hitting. Only already-validated values are
+ * stored — the canonical escaper still runs on every escape-cache miss — and
+ * every key carries all of its inputs (the active escaper, the server, the
+ * current user and every resolved name/role), so a rename, server switch or
+ * relationship change can never serve stale markup.
+ */
+const MENTION_RENDER_CACHE_CAP = 256;
+const mentionDetectCache = new Map();
+const mentionEscapeCache = new Map();
+const mentionRenderCache = new Map();
+
+/** Diagnostics: how many detections / escapes / render bodies actually ran. */
+const mentionRenderComputes = { detects: 0, escapes: 0, count: 0 };
+
+function _memoDerive(cache, key, compute) {
+    if (cache.has(key)) {
+        const value = cache.get(key);
+        // Refresh recency without mutating the (immutable) cached value.
+        cache.delete(key);
+        cache.set(key, value);
+        return value;
+    }
+    const value = compute();
+    if (cache.size >= MENTION_RENDER_CACHE_CAP) {
+        const oldest = cache.keys().next().value;
+        if (oldest !== undefined) cache.delete(oldest);
+    }
+    cache.set(key, value);
+    return value;
+}
+
+/** Collision-free key from every input part (length-prefixed encoding). */
+function _renderKey(...parts) {
+    return parts
+        .map(function (part) { return String(part == null ? '' : part); })
+        .map(function (part) { return part.length + ':' + part; })
+        .join('|');
+}
+
+// Stable identity escape so the fallback escaper does not get a fresh cache id
+// on every call (no source value is ever logged or echoed).
+const _identityEscape = (v) => String(v ?? '');
+
+/** Opaque, stable id per escaper function (counts, never echoes, a value). */
+const _escaperIds = new WeakMap();
+let _escaperSeq = 0;
+function _escaperId(fn) {
+    if (typeof fn !== 'function') return 'none';
+    if (!_escaperIds.has(fn)) _escaperIds.set(fn, ++_escaperSeq);
+    return String(_escaperIds.get(fn));
+}
+
+// Match <@user_id>, <@!user_id>, <@&role_id> patterns. Supports both escaped
+// (&lt;...&gt;) and unescaped (<...>) tags — unchanged from the original gate.
+const MENTION_RE = /(?:&lt;|<)@(!|&)?(\d+)(?:&gt;|>)/g;
+
+/** Detect (and memoize by content) the mention tokens present in a message. */
+function _detectMentions(content) {
+    return _memoDerive(mentionDetectCache, content, function () {
+        mentionRenderComputes.detects += 1;
+        const tokens = [];
+        content.replace(MENTION_RE, function (match, prefix, id) {
+            tokens.push([prefix || '', id]);
+            return match;
+        });
+        return tokens;
+    });
+}
+
+/** Escape a display name once per distinct (escaper, name) pair. */
+function _escapeName(escHtml, value) {
+    return _memoDerive(mentionEscapeCache, _renderKey(_escaperId(escHtml), value), function () {
+        mentionRenderComputes.escapes += 1;
+        return escHtml(value);
+    });
+}
+
+/**
  * Render mentions in message content
  * Converts <@user_id> or <@!user_id> to styled mention spans
  */
 function renderMentions(content) {
     if (!content) return content;
 
-    const escHtml = typeof escapeHtml === 'function' ? escapeHtml : (typeof window.escapeHtml === 'function' ? window.escapeHtml : (v) => String(v ?? ''));
-    
-    // Match <@user_id>, <@!user_id>, <@&role_id> patterns
-    // Supports both escaped (&lt;...&gt;) and unescaped (<...>) tags
-    return content.replace(/(?:&lt;|<)@(!|&)?(\d+)(?:&gt;|>)/g, (match, prefix, id) => {
-        // If prefix is '&', it's a role mention
+    // Detection is pure in `content` and cached, so re-renders skip the regex.
+    const tokens = _detectMentions(content);
+    if (tokens.length === 0) return content;
+
+    const escHtml = typeof escapeHtml === 'function' ? escapeHtml : (typeof window.escapeHtml === 'function' ? window.escapeHtml : _identityEscape);
+
+    const serverId = AppState.currentServer?.id;
+    const serverKey = serverId == null ? '' : String(serverId);
+    const meId = String(AppState.currentUser?.id ?? '');
+    const roles = (serverKey && AppState.roles?.[serverId]) || [];
+    const members = (serverKey && AppState.members?.[serverId]) || [];
+    const relationships = AppState.relationships || [];
+
+    // Resolve every token with the very same lookups the renderer always did.
+    // These resolved values are part of the render key, so a name / role /
+    // relationship / current-user change always misses and rebuilds markup.
+    const resolved = tokens.map(function (token) {
+        const prefix = token[0];
+        const id = token[1];
+
+        // Prefix '&' is a role mention.
         if (prefix === '&') {
-            const roleId = id;
             let roleName = null;
-            
-            if (AppState.currentServer?.id) {
-                const roles = AppState.roles?.[AppState.currentServer.id] || [];
-                const role = roles.find(r => String(r.id) === roleId);
-                if (role) roleName = role.name;
-            }
-            
-            const displayName = roleName || `Role ${roleId}`;
-            return `<span class="mention role-mention" data-role-id="${roleId}">@${escHtml(displayName)}</span>`;
+            const role = roles.find(function (r) { return String(r.id) === id; });
+            if (role) roleName = role.name;
+            return { prefix: '&', id: id, displayName: roleName || `Role ${id}`, isMe: false };
         }
 
-        // Otherwise it's a user mention (prefix is null or '!')
-        const userId = id;
+        // Otherwise it is a user mention (prefix is null or '!').
         let username = null;
-        
-        // Check current server members
-        if (AppState.currentServer?.id) {
-            const members = AppState.members?.[AppState.currentServer.id] || [];
-            const member = members.find(m => String(m.user_id || m.id) === userId);
-            if (member) username = member.username || member.display_name;
-        }
-        
-        // Check relationships
-        if (!username && AppState.relationships) {
-            const rel = AppState.relationships.find(r => String(r.user_id) === userId);
+        const member = members.find(function (m) { return String(m.user_id || m.id) === id; });
+        if (member) username = member.username || member.display_name;
+        if (!username && relationships) {
+            const rel = relationships.find(function (r) { return String(r.user_id) === id; });
             if (rel) username = rel.username;
         }
-        
-        // Check if it's current user
-        if (!username && String(AppState.currentUser?.id) === userId) {
-            username = AppState.currentUser.username;
-        }
-        
-        const displayName = username || `User ${userId}`;
-        const isMe = String(AppState.currentUser?.id) === userId;
-        
-        return `<span class="mention ${isMe ? 'mention-me' : ''}" data-user-id="${userId}">@${escHtml(displayName)}</span>`;
+        if (!username && meId === id) username = AppState.currentUser.username;
+
+        return {
+            prefix: prefix,
+            id: id,
+            displayName: username || `User ${id}`,
+            isMe: meId === id,
+        };
+    });
+
+    const key = _renderKey(content, _escaperId(escHtml), serverKey, meId, JSON.stringify(resolved));
+
+    return _memoDerive(mentionRenderCache, key, function () {
+        mentionRenderComputes.count += 1;
+        let i = 0;
+        return content.replace(MENTION_RE, function () {
+            const token = resolved[i++];
+            const safeName = _escapeName(escHtml, token.displayName);
+            if (token.prefix === '&') {
+                return `<span class="mention role-mention" data-role-id="${token.id}">@${safeName}</span>`;
+            }
+            return `<span class="mention ${token.isMe ? 'mention-me' : ''}" data-user-id="${token.id}">@${safeName}</span>`;
+        });
     });
 }
 
 window.handleMentionInput = handleMentionInput;
 window.renderMentions = renderMentions;
+// Exposed for tests/benchmarks only; harmless in the browser module.
+window.MENTION_RENDER_CACHE_CAP = MENTION_RENDER_CACHE_CAP;
+window.mentionRenderCaches = { detect: mentionDetectCache, escape: mentionEscapeCache, render: mentionRenderCache };
+window.mentionRenderComputes = mentionRenderComputes;
