@@ -217,12 +217,61 @@ function scrubAttributes(element, changed, allowlist) {
 }
 
 /**
+ * Bounded LRU memo for the DOM-based sanitizer.
+ *
+ * `sanitizeMessageHtml` is the single sink behind `setSafeInnerHtml`, which
+ * every message render funnels through — including a full `html.join("")` of
+ * the visible message list. That path parses the markup into an inert
+ * `<template>`, walks every element and re-scrubs every attribute on each
+ * call, which is by far the most expensive step in a paint. The derivation is
+ * pure: its output depends only on the input string and the (session-stable)
+ * DOM implementation, never on the clock or the signed-in account.
+ *
+ * SECURITY: the key is the FULL input string, never a hash or prefix, so two
+ * distinct inputs cannot collide and a hit can only return the output the very
+ * same sanitizer produced earlier. The complete allowlist pass still runs on
+ * every miss — memoization never bypasses a guard. Oversized inputs are still
+ * sanitized in full but deliberately not retained, so a hostile/oversized
+ * payload cannot pin large strings in memory. The no-DOM `regexScrub` fallback
+ * is never cached because its result is environment-dependent.
+ */
+export const SANITIZE_MEMO_CAP = 128;
+/** Inputs longer than this are sanitized in full but never cached. */
+export const SANITIZE_MEMO_MAX_KEY_LENGTH = 4096;
+export const sanitizeMemoCache = new Map();
+export const sanitizeMemoStats = { hits: 0, misses: 0, evictions: 0, skipped: 0 };
+
+/** Test/maintenance helper: drop every memoized sanitization and its counters. */
+export function clearSanitizeMemo() {
+    sanitizeMemoCache.clear();
+    sanitizeMemoStats.hits = 0;
+    sanitizeMemoStats.misses = 0;
+    sanitizeMemoStats.evictions = 0;
+    sanitizeMemoStats.skipped = 0;
+}
+
+/** Test/diagnostic snapshot of the memo. */
+export function getSanitizeMemoStats() {
+    return {
+        size: sanitizeMemoCache.size,
+        cap: SANITIZE_MEMO_CAP,
+        hits: sanitizeMemoStats.hits,
+        misses: sanitizeMemoStats.misses,
+        evictions: sanitizeMemoStats.evictions,
+        skipped: sanitizeMemoStats.skipped,
+    };
+}
+
+/**
  * Parse markup in an inert <template> and scrub it in place. Only the tags,
  * attributes and URLs permitted above survive. When nothing needed removing
  * the original string is returned, so clean renderer output is byte-for-byte
  * unchanged (important for tests and for CSS that depends on exact markup).
+ *
+ * Exported un-memoized so tests can pin output parity and a benchmark can
+ * measure the "before" cost against the memoized `sanitizeMessageHtml` path.
  */
-export function sanitizeMessageHtml(html) {
+export function sanitizeMessageHtmlUncached(html) {
     if (!html) return html || '';
     const source = String(html);
     if (!/[<]/.test(source)) return source;
@@ -266,6 +315,46 @@ export function sanitizeMessageHtml(html) {
         }
     }
     return changed.value ? template.innerHTML : source;
+}
+
+/**
+ * Memoized entry point used by every message markup sink. Identical markup is
+ * sanitized once and reused; the full allowlist pass still runs on each miss.
+ */
+export function sanitizeMessageHtml(html) {
+    if (!html) return html || '';
+    const source = String(html);
+    if (!/[<]/.test(source)) return source;
+
+    // Only the deterministic DOM path is safe to cache. The no-DOM fallback
+    // and oversized values are still fully sanitized, just not retained.
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+        return regexScrub(source);
+    }
+    if (source.length > SANITIZE_MEMO_MAX_KEY_LENGTH) {
+        sanitizeMemoStats.skipped += 1;
+        return sanitizeMessageHtmlUncached(source);
+    }
+
+    const hit = sanitizeMemoCache.get(source);
+    if (hit !== undefined) {
+        sanitizeMemoStats.hits += 1;
+        // Refresh LRU recency; the sanitized string is immutable.
+        sanitizeMemoCache.delete(source);
+        sanitizeMemoCache.set(source, hit);
+        return hit;
+    }
+    sanitizeMemoStats.misses += 1;
+    const out = sanitizeMessageHtmlUncached(source);
+    if (sanitizeMemoCache.size >= SANITIZE_MEMO_CAP) {
+        const oldest = sanitizeMemoCache.keys().next().value;
+        if (oldest !== undefined) {
+            sanitizeMemoCache.delete(oldest);
+            sanitizeMemoStats.evictions += 1;
+        }
+    }
+    sanitizeMemoCache.set(source, out);
+    return out;
 }
 
 /** Active-markup-only scrubber (no tag allowlist) used for message text. */
