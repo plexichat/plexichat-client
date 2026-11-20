@@ -742,15 +742,25 @@ window.MessageUI = window.MessageUI || (function () {
             const channelId = AppState.currentChannel?.id;
             const typingUsers = channelId ? Object.values(AppState.typingUsers[channelId] || {}) : [];
             if (typingUsers.length === 0) { indicator?.remove(); return; }
+            const names = typingUsers.map(u => u.username);
+            // Typing packets arrive on a timer for every active user. The label
+            // only changes when the channel or the visible name list changes,
+            // so skip the innerHTML reparse for a repeat of the same state.
+            // JSON.stringify escapes delimiter-like characters in server names,
+            // so two different user lists cannot collide on one key. The key
+            // lives on the element itself, so removing it when nobody is typing
+            // cannot leave a stale key behind; the channel is in the key too.
+            const renderKey = JSON.stringify([String(channelId ?? ''), names]);
+            if (indicator && indicator._typingRenderKey === renderKey) return;
             if (!indicator) {
                 indicator = document.createElement("div");
                 indicator.className = "typing-indicator";
                 const inputContainer = document.getElementById("message-input-container");
                 inputContainer?.parentNode?.insertBefore(indicator, inputContainer);
             }
-            const names = typingUsers.map(u => u.username);
             const text = names.length === 1 ? `${names[0]} is typing` : names.length === 2 ? `${names[0]} and ${names[1]} are typing` : `${names.length} people are typing`;
             setSafeInnerHtml(indicator, `<div class="typing-dots"><span></span><span></span><span></span></div><span>${escapeHtml(text)}</span>`);
+            indicator._typingRenderKey = renderKey;
         },
 
         openPdfPreview(url, filename) {
