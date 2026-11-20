@@ -13,6 +13,7 @@ import { escapeAttribute, escapeHtml, escapeCssSelector, sanitizeMessageHtml, sa
 import { normalizeTimestampMs } from '../../ui/format.js';
 import { readStorage } from '../../storage.js';
 import { getReactionSignature } from './reaction-aggregate.js';
+import { getReaderSignature } from './reader-signature.js';
 
 window.MessageUI = window.MessageUI || (function () {
     return {
@@ -102,7 +103,12 @@ window.MessageUI = window.MessageUI || (function () {
             // memo is keyed by message id and invalidated at every such site
             // (message-reactions.js / message-state.js) before this repaint.
             const reactions = getReactionSignature(message);
-            const readers = (message.read_by || []).map(r => String((r && r.id) ?? r)).join(',');
+            // Read receipts are another server-controlled array that is walked
+            // on every repaint. The bounded memo returns the identical string
+            // while read_by is unchanged; the identity/length guards plus the
+            // explicit invalidateReaderSignature() on every in-place push mean
+            // a new reader can never leave a stale signature on a row.
+            const readers = getReaderSignature(message);
             return [
                 String(message.id ?? ''), String(message.content ?? ''),
                 String(message.edited_at ?? ''), String(message.author_id ?? ''),

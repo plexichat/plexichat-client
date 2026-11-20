@@ -6,6 +6,7 @@
 import { retryWhenTransient } from '../../api/retry.js';
 import { setSafeInnerHtml } from './message-sanitize.js';
 import { invalidateReactionAggregate } from './reaction-aggregate.js';
+import { invalidateReaderSignature } from './reader-signature.js';
 
 /**
  * Service-generated event (join, leave, rename). These carry author_id 0 and
@@ -773,6 +774,9 @@ window.MessageState = window.MessageState || (function() {
                     const known = m.read_by.some(r => String((r && r.id) ?? r) === ackUserId);
                     if (!known) {
                         m.read_by.push({ id: ackUserId, username });
+                        // read_by is mutated in place: drop the memoized
+                        // signature before any repaint reads messageSignature().
+                        invalidateReaderSignature(m.id);
                         m.read_count = Math.max(m.read_count || 0, m.read_by.length);
                         updatedMessages.push(m);
                         stateChanged = true;
