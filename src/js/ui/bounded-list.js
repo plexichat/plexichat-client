@@ -188,13 +188,18 @@
             this._build(state, this.measure(viewportContainer));
 
             // Coalesce scroll bursts into at most one keyed update per tick.
+            // Go through `update()` rather than calling `_build()` directly:
+            // most scroll frames never move the [start,end) slice, and update()
+            // short-circuits those frames so no keys are scanned and no DOM is
+            // replaced. The per-frame cost is then O(window) only on an actual
+            // swap, and O(1) while scrolling inside the same row band.
             const onScroll = () => {
                 if (state._pending) return;
                 state._pending = true;
                 const run = () => {
                     state._pending = false;
                     if (container.__boundedList !== state) return;
-                    this._build(state, this.measure(viewportContainer));
+                    this.update(container);
                 };
                 if (typeof globalThis.queueMicrotask === 'function') {
                     globalThis.queueMicrotask(run);
@@ -208,10 +213,13 @@
             return Object.assign({ windowed: true }, state.window);
         },
 
-        _build(state, viewport) {
+        _build(state, viewport, computedWindow) {
             const { container, viewportContainer, items, getKey, createItem, options } = state;
             const priorScroll = this.captureScroll(viewportContainer);
-            const windowRegion = this.computeWindow(items.length, viewport, options);
+            // `update()` has already computed the window for this frame; reuse
+            // it so a scroll swap computes the slice once instead of twice.
+            const windowRegion = computedWindow
+                || this.computeWindow(items.length, viewport, options);
             const nextNodes = new Map();
             const fragment = document.createDocumentFragment();
             fragment.appendChild(
@@ -247,18 +255,16 @@
         update(container) {
             const state = container && container.__boundedList;
             if (!state || !state.windowed) return { changed: false };
-            const next = this.computeWindow(
-                state.items.length,
-                this.measure(state.viewportContainer),
-                state.options,
-            );
+            const viewport = this.measure(state.viewportContainer);
+            const next = this.computeWindow(state.items.length, viewport, state.options);
             const previous = state.window;
             if (previous
                 && previous.startIndex === next.startIndex
                 && previous.endIndex === next.endIndex) {
+                // No slice move: no key lookups, no node churn, no DOM write.
                 return { changed: false, window: next };
             }
-            const updated = this._build(state, this.measure(state.viewportContainer));
+            const updated = this._build(state, viewport, next);
             return Object.assign({ changed: true }, updated);
         },
 
