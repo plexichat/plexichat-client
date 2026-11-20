@@ -193,8 +193,17 @@ const MessageParser = {
             return `:${name}:`;
         });
 
-        // Attachment replacements
-        html = html.replace(/\[Attachment: ([^\]]+)\]\(([^)]+)\)/g, (match, filename, url) => {
+        // Attachment replacements. Both capture groups used to be greedy
+        // tokens (`[^\]]+` / `[^)]+`) that could swallow later `[Attachment: …`
+        // markers. A message of `"[Attachment: ".repeat(n)` (or
+        // `"[Attachment: x](".repeat(n)`) made each candidate scan to the end
+        // of the string and backtrack one character at a time — O(n²) CPU on
+        // the main thread (~7s for 16k repeats). Mirror the markdown-link fix:
+        // a filename never contains `[`, and a generated media URL never
+        // contains `[` or whitespace, so refusing to consume those stops the
+        // body at the next marker and keeps the whole pass linear. The URL
+        // scheme gate below remains the authoritative safety check.
+        html = html.replace(/\[Attachment: ([^\[\]]+)\]\(([^)\s\[]+)\)/g, (match, filename, url) => {
             let resolvedUrl = url;
             const apiBase = (window.PLEXICHAT_API_URL || "").replace(/\/api\/v1\/?$/, "");
             if (url.includes('supabase.co') && url.includes('/s3/')) {

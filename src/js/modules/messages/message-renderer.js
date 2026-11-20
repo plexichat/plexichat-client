@@ -4,7 +4,7 @@
  * Extracted from message-ui.js
  */
 
-import { escapeAttribute, escapeHtml, sanitizeUrl, sanitizeCssColor, sanitizeMessageHtml, setSafeInnerHtml } from './message-sanitize.js';
+import { escapeAttribute, escapeHtml, sanitizeUrl, sanitizeCssColor, sanitizeMessageHtml, sanitizePresenceClass, setSafeInnerHtml } from './message-sanitize.js';
 import { normalizeTimestampMs } from '../../ui/format.js';
 import { readStorage } from '../../storage.js';
 
@@ -395,7 +395,11 @@ const MessageRenderer = {
         const displayAuthorId = isOwn ? (AppState.currentUser?.id || AppState.currentUser?.user_id || message.author_id) : message.author_id;
         const avatarColor = getAvatarColor(displayAuthorId);
         const authorPresence = typeof window.getAuthorPresence === 'function' ? window.getAuthorPresence(displayAuthorId) : "offline";
-        const presenceClass = authorPresence || "offline";
+        // Server-controlled presence reaches a CSS class attribute below.
+        // escapeAttribute stops attribute breakout but not extra class tokens
+        // (spaces survive), so normalise to the allowlisted statuses first —
+        // the same guard members.js/user-panel.js apply to the same payload.
+        const presenceClass = sanitizePresenceClass(authorPresence || "offline");
         const isSystem = String(message.author_id) === "0";
         const actuallyCompact = shouldCompact && !isSystem;
         const compactClass = actuallyCompact ? " message-compact" : "";

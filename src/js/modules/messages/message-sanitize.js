@@ -29,6 +29,23 @@ import {
 export { escapeHtml, escapeAttribute, escapeCssSelector, sanitizeUrl, sanitizeCssColor };
 
 /**
+ * Presence status is server-controlled (REST presence + gateway
+ * PRESENCE_UPDATE) and the message renderers echo it into CSS class names —
+ * both the static `class="presence-dot ${…}"` sink in message-renderer.js and
+ * the `dot.className = …` sink in message-ui.js. Without validation a value
+ * such as `"online hidden admin-badge"` injects arbitrary class tokens into
+ * every message row, enabling UI redressing (hiding security-relevant UI) —
+ * the same sink already hardened in members.js / user-panel.js /
+ * websocket-dispatch.js, which the message module previously missed.
+ * Restrict the value to the tokens the client actually styles; anything else
+ * (including `invisible`) degrades to the long-standing `offline` fallback.
+ */
+const PRESENCE_CLASS_TOKENS = new Set(['online', 'idle', 'dnd', 'offline']);
+export function sanitizePresenceClass(status) {
+    return PRESENCE_CLASS_TOKENS.has(status) ? status : 'offline';
+}
+
+/**
  * Active elements that are never valid in a message and must be dropped
  * wholesale. SVG itself is allowed in the embed allowlist (attachment icons
  * use it) but never in plain message text.

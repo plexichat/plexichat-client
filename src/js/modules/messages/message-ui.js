@@ -9,9 +9,10 @@
 import { createDebounceGate } from '../../suite/shared/search.js';
 // Canonical quote-safe escapers (ui/sanitize.js): used directly so markup
 // never depends on the window-global bridge installed at app runtime.
-import { escapeAttribute, escapeHtml, escapeCssSelector, sanitizeMessageHtml, sanitizeUrl, setSafeInnerHtml } from './message-sanitize.js';
+import { escapeAttribute, escapeHtml, escapeCssSelector, sanitizeMessageHtml, sanitizePresenceClass, sanitizeUrl, setSafeInnerHtml } from './message-sanitize.js';
 import { normalizeTimestampMs } from '../../ui/format.js';
 import { readStorage } from '../../storage.js';
+import { getReactionSignature } from './reaction-aggregate.js';
 
 window.MessageUI = window.MessageUI || (function () {
     return {
@@ -97,7 +98,10 @@ window.MessageUI = window.MessageUI || (function () {
         // in place by updatePresenceInDOM so they never rebuild the list, and
         // typing events only touch the indicator.
         messageSignature(message, compact = false) {
-            const reactions = (message.reactions || []).map(r => `${r.emoji}:${r.count}:${r.me ? 1 : 0}`).join(',');
+            // Reaction tallies are mutated in place by reaction events; the
+            // memo is keyed by message id and invalidated at every such site
+            // (message-reactions.js / message-state.js) before this repaint.
+            const reactions = getReactionSignature(message);
             const readers = (message.read_by || []).map(r => String((r && r.id) ?? r)).join(',');
             return [
                 String(message.id ?? ''), String(message.content ?? ''),
@@ -142,7 +146,11 @@ window.MessageUI = window.MessageUI || (function () {
                 const status = (typeof window.getAuthorPresence === 'function'
                     ? window.getAuthorPresence(rowAuthor)
                     : 'offline') || 'offline';
-                const className = `presence-dot ${status}`;
+                // `status` comes from server presence payloads and is written
+                // straight to `className`. Normalise it to the styled tokens
+                // so a crafted "online hidden admin-badge" cannot inject extra
+                // CSS classes (UI redressing) into every message row.
+                const className = `presence-dot ${sanitizePresenceClass(status)}`;
                 if (dot.className !== className) {
                     dot.className = className;
                     updated += 1;
