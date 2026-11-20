@@ -346,7 +346,11 @@ function _escaperId(fn) {
 const MENTION_RE = /(?:&lt;|<)@(!|&)?(\d+)(?:&gt;|>)/g;
 
 /** Detect (and memoize by content) the mention tokens present in a message. */
+let _contentSeq = 0;
 function _detectMentions(content) {
+    // The id is a short stand-in for the (possibly very long) message body, so
+    // the render cache below never has to re-hash/relocate the whole body on a
+    // hit — only this one content-keyed lookup does.
     return _memoDerive(mentionDetectCache, content, function () {
         mentionRenderComputes.detects += 1;
         const tokens = [];
@@ -354,7 +358,7 @@ function _detectMentions(content) {
             tokens.push([prefix || '', id]);
             return match;
         });
-        return tokens;
+        return { id: ++_contentSeq, tokens: tokens };
     });
 }
 
@@ -374,7 +378,8 @@ function renderMentions(content) {
     if (!content) return content;
 
     // Detection is pure in `content` and cached, so re-renders skip the regex.
-    const tokens = _detectMentions(content);
+    const detected = _detectMentions(content);
+    const tokens = detected.tokens;
     if (tokens.length === 0) return content;
 
     const escHtml = typeof escapeHtml === 'function' ? escapeHtml : (typeof window.escapeHtml === 'function' ? window.escapeHtml : _identityEscape);
@@ -419,7 +424,13 @@ function renderMentions(content) {
         };
     });
 
-    const key = _renderKey(content, _escaperId(escHtml), serverKey, meId, JSON.stringify(resolved));
+    // Key = short content id + every resolved input. Re-hashing the whole
+    // message body on every hit would cost more than the work being saved.
+    const keyParts = [String(detected.id), _escaperId(escHtml), serverKey, meId];
+    for (const token of resolved) {
+        keyParts.push(token.prefix, token.id, token.displayName, token.isMe ? '1' : '0');
+    }
+    const key = _renderKey(...keyParts);
 
     return _memoDerive(mentionRenderCache, key, function () {
         mentionRenderComputes.count += 1;
