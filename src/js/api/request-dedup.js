@@ -59,6 +59,72 @@ export function createDedupKey(method, fullUrl, credentialScope) {
 }
 
 /**
+ * Single-winner in-flight coalescing for operations whose result must be
+ * shared by every concurrent caller — token refresh being the prime example.
+ *
+ * Unlike BoundedRequestDedup (GET response caching) this has no TTL: callers
+ * awaiting a hung refresh all want the SAME rotated credential, so handing any
+ * of them a second refresh would be worse than waiting. The underlying fetch
+ * timeout is the transport backstop.
+ *
+ * Keys are caller-supplied and MUST incorporate a non-reversible fingerprint
+ * of the credential (see credentialFingerprint) so that two users, or a user
+ * whose credential rotated mid-flight, can never share one result.
+ */
+export class SingleWinnerDedup {
+    constructor() {
+        /** @type {Map<string, Promise<*>>} */
+        this._map = new Map();
+    }
+
+    get size() {
+        return this._map.size;
+    }
+
+    /** @returns {Promise<*>|null} The shared promise, or null if none is in flight. */
+    get(key) {
+        return this._map.get(key) ?? null;
+    }
+
+    has(key) {
+        return this._map.has(key);
+    }
+
+    /**
+     * Return the winner's promise, or become the winner and run `work()`.
+     * Concurrent losers receive the exact same promise/result. The entry is
+     * removed on settlement ONLY if it is still the one this winner installed:
+     * if the map was cleared or replaced mid-flight, a late `finally` must not
+     * evict a newer winner's entry.
+     *
+     * `work` is deferred to a microtask (Promise.resolve().then(work)) so the
+     * entry is always registered before cleanup can run — even when `work`
+     * throws synchronously.
+     * @param {string} key
+     * @param {() => Promise<*>} work
+     * @returns {Promise<*>}
+     */
+    run(key, work) {
+        const existing = this._map.get(key);
+        if (existing) return existing;
+        const promise = Promise.resolve().then(work).finally(() => {
+            if (this._map.get(key) === promise) this._map.delete(key);
+        });
+        this._map.set(key, promise);
+        return promise;
+    }
+
+    /** Drop all entries (logout / credential switch). */
+    clear() {
+        this._map.clear();
+    }
+
+    keys() {
+        return this._map.keys();
+    }
+}
+
+/**
  * A Map-like store of in-flight request promises with an entry cap and a
  * short staleness TTL. Reads promote to most-recently-used so truncation
  * evicts the oldest unused entry first.

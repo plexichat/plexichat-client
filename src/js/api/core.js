@@ -37,6 +37,7 @@ import { safeStorageRemove } from './storage.js';
 import { navigateTo, prepareFetch } from './url-safety.js';
 import {
   BoundedRequestDedup,
+  SingleWinnerDedup,
   createDedupKey,
   credentialFingerprint,
 } from './request-dedup.js';
@@ -274,6 +275,8 @@ function clearSessionState() {
   _cache.clear();
   _etagCache.clear();
   _pendingRequests.clear();
+  _silentRefreshInFlight.clear();
+  _lastSilentRefreshAt.clear();
   _rateLimits.clear();
   safeStorageRemove(localStorage, "plexichat_api_cache");
   cancelScheduledPersistentSave();
@@ -460,16 +463,29 @@ async function preloadCommonData() {
 
 /**
  * Silent token refresh for non-critical 401 recovery (throttled to one
- * attempt per 10s). Uses a raw fetch to avoid re-entering request()'s
- * auth-failure handling. Returns true when a fresh bearer token was stored.
+ * attempt per 10s PER CREDENTIAL). Uses a raw fetch to avoid re-entering
+ * request()'s auth-failure handling. Returns true when a fresh bearer token
+ * was stored.
+ *
+ * Both the in-flight entry and the throttle are keyed by the credential scope
+ * (origin + a fingerprint of the active bearer). A single module-level promise
+ * used to let a caller who arrived after a user/credential swap await — and
+ * then apply — the PREVIOUS identity's rotation. SingleWinnerDedup keeps one
+ * winner per credential with correct cleanup (a late `finally` never evicts a
+ * newer winner).
  */
-let _silentRefreshInFlight = null;
-let _lastSilentRefreshAt = 0;
+const SILENT_REFRESH_THROTTLE_MS = 10000;
+/** @type {SingleWinnerDedup} */
+const _silentRefreshInFlight = new SingleWinnerDedup();
+/** @type {Map<string, number>} */
+const _lastSilentRefreshAt = new Map();
 async function _trySilentTokenRefresh() {
+  const credentialKey = _requestCredentialScope();
   const now = Date.now();
-  if (now - _lastSilentRefreshAt < 10000) return false;
-  if (_silentRefreshInFlight) return _silentRefreshInFlight;
-  _silentRefreshInFlight = (async () => {
+  if (now - (_lastSilentRefreshAt.get(credentialKey) ?? 0) < SILENT_REFRESH_THROTTLE_MS) {
+    return false;
+  }
+  const promise = _silentRefreshInFlight.run(credentialKey, async () => {
     try {
       const refreshReq = _credentialedFetchTarget(`${state.baseUrl}/auth/refresh`, { "X-Plexichat-Request": "1" });
       if (!refreshReq) return false;
@@ -504,15 +520,15 @@ async function _trySilentTokenRefresh() {
     } catch {
       return false;
     }
-  })();
+  });
   try {
-    return await _silentRefreshInFlight;
+    return await promise;
   } finally {
-    _silentRefreshInFlight = null;
     // Only throttle after an attempt completes: a failed attempt should not
     // block the next legitimate retry for a full 10 s (flaky network
-    // observation in findings L1-L8). Record timestamp on completion.
-    _lastSilentRefreshAt = Date.now();
+    // observation in findings L1-L8). Record timestamp on completion, for the
+    // credential that actually made the attempt.
+    _lastSilentRefreshAt.set(credentialKey, Date.now());
   }
 }
 
@@ -1119,6 +1135,8 @@ export {
   _cacheTTL,
   _etagCache,
   _pendingRequests,
+  _silentRefreshInFlight,
+  _lastSilentRefreshAt,
   _rateLimits,
   _retryQueue,
   _saveTimeout,
