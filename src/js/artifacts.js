@@ -10,6 +10,10 @@
 
 import { filterByText } from "./suite/shared/search.js";
 import { resolveArtifactCanDelete } from "./api/artifacts.js";
+// Statically imported so a clobbered `window.escapeHtml` bridge cannot turn
+// server-controlled artifact titles/summaries/metadata into live HTML. Every
+// artifact field reaches an `innerHTML` template through this escaper.
+import { escapeHtml as escapeHtmlText } from "./ui/sanitize.js";
 
 var ArtifactsPane = (function () {
   "use strict";
@@ -64,15 +68,6 @@ var ArtifactsPane = (function () {
 
   function $(id) {
     return document.getElementById(id);
-  }
-
-  function escapeHtmlText(text) {
-    if (typeof window.escapeHtml === "function") return window.escapeHtml(text);
-    return String(text == null ? "" : text)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
   }
 
   function formatTs(ts) {

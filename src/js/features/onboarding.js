@@ -44,14 +44,25 @@ export async function showOnboardingPresets(serverId) {
     };
 
     const grid = modal.querySelector('#onboarding-presets-grid');
-    grid.innerHTML = presets.map(preset => `
-        <div class="feature-preset-card" data-preset="${escapeAttribute(preset.key || preset)}">
-            <div class="feature-preset-icon">${presetIcons[preset.key || preset] || '<i class="ph ph-target"></i>'}</div>
+    grid.innerHTML = presets.map(preset => {
+        // `preset.key` is server-controlled. A bare lookup on the icon map
+        // resolves inherited keys (`__proto__`, `constructor`, or any key a
+        // prototype-pollution gadget planted on Object.prototype), which would
+        // interpolate an arbitrary value as live markup. Only the five known,
+        // developer-authored icons may ever reach this innerHTML position.
+        const key = preset.key || preset;
+        const icon = typeof key === 'string' && Object.prototype.hasOwnProperty.call(presetIcons, key)
+            ? presetIcons[key]
+            : '<i class="ph ph-target"></i>';
+        return `
+        <div class="feature-preset-card" data-preset="${escapeAttribute(key)}">
+            <div class="feature-preset-icon">${icon}</div>
             <div class="feature-preset-name">${escapeHtml(preset.name || preset.key || preset)}</div>
             <div class="feature-preset-desc">${escapeHtml(preset.description || 'Quick setup for your server')}</div>
             <button class="btn btn-primary btn-sm feature-apply-preset-btn" data-preset="${escapeAttribute(preset.key || preset)}" aria-label="Apply ${escapeAttribute(preset.name || preset.key || preset)} preset">Apply</button>
         </div>
-    `).join('');
+        `;
+    }).join('');
 
     grid.querySelectorAll('.feature-apply-preset-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
