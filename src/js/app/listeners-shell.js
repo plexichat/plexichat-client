@@ -5,6 +5,11 @@ import {
 import { showStatusMenu } from './user-panel.js';
 import { readStorage, writeStorage } from '../storage.js';
 import { renderAttachmentPreviews, queueAttachmentError } from './attachments.js';
+// Static, non-clobberable URL sanitizer. `window.sanitizeUrl` is a plain
+// writable bridge installed for legacy scripts; another page script, a DOM
+// clobbering gadget or a load-order race can replace it with an identity
+// function and turn a server-provided sticker URL into a stored XSS vector.
+import { sanitizeUrl } from '../ui/sanitize.js';
 
 // popstate replays history entries whose state may have been pushed by an
 // older build, a deep link, or any same-origin script. Treat those values as
@@ -227,9 +232,10 @@ export function setupShellListeners() {
           // Sticker metadata is server-provided. Refuse non-web URLs so a
           // data:/javascript: value cannot become a live link or embedded
           // resource downstream. Relative media paths still resolve to http(s).
-          const safeStickerUrl = typeof window.sanitizeUrl === 'function'
-            ? window.sanitizeUrl(sticker && sticker.url, ['http:', 'https:'])
-            : '';
+          // Use the statically imported sanitizer, never the mutable
+          // `window.sanitizeUrl` bridge: a clobbered bridge would let an
+          // active URL through into a persisted embed and then into markup.
+          const safeStickerUrl = sanitizeUrl(sticker && sticker.url, ['http:', 'https:']);
           if (!safeStickerUrl) {
             window.showToast('This sticker has an invalid image URL', 'error');
             return;
