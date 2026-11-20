@@ -197,19 +197,96 @@ function auditActionIcon(actionType) {
         : DEFAULT_ACTION_ICON;
 }
 
+// Bounded LRU memo for the per-row derivation. `_renderAuditLogEntries` asks
+// for a fresh row for every newly mounted window item (and on every scroll
+// swap), so the same action/server/timestamp triple was escaped, looked up and
+// formatted over and over. Only already-validated values are cached: the
+// own-key icon guard and both formatting helpers still run in full on every
+// miss, and a hit can only return what those guards produced for the very same
+// inputs. The key length-prefixes every input the row reads and tags its type,
+// so no two distinct inputs collide and no input change can serve stale data.
+// A hostile/large log cannot grow the cache past AUDIT_ROW_CACHE_CAP, and an
+// oversized key is still fully guarded but never retained.
+export const AUDIT_ROW_CACHE_CAP = 128;
+export const AUDIT_ROW_MAX_KEY_LENGTH = 4096;
+export const auditRowCache = new Map();
+export const auditRowStats = { computations: 0, hits: 0 };
+
+/** Diagnostics reset for perf regression tests. */
+export function resetAuditRowStats() {
+    auditRowStats.computations = 0;
+    auditRowStats.hits = 0;
+}
+
+/** Maintenance / memory-pressure escape hatch. */
+export function clearAuditRowCaches() {
+    auditRowCache.clear();
+}
+
+function _auditRowPart(value) {
+    const s = String(value == null ? '' : value);
+    return `${typeof value}:${s.length}:${s}`;
+}
+
+/** Every input the row derivation reads, unambiguously encoded. */
+function _auditRowKey(entry) {
+    const e = entry && typeof entry === 'object' ? entry : {};
+    return [
+        'a:' + _auditRowPart(e.action_type),
+        's:' + _auditRowPart(e.server_name),
+        'c:' + _auditRowPart(e.created_at),
+        't:' + _auditRowPart(e.timestamp),
+    ].join('|');
+}
+
+/**
+ * Derive the escaped / validated values for one audit row, memoized in a
+ * bounded LRU. On a hit the returned row is the exact frozen result an earlier
+ * full guarded computation produced for the same key.
+ */
+export function auditEntryRow(entry) {
+    const key = _auditRowKey(entry);
+    const cacheable = key.length <= AUDIT_ROW_MAX_KEY_LENGTH;
+    const cached = cacheable ? auditRowCache.get(key) : undefined;
+    if (cached !== undefined) {
+        auditRowStats.hits += 1;
+        // Refresh LRU recency without touching the immutable, validated row.
+        auditRowCache.delete(key);
+        auditRowCache.set(key, cached);
+        return cached;
+    }
+
+    auditRowStats.computations += 1;
+    const e = entry && typeof entry === 'object' ? entry : {};
+    const row = Object.freeze({
+        icon: auditActionIcon(e.action_type),
+        actionText: escapeHtml(e.action_type || 'Action'),
+        serverPrefix: e.server_name ? escapeHtml(e.server_name) + ' • ' : '',
+        timeText: formatTimestamp(e.created_at || e.timestamp),
+    });
+    if (cacheable) {
+        if (auditRowCache.size >= AUDIT_ROW_CACHE_CAP) {
+            auditRowCache.delete(auditRowCache.keys().next().value);
+        }
+        auditRowCache.set(key, row);
+    }
+    return row;
+}
+
 // The row markup the unwindowed renderer produced, kept as one template so the
 // mounted head of a large list is byte-for-byte identical to a small list's
-// full render. Every value still flows through the same escapers/helpers; only
+// full render. The memoized row supplies the already-validated values; only
 // the number of rows mounted by the caller changes.
-function auditEntryHtml(entry) {
+export function auditEntryHtml(entry) {
+    const row = auditEntryRow(entry);
     return `
         <div class="feature-list-item">
-            <div class="feature-item-icon">${auditActionIcon(entry.action_type)}</div>
+            <div class="feature-item-icon">${row.icon}</div>
             <div class="feature-item-content">
-                <div class="feature-item-title">${escapeHtml(entry.action_type || 'Action')}</div>
+                <div class="feature-item-title">${row.actionText}</div>
                 <div class="feature-item-meta">
-                    ${entry.server_name ? escapeHtml(entry.server_name) + ' • ' : ''}
-                    ${formatTimestamp(entry.created_at || entry.timestamp)}
+                    ${row.serverPrefix}
+                    ${row.timeText}
                 </div>
             </div>
         </div>
