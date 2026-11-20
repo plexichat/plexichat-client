@@ -67,13 +67,35 @@ async function loadMembers(serverId) {
     // API returns {items, has_more}; tolerate a bare array for legacy responses
     const members = Array.isArray(result) ? result : (result?.items || []);
     
-    // Enrich presence data from relationships (which are kept up-to-date by WebSocket)
-    // The API may return stale presence, but relationships have real-time updates
+    // Enrich presence data from relationships (which are kept up-to-date by
+    // WebSocket). The API may return stale presence, but relationships have
+    // real-time updates.
+    //
+    // This used to run a linear `.find()` over the whole relationship list for
+    // every member, making a roster load O(members × relationships) — e.g.
+    // 50k members against 10k relationships is 500M comparisons on a server
+    // switch. Index relationships once per load instead: O(members +
+    // relationships). The Map is local to this call and rebuilt from the
+    // current AppState.relationships every time, so a later relationship change
+    // or account switch can never serve a stale/cross-user presence. Map keys
+    // are compared by value, so a hostile id such as "__proto__" cannot resolve
+    // to an inherited entry. First-match-wins semantics are preserved.
+    const relationships = Array.isArray(AppState.relationships)
+        ? AppState.relationships
+        : [];
+    const presenceById = new Map();
+    for (const rel of relationships) {
+        if (rel == null) continue;
+        const key = String(rel.user_id);
+        if (!presenceById.has(key)) presenceById.set(key, rel);
+    }
+    const selfId = String(AppState.currentUser?.id);
+
     members.forEach(member => {
         const memberId = String(member.user_id || member.id);
         
         // Check if this is the current user - use their known status
-        if (memberId === String(AppState.currentUser?.id)) {
+        if (memberId === selfId) {
             const currentStatus = AppState.currentUserStatus || 
                                   readStoredStatus() || 
                                   'online';
@@ -82,7 +104,7 @@ async function loadMembers(serverId) {
         }
         
         // Check relationships for up-to-date presence
-        const rel = AppState.relationships?.find(r => String(r.user_id) === memberId);
+        const rel = presenceById.get(memberId);
         if (rel?.presence?.status) {
             member.presence = rel.presence;
         }
