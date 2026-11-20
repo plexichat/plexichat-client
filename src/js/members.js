@@ -12,6 +12,14 @@ import {
     normalizePresenceStatus,
     safeMemberRow,
 } from './ui/member-render-safety.js';
+// Statically imported escapers: `window.escapeHtml`, `window.escapeAttribute`
+// and the bare global `sanitizeCssColor` are writable bridges installed by
+// ui/index.js. Another page script, a DOM-clobbering gadget or a load-order
+// race can replace them with identity functions, which turns every
+// server-controlled value in the role / badge / tier templates below into a
+// stored-XSS sink. The static imports cannot be clobbered from outside the
+// module; the guards still run in full on every render.
+import { escapeHtml, escapeAttribute, sanitizeCssColor } from './ui/sanitize.js';
 
 function getSafeRoleColor(color) {
     return typeof color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(color) ? color : '';
@@ -436,9 +444,9 @@ async function openMemberRolesModal(member) {
             const roleColor = getSafeRoleColor(role.color);
             const colorStyle = roleColor ? `border-left: 4px solid ${roleColor}` : '';
             return `
-                <div class="role-selection-item ${hasRole ? 'active' : ''}" data-role-id="${window.escapeAttribute(String(role.id))}" style="${colorStyle}">
-                    <span>${window.escapeHtml(role.name)}</span>
-                    <input type="checkbox" aria-label="${window.escapeAttribute(role.name)}" ${hasRole ? 'checked' : ''}>
+                <div class="role-selection-item ${hasRole ? 'active' : ''}" data-role-id="${escapeAttribute(String(role.id))}" style="${colorStyle}">
+                    <span>${escapeHtml(role.name)}</span>
+                    <input type="checkbox" aria-label="${escapeAttribute(role.name)}" ${hasRole ? 'checked' : ''}>
                 </div>
             `;
         }).join('');
@@ -638,14 +646,14 @@ async function showMemberProfile(member) {
                     ? known.icon
                     : (isString || !badge.icon
                         ? '<i class="ph ph-tag"></i>'
-                        : window.escapeHtml(badge.icon));
+                        : escapeHtml(badge.icon));
 
                 return `
                     <span class="profile-badge" 
-                          data-badge-name="${window.escapeAttribute(name)}"
+                          data-badge-name="${escapeAttribute(name)}"
                           style="--badge-color: ${sanitizeCssColor(info.color)}">
                         <span class="badge-icon">${iconHtml}</span>
-                        <span class="badge-name">${window.escapeHtml(info.display_name)}</span>
+                        <span class="badge-name">${escapeHtml(info.display_name)}</span>
                     </span>
                 `;
             }).join('');
@@ -884,7 +892,7 @@ function showTierLimitsTooltip(event, tierName, tierLimits) {
             limitsHtml += `
                 <div class="tier-limit-row ${isUnlimited ? 'unlimited' : ''}">
                     <span class="tier-limit-label">${label}</span>
-                    <span class="tier-limit-value">${window.escapeHtml(value)}</span>
+                    <span class="tier-limit-value">${escapeHtml(value)}</span>
                 </div>
             `;
         }
@@ -893,7 +901,7 @@ function showTierLimitsTooltip(event, tierName, tierLimits) {
     tooltip.innerHTML = `
         <div class="tier-tooltip-header">
             <span class="tier-tooltip-icon"><i class="ph ph-star"></i></span>
-            <span class="tier-tooltip-name">${window.escapeHtml(tierName || 'Standard')} Tier</span>
+            <span class="tier-tooltip-name">${escapeHtml(tierName || 'Standard')} Tier</span>
         </div>
         <div class="tier-tooltip-subtitle">Rate Limits & Features</div>
         <div class="tier-limits-list">
