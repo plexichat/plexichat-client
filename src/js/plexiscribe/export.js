@@ -1,3 +1,11 @@
+import { escapeHtml } from '../ui/sanitize.js';
+
+// Editor block content is attacker-influenced (collaboration frames / pasted
+// rich text) and is serialized into a standalone HTML document below. Escape
+// with the statically imported helper, never the mutable `window.escapeHtml`
+// bridge: a page script (or DOM clobbering of a named element) can replace that
+// bridge with an identity function and turn any block into live markup in the
+// exported file.
 export function exportToHtml(doc) {
     if (!doc || !doc.blocks || !doc.blocks.length) return "<p></p>";
 
@@ -18,7 +26,7 @@ export function exportToHtml(doc) {
 
     doc.blocks.forEach(function (block) {
         var type = block.type || "paragraph";
-        var content = window.escapeHtml(block.content || "");
+        var content = escapeHtml(block.content || "");
         var styles = block.styles || {};
 
         switch (type) {
@@ -29,7 +37,7 @@ export function exportToHtml(doc) {
             case "heading5": html.push('<h5>' + content + '</h5>'); break;
             case "heading6": html.push('<h6>' + content + '</h6>'); break;
             case "blockquote": html.push('<blockquote>' + content + '</blockquote>'); break;
-            case "code_block": html.push('<pre>' + window.escapeHtml(content) + '</pre>'); break;
+            case "code_block": html.push('<pre>' + escapeHtml(content) + '</pre>'); break;
             case "list_item": html.push('<li>' + content + '</li>'); break;
             case "checklist_item": html.push('<li>' + content + '</li>'); break;
             case "image": html.push('<img src="' + escapeAttr(content) + '" alt="' + escapeAttr(styles.alt || "") + '"/>'); break;
