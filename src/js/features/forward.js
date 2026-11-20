@@ -1,5 +1,6 @@
 
 import { escapeHtml } from '../ui/sanitize.js';
+import { buildForwardTargetOptions } from './forward-options.js';
 
 // Server-controlled author names, message bodies and channel/recipient names
 // land in the innerHTML templates below. Use the statically imported escaper,
@@ -50,31 +51,20 @@ export async function showForwardModal(message) {
     `;
 
     const select = modal.querySelector('#forward-target');
-    // Collect every option first and parse the <select> once; appending with
-    // innerHTML += re-parsed the growing list on every channel.
-    const options = ['<option value="">Select a channel...</option>'];
-
+    // The target list is derived from server-controlled data and was rebuilt
+    // (and re-escaped) on every open. `buildForwardTargetOptions` keeps that
+    // exact escaping but memoizes the derived markup in a bounded LRU cache.
+    let dmChannels = [];
     try {
         const dmResult = await PlexiAPI.getDMChannels();
-        if (!dmResult.error && Array.isArray(dmResult)) {
-            dmResult.forEach(ch => {
-                const name = ch.name || ch.recipient?.username || 'DM';
-                options.push(`<option value="${escapeHtml(String(ch.id))}">${escapeHtml(name)}</option>`);
-            });
-        }
+        if (!dmResult.error && Array.isArray(dmResult)) dmChannels = dmResult;
     } catch {}
 
-    Object.entries(AppState.channels).forEach(([serverId, channels]) => {
-        if (Array.isArray(channels) && channels.length > 0) {
-            const server = AppState.servers.find(s => String(s.id) === String(serverId));
-            const serverName = server?.name || 'Server';
-            channels.filter(c => c.channel_type === 'text').forEach(ch => {
-                options.push(`<option value="${escapeHtml(String(ch.id))}"># ${escapeHtml(serverName)} / ${escapeHtml(ch.name)}</option>`);
-            });
-        }
-    });
-
-    select.innerHTML = options.join('');
+    select.innerHTML = buildForwardTargetOptions(
+        dmChannels,
+        AppState.servers,
+        AppState.channels,
+    );
 
     modal.querySelector('#confirm-forward-btn').onclick = async () => {
         const targetId = select.value;
