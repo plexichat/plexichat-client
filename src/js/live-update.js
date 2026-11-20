@@ -138,31 +138,71 @@ var LiveUpdate = window.LiveUpdate || (function () {
         return true;
     }
 
+    // An admin editing 20 roles (or banning 20 users) emits 20 gateway frames
+    // in one burst. Each handler used to fire a full REST refetch of the list
+    // while its settings tab was open, so every refetch after the first in the
+    // burst was redundant work. Coalesce to one load per (tab, server) per
+    // microtask. The visibility guard is still evaluated at dispatch time and
+    // the loader reference is captured then, so a closed tab or a different
+    // server behaves exactly as before — only duplicate refetches collapse.
+    var pendingSettingsRefreshes = Object.create(null);
+    var settingsRefreshScheduled = false;
+
+    function enqueueSettingsRefresh(key, serverId, loader) {
+        if (typeof loader !== 'function') return;
+        // Key by both kind and server: two servers' tabs cannot be open at
+        // once, but preserving each distinct server keeps the old behaviour
+        // for mixed-server bursts instead of silently dropping one refetch.
+        pendingSettingsRefreshes[key + ':' + serverId] = { serverId: serverId, loader: loader };
+        if (settingsRefreshScheduled) return;
+        settingsRefreshScheduled = true;
+        // Resolved-promise continuation is a microtask; used instead of the
+        // queueMicrotask global for the same lint reason as websocket.js.
+        Promise.resolve().then(function () {
+            settingsRefreshScheduled = false;
+            var pending = pendingSettingsRefreshes;
+            pendingSettingsRefreshes = Object.create(null);
+            var keys = Object.keys(pending);
+            for (var i = 0; i < keys.length; i++) {
+                var job = pending[keys[i]];
+                try {
+                    job.loader(job.serverId);
+                } catch (err) {
+                    console.warn('[LiveUpdate] settings refresh failed:', err);
+                }
+            }
+        });
+    }
+
     function refreshRolesIfOpen(serverId) {
         var list = document.getElementById('roles-list');
-        if (serverId && list && serverSettingsTabOpen('roles-list')) {
-            if (typeof loadServerRoles === 'function') loadServerRoles(serverId);
+        if (serverId && list && serverSettingsTabOpen('roles-list') &&
+            typeof loadServerRoles === 'function') {
+            enqueueSettingsRefresh('roles', serverId, loadServerRoles);
         }
     }
 
     function refreshBansIfOpen(serverId) {
         var list = document.getElementById('bans-list');
-        if (serverId && list && serverSettingsTabOpen('bans-list')) {
-            if (typeof loadServerBans === 'function') loadServerBans(serverId);
+        if (serverId && list && serverSettingsTabOpen('bans-list') &&
+            typeof loadServerBans === 'function') {
+            enqueueSettingsRefresh('bans', serverId, loadServerBans);
         }
     }
 
     function refreshInvitesIfOpen(serverId) {
         var list = document.getElementById('server-invites-list');
-        if (serverId && list && serverSettingsTabOpen('server-invites-list')) {
-            if (typeof loadServerInvites === 'function') loadServerInvites(serverId);
+        if (serverId && list && serverSettingsTabOpen('server-invites-list') &&
+            typeof loadServerInvites === 'function') {
+            enqueueSettingsRefresh('invites', serverId, loadServerInvites);
         }
     }
 
     function refreshWebhooksIfOpen(serverId) {
         var list = document.getElementById('server-webhooks-list');
-        if (serverId && list && serverSettingsTabOpen('server-webhooks-list')) {
-            if (typeof loadServerWebhooks === 'function') loadServerWebhooks(serverId);
+        if (serverId && list && serverSettingsTabOpen('server-webhooks-list') &&
+            typeof loadServerWebhooks === 'function') {
+            enqueueSettingsRefresh('webhooks', serverId, loadServerWebhooks);
         }
     }
 
