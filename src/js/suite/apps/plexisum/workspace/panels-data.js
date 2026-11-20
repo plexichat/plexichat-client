@@ -1,6 +1,6 @@
 /** What-if analysis: named ranges, scenarios, goal seek, solver, data tables, print layout. */
 
-import { FILTER_OPERATORS, cellAddress, columnLabel, createIcon, displayValue, parseCellAddress } from './helpers.js';
+import { cellAddress, columnLabel, createIcon, displayValue, filterOperatorOptionsHtml, parseCellAddress } from './helpers.js';
 import { deleteSumFeature, listSumFeatures, sortSumRange } from '../../../../api/sum.js';
 import { validateNamedRange, validateScenario } from '../presets.js';
 import { goalSeek, minimize } from '../solver.js';
@@ -663,7 +663,7 @@ export function installDataPanels(ctx) {
     filterForm.innerHTML = `
         <select class="sf-filter-column" aria-label="Filter column">${columnOptions()}</select>
         <select class="sf-filter-operator" aria-label="Filter operator">
-            ${FILTER_OPERATORS.map((o) => `<option value="${o.value}">${o.label}</option>`).join('')}
+            ${filterOperatorOptionsHtml()}
         </select>
         <input class="sf-filter-value" type="text" placeholder="Match value" aria-label="Filter value">
         <button type="button" class="btn btn-secondary btn-sm sf-filter-add">Add filter</button>

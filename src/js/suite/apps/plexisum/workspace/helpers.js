@@ -4,6 +4,7 @@
  * sheet-coords module so the local viewer and the workspace agree on keys.
  */
 import { cellAddress, columnLabel } from '../sheet-coords.js';
+import { escapeHtml } from '../../../../ui/sanitize.js';
 
 export { cellAddress, columnLabel };
 
@@ -330,4 +331,94 @@ export const FILTER_OPERATORS = [
         { value: 'is_empty', label: 'is empty', needsValue: false },
         { value: 'is_not_empty', label: 'is not empty', needsValue: false },
     ];
+
+/**
+ * Bounded memoization for the select-option markup the PlexiSum panels
+ * rebuild on every render. Filter/sort/validation selects use fixed option
+ * sets, yet each panel open (and each wizard re-render) re-escaped and
+ * re-assembled the very same `<option>` string. The derivation is pure, so
+ * it is cached in a bounded least-recently-used map: a fixed entry cap keeps
+ * memory bounded, while evicting the least-recently-used entry lets the small
+ * set of hot option lists keep hitting.
+ *
+ * Only already-escaped markup is cached; the canonical escaper still runs on
+ * every miss, so memoization never bypasses an XSS guard. The key encodes
+ * every input (option values/labels in order, plus the selected value) with
+ * length prefixes, so a change can never return stale markup or collide.
+ */
+export const OPTION_LIST_CACHE_CAP = 64;
+export const optionListCache = new Map();
+
+/** Diagnostics: how many option-list derivations actually ran (cache misses). */
+export const optionListComputes = { count: 0 };
+
+function _memoOptionList(key, compute) {
+    if (optionListCache.has(key)) {
+        const value = optionListCache.get(key);
+        // Refresh recency without changing the (immutable) cached value.
+        optionListCache.delete(key);
+        optionListCache.set(key, value);
+        return value;
+    }
+    optionListComputes.count += 1;
+    const value = compute();
+    if (optionListCache.size >= OPTION_LIST_CACHE_CAP) {
+        const oldest = optionListCache.keys().next().value;
+        if (oldest !== undefined) optionListCache.delete(oldest);
+    }
+    optionListCache.set(key, value);
+    return value;
+}
+
+/** Collision-free key from every input part (length-prefixed encoding). */
+function _optionKey(...parts) {
+    return parts
+        .map(function (part) { return String(part == null ? '' : part); })
+        .map(function (part) { return part.length + ':' + part; })
+        .join('|');
+}
+
+function _buildOptionsFrom(list, selected) {
+    return list.map((item) => {
+        const value = String(item?.value ?? '');
+        const label = String(item?.label ?? '');
+        const isSelected = value === String(selected ?? '');
+        return `<option value="${escapeHtml(value)}"${isSelected ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+    }).join('');
+}
+
+/**
+ * Build the `<option>` markup for a select from an ordered list of
+ * `{ value, label }` descriptors, memoized in a bounded LRU cache. Every
+ * value and label is escaped with the canonical escaper on misses; the
+ * selected value (when given) marks the matching option. The key encodes
+ * every input, so a change can never return stale markup.
+ */
+export function buildOptionsHtml(items, selected = '') {
+    const list = Array.isArray(items) ? items : [];
+    const serialized = list.map((item) => [item?.value, item?.label]);
+    const key = _optionKey(JSON.stringify(serialized), selected);
+    return _memoOptionList(key, function () {
+        return _buildOptionsFrom(list, selected);
+    });
+}
+
+// The filter-operator set is a module constant, so its key is computed once at
+// load time. Both panels render it with no selection on every panel render;
+// this precomputed key keeps that hot path to a single bounded-map lookup
+// instead of re-serializing the descriptor list on every call.
+const _FILTER_OPS_KEY = _optionKey(
+    JSON.stringify(FILTER_OPERATORS.map((o) => [o.value, o.label])),
+    '',
+);
+
+/** Memoized `<option>` markup for the shared filter-operator select. */
+export function filterOperatorOptionsHtml(selected = '') {
+    if (selected === '') {
+        return _memoOptionList(_FILTER_OPS_KEY, function () {
+            return _buildOptionsFrom(FILTER_OPERATORS, '');
+        });
+    }
+    return buildOptionsHtml(FILTER_OPERATORS, selected);
+}
 

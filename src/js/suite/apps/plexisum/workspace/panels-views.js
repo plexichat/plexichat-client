@@ -1,6 +1,6 @@
 /** Comment threads, the sheet menu and column filters (with load-more). */
 
-import { FILTER_OPERATORS, cellAddress, columnLabel } from './helpers.js';
+import { FILTER_OPERATORS, cellAddress, columnLabel, filterOperatorOptionsHtml } from './helpers.js';
 import { addSumComment, deleteSumComment, deleteSumSheet, listSumComments, renameSumSheet, resolveSumComment, setSumFreeze } from '../../../../api/sum.js';
 import { MAX_COLUMNS, MAX_ROWS, parseCellAddress } from './helpers.js';
 
@@ -357,7 +357,7 @@ export function installViewPanels(ctx) {
                         </label>
                         <label>Operator
                             <select class="filter-operator">
-                                ${FILTER_OPERATORS.map((o) => `<option value="${o.value}">${o.label}</option>`).join('')}
+                                ${filterOperatorOptionsHtml()}
                             </select>
                         </label>
                         <label>Value <input class="filter-value" type="text" placeholder="Match value"></label>
