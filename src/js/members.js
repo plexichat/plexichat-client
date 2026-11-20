@@ -5,21 +5,16 @@
 // Windowed rendering for large rosters. Exposes window.BoundedList; the member
 // list uses it to cap mounted rows instead of building a node per member.
 import './ui/bounded-list.js';
+// Bounded LRU memoization of the pure per-row render derivations (presence
+// token, escaped initials/name, sanitized avatar colour). The guards still run
+// on every miss; see ui/member-render-safety.js for the full rationale.
+import {
+    normalizePresenceStatus,
+    safeMemberRow,
+} from './ui/member-render-safety.js';
 
 function getSafeRoleColor(color) {
     return typeof color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(color) ? color : '';
-}
-
-// Presence status is supplied by the server (REST getPresence and gateway
-// presence events) and is interpolated into CSS class names on the member list
-// and the profile sheet. Restrict it to the tokens the client actually styles:
-// a crafted value such as "online hidden" or "dnd admin-badge" would otherwise
-// inject arbitrary classes, allowing a hostile server to restyle or hide parts
-// of the profile modal (UI redressing). Anything unknown degrades to "offline",
-// which is the same fallback createMemberItem has always used.
-const PRESENCE_STATUSES = new Set(['online', 'idle', 'dnd', 'offline']);
-function normalizePresenceStatus(status) {
-    return PRESENCE_STATUSES.has(status) ? status : 'offline';
 }
 
 // Gateway member chunks are untrusted. Bound both the number of entries one
@@ -270,26 +265,23 @@ function createMemberItem(member) {
     item.setAttribute('role', 'listitem');
     item.dataset.userId = member.user_id || member.id;
     
-    const presenceClass = normalizePresenceStatus(member.presence?.status);
-    
     // Get member's highest role color
     const roleColor = getMemberRoleColor(member);
     
-    // Build avatar
+    // Build avatar. The per-row derivations are bounded-LRU memoized in
+    // ui/member-render-safety.js: the presence whitelist, the initials filter,
+    // the HTML escaper and the CSS-colour allowlist all still run on every
+    // cache miss, so a memo hit can only ever return an already-validated row.
     const userId = member.user_id || member.id;
     const displayName = member.nickname || member.username || 'Unknown';
-    const initials = typeof getAvatarInitials === 'function' ? getAvatarInitials(displayName) : displayName.charAt(0).toUpperCase();
-    // escapeHtml protects the text nodes, not attributes: the avatar colour
-    // goes into a style attribute, so it has to be a sanitised colour value
-    // rather than whatever the helper returns for an odd user id.
-    const avatarColor = sanitizeCssColor(getAvatarColor(userId));
-    
+    const row = safeMemberRow(displayName, member.presence?.status, getAvatarColor(userId));
+
     item.innerHTML = `
-        <div class="member-avatar" style="background: ${avatarColor}">
-            <span class="avatar-initials">${window.escapeHtml(initials)}</span>
-            <span class="presence-dot ${presenceClass}"></span>
+        <div class="member-avatar" style="background: ${row.avatarColor}">
+            <span class="avatar-initials">${row.initials}</span>
+            <span class="presence-dot ${row.presenceClass}"></span>
         </div>
-        <span class="member-name">${window.escapeHtml(displayName)}</span>
+        <span class="member-name">${row.name}</span>
     `;
 
     if (roleColor) {
