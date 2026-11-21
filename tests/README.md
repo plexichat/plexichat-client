@@ -40,12 +40,22 @@ Before you run the tests, make sure you have:
 
 ### Run the unit suite
 
-The unit suite uses Node's built-in test runner (the glob is expanded by the
-shell, so it is left unquoted):
+The unit suite uses Node's built-in test runner. Run it through the npm script,
+which routes every `node --test` process through a memory-capped wrapper (the
+glob is expanded by the shell, so it is left unquoted):
 
 ```bash
-node --test tests/unit/*.test.mjs
+npm run test:unit
 ```
+
+`scripts/run-node-test.mjs` appends `--max-old-space-size=512` to `NODE_OPTIONS`
+(so each test worker dies on a ~450 MB heap instead of growing) and, on POSIX,
+adds an 8 GiB `ulimit -v` backstop for native allocations. This is deliberate:
+a failing assertion that deep-diffs happy-dom DOM objects once grew at ~100 MB/s
+and exhausted ~30 GB of swap, freezing the host. Prefer the npm scripts (or call
+the wrapper directly) over a bare `node --test`, or the cap is bypassed. Windows
+has no `ulimit`, so only the V8 cap applies there; the backstop is overridable
+with `PLEXICHAT_TEST_VMEM_KB`.
 
 ### Run the end-to-end suite
 

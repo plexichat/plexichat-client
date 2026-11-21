@@ -13,9 +13,9 @@
     "test:chromium": "npx playwright test --project=chromium",
     "test:mobile": "npx playwright test --project=mobile-chrome --project=mobile-safari",
     "test:debug": "npx playwright test --debug",
-    "test:unit": "node --test tests/unit/*.test.mjs",
-    "test:unit:watch": "node --test --watch tests/unit/*.test.mjs",
-    "test:unit:coverage": "node --test --experimental-test-coverage tests/unit/*.test.mjs",
+    "test:unit": "node scripts/run-node-test.mjs tests/unit/*.test.mjs",
+    "test:unit:watch": "node scripts/run-node-test.mjs --watch tests/unit/*.test.mjs",
+    "test:unit:coverage": "node scripts/run-node-test.mjs --experimental-test-coverage tests/unit/*.test.mjs",
     "test:report": "npx playwright show-report test-results/html-report",
     "playwright:install": "npx playwright install",
     "bench": "node scripts/bench.cjs",
@@ -40,7 +40,7 @@
     "lint:secrets": "node scripts/check-secrets-baseline.mjs",
     "lint:permissions": "node scripts/check-ci-permissions.mjs",
     "lint:checksums": "node scripts/check-artifact-checksums.mjs",
-    "test:supply-chain": "node --test scripts/supply-chain-regression.test.mjs"
+    "test:supply-chain": "node scripts/run-node-test.mjs scripts/supply-chain-regression.test.mjs"
   },
   "keywords": [
     "plexichat",
