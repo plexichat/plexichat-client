@@ -16,15 +16,17 @@
 // serve a stale result. Keys are stored in Maps, so hostile ids such as
 // `"__proto__"` are safe.
 
-/** Diagnostics for perf tests: index builds and per-result key lookups. */
-export const appIndexStats = { builds: 0, lookups: 0 };
+/** Diagnostics for perf tests: index builds, per-result key lookups and maps actually materialised. */
+export const appIndexStats = { builds: 0, lookups: 0, mapBuilds: 0 };
 
 export function resetAppIndexStats() {
     appIndexStats.builds = 0;
     appIndexStats.lookups = 0;
+    appIndexStats.mapBuilds = 0;
 }
 
 function indexById(list) {
+    appIndexStats.mapBuilds += 1;
     const map = new Map();
     if (!Array.isArray(list)) return map;
     for (const entry of list) {
@@ -32,6 +34,19 @@ function indexById(list) {
         const id = entry.id;
         // Match `.find()`'s first-match-wins behaviour.
         if (!map.has(id)) map.set(id, entry);
+    }
+    return map;
+}
+
+function indexByArtifactType(list) {
+    appIndexStats.mapBuilds += 1;
+    const map = new Map();
+    if (!Array.isArray(list)) return map;
+    for (const entry of list) {
+        if (entry == null || !Array.isArray(entry.artifactTypes)) continue;
+        for (const type of entry.artifactTypes) {
+            if (!map.has(type)) map.set(type, entry);
+        }
     }
     return map;
 }
@@ -46,31 +61,36 @@ function indexById(list) {
 export function createAppIndex(apps = [], manifests = []) {
     appIndexStats.builds += 1;
 
-    const manifestById = indexById(manifests);
-    const manifestByType = new Map();
-    if (Array.isArray(manifests)) {
-        for (const manifest of manifests) {
-            if (manifest == null || !Array.isArray(manifest.artifactTypes)) continue;
-            for (const type of manifest.artifactTypes) {
-                if (!manifestByType.has(type)) manifestByType.set(type, manifest);
-            }
-        }
-    }
-    const appById = indexById(apps);
+    // The three catalogs used to be turned into three Maps eagerly on every
+    // call, even by renderers that resolve nothing (an empty feed/recent list
+    // still built all three before returning its empty-state view) and by feed
+    // cards that only ever need the app-by-id map. Each map is now built on
+    // first use instead. Nothing is cached across calls: a fresh index still
+    // sees the current catalogs, so a server overlay or account switch can
+    // never be answered with a stale lookup.
+    let manifestById;
+    let manifestByType;
+    let appById;
+
+    const byId = () => (manifestById ||= indexById(manifests));
+    const byType = () => (manifestByType ||= indexByArtifactType(manifests));
+    const appsById = () => (appById ||= indexById(apps));
 
     return {
         /** Resolve by app id, then by artifact type — mirrors the old `|| find()`. */
         manifestFor(item) {
             appIndexStats.lookups += 2;
-            return manifestById.get(item?.appId)
-                || manifestByType.get(item?.artifactType)
+            // Short-circuiting means a by-id hit never materialises the
+            // artifact-type map at all.
+            return byId().get(item?.appId)
+                || byType().get(item?.artifactType)
                 || null;
         },
         /** Resolve the openable app record, falling back to the manifest. */
         appFor(manifest) {
             appIndexStats.lookups += 1;
             const id = manifest ? manifest.id : undefined;
-            return appById.get(id) || manifest || null;
+            return appsById().get(id) || manifest || null;
         },
     };
 }
