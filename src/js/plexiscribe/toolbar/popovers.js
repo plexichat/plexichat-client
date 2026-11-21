@@ -441,7 +441,9 @@ export function openMailMergePopover(anchor, editor) {
         var bodyText = editor ? (editor.textContent || "") : "";
         var fields = extractFields(bodyText);
         var missing = missingFields(bodyText, rows);
-        var merged = mergeAll(bodyText, rows, 3);
+        // The preview appends via createTextNode (inert text), so keep literal
+        // characters literal here; the apply path below uses the safe default.
+        var merged = mergeAll(bodyText, rows, 3, { escapeValues: false });
 
         result.innerHTML = "";
         var meta = document.createElement("div");

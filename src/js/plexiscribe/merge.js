@@ -6,6 +6,14 @@
  * unit-tested in isolation.
  */
 
+// Mail-merge data (CSV/JSON pasted by the user, or loaded from a shared source)
+// is untrusted. The "apply" path substitutes into `editor.innerHTML`, so a
+// record value carrying markup (e.g. `<img src=x onerror=...>`) used to become
+// a LIVE element in the document — and, once that document is saved, stored
+// XSS for everyone who opens it. Use the immutable static escaper, not the
+// clobberable `window.escapeHtml` bridge.
+import { escapeHtml } from '../ui/sanitize.js';
+
 const FIELD_RE = /\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g;
 
 /**
@@ -102,16 +110,31 @@ export function extractFields(text) {
 
 /**
  * Substitute a single record into a document body, replacing {{Field}} tokens.
- * Unknown fields become an empty string.
+ * Unknown/inherited fields become an empty string.
+ *
+ * Substituted values are HTML-escaped by default (FAIL CLOSED): the HTML mail-
+ * merge "apply" path injects the result into `editor.innerHTML`, so an
+ * unescaped field value such as `<img onerror=...>` is a stored-XSS vector.
+ * Callers that render the result as inert text (the plain-text preview, which
+ * appends via `document.createTextNode`) can opt out with
+ * `{ escapeValues: false }`.
+ *
  * @param {string} body
  * @param {Object} record
+ * @param {{escapeValues?: boolean}} [options]
  * @returns {string}
  */
-export function applyRecord(body, record) {
+export function applyRecord(body, record, options) {
   const rec = record || {};
+  const escapeValues = !options || options.escapeValues !== false;
   return String(body == null ? "" : body).replace(FIELD_RE, function (_m, name) {
+    // Own-property only: a field named `__proto__`, `constructor` or `toString`
+    // must never resolve to an inherited value (prototype pollution / injected
+    // "[object Object]" or function source).
+    if (!Object.prototype.hasOwnProperty.call(rec, name)) return "";
     const val = rec[name];
-    return val == null ? "" : String(val);
+    const text = val == null ? "" : String(val);
+    return escapeValues ? escapeHtml(text) : text;
   });
 }
 
@@ -120,11 +143,12 @@ export function applyRecord(body, record) {
  * @param {string} body
  * @param {Array<Object>} rows
  * @param {number} maxRows
+ * @param {{escapeValues?: boolean}} [options]
  * @returns {Array<string>}
  */
-export function mergeAll(body, rows, maxRows) {
+export function mergeAll(body, rows, maxRows, options) {
   const limit = Number.isFinite(maxRows) ? Math.max(1, maxRows) : 100;
-  return (rows || []).slice(0, limit).map((r) => applyRecord(body, r));
+  return (rows || []).slice(0, limit).map((r) => applyRecord(body, r, options));
 }
 
 /**
