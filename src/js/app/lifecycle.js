@@ -174,6 +174,11 @@ function clearInMemoryUserState() {
   // must drop loaded and in-flight avatars so user A's image can never be
   // painted onto user B's element after the switch.
   try { revokeAvatarCaches(); } catch { /* avatar caches unavailable */ }
+  // Server-activity markers are keyed by gateway-supplied server ids and are
+  // not namespaced by user. Drop them on a same-tab account switch so user A's
+  // activity dots can never leak into user B's session. Resolved via the window
+  // seam (set by the servers module) to avoid an import cycle during boot.
+  try { globalThis.window?.clearServerActivity?.(); } catch { /* activity map unavailable */ }
   try {
     const state = globalThis.AppState || (globalThis.window && globalThis.window.AppState);
     if (!state) return;
