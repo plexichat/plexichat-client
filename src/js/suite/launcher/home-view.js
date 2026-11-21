@@ -54,6 +54,7 @@ import {
     PLEXISUITE_APP_MANIFESTS,
     getSuiteAppManifest,
 } from '../registry/app-manifests.js';
+import { createAppIndex } from './recent-app-index.js';
 import {
 } from '../shared/navigation.js';
 import {
@@ -166,6 +167,10 @@ export function renderApps() {
 export function renderRecent(items = state.recent) {
     const { recentGrid } = elements();
     if (!recentGrid) return;
+    // Search results / recents are rendered a card at a time. Index the app and
+    // manifest catalogs once per render instead of running three linear scans
+    // for every card (see recent-app-index.js).
+    const appIndex = createAppIndex(state.apps, PLEXISUITE_APP_MANIFESTS);
     recentGrid.classList.remove('plexisuite-workspace-grid', 'plexisuite-domain-grid');
     recentGrid.innerHTML = '';
     const visible = Array.isArray(items) ? items.slice(0, MAX_HOME_ITEMS) : [];
@@ -184,13 +189,12 @@ export function renderRecent(items = state.recent) {
     }
 
     for (const item of visible) {
-        const manifest = getSuiteAppManifest(item.appId) ||
-            PLEXISUITE_APP_MANIFESTS.find((entry) => entry.artifactTypes.includes(item.artifactType));
+        const manifest = appIndex.manifestFor(item);
         const card = document.createElement('button');
         card.type = 'button';
         card.className = 'plexisuite-recent-card';
         card.dataset.itemId = item.id || '';
-        const recentApp = state.apps.find((app) => app.id === manifest?.id) || manifest;
+        const recentApp = appIndex.appFor(manifest);
         if (!isAppOpenable(recentApp)) {
             card.disabled = true;
             card.setAttribute('aria-disabled', 'true');
@@ -223,6 +227,7 @@ export function renderRecent(items = state.recent) {
 
 export function renderFeedItems(items, grid, status, emptyTitle, emptyDetail, icon = 'sparkle') {
     if (!grid) return;
+    const appIndex = createAppIndex(state.apps, PLEXISUITE_APP_MANIFESTS);
     grid.innerHTML = '';
     const visible = Array.isArray(items) ? items.slice(0, MAX_HOME_ITEMS) : [];
     if (!visible.length) {
@@ -262,7 +267,7 @@ export function renderFeedItems(items, grid, status, emptyTitle, emptyDetail, ic
             timestamp.textContent = new Date(value).toLocaleDateString();
         }
         card.appendChild(timestamp);
-        if (manifest && isAppOpenable(state.apps.find((app) => app.id === manifest.id) || manifest)) {
+        if (manifest && isAppOpenable(appIndex.appFor(manifest))) {
             card.addEventListener('click', () => ctx.openAppHome(manifest.id, item));
         } else {
             card.disabled = true;
@@ -304,11 +309,11 @@ export function renderJumpBackIn() {
         grid.appendChild(empty);
         return;
     }
+    const appIndex = createAppIndex(state.apps, PLEXISUITE_APP_MANIFESTS);
     for (const item of items) {
-        const manifest = getSuiteAppManifest(item.appId) ||
-            PLEXISUITE_APP_MANIFESTS.find((entry) => entry.artifactTypes.includes(item.artifactType));
+        const manifest = appIndex.manifestFor(item);
         if (!manifest) continue;
-        const app = state.apps.find((entry) => entry.id === manifest.id) || manifest;
+        const app = appIndex.appFor(manifest);
         const card = document.createElement('button');
         card.type = 'button';
         card.className = `plexisuite-jump-card suite-app-${manifest.color || manifest.id}`;
