@@ -55,6 +55,60 @@ export async function showThreadSlowmodeDialog(channelOrThreadId) {
 const _threadsCache = {}; // channelId -> threads[]
 let _activeThreadId = null;
 
+// The thread list is private per-user content: thread names (including private
+// threads), ids, states and message counts. Both the module-level cache above
+// and its AppState.threads mirror are keyed ONLY by channel id, so an in-tab
+// account switch leaves user A's thread rows mounted for user B. The storage
+// / API layers below are credential-scoped, but these two in-memory copies are
+// not. Track the owner of the in-memory cache and drop it on identity change.
+let _threadsCacheOwner = undefined;
+
+function threadCacheOwner() {
+    try {
+        const state = globalThis.window?.AppState || globalThis.AppState;
+        const id = state?.currentUser?.id;
+        return id === null || id === undefined || id === '' ? 'anonymous' : String(id);
+    } catch {
+        return 'anonymous';
+    }
+}
+
+/**
+ * Fail-closed account-switch seam for the in-memory thread cache.
+ * reconcileUserScopedCache() (app/lifecycle.js) calls this on a reconcile; the
+ * cache accessors also call it so a stale thread list is never served even if
+ * the canonical switch hook was bypassed. A window seam avoids an import cycle.
+ * @returns {string} the owner whose thread cache is now current
+ */
+export function syncThreadCacheOwner() {
+    const owner = threadCacheOwner();
+    if (owner === _threadsCacheOwner) return owner;
+    const hadOwner = _threadsCacheOwner !== undefined;
+    _threadsCacheOwner = owner;
+    // First observation (module load / bare pre-boot render): the cache is
+    // empty, so only an actual *change* of owner drops state — otherwise a
+    // render before boot could wipe a list a caller had just fetched.
+    if (!hadOwner) return owner;
+
+    for (const key of Object.keys(_threadsCache)) delete _threadsCache[key];
+    _activeThreadId = null;
+    try {
+        const state = globalThis.AppState || globalThis.window?.AppState;
+        if (state) state.threads = undefined;
+    } catch { /* state not available in this context */ }
+    return owner;
+}
+if (typeof window !== 'undefined') window.syncThreadCacheOwner = syncThreadCacheOwner;
+
+/** Diagnostics seam: current cache owner and live entry count. */
+export function getThreadCacheStats() {
+    return {
+        owner: _threadsCacheOwner,
+        channels: Object.keys(_threadsCache).length,
+        activeThreadId: _activeThreadId,
+    };
+}
+
 /**
  * Normalize a thread message timestamp to a Date.
  *
@@ -100,6 +154,9 @@ async function runThreadAction(call, message, tone = 'success') {
 
 export async function fetchThreadsForChannel(channelId) {
     if (!channelId) return [];
+    // Never repopulate a previous account's cache: reconcile the owner before
+    // the fetch below can write to _threadsCache / AppState.threads.
+    syncThreadCacheOwner();
     try {
         const res = await PlexiAPI.listChannelThreads(channelId);
         if (res.error) return [];
@@ -113,6 +170,9 @@ export async function fetchThreadsForChannel(channelId) {
 }
 
 export function getCachedThreads(channelId) {
+    // Fail closed: a stale thread list must never be painted for a new account,
+    // even if the canonical switch hook was bypassed.
+    syncThreadCacheOwner();
     return _threadsCache[String(channelId)] || (AppState.threads && AppState.threads[String(channelId)]) || [];
 }
 
@@ -251,6 +311,7 @@ export async function showCreateThreadModal(parentMessageId=null) {
 }
 
 export async function openThread(threadId) {
+    syncThreadCacheOwner();
     _activeThreadId = String(threadId);
     let drawer = document.getElementById('thread-drawer');
     if (!drawer) {

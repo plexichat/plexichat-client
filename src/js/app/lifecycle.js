@@ -224,6 +224,13 @@ export function reconcileUserScopedCache(userId) {
   // switch leaves user A's notifications mounted for user B. A window seam
   // avoids an import cycle; notifications.js registers the hook when it loads.
   try { globalThis.window?.syncNotificationFeedOwner?.(); } catch { /* notification feed unavailable */ }
+  // Observe the thread cache's owner on EVERY reconcile (not only on a switch)
+  // so a later switch is detectable. The threads pane caches private thread
+  // names/ids/states keyed only by channel id in module state; a same-tab
+  // account switch would otherwise leave user A's thread list mounted for
+  // user B. A window seam avoids an import cycle; features/thread.js registers
+  // the hook when it loads.
+  try { globalThis.window?.syncThreadCacheOwner?.(); } catch { /* thread cache unavailable */ }
   let switched = false;
   try {
     const key = "plexichat-active-user-id";
