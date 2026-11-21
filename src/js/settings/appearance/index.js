@@ -35,6 +35,10 @@ export function setupTheme() {
                 window.showToast('Failed to update theme', 'error');
                 return;
             }
+            if (outcome && outcome.unsynced) {
+                window.showToast('Theme applied on this device but not synced', 'info');
+                return;
+            }
             window.showToast('Theme updated', 'success');
         });
     });
@@ -52,6 +56,10 @@ export function setupTheme() {
                     if (prevInput) prevInput.checked = true;
                 }
                 window.showToast('Failed to update accent color', 'error');
+                return;
+            }
+            if (outcome && outcome.unsynced) {
+                window.showToast('Accent color applied on this device but not synced', 'info');
                 return;
             }
             window.showToast('Accent color updated', 'success');
@@ -93,6 +101,10 @@ export function setupTheme() {
             return;
         }
         if (fontSizeInput) lastSavedFontSize = normalizeFontSize(fontSizeInput.value);
+        if (outcome && outcome.unsynced) {
+            window.showToast('Font size applied on this device but not synced', 'info');
+            return;
+        }
         window.showToast('Font size updated', 'success');
     });
 
@@ -108,6 +120,10 @@ export function setupTheme() {
         }
         document.body.classList.toggle('compact-mode', requested);
         writeLocalSetting('plexichat-compact', requested.toString());
+        if (outcome && outcome.unsynced) {
+            window.showToast('Compact mode applied on this device but not synced', 'info');
+            return;
+        }
         window.showToast('Compact mode ' + (requested ? 'enabled' : 'disabled'), 'success');
     });
 
@@ -141,6 +157,10 @@ export function setupTheme() {
         }
         document.body.classList.toggle('hide-timestamps', !requested);
         writeLocalSetting('plexichat-hide-timestamps', (!requested).toString());
+        if (outcome && outcome.unsynced) {
+            window.showToast('Timestamp visibility applied on this device but not synced', 'info');
+            return;
+        }
         window.showToast('Timestamp visibility updated', 'success');
     });
 
@@ -159,6 +179,10 @@ export function setupTheme() {
             return;
         }
         writeLocalSetting('plexichat-collapsible-sidebar', requested.toString());
+        if (outcome && outcome.unsynced) {
+            window.showToast('Sidebar toggle applied on this device but not synced', 'info');
+            return;
+        }
         window.showToast(
             'Sidebar toggle ' + (requested ? 'enabled' : 'disabled') + '. Refresh to apply.',
             'success',
@@ -182,6 +206,10 @@ export function setupTheme() {
                     if (prevInput) prevInput.checked = true;
                 }
                 window.showToast('Failed to update layout mode', 'error');
+                return;
+            }
+            if (outcome && outcome.unsynced) {
+                window.showToast('Layout mode applied on this device but not synced', 'info');
                 return;
             }
             window.showToast('Layout mode updated', 'success');

@@ -376,11 +376,24 @@ function _sendSettingSync(key, value) {
     const api = typeof window !== 'undefined' ? window.PlexiAPI : null;
     if (!api) return Promise.resolve({ ok: true });
 
-    const outcomeOf = (result) =>
-        result && result.error ? { ok: false, error: result.error } : { ok: true };
+    // Only a server *refusal* of the value may revert the control. `error.code`
+    // carries the HTTP status for a server answer and 0 for a transport
+    // failure, so an offline moment, a timeout, a 5xx or a rate limit says
+    // nothing about the value the user chose -- reverting on those undid a
+    // change that had actually been applied locally. Those outcomes are marked
+    // `unsynced` instead: the local value stays, and the next change re-sends.
+    const outcomeOf = (result) => {
+        if (!result || !result.error) return { ok: true };
+        const status = Number(result.error.code);
+        const refused =
+            Number.isFinite(status) && status >= 400 && status < 500 && status !== 408 && status !== 429;
+        if (refused) return { ok: false, refused: true, error: result.error };
+        console.warn(`Setting ${key} could not reach the server:`, result.error);
+        return { ok: true, unsynced: true, error: result.error };
+    };
     const failed = (err) => {
         console.warn(`Failed to sync ${key} to cloud:`, err);
-        return { ok: false, error: err };
+        return { ok: true, unsynced: true, error: err };
     };
 
     // Messaging settings have their own structured API.
