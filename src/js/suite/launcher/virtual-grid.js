@@ -43,7 +43,7 @@ export function computeWindow({
     const rowsWanted = Math.min(visibleRows + os * 2, maxRows);
 
     let startRow = Math.max(0, firstVisibleRow - os);
-    let endRow = Math.min(totalRows, startRow + rowsWanted);
+    const endRow = Math.min(totalRows, startRow + rowsWanted);
     if (endRow - startRow < rowsWanted) startRow = Math.max(0, endRow - rowsWanted);
 
     const startIndex = startRow * col;
