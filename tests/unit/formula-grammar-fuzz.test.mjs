@@ -186,22 +186,25 @@ function serverResults(list) {
  * @returns {string[]} One line per disagreement.
  */
 function disagreements(cases) {
-    const engine = createFormulaEngine();
-    const ours = cases.map(({ formula }) => {
-        try {
-            return typed(engine.evaluate(formula, resolver));
-        } catch (error) {
-            return { kind: 'throw', value: String(error && error.message) };
-        }
-    });
     const theirs = serverResults(cases.map(({ formula }) => formula));
+    const engine = createFormulaEngine();
 
     const found = [];
+    // Compare as each case is evaluated instead of materialising every
+    // client-side answer first: the sweep is tens of thousands of cases, and
+    // holding both answer arrays made the peak depend on how many cases exist
+    // rather than on the largest single one.
     cases.forEach(({ name, formula }, index) => {
-        if (!same(ours[index], theirs[index])) {
+        let ours;
+        try {
+            ours = typed(engine.evaluate(formula, resolver));
+        } catch (error) {
+            ours = { kind: 'throw', value: String(error && error.message) };
+        }
+        if (!same(ours, theirs[index])) {
             const subject = name === formula ? formula : `${name}\n      ${formula}`;
             found.push(
-                `${subject}   client ${describe(ours[index])}   server ${describe(theirs[index])}`,
+                `${subject}   client ${describe(ours)}   server ${describe(theirs[index])}`,
             );
         }
     });
