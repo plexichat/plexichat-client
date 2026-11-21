@@ -18,6 +18,16 @@ import { escapeHtml, escapeAttribute } from './ui/sanitize.js';
 // parity; only the DOM is bounded.
 const MAX_RENDERED_NOTIFICATIONS = 30;
 
+// Browser notifications are OS-level overlays, each with its own close timer.
+// A replayed gateway frame (same `tag`) or a flood of distinct tags could
+// otherwise call `new Notification()` without limit, stacking duplicate alerts
+// and 5-second timers. Keep one live notification per tag and cap the total;
+// creating a new one closes the previous entry for that tag and, at the cap,
+// the oldest entry overall. `tag`/`renotify` are browser hints only — they do
+// not stop the JS objects/timers from being allocated, so this bound is client
+// side.
+const MAX_ACTIVE_BROWSER_NOTIFICATIONS = 10;
+
 // Pure values derived from notification fields are memoized across re-renders.
 // The cache is keyed by the primitive inputs, never by the notification object
 // (those are replaced by spread merges in addNotification /
@@ -74,6 +84,10 @@ var NotificationManager = window.NotificationManager || {
     _initialized: false,
     _lastCount: 0,
     _loading: null,
+    // Single in-flight AudioContext.resume() promise (see _playTone). Bounded
+    // to one and reset when the context is recreated; never persists across
+    // contexts or accounts.
+    _resumePromise: null,
 
     // Sound files (base64 or URLs)
     sounds: {
@@ -142,9 +156,31 @@ var NotificationManager = window.NotificationManager || {
             if (!AudioContextClass) return;
             if (!this._audioCtx || this._audioCtx.state === 'closed') {
                 this._audioCtx = new AudioContextClass();
+                // A new context starts a new resume cycle; never let a promise
+                // cached for the old (closed) context leak into this one.
+                this._resumePromise = null;
             }
             const ctx = this._audioCtx;
-            if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+            if (ctx.state === 'suspended') {
+                // resume() is async: state stays 'suspended' until it settles,
+                // so a burst of notifications would otherwise queue one resume
+                // per tone. Coalesce the whole burst behind a single in-flight
+                // promise. The cache is released on settle (and on context
+                // recreation above), so it stays bounded at one promise and
+                // cannot leak across contexts/accounts.
+                if (!this._resumePromise) {
+                    let resume;
+                    try {
+                        resume = ctx.resume();
+                    } catch {
+                        resume = null;
+                    }
+                    const settled = (resume && typeof resume.then === 'function' ? resume : Promise.resolve())
+                        .catch(() => {})
+                        .finally(() => { this._resumePromise = null; });
+                    this._resumePromise = settled;
+                }
+            }
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
             const now = ctx.currentTime;
@@ -524,6 +560,22 @@ var NotificationManager = window.NotificationManager || {
         }
     },
 
+    // Live browser notifications, keyed by `tag` (unique synthetic key when
+    // no tag was supplied). Bounded by MAX_ACTIVE_BROWSER_NOTIFICATIONS below.
+    _activeBrowserNotifications: new Map(),
+    _browserNotifSeq: 0,
+    _maxActiveBrowserNotifications: MAX_ACTIVE_BROWSER_NOTIFICATIONS,
+
+    // Close one tracked notification, cancel its timer and drop its entry.
+    // Idempotent: an already-evicted/expired key is a no-op.
+    _closeBrowserNotification(key) {
+        const entry = this._activeBrowserNotifications.get(key);
+        if (!entry) return;
+        clearTimeout(entry.timer);
+        try { entry.notification.close(); } catch { /* already closed by browser */ }
+        this._activeBrowserNotifications.delete(key);
+    },
+
     // Show browser notification. ``target`` (optional) carries the source
     // { channel_id, message_id, link } so a click can navigate (F10).
     showBrowserNotification(title, body, icon = null, tag = null, target = null) {
@@ -547,7 +599,27 @@ var NotificationManager = window.NotificationManager || {
         };
         
         try {
+            // One key per logical notification. A replay with the same tag
+            // replaces (and closes) the previous overlay instead of stacking a
+            // second one, so duplicate gateway frames cannot spam the user.
+            const key = tag != null
+                ? String(tag)
+                : `__anon__${++this._browserNotifSeq}`;
+            this._closeBrowserNotification(key);
+
+            // Hard cap on live notifications AND their close timers. Without
+            // it a flood of distinct tags grows this map (and the timer heap)
+            // without bound; evict the oldest first so the newest stays visible.
+            while (this._activeBrowserNotifications.size >= this._maxActiveBrowserNotifications) {
+                const oldest = this._activeBrowserNotifications.keys().next().value;
+                if (oldest === undefined) break;
+                this._closeBrowserNotification(oldest);
+            }
+
             const notification = new Notification(title, options);
+            const timer = setTimeout(() => this._closeBrowserNotification(key), 5000);
+            this._activeBrowserNotifications.set(key, { notification, timer });
+
             const navTarget = target;
             notification.onclick = () => {
                 window.focus();
@@ -558,11 +630,8 @@ var NotificationManager = window.NotificationManager || {
                     message_id: navTarget?.message_id ?? null,
                     link: navTarget?.link ?? options.data?.link,
                 });
-                notification.close();
+                this._closeBrowserNotification(key);
             };
-            
-            // Auto-close after 5 seconds
-            setTimeout(() => notification.close(), 5000);
         } catch (err) {
             console.warn('Failed to show notification:', err);
         }
