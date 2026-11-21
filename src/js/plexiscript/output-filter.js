@@ -31,16 +31,39 @@ export function normalizeLevel(kind) {
     if (k === 'log' || k === 'info' || k === 'debug') return 'log';
     return k || 'log';
 }
-export function matchesOutputFilter(entry, filter) {
+/**
+ * Normalize a filter object once into its primitive match keys. This derives
+ * only immutable strings from the filter (`level` lowercased, `query` trimmed
+ * and lowercased) and never touches an entry, so the result can be reused for
+ * the duration of a single filter pass without any stale-lifetime risk. The
+ * previous code recomputed these on every one of up to MAX_OUTPUT_ENTRIES
+ * rows on every filter keystroke.
+ */
+function prepareFilter(filter) {
     var f = filter || {};
-    var level = String(f.level || 'all').toLowerCase();
-    var item = entry || {};
+    return {
+        level: String(f.level || 'all').toLowerCase(),
+        query: String(f.query == null ? '' : f.query).trim().toLowerCase(),
+    };
+}
+
+/** Core row match against already-normalized filter keys. */
+function matchesPrepared(item, level, query) {
     if (level !== 'all' && normalizeLevel(item.kind) !== level) return false;
-    var query = String(f.query == null ? '' : f.query).trim().toLowerCase();
     if (!query) return true;
     return String(item.text == null ? '' : item.text).toLowerCase().indexOf(query) !== -1;
 }
+
+export function matchesOutputFilter(entry, filter) {
+    var prepared = prepareFilter(filter);
+    return matchesPrepared(entry || {}, prepared.level, prepared.query);
+}
 export function filterOutput(entries, filter) {
-    return (Array.isArray(entries) ? entries : []).filter(function (entry) { return matchesOutputFilter(entry, filter); });
+    var prepared = prepareFilter(filter);
+    var level = prepared.level;
+    var query = prepared.query;
+    return (Array.isArray(entries) ? entries : []).filter(function (entry) {
+        return matchesPrepared(entry || {}, level, query);
+    });
 }
 export default { OUTPUT_LEVELS, normalizeLevel, matchesOutputFilter, filterOutput };
