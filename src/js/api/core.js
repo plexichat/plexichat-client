@@ -278,6 +278,16 @@ function clearSessionState() {
   _silentRefreshInFlight.clear();
   _lastSilentRefreshAt.clear();
   _rateLimits.clear();
+  // Session teardown is an authorization withdrawal, not just a credential
+  // wipe. The maps above are API-layer caches, but a resolved Stash signed
+  // media URL (a short-lived capability token) and loaded avatar images live in
+  // module-level UI caches that a cache HIT serves with no credential check.
+  // Without these seams a capability minted under the outgoing session keeps
+  // being handed back after logout / 401 sign-out until its own expiry. Both
+  // calls are no-ops in contexts that never mounted those UIs. Use window
+  // seams: importing the UI modules here would create an import cycle.
+  try { globalThis.window?.invalidateStashCapability?.(); } catch { /* no Stash UI */ }
+  try { globalThis.window?.revokeAvatarCaches?.(); } catch { /* no avatar UI */ }
   safeStorageRemove(localStorage, "plexichat_api_cache");
   cancelScheduledPersistentSave();
   [..._sessionCleanupCallbacks].forEach((callback) => {

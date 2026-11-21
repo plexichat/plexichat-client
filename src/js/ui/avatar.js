@@ -229,6 +229,11 @@ export function revokeAvatarCaches() {
     avatarColorCache.clear();
     avatarInitialsCache.clear();
 }
+// Session teardown (api/core.js#clearSessionState) is an authorization
+// withdrawal too: a loaded avatar must not outlive the session that fetched
+// it. Register the same seam the account-switch reconciliation uses so core.js
+// can revoke these caches without importing this UI module (import cycle).
+if (typeof window !== 'undefined') window.revokeAvatarCaches = revokeAvatarCaches;
 
 /**
  * Run a generated media URL through the client's shared safety gate before it
