@@ -3,6 +3,7 @@
 import {
 } from '../suite/shared/navigation.js';
 import { autoOpenLastChat } from './lifecycle.js';
+import { createAttachmentPreviewUrlCache } from './attachment-preview-urls.js';
 // Filenames are interpolated into innerHTML below. Use the canonical static
 // escapers from ui/sanitize.js, never the mutable `window.escapeHtml` /
 // `window.escapeAttribute` / `window.sanitizeUrl` bridges installed by the UI
@@ -34,16 +35,21 @@ export function queueAttachmentError(file) {
   return null;
 }
 
-export function renderAttachmentPreviews() {
-  let container = document.getElementById("attachment-preview-container");
-  // Revoke URLs from the previous render before replacing its HTML. This
-  // prevents repeated renders/removals from retaining File blobs.
-  for (const url of AppState._attachmentPreviewUrls || []) URL.revokeObjectURL(url);
-  AppState._attachmentPreviewUrls?.clear();
-  const inputContainer = document.getElementById("message-input-container");
+// Lazily initialized because AppState is installed by the UI barrel. The cache
+// owns the full object-URL lifecycle: one URL per File, revoked only when that
+// File leaves the queue. Bounded to the same cap as the queue itself.
+function previewUrlCache() {
+  if (!AppState._attachmentPreviewUrls) {
+    AppState._attachmentPreviewUrls = createAttachmentPreviewUrlCache(MAX_PENDING_ATTACHMENTS);
+  }
+  return AppState._attachmentPreviewUrls;
+}
 
+export function renderAttachmentPreviews() {
+  const inputContainer = document.getElementById("message-input-container");
   if (!inputContainer) return;
 
+  let container = document.getElementById("attachment-preview-container");
   if (!container) {
     container = document.createElement("div");
     container.id = "attachment-preview-container";
@@ -56,25 +62,22 @@ export function renderAttachmentPreviews() {
     inputContainer.insertBefore(container, inputContainer.firstChild);
   }
 
-  if (
-    !AppState.pendingAttachments ||
-    AppState.pendingAttachments.length === 0
-  ) {
-    for (const url of AppState._attachmentPreviewUrls || []) URL.revokeObjectURL(url);
-    AppState._attachmentPreviewUrls?.clear();
-    container.remove();
+  const pending = AppState.pendingAttachments || [];
+  if (pending.length === 0) {
+    clearAttachmentPreviews();
     return;
   }
 
-  container.innerHTML = AppState.pendingAttachments
+  const cache = previewUrlCache();
+  container.innerHTML = pending
     .map((file, index) => {
       const isImage = file.type.startsWith("image/");
       const fileSize = formatFileSize(file.size);
 
       if (isImage) {
-        const url = URL.createObjectURL(file);
-        if (!AppState._attachmentPreviewUrls) AppState._attachmentPreviewUrls = new Set();
-        AppState._attachmentPreviewUrls.add(url);
+        // Reuse the URL minted for this File on the previous render. Only a
+        // newly queued File mints a URL; removals no longer churn every image.
+        const url = cache.get(file);
         return `
                 <div class="attachment-preview-item" data-index="${index}">
                     <div class="preview-image-wrapper">
@@ -103,6 +106,9 @@ export function renderAttachmentPreviews() {
       }
     })
     .join("");
+
+  // Release URLs for files that left the queue since the previous render.
+  cache.prune(pending);
 }
 
 export function removeAttachment(index) {
@@ -115,7 +121,8 @@ export function removeAttachment(index) {
 
 export function clearAttachmentPreviews() {
   AppState.pendingAttachments = [];
-  for (const url of AppState._attachmentPreviewUrls || []) URL.revokeObjectURL(url);
+  // Revoke every live preview URL before dropping the cache so no File blob is
+  // retained and no URL can be reused for a different file or account.
   AppState._attachmentPreviewUrls?.clear();
   const container = document.getElementById("attachment-preview-container");
   if (container) container.remove();
