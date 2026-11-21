@@ -6,6 +6,7 @@ import {
 import { loadCurrentUser } from './user-panel.js';
 import { readStorage } from '../storage.js';
 import { revokeAvatarCaches } from '../ui/avatar.js';
+import { clearResponseCache } from '../api/cache.js';
 
 // Deep links feed decodeURIComponent and then network calls. A malformed
 // percent escape threw out of startup, and an unbounded add_friend / invite
@@ -174,6 +175,11 @@ function clearInMemoryUserState() {
   // must drop loaded and in-flight avatars so user A's image can never be
   // painted onto user B's element after the switch.
   try { revokeAvatarCaches(); } catch { /* avatar caches unavailable */ }
+  // The API response cache is keyed only by `METHOD:endpoint`, with no account
+  // identity. Cookie-only sessions have no JS-visible token, so request()'s
+  // credential-scope guard cannot invalidate it on a same-tab switch; without
+  // this the new account is served the previous account's /users/@me body.
+  try { clearResponseCache(); } catch { /* response cache unavailable */ }
   // Server-activity markers are keyed by gateway-supplied server ids and are
   // not namespaced by user. Drop them on a same-tab account switch so user A's
   // activity dots can never leak into user B's session. Resolved via the window

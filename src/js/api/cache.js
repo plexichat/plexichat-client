@@ -353,6 +353,22 @@ async function invalidateCache(pattern = null) {
 }
 
 /**
+ * Drop every in-memory response/ETag entry synchronously. This is the account
+ * switch / session reconciliation hook: the cache key is only `METHOD:endpoint`
+ * with no account component, and request()'s credential-scope guard only fires
+ * when the bearer-token fingerprint changes — cookie-only sessions have no
+ * JS-visible token, so their scope is identical across two accounts and the
+ * previous account's authenticated GETs would otherwise be served to the next
+ * one. Cancelling a pending save keeps a debounced write from resurrecting the
+ * snapshot that the caller also removes from localStorage.
+ */
+function clearResponseCache() {
+    _cache.clear();
+    _etagCache.clear();
+    cancelScheduledPersistentSave();
+}
+
+/**
  * Schedule persistent cache save.
  */
 function _schedulePersistentSave() {
@@ -552,6 +568,7 @@ export {
     _etagCache,
     _saveTimeout,
     cancelScheduledPersistentSave,
+    clearResponseCache,
     _getCacheTTL,
     configureCacheTTL,
     _getCached,
