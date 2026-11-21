@@ -32,6 +32,7 @@ import { escapeHtml } from '../../../ui/sanitize.js';
 import { createDebounceGate } from '../../shared/search.js';
 import { renderStashItemPreview } from './preview.js';
 import { safeAvatarUrl } from './media-url.js';
+import { safeMediaUrl } from './media-url.js';
 import { createInlineRename, openDeleteDialog } from './dialogs.js';
 import { renderStashEmptyState } from './empty-states.js';
 import { attachFocusTrap, focusFirst } from './focus-trap.js';
@@ -43,6 +44,21 @@ import {
     renderShareLink,
     renderShareSettings,
 } from './sharing.js';
+
+/**
+ * Guard for the stored link URL and redeemed download URLs that reach
+ * `<a>.href` in this workspace. A bare `new URL()` + protocol check is not
+ * enough: the WHATWG parser strips ASCII control characters before resolving,
+ * so `"/\t/evil.example/x"` and a leading `//`, `/\` or `\\` become an
+ * off-site authority even though the protocol is still `https:`. The sibling
+ * viewer path (viewer.js::safeHref) and the inline preview already delegate to
+ * the canonical media-URL guard for exactly these sinks; use the same one so a
+ * hostile redemption response cannot turn a link/download click into an
+ * off-site navigation and every server URL is held to one standard.
+ */
+export function safeHttpUrl(value) {
+    return safeMediaUrl(value);
+}
 
 export function mountStashWorkspace(container, item, { onBack } = {}) {
     if (!container || !item) return;
@@ -314,15 +330,6 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             const type = metadata.content_type || 'file';
             $('.plexistash-file-value').textContent =
                 `${type}${size ? ` · ${formatBytes(size)}` : ''}`;
-        }
-    }
-
-    function safeHttpUrl(value) {
-        try {
-            const parsed = new URL(String(value || ''), window.location.origin);
-            return /^https?:$/.test(parsed.protocol) ? parsed.href : null;
-        } catch {
-            return null;
         }
     }
 
