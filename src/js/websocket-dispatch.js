@@ -17,6 +17,7 @@
  * through those bridges turned the innerHTML sinks below into stored XSS.
  */
 import { escapeHtml, escapeAttribute, escapeCssSelector } from './ui/sanitize.js';
+import { isBlockedUserId } from './friends/events/index.js';
 
 // Payload fields below are interpolated into an HTML attribute. Escape with
 // the statically imported escaper, never a mutable window bridge. A hostile
@@ -383,8 +384,15 @@ export function handleGatewayDispatch(manager, eventType, data) {
 
         case 'RELATIONSHIP_ADD':
             handleRelationshipAdd(data);
-            // Trigger notification for friend requests
-            if (data.status === 'pending_incoming' && typeof NotificationManager !== 'undefined') {
+            // A blocked id is a privacy boundary owned by the user, not by the
+            // server. A forged/relayed pending_incoming frame for a blocked
+            // actor must not produce a friend-request notification even if a
+            // relayer keeps replaying it. Check the same local block list the
+            // relationship handler uses, after that handler has applied the
+            // event (a fresh 'blocked' add must be honoured immediately).
+            if (data.status === 'pending_incoming' &&
+                !isBlockedUserId(data.user_id) &&
+                typeof NotificationManager !== 'undefined') {
                 NotificationManager.onFriendRequest(data);
             }
             break;
