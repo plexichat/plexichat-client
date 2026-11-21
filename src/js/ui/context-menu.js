@@ -16,6 +16,36 @@ function sanitizeIconClasses(value) {
 }
 
 /**
+ * Stable key for the renderable part of a menu definition. Handlers are
+ * deliberately excluded: they are closures (not JSON-serializable) and do not
+ * affect the DOM. Click dispatch resolves against the *latest* items array via
+ * `ContextMenu._currentItems`, so reusing rows for two byte-identical menus
+ * that carry different handlers can never fire a stale / cross-user handler.
+ *
+ * @param {ContextMenuItem[]} items
+ * @returns {string|null} null when the definition cannot be keyed, which falls
+ *  back to the always-rebuild path.
+ */
+function menuRenderKey(items) {
+    if (!Array.isArray(items)) return null;
+    try {
+        return JSON.stringify(items.map((item) => ({
+            separator: !!item?.separator,
+            loading: !!item?.loading,
+            danger: !!item?.danger,
+            label: item?.label == null ? '' : String(item.label),
+            action: item?.action == null ? '' : String(item.action),
+            icon: item?.icon ? String(item.icon) : '',
+            iconClass: item?.iconClass ? String(item.iconClass) : '',
+        })));
+    } catch {
+        // A hostile value threw while being stringified. Rebuild unconditionally
+        // rather than risk an incorrect cache hit.
+        return null;
+    }
+}
+
+/**
  * Context menu item
  * @typedef {Object} ContextMenuItem
  * @property {string} [label] - Item label
@@ -43,6 +73,18 @@ const ContextMenu = {
 
     /** True while a menu is open; gates the global keydown handler. */
     _isOpen: false,
+
+    /** Latest item definition; row clicks always resolve against this. */
+    _currentItems: null,
+
+    /**
+     * Memoized render. One key + the container it belongs to (bounded state:
+     * never more than one cached render, so this cannot grow without limit).
+     */
+    _cachedKey: null,
+    _cachedContainer: null,
+    _cachedFirstChild: null,
+    _cachedChildCount: -1,
 
     /**
      * Initialize context menu
@@ -116,8 +158,29 @@ const ContextMenu = {
 
         this._previouslyFocused = document.activeElement;
         this._isOpen = true;
+        // Rows resolve their handler against this reference on click. Keeping
+        // it current is what makes a reused DOM tree safe across menus that
+        // look identical but belong to different users/messages.
+        this._currentItems = items;
 
         const itemsContainer = this.element.querySelector('.context-menu-items');
+        const key = menuRenderKey(items);
+        // Reuse the previous render only when the definition is byte-identical
+        // AND those nodes are still the container's children. Anchoring to the
+        // container (and its first child) prevents stale/cross-menu state when
+        // the menu is remounted or the container is repopulated elsewhere.
+        const canReuse = key !== null &&
+            this._cachedKey === key &&
+            this._cachedContainer === itemsContainer &&
+            (this._cachedFirstChild
+                ? this._cachedFirstChild.parentNode === itemsContainer
+                : itemsContainer.childNodes.length === 0) &&
+            itemsContainer.childNodes.length === this._cachedChildCount;
+
+        // On a cache hit skip both the teardown and the rebuild below; the
+        // mounted rows are byte-identical to what this definition renders.
+        if (!canReuse) itemsContainer.replaceChildren();
+
         // Rows are dispatched by their INDEX in `items`, not by their `action`
         // string. Actions are only unique by convention: the reaction hover
         // list renders one row per emoji all with `action: 'reaction'`, and the
@@ -132,9 +195,7 @@ const ContextMenu = {
         // bridges; when a bridge was absent or clobbered (DOM clobbering) the
         // unescaped value was parsed as markup and could inject event handlers.
         // Constructing nodes removes that parsing step entirely.
-        itemsContainer.replaceChildren();
-
-        items.forEach((item, index) => {
+        (canReuse ? [] : items).forEach((item, index) => {
             if (item.separator) {
                 const separator = document.createElement('div');
                 separator.className = 'context-menu-separator';
@@ -192,13 +253,23 @@ const ContextMenu = {
 
             row.addEventListener('click', () => {
                 const itemIndex = Number.parseInt(row.dataset.itemIndex, 10);
-                const resolved = Number.isInteger(itemIndex) ? items[itemIndex] : undefined;
+                // Resolve against the current definition, never the one that
+                // happened to build this node: a reused row may now belong to
+                // a different user/message with a different handler.
+                const resolved = Number.isInteger(itemIndex) ? this._currentItems?.[itemIndex] : undefined;
                 if (resolved && resolved.handler) resolved.handler();
                 this.hide();
             });
 
             itemsContainer.appendChild(row);
         });
+
+        if (!canReuse && key !== null) {
+            this._cachedKey = key;
+            this._cachedContainer = itemsContainer;
+            this._cachedFirstChild = itemsContainer.firstChild;
+            this._cachedChildCount = itemsContainer.childNodes.length;
+        }
 
         this.element.setAttribute('role', 'menu');
         const container = this.element.querySelector('.context-menu-items');
