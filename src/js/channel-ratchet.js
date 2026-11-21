@@ -207,6 +207,21 @@ class PlexiRatchet {
   }
 
   /**
+   * Drop every interval held only in this instance's in-memory map.
+   *
+   * The backing `cache` adapter is scoped to the signed-in identity
+   * (state/ratchet.js), but this mirror is keyed only by channel id and is
+   * consulted first in getActiveInterval(). On a same-tab account switch the
+   * old account's intervals would otherwise be served straight from memory —
+   * including when the new account's refresh is denied — so the account-switch
+   * seam calls this to clear the mirror. The scoped backing cache is left
+   * intact: its own per-user keys keep the two accounts isolated.
+   */
+  clearCachedIntervals() {
+    this._intervals.clear();
+  }
+
+  /**
    * Decrypt a v3 envelope.
    * @param {string|number} channelId
    * @param {string|number} messageId

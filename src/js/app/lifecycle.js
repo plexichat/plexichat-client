@@ -231,6 +231,14 @@ export function reconcileUserScopedCache(userId) {
   // user B. A window seam avoids an import cycle; features/thread.js registers
   // the hook when it loads.
   try { globalThis.window?.syncThreadCacheOwner?.(); } catch { /* thread cache unavailable */ }
+  // Observe the ratchet interval mirror's owner on EVERY reconcile (not only
+  // on a switch) so a later switch is detectable. PlexiRatchet's singleton
+  // caches private key material in a module-level, channel-id-keyed map that
+  // is consulted before the identity-scoped backing cache and the network.
+  // Without this, a same-tab account switch leaves user A's intervals usable
+  // for user B even when B's refresh is denied. A window seam avoids an import
+  // cycle; features/ratchet.js registers the hook when it loads.
+  try { globalThis.window?.syncRatchetCacheOwner?.(); } catch { /* ratchet cache unavailable */ }
   let switched = false;
   try {
     const key = "plexichat-active-user-id";
