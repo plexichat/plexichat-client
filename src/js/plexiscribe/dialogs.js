@@ -3,6 +3,10 @@ var FIND_CURRENT_INDEX = -1;
 var DIALOG_OVERLAY = null;
 
 import { replaceSelectionText, replaceSelectionHtml, wrapSelectionInLink } from './format.js';
+// Static escaper, never the mutable `window.escapeHtml` bridge: a clobbered
+// bridge (page script / DOM clobbering) would turn the image caption below into
+// live markup when the fragment is parsed into the editor.
+import { escapeHtml } from '../ui/sanitize.js';
 
 function createOverlay() {
     var existing = document.getElementById("plexiscribe-dialog-overlay");
@@ -344,7 +348,7 @@ export function showInsertImage(editor, url, caption) {
             if (src) {
                 var captionText = captionInput ? captionInput.value : "";
                 var html = '<figure><img src="' + escapeAttr(src) + '" alt="' + escapeAttr(captionText) + '"/>';
-                if (captionText) html += '<figcaption>' + window.escapeHtml(captionText) + '</figcaption>';
+                if (captionText) html += '<figcaption>' + escapeHtml(captionText) + '</figcaption>';
                 html += '</figure>';
                 replaceSelectionHtml(html);
             }
