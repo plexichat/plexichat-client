@@ -339,6 +339,35 @@ export const EmojiPicker = {
     }
 };
 
+/**
+ * Build the id -> sticker index used by the picker's click handler.
+ *
+ * The handler used to walk every pack and every sticker (`String(s.id) ===
+ * String(clickedId)`) for each click: O(total stickers) per selection, with a
+ * fresh `String()` conversion for every sticker it passed. Packs/stickers are
+ * server-controlled and a server can carry thousands of them, so that lookup
+ * grew with a value the client does not control.
+ *
+ * The index is built from the current pack list only (see `_render()` /
+ * `_stickerById()`); it is never retained across a data swap, so it cannot go
+ * stale or leak a sticker belonging to another server/user. First duplicate id
+ * wins, matching the old `.find()` order. Lookup keys are `String(id)`, exactly
+ * as before, and no escaping/URL-gating is touched here.
+ */
+export function buildStickerIndex(packs) {
+    const index = new Map();
+    if (!Array.isArray(packs)) return index;
+    for (const pack of packs) {
+        const stickers = Array.isArray(pack?.stickers) ? pack.stickers : [];
+        for (const sticker of stickers) {
+            if (sticker == null) continue;
+            const key = String(sticker.id);
+            if (!index.has(key)) index.set(key, sticker);
+        }
+    }
+    return index;
+}
+
 export const StickerPicker = {
     element: null,
     callback: null,
@@ -346,6 +375,9 @@ export const StickerPicker = {
     currentServerId: null,
     currentPackId: null,
     loadingServerStickers: false,
+    /** Per-data-set id index; rebuilt on every render, never shared across swaps. */
+    _stickerIndex: null,
+    _stickerIndexSource: null,
 
     init() {
         this.element = document.getElementById('sticker-picker');
@@ -409,8 +441,25 @@ export const StickerPicker = {
     },
 
     _render() {
+        // Rebuild the index from the current packs on each render. `_render()`
+        // is the single funnel through which every `serverPacks` assignment
+        // passes, so the index always describes exactly the data on screen.
+        this._stickerIndexSource = this.serverPacks;
+        this._stickerIndex = buildStickerIndex(this.serverPacks);
         this._renderTabs();
         this._renderPicker();
+    },
+
+    /** O(1) sticker lookup, guarded against a pack swap without a render. */
+    _stickerById(stickerId) {
+        if (this._stickerIndexSource !== this.serverPacks) {
+            // Defensive: if `serverPacks` was replaced behind our back (e.g. a
+            // cross-user switch that skipped `_render()`), rebuild rather than
+            // return a stale/other-user sticker from the previous index.
+            this._stickerIndexSource = this.serverPacks;
+            this._stickerIndex = buildStickerIndex(this.serverPacks);
+        }
+        return this._stickerIndex?.get(String(stickerId)) ?? null;
     },
 
     _renderTabs() {
@@ -481,17 +530,9 @@ export const StickerPicker = {
             if (item && this.callback) {
                 const stickerId = item.dataset.stickerId;
                 // Contract: consumers receive the full sticker object
-                // (id/name/url), not the raw id string.
-                let sticker = null;
-                for (const pack of this.serverPacks) {
-                    const match = (pack.stickers || []).find(
-                        s => String(s.id) === String(stickerId)
-                    );
-                    if (match) {
-                        sticker = match;
-                        break;
-                    }
-                }
+                // (id/name/url), not the raw id string. Resolve it through the
+                // per-data-set index instead of rescanning every pack/sticker.
+                const sticker = this._stickerById(stickerId);
                 if (sticker) {
                     this.callback(sticker);
                     this.hide();
