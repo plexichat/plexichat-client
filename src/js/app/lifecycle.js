@@ -239,6 +239,13 @@ export function reconcileUserScopedCache(userId) {
   // for user B even when B's refresh is denied. A window seam avoids an import
   // cycle; features/ratchet.js registers the hook when it loads.
   try { globalThis.window?.syncRatchetCacheOwner?.(); } catch { /* ratchet cache unavailable */ }
+  // Observe the Stash thumbnail resolver's owner on EVERY reconcile (not only
+  // on a switch) so a later switch is detectable. The resolver caches resolved
+  // signed media URLs in a module-level, item-id-keyed map; a cache HIT runs no
+  // credential check, so without this a same-tab account switch would hand
+  // user B a still-valid URL minted for user A. A window seam avoids an import
+  // cycle; stash-home.js registers the hook when it loads.
+  try { globalThis.window?.syncStashThumbnailOwner?.(); } catch { /* thumbnail cache unavailable */ }
   let switched = false;
   try {
     const key = "plexichat-active-user-id";

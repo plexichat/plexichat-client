@@ -238,6 +238,61 @@ export function setStashViewMode(mode, storage = null) {
 // only costs a fresh ticket the next time that item is rendered.
 export const THUMBNAIL_CACHE_LIMIT = 200;
 
+// A resolved thumbnail URL is a short-lived capability token minted with the
+// signed-in account's credentials. The resolver's cache is keyed ONLY by item
+// id, so a same-tab account switch would otherwise hand user B a still-valid
+// URL that was redeemed for user A (a cache HIT runs no credential check). The
+// ticket/redeem calls are credentialed at the API layer, but the cached URL is
+// not. Track the owner of every live resolver cache and drop them all on an
+// identity change. reconcileUserScopedCache() (app/lifecycle.js) drives this
+// seam, and the resolver also syncs on each call for fail-closed behavior (a
+// switch that bypassed the canonical hook can still never serve a stale URL).
+let _thumbnailOwner = undefined;
+/** Live resolver caches: `{ clear, size }` registrations from the factory. */
+const _thumbnailCaches = new Set();
+
+function currentThumbnailOwner() {
+    try {
+        const state = globalThis.window?.AppState || globalThis.AppState;
+        const id = state && state.currentUser ? state.currentUser.id : null;
+        return id === null || id === undefined || id === '' ? 'anonymous' : String(id);
+    } catch {
+        return 'anonymous';
+    }
+}
+
+/**
+ * Fail-closed account-switch seam for the in-memory signed-URL cache.
+ * reconcileUserScopedCache() calls this on an identity change; the resolver's
+ * entry points also call it so a stale signed URL is never served even if the
+ * canonical switch hook was bypassed.
+ * @returns {string} the owner whose caches are now current
+ */
+export function syncStashThumbnailOwner() {
+    const owner = currentThumbnailOwner();
+    if (owner === _thumbnailOwner) return owner;
+    const hadOwner = _thumbnailOwner !== undefined;
+    _thumbnailOwner = owner;
+    // First observation (module load / bare pre-boot render): the caches are
+    // empty, so only an actual *change* of owner drops state — otherwise a
+    // render before boot would wipe a URL a caller had just resolved.
+    if (!hadOwner) return owner;
+    for (const registration of _thumbnailCaches) {
+        try { registration.clear(); } catch { /* bad registration */ }
+    }
+    return owner;
+}
+if (typeof window !== 'undefined') window.syncStashThumbnailOwner = syncStashThumbnailOwner;
+
+/** Diagnostics seam: current owner and the number of live cached URLs. */
+export function getStashThumbnailCacheStats() {
+    let entries = 0;
+    for (const registration of _thumbnailCaches) {
+        try { entries += registration.size(); } catch { /* bad registration */ }
+    }
+    return { owner: _thumbnailOwner, resolvers: _thumbnailCaches.size, entries };
+}
+
 /**
  * Build a permission-checked thumbnail URL resolver with an in-memory cache.
  *
@@ -254,7 +309,19 @@ export function createThumbnailResolver({
     now = Date.now,
 } = {}) {
     const cache = new Map(); // itemId -> { url, expiresAt }
+    // Register this cache so the account-switch seam can clear it. The set is
+    // bounded in practice (one module-level resolver) but cap registrations so
+    // repeated factory calls cannot pin unbounded closures.
+    const registration = {
+        clear: () => cache.clear(),
+        size: () => cache.size,
+    };
+    if (_thumbnailCaches.size < THUMBNAIL_CACHE_LIMIT) _thumbnailCaches.add(registration);
     return async function resolveThumbnail(itemId) {
+        // Never serve a previous account's signed URL: reconcile the owner
+        // before the cache lookup below can return a URL minted for someone
+        // else.
+        syncStashThumbnailOwner();
         const cached = cache.get(itemId);
         if (cached && cached.expiresAt > now()) return cached.url;
         cache.delete(itemId);
