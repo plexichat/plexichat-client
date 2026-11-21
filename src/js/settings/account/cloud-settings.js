@@ -27,15 +27,15 @@ export async function loadCloudSettingsForSettingsPage() {
         const settings = result?.settings || {};
 
         if (settings.theme) {
+            // The apply* bridge already persists the value to localStorage; an
+            // extra writeStorage here was a redundant synchronous round-trip.
             applyTheme(settings.theme);
-            writeStorage('plexichat-theme', settings.theme);
             const themeInput = findInputByValue('theme', settings.theme);
             if (themeInput) themeInput.checked = true;
         }
 
         if (settings.accent_color) {
             applyAccentColor(settings.accent_color);
-            writeStorage('plexichat-accent', settings.accent_color);
             const accentInput = findInputByValue('accent', settings.accent_color);
             if (accentInput) accentInput.checked = true;
         }
@@ -80,7 +80,6 @@ export async function loadCloudSettingsForSettingsPage() {
 
         if (settings.layout_mode) {
             applyLayoutMode(settings.layout_mode);
-            writeStorage('plexichat-layout-mode', settings.layout_mode);
             const layoutModeInput = findInputByValue('layout-mode', settings.layout_mode);
             if (layoutModeInput) layoutModeInput.checked = true;
         }

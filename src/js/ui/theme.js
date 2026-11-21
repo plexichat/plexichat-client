@@ -17,7 +17,13 @@ export function settingFlag(value) {
 
 export function applyTheme(theme, syncToCloud = false) {
     document.documentElement.setAttribute('data-theme', theme);
-    writeStorage('plexichat-theme', theme);
+    // Applying an already-persisted value (saved-theme bootstrap, a cloud copy
+    // identical to local, a reverted optimistic change) must not issue a
+    // synchronous localStorage write. Only persist when the value actually
+    // changes so theme-init.js still sees it on the next page load.
+    if (readStorage('plexichat-theme') !== theme) {
+        writeStorage('plexichat-theme', theme);
+    }
 
     // Sync to cloud if requested via the canonical debounced writer. Returns
     // the write outcome (a promise resolving {ok, error}) so a caller can
@@ -41,7 +47,10 @@ export function applyLayoutMode(mode, syncToCloud = false) {
     }
 
     document.documentElement.setAttribute('data-layout-mode', mode);
-    writeStorage('plexichat-layout-mode', mode);
+    // See applyTheme: skip redundant writes for a no-op re-apply.
+    if (readStorage('plexichat-layout-mode') !== mode) {
+        writeStorage('plexichat-layout-mode', mode);
+    }
     setupSidebarToggle();
     document.dispatchEvent(new CustomEvent('layoutModeChange', { detail: { mode } }));
 
@@ -56,7 +65,10 @@ export function applyAccentColor(color, syncToCloud = false) {
     const normalized = window.PlexiTheme && typeof window.PlexiTheme.applyAccentVariables === 'function'
         ? window.PlexiTheme.applyAccentVariables(color)
         : color;
-    writeStorage('plexichat-accent', normalized);
+    // See applyTheme: skip redundant writes for a no-op re-apply.
+    if (readStorage('plexichat-accent') !== normalized) {
+        writeStorage('plexichat-accent', normalized);
+    }
 
     // Sync to cloud if requested. Returns the write outcome; see applyTheme.
     if (syncToCloud && window.PlexiAPI) {
@@ -153,14 +165,14 @@ export async function loadCloudSettings() {
 
             // Apply cloud theme if different from local
             if (settings.theme && settings.theme !== readStorage('plexichat-theme')) {
+                // applyTheme already persists the value; a second writeStorage
+                // here was a redundant synchronous localStorage round-trip.
                 applyTheme(settings.theme);
-                writeStorage('plexichat-theme', settings.theme);
             }
 
             // Apply cloud accent color if different from local
             if (settings.accent_color && settings.accent_color !== readStorage('plexichat-accent')) {
                 applyAccentColor(settings.accent_color);
-                writeStorage('plexichat-accent', settings.accent_color);
             }
 
             // Apply cloud font size if different from local. The value comes
@@ -201,7 +213,6 @@ export async function loadCloudSettings() {
             // Apply cloud layout mode
             if (settings.layout_mode && settings.layout_mode !== readStorage('plexichat-layout-mode')) {
                 applyLayoutMode(settings.layout_mode);
-                writeStorage('plexichat-layout-mode', settings.layout_mode);
             }
 
             // Store any other settings for later use
