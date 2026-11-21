@@ -216,6 +216,14 @@ function clearInMemoryUserState() {
 export function reconcileUserScopedCache(userId) {
   if (userId == null) return;
   const identity = String(userId);
+  // Observe the notification feed's owner on EVERY reconcile (not only on a
+  // switch) so a later switch is detectable. The inbox is private per-user
+  // content (titles, previews, sender ids); its feed array, unread badge and
+  // mute set are module-level state whose storage keys are namespaced by user,
+  // but the tab's in-memory copy is not. Without this, a same-tab account
+  // switch leaves user A's notifications mounted for user B. A window seam
+  // avoids an import cycle; notifications.js registers the hook when it loads.
+  try { globalThis.window?.syncNotificationFeedOwner?.(); } catch { /* notification feed unavailable */ }
   let switched = false;
   try {
     const key = "plexichat-active-user-id";

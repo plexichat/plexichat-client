@@ -61,6 +61,63 @@ function cachedFormatTimestamp(createdAt) {
     return cachedDerived('time', `${tsKey}:${clockBucket}`, () => formatTimestamp(createdAt));
 }
 
+// The in-memory inbox is private per-user content (titles, content previews,
+// sender ids). Its localStorage keys are namespaced by user id, but this
+// singleton — the feed array, the badge count, the mute set and the live OS
+// notification overlays — is module-level state that survives an in-tab
+// account switch. Without an owner check a second account inherits the first
+// account's notification bodies under the same tab. Track the owner of the
+// in-memory feed and drop it as soon as the signed-in identity changes.
+let _feedOwner = undefined;
+
+function notificationFeedOwner() {
+    try {
+        const id = globalThis.window?.AppState?.currentUser?.id;
+        return id === null || id === undefined || id === '' ? 'anonymous' : String(id);
+    } catch {
+        return 'anonymous';
+    }
+}
+
+/**
+ * Fail-closed account-switch seam for the in-memory notification state.
+ * reconcileUserScopedCache() (app/lifecycle.js) calls this on an identity
+ * change; the display / mutation entry points also call it so a stale feed is
+ * never painted even if the canonical switch hook was bypassed.
+ * @returns {string} the owner whose feed is now current
+ */
+export function syncNotificationFeedOwner() {
+    const owner = notificationFeedOwner();
+    if (owner === _feedOwner) return owner;
+    const hadOwner = _feedOwner !== undefined;
+    _feedOwner = owner;
+    // First observation of an identity: the in-memory feed is empty at module
+    // load, so there is nothing to reconcile yet. Only a *change* of owner
+    // drops state — otherwise a bare render before boot would wipe a feed a
+    // caller had just populated.
+    if (!hadOwner) return owner;
+
+    NotificationManager.notifications = [];
+    NotificationManager.unreadCount = 0;
+    NotificationManager._lastCount = 0;
+    // Mutes are a per-user preference: reload them from the new account's
+    // scoped key so none of user A's mute ids carry over.
+    if (typeof NotificationManager.loadMutedChannels === 'function') {
+        try { NotificationManager.loadMutedChannels(); } catch {}
+    }
+    // Detach OS-level overlays created for the previous account, including
+    // their close timers, so they cannot be clicked after the switch.
+    const active = NotificationManager._activeBrowserNotifications;
+    if (active && typeof active.forEach === 'function') {
+        for (const key of Array.from(active.keys())) {
+            try { NotificationManager._closeBrowserNotification(key); } catch {}
+        }
+        active.clear();
+    }
+    return owner;
+}
+window.syncNotificationFeedOwner = syncNotificationFeedOwner;
+
 var NotificationManager = window.NotificationManager || {
     permission: 'default',
     soundEnabled: true,
@@ -108,6 +165,7 @@ var NotificationManager = window.NotificationManager || {
     },
     
     async init() {
+        syncNotificationFeedOwner();
         if (this._initialized) return;
         this._initialized = true;
 
@@ -225,6 +283,9 @@ var NotificationManager = window.NotificationManager || {
     },
     
     async loadNotifications(shouldPlaySound = false) {
+        // Never render the previous account's in-memory feed: reconcile the
+        // owner before `_loadLocal()` below reads this account's scoped key.
+        syncNotificationFeedOwner();
         if (this._loading) {
             await this._loading;
         }
@@ -364,6 +425,7 @@ var NotificationManager = window.NotificationManager || {
     },
 
     addNotification(notif) {
+        syncNotificationFeedOwner();
         if (!notif || !notif.id) return;
         const idx = this.notifications.findIndex(n => n.id === notif.id);
         if (idx >= 0) {
@@ -379,6 +441,7 @@ var NotificationManager = window.NotificationManager || {
     },
     
     renderNotifications() {
+        syncNotificationFeedOwner();
         const list = document.getElementById('notification-list');
         if (!list) return;
 
@@ -484,6 +547,7 @@ var NotificationManager = window.NotificationManager || {
     },
     
     updateBadge() {
+        syncNotificationFeedOwner();
         const badge = document.getElementById('notification-badge');
         if (!badge) return;
         
