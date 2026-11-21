@@ -24,6 +24,11 @@ import { createDebugWorkbench } from './plexiscript/debug-workbench.js';
 import { createQuickOpenPalette } from './plexiscript/quick-open-palette.js';
 import { createIntellisenseUX } from './plexiscript/intellisense-ux.js';
 import { createVcsWorkbench } from './plexiscript/vcs-workbench.js';
+// Status-bar fields (notably the server-controlled artifact title) are
+// interpolated into innerHTML. Escape them with the canonical static helper:
+// the writable `window.escapeHtml` bridge can be replaced by a page script or
+// DOM-clobbering gadget, which used to turn the title into stored-XSS markup.
+import { escapeHtml } from './ui/sanitize.js';
 
 /**
  * Plexiscript Code Editor Artifact
@@ -162,13 +167,7 @@ var PlexiscriptManager = (function () {
   }
 
   function escapeHtmlText(text) {
-    if (typeof window.escapeHtml === "function") return window.escapeHtml(text);
-    return String(text == null ? "" : text)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
+    return escapeHtml(text);
   }
 
   function currentUserId() {
