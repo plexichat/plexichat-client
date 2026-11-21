@@ -10,6 +10,12 @@
 
 import { filterByText } from "./suite/shared/search.js";
 import { resolveArtifactCanDelete } from "./api/artifacts.js";
+// Config data loading: the capabilities GET opts out of the API response cache
+// (useCache=false), so every pane open/refresh reissues the identical
+// authenticated request. Coalesce replay through a bounded, credential-scoped
+// short-TTL memo; the fail-closed capability gates still run on the result.
+import { fetchScopedConfig, configCacheKey } from "./api/config-dedup.js";
+import { credentialFingerprint } from "./api/request-dedup.js";
 // Statically imported so a clobbered `window.escapeHtml` bridge cannot turn
 // server-controlled artifact titles/summaries/metadata into live HTML. Every
 // artifact field reaches an `innerHTML` template through this escaper.
@@ -389,14 +395,28 @@ var ArtifactsPane = (function () {
 
   // ---- Data loading -------------------------------------------------------
 
+  // Scope the config memo to the API origin AND the active identity. The raw
+  // bearer never enters the key: it is reduced to the same one-way fingerprint
+  // the rest of the API dedup layer uses, combined with the signed-in user id
+  // so a cookie-auth account switch cannot serve another user's capabilities.
+  function capabilitiesScope() {
+    const api = window.PlexiAPI || {};
+    const baseUrl = String(api.baseUrl || window.PLEXICHAT_API_URL || "");
+    const identity = `${api.getToken?.() || ""}|${window.AppState?.currentUser?.id || ""}`;
+    return configCacheKey(baseUrl, credentialFingerprint(identity));
+  }
+
   async function loadCapabilities() {
     try {
-      const result = await window.PlexiAPI.request(
-        "GET",
-        "/capabilities/artifacts",
-        null,
-        false,
-      );
+      const result = await fetchScopedConfig({
+        scope: capabilitiesScope(),
+        load: () => window.PlexiAPI.request(
+          "GET",
+          "/capabilities/artifacts",
+          null,
+          false,
+        ),
+      });
       if (result && !result.error) {
         uiState.capabilities = result;
       }
