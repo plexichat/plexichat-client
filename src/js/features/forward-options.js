@@ -103,10 +103,27 @@ export function buildForwardTargetOptionsUncached(dmChannels, servers, channels,
 
     const srv = Array.isArray(servers) ? servers : [];
     const chans = channels && typeof channels === 'object' ? channels : {};
+    // Resolve server names through one first-match index built per call. The
+    // previous code ran a linear `.find()` for every server bucket that held
+    // channels -- O(srv^2) when all buckets are populated, with a hostile
+    // channel map able to force that worst case. The index is built lazily on
+    // first use so an empty channel map does no extra work, and a malformed
+    // server entry still throws at the same point the `.find()` did.
+    // First match wins (duplicate ids keep the earlier entry), so the derived
+    // markup is byte-identical to the direct-scan path; the index is local to
+    // this call, so no other account's server list can leak into this one.
+    let serversById = null;
     Object.keys(chans).forEach((serverId) => {
         const list = chans[serverId];
         if (Array.isArray(list) && list.length > 0) {
-            const server = srv.find((s) => String(s.id) === String(serverId));
+            if (serversById === null) {
+                serversById = new Map();
+                for (const s of srv) {
+                    const id = String(s.id);
+                    if (!serversById.has(id)) serversById.set(id, s);
+                }
+            }
+            const server = serversById.get(String(serverId));
             const serverName = (server && server.name) || 'Server';
             list.filter((c) => c.channel_type === 'text').forEach((ch) => {
                 options.push(`<option value="${esc(String(ch.id))}"># ${esc(serverName)} / ${esc(ch.name)}</option>`);
