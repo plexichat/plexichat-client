@@ -60,6 +60,68 @@ export function getHighlightRegexCache() {
     return sharedRegexCache;
 }
 
+// Caching the compiled RegExp above avoids recompiling it, but the launcher
+// still re-runs `source.split(...).filter(...).map(...)` in highlightText for
+// every card on every render, even when that card's text and the (trimmed)
+// query are exactly the same as the last time it was highlighted. Scrolling,
+// reordering, a selection change or any other re-render with an unchanged query
+// repeats that work needlessly. Cache the derived segment array itself, keyed
+// by the pair of normalized inputs. Segment arrays are immutable (callers only
+// read them) and are safe to share. This sits in the DOM-building path rather
+// than splitHighlight, leaving splitHighlight's regex-cache behavior untouched.
+// A length-prefixed composite key keeps arbitrary text/query pairs
+// collision-free, and a fixed FIFO bound keeps memory predictable for a
+// long-lived session (evicting the oldest on insert is cheaper than a per-hit
+// recency shuffle, which dominated the hot path). Exposed as a factory
+// (mirroring the regex cache) so reuse and the bound can be asserted
+// deterministically.
+export const DEFAULT_SEGMENT_CACHE_LIMIT = 128;
+
+export function createHighlightSegmentsCache(limit = DEFAULT_SEGMENT_CACHE_LIMIT) {
+    const max = Math.max(1, Math.floor(Number(limit) || DEFAULT_SEGMENT_CACHE_LIMIT));
+    const map = new Map();
+    let hits = 0;
+    let misses = 0;
+    let evictions = 0;
+
+    return {
+        segmentsFor(text, query) {
+            const source = text == null ? '' : String(text);
+            const needle = String(query || '').trim();
+            // Length-prefixing the text makes the composite key unambiguous
+            // even when either half contains the separator or a colon.
+            const key = `${source.length}:${source}${needle}`;
+            const cached = map.get(key);
+            if (cached !== undefined) {
+                hits += 1;
+                return cached;
+            }
+            misses += 1;
+            const segments = splitHighlight(source, needle);
+            map.set(key, segments);
+            while (map.size > max) {
+                map.delete(map.keys().next().value);
+                evictions += 1;
+            }
+            return segments;
+        },
+        clear() {
+            map.clear();
+            hits = 0;
+            misses = 0;
+            evictions = 0;
+        },
+        get size() { return map.size; },
+        get stats() { return { hits, misses, evictions, size: map.size, limit: max }; },
+    };
+}
+
+let sharedSegmentsCache = null;
+export function getHighlightSegmentsCache() {
+    if (!sharedSegmentsCache) sharedSegmentsCache = createHighlightSegmentsCache();
+    return sharedSegmentsCache;
+}
+
 /**
  * Split text into non-matching and matching segments for a query. The query is
  * treated as a literal phrase (regex specials escaped) and matched
@@ -91,7 +153,10 @@ export function splitHighlight(text, query) {
  * @returns {DocumentFragment|null}
  */
 export function highlightText(text, query, className = MATCH_CLASS) {
-    const segments = splitHighlight(text, query);
+    // Reuse the derived segments when the same text/query pair is highlighted
+    // again (re-renders with an unchanged query). splitHighlight itself is left
+    // untouched so its own regex-cache semantics stay intact.
+    const segments = getHighlightSegmentsCache().segmentsFor(text, query);
     if (!segments.some((segment) => segment.match)) return null;
     const fragment = document.createDocumentFragment();
     for (const segment of segments) {
