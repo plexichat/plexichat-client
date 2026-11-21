@@ -345,12 +345,7 @@ var NotificationManager = window.NotificationManager || {
     renderNotifications() {
         const list = document.getElementById('notification-list');
         if (!list) return;
-        
-        if (this.notifications.length === 0) {
-            list.innerHTML = '<div class="notification-empty">No notifications yet</div>';
-            return;
-        }
-        
+
         // `notif.id`, `notif.title` and `notif.content_preview` come from the
         // server/gateway and are interpolated into quoted HTML attributes and
         // text nodes. A single `"` in an id used to break out of `data-id`/`id`
@@ -367,12 +362,39 @@ var NotificationManager = window.NotificationManager || {
         // unchanged, only the tail that was never on screen is skipped.
         const visible = this.notifications.slice(0, MAX_RENDERED_NOTIFICATIONS);
 
-        const escAttr = cachedEscapeAttribute;
-        const escText = cachedEscapeHtml;
+        // addNotification / markRead / markAllRead / load (and duplicate gateway
+        // packets) all call here, and most of them leave the mounted window
+        // byte-for-byte unchanged. Rebuilding it reparsed every row and rebound
+        // every listener for nothing. Key on exactly the fields that reach the
+        // markup: JSON encoding means a crafted id/title/preview can never
+        // collide with a different row list, and including the already
+        // minute-bucketed formatted timestamp keeps a relative label from going
+        // stale. The key lives on the element itself, so it cannot leak between
+        // managers or survive an external `innerHTML = ''` (childElementCount
+        // guards that case).
+        const renderKey = JSON.stringify(visible.map(notif => [
+            String(notif.id ?? ''),
+            notif.read === true,
+            String(notif.title ?? ''),
+            String(notif.content_preview ?? ''),
+            String(notif.sender_id ?? ''),
+            cachedFormatTimestamp(notif.created_at),
+        ]));
+        const rowsUnchanged = list._notificationRenderKey === renderKey && list.childElementCount > 0;
 
-        list.innerHTML = visible.map(notif => {
-            const safeId = escAttr(notif.id);
-            return `
+        if (!rowsUnchanged) {
+            if (visible.length === 0) {
+                list.innerHTML = '<div class="notification-empty">No notifications yet</div>';
+                list._notificationRenderKey = renderKey;
+                return;
+            }
+
+            const escAttr = cachedEscapeAttribute;
+            const escText = cachedEscapeHtml;
+
+            list.innerHTML = visible.map(notif => {
+                const safeId = escAttr(notif.id);
+                return `
             <div class="notification-item ${notif.read ? '' : 'unread'}" data-id="${safeId}" role="button" tabindex="0">
                 <div class="notification-avatar" id="notif-avatar-${safeId}"></div>
                 <div class="notification-content">
@@ -382,8 +404,37 @@ var NotificationManager = window.NotificationManager || {
                 </div>
             </div>
         `; }).join('');
-        
-        // Render avatars and add click handlers for the mounted window only.
+            list._notificationRenderKey = renderKey;
+
+            // Bind handlers only on freshly built rows. On a skipped render the
+            // old nodes (and their listeners) are still mounted, so rebinding
+            // here would stack duplicate listeners on every identical packet.
+            list.querySelectorAll('.notification-item').forEach(item => {
+                const open = () => {
+                    const id = item.dataset.id;
+                    const notif = this.notifications.find(
+                        (n) => String(n.id) === String(id)
+                    );
+                    if (this._navigateFromNotification(notif)) {
+                        // Closing the dropdown mirrors every other channel
+                        // switch; the markRead below still runs so the badge
+                        // count stays honest.
+                        const dropdown = document.getElementById('notification-dropdown');
+                        if (dropdown) dropdown.classList.add('hidden');
+                    }
+                    this.markRead(id);
+                };
+                item.addEventListener('click', open);
+                item.addEventListener('keydown', (e) => {
+                    if (e.key !== 'Enter' && e.key !== ' ') return;
+                    e.preventDefault();
+                    open();
+                });
+            });
+        }
+
+        // Avatars are idempotent (the loader dedupes by url), so refreshing them
+        // keeps a lazily-loaded avatar current without re-parsing the row markup.
         visible.forEach(notif => {
             const avatarEl = document.getElementById(`notif-avatar-${notif.id}`);
             if (avatarEl && typeof renderAvatar === 'function') {
@@ -393,29 +444,6 @@ var NotificationManager = window.NotificationManager || {
                     console.warn('Failed to render avatar for notification:', err);
                 }
             }
-        });
-
-        list.querySelectorAll('.notification-item').forEach(item => {
-            const open = () => {
-                const id = item.dataset.id;
-                const notif = this.notifications.find(
-                    (n) => String(n.id) === String(id)
-                );
-                if (this._navigateFromNotification(notif)) {
-                    // Closing the dropdown mirrors every other channel
-                    // switch; the markRead below still runs so the badge
-                    // count stays honest.
-                    const dropdown = document.getElementById('notification-dropdown');
-                    if (dropdown) dropdown.classList.add('hidden');
-                }
-                this.markRead(id);
-            };
-            item.addEventListener('click', open);
-            item.addEventListener('keydown', (e) => {
-                if (e.key !== 'Enter' && e.key !== ' ') return;
-                e.preventDefault();
-                open();
-            });
         });
     },
     
