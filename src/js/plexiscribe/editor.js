@@ -6,6 +6,7 @@ const BLOCK_TYPES = [
 import { normalizeMarks, visibleMarks } from './ot.js';
 import { buildNoteReferenceHtml, sanitizeNoteValue } from './notes.js';
 import { stripUrlControlChars } from './url-href.js';
+import { sanitizeExportedHtml } from './export-sanitize.js';
 
 const DEFAULT_BLOCKS = [
     { id: "doc-title", type: "heading1", content: "Untitled Document", styles: { fontSize: 32, fontWeight: 700, lineHeight: 1.2, alignment: "left", fontFamily: "Playfair Display" } },
@@ -337,6 +338,57 @@ function createEditor(container, options) {
         var defaultBlock = createBlockElement(DEFAULT_BLOCKS[0], 0);
         editorEl.appendChild(defaultBlock);
     }
+
+    // Native contenteditable paste inserts clipboard HTML verbatim. A crafted
+    // clipboard payload can carry <script>, event handlers and javascript:/
+    // data: URLs, which would become live markup in the app origin; only the
+    // export and remote/collab render paths were sanitized. Intercept the HTML
+    // flavour, run it through the same fail-closed scrubber, and insert only
+    // the sanitized fragment. Plain-text pastes (no text/html flavour) are
+    // left to the browser unchanged.
+    editorEl.addEventListener("paste", function (e) {
+        var cd = e.clipboardData || (typeof window !== "undefined" && window.clipboardData);
+        if (!cd || typeof cd.getData !== "function") return;
+        var html;
+        try { html = cd.getData("text/html"); } catch { return; }
+        if (!html) return; // no HTML flavour -> leave native plain-text paste alone
+        e.preventDefault();
+        var safeHtml = sanitizeExportedHtml(html);
+        if (!safeHtml) return;
+
+        var sel = typeof window.getSelection === "function" ? window.getSelection() : null;
+        var range = null;
+        if (sel && sel.rangeCount > 0) {
+            try { range = sel.getRangeAt(0); } catch { range = null; }
+        }
+        var frag;
+        try {
+            frag = range && typeof range.createContextualFragment === "function"
+                ? range.createContextualFragment(safeHtml)
+                : document.createRange().createContextualFragment(safeHtml);
+        } catch {
+            // Range.createContextualFragment is missing in some engines. Fall
+            // back to a detached div; safeHtml is already sanitized, so this
+            // cannot activate markup.
+            var tmp = document.createElement("div");
+            tmp.innerHTML = safeHtml;
+            frag = document.createDocumentFragment();
+            while (tmp.firstChild) frag.appendChild(tmp.firstChild);
+        }
+        if (!frag) return;
+        if (range) {
+            range.deleteContents();
+            var last = frag.lastChild;
+            range.insertNode(frag);
+            if (last) {
+                range.setStartAfter(last);
+                range.collapse(true);
+                if (sel) { sel.removeAllRanges(); sel.addRange(range); }
+            }
+        } else {
+            editorEl.appendChild(frag);
+        }
+    });
 
     if (options.onChange) {
         // getContent() walks the block DOM; coalesce input events so a burst of
