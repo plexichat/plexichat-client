@@ -190,9 +190,15 @@
             const context = list && list._virtual;
             if (!context || !list.isConnected) return { changed: false };
             const container = context.container || list.parentElement;
+            // Measure the viewport once per scroll frame. Both the window math
+            // and the swap below need the same scrollTop/clientHeight, and
+            // neither call writes to the DOM before the other reads it, so a
+            // second measure() was a redundant pair of layout reads on every
+            // real swap. (BoundedList already threads one viewport through.)
+            const viewport = this.measure(container);
             const next = this.computeWindow(
                 context.messages.length,
-                this.measure(container),
+                viewport,
                 context.options,
             );
             const prev = context.window;
@@ -203,7 +209,7 @@
                 list,
                 context.messages,
                 context.createElement,
-                this.measure(container),
+                viewport,
                 context.options,
             );
             return Object.assign({ changed: true }, result);
