@@ -158,8 +158,23 @@ export function safeAvatarUrl(rawUrl, base) {
     const origin = String(base == null ? '' : base);
     const key = `${origin}\u0000${String(rawUrl)}`;
     return _memoDerive(avatarUrlCache, RENDER_SAFETY_CACHE_CAP, key, () => {
+        // The WHATWG URL parser strips ASCII tab/LF/CR before resolving a URL,
+        // so a value like "/\t/evil.example/a.png" looks like a safe relative
+        // path here but resolves to the off-site authority "//evil.example".
+        // For special URLs a backslash is a slash as well, so a leading pair of
+        // "/" and "\" is an authority too. Sibling gates (ui/sanitize.js,
+        // suite/shared/url-guard.js, join.js, modules/messages/*) refuse all of
+        // these shapes; apply the same rule before `new URL()` so an
+        // attacker-controlled avatar_url cannot load a remote resource in a
+        // CSS url("...") sink. Char codes avoid a no-control-regex lint hit.
+        const raw = String(rawUrl).trim();
+        for (let i = 0; i < raw.length; i += 1) {
+            const code = raw.charCodeAt(i);
+            if (code <= 0x1f || code === 0x7f) return null;
+        }
+        if (/^[\\/]{2}/.test(raw)) return null;
         try {
-            const resolved = new URL(String(rawUrl), origin || undefined);
+            const resolved = new URL(raw, origin || undefined);
             if (!AVATAR_URL_SCHEMES.has(resolved.protocol)) return null;
             return resolved.href.replace(/"/g, '%22');
         } catch {
