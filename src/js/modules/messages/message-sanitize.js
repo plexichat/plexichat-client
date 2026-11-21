@@ -357,8 +357,15 @@ export function sanitizeMessageHtml(html) {
     return out;
 }
 
-/** Active-markup-only scrubber (no tag allowlist) used for message text. */
-export function stripDangerousMarkup(html) {
+/**
+ * Active-markup-only scrubber (no tag allowlist) used for message text.
+ *
+ * Un-memoized implementation: parses the markup into an inert <template>,
+ * walks every element and re-scrubs every attribute on each call. Exported so
+ * tests can pin output parity and a benchmark can measure the "before" cost
+ * against the memoized `stripDangerousMarkup` entry point.
+ */
+export function stripDangerousMarkupUncached(html) {
     if (!html) return html || '';
     const source = String(html);
     if (!/[<]/.test(source)) return source;
@@ -387,6 +394,90 @@ export function stripDangerousMarkup(html) {
         }
     }
     return changed.value ? template.innerHTML : source;
+}
+
+/**
+ * Bounded LRU memo for the DOM-based text scrubber.
+ *
+ * `renderMessageContent()` funnels its FINISHED html through
+ * `stripDangerousMarkup()` on every render (as do `renderEmoji()` and
+ * `autoRenderInviteEmbed()`). That step parses the whole message into an inert
+ * <template> and walks every element — by far the most expensive single step
+ * in a paint — yet the derivation is pure: its output depends only on the
+ * input string and the (session-stable) DOM implementation, never on the
+ * clock, origin or signed-in account. Repeated renders of identical markup
+ * therefore skip the full parse.
+ *
+ * SECURITY: the key is the FULL input string, never a hash or prefix, so two
+ * distinct inputs cannot collide and a hit can only return exactly what this
+ * same scrubber produced earlier. The complete attribute/allowlist pass still
+ * runs on every miss — memoization never bypasses a guard. Oversized inputs
+ * are sanitized in full but deliberately not retained, so a hostile/oversized
+ * payload cannot pin large strings in memory. The no-DOM `regexScrub` fallback
+ * is never cached because its result is environment-dependent.
+ */
+export const STRIP_MEMO_CAP = 128;
+/** Inputs longer than this are scrubbed in full but never cached. */
+export const STRIP_MEMO_MAX_KEY_LENGTH = 4096;
+export const stripMemoCache = new Map();
+export const stripMemoStats = { hits: 0, misses: 0, evictions: 0, skipped: 0 };
+
+/** Test/maintenance helper: drop every memoized scrub and its counters. */
+export function clearStripMemo() {
+    stripMemoCache.clear();
+    stripMemoStats.hits = 0;
+    stripMemoStats.misses = 0;
+    stripMemoStats.evictions = 0;
+    stripMemoStats.skipped = 0;
+}
+
+/** Test/diagnostic snapshot of the memo. */
+export function getStripMemoStats() {
+    return {
+        size: stripMemoCache.size,
+        cap: STRIP_MEMO_CAP,
+        hits: stripMemoStats.hits,
+        misses: stripMemoStats.misses,
+        evictions: stripMemoStats.evictions,
+        skipped: stripMemoStats.skipped,
+    };
+}
+
+/** Memoized entry point used by every message-text scrub sink. */
+export function stripDangerousMarkup(html) {
+    if (!html) return html || '';
+    const source = String(html);
+    if (!/[<]/.test(source)) return source;
+
+    // Only the deterministic DOM path is safe to cache. The no-DOM fallback
+    // and oversized values are still fully scrubbed, just not retained.
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+        return regexScrub(source);
+    }
+    if (source.length > STRIP_MEMO_MAX_KEY_LENGTH) {
+        stripMemoStats.skipped += 1;
+        return stripDangerousMarkupUncached(source);
+    }
+
+    const hit = stripMemoCache.get(source);
+    if (hit !== undefined) {
+        stripMemoStats.hits += 1;
+        // Refresh LRU recency; the scrubbed string is immutable.
+        stripMemoCache.delete(source);
+        stripMemoCache.set(source, hit);
+        return hit;
+    }
+    stripMemoStats.misses += 1;
+    const out = stripDangerousMarkupUncached(source);
+    if (stripMemoCache.size >= STRIP_MEMO_CAP) {
+        const oldest = stripMemoCache.keys().next().value;
+        if (oldest !== undefined) {
+            stripMemoCache.delete(oldest);
+            stripMemoStats.evictions += 1;
+        }
+    }
+    stripMemoCache.set(source, out);
+    return out;
 }
 
 /** Conservative fallback for environments without a DOM template. */
