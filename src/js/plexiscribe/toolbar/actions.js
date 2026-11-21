@@ -33,6 +33,10 @@ import {
 import { ensureAccessibleNames, setToggleActive, syncToggleState } from './a11y.js';
 import { toggleOutline } from '../outline.js';
 import { openProofingPanel } from '../proofing-panel.js';
+// Image captions and pasted text are interpolated into innerHTML fragments,
+// including quoted attributes such as `alt="..."`. Use the static escaper so a
+// clobbered `window.escapeHtml` bridge cannot turn them into live markup.
+import { escapeHtml } from '../../ui/sanitize.js';
 
 function sanitizeImageUrl(url) {
     if (typeof url !== 'string') return null;
@@ -58,7 +62,7 @@ async function pasteClipboardText(editor) {
     if (!editor) return;
     var insert = function (text) {
         if (!text) return;
-        replaceSelectionHtml(window.escapeHtml(text).replace(/\n/g, "<br>"));
+        replaceSelectionHtml(escapeHtml(text).replace(/\n/g, "<br>"));
     };
     var dialogFallback = async function () {
         var text = await promptPasteText();
@@ -196,8 +200,8 @@ export function wireRibbonActions() {
                     if (image) {
                         var safeUrl = sanitizeImageUrl(image.url);
                         if (safeUrl) {
-                            var alt = window.escapeHtml(image.caption || "");
-                            replaceSelectionHtml('<img src="' + window.escapeHtml(safeUrl) + '" alt="' + alt + '"/>');
+                            var alt = escapeHtml(image.caption || "");
+                            replaceSelectionHtml('<img src="' + escapeHtml(safeUrl) + '" alt="' + alt + '"/>');
                         } else {
                             if (typeof window.showToast === "function") {
                                 window.showToast("Invalid image URL.", "error");
