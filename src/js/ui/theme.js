@@ -3,6 +3,7 @@
  */
 
 import { readStorage, writeStorage } from '../storage.js';
+import { normalizeFontSize } from '../settings/appearance/safe-style.js';
 
 // F7: cloud settings arrive through the generic stringly-typed KV store,
 // but structured endpoints (and older clients) can deliver real booleans.
@@ -162,10 +163,17 @@ export async function loadCloudSettings() {
                 writeStorage('plexichat-accent', settings.accent_color);
             }
 
-            // Apply cloud font size if different from local
+            // Apply cloud font size if different from local. The value comes
+            // from the server-supplied KV store, so clamp it to the slider
+            // range before it reaches a CSS custom property or localStorage —
+            // the settings-page loader runs the exact same guard. A poisoned
+            // value such as `999999` would otherwise blow up
+            // `font-size: var(--font-size-base)`, and `14px; color:red` would
+            // be persisted as a CSS payload.
             if (settings.font_size && settings.font_size !== readStorage('plexichat-font-size')) {
-                document.documentElement.style.setProperty('--font-size-base', settings.font_size + 'px');
-                writeStorage('plexichat-font-size', settings.font_size);
+                const fontSize = normalizeFontSize(settings.font_size);
+                document.documentElement.style.setProperty('--font-size-base', fontSize + 'px');
+                writeStorage('plexichat-font-size', fontSize);
             }
 
             // Apply cloud compact mode if different from local
