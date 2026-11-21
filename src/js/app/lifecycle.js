@@ -184,6 +184,17 @@ function clearInMemoryUserState() {
     if (!state) return;
     if (state.lastRead) state.lastRead = {};
     if (state.unreadCounts) state.unreadCounts = {};
+    // Server-keyed role/permission/member caches are not namespaced by the
+    // signed-in user. loadRolesForMembers() short-circuits on a cached
+    // AppState.roles[serverId], so without this a same-tab account switch (or a
+    // logout that wipes only localStorage) leaves the previous account's role
+    // names/colours/hoist flags and permission grants in memory: user B would
+    // render user A's cached roles for shared servers and hasPermission() could
+    // read a stale grant. Drop them so the next selectServer() refetches fresh,
+    // credentialed data under the new identity.
+    if (state.roles) state.roles = {};
+    if (state.permissions) state.permissions = {};
+    if (state.members) state.members = {};
   } catch {
     /* state not available in this context */
   }
