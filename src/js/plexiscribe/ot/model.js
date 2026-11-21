@@ -183,8 +183,17 @@ export function normalizeMarks(marks) {
 }
 
 export function cloneMarks(marks) {
+    // ``marks`` is raw remote JSON here (cloneOp passes op.block.marks
+    // straight through), so an own ``__proto__`` key would make the old
+    // ``Object.assign({}, m)`` invoke the inherited setter and reparent the
+    // clone. ``normalizeMark`` then reads ``mark.key`` / ``mark.value`` by
+    // inherited lookup and adopts attacker-chosen formatting straight into
+    // document state. safeCloneObject drops the dangerous keys and defines
+    // each remaining key as an own data property, so normalization only ever
+    // sees real own values (or drops the degenerate mark when ``key`` is
+    // absent).
     return (marks || []).map(function (m) {
-        return Object.assign({}, m);
+        return safeCloneObject(m);
     });
 }
 
