@@ -74,7 +74,7 @@ var SAFE_MARK_KEYS = [
     "superscript", "subscript", "suggestion", "color", "highlight", "font", "size", "note",
 ];
 
-function sanitizeCssValue(value) {
+export function sanitizeCssValue(value) {
     var v = String(value == null ? "" : value).replace(/[<>;&"']/g, "").trim();
     if (/url\s*\(|expression\s*\(|javascript\s*:|vbscript\s*:|@import|-moz-binding|\\/i.test(v)) {
         return "";
