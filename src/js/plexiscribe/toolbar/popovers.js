@@ -43,12 +43,22 @@ export function showPopover(anchor, contentNode) {
     function onEscape(e) {
         if (e.key === "Escape") closePopover();
     }
-    // Defer so the opening click does not immediately close it.
-    setTimeout(function () {
+    // Defer so the opening click does not immediately close it. A popover can
+    // be closed before that zero-delay timer runs (a second ribbon button,
+    // programmatic close, etc.). Guard the timer and cancel it on close so it
+    // cannot arm listeners for a popover that is already gone -- otherwise every
+    // rapid open/close leaked a `mousedown` + `keydown` pair on `document`.
+    var closed = false;
+    var armTimer = setTimeout(function () {
+        armTimer = null;
+        if (closed) return;
         document.addEventListener("mousedown", onOutsideClick);
         document.addEventListener("keydown", onEscape);
     }, 0);
     pop._cleanup = function () {
+        if (closed) return;
+        closed = true;
+        if (armTimer !== null) { clearTimeout(armTimer); armTimer = null; }
         document.removeEventListener("mousedown", onOutsideClick);
         document.removeEventListener("keydown", onEscape);
     };
