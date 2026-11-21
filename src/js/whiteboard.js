@@ -34,6 +34,13 @@ import { createImagesUi } from "./whiteboard/images.js";
 import { createMinimapNotes } from "./whiteboard/minimap-notes.js";
 import { createLifecycle } from "./whiteboard/lifecycle.js";
 import { createOpenClose } from "./whiteboard/open-close.js";
+// Escape with the canonical static helper, never the mutable `window.escapeHtml`
+// bridge published by ui/index.js. That bridge is a plain writable global: a
+// page script, a DOM-clobbering gadget or a load-order race can replace it with
+// an identity function, turning the server-controlled capability message in
+// showCapabilityNotice() into live markup (stored XSS). Static import is the
+// exact same function, so behaviour is unchanged.
+import { escapeHtml } from "./ui/sanitize.js";
 
 var WhiteboardManager = (function () {
   "use strict";
@@ -128,12 +135,11 @@ var WhiteboardManager = (function () {
   }
 
   function escapeHtmlText(text) {
-    if (typeof window.escapeHtml === "function") return window.escapeHtml(text);
-    return String(text == null ? "" : text)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+    // Always the statically imported escaper. The old `window.escapeHtml`
+    // read let a clobbered bridge emit the server-provided value unescaped,
+    // and the local fallback omitted `'` entirely (unsafe in single-quoted
+    // attributes). The canonical helper escapes all five characters.
+    return escapeHtml(text);
   }
 
   function currentUserId() {
