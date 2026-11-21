@@ -13,7 +13,7 @@ import { escapeAttribute, escapeHtml, escapeCssSelector, sanitizeMessageHtml, sa
 import { normalizeTimestampMs } from '../../ui/format.js';
 import { readStorage } from '../../storage.js';
 import { getReactionSignature } from './reaction-aggregate.js';
-import { getReaderSignature } from './reader-signature.js';
+import { getReaderNames, getReaderSignature } from './reader-signature.js';
 
 window.MessageUI = window.MessageUI || (function () {
     return {
@@ -416,7 +416,7 @@ window.MessageUI = window.MessageUI || (function () {
                 glyph = '<i class="ph ph-check" aria-hidden="true"></i>';
             }
 
-            const readerNames = (message.read_by || []).map(r => (r.username || r.id)).join(', ');
+            const readerNames = getReaderNames(message);
             statusEl.className = `status-icon ${state}`;
             statusEl.title = readerNames ? `Read by: ${readerNames}` : '';
             statusEl.innerHTML = glyph;
