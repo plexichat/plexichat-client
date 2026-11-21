@@ -64,8 +64,25 @@ async function pinStashItem(itemId, pinned) {
     return request('POST', `/suite/stash/items/${encodeURIComponent(itemId)}/pin`, { pinned: Boolean(pinned) }, false);
 }
 
+/**
+ * Drop cached signed capability URLs when a Stash authorization changes.
+ *
+ * Resolved thumbnail URLs are cached by item id in stash-home.js and a cache
+ * hit runs no permission check. A trashed item or withdrawn grant must not
+ * leave a still-unexpired URL minted under the old permission usable. The UI
+ * module cannot be imported here (it pulls in upload.js -> this module), so
+ * invoke its registered seam through window; the call is a no-op in contexts
+ * that never mounted the Stash home.
+ * @param {string|number} [itemId] when omitted, all cached URLs are dropped
+ */
+function invalidateCapability(itemId) {
+    try { globalThis.window?.invalidateStashCapability?.(itemId); } catch { /* cache unavailable */ }
+}
+
 async function deleteStashItem(itemId) {
-    return request('DELETE', `/suite/stash/items/${encodeURIComponent(itemId)}`, null, false);
+    const result = await request('DELETE', `/suite/stash/items/${encodeURIComponent(itemId)}`, null, false);
+    if (!result?.error) invalidateCapability(itemId);
+    return result;
 }
 
 async function restoreStashItem(itemId) {
@@ -130,7 +147,11 @@ async function revokeStashGrant(grantId) {
     if (grantId === undefined || grantId === null || grantId === '') {
         return { error: { code: 400, message: 'Grant id is required' } };
     }
-    return request('DELETE', `/suite/stash/grants/${encodeURIComponent(grantId)}`, null, false);
+    const result = await request('DELETE', `/suite/stash/grants/${encodeURIComponent(grantId)}`, null, false);
+    // A grant id does not identify the item on this layer, so fail closed and
+    // drop every cached capability URL rather than serve a stale one.
+    if (!result?.error) invalidateCapability();
+    return result;
 }
 
 export {

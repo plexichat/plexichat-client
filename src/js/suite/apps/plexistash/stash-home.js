@@ -294,6 +294,31 @@ export function getStashThumbnailCacheStats() {
 }
 
 /**
+ * Invalidate cached signed capability URLs after an authorization change.
+ *
+ * A resolved thumbnail URL is a short-lived capability token. The account
+ * switch seam above drops them on identity change, but a REVOKE inside the
+ * same account (item trashed / Stash grant withdrawn) is an equally real loss
+ * of authorization: a cache HIT runs no permission check, so the still-unexpired
+ * URL minted while access existed would otherwise be handed out afterwards.
+ * `deleteStashItem()` / `revokeStashGrant()` call this through the window seam
+ * (they cannot import this UI module without a cycle via upload.js).
+ *
+ * @param {string|number} [itemId] drop only this item's cached URL; omit to
+ *   fail closed and drop every cached capability URL (used when a revoke only
+ *   carries a grant id, not the item id).
+ * @returns {number} the number of cached entries dropped
+ */
+export function invalidateStashCapability(itemId) {
+    let dropped = 0;
+    for (const registration of _thumbnailCaches) {
+        try { dropped += registration.invalidate(itemId); } catch { /* bad registration */ }
+    }
+    return dropped;
+}
+if (typeof window !== 'undefined') window.invalidateStashCapability = invalidateStashCapability;
+
+/**
  * Build a permission-checked thumbnail URL resolver with an in-memory cache.
  *
  * Signed URLs are short-lived, so resolved URLs are cached by item id until
@@ -315,6 +340,17 @@ export function createThumbnailResolver({
     const registration = {
         clear: () => cache.clear(),
         size: () => cache.size,
+        invalidate: (itemId) => {
+            if (itemId === undefined || itemId === null) {
+                const n = cache.size;
+                cache.clear();
+                return n;
+            }
+            const key = String(itemId);
+            if (!cache.has(key)) return 0;
+            cache.delete(key);
+            return 1;
+        },
     };
     if (_thumbnailCaches.size < THUMBNAIL_CACHE_LIMIT) _thumbnailCaches.add(registration);
     return async function resolveThumbnail(itemId) {
