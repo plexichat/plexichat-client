@@ -130,19 +130,34 @@ async function initRegisterPage() {
     });
   }
 
+  // The requirement rows and the confirm-match nodes are static for this page.
+  // Resolve them once here instead of on every keystroke: the input handlers
+  // below used to re-run querySelector(All) for the same elements on each
+  // input event, which is measurable when a password is typed character by
+  // character.
+  const requirementRows = Array.from(
+    document.querySelectorAll("#password-requirements .requirement"),
+  ).map((row) => ({ row, key: row.dataset.req }));
+  const confirmMatchEls = {
+    group: document.getElementById("confirm-password-group"),
+    hint: document.querySelector("#confirm-password-group .hint"),
+  };
+
   // Password requirements - live update as the user types
   if (passwordInput) {
     passwordInput.addEventListener("input", () => {
       _passwordValue = passwordInput.value;
-      updatePasswordRequirements(_passwordValue);
+      updatePasswordRequirements(_passwordValue, requirementRows);
       if (confirmInput && confirmInput.value) {
-        validatePasswordMatch();
+        validatePasswordMatch(passwordInput, confirmInput, confirmMatchEls);
       }
     });
-    updatePasswordRequirements("");
+    updatePasswordRequirements("", requirementRows);
   }
   if (confirmInput) {
-    confirmInput.addEventListener("input", validatePasswordMatch);
+    confirmInput.addEventListener("input", () => {
+      validatePasswordMatch(passwordInput, confirmInput, confirmMatchEls);
+    });
   }
 
   // Toggle show/hide for password fields
@@ -203,23 +218,26 @@ function isPasswordStrong(value) {
   return Object.values(checkPasswordRequirements(value)).every(Boolean);
 }
 
-function updatePasswordRequirements(value) {
+function updatePasswordRequirements(value, rows) {
   const checks = checkPasswordRequirements(value);
-  document.querySelectorAll("#password-requirements .requirement").forEach((el) => {
-    const key = el.getAttribute("data-req");
-    const met = !!checks[key];
-    el.classList.toggle("satisfied", met);
-    const icon = el.querySelector(".req-icon");
-    if (icon) icon.innerHTML = met ? '<i class="ph ph-check"></i>' : '<i class="ph ph-x"></i>';
-  });
+  const targets = rows || Array.from(
+    document.querySelectorAll("#password-requirements .requirement"),
+  ).map((el) => ({ row: el, key: el.dataset.req }));
+  for (const { row, key } of targets) {
+    // The check/cross icon is drawn from the .satisfied class by CSS
+    // (`.requirement.satisfied .req-icon::before` in settings.css and
+    // helpers.css). Writing innerHTML into every .req-icon here used to parse
+    // five HTML fragments on every keystroke without changing the rendering.
+    row.classList.toggle("satisfied", Boolean(checks[key]));
+  }
 }
 
-function validatePasswordMatch() {
-  const pw = document.getElementById("password")?.value || "";
-  const cpw = document.getElementById("confirm-password")?.value || "";
-  const hint = document.querySelector("#confirm-password-group .hint");
-  const group = document.getElementById("confirm-password-group");
+function validatePasswordMatch(passwordEl, confirmEl, elements) {
+  const pw = passwordEl?.value || "";
+  const cpw = confirmEl?.value || "";
+  const group = elements ? elements.group : document.getElementById("confirm-password-group");
   if (!group) return;
+  const hint = elements ? elements.hint : document.querySelector("#confirm-password-group .hint");
   if (cpw.length === 0) {
     group.classList.remove("mismatch", "match");
     if (hint) hint.textContent = "Re-enter the password to confirm";
