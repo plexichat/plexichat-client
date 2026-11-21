@@ -110,6 +110,10 @@ const SAFE_CSS_COLOR_FALLBACK = '';
 const NAMED_ENTITIES = {
     amp: '&', lt: '<', gt: '>', quot: '"', apos: "'",
     tab: '\t', newline: '\n', nbsp: '\u00a0', colon: ':',
+    // Other HTML5 named entities the browser decodes on innerHTML assignment.
+    // `equals` matters for `onerror&equals;alert(1)` (a live handler once the
+    // entity is decoded), `sol` for `&sol;&sol;evil.example` authorities.
+    equals: '=', sol: '/', num: '#',
 };
 
 /** Decode HTML entities repeatedly so obfuscated `jav&#x61;script:` is caught. */
@@ -480,25 +484,49 @@ export function stripDangerousMarkup(html) {
     return out;
 }
 
-/** Conservative fallback for environments without a DOM template. */
+/**
+ * Conservative fallback for environments without a DOM template.
+ *
+ * SECURITY: this path runs when `document` is unavailable (e.g. SSR), so it
+ * cannot lean on the HTML parser. It must never "neutralise" a dangerous token
+ * by entity-encoding it: the browser decodes entities *again* when the string
+ * is finally assigned to innerHTML, so `javascript&#58;` becomes a live
+ * `javascript:` href and `onerror&#61;` becomes a live handler. Unsafe
+ * attributes are removed outright, in every quoting style the HTML parser
+ * accepts, and the safety decisions are made on the entity-DECODED value —
+ * the same value the browser will act on. Anything still scriptable after the
+ * attribute pass drops the whole tag (fail closed); rewriting is not safe
+ * because entity decoding is reversible.
+ */
 function regexScrub(html) {
-    let out = html.replace(/<[^>]*>/g, (tag) => {
-        let clean = tag;
-        if (/<\s*\/?\s*(?:script|iframe|object|embed|form|link|meta|base|style|foreignobject|animate|set|use)\b/i.test(clean)) {
+    const source = String(html);
+    return source.replace(/<[^>]*>/g, (tag) => {
+        // Decode only for the decisions below; never emit the decoded form —
+        // escaped text such as `&lt;` must stay escaped in the output.
+        const decodedTag = decodeEntitiesForCheck(tag);
+        if (/<\s*\/?\s*(?:script|iframe|object|embed|form|link|meta|base|style|foreignobject|animate|set|use)\b/i.test(decodedTag)) {
             return '';
         }
-        clean = clean.replace(/\s+on[a-z-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
-        clean = clean.replace(/\s+(?:href|src|srcdoc|action|formaction|xlink:href)\s*=\s*(?:"[^"]*"|'[^']*')/gi, (attr) => {
-            const value = attr.replace(/^[^=]*=\s*['"]?|['"]?$/g, '');
-            return isUnsafeUrlValue(value) ? '' : attr;
+
+        let clean = tag;
+        // Event handlers: `on...=` with whitespace OR '/' as the separator
+        // (`<img/onerror=...>` is a live handler) and quoted/unquoted values.
+        clean = clean.replace(/[\s/]+on[a-z-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+        // URL-bearing attributes: quoted, single-quoted AND unquoted values
+        // (the old pattern only checked quoted ones, so a bare
+        // `href=javascript:...` survived). Check the decoded value to match
+        // what the browser sees after it decodes entities on assignment.
+        clean = clean.replace(/[\s/]+(?:href|src|srcdoc|action|formaction|xlink:href|background|cite|longdesc)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi, (attr, dq, sq, uq) => {
+            const value = dq ?? sq ?? uq ?? '';
+            return isUnsafeUrlValue(decodeEntitiesForCheck(value)) ? '' : attr;
         });
+
+        // Fail closed on anything we could not parse/remove (split attribute
+        // names, entity-encoded '=' in `on...`, unusual separators, ...).
+        const stillDecoded = decodeEntitiesForCheck(clean);
+        if (/javascript\s*:/i.test(stillDecoded) || /[\s/]on[a-z-]+\s*=/i.test(stillDecoded)) return '';
         return clean;
     });
-    if (/javascript\s*:/i.test(out) || /on[a-z]+\s*=/i.test(out)) {
-        out = out.replace(/javascript\s*:/gi, 'javascript&#58;');
-        out = out.replace(/\son[a-z]+\s*=/gi, ' data-scrubbed-on=');
-    }
-    return out;
 }
 
 /**
