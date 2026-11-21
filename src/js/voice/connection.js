@@ -674,6 +674,16 @@ async handleSDPAnswer(data) {
             if (!fromUserId) return;
             const pc = this.peerConnections.get(fromUserId);
             if (!pc) return;
+            // An answer is only valid against an offer of ours that is still
+            // outstanding. A stale, replayed or spoofed answer arriving while
+            // no local offer is out (e.g. after a glare rollback, or before
+            // any offer was sent at all) would otherwise be applied anyway and
+            // overwrite the peer's negotiated session description, forcing its
+            // signalling state. Apply the same guard the SFU path uses above.
+            if (pc.signalingState !== 'have-local-offer') {
+                console.warn('Ignoring stale mesh SDP answer in state:', pc.signalingState);
+                return;
+            }
             await pc.setRemoteDescription(new RTCSessionDescription({
                 type: data.type || 'answer',
                 sdp: data.sdp
