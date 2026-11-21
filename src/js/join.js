@@ -479,9 +479,21 @@ var PlexiJoin = window.PlexiJoin || {
     updateRemoteUserPresence(userId, instanceId, status) {
         const wantedUser = String(userId ?? '');
         const wantedInstance = String(instanceId ?? '');
-        const memberEl = [...document.querySelectorAll('.member-item')].find(
-            (el) => el.dataset.userId === wantedUser && el.dataset.instanceId === wantedInstance
-        );
+        // Walk the NodeList directly and stop at the first match. The old
+        // `[...querySelectorAll(...)]` materialised an array of EVERY member
+        // row on every federated presence event (a presence burst can fire
+        // dozens of these per second), then scanned it — an O(rows) allocation
+        // even when the target row is first. `for...of` over the live NodeList
+        // keeps the exact dataset-equality semantics (ids are compared as JS
+        // strings, never interpolated into a selector, so quotes/brackets in a
+        // federated id still match nothing dangerous) and breaks at the match.
+        let memberEl = null;
+        for (const el of document.querySelectorAll('.member-item')) {
+            if (el.dataset.userId === wantedUser && el.dataset.instanceId === wantedInstance) {
+                memberEl = el;
+                break;
+            }
+        }
         
         if (memberEl) {
             const indicator = memberEl.querySelector('.status-indicator');
