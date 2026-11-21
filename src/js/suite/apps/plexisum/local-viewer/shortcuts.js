@@ -47,23 +47,65 @@ function isTextTarget(target) {
 
 export function createShortcutRegistry() {
     const bindings = new Map();
+    // Dispatch index: normalized combo -> bindings registered for that combo,
+    // kept in the same order as `bindings` so first-match-wins is preserved.
+    // This makes handleKey O(1) in the total shortcut count instead of
+    // scanning every binding on every keypress. Bounded by the binding count
+    // and kept in sync by register/unregister (no stale entries).
+    const byCombo = new Map();
+    const seqById = new Map(); // id -> stable first-registration order
+    let nextSeq = 0;
+
+    function addToIndex(binding) {
+        let bucket = byCombo.get(binding.combo);
+        if (!bucket) {
+            bucket = [];
+            byCombo.set(binding.combo, bucket);
+        }
+        const seq = seqById.get(String(binding.id));
+        let at = bucket.length;
+        while (at > 0 && seqById.get(String(bucket[at - 1].id)) > seq) at -= 1;
+        bucket.splice(at, 0, binding);
+    }
+
+    function removeFromIndex(binding) {
+        const bucket = byCombo.get(binding.combo);
+        if (!bucket) return;
+        const at = bucket.indexOf(binding);
+        if (at !== -1) bucket.splice(at, 1);
+        if (bucket.length === 0) byCombo.delete(binding.combo);
+    }
 
     function register({ id, combo, label, handler, group = 'Actions', allowInInput = false } = {}) {
         if (!id || !combo) return null;
         const normalized = normalizeCombo(combo);
+        const key = String(id);
+        const previous = bindings.get(key);
+        if (previous) {
+            removeFromIndex(previous);
+        } else {
+            seqById.set(key, nextSeq += 1);
+        }
         const binding = { id, combo: normalized, label: label || id, handler, group, allowInInput };
-        bindings.set(String(id), binding);
+        bindings.set(key, binding);
+        addToIndex(binding);
         return binding;
     }
 
     function unregister(id) {
-        bindings.delete(String(id));
+        const key = String(id);
+        const binding = bindings.get(key);
+        if (!binding) return;
+        removeFromIndex(binding);
+        bindings.delete(key);
+        seqById.delete(key);
     }
 
     function handleKey(event) {
         const combo = comboFromEvent(event);
-        for (const binding of bindings.values()) {
-            if (binding.combo !== combo) continue;
+        const bucket = byCombo.get(combo);
+        if (!bucket) return null;
+        for (const binding of bucket) {
             if (isTextTarget(event.target) && !binding.allowInInput) continue;
             if (typeof binding.handler !== 'function') continue;
             event.preventDefault();
@@ -90,7 +132,7 @@ export function createShortcutRegistry() {
         return true;
     }
 
-    return { register, unregister, handleKey, list, byId, invoke, bindings };
+    return { register, unregister, handleKey, list, byId, invoke, bindings, byCombo };
 }
 
 const HELP_COMBO = 'Shift+/';
