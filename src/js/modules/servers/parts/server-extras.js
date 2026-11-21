@@ -6,6 +6,17 @@
  */
 
 import { getAuthenticatedMediaUrl } from '../../../ui/media.js';
+// Static escaping/URL helpers, not the mutable `window.escapeHtml` /
+// `window.escapeAttribute` / `window.sanitizeUrl` bridges published by
+// ui/index.js. A page script, DOM-clobbering gadget or load-order race can
+// replace a bridge with an identity function, which would turn the
+// server-controlled bot name/status/request-reason values rendered below into
+// live HTML inside innerHTML. The static imports cannot be clobbered.
+import {
+  escapeHtml,
+  escapeAttribute,
+  sanitizeUrl,
+} from '../../../ui/sanitize.js';
 // Windowed rendering for the server-controlled bot directory lists. Exposes
 // window.BoundedList so a hostile/malformed roster cannot mount one DOM node
 // per entry (see the "Apply remaining client security hardening" pass).
@@ -150,7 +161,7 @@ async function loadServerStickersForSettings(serverId) {
         item.className = 'emoji-item'; 
         
         const img = document.createElement('img');
-        img.src = window.sanitizeUrl(getAuthenticatedMediaUrl(sticker.url));
+        img.src = sanitizeUrl(getAuthenticatedMediaUrl(sticker.url));
         img.alt = sticker.name;
         img.loading = 'lazy';
         
@@ -216,7 +227,7 @@ async function loadServerBots(serverId) {
         if (botList.length > 0) {
             appSelect.innerHTML = '<option value="">Select an application...</option>' +
                 botList.map(function(bot) {
-                    return '<option value="' + window.escapeAttribute(String(bot.id)) + '">' + window.escapeHtml(bot.name || 'Unknown') + '</option>';
+                    return '<option value="' + escapeAttribute(String(bot.id)) + '">' + escapeHtml(bot.name || 'Unknown') + '</option>';
                 }).join('');
         }
     }
@@ -258,10 +269,10 @@ function renderServerBotsList(serverId, bots) {
             const template = document.createElement('template');
             // Identical HTML/sinks to the former full render: every value is
             // still escaped by the caller, so no guard is weakened.
-            template.innerHTML = '<div class="bot-item" data-app-id="' + window.escapeAttribute(String(bot.application_id)) + '">' +
+            template.innerHTML = '<div class="bot-item" data-app-id="' + escapeAttribute(String(bot.application_id)) + '">' +
                 '<div class="bot-info">' +
-                    '<span class="bot-name">' + window.escapeHtml(bot.app_name || bot.bot_name || 'Unknown Bot') + '</span>' +
-                    '<span class="bot-status ' + statusClass + '">' + window.escapeHtml(bot.status || 'unknown') + '</span>' +
+                    '<span class="bot-name">' + escapeHtml(bot.app_name || bot.bot_name || 'Unknown Bot') + '</span>' +
+                    '<span class="bot-status ' + statusClass + '">' + escapeHtml(bot.status || 'unknown') + '</span>' +
                 '</div>' +
                 '<div class="bot-actions">' +
                     '<button class="btn btn-small btn-secondary remove-bot-btn">Remove</button>' +
@@ -303,11 +314,11 @@ function renderBotRequestsList(serverId, requests) {
         createItem: function(req) {
             const template = document.createElement('template');
             // Same escaping helpers and sinks as the former full render.
-            template.innerHTML = '<div class="bot-request-item" data-req-id="' + window.escapeAttribute(String(req.id)) + '">' +
+            template.innerHTML = '<div class="bot-request-item" data-req-id="' + escapeAttribute(String(req.id)) + '">' +
                 '<div class="request-info">' +
-                    '<span class="request-app-name">' + window.escapeHtml(String(req.application_id)) + '</span>' +
-                    '<span class="request-reason">' + (req.reason ? window.escapeHtml(req.reason) : 'No reason') + '</span>' +
-                    '<span class="request-status">' + window.escapeHtml(req.status || 'pending') + '</span>' +
+                    '<span class="request-app-name">' + escapeHtml(String(req.application_id)) + '</span>' +
+                    '<span class="request-reason">' + (req.reason ? escapeHtml(req.reason) : 'No reason') + '</span>' +
+                    '<span class="request-status">' + escapeHtml(req.status || 'pending') + '</span>' +
                 '</div>' +
                 '<div class="request-actions">' +
                     '<button class="btn btn-small btn-success approve-request-btn">Approve</button>' +
