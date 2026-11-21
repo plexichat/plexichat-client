@@ -282,14 +282,22 @@ const _pendingSyncResolvers = {};
  */
 const _pendingSyncOwners = {};
 
+// Owner used while no user is known yet. A write queued in that window belongs
+// to nobody in particular, so the first account that appears adopts it; a
+// write owned by a *different concrete* account is a real account switch and
+// must never be applied.
+const ANONYMOUS_SYNC_OWNER = 'anonymous';
+
 /** Identity that owns a setting write; 'anonymous' before a user is known. */
 function settingsSyncOwner() {
     try {
         const state = globalThis.AppState || (globalThis.window && globalThis.window.AppState);
         const id = state && state.currentUser ? state.currentUser.id : null;
-        return id === null || id === undefined || id === '' ? 'anonymous' : String(id);
+        return id === null || id === undefined || id === ''
+            ? ANONYMOUS_SYNC_OWNER
+            : String(id);
     } catch {
-        return 'anonymous';
+        return ANONYMOUS_SYNC_OWNER;
     }
 }
 
@@ -318,7 +326,15 @@ function _dropStaleSettingSyncs(owner) {
         ...Object.keys(_pendingSyncResolvers),
     ]);
     for (const key of keys) {
-        if (_pendingSyncOwners[key] === owner) continue;
+        const queuedOwner = _pendingSyncOwners[key];
+        if (queuedOwner === owner) continue;
+        if (queuedOwner === ANONYMOUS_SYNC_OWNER) {
+            // Queued before the session resolved: nobody owned it, so the
+            // account that just appeared adopts it. Dropping these reverted a
+            // setting the user changed in the first second after page load.
+            _pendingSyncOwners[key] = owner;
+            continue;
+        }
         if (_settingSyncTimers[key]) {
             clearTimeout(_settingSyncTimers[key]);
             delete _settingSyncTimers[key];
@@ -341,6 +357,22 @@ function _dropStaleSettingSyncs(owner) {
  * @returns {Promise<{ok: boolean, error?: *}>}
  */
 function _runSettingSync(key, value) {
+    // A write that lands before the API finished initialising was sent into a
+    // half-built client and rejected, and the caller then reverted a change the
+    // user had just made. Wait for readiness first; if initialisation failed,
+    // still attempt the write rather than dropping the user's setting.
+    const ready = typeof window !== 'undefined' ? window.PLEXICHAT_API_READY : null;
+    if (ready && typeof ready.then === 'function') {
+        return ready.then(
+            () => _sendSettingSync(key, value),
+            () => _sendSettingSync(key, value),
+        );
+    }
+    return _sendSettingSync(key, value);
+}
+
+/** Perform one setting write against a ready client. */
+function _sendSettingSync(key, value) {
     const api = typeof window !== 'undefined' ? window.PlexiAPI : null;
     if (!api) return Promise.resolve({ ok: true });
 
@@ -390,7 +422,8 @@ function _flushSettingSync(key) {
     // A late timer (or an unload flush) must not apply a value that was queued
     // while a different account was signed in — window.PlexiAPI now points at
     // the new account's session, so doing so would leak A's setting to B.
-    if (_pendingSyncOwners[key] !== settingsSyncOwner()) {
+    const queuedOwner = _pendingSyncOwners[key];
+    if (queuedOwner !== settingsSyncOwner() && queuedOwner !== ANONYMOUS_SYNC_OWNER) {
         delete _pendingSyncValues[key];
         delete _pendingSyncOwners[key];
         _settleSettingSync(key, { ok: false, error: _accountSwitchSyncError() });
