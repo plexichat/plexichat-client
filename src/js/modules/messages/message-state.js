@@ -36,6 +36,33 @@ function isSafeStateKey(value) {
     return value !== null && value !== undefined && !UNSAFE_STATE_KEYS.has(String(value));
 }
 
+// TYPING_START frames carry a caller-supplied user_id. The per-channel typing
+// map (AppState.typingUsers[channelId]) used to accept an unlimited number of
+// distinct actors, and every insert installed a fresh 7s setTimeout. A hostile
+// or compromised gateway could stream thousands of unique user_ids for the
+// active channel inside one timeout window, growing the map and the live timer
+// set without bound until the tab ran out of memory. Cap the number of actors
+// admitted per channel; once full, admitting a brand-new actor first evicts the
+// stalest existing one (and cancels its timer) so the map and timer count stay
+// bounded. Re-presenting an already-typing actor never evicts anything.
+const MAX_TYPING_USERS_PER_CHANNEL = 100;
+function evictOldestTypingActor(channelTyping) {
+    let oldestKey = null;
+    let oldestTs = Infinity;
+    for (const key of Object.keys(channelTyping)) {
+        const entry = channelTyping[key];
+        const ts = (entry && Number.isFinite(entry.timestamp)) ? entry.timestamp : 0;
+        if (ts < oldestTs) {
+            oldestTs = ts;
+            oldestKey = key;
+        }
+    }
+    if (oldestKey === null) return;
+    const stale = channelTyping[oldestKey];
+    if (stale && stale.timeoutId) clearTimeout(stale.timeoutId);
+    delete channelTyping[oldestKey];
+}
+
 window.MessageState = window.MessageState || (function() {
     return {
         messagesFetchedAt: {},
@@ -892,7 +919,16 @@ window.MessageState = window.MessageState || (function() {
             if (String(data.channel_id) !== String(AppState.currentChannel?.id)) return;
             if (String(data.user_id) === String(AppState.currentUser?.id)) return;
             if (!AppState.typingUsers[data.channel_id]) AppState.typingUsers[data.channel_id] = {};
-            const existingEntry = AppState.typingUsers[data.channel_id][data.user_id];
+            const channelTyping = AppState.typingUsers[data.channel_id];
+            // Bound the actor set: a flood of unique user_ids must not grow the
+            // map or the live timer count without limit. Before admitting a
+            // brand-new actor into a full bucket, evict the stalest one. An
+            // existing actor re-announcing merely refreshes its own entry.
+            if (!Object.prototype.hasOwnProperty.call(channelTyping, data.user_id) &&
+                Object.keys(channelTyping).length >= MAX_TYPING_USERS_PER_CHANNEL) {
+                evictOldestTypingActor(channelTyping);
+            }
+            const existingEntry = channelTyping[data.user_id];
             if (existingEntry?.timeoutId) clearTimeout(existingEntry.timeoutId);
             const timeoutId = setTimeout(() => {
                 if (AppState.typingUsers[data.channel_id]?.[data.user_id]) {
@@ -900,7 +936,7 @@ window.MessageState = window.MessageState || (function() {
                     if (typeof window.updateTypingIndicator === 'function') window.updateTypingIndicator();
                 }
             }, 7000);
-            AppState.typingUsers[data.channel_id][data.user_id] = { username: data.username || "Someone", timestamp: Date.now(), timeoutId };
+            channelTyping[data.user_id] = { username: data.username || "Someone", timestamp: Date.now(), timeoutId };
             if (typeof window.updateTypingIndicator === 'function') window.updateTypingIndicator();
         },
 
