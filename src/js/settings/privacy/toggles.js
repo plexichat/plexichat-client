@@ -59,6 +59,12 @@ async function saveCloudToggle(input, key, value, successMessage) {
         window.showToast('Failed to update settings', 'error');
         return false;
     }
+    if (outcome && outcome.unsynced) {
+        // The value was applied locally but never reached the server (offline,
+        // 5xx, rate limit): keep it and say so instead of claiming success.
+        window.showToast('Setting applied on this device but not synced', 'info');
+        return true;
+    }
     window.showToast(successMessage, 'success');
     return true;
 }
@@ -170,6 +176,13 @@ export function setupPrivacyToggles() {
                 return;
             }
             lastSavedVisibility = requested;
+            if (outcome && outcome.unsynced) {
+                window.showToast(
+                    'Profile visibility applied on this device but not synced',
+                    'info',
+                );
+                return;
+            }
             window.showToast('Profile visibility updated', 'success');
         });
     }
@@ -209,6 +222,13 @@ export function setupDefaultDMSettings() {
                 window.showToast('Failed to save startup conversation ID', 'error');
                 return;
             }
+            if (outcome && outcome.unsynced) {
+                window.showToast(
+                    'Startup conversation ID saved on this device but not synced',
+                    'info',
+                );
+                return;
+            }
             window.showToast('Startup conversation ID saved', 'success');
         });
     }
@@ -230,6 +250,14 @@ export function setupDefaultDMSettings() {
                 fixedDmContainer.classList.toggle('hidden', previous !== 'fixed');
             }
             window.showToast('Failed to update default DM behavior', 'error');
+            return;
+        }
+
+        if (outcome && outcome.unsynced) {
+            window.showToast(
+                'Default DM behavior applied on this device but not synced',
+                'info',
+            );
             return;
         }
 
