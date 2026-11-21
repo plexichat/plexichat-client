@@ -177,7 +177,11 @@ export function renderThreadsList(threads, archived=false) {
         getKey: (t, index) => `thread:${index}:${String(t?.id ?? '')}`,
         createItem: (t) => {
             const state = t.state || (t.locked?'locked':'active');
-            const count = t.message_count ?? 0;
+            // `message_count` is server-controlled. Interpolating it raw let a
+            // string such as `<img src=x onerror=...>` become live markup in the
+            // innerHTML template below. Coerce to a bounded, non-negative number
+            // so only digits can ever reach the sink.
+            const count = Math.max(0, Number(t.message_count) || 0);
             const template = document.createElement('template');
             template.innerHTML = `<div class="thread-row" data-thread-id="${escapeAttribute(String(t.id))}" role="button" tabindex="0" aria-label="Open thread ${escapeAttribute(t.name || "Untitled")}">
             <div class="thread-row-main">
