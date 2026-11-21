@@ -63,10 +63,52 @@ function evictOldestTypingActor(channelTyping) {
     delete channelTyping[oldestKey];
 }
 
+/**
+ * Identity of the account currently owning the in-memory message caches. All
+ * of the maps below (AppState.messages, messagesFetchedAt, _inflight,
+ * _isLoading, _presenceMemo) are keyed by channel id or author id alone. Two
+ * accounts can share a channel, and a same-tab account switch does not reload
+ * this module, so without an explicit scope check user A's message bodies,
+ * per-channel fetch timings and in-flight response promises would be handed to
+ * user B under the same channel id.
+ */
+function currentMessageAccountScope() {
+    try {
+        const state = globalThis.AppState || (globalThis.window && globalThis.window.AppState);
+        const id = state?.currentUser?.id ?? state?.currentUser?.user_id;
+        return id == null ? '' : String(id);
+    } catch {
+        return '';
+    }
+}
+
 window.MessageState = window.MessageState || (function() {
     return {
         messagesFetchedAt: {},
         MESSAGES_CACHE_TTL_MS: 120000,
+
+        // Last account observed by this module. ``null`` means "not yet seen".
+        _accountScope: null,
+
+        /**
+         * Drop every channel-keyed in-memory cache when the signed-in account
+         * changes. Called at the start of each public message-loading entry
+         * point so a switch is reconciled before any stale data is painted or
+         * any per-channel request memo is consulted.
+         * @returns {string} the now-current account scope
+         */
+        _syncAccountScope() {
+            const scope = currentMessageAccountScope();
+            if (scope === this._accountScope) return scope;
+            this._accountScope = scope;
+            const state = globalThis.AppState || (globalThis.window && globalThis.window.AppState);
+            if (state && state.messages) state.messages = {};
+            this.messagesFetchedAt = {};
+            this._inflight = {};
+            this._isLoading = {};
+            if (this._presenceMemo) this._presenceMemo.clear();
+            return scope;
+        },
 
         setCacheTTL(ttlMs) {
             this.MESSAGES_CACHE_TTL_MS = ttlMs;
@@ -124,12 +166,17 @@ window.MessageState = window.MessageState || (function() {
         // Deduped per-channel so a hover prefetch and a click share one request
         // (returns the same promise instead of firing two API calls).
         async _fetchAndStore(channelId) {
+            const scopeAtStart = this._syncAccountScope();
             const cid = String(channelId);
             if (this._inflight[cid]) return this._inflight[cid];
 
             const p = (async () => {
                 const result = await PlexiAPI.getMessages(cid, 50);
                 if (result && result.error) return null;
+                // The account may have changed while this GET was in flight.
+                // Never land user A's response in user B's in-memory or
+                // IndexedDB (per-user namespaced) message cache.
+                if (currentMessageAccountScope() !== scopeAtStart) return null;
                 let messages = Array.isArray(result) ? result : [];
                 // Server responses are plaintext; this only touches ENC:3:
                 // ratchet envelopes so a ciphertext blob is never rendered as
@@ -162,6 +209,9 @@ window.MessageState = window.MessageState || (function() {
         },
 
         async loadMessages(channelId, renderCallback, scrollCallback) {
+            // Reconcile before the instant-paint step below: a stale in-memory
+            // copy from the previous account must never be rendered.
+            this._syncAccountScope();
             const cid = String(channelId);
 
             // 1) Instant paint. Prefer the in-memory copy warmed by prefetch, then
@@ -206,6 +256,7 @@ window.MessageState = window.MessageState || (function() {
         // that a subsequent click renders instantly from cache (see loadMessages).
         async prefetchMessages(channelId) {
             if (!channelId) return;
+            this._syncAccountScope();
             const cid = String(channelId);
             if (this._inflight[cid]) return;
             const now = Date.now();
@@ -230,6 +281,7 @@ window.MessageState = window.MessageState || (function() {
         },
 
         async loadMoreMessages(channelId, container) {
+            this._syncAccountScope();
             if (this._isLoadingMore && this._isLoadingMore[channelId]) return;
             if (!this._isLoadingMore) this._isLoadingMore = {};
             
