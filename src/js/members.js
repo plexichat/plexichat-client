@@ -213,11 +213,24 @@ function renderMembersList(serverId) {
         const ungrouped = [];
 
         online.forEach(member => {
-            const memberRoleIds = member.roles || [];
+            const rawRoles = member.roles || [];
+            // The old loop ran member.roles.includes() once or twice for EVERY
+            // hoisted role: O(hoistedRoles x rolesPerMember) index scans per
+            // online member, over the whole roster. Build one value-keyed index
+            // per member from the current roster entry instead, then consult it
+            // in O(1): O(hoistedRoles + rolesPerMember). Set.has() and includes()
+            // share SameValueZero matching, and hoistedRoles is still visited
+            // in order, so the first matching role still wins exactly as before.
+            // The Set is rebuilt on every render, so no stale/cross-user role
+            // data can leak in. Non-array legacy values keep the old path.
+            const roleIds = Array.isArray(rawRoles) ? new Set(rawRoles) : null;
             let assigned = false;
 
             for (const role of hoistedRoles) {
-                if (memberRoleIds.includes(role.id) || memberRoleIds.includes(String(role.id))) {
+                const match = roleIds
+                    ? (roleIds.has(role.id) || roleIds.has(String(role.id)))
+                    : (rawRoles.includes(role.id) || rawRoles.includes(String(role.id)));
+                if (match) {
                     const key = String(role.id);
                     let bucket = grouped.get(key);
                     if (!bucket) {
