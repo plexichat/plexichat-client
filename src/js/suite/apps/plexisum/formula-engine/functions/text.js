@@ -18,6 +18,50 @@ const MAX_REPT_UNITS = 32767;
 const NUMERIC_TEXT = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 
 /**
+ * Bounded cache of Intl.NumberFormat instances for TEXT()'s number formats.
+ *
+ * TEXT() runs once per rendered cell and a PlexiSum grid can hold thousands of
+ * cells. `Number.prototype.toLocaleString('en-US', options)` constructs a fresh
+ * Intl.NumberFormat on every call; that constructor is orders of magnitude more
+ * expensive than the `.format()` it exists to serve. Only immutable formatters
+ * are cached, keyed by (kind, locale, options) -- never by a cell value -- and
+ * the value is still passed to `.format()` on every call, so no formatted output
+ * can go stale. The option bags below are fixed literals, so the live path
+ * creates at most two formatters.
+ */
+export const TEXT_FORMATTER_CACHE_CAP = 8;
+export const textFormatterCache = new Map();
+
+/** Return a shared NumberFormat for a locale + literal option bag (LRU bounded). */
+export function getTextNumberFormatter(locale, options) {
+    const key = `number\u0000${locale}\u0000${JSON.stringify(options)}`;
+    const cached = textFormatterCache.get(key);
+    if (cached !== undefined) {
+        // Refresh recency; the formatter itself is immutable after creation.
+        textFormatterCache.delete(key);
+        textFormatterCache.set(key, cached);
+        return cached;
+    }
+    const formatter = new Intl.NumberFormat(locale, options);
+    if (textFormatterCache.size >= TEXT_FORMATTER_CACHE_CAP) {
+        textFormatterCache.delete(textFormatterCache.keys().next().value);
+    }
+    textFormatterCache.set(key, formatter);
+    return formatter;
+}
+
+/** Diagnostics/maintenance seam: drop every cached formatter. */
+export function clearTextFormatterCache() {
+    textFormatterCache.clear();
+}
+
+const TEXT_COMMA_OPTIONS = Object.freeze({ maximumFractionDigits: 0 });
+const TEXT_CURRENCY_OPTIONS = Object.freeze({
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+});
+
+/**
  * Read a numeric string the way Excel's VALUE does.
  *
  * ``parseFloat`` stops at the first character it cannot read, so "1,234"
@@ -262,8 +306,12 @@ export const TextFunctions = {
             }
             if (format === '0.0') return value.toFixed(1);
             if (format === '0.00') return value.toFixed(2);
-            if (format === ',') return value.toLocaleString('en-US', { maximumFractionDigits: 0 });
-            if (format === '$') return '$' + value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            if (format === ',') {
+                return getTextNumberFormatter('en-US', TEXT_COMMA_OPTIONS).format(value);
+            }
+            if (format === '$') {
+                return '$' + getTextNumberFormatter('en-US', TEXT_CURRENCY_OPTIONS).format(value);
+            }
             if (format === '%') return (value * 100).toFixed(1) + '%';
             if (format.includes('yyyy')) {
                 // Date formatting. 25569 is the Excel serial of the Unix
