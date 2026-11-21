@@ -92,26 +92,16 @@ function normalizeSequence(s) {
 }
 
 // Gateway frames are JSON. JSON.parse keeps `__proto__` as an ordinary *own*
-// key (it never invokes the setter), but stringifySnowflakeIds() copies every
-// key into a fresh `{}` — so a `__proto__` key assigns to that new object's
-// prototype. A frame such as {"__proto__":{"op":0,"t":"READY"},"foo":1} then
-// *inherits* op/t/d and is routed as a forged DISPATCH even though it declared
-// no opcode of its own. Nested payloads can be poisoned the same way. Strip
-// prototype-dangerous keys recursively at the receive boundary, before the id
-// normalizer ever sees the frame.
-const UNSAFE_FRAME_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-function stripUnsafeFrameKeys(value) {
-    if (Array.isArray(value)) return value.map(stripUnsafeFrameKeys);
-    if (value && typeof value === 'object') {
-        const out = {};
-        for (const key of Object.keys(value)) {
-            if (UNSAFE_FRAME_KEYS.has(key)) continue;
-            out[key] = stripUnsafeFrameKeys(value[key]);
-        }
-        return out;
-    }
-    return value;
-}
+// key (it never invokes the setter), so a frame such as
+// {"__proto__":{"op":0,"t":"READY"},"foo":1} could otherwise *inherit* op/t/d
+// and be routed as a forged DISPATCH. Nested payloads can be poisoned the same
+// way. stringifySnowflakeIds() already drops `__proto__`, `constructor` and
+// `prototype` at EVERY object it copies (see UNSAFE_COPY_KEYS in
+// snowflakes.js) — i.e. on the whole frame, recursively — while it normalizes
+// ids. A separate strip pass therefore deep-copied every frame twice for no
+// extra safety, so the receive boundary uses that single guarded copy. Keep the
+// invariant explicit here: any future change to stringifySnowflakeIds() must
+// preserve its unsafe-key filtering or this boundary loses the protection.
 
 // Heartbeat cadence is carried in the server's HELLO frame and is therefore
 // attacker-influenced. Clamp it before it reaches setInterval: 0/negative/NaN
@@ -190,7 +180,7 @@ var WebSocketManager = window.WebSocketManager || {
     // presence/typing frames) were each paying a fresh JSON.parse at the
     // receive boundary. Memoize the PARSED form of identical raw frames in a
     // bounded FIFO. Only the parse is cached: every frame still runs BOTH
-    // receive-boundary guards (stripUnsafeFrameKeys + stringifySnowflakeIds)
+    // receive-boundary guard (stringifySnowflakeIds)
     // below, and the cached object is never handed to a handler, so no handler
     // can mutate a future frame through it. Oversized frames bypass the cache
     // so a flood of unique multi-MB payloads cannot pin memory.
@@ -296,12 +286,12 @@ var WebSocketManager = window.WebSocketManager || {
         // funnel. A frame that (regression) carries a numeric snowflake would
         // otherwise round past 2**53 and poison every comparison and cache key
         // derived from it. Non-id values are untouched.
-        // The parse is memoized for byte-identical frames, but both guards run
-        // on EVERY frame: stripUnsafeFrameKeys() drops prototype-dangerous keys
-        // and stringifySnowflakeIds() coerces ids into a fresh copy. A cached
-        // parse of a poisoned frame is therefore sanitized exactly like a new
-        // one, and handlers only ever see the fresh, guarded copy.
-        const data = stringifySnowflakeIds(stripUnsafeFrameKeys(this._parseInboundFrame(rawData)));
+        // The parse is memoized for byte-identical frames, but this guard runs
+        // on EVERY frame: stringifySnowflakeIds() both coerces ids to strings
+        // and drops prototype-dangerous keys while building the fresh copy. A
+        // cached parse of a poisoned frame is therefore sanitized exactly like
+        // a new one, and handlers only ever see the fresh, guarded copy.
+        const data = stringifySnowflakeIds(this._parseInboundFrame(rawData));
         const { op, d, s, t } = data;
 
         // Validate the sequence before it can touch the dedup floor. Invalid
@@ -711,8 +701,8 @@ var WebSocketManager = window.WebSocketManager || {
      * Security invariants (kept outside the memo on purpose):
      *  - only exact raw strings are cached, and then only under a byte cap;
      *  - the cached value is the raw JSON.parse result, which is NEVER returned
-     *    to a caller/handler — handleMessage always re-runs stripUnsafeFrameKeys
-     *    and stringifySnowflakeIds to build a fresh, sanitized copy;
+     *    to a caller/handler — handleMessage always re-runs stringifySnowflakeIds
+     *    to build a fresh, sanitized copy (it drops unsafe keys as it copies);
      *  - JSON.parse errors are not cached and still propagate to onMessage.
      * Direct handleMessage() callers that pass an object (tests) skip the memo.
      */
