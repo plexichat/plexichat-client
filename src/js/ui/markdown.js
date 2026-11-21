@@ -115,8 +115,18 @@ function renderMarkdownUncached(text) {
     // excluding it makes each attempt bounded by the text before the next
     // `[` and keeps the whole pass linear. This only narrows what is parsed
     // as a link; sanitizeUrl() still gates every href below.
+    //
+    // The URL token must also refuse to consume `[`. A message like
+    // `"[a](".repeat(n)` has no closing `)` at all, so the old `[^)\s]+`
+    // body greedily scanned from each candidate start across every later
+    // `[a](` to the end of the string and then backtracked one character at
+    // a time -- O(n^2) catastrophic backtracking (~80s for a 256k-char
+    // message). Stopping the URL at the next `[` bounds each attempt to the
+    // text before the following link start, keeping the whole pass linear.
+    // A markdown link URL never needs a bare `[`; sanitizeUrl() remains the
+    // authoritative scheme gate for the emitted href.
     const links = [];
-    text = text.replace(/\[([^\[\]]+)\]\(([^)\s]+)\)/g, (m, label, url) => {
+    text = text.replace(/\[([^\[\]]+)\]\(([^)\s\[]+)\)/g, (m, label, url) => {
         if (/^Attachment:\s/.test(label)) return m;
         // Use the statically imported implementation.  The previous guard
         // tested this import (`typeof sanitizeUrl === "function"`) but then
