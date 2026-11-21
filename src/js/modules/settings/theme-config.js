@@ -15,7 +15,7 @@ import { readStorage, writeStorage } from '../../storage.js';
 // at best a SyntaxError that aborts theme loading, at worst a selector that
 // matches (and checks) inputs the attacker did not intend. Compare as data
 // with the same helper the settings page already uses.
-import { findInputByValue } from '../../settings/appearance/safe-style.js';
+import { findInputByValue, normalizeFontSize } from '../../settings/appearance/safe-style.js';
 
 /**
  * Await the cloud write for `key`, gate the success toast on its real outcome
@@ -37,7 +37,12 @@ async function persistSetting(key, value, successMessage, errorMessage, onRevert
 function loadSavedTheme() {
     const theme = readStorage('plexichat-theme') || (window.PlexiTheme?.getDefaultTheme?.() || 'ocean');
     const accent = readStorage('plexichat-accent') || (window.PlexiTheme?.getDefaultAccent?.() || '#54a98c');
-    const fontSize = readStorage('plexichat-font-size') || '14';
+    // font_size is mirrored into localStorage from the server-supplied KV
+    // store. Clamp it exactly like the settings page and cloud loaders do;
+    // a raw value such as `999999` would blow up every
+    // `font-size: var(--font-size-base)` rule, and `14px; background:url(...)`
+    // would smuggle declarations into this custom property.
+    const fontSize = normalizeFontSize(readStorage('plexichat-font-size'));
     const compact = readStorage('plexichat-compact') === 'true';
 
     if (typeof applyTheme === 'function') {
@@ -100,10 +105,12 @@ function setupTheme() {
 
     const fontSizeInput = document.getElementById('font-size');
     const fontSizeValue = document.getElementById('font-size-value');
-    let lastSavedFontSize = readStorage('plexichat-font-size') || '14';
+    let lastSavedFontSize = normalizeFontSize(readStorage('plexichat-font-size'));
     let pendingFontSizeSync = null;
     fontSizeInput?.addEventListener('input', (e) => {
-        const size = e.target.value;
+        // A tampered slider value (or a poisoned stored value) must never
+        // reach the CSS custom property or the cloud writer unvalidated.
+        const size = normalizeFontSize(e.target.value);
         if (fontSizeValue) fontSizeValue.textContent = size + 'px';
         document.documentElement.style.setProperty('--font-size-base', size + 'px');
         writeStorage('plexichat-font-size', size);
@@ -121,7 +128,7 @@ function setupTheme() {
             window.showToast('Failed to update font size', 'error');
             return;
         }
-        if (fontSizeInput) lastSavedFontSize = fontSizeInput.value;
+        if (fontSizeInput) lastSavedFontSize = normalizeFontSize(fontSizeInput.value);
         window.showToast('Font size updated', 'success');
     });
 
