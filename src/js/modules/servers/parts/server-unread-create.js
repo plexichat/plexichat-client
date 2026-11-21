@@ -9,9 +9,7 @@ import { loadServers } from '../server-ui.js';
 
 import { getUnreadView, invalidateUnreadView } from '../../../unread-view.js';
 
-import {
-  escapeCssSelector,
-} from './server-join-ui.js';
+import { buildChannelItemIndex } from '../../../channel-item-index.js';
 
 import {
   markServerActivity,
@@ -55,9 +53,15 @@ async function refreshUnreadCounts() {
 }
 
 function updateUnreadUI() {
-    // 1. Update channel items in current sidebar
+    // 1. Update channel items in current sidebar. Index all rendered rows with
+    //    ONE DOM query, then resolve each unread row with an O(1) map lookup.
+    //    The old code ran a full document.querySelector (with an interpolated
+    //    CSS selector) per unread entry on every message. The index is local to
+    //    this call, so it is bounded by the rendered rows and can never serve a
+    //    stale element after a re-render or an account switch.
+    const channelItems = buildChannelItemIndex(document);
     Object.entries(AppState.unreadCounts).forEach(([channelId, count]) => {
-        const item = document.querySelector(`.channel-item[data-channel-id="${escapeCssSelector(channelId)}"]`);
+        const item = channelItems.get(String(channelId));
         if (item) {
             let badge = item.querySelector('.unread-count-badge');
             if (count > 0) {
