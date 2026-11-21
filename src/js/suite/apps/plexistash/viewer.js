@@ -13,6 +13,7 @@ import {
     redeemStashDownloadTicket,
 } from '../../../api/stash.js';
 import { renderStashItemPreview } from './preview.js';
+import { safeMediaUrl } from './media-url.js';
 import { safeDownloadFilename } from '../../shared/download-filename.js';
 import {
     createPreviewControls,
@@ -29,13 +30,20 @@ function icon(name) {
     return node;
 }
 
-function safeHref(value) {
-    try {
-        const url = new URL(String(value || ''), window.location.origin);
-        return /^https?:$/.test(url.protocol) ? url.href : null;
-    } catch {
-        return null;
-    }
+/**
+ * Guard for the redeemed media URL and stored link URLs that reach DOM sinks
+ * (`<a>.href`, and the media elements in preview.js). A bare `new URL()` +
+ * protocol check is not enough: the WHATWG parser strips ASCII control chars
+ * before resolving, so `"/\t/evil.example/x"` becomes the off-site authority
+ * `"//evil.example/x"`, and a leading `//` or backslash pair is an authority
+ * directly. Those shapes used to survive here even though the sibling preview
+ * path (media-url.js::safeMediaUrl) rejects them, letting a hostile
+ * `media_url` from the redemption response navigate a download/ link click to
+ * an attacker origin. Delegate to the same canonical guard so every server
+ * URL reaching a viewer sink is held to one standard.
+ */
+export function safeHref(value) {
+    return safeMediaUrl(value);
 }
 
 function metaFor(item) {
