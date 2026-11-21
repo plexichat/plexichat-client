@@ -12,20 +12,76 @@
 export const DEFAULT_GROUP = 'Other';
 const RECENCY_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
+/**
+ * Hard cap on cached per-command haystacks. A fixed LRU bound keeps palette
+ * memory predictable while letting the small hot command set keep hitting.
+ */
+export const PALETTE_CORE_HAYSTACK_CACHE_CAP = 512;
+
+/** Bounded LRU: command object -> { parts, lower }. */
+export const paletteCoreHaystackCache = new Map();
+
+/** Diagnostics: how many haystacks were actually built (cache misses). */
+export const paletteCoreHaystackComputes = { count: 0 };
+
+/** True when two arrays of values are element-for-element identical. */
+function sameParts(a, b) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i += 1) {
+        // Object.is also treats NaN as equal to itself (stringified as "NaN").
+        if (!Object.is(a[i], b[i])) return false;
+    }
+    return true;
+}
+
 function searchTokens(query) {
     return String(query || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
 }
 
-function searchableText(command) {
+/**
+ * Return the lowercased search haystack for `command`, building it only when
+ * the command's searchable text actually changed. The source fields are read
+ * and compared on every hit, but the array filter, join and lowercase are
+ * skipped. The emitted string is byte-for-byte identical to the old inline
+ * derivation in `filterCommands`. Cache keys are the command objects
+ * themselves (a cheap pointer lookup), each entry carries the exact field
+ * values it was built from so in-place edits can never return stale data,
+ * and the fixed cap bounds memory for long command registries.
+ *
+ * @param {object} command
+ * @returns {string}
+ */
+export function searchableText(command) {
     const hint = command.hint || command.keys;
     const hintText = Array.isArray(hint) ? hint.join(' ') : (hint || '');
-    return [
+    const parts = [
         command.label,
         command.id,
         command.group,
         ...(command.keywords || []),
         hintText,
-    ].filter(Boolean).join(' ').toLowerCase();
+    ];
+    const cached = paletteCoreHaystackCache.get(command);
+    if (cached && sameParts(cached.parts, parts)) {
+        // Refresh recency without changing the (immutable) cached value.
+        paletteCoreHaystackCache.delete(command);
+        paletteCoreHaystackCache.set(command, cached);
+        return cached.lower;
+    }
+    const lower = parts.filter(Boolean).join(' ').toLowerCase();
+    if (paletteCoreHaystackCache.size >= PALETTE_CORE_HAYSTACK_CACHE_CAP) {
+        const oldest = paletteCoreHaystackCache.keys().next().value;
+        if (oldest !== undefined) paletteCoreHaystackCache.delete(oldest);
+    }
+    paletteCoreHaystackComputes.count += 1;
+    paletteCoreHaystackCache.set(command, { parts: parts.slice(), lower });
+    return lower;
+}
+
+/** Test/maintenance helper: drop every cached haystack and reset diagnostics. */
+export function clearPaletteCoreHaystackCache() {
+    paletteCoreHaystackCache.clear();
+    paletteCoreHaystackComputes.count = 0;
 }
 
 /** Case-insensitive, multi-token substring filter. Pure. */
