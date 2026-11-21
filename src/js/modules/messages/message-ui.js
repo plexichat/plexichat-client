@@ -15,8 +15,22 @@ import { readStorage } from '../../storage.js';
 import { getReactionSignature } from './reaction-aggregate.js';
 import { getReaderNames, getReaderSignature } from './reader-signature.js';
 
+/**
+ * Hard ceiling on how many search-result rows a single render may mount.
+ *
+ * The search API already pages at 25 rows, but `renderSearchResults` is a
+ * globally reachable sink fed by a *server-controlled* array: the legacy
+ * per-channel fallback returns the response body verbatim, and any caller can
+ * invoke the renderer directly. Without a client-side bound, an oversized or
+ * hostile response built one DOM node (plus two listeners) per entry, which is
+ * a main-thread DoS. Slicing here keeps the work proportional to a fixed cap
+ * and never changes a normally-sized result page.
+ */
+const MAX_SEARCH_RESULTS = 25;
+
 window.MessageUI = window.MessageUI || (function () {
     return {
+        MAX_SEARCH_RESULTS,
         _lastRenderTime: 0,
         RENDER_THROTTLE_MS: 500,
 
@@ -708,7 +722,10 @@ window.MessageUI = window.MessageUI || (function () {
             const container = document.getElementById("search-results");
             if (!container) return;
             if (!messages || messages.length === 0) { container.innerHTML = '<div class="empty-state"><p>No messages found.</p></div>'; return; }
-            setSafeInnerHtml(container, messages.map(msg => {
+            // Bound the DOM this server-controlled response can create. The
+            // escaping/sanitization of every surviving row is unchanged.
+            const visible = Array.isArray(messages) ? messages.slice(0, MAX_SEARCH_RESULTS) : [];
+            setSafeInnerHtml(container, visible.map(msg => {
                 const channelLabel = msg.channel_id ? `#${escapeHtml(String(msg.channel_id).slice(-4))}` : "";
                 const serverLabel = msg.server_id ? `srv ${escapeHtml(String(msg.server_id).slice(-4))}` : "";
                 const snippet = escapeHtml((msg.content || msg.text || "").substring(0, 240));
