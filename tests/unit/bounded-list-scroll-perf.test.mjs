@@ -172,7 +172,7 @@ test('keyed reconciliation survives the scroll-path change', async () => {
     const rows = [...container.querySelectorAll('.test-row')];
     assert.ok(rows.length > 0 && rows.length <= MAX, 'mounted rows stay bounded');
     assert.notEqual(rows[0].dataset.boundedKey, firstId, 'a different slice mounted');
-    assert.equal(findSurvivor(), survivorBefore, 'surviving key kept its exact node');
+    assert.ok(findSurvivor() === survivorBefore, 'surviving key kept its exact node');
     survivorBefore.click();
     assert.equal(clicks, 1, 'surviving node kept its listener');
 

@@ -80,8 +80,7 @@ test('arrow-key selection patches the existing rows instead of rebuilding them',
         MentionAutocomplete.render = realRender;
     }
 
-    assert.deepEqual([...el.querySelectorAll('.mention-item')], rowsBefore,
-        'row DOM nodes keep their identity');
+    assert.ok([...el.querySelectorAll('.mention-item')].length === rowsBefore.length && [...el.querySelectorAll('.mention-item')].every((node, i) => node === rowsBefore[i]), 'row DOM nodes keep their identity');
     // classList.toggle normalizes the trailing space in class="mention-item ";
     // compare with that cosmetic difference normalized. Every escaped payload
     // and avatar style must remain byte-identical.
@@ -104,8 +103,7 @@ test('mouseenter moves the highlight without rebuilding or re-binding rows', () 
         assert.equal(MentionAutocomplete.selectedIndex, 4);
         assert.equal(renderCalls, 0, 'hover must not rebuild the dropdown');
         assert.deepEqual(selectedIndexes(el), [4]);
-        assert.deepEqual([...el.querySelectorAll('.mention-item')], rows,
-            'every row node is preserved across hover');
+        assert.ok([...el.querySelectorAll('.mention-item')].length === rows.length && [...el.querySelectorAll('.mention-item')].every((node, i) => node === rows[i]), 'every row node is preserved across hover');
     } finally {
         MentionAutocomplete.render = realRender;
     }

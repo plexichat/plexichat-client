@@ -98,7 +98,7 @@ test('sub-row scroll inside the buffer does not rebuild the DOM', () => {
     list.scrollTop = 10;
     const update = MessageActions.updatePinnedWindow(list);
     assert.equal(update.changed, false, 'no swap for a tiny scroll move');
-    assert.equal(list.querySelector('.pinned-message'), before, 'row identity is stable');
+    assert.ok(list.querySelector('.pinned-message') === before, 'row identity is stable');
 });
 
 test('small pin sets keep the original full list behaviour', () => {

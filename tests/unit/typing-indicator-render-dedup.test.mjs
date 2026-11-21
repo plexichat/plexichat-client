@@ -58,9 +58,8 @@ test('repeat typing packets for the same users do not reparse the indicator DOM'
 
     for (let i = 0; i < 25; i += 1) setTyping('chan-a', { u1: { username: 'Alice' } });
 
-    assert.equal(indicator(), el, 'same element reused');
-    assert.equal(indicator().firstElementChild, firstChild,
-        'child nodes must be untouched for identical typing state');
+    assert.ok(indicator() === el, 'same element reused');
+    assert.ok(indicator().firstElementChild === firstChild, 'child nodes must be untouched for identical typing state');
     assert.equal(indicator().textContent, firstText);
     assert.match(firstText, /Alice is typing/);
 });
@@ -75,7 +74,7 @@ test('a changed name list re-renders and still escapes server names', () => {
         u2: { username: '<img src=x onerror=alert(1)>' },
     });
     const after = indicator();
-    assert.notEqual(after.firstElementChild, beforeChild, 'new names must re-render');
+    assert.ok(after.firstElementChild !== beforeChild, 'new names must re-render');
     assert.match(after.textContent, /Alice and <img src=x onerror=alert\(1\)> are typing/);
     assert.equal(after.querySelector('img'), null, 'username stays escaped, never parsed as markup');
 
@@ -85,7 +84,7 @@ test('a changed name list re-renders and still escapes server names', () => {
         u1: { username: 'Alice' },
         u2: { username: '<img src=x onerror=alert(1)>' },
     });
-    assert.equal(indicator().firstElementChild, child);
+    assert.ok(indicator().firstElementChild === child);
 });
 
 test('a channel switch re-renders even when the typing names are identical', () => {
@@ -95,8 +94,7 @@ test('a channel switch re-renders even when the typing names are identical', () 
 
     state.currentChannel = { id: 'chan-b' };
     setTyping('chan-b', { u1: { username: 'Alice' } });
-    assert.notEqual(indicator().firstElementChild, childA,
-        'channel must be part of the render key');
+    assert.ok(indicator().firstElementChild !== childA, 'channel must be part of the render key');
     assert.match(indicator().textContent, /Alice is typing/);
 
     // Returning to the first channel must render its own label again rather
@@ -104,7 +102,7 @@ test('a channel switch re-renders even when the typing names are identical', () 
     const childB = indicator().firstElementChild;
     state.currentChannel = { id: 'chan-a' };
     MessageUI.updateTypingIndicator();
-    assert.notEqual(indicator().firstElementChild, childB);
+    assert.ok(indicator().firstElementChild !== childB);
     assert.match(indicator().textContent, /Alice is typing/);
 });
 
@@ -114,8 +112,7 @@ test('delimiter-like characters in names cannot collide with a two-user list', (
     const child = indicator().firstElementChild;
 
     setTyping('chan-a', { u1: { username: 'a' }, u2: { username: 'b' } });
-    assert.notEqual(indicator().firstElementChild, child,
-        'a single delimiter-containing name must not reuse a two-name label');
+    assert.ok(indicator().firstElementChild !== child, 'a single delimiter-containing name must not reuse a two-name label');
     assert.match(indicator().textContent, /a and b are typing/);
 });
 

@@ -168,7 +168,7 @@ test('scroll swaps a keyed window and restores scroll position', async () => {
     list.scrollTop = 20;
     list.dispatchEvent(new window.Event('scroll'));
     await Promise.resolve();
-    assert.equal(list.querySelector('.ban-item'), firstNode, 'surviving key keeps its node');
+    assert.ok(list.querySelector('.ban-item') === firstNode, 'surviving key keeps its node');
 
     list.scrollTop = 12000;
     list.dispatchEvent(new window.Event('scroll'));

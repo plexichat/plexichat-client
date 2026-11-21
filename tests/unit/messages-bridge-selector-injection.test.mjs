@@ -50,7 +50,7 @@ test('a hostile id resolves only to its own row, never a widened selector', () =
     document.body.append(victim, attacker);
 
     const { result, seen } = captureLookups(() => findMessageElement(HOSTILE_ID));
-    assert.equal(result, attacker, 'the unrelated row must not be returned');
+    assert.ok(result === attacker, 'the unrelated row must not be returned');
     assert.ok(seen.length > 0, 'a lookup was performed');
     assert.ok(
         seen.every((sel) => !sel.includes(RAW_INJECTION)),

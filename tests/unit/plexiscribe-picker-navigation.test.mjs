@@ -33,20 +33,20 @@ test('roving tabindex moves with arrow keys in a grid', () => {
     const buttons = grid.querySelectorAll('button');
     assert.equal(buttons[0].tabIndex, 0);
     assert.equal(buttons[1].tabIndex, -1);
-    assert.equal(document.activeElement, buttons[0]);
+    assert.ok(document.activeElement === buttons[0]);
 
     keydown('ArrowRight');
-    assert.equal(document.activeElement, buttons[1]);
+    assert.ok(document.activeElement === buttons[1]);
     keydown('ArrowDown');
-    assert.equal(document.activeElement, buttons[4]);
+    assert.ok(document.activeElement === buttons[4]);
     keydown('ArrowUp');
-    assert.equal(document.activeElement, buttons[1]);
+    assert.ok(document.activeElement === buttons[1]);
     keydown('End');
-    assert.equal(document.activeElement, buttons[5]);
+    assert.ok(document.activeElement === buttons[5]);
     keydown('Home');
-    assert.equal(document.activeElement, buttons[0]);
+    assert.ok(document.activeElement === buttons[0]);
     keydown('ArrowLeft');
-    assert.equal(document.activeElement, buttons[5]);
+    assert.ok(document.activeElement === buttons[5]);
 });
 
 test('linear pickers move one item per up/down key', () => {
@@ -54,11 +54,11 @@ test('linear pickers move one item per up/down key', () => {
     enablePickerNavigation(grid, { selector: 'button', columns: 1 });
     const buttons = grid.querySelectorAll('button');
     keydown('ArrowDown');
-    assert.equal(document.activeElement, buttons[1]);
+    assert.ok(document.activeElement === buttons[1]);
     keydown('ArrowUp');
-    assert.equal(document.activeElement, buttons[0]);
+    assert.ok(document.activeElement === buttons[0]);
     keydown('ArrowUp');
-    assert.equal(document.activeElement, buttons[3]);
+    assert.ok(document.activeElement === buttons[3]);
 });
 
 test('items keep accessible names and focusFirstItem targets the grid', () => {

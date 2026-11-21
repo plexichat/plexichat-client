@@ -39,12 +39,12 @@ test('open() renders a labelled, modal dialog and moves focus inside', () => {
     assert.equal(root.getAttribute('aria-modal'), 'true');
     const labelledBy = root.getAttribute('aria-labelledby');
     assert.equal(document.getElementById(labelledBy).textContent, 'Settings');
-    assert.equal(document.activeElement, field, 'first focusable control receives focus');
-    assert.equal(getActiveDialog(), dialog);
+    assert.ok(document.activeElement === field, 'first focusable control receives focus');
+    assert.ok(getActiveDialog() === dialog);
 
     dialog.close('done');
     assert.equal(document.body.contains(root), false);
-    assert.equal(document.activeElement, opener, 'focus returns to the opener');
+    assert.ok(document.activeElement === opener, 'focus returns to the opener');
     assert.equal(getActiveDialog(), null);
 });
 
@@ -102,16 +102,16 @@ test('Tab and Shift+Tab wrap inside the dialog and remove listeners on close', (
 
     first.focus();
     document.dispatchEvent(keydown('Tab', { shiftKey: true }));
-    assert.equal(document.activeElement, last, 'Shift+Tab from the first wraps to the last');
+    assert.ok(document.activeElement === last, 'Shift+Tab from the first wraps to the last');
 
     document.dispatchEvent(keydown('Tab'));
-    assert.equal(document.activeElement, first, 'Tab from the last wraps to the first');
+    assert.ok(document.activeElement === first, 'Tab from the last wraps to the first');
 
     dialog.close('ok');
     const stray = createDialog({ title: 'Stray' }).open();
     try {
         document.dispatchEvent(keydown('Tab'));
-        assert.equal(document.activeElement, stray.closeButton, 'stale handler did not steal Tab');
+        assert.ok(document.activeElement === stray.closeButton, 'stale handler did not steal Tab');
     } finally {
         stray.close();
     }
@@ -120,7 +120,7 @@ test('Tab and Shift+Tab wrap inside the dialog and remove listeners on close', (
 test('openDialog / closeActiveDialog convenience helpers work', async () => {
     resetDom();
     const handle = openDialog({ title: 'Convenience' });
-    assert.equal(getActiveDialog(), handle);
+    assert.ok(getActiveDialog() === handle);
     assert.equal(closeActiveDialog('value'), true);
     assert.equal(await handle.closed, 'value');
 });

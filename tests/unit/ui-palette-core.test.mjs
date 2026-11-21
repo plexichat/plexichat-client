@@ -112,7 +112,7 @@ test('palette opens grouped, renders hints, navigates, runs and restores focus',
     palette.open();
     assert.equal(palette.isOpen(), true);
     assert.equal(root.classList.contains('is-hidden'), false);
-    assert.equal(window.document.activeElement, root.querySelector('.pcx-palette-input'));
+    assert.ok(window.document.activeElement === root.querySelector('.pcx-palette-input'));
 
     assert.deepEqual(
         Array.from(root.querySelectorAll('.pcx-palette-group-label')).map((el) => el.textContent),
@@ -130,7 +130,7 @@ test('palette opens grouped, renders hints, navigates, runs and restores focus',
     input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     assert.deepEqual(runs, ['view.members']);
     assert.equal(palette.isOpen(), false);
-    assert.equal(window.document.activeElement, trigger);
+    assert.ok(window.document.activeElement === trigger);
     assert.equal(palette.getUsage()['view.members'].count, 1);
     palette.destroy();
 });

@@ -41,12 +41,12 @@ test('focus is trapped inside a share dialog with a permission matrix', () => {
     let escaped = 0;
     const detach = attachFocusTrap(dialog, { onEscape: () => { escaped += 1; } });
     focusFirst(dialog);
-    assert.equal(document.activeElement, close, 'focus starts on the first control');
+    assert.ok(document.activeElement === close, 'focus starts on the first control');
 
     const focusables = dialog.querySelectorAll('input:not([disabled]), button:not([disabled])');
     focusables[focusables.length - 1].focus();
     key(dialog, 'Tab');
-    assert.equal(document.activeElement, close, 'Tab from last wraps to first');
+    assert.ok(document.activeElement === close, 'Tab from last wraps to first');
     key(dialog, 'Tab', { shiftKey: true });
     assert.equal(document.activeElement, focusables[focusables.length - 1], 'Shift+Tab wraps to last');
     key(dialog, 'Escape');

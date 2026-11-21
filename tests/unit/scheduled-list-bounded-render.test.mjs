@@ -177,8 +177,7 @@ test('scroll swaps a keyed window and restores scrollTop', async () => {
     list.scrollTop = 20;
     list.dispatchEvent(new window.Event('scroll'));
     await flush();
-    assert.equal(list.querySelector('.feature-list-item'), firstNode,
-        'unchanged window keeps its exact node');
+    assert.ok(list.querySelector('.feature-list-item') === firstNode, 'unchanged window keeps its exact node');
 
     // A large scroll moves the slice; keys stay unique and the cap holds.
     list.scrollTop = 20000;
@@ -188,7 +187,7 @@ test('scroll swaps a keyed window and restores scrollTop', async () => {
     assert.equal(list.scrollTop, 20000, 'scroll position is restored after the swap');
     const rows = [...list.querySelectorAll('.feature-list-item')];
     assert.ok(rows.length > 0 && rows.length <= BoundedList.MAX_MOUNTED_ROWS);
-    assert.notEqual(rows[0], firstNode, 'a different slice is mounted');
+    assert.ok(rows[0] !== firstNode, 'a different slice is mounted');
     assert.notEqual(rows[0].dataset.scheduledId, firstId);
     const ids = rows.map((el) => el.dataset.scheduledId);
     assert.equal(new Set(ids).size, ids.length, 'no message is mounted twice');

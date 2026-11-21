@@ -117,7 +117,7 @@ test('thread list: scrolling swaps a bounded slice with keyed reconciliation', a
     assert.equal(new Set(ids).size, ids.length, 'no row mounted twice');
     const keys = rows.map((r) => r.dataset.boundedKey);
     assert.equal(new Set(keys).size, keys.length, 'no key mounted twice');
-    assert.equal(findByKey(), survivorBefore, 'surviving key kept its exact node');
+    assert.ok(findByKey() === survivorBefore, 'surviving key kept its exact node');
 });
 
 test('thread list: XSS guards are intact for hostile names/ids/states', () => {

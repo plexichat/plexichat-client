@@ -71,7 +71,7 @@ test('helper skips both the DOM parse and the escaping/template builder on a hit
 
     assert.equal(renderSessionsList(el, key, () => { builds += 1; return '<b>two</b>'; }), false);
     assert.equal(builds, 1, 'builder never ran for an identical key');
-    assert.equal(el.firstElementChild, child, 'existing DOM node was not replaced');
+    assert.ok(el.firstElementChild === child, 'existing DOM node was not replaced');
     assert.equal(el.textContent, 'one', 'no markup from the skipped render leaked in');
 
     assert.equal(renderSessionsList(el, 'empty', () => { builds += 1; return '<i>empty</i>'; }), true);
@@ -106,7 +106,7 @@ test('canonical settings page reuses the DOM across repeated identical loads', a
 
     assert.equal(rebuilds, 1, '20 identical loads produced exactly one DOM rebuild');
     assert.equal(container.querySelectorAll('.session-item').length, 40);
-    assert.equal(container.firstElementChild, previous);
+    assert.ok(container.firstElementChild === previous);
     assert.equal(container.dataset[SESSION_RENDER_KEY_ATTR], sessionRowsRenderKey(
         // The rows include formatted dates, so read the key back from the live
         // render rather than recomputing the derivation here.
@@ -122,20 +122,20 @@ test('a row edit, add, remove and reorder each force a fresh canonical render', 
     const firstChild = container.firstElementChild;
 
     await loadCanonical();
-    assert.equal(container.firstElementChild, firstChild, 'unchanged list is a no-op');
+    assert.ok(container.firstElementChild === firstChild, 'unchanged list is a no-op');
 
     list = sessions(3);
     list[1].ip_address = '198.51.100.9';
     PlexiAPI.getSessions = async () => list;
     await loadCanonical();
-    assert.notEqual(container.firstElementChild, firstChild, 'an edited row rebuilds');
+    assert.ok(container.firstElementChild !== firstChild, 'an edited row rebuilds');
     assert.match(container.textContent, /198\.51\.100\.9/, 'the new IP is rendered');
     const editedChild = container.firstElementChild;
 
     list = sessions(4);
     PlexiAPI.getSessions = async () => list;
     await loadCanonical();
-    assert.notEqual(container.firstElementChild, editedChild, 'an added row rebuilds');
+    assert.ok(container.firstElementChild !== editedChild, 'an added row rebuilds');
     assert.equal(container.querySelectorAll('.session-item').length, 4);
 
     list = sessions(2);
@@ -160,12 +160,12 @@ test('branch changes and a replaced element cannot reuse another state or user',
     PlexiAPI.getSessions = async () => [];
     await loadCanonical();
     assert.match(container.textContent, /No active sessions found/);
-    assert.notEqual(container.firstElementChild, rowChild, 'empty branch rebuilt');
+    assert.ok(container.firstElementChild !== rowChild, 'empty branch rebuilt');
     assert.equal(container.dataset[SESSION_RENDER_KEY_ATTR], 'empty');
 
     PlexiAPI.getSessions = async () => list;
     await loadCanonical();
-    assert.notEqual(container.firstElementChild, rowChild, 'returning to rows rebuilt');
+    assert.ok(container.firstElementChild !== rowChild, 'returning to rows rebuilt');
     assert.equal(container.querySelectorAll('.session-item').length, 2);
 
     PlexiAPI.getSessions = async () => ({ error: { message: 'denied' } });
@@ -204,7 +204,7 @@ test('escaping is unchanged on both first render and dedup repeat', async () => 
     assert.equal(globalThis.__pwned, undefined, 'no payload executed');
 
     await loadCanonical();
-    assert.equal(container.firstElementChild, child, 'repeat render skipped');
+    assert.ok(container.firstElementChild === child, 'repeat render skipped');
     assert.equal(container.querySelectorAll('img, script, [data-x]').length, 0,
         'a skipped render still leaves the escaped DOM in place');
     assert.match(container.textContent, /<img src=x onerror=/, 'literal payload visible as text');
@@ -229,6 +229,6 @@ test('legacy settings-sessions surface dedups its DOM rebuild too', async () => 
     list = sessions(6);
     PlexiAPI.getSessions = async () => list;
     await loadLegacy();
-    assert.notEqual(container.firstElementChild, previous, 'a changed list still rebuilds');
+    assert.ok(container.firstElementChild !== previous, 'a changed list still rebuilds');
     assert.equal(container.querySelectorAll('.session-item').length, 6);
 });

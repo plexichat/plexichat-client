@@ -83,9 +83,9 @@ test('Tab and Shift+Tab stay inside the dialog', async () => {
   const last = focusables[focusables.length - 1];
   last.focus();
   key(last, 'Tab');
-  assert.equal(document.activeElement, focusables[0], 'Tab wraps to first control');
+  assert.ok(document.activeElement === focusables[0], 'Tab wraps to first control');
   key(focusables[0], 'Tab', { shiftKey: true });
-  assert.equal(document.activeElement, last, 'Shift+Tab wraps to last control');
+  assert.ok(document.activeElement === last, 'Shift+Tab wraps to last control');
   dialog.querySelector('.plexisum-dialog-actions .btn-secondary').click();
   await promise;
 });

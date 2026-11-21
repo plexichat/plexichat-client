@@ -75,7 +75,7 @@ test('an identical re-open reuses the rendered rows instead of rebuilding', (t) 
     t.diagnostic(`createElement: first render=${first}, identical re-open=${second}`);
     assert.ok(first > 0, 'the first show built DOM nodes');
     assert.ok(second === 0, 'an identical re-open must not allocate any DOM nodes');
-    assert.strictEqual(sameRow, firstRow, 'the exact same row nodes are reused');
+    assert.ok(sameRow === firstRow, 'the exact same row nodes are reused');
     assert.ok(firstRow.isConnected, 'reused rows stay attached to the document');
 });
 
@@ -107,7 +107,7 @@ test('a changed menu definition still rebuilds the rows', (t) => {
     t.diagnostic(`createElement: changed menu=${changed}`);
 
     assert.ok(changed > 0, 'a different key must rebuild DOM');
-    assert.notStrictEqual(container.firstElementChild, beforeRow, 'old rows were replaced');
+    assert.ok(container.firstElementChild !== beforeRow, 'old rows were replaced');
     const label = container.querySelector('.context-menu-label');
     assert.ok(label, 'a label row exists');
     assert.ok(label.textContent.includes('B'), 'the new definition is rendered');
@@ -137,7 +137,7 @@ test('the render cache does not leak across menu containers', () => {
     const created = countCreates(() => ContextMenu.show(10, 10, sampleItems()));
 
     assert.ok(created > 0, 'a new container forces a fresh render');
-    assert.notStrictEqual(secondContainer.firstElementChild, oldRow, 'detached rows are not reused');
+    assert.ok(secondContainer.firstElementChild !== oldRow, 'detached rows are not reused');
 });
 
 test('reused rows keep literal-text escaping of hostile labels and icons', () => {

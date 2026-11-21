@@ -22,7 +22,7 @@ test('createPanel mounts a floating modal to body by default', () => {
     assert.ok(el.classList.contains('artifact-panel'));
     assert.ok(el.classList.contains('hidden'), 'floating panels start hidden');
     assert.equal(el.getAttribute('aria-hidden'), 'true');
-    assert.equal(el.parentNode, document.body);
+    assert.ok(el.parentNode === document.body);
     assert.ok(el.querySelector('.artifact-panel-header'), 'floating panels keep their header');
 });
 
@@ -41,7 +41,7 @@ test('createPanel with attachTo embeds the panel inline', () => {
     assert.ok(el.classList.contains('artifact-panel-embedded'), 'embedded panels carry the embedded class');
     assert.ok(!el.classList.contains('hidden'), 'embedded panels are visible immediately');
     assert.equal(el.getAttribute('aria-hidden'), 'false');
-    assert.equal(el.parentNode, host, 'embedded panels mount in the host container');
+    assert.ok(el.parentNode === host, 'embedded panels mount in the host container');
     assert.equal(rec.embedded, true);
     assert.ok(el.querySelector('.artifact-panel-body'), 'body renders');
 });
@@ -75,7 +75,7 @@ test('re-opening an existing panel as embedded re-homes it into the host', () =>
         attachTo: host,
     });
     const el = document.getElementById('rehome-test');
-    assert.equal(el.parentNode, host, 'existing panel is moved into the host');
+    assert.ok(el.parentNode === host, 'existing panel is moved into the host');
     assert.ok(el.classList.contains('artifact-panel-embedded'));
     assert.ok(!el.classList.contains('hidden'));
     assert.equal(rec.embedded, true);

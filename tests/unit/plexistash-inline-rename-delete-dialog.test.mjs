@@ -35,7 +35,7 @@ test('createInlineRename renders a labelled editor and selects the current value
     assert.equal(input.getAttribute('aria-label'), 'Item name');
     assert.equal(form.getAttribute('role'), 'group');
     await tick();
-    assert.equal(document.activeElement, input, 'focus moves to the editor');
+    assert.ok(document.activeElement === input, 'focus moves to the editor');
     form.remove();
 });
 

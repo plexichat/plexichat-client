@@ -87,7 +87,7 @@ test('permission matrix dialog is accessible, focus-trapped and supports link sh
   const last = focusables[focusables.length - 1];
   last.focus();
   key(last, 'Tab');
-  assert.equal(document.activeElement, focusables[0]);
+  assert.ok(document.activeElement === focusables[0]);
 
   dialog.querySelector('[aria-label="Link permission"]').value = 'edit';
   dialog.querySelector('[aria-label="Link expiry in days"]').value = '3';

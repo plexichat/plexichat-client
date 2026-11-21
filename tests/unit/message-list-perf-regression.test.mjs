@@ -171,7 +171,7 @@ test('repaints of a small channel build zero rows and parse zero messages', () =
 
     assert.equal(createCalls, 0, 'no row rebuilt across 12 repaints');
     assert.equal(parseCalls, parsesAfterFirst, 'no content re-parsed across 12 repaints');
-    assert.deepEqual([...list.querySelectorAll('.message')], before, 'node identity is stable');
+    assert.ok([...list.querySelectorAll('.message')].length === before.length && [...list.querySelectorAll('.message')].every((node, i) => node === before[i]), 'node identity is stable');
     assert.equal(nodeCount(list), nodesBefore, 'DOM node count does not creep up');
 });
 

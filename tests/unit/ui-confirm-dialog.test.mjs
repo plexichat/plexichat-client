@@ -21,7 +21,7 @@ test('resolves true on Confirm', async () => {
     resetDom();
     const promise = showConfirm({ title: 'Delete?', message: 'This cannot be undone.' });
     assert.match(document.querySelector('.pcx-confirm-message').textContent, /cannot be undone/);
-    assert.equal(document.activeElement, document.querySelector('.pcx-confirm-accept'));
+    assert.ok(document.activeElement === document.querySelector('.pcx-confirm-accept'));
 
     document.querySelector('.pcx-confirm-accept').click();
     assert.equal(await promise, true);
@@ -60,7 +60,7 @@ test('destructive variant uses danger styling and focuses Cancel', async () => {
     assert.equal(promise.dialog.element.classList.contains('pcx-dialog--destructive'), true);
     assert.equal(accept.classList.contains('btn-danger'), true);
     assert.equal(accept.getAttribute('data-destructive'), 'true');
-    assert.equal(document.activeElement, cancel, 'the safe action holds initial focus');
+    assert.ok(document.activeElement === cancel, 'the safe action holds initial focus');
 
     cancel.click();
     assert.equal(await promise, false);

@@ -17,7 +17,7 @@ test('ensureLiveRegion creates a single accessible polite region', () => {
     assert.equal(region.getAttribute('role'), 'status');
     assert.equal(region.getAttribute('aria-live'), 'polite');
     assert.equal(region.getAttribute('aria-atomic'), 'true');
-    assert.equal(ensureLiveRegion({ doc: window.document }), region);
+    assert.ok(ensureLiveRegion({ doc: window.document }) === region);
     assert.equal(window.document.querySelectorAll(`#${SUITE_LIVE_REGION_ID}`).length, 1);
 });
 

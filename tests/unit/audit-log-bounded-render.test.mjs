@@ -181,8 +181,7 @@ test('scroll swaps a keyed window, keeps the cap, and restores scroll position',
     container.scrollTop = 20;
     container.dispatchEvent(new window.Event('scroll'));
     await Promise.resolve();
-    assert.equal(container.querySelector('.feature-list-item'), firstNode,
-        'unchanged key keeps its node');
+    assert.ok(container.querySelector('.feature-list-item') === firstNode, 'unchanged key keeps its node');
 
     // A large scroll moves the slice; keys stay unique and rows stay bounded.
     container.scrollTop = 12000;
@@ -222,6 +221,6 @@ test('the audit-log modal drives windowing from its scrollable .modal-content', 
     const list = modal.querySelector('#user-audit-logs-list');
     const viewport = modal.querySelector('.modal-content');
     assert.ok(list.querySelectorAll('.feature-list-item').length <= BoundedList.MAX_MOUNTED_ROWS);
-    assert.equal(list.__boundedList.viewportContainer, viewport,
+    assert.ok(list.__boundedList.viewportContainer === viewport,
         'the scrollable modal body is the window viewport');
 });

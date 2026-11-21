@@ -99,7 +99,7 @@ test('rendered canvas and controls reflect viewport state and fire callbacks', (
 
     const child = document.createElement('span');
     const root = renderCanvasViewport({ viewport: createViewport({ x: 10, y: -20, zoom: 2, snap: true }), children: [child] });
-    assert.equal(root.querySelector('.plexiboard-canvas-content').firstChild, child);
+    assert.ok(root.querySelector('.plexiboard-canvas-content').firstChild === child);
     assert.equal(root.dataset.gridSnap, 'true');
     assert.match(root.querySelector('.plexiboard-canvas-content').style.transform, /scale\(2\)/);
     updateCanvasViewport(root, createViewport({ x: 0, y: 0, zoom: 1, snap: false }));

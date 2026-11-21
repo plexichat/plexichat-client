@@ -70,7 +70,7 @@ test('picker navigation leaves Tab native and refreshes after content changes', 
     assert.equal(nav.getItems().length, 4);
     nav.focusFirst();
     nav.handleKeydown(key(window, 'End'));
-    assert.equal(window.document.activeElement, extra);
+    assert.ok(window.document.activeElement === extra);
 });
 
 test('createPickerNavigation tolerates a missing picker', () => {

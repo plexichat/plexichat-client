@@ -70,7 +70,7 @@ test('wireThreadKeyboardNav moves focus with arrows and dispatches action shortc
     assert.equal(rows[0].tabIndex, 0);
     assert.equal(rows[1].tabIndex, -1);
     rows[0].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'j', bubbles: true }));
-    assert.equal(document.activeElement, rows[1]);
+    assert.ok(document.activeElement === rows[1]);
     assert.equal(rows[1].tabIndex, 0);
     rows[1].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     rows[1].dispatchEvent(new window.KeyboardEvent('keydown', { key: 's', bubbles: true }));
@@ -79,5 +79,5 @@ test('wireThreadKeyboardNav moves focus with arrows and dispatches action shortc
     assert.ok(focused.includes('c2'));
     cleanup();
     rows[1].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
-    assert.equal(document.activeElement, rows[1], 'listener removed after cleanup');
+    assert.ok(document.activeElement === rows[1], 'listener removed after cleanup');
 });

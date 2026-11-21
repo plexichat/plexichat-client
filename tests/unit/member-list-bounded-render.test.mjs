@@ -110,7 +110,7 @@ test('scroll swaps a keyed window, keeps the cap, and restores scroll position',
     sidebar.scrollTop = 20;
     sidebar.dispatchEvent(new window.Event('scroll'));
     await Promise.resolve();
-    assert.equal(list.querySelector('.member-item'), firstNode, 'unchanged key keeps its node');
+    assert.ok(list.querySelector('.member-item') === firstNode, 'unchanged key keeps its node');
 
     // A large scroll moves the slice; keys stay unique and rows stay bounded.
     sidebar.scrollTop = 12000;
