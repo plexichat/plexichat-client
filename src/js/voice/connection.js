@@ -709,7 +709,18 @@ async handleICECandidate(data) {
 
             const fromUserId = String(data.from_user_id || data.user_id || '');
             if (!fromUserId) return;
-            const pc = this.peerConnections.get(fromUserId) || this._ensurePeerConnection(fromUserId);
+            // Fail closed: a candidate is a follow-up to an offer/answer that
+            // already established the peer. It must never CREATE a peer. The
+            // old `get(...) || _ensurePeerConnection(...)` let a single
+            // server/peer-controlled ICE frame with an arbitrary `from_user_id`
+            // open a new RTCPeerConnection, which publishes our local tracks and
+            // fires onnegotiationneeded -> a VOICE_SDP_OFFER carrying our ICE
+            // candidates (and therefore our IP addresses) to the named user.
+            // A hostile or spoofed signalling frame could turn any voice frame
+            // into an unsolicited WebRTC call to a chosen id, leaking network
+            // metadata and forcing an SDP exchange. handleSDPAnswer already
+            // looks up only; ICE candidates must do the same.
+            const pc = this.peerConnections.get(fromUserId);
             if (!pc) return;
 
             await pc.addIceCandidate(
