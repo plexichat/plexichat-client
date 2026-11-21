@@ -188,6 +188,19 @@ export function setupTheme() {
         });
     });
 
+    // Any change to an appearance control is the user's decision. Cloud
+    // settings are applied over the controls after first paint, so without
+    // this a change made in that window was silently overwritten minutes
+    // later by the hydration pass (or immediately, for a fast reader).
+    const appearanceSection = document.getElementById('appearance-section');
+    if (appearanceSection) {
+        const markAppearanceDirty = () => {
+            window.PLEXICHAT_APPEARANCE_DIRTY = true;
+        };
+        appearanceSection.addEventListener('change', markAppearanceDirty);
+        appearanceSection.addEventListener('input', markAppearanceDirty);
+    }
+
     const layoutMode = readLocalSetting('plexichat-layout-mode', 'next');
     const layoutModeInput = findInputByValue('layout-mode', layoutMode);
     if (layoutModeInput) layoutModeInput.checked = true;
