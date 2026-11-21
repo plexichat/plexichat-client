@@ -6,6 +6,7 @@
 import { settingsEscapeHtml, settingsEscapeAttribute } from '../utils.js';
 import { PlexiAPI } from '../../api.js';
 import { getSessionListModel } from '../session-list-derive.js';
+import { renderSessionsList, sessionRowsRenderKey } from './render-dedup.js';
 
 /**
  * Loads active sessions
@@ -20,14 +21,14 @@ export async function loadSessions() {
     const result = await PlexiAPI.getSessions();
 
     if (result.error) {
-        container.innerHTML = '<p>Unable to load sessions.</p>';
+        renderSessionsList(container, 'error', () => '<p>Unable to load sessions.</p>');
         return;
     }
 
     const sessions = Array.isArray(result) ? result : [];
 
     if (sessions.length === 0) {
-        container.innerHTML = '<p>No active sessions found.</p>';
+        renderSessionsList(container, 'empty', () => '<p>No active sessions found.</p>');
         return;
     }
 
@@ -40,11 +41,12 @@ export async function loadSessions() {
         container.dataset.revokeHandlerBound = 'true';
     }
 
-    // Derive the pure row model once per unique list. Renders over an unchanged
-    // session list (initial load followed by revoke-one/revoke-all) reuse it;
-    // escaping and template assembly still run for every render below.
+    // Derive the pure row model once per unique list, then skip the whole
+    // rebuild (including escaping/template assembly) when the derived rows are
+    // unchanged. The key lives on the element, so a different user's list or a
+    // replaced element can never reuse another render's markup.
     const { rows } = getSessionListModel(sessions);
-    container.innerHTML = rows.map(row => {
+    renderSessionsList(container, sessionRowsRenderKey(rows), () => rows.map(row => {
         const isCurrent = row.isCurrent;
         return `
             <div class="session-item ${isCurrent ? 'current' : ''}" data-session-id="${settingsEscapeAttribute(row.id)}">
@@ -58,7 +60,7 @@ export async function loadSessions() {
                 ${!isCurrent ? `<button class="btn btn-small btn-danger revoke-session-btn" type="button" data-session-id="${settingsEscapeAttribute(row.id)}">Revoke</button>` : ''}
             </div>
         `;
-    }).join('');
+    }).join(''));
 }
 
 /**

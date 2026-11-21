@@ -4,6 +4,7 @@
  * Extracted from settings.js
  */
 import { getSessionListModel } from '../../settings/session-list-derive.js';
+import { renderSessionsList, sessionRowsRenderKey } from '../../settings/sessions/render-dedup.js';
 
 /**
  * Formats a passkey's creation timestamp for display. The API serves
@@ -25,7 +26,7 @@ async function loadSessions() {
     const container = document.getElementById('sessions-list');
 
     if (result.error) {
-        if (container) container.innerHTML = '<p>Unable to load sessions.</p>';
+        if (container) renderSessionsList(container, 'error', () => '<p>Unable to load sessions.</p>');
         return;
     }
 
@@ -34,7 +35,7 @@ async function loadSessions() {
     if (!container) return;
 
     if (sessions.length === 0) {
-        container.innerHTML = '<p>No active sessions found.</p>';
+        renderSessionsList(container, 'empty', () => '<p>No active sessions found.</p>');
         return;
     }
 
@@ -48,10 +49,11 @@ async function loadSessions() {
     }
 
     // The pure row derivation is shared with the canonical settings page
-    // through a bounded, fingerprint-keyed memo. Escaping stays local to this
-    // module so no window-global bridge is trusted here.
+    // through a bounded, fingerprint-keyed memo; the full DOM rebuild is now
+    // deduped by a JSON key held on the element itself. Escaping stays local to
+    // this module so no window-global bridge is trusted here.
     const { rows } = getSessionListModel(sessions);
-    container.innerHTML = rows.map(row => {
+    renderSessionsList(container, sessionRowsRenderKey(rows), () => rows.map(row => {
         const isCurrent = row.isCurrent;
         return `
             <div class="session-item ${isCurrent ? 'current' : ''}" data-session-id="${escapeAttr(row.id)}">
@@ -65,7 +67,7 @@ async function loadSessions() {
                 ${!isCurrent ? `<button class="btn btn-small btn-danger revoke-session-btn" type="button" data-session-id="${escapeAttr(row.id)}">Revoke</button>` : ''}
             </div>
         `;
-    }).join('');
+    }).join(''));
 }
 
 async function revokeSession(sessionId) {
