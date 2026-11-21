@@ -386,11 +386,28 @@ var WebSocketManager = window.WebSocketManager || {
                 }
                 break;
 
-            case WS_OPCODES.RATCHET_UPDATE:
+            case WS_OPCODES.RATCHET_UPDATE: {
+                // The gateway sequences ratchet rotations with the same
+                // counter as DISPATCH frames (op 50 carries `s` and is stored
+                // in the session replay buffer), but a raw op-50 frame was
+                // routed straight to the dispatcher, skipping the replay
+                // dedup gate the DISPATCH branch applies above. A stale or
+                // duplicate rotation replayed after a RESUME would therefore
+                // re-invalidate a freshly loaded ratchet interval (duplicate
+                // side effect / transient decrypt failure), and because the
+                // applied cursor never advanced past these frames the server
+                // replayed them again on every resume. Apply the same floor
+                // check + advance here before touching state.
+                if (seq != null && seq > 0 && this.lastAppliedSequence &&
+                    seq <= this.lastAppliedSequence) {
+                    break;
+                }
+                if (seq != null && seq > 0) this.lastAppliedSequence = seq;
                 // The server sends ratchet rotations as a raw op-50 frame
                 // (not a DISPATCH), so route it explicitly.
                 this.handleDispatch(t || 'RATCHET_UPDATE', d);
                 break;
+            }
 
             case WS_OPCODES.SERVER_STATUS:
                 this.handleServerStatus(d);
