@@ -25,6 +25,43 @@ function getSafeRoleColor(color) {
     return typeof color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(color) ? color : '';
 }
 
+// Per-render index of the CURRENT server's usable (coloured, non-default)
+// roles. Finding a member's highest-positioned coloured role used to scan every
+// server role for every member with two .includes() calls and then sort the
+// matches — O(serverRoles x rolesPerMember) plus a per-member hierarchy sort on
+// every mounted row. Indexing once per renderMembersList() call reduces that to
+// O(rolesPerMember) Map lookups per member.
+//
+// The index is rebuilt from AppState on every render (BoundedList keeps only
+// this render's createItem closure on scroll), so it can never serve stale or
+// cross-user role data. getSafeRoleColor remains the sole colour gate; id
+// coercion matches the old `member.roles.includes(r.id) ||
+// member.roles.includes(String(r.id))` predicate exactly.
+function buildRoleColorIndex(serverRoles) {
+    const byId = new Map();
+    for (let i = 0; i < serverRoles.length; i += 1) {
+        const role = serverRoles[i];
+        const color = getSafeRoleColor(role.color);
+        if (!color || color === '#000000' || color === '#99aab5') continue;
+        const entry = { color, position: role.position || 0, order: i };
+        // Value-keyed Map (no prototype chain). Index under both the raw id and
+        // its string form; a per-key list keeps cross-type id collisions safe.
+        // Stable tie-break on equal positions uses the original role order.
+        const keys = [role.id];
+        const asString = String(role.id);
+        if (asString !== role.id) keys.push(asString);
+        for (const key of keys) {
+            let list = byId.get(key);
+            if (!list) {
+                list = [];
+                byId.set(key, list);
+            }
+            list.push(entry);
+        }
+    }
+    return byId;
+}
+
 // Gateway member chunks are untrusted. Bound both the number of entries one
 // chunk may contribute and the size of the accumulated roster so a hostile or
 // malformed payload cannot grow memory without limit (or blank the sidebar by
@@ -180,6 +217,14 @@ function renderMembersList(serverId) {
     const members = AppState.members[serverId] || [];
     const serverRoles = AppState.roles?.[serverId] || [];
 
+    // Index the current server's coloured roles ONCE per render. Every member
+    // row in this pass reuses it instead of re-scanning/re-sorting all roles.
+    // Built from current AppState (never cached across renders), so an account
+    // or server switch always gets fresh role data.
+    const roleColorIndex = AppState.currentServer
+        ? buildRoleColorIndex(AppState.roles?.[AppState.currentServer.id] || [])
+        : null;
+
     // Get hoisted roles sorted by position
     const hoistedRoles = serverRoles
         .filter(r => r.hoist && !r.is_default)
@@ -290,7 +335,7 @@ function renderMembersList(serverId) {
                 return header;
             }
             // createMemberItem keeps every existing escaping/attribute guard.
-            return createMemberItem(row.member);
+            return createMemberItem(row.member, roleColorIndex);
         },
     });
 
@@ -302,14 +347,14 @@ function renderMembersList(serverId) {
     if (subEl) subEl.textContent = '';
 }
 
-function createMemberItem(member) {
+function createMemberItem(member, roleColorIndex) {
     const item = document.createElement('div');
     item.className = 'member-item';
     item.setAttribute('role', 'listitem');
     item.dataset.userId = member.user_id || member.id;
     
-    // Get member's highest role color
-    const roleColor = getMemberRoleColor(member);
+    // Get member's highest role color from this render's role index
+    const roleColor = getMemberRoleColor(member, roleColorIndex);
     
     // Build avatar. The per-row derivations are bounded-LRU memoized in
     // ui/member-render-safety.js: the presence whitelist, the initials filter,
@@ -346,29 +391,28 @@ function createMemberItem(member) {
     return item;
 }
 
-function getMemberRoleColor(member) {
-    if (!AppState.currentServer || !member.roles || member.roles.length === 0) {
+function getMemberRoleColor(member, colorIndex) {
+    if (!colorIndex || !member.roles || member.roles.length === 0) {
         return null;
     }
-    
-    const serverId = AppState.currentServer.id;
-    const serverRoles = AppState.roles?.[serverId] || [];
-    
-    if (serverRoles.length === 0) return null;
-    
-    // Find member's roles and get the highest positioned one with a color
-    const memberRoles = serverRoles
-        .filter(r => member.roles.includes(r.id) || member.roles.includes(String(r.id)))
-        .sort((a, b) => (b.position || 0) - (a.position || 0));
-    
-    for (const role of memberRoles) {
-        const roleColor = getSafeRoleColor(role.color);
-        if (roleColor && roleColor !== '#000000' && roleColor !== '#99aab5') {
-            return roleColor;
+
+    // Only roles the member actually holds are visited (O(rolesPerMember));
+    // the winner is the highest position, ties broken by original role order —
+    // exactly the old filter + stable sort + first-coloured logic.
+    let best = null;
+    for (const roleId of member.roles) {
+        const matches = colorIndex.get(roleId);
+        if (!matches) continue;
+        for (const entry of matches) {
+            if (best === null
+                || entry.position > best.position
+                || (entry.position === best.position && entry.order < best.order)) {
+                best = entry;
+            }
         }
     }
-    
-    return null;
+
+    return best ? best.color : null;
 }
 
 function showMemberContextMenu(e, member) {
