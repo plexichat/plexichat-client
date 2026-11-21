@@ -120,6 +120,32 @@ function setBounded(map, key, value, cap) {
     map.set(key, value);
 }
 
+// `Join_message` / `Join_status` frames are controlled by a remote instance:
+// the detail object, its `payload`, and every id inside it are untrusted.
+// Object/array ids stringify to "[object Object]" and collide every peer onto
+// one cache key; a numeric id blows up `.slice()` in formatRemoteUser(). Only
+// scalar ids are meaningful, so coerce once here and drop everything else.
+function joinSafeId(value) {
+    if (typeof value === 'string') return value;
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+    return '';
+}
+
+function joinPayload(event) {
+    if (!event || typeof event !== 'object' || Array.isArray(event)) return null;
+    const payload = event.payload;
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
+    return payload;
+}
+
+// A composite key must not merge distinct remote ids. The old
+// `${instance_id}:${user_id}` concatenation mapped ("a", "b:c") and ("a:b",
+// "c") onto the same string, letting a hostile peer poison another user's
+// cached row. JSON-encoding the pair keeps the components separable.
+function joinUserKey(instanceId, userId) {
+    return JSON.stringify([joinSafeId(instanceId), joinSafeId(userId)]);
+}
+
 var PlexiJoin = window.PlexiJoin || {
     // Active Joins cache
     activeJoins: new Map(),
@@ -194,21 +220,28 @@ var PlexiJoin = window.PlexiJoin || {
      */
     handleJoinStatusUpdate(data) {
         console.log('[Join] Status update:', data);
-        
+        // A malformed/hostile federated frame can omit the detail object or
+        // carry object ids; never deref it blindly or cache a bogus join.
+        if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+        const joinId = joinSafeId(data.Join_id);
+        const remoteId = joinSafeId(data.remote_instance_id);
+
         switch (data.type) {
             case 'Join_created':
-                setBounded(this.activeJoins, data.Join_id, data, MAX_ACTIVE_JOINS);
-                this.showJoinNotification(`Join established with ${data.remote_instance_id}`);
+                if (!joinId) return;
+                setBounded(this.activeJoins, joinId, data, MAX_ACTIVE_JOINS);
+                this.showJoinNotification(`Join established with ${remoteId}`);
                 break;
             case 'Join_broken':
-                this.activeJoins.delete(data.Join_id);
-                this.showJoinNotification(`Join with ${data.remote_instance_id} has been broken`);
+                if (!joinId) return;
+                this.activeJoins.delete(joinId);
+                this.showJoinNotification(`Join with ${remoteId} has been broken`);
                 break;
             case 'Join_request':
                 this.showJoinRequestNotification(data);
                 break;
         }
-        
+
         // Refresh UI
         this.addJoinIndicators();
     },
@@ -218,7 +251,10 @@ var PlexiJoin = window.PlexiJoin || {
      */
     handleJoinMessage(data) {
         console.log('[Join] Message received:', data);
-        
+        // Federated WS payloads are untrusted: a missing/non-object detail used
+        // to throw inside this listener and abort the frame.
+        if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+
         switch (data.message_type) {
             case 'channel_message':
                 this.handleRemoteMessage(data);
@@ -239,28 +275,36 @@ var PlexiJoin = window.PlexiJoin || {
      * Handle channel message from remote instance
      */
     handleRemoteMessage(data) {
-        const { channel_id, author, content, instance_id } = data.payload;
-        
+        const payload = joinPayload(data);
+        if (!payload) return;
+        const { channel_id, author, content } = payload;
+        if (!author || typeof author !== 'object' || Array.isArray(author)) return;
+        const instanceId = joinSafeId(payload.instance_id);
+        const authorId = joinSafeId(author.id);
+        if (!authorId) return;
+
         // Cache remote user. The federated instance/user ids are untrusted and
         // unique ids can be streamed from a hostile peer, so this insert goes
-        // through the bounded setter rather than an unbounded Map.set().
-        const userKey = `${instance_id}:${author.id}`;
+        // through the bounded setter rather than an unbounded Map.set(). The
+        // composite key is collision-free and stores only scalar ids.
+        const userKey = joinUserKey(instanceId, authorId);
         setBounded(this.remoteUsers, userKey, {
             ...author,
-            instance_id,
+            id: authorId,
+            instance_id: instanceId,
             is_remote: true
         }, MAX_REMOTE_USERS);
-        
+
         // Add message to channel if currently viewing
         if (window.PlexiChannels && window.PlexiChannels.currentChannelId === channel_id) {
             window.PlexiMessages?.renderRemoteMessage({
                 id: `remote_${Date.now()}`,
-                author_id: author.id,
-                author: this.formatRemoteUser(author, instance_id),
+                author_id: authorId,
+                author: this.formatRemoteUser({ ...author, id: authorId }, instanceId),
                 content: content,
                 created_at: Date.now(),
                 is_remote: true,
-                instance_id
+                instance_id: instanceId
             });
         }
     },
@@ -269,18 +313,23 @@ var PlexiJoin = window.PlexiJoin || {
      * Handle remote DM
      */
     handleRemoteDM(data) {
-        const { author, content, instance_id } = data.payload;
-        
+        const payload = joinPayload(data);
+        if (!payload) return;
+        const { author, content } = payload;
+        if (!author || typeof author !== 'object' || Array.isArray(author)) return;
+        const instanceId = joinSafeId(payload.instance_id);
+        const username = joinSafeId(author.username) || 'Remote User';
+
         // Show notification
-        this.showJoinNotification(`New message from ${author.username} (remote)`);
-        
+        this.showJoinNotification(`New message from ${username} (remote)`);
+
         // Update DM list
         if (window.PlexiFriends) {
             window.PlexiFriends.addOrUpdateDM({
-                user: this.formatRemoteUser(author, instance_id),
+                user: this.formatRemoteUser({ ...author, username }, instanceId),
                 last_message: content,
                 is_remote: true,
-                instance_id
+                instance_id: instanceId
             });
         }
     },
@@ -289,17 +338,21 @@ var PlexiJoin = window.PlexiJoin || {
      * Handle remote typing indicator
      */
     handleRemoteTyping(data) {
-        const { channel_id, user_id, instance_id } = data.payload;
-        
+        const payload = joinPayload(data);
+        if (!payload) return;
+        const channelId = payload.channel_id;
+        const userId = joinSafeId(payload.user_id);
+        const instanceId = joinSafeId(payload.instance_id);
+        if (!userId) return;
+
         // Show typing indicator in channel
-        if (window.PlexiTyping && window.PlexiChannels?.currentChannelId === channel_id) {
-            const userKey = `${instance_id}:${user_id}`;
-            const user = this.remoteUsers.get(userKey);
-            
+        if (window.PlexiTyping && window.PlexiChannels?.currentChannelId === channelId) {
+            const user = this.remoteUsers.get(joinUserKey(instanceId, userId));
+
             window.PlexiTyping.showRemoteTyping({
-                user_id: user_id,
+                user_id: userId,
                 username: user?.username || 'Remote User',
-                instance_id,
+                instance_id: instanceId,
                 is_remote: true
             });
         }
@@ -309,33 +362,42 @@ var PlexiJoin = window.PlexiJoin || {
      * Handle remote presence update
      */
     handleRemotePresence(data) {
-        const { user_id, status, instance_id } = data.payload;
-        
+        const payload = joinPayload(data);
+        if (!payload) return;
+        const userId = joinSafeId(payload.user_id);
+        const instanceId = joinSafeId(payload.instance_id);
+        if (!userId) return;
+
         // Update cached user presence
-        const userKey = `${instance_id}:${user_id}`;
+        const userKey = joinUserKey(instanceId, userId);
         const user = this.remoteUsers.get(userKey);
         if (user) {
-            user.presence = status;
+            user.presence = payload.status;
             setBounded(this.remoteUsers, userKey, user, MAX_REMOTE_USERS);
         }
-        
+
         // Update UI
-        this.updateRemoteUserPresence(user_id, instance_id, status);
+        this.updateRemoteUserPresence(userId, instanceId, payload.status);
     },
     
     /**
      * Format remote user for display
      */
     formatRemoteUser(user, instance_id) {
+        // Federated fields are untrusted: a numeric instance_id has no .slice()
+        // and object ids must never survive into a cache key or markup path.
+        const id = joinSafeId(user && user.id);
+        const username = joinSafeId(user && user.username) || 'Remote User';
+        const instance = joinSafeId(instance_id);
         return {
             ...user,
-            id: user.id,
-            username: user.username,
-            discriminator: user.discriminator || '0000',
-            avatar_url: user.avatar_url,
+            id,
+            username,
+            discriminator: joinSafeId(user && user.discriminator) || '0000',
+            avatar_url: user && user.avatar_url,
             is_remote: true,
-            instance_id,
-            display_name: `${user.username}@${instance_id.slice(0, 8)}...`,
+            instance_id: instance,
+            display_name: `${username}@${instance.slice(0, 8)}...`,
             badge: {
                 type: 'Join',
                 text: 'Join',
