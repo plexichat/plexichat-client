@@ -394,6 +394,81 @@ function columnLabelToIndex(label) {
 }
 
 /**
+ * Bounded memo for the expensive formatting path of `smartDisplayValue`.
+ *
+ * The local viewer's `paintAll()` walks the whole grid on every sheet load /
+ * repaint, and `smartDisplayValue` runs once per rendered cell. For a non-blank
+ * value that means a `detectContentType()` regex battery followed by
+ * `formatSmartValue()`, which can parse a fresh `Date`, run `String.replace`
+ * over currency/percent strings and dispatch to an `Intl` formatter. The Intl
+ * formatter instances are already cached in dynamic-format.js, but the
+ * detection / parsing / dispatch work still runs for every cell on every
+ * render — that is the cost memoized here (a different layer from the
+ * formatter cache).
+ *
+ * The final display string is a PURE function of the cell value alone:
+ * `formatSmartValue(value, detectContentType(value))`. So it is cached keyed
+ * directly by that value — a `Map` compares values (not stringified keys), so
+ * numbers and strings are exact keys with no per-call string allocation.
+ * Unchanged values are served from the memo; a changed value is a different key
+ * and is recomputed, so no stale or cross-cell display state is possible. The
+ * one wrinkle is -0: Map uses SameValueZero, which treats -0 and 0 as the same
+ * key even though Intl formats them differently ("-0" vs "0"), so -0 bypasses
+ * the cache. Callers still assign the returned string via `textContent`, so
+ * escaping behaviour is unchanged.
+ */
+export const SMART_DISPLAY_CACHE_CAP = 4096;
+export const smartDisplayCache = new Map();
+// Insertion-order ring used for O(1) FIFO eviction. Avoids allocating a Map
+// iterator (and a delete+set pair per hit) on the per-cell hot path.
+const smartDisplayOrder = new Array(SMART_DISPLAY_CACHE_CAP);
+let smartDisplayCursor = 0;
+const smartDisplayStats = { hits: 0, misses: 0, evictions: 0, computations: 0 };
+
+function _formattedDisplay(value) {
+    // SameValueZero collisions: -0 and 0 must not share an entry (Intl renders
+    // them differently). Everything else — including NaN, which Map keys by
+    // identity — is a safe, exact key.
+    const cacheable = !(typeof value === 'number' && Object.is(value, -0));
+    if (cacheable && smartDisplayCache.has(value)) {
+        smartDisplayStats.hits += 1;
+        return smartDisplayCache.get(value);
+    }
+    if (cacheable) smartDisplayStats.misses += 1;
+    smartDisplayStats.computations += 1;
+    const formatted = formatSmartValue(value, detectContentType(value));
+    if (cacheable) {
+        if (smartDisplayCache.size >= SMART_DISPLAY_CACHE_CAP) {
+            const slot = smartDisplayCursor % SMART_DISPLAY_CACHE_CAP;
+            // Once the cache is full every ring slot has been written, so this
+            // is always a live key (possibly `undefined`, which is a valid key).
+            smartDisplayCache.delete(smartDisplayOrder[slot]);
+            smartDisplayStats.evictions += 1;
+        }
+        smartDisplayOrder[smartDisplayCursor % SMART_DISPLAY_CACHE_CAP] = value;
+        smartDisplayCursor += 1;
+        smartDisplayCache.set(value, formatted);
+    }
+    return formatted;
+}
+
+/** Test/diagnostic snapshot of the bounded display memo. */
+export function getSmartDisplayCacheStats() {
+    return { ...smartDisplayStats, size: smartDisplayCache.size, cap: SMART_DISPLAY_CACHE_CAP };
+}
+
+/** Test/maintenance helper: drop all memoized display strings. */
+export function clearSmartDisplayCache() {
+    smartDisplayCache.clear();
+    smartDisplayOrder.fill(undefined);
+    smartDisplayCursor = 0;
+    smartDisplayStats.hits = 0;
+    smartDisplayStats.misses = 0;
+    smartDisplayStats.evictions = 0;
+    smartDisplayStats.computations = 0;
+}
+
+/**
  * Suggest a smart display value for a cell using dynamic formatting.
  * Numbers, currency, dates, and booleans get content-aware rendering.
  * @param {Object} cell - Cell object
@@ -405,15 +480,14 @@ export function smartDisplayValue(cell, _options = {}) {
     if (cell.value_type === 'blank' && cell.value == null) return '';
     if (cell.value_type === 'formula') {
         if (cell.computed !== undefined && cell.computed !== null) {
-            return formatSmartValue(cell.computed, detectContentType(cell.computed));
+            return _formattedDisplay(cell.computed);
         }
         return cell.formula ? `=${cell.formula}` : '';
     }
     if (cell.value_type === 'boolean') {
         return cell.value ? 'TRUE' : 'FALSE';
     }
-    const type = detectContentType(cell.value);
-    return formatSmartValue(cell.value, type);
+    return _formattedDisplay(cell.value);
 }
 
 /**
