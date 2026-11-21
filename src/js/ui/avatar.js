@@ -192,6 +192,18 @@ export const avatarLoadCache = new Map();
 export const AVATAR_INFLIGHT_CACHE_CAP = AVATAR_LOAD_CACHE_CAP;
 export const avatarInflightLoads = new Map();
 
+// A failed load (404 for a peer with no avatar, or an offline blip) is just as
+// stable a fact as a successful one, but the loaded LRU above only records
+// successes. Without a negative result, *every* render of *every* element for
+// an avatar-less peer constructs a fresh Image() and re-fires the request --
+// measured at 100 Image() constructions for 100 renders of the same user.
+// Cache the miss in its own bounded LRU keyed by the identical full URL, so a
+// successful/unknown peer is unaffected and a cache-bust (avatar upload) or
+// account switch produces a fresh probe. The URL includes the encoded id, so
+// one user's miss can never suppress another user's load.
+export const AVATAR_MISSING_CACHE_CAP = AVATAR_LOAD_CACHE_CAP;
+export const avatarMissingCache = new Map();
+
 // Bumped on an account switch. An in-flight callback captures the epoch at
 // creation time and refuses to apply itself once the identity changed, so a
 // load started for user A can never paint their avatar onto user B's element
@@ -213,6 +225,7 @@ export function revokeAvatarCaches() {
     }
     avatarInflightLoads.clear();
     avatarLoadCache.clear();
+    avatarMissingCache.clear();
     avatarColorCache.clear();
     avatarInitialsCache.clear();
 }
@@ -261,6 +274,10 @@ function loadImageDeduped(url, apply, recordLoaded = true) {
             if (entry.epoch !== avatarCacheEpoch) return; // revoked by account switch
             if (loaded && recordLoaded) {
                 _memoDerive(avatarLoadCache, AVATAR_LOAD_CACHE_CAP, url, () => true);
+            } else if (!loaded && recordLoaded) {
+                // Remember the miss so later renders of this URL skip the
+                // Image()/network round-trip entirely (initials stay visible).
+                _memoDerive(avatarMissingCache, AVATAR_MISSING_CACHE_CAP, url, () => true);
             }
             for (const waiter of entry.waiters) {
                 try { waiter(loaded); } catch { /* keep the other waiters alive */ }
@@ -294,6 +311,10 @@ function _applyAvatarToElement(element, url, loaded) {
 }
 
 function loadAvatarImage(element, url) {
+    if (avatarMissingCache.has(url)) {
+        _memoDerive(avatarMissingCache, AVATAR_MISSING_CACHE_CAP, url, () => true);
+        return; // a previous probe already established this URL has no image
+    }
     if (avatarLoadCache.has(url)) {
         _memoDerive(avatarLoadCache, AVATAR_LOAD_CACHE_CAP, url, () => true);
         _applyAvatarToElement(element, url, true);
@@ -334,6 +355,10 @@ export function loadServerIconByServerId(element, serverId, cacheBust = null) {
         }
     };
 
+    if (avatarMissingCache.has(url)) {
+        _memoDerive(avatarMissingCache, AVATAR_MISSING_CACHE_CAP, url, () => true);
+        return; // server icon already probed as missing
+    }
     if (avatarLoadCache.has(url)) {
         _memoDerive(avatarLoadCache, AVATAR_LOAD_CACHE_CAP, url, () => true);
         apply(true);
