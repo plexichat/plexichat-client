@@ -303,6 +303,12 @@ function handleServerUpdate(data) {
 
 function handleServerDelete(data) {
     const serverId = String(data.id || data.server_id);
+    // GUILD_DELETE is delivered when the server is deleted OR when this
+    // account is removed from it. Either way our membership - and with it the
+    // Stash authorization for that server's items - is gone. Cached signed
+    // URLs are keyed only by item id, so fail closed and drop them all.
+    try { globalThis.window?.invalidateStashCapability?.(); } catch { /* no Stash UI */ }
+    try { globalThis.window?.revokeAvatarCaches?.(); } catch { /* no avatar UI */ }
     AppState.servers = AppState.servers.filter(s => String(s.id) !== serverId);
     window.renderServerList();
     

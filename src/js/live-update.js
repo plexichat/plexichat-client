@@ -361,6 +361,20 @@ var LiveUpdate = window.LiveUpdate || (function () {
         if (!d) return;
         var serverId = safeStateKey(d.guild_id);
         if (serverId !== null) {
+            // Losing a role we held can revoke role-derived `server.manage`,
+            // which the Stash manager uses to authorize preview/download of
+            // server-scoped items. Drop cached signed capability URLs only
+            // when the deleted role was actually ours - role deletions for
+            // other members must not bust a still-valid cache.
+            var me = AppState.currentUser && AppState.currentUser.id;
+            var roster = AppState.members && AppState.members[serverId];
+            var mine = Array.isArray(roster) ? roster.find(function (m) {
+                return m && String(m.user_id || m.id) === String(me);
+            }) : null;
+            if (me != null && mine && Array.isArray(mine.roles)
+                && mine.roles.some(function (r) { return String(r) === String(d.role_id); })) {
+                try { globalThis.window?.invalidateStashCapability?.(); } catch { /* no Stash UI */ }
+            }
             AppState.roles = AppState.roles || {};
             var roles = AppState.roles[serverId] || [];
             commitCacheList(AppState.roles, serverId, roles.filter(function (r) { return String(r.id) !== String(d.role_id); }));

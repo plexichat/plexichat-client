@@ -912,9 +912,19 @@ function handleMemberUpdate(data) {
 
 function handleMemberRemove(data) {
     const serverId = data.guild_id || AppState.currentServer?.id;
-    if (!serverId || !AppState.members[serverId]) return;
-    
     const userId = String(data.user?.id || data.user_id || data.id || '');
+
+    // A self-kick withdraws this account's server membership, and the Stash
+    // manager gates every server-scoped preview/download on that membership.
+    // Fail closed: drop cached signed capability URLs (and the server's cached
+    // member/server-icon images) before any early return. Removing ANOTHER
+    // member changes nothing for us, so must not invalidate our cache.
+    if (userId && userId === String(AppState.currentUser?.id)) {
+        try { globalThis.window?.invalidateStashCapability?.(); } catch { /* no Stash UI */ }
+        try { globalThis.window?.revokeAvatarCaches?.(); } catch { /* no avatar UI */ }
+    }
+
+    if (!serverId || !AppState.members[serverId]) return;
     if (!userId) return;
     AppState.members[serverId] = AppState.members[serverId].filter(m => String(m.user_id || m.id) !== userId);
     
