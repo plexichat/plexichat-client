@@ -179,7 +179,18 @@ var ArtifactsPane = (function () {
   }
 
   function typeMeta(type) {
-    return TYPE_META[type] || TYPE_META.future;
+    // SECURITY: `type` is server-controlled (`artifact.artifact_type` /
+    // `message.artifact_type`). A bare lookup also sees inherited properties:
+    // `__proto__`, `constructor`, `toString`, or any key a prototype-pollution
+    // gadget planted on Object.prototype resolve to an arbitrary object/value.
+    // That object's `.icon` is interpolated RAW into several `innerHTML`
+    // templates below (cards, group headers, the detail modal, inline message
+    // cards), so a polluted `{ icon: 'x"><img onerror=…>' }` becomes live
+    // markup. Restrict the lookup to own keys and degrade unknown types to the
+    // inert "Other" metadata, fail-closed.
+    return Object.prototype.hasOwnProperty.call(TYPE_META, type)
+      ? TYPE_META[type]
+      : TYPE_META.future;
   }
 
   function artifactCardMeta(artifact) {
@@ -271,7 +282,7 @@ var ArtifactsPane = (function () {
       `${meta.label} artifact: ${artifact.title}`,
     );
     el.innerHTML = `
-      <div class="artifact-card-icon"><i class="ph ${meta.icon}"></i></div>
+      <div class="artifact-card-icon"><i class="ph ${escapeHtmlText(meta.icon)}"></i></div>
       <div class="artifact-card-body">
         <div class="artifact-card-title">${escapeHtmlText(artifact.title)}</div>
         ${summary}
@@ -365,7 +376,7 @@ var ArtifactsPane = (function () {
       const meta = typeMeta(type);
       const section = document.createElement("div");
       section.className = "artifact-group";
-      section.innerHTML = `<div class="artifact-group-header"><i class="ph ${meta.icon}"></i>${escapeHtmlText(meta.plural)}<span class="artifact-group-count">${items.length}</span></div>`;
+      section.innerHTML = `<div class="artifact-group-header"><i class="ph ${escapeHtmlText(meta.icon)}"></i>${escapeHtmlText(meta.plural)}<span class="artifact-group-count">${items.length}</span></div>`;
       const grid = document.createElement("div");
       grid.className = "artifact-cards";
       items.forEach((a) => grid.appendChild(buildCard(a)));
@@ -508,7 +519,7 @@ var ArtifactsPane = (function () {
     if (body) {
       body.innerHTML = `
         <div class="artifact-detail-head">
-          <div class="artifact-detail-icon"><i class="ph ${typeMeta(artifact.artifact_type).icon}"></i></div>
+          <div class="artifact-detail-icon"><i class="ph ${escapeHtmlText(typeMeta(artifact.artifact_type).icon)}"></i></div>
           <div>
             <div class="artifact-detail-title">${escapeHtmlText(artifact.title)}</div>
             <div class="artifact-detail-type">${escapeHtmlText(typeMeta(artifact.artifact_type).label)}</div>
@@ -812,7 +823,13 @@ var ArtifactsPane = (function () {
   const SUITE_APP_IDS = new Set(Object.values(SUITE_APP_BY_TYPE).map((a) => a.id));
 
   function suiteAppForType(type) {
-    return SUITE_APP_BY_TYPE[type] || null;
+    // Same inherited-key rule as typeMeta(): the type is server-controlled,
+    // so only an own mapping may produce a Suite deep-link action. An
+    // inherited/polluted key must fall through to "no action" rather than a
+    // caller-supplied object whose fields drive the card's data-* attributes.
+    return Object.prototype.hasOwnProperty.call(SUITE_APP_BY_TYPE, type)
+      ? SUITE_APP_BY_TYPE[type]
+      : null;
   }
 
   /**
@@ -904,7 +921,7 @@ var ArtifactsPane = (function () {
     return `
       <div class="message-artifact-card message-artifact-preview" data-artifact-id="${escapeHtmlText(String(artifactId))}" data-artifact-type="${escapeHtmlText(type)}">
         <div class="message-artifact-head">
-          <div class="message-artifact-icon"><i class="ph ${meta.icon}"></i></div>
+          <div class="message-artifact-icon"><i class="ph ${escapeHtmlText(meta.icon)}"></i></div>
           <div class="message-artifact-body">
             <div class="message-artifact-label">${escapeHtmlText(meta.label)}</div>
             <div class="message-artifact-title">${escapeHtmlText(title)}</div>
