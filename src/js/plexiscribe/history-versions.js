@@ -41,23 +41,38 @@ function actorOf(entry) {
 /**
  * Group an op log into reviewable versions. A full-document snapshot starts a
  * new version; subsequent edits are bucketed per actor in 5-minute windows.
+ *
+ * The sort key is computed once per entry (decorate-sort-undecorate). The old
+ * comparator called `timestampOf()` (an O(1) normalizer that unwraps `entry.op`
+ * and coerces `created_at`) O(n log n) times, and the grouping loop called it a
+ * second time for every kept entry. The decorated array here is a temporary,
+ * per-call structure: `.map()` builds a new array so the caller's op log is
+ * never reordered in place, and nothing is cached between calls or users. The
+ * pinned `ts` is reused for bucketing and for `version.created_at`, so the
+ * output is byte-for-byte identical to recomputing it in the loop.
+ *
+ * @param {Array} ops
+ * @param {(entry:*) => number} [normalize] Injectable for instrumentation;
+ *   defaults to the real `timestampOf`.
  * @returns {Array<{id:string,label:string,created_at:number,actor:string,ops:Array,snapshot:?string}>}
  *   Newest first.
  */
-export function groupHistoryOps(ops) {
+export function groupHistoryOps(ops, normalize = timestampOf) {
     const versions = [];
     let current = null;
+    // Decorate: one normalization per op, bounded by the caller's op log.
     // Sort then keep only the most recent ops. Slicing by count (instead of
     // breaking out of the grouping loop) keeps the newest revisions, which is
     // what the reversed, newest-first result is meant to show.
-    const sorted = (Array.isArray(ops) ? ops : [])
-        .slice()
-        .sort((a, b) => timestampOf(a) - timestampOf(b))
-        .slice(-MAX_HISTORY_OPS);
+    const decorated = (Array.isArray(ops) ? ops : []).map((entry) => ({
+        entry,
+        ts: normalize(entry),
+    }));
+    decorated.sort((a, b) => a.ts - b.ts);
+    const sorted = decorated.slice(-MAX_HISTORY_OPS);
 
-    sorted.forEach((entry) => {
+    sorted.forEach(({ entry, ts }) => {
         const op = opOf(entry);
-        const ts = timestampOf(entry);
         const actor = actorOf(entry);
         const bucket = Math.floor(ts / BUCKET_MS);
         const snapshot = op.op_type === 'replace_all' && typeof op.fullContent === 'string'
