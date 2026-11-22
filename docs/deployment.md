@@ -248,4 +248,4 @@ You serve `/assets/` with `immutable`. You serve `*.html` with `no-store`. You b
 - You build with `plexichat-client/package.json:3` — version `1.0.0a147`.
 - You bundle with `plexichat-client/vite.config.js` (`root: "src"`).
 - You serve with `plexichat-client/nginx.conf.example` — reference Nginx config.
-- You run the container with `plexichat-client/Dockerfile:9` — `nginx:stable-alpine`.
+- You run the container with `plexichat-client/Dockerfile:29` — `nginx:stable-alpine`.
