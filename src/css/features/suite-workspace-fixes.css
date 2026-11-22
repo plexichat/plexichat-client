@@ -832,6 +832,24 @@
     opacity: 0.75;
 }
 
+/* ── 10. Suite launcher skeleton shimmer contrast ────────────────────────
+ * launcher.css (owned by a separate workstream) paints the moving highlight
+ * of `.plexisuite-skeleton::after` with a 30% mix of `--bg-primary`. That is
+ * the darkest surface token -- darker than the skeleton's own `--bg-secondary`
+ * base on the dark theme -- so the band reads as an invisible smudge instead
+ * of a shimmer. Re-highlight with `--text-muted`, the contrasting ink token
+ * every other suite shimmer already uses (the card-thumb shimmer in
+ * launcher.css and `.skeleton` in utilities/animations.css). Overriding here,
+ * in the injected after-file, leaves the owner's stylesheet untouched. */
+.plexisuite-skeleton::after {
+    background: linear-gradient(
+        90deg,
+        transparent,
+        color-mix(in srgb, var(--text-muted) 14%, transparent),
+        transparent
+    );
+}
+
 /* ── 5. Reduced-motion safety net for the suite launcher ─────────────────
  * launcher.css is owned by a separate workstream and declares two decorative
  * keyframe animations (the skeleton shimmer and the dialog entrance) without
