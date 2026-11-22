@@ -182,8 +182,12 @@
 }
 
 .notification-empty {
-    padding: 40px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-2xl) var(--space-md);
     text-align: center;
     color: var(--text-muted);
-    font-size: 0.8125rem;
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
 }
