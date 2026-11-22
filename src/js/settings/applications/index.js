@@ -395,7 +395,7 @@ export function setupApplicationHandlers() {
         tokenDisplay.textContent = tokenRevealed ? currentBotToken : MASKED_TOKEN_DISPLAY;
     });
 
-    document.getElementById('regenerate-token-btn')?.addEventListener('click', async function() {
+    document.getElementById('regenerate-token-btn')?.addEventListener('click', async function(e) {
         // Prefer the app whose token panel is open; fall back to the form
         // target only if the panel was never opened this session.
         var appId = tokenAppId || currentAppId;
@@ -404,6 +404,17 @@ export function setupApplicationHandlers() {
             return;
         }
         if (!confirm('Regenerate bot token? The old token will stop working immediately.')) return;
+
+        // Regeneration is an async round-trip that silently invalidates the old
+        // token. Disable the button and show in-progress feedback so an impatient
+        // double-click cannot fire a second regeneration (which would discard the
+        // secret the user may already have copied). Same pattern as save-app-btn.
+        var btn = e.currentTarget;
+        if (btn) {
+            btn.disabled = true;
+            btn.dataset.originalText = 'Regenerate';
+            btn.innerHTML = window.renderSpinner('sm') + ' Regenerating...';
+        }
         try {
             var result = await PlexiAPI.regenerateBotToken(appId);
             if (result && !result.error) {
@@ -425,6 +436,11 @@ export function setupApplicationHandlers() {
             }
         } catch {
             window.showToast('Failed to regenerate token', 'error');
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = btn.dataset.originalText || 'Regenerate';
+            }
         }
     });
 
