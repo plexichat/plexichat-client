@@ -124,10 +124,28 @@ export function setupTheme() {
         window.showToast('Notification sounds ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });
 
+    // The DM and mention toggles are local-only preferences (like the two
+    // notification toggles above). They had no handler at all: flipping one
+    // silently did nothing and gave no confirmation. Persist the choice and
+    // report it so the control is not a dead switch.
+    document.getElementById('dm-notifications')?.addEventListener('change', (e) => {
+        writeLocalSetting('plexichat-dm-notif', e.target.checked);
+        window.showToast('Direct message notifications ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+    });
+
+    document.getElementById('mention-notifications')?.addEventListener('change', (e) => {
+        writeLocalSetting('plexichat-mention-notif', e.target.checked);
+        window.showToast('Mention notifications ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+    });
+
     const desktopNotif = document.getElementById('desktop-notifications');
     const soundNotif = document.getElementById('notification-sounds');
+    const dmNotif = document.getElementById('dm-notifications');
+    const mentionNotif = document.getElementById('mention-notifications');
     if (desktopNotif) desktopNotif.checked = readLocalSetting('plexichat-browser-notif') !== 'false';
     if (soundNotif) soundNotif.checked = readLocalSetting('plexichat-sound-enabled') !== 'false';
+    if (dmNotif) dmNotif.checked = readLocalSetting('plexichat-dm-notif') !== 'false';
+    if (mentionNotif) mentionNotif.checked = readLocalSetting('plexichat-mention-notif') !== 'false';
 
     document.getElementById('always-show-timestamps')?.addEventListener('change', async (e) => {
         const requested = e.target.checked;

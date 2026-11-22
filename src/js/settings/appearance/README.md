@@ -28,6 +28,8 @@ The `src/js/settings/appearance/` module controls theme and layout. It persists 
 | Compact mode | Checkbox `#compact-mode` | `localStorage` key `plexichat-compact` and `PUT /api/v1/users/@me/settings/compact_mode` |
 | Desktop notifications | Checkbox `#desktop-notifications` | `localStorage` key `plexichat-browser-notif` |
 | Notification sounds | Checkbox `#notification-sounds` | `localStorage` key `plexichat-sound-enabled` |
+| Direct message notifications | Checkbox `#dm-notifications` | `localStorage` key `plexichat-dm-notif` |
+| Mention notifications | Checkbox `#mention-notifications` | `localStorage` key `plexichat-mention-notif` |
 | Always show timestamps | Checkbox `#always-show-timestamps` | `localStorage` key `plexichat-hide-timestamps` and `PUT /api/v1/users/@me/settings/always_show_timestamps` |
 | Collapsible sidebar | Checkbox `#collapsible-sidebar` | `localStorage` key `plexichat-collapsible-sidebar` and `PUT /api/v1/users/@me/settings/collapsible_sidebar` |
 | Layout mode | Radio `input[name="layout-mode"]` | `localStorage` key `plexichat-layout-mode` and `PUT /api/v1/users/@me/settings/layout_mode` |
