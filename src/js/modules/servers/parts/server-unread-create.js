@@ -77,6 +77,18 @@ function updateUnreadUI() {
         }
     });
 
+    // A read acknowledgement deletes the id from AppState.unreadCounts rather
+    // than storing 0 (see channels.js "Mark as Read"). Walking only the keys
+    // still present would skip those channels entirely and leave their badge
+    // mounted until a full re-render. Sweep the rendered rows as well: any row
+    // with no own entry in the count map has no unread and must show no badge.
+    // The index is rebuilt on every call, so this can never touch a stale or
+    // cross-account element (hasOwnProperty also keeps inherited names safe).
+    channelItems.forEach((item, channelId) => {
+        if (Object.prototype.hasOwnProperty.call(AppState.unreadCounts, channelId)) return;
+        item.querySelector('.unread-count-badge')?.remove();
+    });
+
     // 2. Update server icons based on their channels' unread counts.
     // The channel -> server map and the unread aggregates are derived state:
     // recomputing them from every channel on every unread event is wasted work
