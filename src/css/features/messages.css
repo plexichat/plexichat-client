@@ -159,7 +159,7 @@
   display: flex;
   align-items: baseline;
   gap: var(--space-sm);
-  margin-bottom: 2px;
+  margin-bottom: var(--space-2xs);
 }
 
 .message-author {
@@ -524,6 +524,7 @@ body.compact-mode .message-avatar {
   text-align: left;
   color: var(--text-muted);
   cursor: pointer;
+
   /* Parent-message link: breathe off the 2px accent bar and the author row
      instead of hugging them (was `padding: 0 4px`). */
   padding: var(--space-3xs) var(--space-2);
