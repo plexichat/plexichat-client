@@ -829,6 +829,16 @@ body.compact-mode .message-avatar {
   object-fit: cover;
 }
 
+/* Non-image previews: fill the tile and center the file-type icon the same way
+   .preview-image-wrapper centers image thumbnails, keeping it aligned with the
+   filename label below. */
+.file-icon {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .file-info {
   padding: 4px 8px;
   background: rgb(0, 0, 0, 0.5);
