@@ -2,6 +2,17 @@
  * Plexichat Members Feature Styles
  */
 
+/* ==================== Members Sidebar Scrollbar ====================
+   The global 6px scrollbar thumb (utilities/effects.css) is painted at only
+   14% white, which lands near 1.5:1 against this panel's --bg-primary surface
+   in every dark theme — below the 3:1 WCAG 2.2 SC 1.4.11 floor for a UI
+   component, so the member list gives no visible cue that it scrolls. Use an
+   existing ink token so the thumb stays theme-aware; the id selector outranks
+   the global `body ::-webkit-scrollbar-thumb` and `body.theme-next` rules. */
+#members-sidebar::-webkit-scrollbar-thumb {
+    background: var(--text-muted);
+}
+
 /* ==================== Member Item ==================== */
 .member-item {
     display: flex;
