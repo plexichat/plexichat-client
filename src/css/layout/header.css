@@ -18,6 +18,9 @@
     font-size: var(--text-base);
     font-weight: var(--weight-bold);
     letter-spacing: var(--tracking-tight);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .content-header-title {
