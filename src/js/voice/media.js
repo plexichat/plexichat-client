@@ -56,7 +56,7 @@ _setupVoiceUI() {
                 <div id="voice-recording-indicator" class="recording-indicator hidden">
                     <span class="recording-dot"></span> Recording
                 </div>
-                <div class="voice-participants" id="voice-participants"></div>
+                <div class="voice-participants" id="voice-participants" role="list" aria-label="Voice participants"></div>
                 <div class="voice-controls">
                     <button class="voice-btn" id="voice-ptt-btn" title="Push to Talk">
                         <i class="ph ph-keyboard"></i>
@@ -211,11 +211,13 @@ _updateVoiceParticipants() {
             const localEl = document.createElement('div');
             localEl.className = 'voice-participant';
             localEl.dataset.voiceUser = 'local';
+            localEl.setAttribute('role', 'listitem');
+            localEl.setAttribute('aria-label', 'You');
             // Server-controlled username must not pass through the replaceable
             // `window.escapeHtml` bridge: a clobbered or missing bridge made it
             // live markup. Set it as text after the template is parsed instead.
             localEl.innerHTML = `
-                <div class="voice-participant-avatar" style="background: ${getAvatarColor(AppState.currentUser?.id)}"></div>
+                <div class="voice-participant-avatar" aria-hidden="true" style="background: ${getAvatarColor(AppState.currentUser?.id)}"></div>
                 <span class="voice-participant-name"></span>
                 ${this._pttMode ? '<span class="voice-participant-ptt-hint">Hold V to speak</span>' : ''}
                 ${this.isMuted ? '<span class="voice-participant-muted"><i class="ph ph-speaker-x"></i></span>' : ''}
@@ -231,8 +233,10 @@ _updateVoiceParticipants() {
             const el = document.createElement('div');
             el.className = 'voice-participant';
             el.dataset.voiceUser = safePeerId;
+            el.setAttribute('role', 'listitem');
+            el.setAttribute('aria-label', 'User');
             el.innerHTML = `
-                <div class="voice-participant-avatar" style="background: ${getAvatarColor(safePeerId)}"></div>
+                <div class="voice-participant-avatar" aria-hidden="true" style="background: ${getAvatarColor(safePeerId)}"></div>
                 <span class="voice-participant-name">User</span>
                 <span class="voice-quality-dot" style="background:green"></span>
                 <div class="voice-volume-bar"><div class="voice-volume-fill" style="width:0%"></div></div>
