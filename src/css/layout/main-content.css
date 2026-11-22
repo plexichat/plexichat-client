@@ -15,6 +15,12 @@
 .messages-container {
     flex: 1;
     overflow-y: auto;
+
+    /* The global 6px scrollbar (utilities/effects.css) otherwise draws over
+       the rightmost message content on overlay-scrollbar platforms, and its
+       appearance on the first overflowing message shifts every row by 6px.
+       Reserve the gutter up front so neither happens. */
+    scrollbar-gutter: stable;
     padding: var(--space-md) 0 var(--space-sm);
     position: relative;
     scroll-behavior: smooth;
