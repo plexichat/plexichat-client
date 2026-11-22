@@ -9,6 +9,7 @@ import {
 // escaper, never the writable `window.escapeHtml` bridge: a clobbered bridge
 // turns every rendered name into a stored-XSS sink.
 import { escapeHtml } from '../../ui/sanitize.js';
+import { createEmptyState } from '../../ui/empty-state.js';
 /**
  * Channels Module
  * Channels rendering, category toggle, and category grouping logic.
@@ -103,6 +104,18 @@ function renderChannelList(serverId) {
             list.appendChild(createChannelItem(channel));
         });
     });
+
+    // A server with no channels used to render a blank sidebar (the + button
+    // only appears for users who can manage channels), leaving no explanation
+    // and no way to tell whether the list was still loading.
+    if (channels.length === 0) {
+        list.appendChild(createEmptyState({
+            icon: '#',
+            title: 'No channels yet',
+            message: "This server doesn't have any channels. Ask a server admin to create one.",
+            className: 'channel-list-empty',
+        }));
+    }
 }
 
 function createChannelItem(channel) {
