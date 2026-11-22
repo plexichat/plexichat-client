@@ -229,21 +229,41 @@ import { escapeHtml } from './ui/sanitize.js';
             }
         };
 
-        // Poll event handlers
+        // Poll event handlers. Voting is an async round-trip: a rapid
+        // double-click (or a slow network) used to fire the same vote twice
+        // with no visual acknowledgement. Guard re-entry and expose an
+        // in-flight state on the clicked control. The flag is local to this
+        // handler setup, so a re-render (including an account switch that
+        // re-renders rows) starts with a clean state.
+        let pollVoteInFlight = false;
+        const submitPollVote = (btn, pollId, optionIds) => {
+            if (pollVoteInFlight) return;
+            pollVoteInFlight = true;
+            btn.disabled = true;
+            btn.setAttribute?.("aria-busy", "true");
+            const isChange = !!message._forceVoteMode; // Change-vote mode issues PUT, not POST
+            // _forceVoteMode stays set until the vote succeeds so a failed
+            // change-vote retries as a change (PUT) rather than a first vote.
+            const voteRequest = isChange
+                ? window.changePollVote(message.id, pollId, optionIds)
+                : window.voteOnPoll(message.id, pollId, optionIds);
+            Promise.resolve(voteRequest).then((ok) => {
+                if (ok !== false) message._forceVoteMode = false;
+            }).catch(() => {}).finally(() => {
+                // Restore so a failed vote can be retried; on success the
+                // results re-render replaces this element anyway.
+                pollVoteInFlight = false;
+                btn.disabled = false;
+                btn.removeAttribute?.("aria-busy");
+            });
+        };
+
         element.querySelectorAll(".poll-option-button").forEach(btn => btn.addEventListener("click", (e) => {
             e.stopPropagation();
             const pollContainer = btn.closest(".message-poll");
             const pollId = pollContainer.dataset.pollId;
             const optionId = btn.dataset.optionId;
-            const isChange = !!message._forceVoteMode; // Change-vote mode issues PUT, not POST
-            // _forceVoteMode stays set until the vote succeeds so a failed
-            // change-vote retries as a change (PUT) rather than a first vote.
-            const voteRequest = isChange
-                ? window.changePollVote(message.id, pollId, [optionId])
-                : window.voteOnPoll(message.id, pollId, [optionId]);
-            Promise.resolve(voteRequest).then((ok) => {
-                if (ok !== false) message._forceVoteMode = false;
-            }).catch(() => {});
+            submitPollVote(btn, pollId, [optionId]);
         }));
 
         element.querySelectorAll(".poll-results-btn").forEach(btn => btn.addEventListener("click", (e) => {
@@ -278,15 +298,7 @@ import { escapeHtml } from './ui/sanitize.js';
                 if (typeof showToast === 'function') window.showToast("Please select at least one option", "error");
                 return;
             }
-            const isChange = !!message._forceVoteMode; // Change-vote mode issues PUT, not POST
-            // _forceVoteMode stays set until the vote succeeds so a failed
-            // change-vote retries as a change (PUT) rather than a first vote.
-            const voteRequest = isChange
-                ? window.changePollVote(message.id, pollId, selectedOptions)
-                : window.voteOnPoll(message.id, pollId, selectedOptions);
-            Promise.resolve(voteRequest).then((ok) => {
-                if (ok !== false) message._forceVoteMode = false;
-            }).catch(() => {});
+            submitPollVote(btn, pollId, selectedOptions);
         }));
 
         element.querySelector(".clickable-author")?.addEventListener("click", openProfile);
