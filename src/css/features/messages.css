@@ -322,7 +322,7 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
   color: var(--text-primary);
   overflow-wrap: break-word;
   font-size: var(--font-size-base);
-  line-height: 1.4;
+  line-height: var(--leading-normal);
   overflow: visible;
 }
 
