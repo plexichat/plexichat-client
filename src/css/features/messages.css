@@ -1389,7 +1389,7 @@ body.compact-mode .message-avatar {
   right: 0;
   max-height: 240px;
   overflow-y: auto;
-  background: var(--bg-secondary);
+  background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: 0 -4px 20px rgb(0,0,0,0.3);
