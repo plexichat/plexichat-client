@@ -10,8 +10,10 @@
  *
  * Baselines live ONLY in module memory, keyed by slot. Nothing is written to
  * localStorage, so there is no persisted state to leak across accounts. The
- * syncEditModalOwner seam clears them on an identity change (wired from
- * app/lifecycle.js), matching the four existing owner seams.
+ * syncEditModalOwner seam (registered on window) clears them on an identity
+ * change, and every point-of-use reconciles the owner too -- so a same-tab
+ * switch is caught even if the shared reconciliation hook is unavailable.
+ * This matches the four existing owner seams.
  *
  * @module settings/edit-modal-dirty
  */
