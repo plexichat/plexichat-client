@@ -807,10 +807,19 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
           }
         }
 
+        // A 403 is a permission denial, not a failed login. When the server
+        // sends no message, callers surface error.message in a toast, so the
+        // old "Authentication failed" fallback told users nothing about why
+        // the action was refused (and blamed authentication). Keep any
+        // specific server message untouched; only the generic fallback changes.
+        const defaultErrorMsg = response.status === 403
+          ? "You do not have permission to perform this action"
+          : "Authentication failed";
+
         return {
           error: {
             code: response.status,
-            message: errorMsg || "Authentication failed",
+            message: errorMsg || defaultErrorMsg,
             auth_failed: true,
             reason: errorResult.error?.reason,
           },
