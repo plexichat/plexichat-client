@@ -31,9 +31,21 @@ export function createFriendRequestItem(rel) {
     const avatarEl = item.querySelector('.friend-avatar');
     loadAvatarByUserId(avatarEl, rel.user_id);
 
-    item.querySelector('.btn-accept').addEventListener('click', (e) => {
+    const acceptBtn = item.querySelector('.btn-accept');
+    let accepting = false;
+    acceptBtn.addEventListener('click', async (e) => {
         e.stopPropagation();
-        acceptFriendRequest(rel.user_id);
+        if (accepting) return; // Ignore repeat clicks while the accept is in flight
+        accepting = true;
+        acceptBtn.disabled = true;
+        acceptBtn.setAttribute('aria-busy', 'true');
+        try {
+            await acceptFriendRequest(rel.user_id);
+        } finally {
+            accepting = false;
+            acceptBtn.disabled = false;
+            acceptBtn.removeAttribute('aria-busy');
+        }
     });
 
     item.querySelector('.btn-decline').addEventListener('click', (e) => {

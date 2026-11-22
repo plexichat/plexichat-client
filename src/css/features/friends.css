@@ -82,6 +82,11 @@
     filter: brightness(1.1);
 }
 
+.friend-actions .btn-accept:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
 .friend-actions .btn-decline {
     background: var(--error);
     color: white;
