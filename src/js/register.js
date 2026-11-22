@@ -330,11 +330,62 @@ function writeStored(key, value) {
   }
 }
 
+// ─── field-level validation feedback ──────────────────────────────────────────
+// A form-level banner alone does not tell a keyboard or screen-reader user
+// which control to fix. Each client-side validation failure now also marks the
+// offending field invalid, shows an inline message tied to it with
+// aria-describedby, and moves focus there. Messages reuse the same wording as
+// the banner so the two never disagree.
+const FIELD_ERROR_CLASS = "field-error";
+const fieldErrorId = (inputId) => `${inputId}-error`;
+
+function clearFieldErrors() {
+  const errors = Array.from(document.querySelectorAll(`.${FIELD_ERROR_CLASS}`));
+  const ids = errors.map((el) => el.id).filter(Boolean);
+  errors.forEach((el) => el.remove());
+  document.querySelectorAll("[aria-invalid='true']").forEach((el) => {
+    el.removeAttribute("aria-invalid");
+  });
+  if (!ids.length) return;
+  document.querySelectorAll("[aria-describedby]").forEach((el) => {
+    const kept = (el.getAttribute("aria-describedby") || "")
+      .split(/\s+/)
+      .filter((id) => id && !ids.includes(id));
+    if (kept.length) el.setAttribute("aria-describedby", kept.join(" "));
+    else el.removeAttribute("aria-describedby");
+  });
+}
+
+function showFieldError(inputId, message) {
+  const input = document.getElementById(inputId);
+  if (!input) return;
+  const id = fieldErrorId(inputId);
+  let error = document.getElementById(id);
+  if (!error) {
+    error = document.createElement("small");
+    error.className = FIELD_ERROR_CLASS;
+    error.id = id;
+    const group = input.closest(".form-group") || input.parentElement;
+    if (group) group.appendChild(error);
+    else if (input.parentNode) input.parentNode.insertBefore(error, input.nextSibling);
+  }
+  error.textContent = message;
+  input.setAttribute("aria-invalid", "true");
+  const describedBy = (input.getAttribute("aria-describedby") || "")
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!describedBy.includes(id)) describedBy.push(id);
+  input.setAttribute("aria-describedby", describedBy.join(" "));
+  input.focus();
+}
+
 async function handleRegisterSubmit() {
+  clearFieldErrors();
   const serverInput = document.getElementById("server-address");
   const url = (serverInput?.value || "").trim();
   if (!url) {
     showStatus("Please enter a server address");
+    showFieldError("server-address", "Please enter a server address");
     return;
   }
   // The registration body carries the new account's email and password.
@@ -344,6 +395,7 @@ async function handleRegisterSubmit() {
   const base = normalizeServerAddress(url);
   if (!base) {
     showStatus("Please enter a valid server address");
+    showFieldError("server-address", "Please enter a valid server address");
     return;
   }
 
@@ -362,18 +414,22 @@ async function handleRegisterSubmit() {
   // Client-side validation
   if (username.length < 3 || username.length > 32) {
     showStatus("Username must be 3-32 characters");
+    showFieldError("username", "Username must be 3-32 characters");
     return;
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     showStatus("Please enter a valid email address");
+    showFieldError("email", "Please enter a valid email address");
     return;
   }
   if (!isPasswordStrong(password)) {
     showStatus("Password does not meet all requirements");
+    showFieldError("password", "Password does not meet all requirements");
     return;
   }
   if (password !== confirm) {
     showStatus("Passwords do not match");
+    showFieldError("confirm-password", "Passwords do not match");
     return;
   }
 

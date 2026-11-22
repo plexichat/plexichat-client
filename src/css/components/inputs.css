@@ -64,6 +64,19 @@
     min-height: 20px;
 }
 
+/* Field-level validation feedback (inline, tied to the control via
+   aria-describedby). Kept minimal: just make the message legible as an error. */
+.form-group .field-error {
+    display: block;
+    margin-top: 4px;
+    font-size: var(--text-xs);
+    color: var(--error);
+}
+
+.form-group input[aria-invalid='true'] {
+    border-color: var(--error);
+}
+
 /* ==================== Password Input Wrapper ==================== */
 .password-input-wrapper {
     display: flex;
