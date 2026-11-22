@@ -523,6 +523,18 @@ export function setupComposerListeners() {
     }
     // Check for @ mentions
     window.handleMentionInput(e.target);
+
+    // Slash-command autocomplete. Only a single slash-prefixed token is a
+    // command query: once the user types whitespace they are writing command
+    // arguments (or ordinary text), so the popup closes and command execution
+    // is unchanged. This is the missing call that makes the popup - including
+    // its "No commands found" empty state - reachable from the composer.
+    const slashValue = e.target.value;
+    if (/^\/\S*$/.test(slashValue)) {
+      SlashCommands.show(slashValue, e.target);
+    } else {
+      SlashCommands.hide();
+    }
   });
 
 
