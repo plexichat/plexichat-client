@@ -352,10 +352,51 @@ function createEditor(container, options) {
         var html;
         try { html = cd.getData("text/html"); } catch { return; }
         if (!html) return; // no HTML flavour -> leave native plain-text paste alone
-        e.preventDefault();
         var safeHtml = sanitizeExportedHtml(html);
-        if (!safeHtml) return;
 
+        // A rich paste can carry a `text/html` flavour composed entirely of
+        // active markup (e.g. a <script>/<iframe> copied from a devtools view).
+        // Sanitizing that leaves an empty string; returning here used to drop
+        // the whole paste, including the real `text/plain` content the user
+        // copied. Fall back to that plain text so nothing is silently lost.
+        // It is inserted as inert text nodes, so no clipboard markup becomes
+        // live in the editor, and a toast explains why formatting is gone.
+        if (!safeHtml) {
+            var plain;
+            try { plain = cd.getData("text/plain") || ""; } catch { plain = ""; }
+            if (!plain) return;
+            e.preventDefault();
+            var sel0 = typeof window.getSelection === "function" ? window.getSelection() : null;
+            var range0 = null;
+            if (sel0 && sel0.rangeCount > 0) {
+                try { range0 = sel0.getRangeAt(0); } catch { range0 = null; }
+            }
+            var textFrag = document.createDocumentFragment();
+            var lines = String(plain).split(/\r\n|\r|\n/);
+            var lastLine = null;
+            lines.forEach(function (line, idx) {
+                if (idx > 0) textFrag.appendChild(document.createElement("br"));
+                lastLine = document.createTextNode(line);
+                textFrag.appendChild(lastLine);
+            });
+            if (range0) {
+                range0.deleteContents();
+                range0.insertNode(textFrag);
+                if (lastLine) {
+                    range0.setStartAfter(lastLine);
+                    range0.collapse(true);
+                    if (sel0) { sel0.removeAllRanges(); sel0.addRange(range0); }
+                }
+            } else {
+                editorEl.appendChild(textFrag);
+            }
+            if (typeof window.showToast === "function") {
+                window.showToast("Pasted content could not be formatted; only plain text was inserted.", "info");
+            }
+            return;
+        }
+
+        e.preventDefault();
         var sel = typeof window.getSelection === "function" ? window.getSelection() : null;
         var range = null;
         if (sel && sel.rangeCount > 0) {
