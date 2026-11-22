@@ -170,7 +170,22 @@ import { escapeHtml } from './ui/sanitize.js';
             window.showReadersList(message);
         });
 
-        element.querySelectorAll(".reaction").forEach(el => el.addEventListener("click", () => window.toggleReaction(message.id, el.dataset.emoji)));
+        // Reaction chips carry an aria-label in the renderer but no native
+        // tooltip, so sighted mouse users got no hover feedback on what a chip
+        // means or whether they had added it. Mirror the accessible name into
+        // a title, sourced from this message's own tally/ownership so an
+        // account switch (which re-renders the row) can never leave a stale
+        // tooltip behind.
+        element.querySelectorAll(".reaction").forEach(el => {
+            const reaction = (message.reactions || []).find(r => r.emoji === el.dataset.emoji);
+            if (reaction) {
+                const count = Number(reaction.count) || 0;
+                const noun = count === 1 ? "reaction" : "reactions";
+                const owned = reaction.me === true ? ", including yours" : "";
+                el.title = `${reaction.emoji}: ${count} ${noun}${owned}`;
+            }
+            el.addEventListener("click", () => window.toggleReaction(message.id, el.dataset.emoji));
+        });
 
         element.querySelectorAll(".automod-audit-link").forEach(link => link.addEventListener("click", (e) => {
             e.preventDefault();
