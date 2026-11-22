@@ -211,6 +211,11 @@ _showParticipantContextMenu(e, peerId) {
 
         document.body.appendChild(menu);
 
+        // A role="menu" must receive focus when it opens, otherwise keyboard
+        // and screen-reader users are left on the right-clicked participant and
+        // have to tab through the rest of the page to reach these items.
+        menu.querySelector('[role="menuitem"]')?.focus();
+
         this._contextMenuDismissHandler = (ev) => {
             if (!menu.contains(ev.target)) {
                 this._hideParticipantContextMenu();
