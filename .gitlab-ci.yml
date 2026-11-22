@@ -1359,7 +1359,12 @@ release:create_release:
   interruptible: false
   stage: release
   timeout: 30m
-  image: curlimages/curl:latest
+  # node, because the checksum verifier that decides what this release
+  # publishes is a node script, and curl, because the release is created
+  # through the API. This job was a curl-only image, where `node` is not on
+  # PATH: the verifier exited 127 and the release was never created -- the
+  # tag pipeline failed, so nothing shipped unverified, but nothing shipped.
+  image: ${ALPINE_NODE_IMAGE}
   variables:
     CI_API_V4_URL: "http://gitlab.plexichat.com/api/v4"
   rules:
@@ -1371,6 +1376,8 @@ release:create_release:
   # and the tag would still ship. Verify scripts/ before trusting the verifier.
   before_script:
     - !reference [.script_guard, script]
+    # The alpine node image carries node and busybox, not curl.
+    - apk add --no-cache curl
   script:
     # dist.zip arrives from build:vite; verify its sha256 sidecar before
     # putting it in a release users download.
