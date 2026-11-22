@@ -34,6 +34,22 @@
     cursor: not-allowed;
 }
 
+
+/* The chat composer's submit button (`.icon-btn.send-btn`, see app.html) is
+   disabled while a send is in flight, but — unlike `.btn` above — it had no
+   disabled styling: it kept its accent fill and hover lift and still read as
+   clickable. Mute it with existing surface/text tokens. The `:disabled:hover`
+   companion keeps this rule authoritative on hover (inputs.css is imported
+   after this file and styles `.composer .send-btn:hover` at equal specificity). */
+.composer .send-btn:disabled,
+.composer .send-btn:disabled:hover {
+    background: var(--bg-tertiary);
+    color: var(--text-muted);
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+}
+
 /* ==================== Button Variants ==================== */
 .btn-primary {
     background: var(--color-primary);
