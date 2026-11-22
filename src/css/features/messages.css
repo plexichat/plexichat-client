@@ -524,7 +524,9 @@ body.compact-mode .message-avatar {
   text-align: left;
   color: var(--text-muted);
   cursor: pointer;
-  padding: 0 4px;
+  /* Parent-message link: breathe off the 2px accent bar and the author row
+     instead of hugging them (was `padding: 0 4px`). */
+  padding: var(--space-3xs) var(--space-2);
   width: fit-content;
   max-width: 100%;
   background: transparent;
