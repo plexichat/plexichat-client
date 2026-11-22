@@ -28,6 +28,18 @@ export function hasActiveFilters(filters = {}) {
     return Boolean(f.owner || f.type || f.collection || f.pinned || f.date !== 'any');
 }
 
+/** Number of active predicates, used for the filter feedback indicator. */
+export function activeFilterCount(filters = {}) {
+    const f = normalizeFilters(filters);
+    let count = 0;
+    if (f.owner) count += 1;
+    if (f.type) count += 1;
+    if (f.collection) count += 1;
+    if (f.pinned) count += 1;
+    if (f.date !== 'any') count += 1;
+    return count;
+}
+
 function itemTime(item) {
     const raw = item?.updated_at ?? item?.updatedAt ?? item?.created_at ?? item?.createdAt ?? 0;
     const value = Number(raw);
@@ -163,6 +175,31 @@ export function renderFilterBar({ filters, collections = [], onChange } = {}) {
     pinned.addEventListener('change', () => emit({ pinned: pinned.checked }));
     pinnedLabel.append(pinned, document.createTextNode(' Pinned only'));
     root.appendChild(pinnedLabel);
+
+    // Feedback: tell the user filters are narrowing the list and offer a single
+    // action to reset all five controls instead of hunting each one down.
+    const activeCount = activeFilterCount(current);
+    const feedback = document.createElement('div');
+    feedback.className = 'plexisuite-filter-feedback';
+    feedback.setAttribute('role', 'status');
+    feedback.setAttribute('aria-live', 'polite');
+
+    const indicator = document.createElement('span');
+    indicator.className = 'plexisuite-filter-active-count';
+    indicator.textContent = activeCount
+        ? `${activeCount} filter${activeCount === 1 ? '' : 's'} active`
+        : 'No filters applied';
+    feedback.appendChild(indicator);
+
+    if (activeCount > 0) {
+        const clear = document.createElement('button');
+        clear.type = 'button';
+        clear.className = 'btn btn-link btn-sm plexisuite-filter-clear';
+        clear.textContent = 'Clear filters';
+        clear.addEventListener('click', () => onChange?.(createFilterState()));
+        feedback.appendChild(clear);
+    }
+    root.appendChild(feedback);
 
     return root;
 }
