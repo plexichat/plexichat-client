@@ -173,14 +173,22 @@ Use the correct server keys from `plexichat/src/config_defaults.py`:
 - [ ] Review `nginx.conf.example` headers.
 - [ ] Set `api_prefix` to `/api/v1` and the gateway to `/gateway`.
 
-## Features that do not exist
+## Session and device security scope
 
-Do not include these features in your security scope. The code has no implementation for them:
+The following are implemented on the server and are part of your security
+scope; do not treat them as absent:
 
-- Bookmarks
-- Message forwarding
-- Scheduled messages
-- Trusted devices or per-session durations
+- Bookmarks, message forwarding, and scheduled messages — server routes in
+  `plexichat/src/api/routes/features/`, client entry points in `src/js/features/`.
+- Trusted devices — `GET /auth/devices`, `PATCH`/`DELETE /auth/devices/{device_id}`,
+  and `POST /auth/devices/trust` / `/untrust` in
+  `plexichat/src/api/routes/auth/devices.py`.
+- Per-session duration controls — `sessions.trusted_expire_hours` and the
+  related TTL keys in `plexichat/src/config_defaults_authentication.py:111`.
+
+The client surfaces device listing, rename, and revoke alongside the
+session-duration control under Settings → Sessions (`src/js/settings/sessions/`).
+Trust/untrust is a server-side action and is not offered in that UI.
 
 ## Known limits
 

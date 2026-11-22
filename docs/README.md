@@ -36,7 +36,7 @@ You can do the following with the current client:
 - Choose themes and sync settings to the cloud.
 - Cache data with IndexedDB for fast loads.
 
-Bookmarks, message forwarding, and scheduled messages exist as `/features/*` endpoints (see `api_reference.md`). The following features do not exist. Do not document or rely on them: trusted devices and per-session durations.
+Bookmarks, message forwarding, and scheduled messages exist as `/features/*` endpoints (see `api_reference.md`). Trusted devices and per-session durations also exist: the server serves `GET /auth/devices` and `/auth/devices/trust` / `/untrust` (`plexichat/src/api/routes/auth/devices.py`) and configures `sessions.trusted_expire_hours` (`plexichat/src/config_defaults_authentication.py:111`); the client exposes them under Settings → Sessions (`src/js/settings/sessions/`).
 
 ## Build steps
 

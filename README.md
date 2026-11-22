@@ -43,7 +43,17 @@ You can do the following in the current client:
 - Add emoji reactions.
 - Use Markdown (bold, italic, code).
 
-Bookmarks, scheduled messages, and message forwarding are implemented in `src/js/features/` (`bookmarks.js`, `scheduled.js`, `forward.js`) with API clients in `src/js/api/`, and the server serves `POST`/`GET`/`DELETE /api/v1/features/bookmarks`, `/api/v1/features/scheduled-messages`, and `POST /api/v1/features/forward`. They are reachable from the message context menu and from `Ctrl+Shift+B` (bookmarks) and `Ctrl+Shift+S` (scheduled messages). The features that truly do not exist are trusted devices and per-session durations.
+Bookmarks, scheduled messages, and message forwarding are implemented in `src/js/features/` (`bookmarks.js`, `scheduled.js`, `forward.js`) with API clients in `src/js/api/`, and the server serves `POST`/`GET`/`DELETE /api/v1/features/bookmarks`, `/api/v1/features/scheduled-messages`, and `POST /api/v1/features/forward`. They are reachable from the message context menu and from `Ctrl+Shift+B` (bookmarks) and `Ctrl+Shift+S` (scheduled messages).
+
+Trusted devices and per-session duration controls are implemented too, on both
+sides. The server exposes `GET /api/v1/auth/devices`,
+`PATCH`/`DELETE /api/v1/auth/devices/{device_id}`, and
+`POST /api/v1/auth/devices/trust` / `/untrust` (see
+`plexichat/src/api/routes/auth/devices.py`), and it reads
+`sessions.trusted_expire_hours` from
+`plexichat/src/config_defaults_authentication.py:111`. The client exposes
+device management and the session-duration control under Settings → Sessions
+(`src/js/settings/sessions/`).
 
 ## Requirements
 
