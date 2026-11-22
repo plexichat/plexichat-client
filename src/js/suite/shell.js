@@ -369,6 +369,7 @@ function wireRibbon() {
         home: () => {
             if (typeof window.openSuiteHome === 'function') void window.openSuiteHome();
         },
+        shortcuts: () => shortcutOverlay?.open(),
     };
     for (const button of document.querySelectorAll('[data-suite-command]')) {
         const handler = commands[button.dataset.suiteCommand];
