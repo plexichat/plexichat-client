@@ -9,6 +9,39 @@ import { normalizeFontSize, findInputByValue } from './safe-style.js';
 
 
 /**
+ * Build the localStorage key for a local-only notification preference.
+ *
+ * `dm_notifications` / mention preferences are per-user on the server (they
+ * live on the signed-in account's notification settings), so the local mirror
+ * must be scoped to the same identity. Leaving them under one global key means
+ * user A turning DM notifications off is inherited by user B in the same
+ * browser - a cross-account preference leak. Resolve the identity at the point
+ * of use (not once at boot) so a same-tab account switch cannot misdirect a
+ * later toggle write. Fall back to the active-user marker and, failing that,
+ * the bare key only when no identity is known (anonymous / node tests), where
+ * there is no second account to leak to.
+ * @param {string} baseKey
+ * @param {string|number|null|undefined} [userId]
+ * @returns {string}
+ */
+export function notificationPreferenceKey(baseKey, userId) {
+    let id = userId;
+    if (id === undefined) {
+        try {
+            id = globalThis.window?.AppState?.currentUser?.id;
+            if (id === null || id === undefined || id === '') {
+                id = globalThis.localStorage?.getItem('plexichat-active-user-id');
+            }
+        } catch {
+            id = null;
+        }
+    }
+    if (id === null || id === undefined || id === '') return baseKey;
+    return `${baseKey}:${encodeURIComponent(String(id))}`;
+}
+
+
+/**
  * Sets up the theme and appearance settings
  * @function
  * @export
@@ -129,12 +162,12 @@ export function setupTheme() {
     // silently did nothing and gave no confirmation. Persist the choice and
     // report it so the control is not a dead switch.
     document.getElementById('dm-notifications')?.addEventListener('change', (e) => {
-        writeLocalSetting('plexichat-dm-notif', e.target.checked);
+        writeLocalSetting(notificationPreferenceKey('plexichat-dm-notif'), e.target.checked);
         window.showToast('Direct message notifications ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });
 
     document.getElementById('mention-notifications')?.addEventListener('change', (e) => {
-        writeLocalSetting('plexichat-mention-notif', e.target.checked);
+        writeLocalSetting(notificationPreferenceKey('plexichat-mention-notif'), e.target.checked);
         window.showToast('Mention notifications ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });
 
@@ -144,8 +177,8 @@ export function setupTheme() {
     const mentionNotif = document.getElementById('mention-notifications');
     if (desktopNotif) desktopNotif.checked = readLocalSetting('plexichat-browser-notif') !== 'false';
     if (soundNotif) soundNotif.checked = readLocalSetting('plexichat-sound-enabled') !== 'false';
-    if (dmNotif) dmNotif.checked = readLocalSetting('plexichat-dm-notif') !== 'false';
-    if (mentionNotif) mentionNotif.checked = readLocalSetting('plexichat-mention-notif') !== 'false';
+    if (dmNotif) dmNotif.checked = readLocalSetting(notificationPreferenceKey('plexichat-dm-notif')) !== 'false';
+    if (mentionNotif) mentionNotif.checked = readLocalSetting(notificationPreferenceKey('plexichat-mention-notif')) !== 'false';
 
     document.getElementById('always-show-timestamps')?.addEventListener('change', async (e) => {
         const requested = e.target.checked;
