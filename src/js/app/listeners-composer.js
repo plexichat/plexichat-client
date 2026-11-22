@@ -5,6 +5,12 @@ import {
 import { openPollComposerGlobal } from './composer-poll.js';
 import { clearAttachmentPreviews } from './attachments.js';
 import { renderAttachmentPreviews, queueAttachmentError } from './attachments.js';
+import {
+  SLASH_COMMANDS,
+  SLASH_MODES,
+  filterSlashCommands,
+  getSlashPopupState,
+} from './slash-commands.js';
 
 
 
@@ -524,31 +530,20 @@ export function setupComposerListeners() {
   // === Slash Command Autocomplete ===
 
   const SlashCommands = {
-    commands: [
-      { name: '/giphy', description: 'Search and share GIFs', category: 'fun' },
-      { name: '/tenor', description: 'Search and share GIFs via Tenor', category: 'fun' },
-      { name: '/spoiler', description: 'Send a message as a spoiler', category: 'formatting' },
-      { name: '/me', description: 'Write in third person (emote action)', category: 'formatting' },
-      { name: '/shrug', description: 'Send a shrug emoticon', category: 'fun' },
-      { name: '/tableflip', description: 'Send a tableflip emoticon', category: 'fun' },
-      { name: '/unflip', description: 'Send an unflip emoticon', category: 'fun' },
-      { name: '/poll', description: 'Create a poll', category: 'interactive' },
-      { name: '/request-bot', description: 'Request a bot be added to this server', category: 'bots' },
-      { name: '/help', description: 'Show available commands', category: 'info' }
-    ],
+    commands: SLASH_COMMANDS,
     isVisible: false,
     selectedIndex: -1,
     results: [],
 
     getFiltered(input) {
-      if (!input || !input.startsWith('/')) return [];
-      const query = input.slice(1).toLowerCase();
-      return this.commands.filter(c => c.name.slice(1).startsWith(query)).slice(0, 8);
+      return filterSlashCommands(input, this.commands);
     },
 
     show(input, inputEl) {
-      this.results = this.getFiltered(input);
-      if (this.results.length === 0) { this.hide(); return; }
+      const state = getSlashPopupState(input, this.commands);
+      if (state.mode === SLASH_MODES.HIDDEN) { this.hide(); return; }
+
+      this.results = state.results;
 
       let menu = document.getElementById('slash-command-menu');
       if (!menu) {
@@ -558,15 +553,25 @@ export function setupComposerListeners() {
         inputEl.parentElement.appendChild(menu);
       }
 
-      this.isVisible = true;
-      this.selectedIndex = 0;
+      // An unmatched query shows an informational row but no selectable rows,
+      // so leave the suggestion list keyboard-inactive: Enter / arrow keys
+      // must still reach the composer (same as the mention popup's empty
+      // state). This keeps command-execution behaviour unchanged.
+      const isEmpty = state.mode === SLASH_MODES.EMPTY;
+      this.isVisible = !isEmpty;
+      this.selectedIndex = isEmpty ? -1 : 0;
 
-      menu.innerHTML = this.results.map((cmd, i) =>
-        '<div class="autocomplete-item' + (i === 0 ? ' selected' : '') + '" data-index="' + i + '">' +
-          '<span class="slash-command-name">' + window.escapeHtml(cmd.name) + '</span>' +
-          '<span class="slash-command-desc">' + window.escapeHtml(cmd.description) + '</span>' +
-        '</div>'
-      ).join('');
+      if (isEmpty) {
+        menu.innerHTML = '<div class="slash-command-empty" role="status">' +
+          window.escapeHtml('No commands found') + '</div>';
+      } else {
+        menu.innerHTML = this.results.map((cmd, i) =>
+          '<div class="autocomplete-item' + (i === 0 ? ' selected' : '') + '" data-index="' + i + '">' +
+            '<span class="slash-command-name">' + window.escapeHtml(cmd.name) + '</span>' +
+            '<span class="slash-command-desc">' + window.escapeHtml(cmd.description) + '</span>' +
+          '</div>'
+        ).join('');
+      }
 
       menu.style.position = 'absolute';
       menu.style.bottom = '100%';
@@ -575,12 +580,14 @@ export function setupComposerListeners() {
       menu.style.marginBottom = '4px';
       menu.classList.remove('hidden');
 
-      menu.querySelectorAll('.autocomplete-item').forEach(function(item) {
-        item.addEventListener('click', function() {
-          var idx = parseInt(this.dataset.index);
-          SlashCommands.confirmSelection(inputEl, idx);
+      if (!isEmpty) {
+        menu.querySelectorAll('.autocomplete-item').forEach(function(item) {
+          item.addEventListener('click', function() {
+            var idx = parseInt(this.dataset.index);
+            SlashCommands.confirmSelection(inputEl, idx);
+          });
         });
-      });
+      }
     },
 
     hide() {
@@ -662,7 +669,7 @@ export function setupComposerListeners() {
 
   // Add slash command menu CSS
   var style = document.createElement('style');
-  style.textContent = '.slash-command-menu { position: absolute; bottom: 100%; left: 0; right: 0; background: var(--surface-2); border: 1px solid var(--border-color); border-radius: 8px; max-height: 240px; overflow-y: auto; z-index: 100; margin-bottom: 4px; } .slash-command-menu .autocomplete-item { display: flex; flex-direction: column; padding: 8px 12px; cursor: pointer; border-bottom: 1px solid var(--border-color); } .slash-command-menu .autocomplete-item:last-child { border: none; } .slash-command-menu .autocomplete-item.selected { background: var(--accent); color: white; } .slash-command-menu .slash-command-name { font-weight: 600; font-size: .95em; } .slash-command-menu .slash-command-desc { font-size: .8em; opacity: .7; }';
+  style.textContent = '.slash-command-menu { position: absolute; bottom: 100%; left: 0; right: 0; background: var(--surface-2); border: 1px solid var(--border-color); border-radius: 8px; max-height: 240px; overflow-y: auto; z-index: 100; margin-bottom: 4px; } .slash-command-menu .autocomplete-item { display: flex; flex-direction: column; padding: 8px 12px; cursor: pointer; border-bottom: 1px solid var(--border-color); } .slash-command-menu .autocomplete-item:last-child { border: none; } .slash-command-menu .autocomplete-item.selected { background: var(--accent); color: white; } .slash-command-menu .slash-command-name { font-weight: 600; font-size: .95em; } .slash-command-menu .slash-command-desc { font-size: .8em; opacity: .7; } .slash-command-menu .slash-command-empty { padding: 12px 16px; color: var(--text-muted); font-size: .8125rem; text-align: center; }';
   document.head.appendChild(style);
 
   messageInput?.addEventListener("keydown", (e) => {
