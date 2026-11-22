@@ -5,7 +5,7 @@
 /* ==================== Custom Tooltip ==================== */
 .tooltip {
     position: absolute;
-    background: var(--bg-primary);
+    background: var(--bg-elevated);
     color: var(--text-primary);
     border: 1px solid var(--border);
     padding: 6px 10px;
