@@ -604,7 +604,7 @@ function wireResponsiveRail() {
     const media = typeof window.matchMedia === 'function'
         ? window.matchMedia(RAIL_COLLAPSE_QUERY)
         : null;
-    let storage = null;
+    let storage;
     try { storage = window.sessionStorage; } catch { storage = null; }
     const rail = createRailToggle({ frame, toggle, media, storage });
     window.PlexiSuiteRail = rail;
