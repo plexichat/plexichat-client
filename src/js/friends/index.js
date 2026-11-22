@@ -100,6 +100,13 @@ export async function loadRelationships() {
 // the derivation it belongs to; re-exported here for the public friends API.
 export { getBlockedUserIds } from './lists/derive.js';
 
+// Hard ceiling on mounted rows per sidebar section. Relationships and DM
+// channels are server-controlled; without a cap a large roster mounts one DOM
+// node per entry on every rebuild. Overflow is revealed through an accessible
+// "Show more" button that adds one bounded chunk at a time, so total mounted
+// nodes never scale with the roster size.
+export const FRIEND_SECTION_ROW_CAP = 100;
+
 /**
  * Render the friends list in the sidebar
  * @returns {void}
@@ -158,7 +165,9 @@ function renderFriendsListNow() {
         AppState.currentUser?.id || AppState.currentUser?.user_id,
     );
 
-    // Helper to add a section
+    // Helper to add a section. The header still reports the full count, but
+    // only a bounded prefix is mounted; the rest are revealed on demand in
+    // capped chunks so render work stays O(cap), not O(roster size).
     const appendSection = (title, items, createFn) => {
         if (items.length > 0) {
             const header = document.createElement('div');
@@ -166,9 +175,36 @@ function renderFriendsListNow() {
             header.innerHTML = `<span>${window.escapeHtml(title)} — ${items.length}</span>`;
             list.appendChild(header);
 
-            items.forEach(item => {
-                list.appendChild(createFn(item));
-            });
+            const cap = FRIEND_SECTION_ROW_CAP;
+            let shown = Math.min(items.length, cap);
+            for (let i = 0; i < shown; i += 1) {
+                list.appendChild(createFn(items[i]));
+            }
+
+            if (shown < items.length) {
+                const more = document.createElement('button');
+                more.type = 'button';
+                more.className = 'friend-section-show-more';
+                const label = () => `Show ${items.length - shown} more in ${title}`;
+                more.textContent = label();
+                more.setAttribute('aria-label', label());
+                more.addEventListener('click', () => {
+                    const next = Math.min(shown + cap, items.length);
+                    const fragment = document.createDocumentFragment();
+                    for (let i = shown; i < next; i += 1) {
+                        fragment.appendChild(createFn(items[i]));
+                    }
+                    list.insertBefore(fragment, more);
+                    shown = next;
+                    if (shown < items.length) {
+                        more.textContent = label();
+                        more.setAttribute('aria-label', label());
+                    } else {
+                        more.remove();
+                    }
+                });
+                list.appendChild(more);
+            }
         }
     };
 
