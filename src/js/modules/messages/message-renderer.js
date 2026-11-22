@@ -319,6 +319,18 @@ const MessageRenderer = {
     },
 
     /**
+     * Accessible name for the inert sent/delivery-status tick. Unlike the read
+     * tick these are plain glyphs with no readers list to open, but they are
+     * still the only way a screen-reader user can tell how far their message
+     * progressed. Kept here beside readReceiptLabel so both render paths
+     * (initial row build and live status update) share the same wording.
+     * @param {'sent'|'delivered'} state
+     */
+    deliveryStatusLabel(state) {
+        return state === 'delivered' ? 'Delivered' : 'Sent';
+    },
+
+    /**
      * Create a DOM element for a single message.
      */
     createMessageElement(msg, messages, globalIndex, handlers, replyIndex = null) {
@@ -495,8 +507,8 @@ const MessageRenderer = {
                         const readerNames = getReaderNames(message);
                         const readerInfo = readerNames ? ` title="Read by: ${escapeAttribute(readerNames)}"` : '';
                         if (readCount > 0) return `<button type="button" class="status-icon read"${readerInfo} aria-label="${escapeAttribute(this.readReceiptLabel(readCount, readerNames))}"><i class="ph ph-checks" aria-hidden="true"></i></button>`;
-                        if (deliveryCount > 0) return '<button type="button" class="status-icon delivered" disabled><i class="ph ph-checks" aria-hidden="true"></i></button>';
-                        return '<button type="button" class="status-icon sent" disabled><i class="ph ph-check" aria-hidden="true"></i></button>';
+                        if (deliveryCount > 0) return `<button type="button" class="status-icon delivered" disabled aria-label="${escapeAttribute(this.deliveryStatusLabel('delivered'))}"><i class="ph ph-checks" aria-hidden="true"></i></button>`;
+                        return `<button type="button" class="status-icon sent" disabled aria-label="${escapeAttribute(this.deliveryStatusLabel('sent'))}"><i class="ph ph-check" aria-hidden="true"></i></button>`;
                     })()}</div>
                     ` : ""}
                     <div class="message-text">${this.getParsedContent(message)}${edited}</div>
