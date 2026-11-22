@@ -73,29 +73,45 @@ export async function showBookmarksModal(conversationId = null) {
         // two per bookmark, and they keep working across window swaps because
         // they are bound to the stable container, not to individual rows.
         if (!list.dataset.bookmarkHandlerBound) {
+            // Removing is an async DELETE round-trip. Collapse repeat clicks on
+            // the same bookmark into one in-flight request and expose a busy
+            // state on the control. Scoped to this list's handler closure (the
+            // same lifecycle as bookmarkHandlerBound), so it never leaks across
+            // modals or account switches.
+            const removeInFlight = new Set();
             list.addEventListener('click', async (e) => {
                 const removeBtn = e.target.closest('.feature-item-remove');
                 if (removeBtn) {
                     e.stopPropagation();
                     const msgId = removeBtn.dataset.bookmarkMsgId;
-                    const res = await PlexiAPI.removeBookmark(msgId);
-                    if (!res.error) {
-                        const state = list.__boundedList;
-                        const row = removeBtn.closest('.feature-list-item');
-                        if (state) {
-                            const idx = state.items.findIndex(
-                                (bm) => String(bm?.message_id) === String(msgId),
-                            );
-                            if (idx !== -1) state.items.splice(idx, 1);
-                            // Rebuild from the trimmed model so spacers and the
-                            // mounted window stay consistent after a removal.
-                            window.BoundedList.render(list, state.items, state.options);
-                        } else if (row) {
-                            row.remove();
+                    if (removeInFlight.has(msgId)) return;
+                    removeInFlight.add(msgId);
+                    removeBtn.disabled = true;
+                    removeBtn.setAttribute?.('aria-busy', 'true');
+                    try {
+                        const res = await PlexiAPI.removeBookmark(msgId);
+                        if (!res.error) {
+                            const state = list.__boundedList;
+                            const row = removeBtn.closest('.feature-list-item');
+                            if (state) {
+                                const idx = state.items.findIndex(
+                                    (bm) => String(bm?.message_id) === String(msgId),
+                                );
+                                if (idx !== -1) state.items.splice(idx, 1);
+                                // Rebuild from the trimmed model so spacers and the
+                                // mounted window stay consistent after a removal.
+                                window.BoundedList.render(list, state.items, state.options);
+                            } else if (row) {
+                                row.remove();
+                            }
+                            window.showToast('Bookmark removed', 'success');
+                        } else {
+                            window.showToast('Failed to remove bookmark', 'error');
                         }
-                        window.showToast('Bookmark removed', 'success');
-                    } else {
-                        window.showToast('Failed to remove bookmark', 'error');
+                    } finally {
+                        removeInFlight.delete(msgId);
+                        removeBtn.disabled = false;
+                        removeBtn.removeAttribute?.('aria-busy');
                     }
                     return;
                 }
