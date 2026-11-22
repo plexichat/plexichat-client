@@ -11,7 +11,11 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2xs) var(--space-2xs);
-    min-height: 56px;
+
+    /* Floor at --user-panel-height (64px, token) so its baseline lines up with
+       the --header-height channel header above it. A bare 56px left an 8px
+       step and sat the avatar/actions high in the panel. */
+    min-height: var(--user-panel-height);
     overflow: visible;
     position: relative;
 }
