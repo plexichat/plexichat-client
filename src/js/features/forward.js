@@ -66,16 +66,34 @@ export async function showForwardModal(message) {
         AppState.channels,
     );
 
-    modal.querySelector('#confirm-forward-btn').onclick = async () => {
+    const forwardBtn = modal.querySelector('#confirm-forward-btn');
+    // The forward is an async write. Without this guard an impatient double-click
+    // (or a slow network) forwards the same message twice and the button gives no
+    // acknowledgement until the request settles. Keep the guard local to this
+    // modal open so switching accounts (which reopens the modal) starts clean.
+    let forwarding = false;
+    forwardBtn.onclick = async () => {
+        if (forwarding) return;
         const targetId = select.value;
         if (!targetId) { window.showToast('Select a target', 'error'); return; }
 
-        const result = await PlexiAPI.forwardMessage(message.id, targetId);
-        if (result.error) {
-            modal.querySelector('#forward-error').textContent = result.error.message;
-        } else {
-            window.showToast('Message forwarded!', 'success');
-            modal.classList.add('hidden');
+        forwarding = true;
+        forwardBtn.disabled = true;
+        forwardBtn.setAttribute('aria-busy', 'true');
+        try {
+            const result = await PlexiAPI.forwardMessage(message.id, targetId);
+            if (result.error) {
+                modal.querySelector('#forward-error').textContent = result.error.message;
+            } else {
+                window.showToast('Message forwarded!', 'success');
+                modal.classList.add('hidden');
+            }
+        } finally {
+            // Always release, including on a refused or thrown request, so a
+            // later click still works.
+            forwarding = false;
+            forwardBtn.disabled = false;
+            forwardBtn.removeAttribute('aria-busy');
         }
     };
 
