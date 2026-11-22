@@ -141,6 +141,9 @@ var NotificationManager = window.NotificationManager || {
     _initialized: false,
     _lastCount: 0,
     _loading: null,
+    // Single in-flight `markAllRead()` write. See that method for why repeat
+    // clicks are collapsed rather than firing duplicate read-all requests.
+    _markingAllRead: false,
     // Single in-flight AudioContext.resume() promise (see _playTone). Bounded
     // to one and reset when the context is recreated; never persists across
     // contexts or accounts.
@@ -612,28 +615,49 @@ var NotificationManager = window.NotificationManager || {
     },
     
     async markAllRead() {
-        const hadUnread = this.notifications.some(n => !n.read);
-        // Same rule as markRead: only clear the badge once the server has
-        // confirmed. An unchecked await cleared every row locally even when
-        // the request failed, so the unread rows vanished until the next load.
-        let result;
+        // The write is async; without this guard an impatient double-click (or
+        // a slow network) fires the same `read-all` request twice and the
+        // button gives no visual acknowledgement until it settles. Collapse
+        // concurrent calls and expose an in-progress state for the duration.
+        if (this._markingAllRead) return;
+        this._markingAllRead = true;
+        const btn = document.getElementById('mark-all-read-btn');
+        if (btn) {
+            btn.disabled = true;
+            if (typeof btn.setAttribute === 'function') btn.setAttribute('aria-busy', 'true');
+        }
         try {
-            result = await PlexiAPI.request('PUT', '/users/@me/notifications/read-all');
-        } catch (err) {
-            console.warn('Failed to mark all read:', err);
-            return;
-        }
-        if (result && result.error) {
-            console.warn('Failed to mark all read:', result.error);
-            return;
-        }
-        this.notifications.forEach(n => n.read = true);
-        this.unreadCount = 0;
-        this._saveLocal();
-        this.updateBadge();
-        this.renderNotifications();
-        if (hadUnread) {
-            window.showToast('All notifications marked as read', 'success');
+            const hadUnread = this.notifications.some(n => !n.read);
+            // Same rule as markRead: only clear the badge once the server has
+            // confirmed. An unchecked await cleared every row locally even when
+            // the request failed, so the unread rows vanished until the next load.
+            let result;
+            try {
+                result = await PlexiAPI.request('PUT', '/users/@me/notifications/read-all');
+            } catch (err) {
+                console.warn('Failed to mark all read:', err);
+                return;
+            }
+            if (result && result.error) {
+                console.warn('Failed to mark all read:', result.error);
+                return;
+            }
+            this.notifications.forEach(n => n.read = true);
+            this.unreadCount = 0;
+            this._saveLocal();
+            this.updateBadge();
+            this.renderNotifications();
+            if (hadUnread) {
+                window.showToast('All notifications marked as read', 'success');
+            }
+        } finally {
+            // Always release the guard and the button, including on a refused
+            // or thrown request, so a later click still works.
+            this._markingAllRead = false;
+            if (btn) {
+                btn.disabled = false;
+                if (typeof btn.removeAttribute === 'function') btn.removeAttribute('aria-busy');
+            }
         }
     },
 
