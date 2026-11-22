@@ -11,7 +11,11 @@
     display: block;
     margin-bottom: 6px;
     font-size: var(--text-sm);
-    font-weight: 500;
+
+    /* Match the semibold weight every sibling form label uses (validated fields,
+       dialog inputs, prompts). A raw 500 left login/register/settings labels
+       visibly thinner than otherwise identical labels elsewhere in the app. */
+    font-weight: var(--weight-semibold);
     color: var(--text-secondary);
 }
 
