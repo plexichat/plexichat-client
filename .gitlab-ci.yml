@@ -33,6 +33,13 @@ default:
   interruptible: true
 
 variables:
+  # Every artifact this pipeline stores expires after 30 days. Nothing consumes
+  # an artifact older than the run that produced it: the release links point at
+  # jobs/artifacts/<tag>/..., which rebuilds from the tagged commit, and the OTS
+  # proofs are pushed to the ci-output branch rather than read back from here
+  # (they used to sit at ``never``). Anything that still needs the bytes a month
+  # later is a release, and a release lives in the registry and the GitLab
+  # release, not in a job artifact.
   # Use direct Docker Hub image to avoid dependency proxy pull failures.
   NODE_IMAGE: node:22-slim
   # The musl twin, for every job whose work is node, apk and nothing glibc:
@@ -263,7 +270,7 @@ lint:pre-commit:
   artifacts:
     paths:
       - .cache/pre-commit
-    expire_in: 1 day
+    expire_in: 30 days
   needs: []
   # Blocking. This job was advisory, so the repository's only lint gate -- and,
   # because the hooks include detect-secrets, one of its two secret scanners --
@@ -606,7 +613,7 @@ test:unit:
     paths:
       - test-results/unit-junit.xml
       - test-results/unit-load.log
-    expire_in: 1 week
+    expire_in: 30 days
   needs: []
   allow_failure: false
 
@@ -718,7 +725,7 @@ test:formula_parity:
     when: always
     paths:
       - test-results/formula-parity-junit.xml
-    expire_in: 1 week
+    expire_in: 30 days
   needs: []
   allow_failure: false
 
@@ -740,7 +747,7 @@ test:bench:
     when: always
     paths:
       - test-results/bench-junit.xml
-    expire_in: 1 week
+    expire_in: 30 days
   needs: []
   allow_failure: false
 
@@ -894,7 +901,7 @@ test:e2e:
     when: always
     paths:
       - test-results/
-    expire_in: 7 days
+    expire_in: 30 days
   needs: []
   allow_failure: false
 
@@ -995,7 +1002,7 @@ performance:no_slow_tests:
     when: always
     paths:
       - test-durations.json
-    expire_in: 1 week
+    expire_in: 30 days
   allow_failure: false
 
 # =============================================================================
@@ -1068,7 +1075,7 @@ metrics:trend:
     paths:
       - index.html
       - ci-metrics.jsonl
-    expire_in: 1 year
+    expire_in: 30 days
   allow_failure: true
 
 # =============================================================================
@@ -1105,7 +1112,7 @@ build:vite:
       - dist/
       - dist.zip
       - dist.zip.sha256
-    expire_in: 90 days
+    expire_in: 30 days
   needs: []
   allow_failure: false
 
@@ -1171,7 +1178,7 @@ ots:timestamp_commit:
   artifacts:
     paths:
       - ots-proofs/
-    expire_in: never
+    expire_in: 30 days
   rules:
     - if: $CI_COMMIT_BRANCH == "master"
     - if: '$CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+(?:(a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?(?:\+.+)?$/'
