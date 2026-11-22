@@ -326,11 +326,11 @@ export function showRateLimitModal(info = {}) {
         </div>
     `;
 
-    const close = () => modal.classList.add('hidden');
+    const close = () => closeModal(modalId);
     modal.querySelector('.modal-overlay')?.addEventListener('click', close);
     modal.querySelectorAll('[data-close]').forEach((btn) => btn.addEventListener('click', close));
 
-    modal.classList.remove('hidden');
+    openModal(modalId);
 }
 
 /**
