@@ -7,6 +7,7 @@ import { currentUser } from '../state.js';
 import { PlexiAPI } from '../../api.js';
 import { loadUser } from '../account/index.js';
 import { doEnable2FA } from '../security/twofa.js';
+import { captureBaseline } from '../edit-modal-dirty.js';
 
 /**
  * Shows the edit modal for a specific field
@@ -58,6 +59,12 @@ export function showEditModal(field) {
             passwordGroup?.classList.add('hidden');
             break;
     }
+
+    // Record clean values so the close handlers can warn before discarding
+    // anything the user types. Two slots: the main input and the
+    // current-password field (which starts empty for the password flow).
+    captureBaseline('edit-modal-input', input.value);
+    captureBaseline('edit-modal-password', document.getElementById('current-password')?.value);
 
     modal.classList.remove('hidden');
     input.focus();
