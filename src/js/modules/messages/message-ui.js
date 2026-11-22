@@ -735,8 +735,14 @@ window.MessageUI = window.MessageUI || (function () {
                 // malicious highlight becomes inert text instead of stored XSS.
                 let snippetHtml = snippet;
                 if (msg.highlight) {
+                    // Escape the whole payload first, then restore ONLY the two
+                    // literal mark tags the backend emits. Give the opening tag
+                    // the theme-aware highlight class (see .search-highlight):
+                    // a bare <mark> gets default browser colours that lose
+                    // contrast in the light theme. No attribute from the payload
+                    // can survive — it stays escaped as inert text.
                     snippetHtml = escapeHtml(String(msg.highlight))
-                        .replace(/&lt;mark&gt;/g, "<mark>")
+                        .replace(/&lt;mark&gt;/g, '<mark class="search-highlight">')
                         .replace(/&lt;\/mark&gt;/g, "</mark>");
                 }
                 return `<div class="search-result" data-message-id="${escapeAttribute(String(msg.id ?? ''))}" data-channel-id="${escapeAttribute(String(msg.channel_id ?? ''))}"><div class="search-result-header"><span class="search-author">${escapeHtml(msg.author_username || msg.author_name || "Unknown")}</span><span class="search-meta">${channelLabel} ${serverLabel}</span><span class="search-time">${escapeHtml(formatTimestamp(msg.created_at || msg.timestamp))}</span></div><div class="search-content">${snippetHtml}</div>${msg.score !== undefined ? `<div class="search-score">relevance ${Number(msg.score).toFixed(2)}</div>` : ''}</div>`;

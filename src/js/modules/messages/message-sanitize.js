@@ -66,7 +66,11 @@ const TEXT_DANGEROUS_TAGS = new Set([...DANGEROUS_TAGS, 'svg']);
 const ALLOWED_TAGS = new Set([
     'a', 'abbr', 'audio', 'b', 'blockquote', 'br', 'button', 'circle', 'code',
     'del', 'div', 'em', 'g', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'i',
-    'img', 'input', 'label', 'li', 'line', 'ol', 'p', 'path', 'polyline',
+    // `mark` is the wrapper search-result highlighting restores around a
+    // matched term. It is a non-active semantic tag with no execution sink
+    // (attributes are still scrubbed below), and dropping it used to delete the
+    // matched term's text along with the tag — leaving a hole in the snippet.
+    'img', 'input', 'label', 'li', 'line', 'mark', 'ol', 'p', 'path', 'polyline',
     'polygon', 'pre', 'rect', 's', 'small', 'source', 'span', 'strong', 'sub',
     'sup', 'svg', 'table', 'tbody', 'td', 'th', 'thead', 'tr', 'u', 'ul',
     'video',

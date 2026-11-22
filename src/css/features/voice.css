@@ -99,8 +99,12 @@
 }
 
 .search-highlight {
-    background: var(--warning);
-    color: var(--bg-primary);
+    /* A subtle warning tint over the surface keeps the mark distinct while
+       --text-primary stays readable on it in both themes (WCAG AA: ~5.2:1
+       dark / ~9.7:1 light). The old solid --warning fill with --bg-primary
+       ink dropped to ~2.4:1 in the light theme. */
+    background: color-mix(in srgb, var(--warning) 18%, var(--bg-primary));
+    color: var(--text-primary);
     padding: 0 2px;
     border-radius: 2px;
 }
