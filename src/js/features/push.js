@@ -147,6 +147,11 @@ export async function showPushSettingsModal() {
                 }
             } catch {
                 if (typeof showToast === 'function') window.showToast('Failed to request permission', 'error');
+                // The prompt can reject instead of resolving with 'denied'.
+                // Without this the button stayed disabled with its spinner
+                // and "Requesting..." label forever, with no way to retry.
+                requestBtn.disabled = false;
+                requestBtn.innerHTML = requestBtn.dataset.originalText || 'Enable Notifications';
             }
         });
     }
