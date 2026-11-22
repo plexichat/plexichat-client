@@ -96,11 +96,16 @@ You receive `read_by` updates through gateway dispatches. You open the readers l
 
 ## Limitations
 
-This module does not support the following features. They have no backing code:
+This module does not own the following features directly, but they are implemented
+on the server and in the client — do not treat them as absent or as lacking backing
+code:
 
-* Bookmarks
-* Message forwarding
-* Scheduled messages
+* Bookmarks — server routes `POST`/`GET`/`DELETE /api/v1/features/bookmarks` in `plexichat/src/api/routes/features/bookmarks.py`; client code in `src/js/features/bookmarks.js`.
+* Message forwarding — `POST /api/v1/features/forward` in `plexichat/src/api/routes/features/forwarding.py`; client code in `src/js/features/forward.js`.
+* Scheduled messages — `POST`/`GET`/`DELETE /api/v1/features/scheduled-messages` in `plexichat/src/api/routes/features/scheduled_messages.py`; client code in `src/js/features/scheduled.js`.
+
+You reach them from the message context menu and from `Ctrl+Shift+B` (bookmarks)
+and `Ctrl+Shift+S` (scheduled messages), not from this rendering module.
 
 ## Related code
 
