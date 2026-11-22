@@ -49,28 +49,79 @@ export function wireVoiceControls() {
     }
 
     if (toolsBtn && toolsMenu) {
+        // Query the live DOM on every interaction rather than caching rows:
+        // the menu stays usable if the user panel is re-rendered on account
+        // switch, and no per-account state is retained across switches.
+        const menuItems = () => Array.from(
+            toolsMenu.querySelectorAll('.user-tools-item[role="menuitem"]'),
+        );
+
+        const closeMenu = (restoreFocus = false) => {
+            if (toolsMenu.classList.contains('hidden')) return;
+            toolsMenu.classList.add('hidden');
+            toolsBtn.setAttribute('aria-expanded', 'false');
+            if (restoreFocus) toolsBtn.focus();
+        };
+
+        const openMenu = () => {
+            toolsMenu.classList.remove('hidden');
+            toolsBtn.setAttribute('aria-expanded', 'true');
+            // Move focus into the menu so arrow keys have a starting point.
+            const items = menuItems();
+            if (items.length > 0) items[0].focus();
+        };
+
         toolsBtn.addEventListener('click', (e) => {
             e.stopPropagation();
-            const open = !toolsMenu.classList.contains('hidden');
-            if (open) {
-                toolsMenu.classList.add('hidden');
-                toolsBtn.setAttribute('aria-expanded', 'false');
+            if (toolsMenu.classList.contains('hidden')) {
+                openMenu();
             } else {
-                toolsMenu.classList.remove('hidden');
-                toolsBtn.setAttribute('aria-expanded', 'true');
+                closeMenu();
             }
         });
         toolsMenu.addEventListener('click', (e) => {
             if (e.target.closest('.user-tools-item')) {
-                toolsMenu.classList.add('hidden');
-                toolsBtn.setAttribute('aria-expanded', 'false');
+                closeMenu();
             }
         });
         document.addEventListener('click', (e) => {
             if (!toolsMenu.contains(e.target) && e.target !== toolsBtn && !toolsBtn.contains(e.target)) {
-                toolsMenu.classList.add('hidden');
-                toolsBtn.setAttribute('aria-expanded', 'false');
+                closeMenu();
             }
+        });
+
+        // The trigger advertises role="menu" via the markup, so the open menu
+        // must honour the menu-button keyboard contract: Escape closes and
+        // returns focus to the trigger; arrows/Home/End rove across items.
+        document.addEventListener('keydown', (e) => {
+            if (toolsMenu.classList.contains('hidden')) return;
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                closeMenu(true);
+                return;
+            }
+            if (e.key === 'Tab') {
+                // A menu is not in the tab order; Escape is the way out.
+                closeMenu();
+                return;
+            }
+            const items = menuItems();
+            if (items.length === 0) return;
+            const current = items.indexOf(document.activeElement);
+            let next;
+            if (e.key === 'ArrowDown') {
+                next = current < 0 ? 0 : (current + 1) % items.length;
+            } else if (e.key === 'ArrowUp') {
+                next = current <= 0 ? items.length - 1 : current - 1;
+            } else if (e.key === 'Home') {
+                next = 0;
+            } else if (e.key === 'End') {
+                next = items.length - 1;
+            } else {
+                return;
+            }
+            e.preventDefault();
+            items[next].focus();
         });
     }
 
