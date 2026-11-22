@@ -14,6 +14,8 @@ function activateSection(section) {
     const targetSection = document.getElementById(`${section}-section`);
     if (!targetSection) return false;
 
+    const sectionChanged = !targetSection.classList.contains('active');
+
     navLinks.forEach((link) => {
         const isActive = link.dataset.section === section;
         link.classList.toggle('active', isActive);
@@ -29,6 +31,14 @@ function activateSection(section) {
     sections.forEach((candidate) => {
         candidate.classList.toggle('active', candidate === targetSection);
     });
+
+    // Panels live inside one scroll container (.settings-main). Without this a
+    // switch from a long panel to another keeps the previous scroll offset, so
+    // the newly selected panel opens mid-way down with its heading off-screen.
+    if (sectionChanged && typeof document.querySelector === 'function') {
+        const main = document.querySelector('.settings-main');
+        if (main) main.scrollTop = 0;
+    }
 
     return true;
 }
