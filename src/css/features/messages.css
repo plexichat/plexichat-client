@@ -755,7 +755,7 @@ body.compact-mode .message-avatar {
 }
 
 .reaction.me .reaction-count {
-  color: var(--accent-ink);
+  color: var(--accent);
 }
 
 /* ==================== Stickers ==================== */

@@ -8,6 +8,7 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
+    min-height: 100%;
     gap: var(--space-sm);
     width: 100%;
     padding: var(--space-xl, 32px) var(--space-md);

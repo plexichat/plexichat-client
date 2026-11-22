@@ -162,6 +162,13 @@ window.MessageState = window.MessageState || (function() {
         _isLoading: {},
         _inflight: {},
 
+        // Monotonic token for the most recent loadMessages() request. Rapid
+        // channel switches start several loads concurrently; without this
+        // guard the slowest channel's late network response paints its rows
+        // into the shared #messages-list after the user has already moved on,
+        // showing the wrong channel's content. Only the newest load may paint.
+        _loadGeneration: 0,
+
         // Fetch messages from the network and store them in memory + IndexedDB.
         // Deduped per-channel so a hover prefetch and a click share one request
         // (returns the same promise instead of firing two API calls).
@@ -213,28 +220,37 @@ window.MessageState = window.MessageState || (function() {
             // copy from the previous account must never be rendered.
             this._syncAccountScope();
             const cid = String(channelId);
+            // Claim the newest load. A rapid channel switch supersedes any
+            // earlier in-flight load; the older one must not paint once it
+            // settles, or the shared list ends up on the wrong channel.
+            const generation = ++this._loadGeneration;
+            const isCurrent = () => generation === this._loadGeneration;
 
             // 1) Instant paint. Prefer the in-memory copy warmed by prefetch, then
             //    fall back to the IndexedDB cache. This makes channel switches feel
             //    instant even while the fresh network fetch is still in flight.
             let painted = false;
             if ((AppState.messages[cid] || []).length > 0) {
-                renderCallback(cid);
-                this._setupScrollBack(cid);
-                if (typeof scrollCallback === 'function') scrollCallback(true);
+                if (isCurrent()) {
+                    renderCallback(cid);
+                    this._setupScrollBack(cid);
+                    if (typeof scrollCallback === 'function') scrollCallback(true);
+                }
                 painted = true;
             } else if (typeof getCachedMessages === 'function') {
                 const cached = await getCachedMessages(cid);
                 if (cached.length > 0) {
                     AppState.messages[cid] = cached;
-                    renderCallback(cid);
-                    this._setupScrollBack(cid);
-                    if (typeof scrollCallback === 'function') scrollCallback(true);
+                    if (isCurrent()) {
+                        renderCallback(cid);
+                        this._setupScrollBack(cid);
+                        if (typeof scrollCallback === 'function') scrollCallback(true);
+                    }
                     painted = true;
                 }
             }
 
-            if (!painted) {
+            if (!painted && isCurrent()) {
                 // Nothing cached yet: show skeleton while we fetch.
                 const list = document.getElementById('messages-list');
                 if (list && typeof renderSkeletonMessages === 'function') {
@@ -246,6 +262,9 @@ window.MessageState = window.MessageState || (function() {
             //    prefetch). Cache stays on screen if the fetch fails.
             const messages = await this._fetchAndStore(cid);
             if (messages === null) return;
+            // A newer channel switch landed while this GET was in flight. Drop
+            // its result so the previous channel cannot overwrite the view.
+            if (!isCurrent()) return;
 
             renderCallback(cid, true);
             if (typeof scrollCallback === 'function') scrollCallback(true);
