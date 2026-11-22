@@ -14,6 +14,16 @@ import {
   escapeCssSelector,
 } from './server-join-ui.js';
 
+import {
+  getUnreadBadgeHtml,
+} from '../../../unread-badge-memo.js';
+
+import {
+  bumpChannelStateVersion,
+  emptyChannelBucket,
+  getCachedChannelGroups,
+} from '../channels-list-memo.js';
+
 async function loadServers() {
     // Load from cache first for instant UI if not already populated
     if (AppState.servers.length === 0) {
@@ -382,6 +392,7 @@ async function loadChannels(serverId, autoSelect = true) {
     const cached = await getCachedChannels(serverId);
     if (cached.length > 0) {
         AppState.channels[serverId] = cached;
+        bumpChannelStateVersion();
         renderChannelList(serverId);
     } else {
         // Show skeleton while loading
@@ -400,6 +411,7 @@ async function loadChannels(serverId, autoSelect = true) {
     }
     
     AppState.channels[serverId] = Array.isArray(result) ? result : [];
+    bumpChannelStateVersion();
     await cacheChannels(serverId, AppState.channels[serverId]);
     renderChannelList(serverId);
     
@@ -414,8 +426,9 @@ function renderChannelList(serverId) {
     if (!list) return;
     
     const channels = AppState.channels[serverId] || [];
-    const categories = channels.filter(c => c.channel_type === 'category');
-    const uncategorized = channels.filter(c => !c.category_id && c.channel_type !== 'category');
+    // Grouping is cached per (server, channel-state version); the old code
+    // re-ran these filter passes on every single render.
+    const { categories, uncategorized, byCategory } = getCachedChannelGroups(serverId, channels);
     
     list.innerHTML = '';
     
@@ -446,7 +459,7 @@ function renderChannelList(serverId) {
         catEl.innerHTML = `<span>${window.escapeHtml(category.name)}</span>`;
         list.appendChild(catEl);
         
-        channels.filter(c => c.category_id === category.id).forEach(channel => {
+        (byCategory.get(category.id) || emptyChannelBucket()).forEach(channel => {
             list.appendChild(createChannelItem(channel));
         });
     });
@@ -465,10 +478,10 @@ function createChannelItem(channel) {
         ? '<i class="ph ph-speaker-high"></i>'
         : '<i class="ph ph-hash"></i>';
     
-    const unreadCount = AppState.unreadCounts[channel.id] || 0;
-    const badgeHtml = unreadCount > 0 
-        ? `<span class="unread-count-badge">${unreadCount > 99 ? '99+' : unreadCount}</span>` 
-        : '';
+    // unread_counts comes from the server; the badge helper coerces before
+    // interpolating into innerHTML so a non-numeric payload cannot become live
+    // markup, and memoizes the result by count value across re-renders.
+    const badgeHtml = getUnreadBadgeHtml(AppState.unreadCounts[channel.id]);
     
     item.innerHTML = `${icon}<span>${window.escapeHtml(channel.name)}</span>${badgeHtml}`;
     

@@ -20,6 +20,9 @@ import {
   _getCached,
   _peekCached,
   _setCache,
+  _setEtagCache,
+  _getEtagCache,
+  configureCacheLimits,
   _getCacheTTL,
   configureCacheTTL,
   invalidateCache,
@@ -31,12 +34,113 @@ import {
   cleanupCache,
 } from './cache.js';
 import { safeStorageRemove } from './storage.js';
+import { navigateTo, prepareFetch } from './url-safety.js';
+import {
+  BoundedRequestDedup,
+  SingleWinnerDedup,
+  createDedupKey,
+  credentialFingerprint,
+} from './request-dedup.js';
 
 /**
  * Pending requests for deduplication
  * @type {Map<string, Promise<ApiResponse>>}
  */
-const _pendingRequests = new Map();
+/**
+ * Refuse to hand credentials to a different origin. Every credentialed
+ * fetch/XHR in this module goes through this gate.
+ */
+function _credentialedFetchTarget(url, headers = {}) {
+  // Callers may ask for a request before init() has set baseUrl; the old
+  // string concatenation produced "null/endpoint", which no URL parser can
+  // resolve. Treat that as a relative endpoint instead.
+  const target = typeof url === 'string' ? url.replace(/^(?:null|undefined)\//, '/') : url;
+  // happy-dom (and sandboxed frames) can report a non-http href. Validate
+  // against a synthetic same-origin base in that case so relative API paths
+  // remain usable while cross-origin targets are still rejected.
+  let base;
+  try {
+    const parsed = new URL(globalThis.window?.location?.href);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') base = 'http://localhost/';
+  } catch {
+    base = 'http://localhost/';
+  }
+  const prepared = prepareFetch(target, { credentials: "include", headers, base });
+  if (!prepared) {
+    console.warn("Refusing an unsafe fetch target");
+    return null;
+  }
+  if (prepared.crossOrigin) {
+    console.warn("Cross-origin fetch target: credentials withheld");
+  }
+  return prepared;
+}
+
+/**
+ * In-flight GET dedup. Bounded and keyed by the full credentialed URL plus a
+ * fingerprint of the active credential — see ./request-dedup.js. The old
+ * unbounded `${method}:${endpoint}` Map let one user's in-flight response be
+ * handed to another user on the same path, and let a hung fetch pin waiters.
+ * @type {BoundedRequestDedup}
+ */
+const _pendingRequests = new BoundedRequestDedup();
+
+/**
+ * Scope of the credential + API origin currently issuing requests. Only a
+ * short, non-reversible fingerprint is kept; the bearer itself never becomes
+ * part of a key, is never persisted and is never logged.
+ * @returns {string}
+ */
+function _requestCredentialScope() {
+  // Both fields are kept in sync by init()/_setAccessToken()/the silent
+  // refresh path, so reading state avoids a second storage round-trip (and
+  // any side effects) on every request.
+  const token = state.token || state.accessToken || "";
+  return `${state.baseUrl || ""}|u:${credentialFingerprint(token)}`;
+}
+
+/**
+ * Whether the credential/origin that issued a request is still the active one.
+ *
+ * The signed-in user (or API origin) can change while a GET is on the wire.
+ * That response still belongs to its original caller, so it is returned to
+ * them, but writing it into the shared response/ETag cache under the new
+ * identity would hand one user's data to the next one on the same endpoint.
+ * init()/logout clear the caches on switch, but a response landing AFTER that
+ * switch and after the new user's first request would otherwise repopulate
+ * them. Checking the scope at write time closes that window without changing
+ * what the original caller receives.
+ *
+ * @param {string} credentialScope
+ * @returns {boolean}
+ */
+function _scopeStillCurrent(credentialScope) {
+  return credentialScope === _requestCredentialScope();
+}
+
+/** Last scope observed by request(); a change invalidates all cached bodies. */
+let _lastRequestScope = null;
+
+/**
+ * Remove an in-flight dedup entry only when it still belongs to `promise`.
+ *
+ * A mutation, logout, credential switch, or scope change clears the dedup map
+ * while older GETs are still on the wire. A newer request may then register the
+ * same key. Deleting unconditionally in the older request's `finally` (or on
+ * its retry path) would evict that newer entry, so the next mount would issue a
+ * duplicate fetch — dedup silently stops working right after invalidation.
+ *
+ * @param {string|null} dedupKey
+ * @param {Promise<*>} promise
+ */
+function _deleteOwnPending(dedupKey, promise) {
+  if (!dedupKey) return;
+  // get() also drops an expired entry, which is correct: a stale entry must
+  // never be handed to a later caller anyway.
+  if (_pendingRequests.get(dedupKey) === promise) {
+    _pendingRequests.delete(dedupKey);
+  }
+}
 
 /**
  * Rate limit tracking — keyed by bucket header when present, with an
@@ -46,6 +150,39 @@ const _pendingRequests = new Map();
  */
 const _rateLimits = new Map();
 
+/** Hard bound on rate-limit buckets (keyed by a server-supplied header). */
+export const MAX_RATE_LIMIT_ENTRIES = 100;
+
+/**
+ * The bucket name comes straight off a response header and is used as a Map
+ * key (and handed to the rate-limit modal). The entry COUNT is bounded, but
+ * without a per-value cap a hostile/compromised server could still pin memory
+ * with one enormous bucket per slot. Fall back to the endpoint when the value
+ * is missing, non-string, or too long.
+ */
+export const MAX_RATE_LIMIT_BUCKET_CHARS = 256;
+
+function _readRateLimitBucket(response, endpoint) {
+  try {
+    const raw = response.headers?.get?.("X-RateLimit-Bucket");
+    if (typeof raw === "string" && raw && raw.length <= MAX_RATE_LIMIT_BUCKET_CHARS) {
+      return raw;
+    }
+  } catch {
+    // Malformed headers object — keep the endpoint fallback.
+  }
+  return endpoint;
+}
+
+/** Store a rate-limit entry, evicting the oldest when the map is full. */
+function _setRateLimit(key, info) {
+  if (!_rateLimits.has(key) && _rateLimits.size >= MAX_RATE_LIMIT_ENTRIES) {
+    const oldest = _rateLimits.keys().next().value;
+    if (oldest !== undefined) _rateLimits.delete(oldest);
+  }
+  _rateLimits.set(key, info);
+}
+
 /**
  * Retry queue for rate limited requests
  * @type {Array}
@@ -54,6 +191,13 @@ const _retryQueue = [];
 
 /** @type {number} */
 let _sessionGeneration = 0;
+
+/**
+ * Bumped on every successful mutation. A GET that started before a write must
+ * not repopulate the cache with its pre-write body when it finally settles.
+ * @type {number}
+ */
+let _mutationGeneration = 0;
 
 /** @type {Set<AbortController>} */
 const _activeControllers = new Set();
@@ -86,7 +230,7 @@ async function _initAsync(apiUrl, bearerToken = null) {
   state.token = null;
   state.accessToken = null;
   _getAccessToken();
-  state.clientVersion = window.PLEXICHAT_VERSION || window.PLEXICHAT_CONFIG?.version || "a.1.0-133";
+  state.clientVersion = window.PLEXICHAT_VERSION || window.PLEXICHAT_CONFIG?.version || "1.0.0a147";
 
   const bootstrap = bearerToken ? String(bearerToken).trim() : "";
   if (state.accessToken && bootstrap && bootstrap !== state.accessToken) {
@@ -100,6 +244,9 @@ async function _initAsync(apiUrl, bearerToken = null) {
   }
 
   _cache.clear();
+  // A re-init may be a different signed-in user. Never let an in-flight GET
+  // from the previous session be handed to the new one on the same path.
+  _pendingRequests.clear();
   _loadPersistentCache();
 
   return PlexiAPI;
@@ -128,6 +275,8 @@ function clearSessionState() {
   _cache.clear();
   _etagCache.clear();
   _pendingRequests.clear();
+  _silentRefreshInFlight.clear();
+  _lastSilentRefreshAt.clear();
   _rateLimits.clear();
   safeStorageRemove(localStorage, "plexichat_api_cache");
   cancelScheduledPersistentSave();
@@ -314,21 +463,36 @@ async function preloadCommonData() {
 
 /**
  * Silent token refresh for non-critical 401 recovery (throttled to one
- * attempt per 10s). Uses a raw fetch to avoid re-entering request()'s
- * auth-failure handling. Returns true when a fresh bearer token was stored.
+ * attempt per 10s PER CREDENTIAL). Uses a raw fetch to avoid re-entering
+ * request()'s auth-failure handling. Returns true when a fresh bearer token
+ * was stored.
+ *
+ * Both the in-flight entry and the throttle are keyed by the credential scope
+ * (origin + a fingerprint of the active bearer). A single module-level promise
+ * used to let a caller who arrived after a user/credential swap await — and
+ * then apply — the PREVIOUS identity's rotation. SingleWinnerDedup keeps one
+ * winner per credential with correct cleanup (a late `finally` never evicts a
+ * newer winner).
  */
-let _silentRefreshInFlight = null;
-let _lastSilentRefreshAt = 0;
+const SILENT_REFRESH_THROTTLE_MS = 10000;
+/** @type {SingleWinnerDedup} */
+const _silentRefreshInFlight = new SingleWinnerDedup();
+/** @type {Map<string, number>} */
+const _lastSilentRefreshAt = new Map();
 async function _trySilentTokenRefresh() {
+  const credentialKey = _requestCredentialScope();
   const now = Date.now();
-  if (now - _lastSilentRefreshAt < 10000) return false;
-  if (_silentRefreshInFlight) return _silentRefreshInFlight;
-  _silentRefreshInFlight = (async () => {
+  if (now - (_lastSilentRefreshAt.get(credentialKey) ?? 0) < SILENT_REFRESH_THROTTLE_MS) {
+    return false;
+  }
+  const promise = _silentRefreshInFlight.run(credentialKey, async () => {
     try {
-      const res = await fetch(`${state.baseUrl}/auth/refresh`, {
+      const refreshReq = _credentialedFetchTarget(`${state.baseUrl}/auth/refresh`, { "X-Plexichat-Request": "1" });
+      if (!refreshReq) return false;
+      const res = await fetch(refreshReq.url, {
         method: "POST",
-        headers: { "X-Plexichat-Request": "1" },
-        credentials: "include",
+        headers: refreshReq.headers,
+        credentials: refreshReq.credentials,
       });
       if (!res.ok) return false;
       // A 2xx IS a successful refresh. Browser (cookie) flows deliberately
@@ -340,8 +504,12 @@ async function _trySilentTokenRefresh() {
       const token =
         body && (body.token || body.access_token || body.data?.token);
       if (token) {
+        // The rotated value is a bearer SESSION token: keep it only in the
+        // bearer slot (login/register/OAuth/2FA all follow this rule). Writing
+        // it to the X-API-Access-Token slot would clobber a distinct,
+        // legitimately registered API access token and echo the session
+        // credential as a second header on every subsequent request.
         state.token = token;
-        _setAccessToken(token);
       } else {
         // Cookie flow: drop any stale in-memory bearer (and the DOM bootstrap
         // copy) so the freshly rotated cookie is the only credential sent.
@@ -352,15 +520,52 @@ async function _trySilentTokenRefresh() {
     } catch {
       return false;
     }
-  })();
+  });
   try {
-    return await _silentRefreshInFlight;
+    return await promise;
   } finally {
-    _silentRefreshInFlight = null;
     // Only throttle after an attempt completes: a failed attempt should not
     // block the next legitimate retry for a full 10 s (flaky network
-    // observation in findings L1-L8). Record timestamp on completion.
-    _lastSilentRefreshAt = Date.now();
+    // observation in findings L1-L8). Record timestamp on completion, for the
+    // credential that actually made the attempt.
+    _lastSilentRefreshAt.set(credentialKey, Date.now());
+  }
+}
+
+/** How long a request waits for a page boot to publish the API base URL. */
+const API_BASE_URL_BOOT_WAIT_MS = 5000;
+
+/**
+ * True while a real page boot has not published the API base URL yet.
+ *
+ * A unit test drives this module against a bare happy-dom Window: it lives on
+ * about:blank and installs no config object, so nothing is pending there. A
+ * served page is http(s) and always carries config.js's
+ * window.PLEXICHAT_CONFIG (or the API handshake the shell publishes).
+ * @returns {boolean}
+ */
+function _apiBootPending() {
+  if (state.baseUrl) return false;
+  if (typeof window === "undefined" || typeof document === "undefined") return false;
+  const protocol = window.location?.protocol;
+  return (
+    (protocol === "http:" || protocol === "https:")
+    && !!(window.PLEXICHAT_CONFIG || window.PLEXICHAT_API_READY)
+  );
+}
+
+/**
+ * Wait for a page boot to publish state.baseUrl, bounded so a boot that never
+ * runs cannot hang the request.
+ * @param {number} [timeoutMs=API_BASE_URL_BOOT_WAIT_MS]
+ * @returns {Promise<void>}
+ */
+async function _waitForApiBaseUrl(timeoutMs = API_BASE_URL_BOOT_WAIT_MS) {
+  const deadline = Date.now() + timeoutMs;
+  while (!state.baseUrl && Date.now() < deadline) {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 10);
+    });
   }
 }
 
@@ -375,13 +580,44 @@ async function _trySilentTokenRefresh() {
  * @returns {Promise<ApiResponse>}
  */
 async function request(method, endpoint, data = null, useCache = true, retryCount = 0, timeout = 30000) {
+  // The suite launcher renders, and loads its catalog, from its DOMContentLoaded
+  // handler, which can run before app/init.js has called PlexiAPI.init(). With
+  // no base URL the endpoint resolves against the page origin (`/suite/apps`),
+  // which the dev server and every reverse proxy answer with the HTML app
+  // shell: the body fails to parse, the caller reports "Request failed (200)",
+  // and the suite degrades to its offline catalog in which every app is
+  // unavailable, so a deep link gets refused. Yield until the boot publishes a
+  // base URL: both handlers listen on the same DOMContentLoaded event, so the
+  // yield is what lets init() run. The origin + /api/v1 fallback init() applies
+  // when no server URL is configured stays as the last resort. state.baseUrl
+  // itself is left alone so init() still owns it.
+  if (_apiBootPending()) await _waitForApiBaseUrl();
+  const baseUrl = state.baseUrl || normalizeApiBaseUrl('');
   const cacheKey = `${method}:${endpoint}`;
   const requestGeneration = _sessionGeneration;
+  const mutationGeneration = _mutationGeneration;
+
+  const credentialScope = _requestCredentialScope();
+  if (credentialScope !== _lastRequestScope) {
+    // The credential or API origin changed since the last request. Nothing
+    // cached or in flight under the previous identity may be served now, even
+    // though the endpoint path is identical (defense in depth for token swaps
+    // that do not go through init()/clearSessionState()).
+    _lastRequestScope = credentialScope;
+    _cache.clear();
+    _etagCache.clear();
+    _pendingRequests.clear();
+  }
+  const dedupKey = method === "GET"
+    ? createDedupKey(method, `${baseUrl}${endpoint}`, credentialScope)
+    : null;
 
   // Capture what the conditional path needs BEFORE the fresh-cache check
   // below: _getCached() DROPS an expired entry, so a lookup taken afterwards
   // would find nothing and a 304 could not be answered from the stale body.
-  const etagForRevalidation = method === "GET" ? _etagCache.get(cacheKey) : null;
+  // MRU-promoting read so frequently revalidated endpoints keep their ETag
+  // when the bounded map truncates.
+  const etagForRevalidation = method === "GET" ? _getEtagCache(cacheKey) : null;
   const staleBodyForRevalidation = etagForRevalidation
     ? _peekCached(cacheKey)
     : null;
@@ -392,7 +628,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
   }
 
   if (method === "GET") {
-    const pending = _pendingRequests.get(cacheKey);
+    const pending = _pendingRequests.get(dedupKey);
     if (pending) {
       return await pending;
     }
@@ -440,7 +676,13 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
     headers["If-None-Match"] = etagForRevalidation;
   }
 
-  const options = { method, headers, credentials: "include" };
+  // Gate the target before any bytes (or credentials) leave the page.
+  const safeRequest = _credentialedFetchTarget(state.baseUrl + endpoint, headers);
+  if (!safeRequest) {
+    return { error: { code: 0, message: "Refusing an unsafe fetch target" } };
+  }
+
+  const options = { method, headers: safeRequest.headers, credentials: safeRequest.credentials };
   if (data !== null && data !== undefined) {
     options.body = isRawBody ? data : JSON.stringify(data);
   }
@@ -454,7 +696,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
     try {
       let response;
       try {
-        response = await fetch(state.baseUrl + endpoint, options);
+        response = await fetch(safeRequest.url, options);
         clearTimeout(timeoutId);
         if (requestGeneration !== _sessionGeneration) {
           return { error: { code: 0, message: "Session ended" } };
@@ -472,7 +714,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
           if (requestGeneration !== _sessionGeneration) {
             return { error: { code: 0, message: "Session ended" } };
           }
-          if (method === "GET") _pendingRequests.delete(cacheKey);
+          _deleteOwnPending(dedupKey, requestPromise);
           return request(method, endpoint, data, useCache, retryCount + 1);
         }
         throw fetchError;
@@ -492,7 +734,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
           if (requestGeneration !== _sessionGeneration) {
             return { error: { code: 0, message: "Session ended" } };
           }
-          if (method === "GET") _pendingRequests.delete(cacheKey);
+          _deleteOwnPending(dedupKey, requestPromise);
           return request(method, endpoint, data, useCache, retryCount + 1);
         }
 
@@ -543,7 +785,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
               // request would await itself forever — the caller hangs, the
               // sign-out below never runs, and every later /users/@me waits
               // on the same dead promise for the life of the page.
-              if (method === "GET") _pendingRequests.delete(cacheKey);
+              _deleteOwnPending(dedupKey, requestPromise);
               return request(method, endpoint, data, false, retryCount + 1);
             }
             console.log("Session expired, signing out...");
@@ -561,23 +803,30 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
 
             clearSessionState();
 
-            fetch(`${state.baseUrl}/auth/logout`, {
-              method: "POST",
-              headers: _logoutHeaders,
-              credentials: "include",
-            }).catch(() => {}).finally(() => {
-              const loginPage = "/";
-              if (window.location.pathname !== loginPage) {
-                window.location.href = loginPage;
-              }
-            });
+            const logoutReq = _credentialedFetchTarget(`${state.baseUrl}/auth/logout`, _logoutHeaders);
+            if (logoutReq) {
+              fetch(logoutReq.url, {
+                method: "POST",
+                headers: logoutReq.headers,
+                credentials: logoutReq.credentials,
+              }).catch(() => {}).finally(() => {
+                const loginPage = "/";
+                if (window.location.pathname !== loginPage) {
+                  // Single validated navigation sink (no raw location assignment).
+                  navigateTo(loginPage);
+                }
+              });
+            } else if (window.location.pathname !== "/") {
+              // Never send the bearer off-origin; finish the local sign-out.
+              navigateTo("/");
+            }
           } else {
             const refreshed = await _trySilentTokenRefresh();
             if (refreshed && retryCount < 1) {
               // Drop our own pending-dedup entry first: recursing with the
               // same cacheKey would otherwise find THIS in-flight promise and
               // await itself forever.
-              if (method === "GET") _pendingRequests.delete(cacheKey);
+              _deleteOwnPending(dedupKey, requestPromise);
               return request(method, endpoint, data, false, retryCount + 1);
             }
           }
@@ -613,7 +862,9 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
       // headers or opaque responses that would throw on .get().
       try {
         const etag = response.headers?.get?.("ETag") || response.headers?.get?.("etag");
-        if (etag && method === "GET") _etagCache.set(cacheKey, etag);
+        if (etag && method === "GET" && _scopeStillCurrent(credentialScope)) {
+          _setEtagCache(cacheKey, etag);
+        }
       } catch {
         // Ignore header access errors
       }
@@ -627,7 +878,11 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
           // (guarded so a mid-flight session change cannot repopulate the new
           // session's cache with the old session's body, mirroring the 200
           // path below).
-          if (requestGeneration === _sessionGeneration) {
+          if (
+            requestGeneration === _sessionGeneration &&
+            mutationGeneration === _mutationGeneration &&
+            _scopeStillCurrent(credentialScope)
+          ) {
             _setCache(cacheKey, cached, _getCacheTTL(endpoint));
           }
           return cached;
@@ -647,11 +902,23 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
         return { error: { code: response.status || 0, message: `Request failed (${response.status})` } };
       }
 
-      if (method === "GET" && !result.error && requestGeneration === _sessionGeneration) {
+      if (
+        method === "GET" && !result.error &&
+        requestGeneration === _sessionGeneration &&
+        mutationGeneration === _mutationGeneration &&
+        _scopeStillCurrent(credentialScope)
+      ) {
         _setCache(cacheKey, result, _getCacheTTL(endpoint));
       }
 
       if (method !== "GET" && !result.error) {
+        // A successful mutation may have changed any of the resources other
+        // callers are coalescing. Drop in-flight dedup state so the next GET
+        // cannot reuse a promise (or cached body) from before the write, and
+        // stop any GET that started earlier from caching its pre-write body
+        // when it settles later.
+        _mutationGeneration += 1;
+        _pendingRequests.clear();
         await _invalidateRelatedCaches(endpoint);
       }
 
@@ -659,15 +926,13 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
     } catch (error) {
       return { error: { code: 0, message: error?.message || String(error) } };
     } finally {
-      if (method === "GET") {
-        _pendingRequests.delete(cacheKey);
-      }
+      _deleteOwnPending(dedupKey, requestPromise);
       _activeControllers.delete(controller);
     }
   })();
 
   if (method === "GET") {
-    _pendingRequests.set(cacheKey, requestPromise);
+    _pendingRequests.set(dedupKey, requestPromise);
   }
 
   return requestPromise;
@@ -751,10 +1016,15 @@ function requestWithProgress(method, endpoint, data = null, { onProgress = null,
         headers["X-Plexichat-Request"] = "1";
       }
 
+      const safeRequest = _credentialedFetchTarget(state.baseUrl + endpoint, headers);
+      if (!safeRequest) {
+        resolve({ error: { code: 0, message: "Refusing an unsafe fetch target", before_upload: true } });
+        return;
+      }
       const xhr = new XMLHttpRequest();
-      xhr.open(method, state.baseUrl + endpoint, true);
-      xhr.withCredentials = true;
-      Object.entries(headers).forEach(([name, value]) => xhr.setRequestHeader(name, value));
+      xhr.open(method, safeRequest.url, true);
+      xhr.withCredentials = safeRequest.credentials === "include";
+      Object.entries(safeRequest.headers).forEach(([name, value]) => xhr.setRequestHeader(name, value));
       if (timeoutMs > 0) xhr.timeout = timeoutMs;
 
       xhr.upload.onprogress = (event) => {
@@ -822,11 +1092,10 @@ function _parseRetryAfter(response) {
  * @param {number} retryAfter
  */
 function _notifyRateLimit(endpoint, response, retryAfter) {
-  let bucket = endpoint;
+  const bucket = _readRateLimitBucket(response, endpoint);
   let remaining = null;
   let reset = null;
   try {
-    bucket = response.headers?.get?.("X-RateLimit-Bucket") || endpoint;
     remaining = response.headers?.get?.("X-RateLimit-Remaining") ?? null;
     reset = response.headers?.get?.("X-RateLimit-Reset") ?? null;
   } catch {
@@ -843,11 +1112,10 @@ function _notifyRateLimit(endpoint, response, retryAfter) {
  * @param {Response} response
  */
 function _updateRateLimitInfo(endpoint, response) {
-  let bucket = endpoint;
+  const bucket = _readRateLimitBucket(response, endpoint);
   let remaining = 999;
   let reset = 0;
   try {
-    bucket = response.headers?.get?.("X-RateLimit-Bucket") || endpoint;
     const remRaw = response.headers?.get?.("X-RateLimit-Remaining");
     const resetRaw = response.headers?.get?.("X-RateLimit-Reset");
     const r = remRaw != null ? parseInt(remRaw, 10) : NaN;
@@ -858,10 +1126,10 @@ function _updateRateLimitInfo(endpoint, response) {
     // Headers unavailable — keep defaults
   }
   const info = { remaining, reset, endpoint, bucket };
-  _rateLimits.set(bucket, info);
+  _setRateLimit(bucket, info);
   // Also store under raw endpoint so getRateLimitInfo(endpoint) always hits
   // even when the server groups the bucket differently.
-  if (bucket !== endpoint) _rateLimits.set(endpoint, info);
+  if (bucket !== endpoint) _setRateLimit(endpoint, info);
 }
 
 /**
@@ -917,6 +1185,8 @@ export {
   _cacheTTL,
   _etagCache,
   _pendingRequests,
+  _silentRefreshInFlight,
+  _lastSilentRefreshAt,
   _rateLimits,
   _retryQueue,
   _saveTimeout,
@@ -936,6 +1206,8 @@ export {
   _getCached,
   _peekCached,
   _setCache,
+  _getEtagCache,
+  configureCacheLimits,
   invalidateCache,
   _schedulePersistentSave,
   cancelScheduledPersistentSave,

@@ -4,6 +4,7 @@
  */
 
 import { syncSettingToCloud } from '../utils.js';
+import { readLocalSetting, writeLocalSetting } from '../storage.js';
 import { PlexiAPI } from '../../api.js';
 
 /**
@@ -57,6 +58,12 @@ async function saveCloudToggle(input, key, value, successMessage) {
         input.checked = previousChecked;
         window.showToast('Failed to update settings', 'error');
         return false;
+    }
+    if (outcome && outcome.unsynced) {
+        // The value was applied locally but never reached the server (offline,
+        // 5xx, rate limit): keep it and say so instead of claiming success.
+        window.showToast('Setting applied on this device but not synced', 'info');
+        return true;
     }
     window.showToast(successMessage, 'success');
     return true;
@@ -128,13 +135,13 @@ export function setupPrivacyToggles() {
 
     document.getElementById('compact-messages')?.addEventListener('change', (e) => {
         const requested = e.target.checked;
-        localStorage.setItem('plexichat-compact-messages-enabled', requested.toString());
+        writeLocalSetting('plexichat-compact-messages-enabled', requested.toString());
         void saveMessagingToggle(
             e.target,
             'compact_messages_enabled',
             'Message compaction ' + (requested ? 'enabled' : 'disabled'),
             (reverted) =>
-                localStorage.setItem('plexichat-compact-messages-enabled', reverted.toString()),
+                writeLocalSetting('plexichat-compact-messages-enabled', reverted.toString()),
         );
     });
 
@@ -169,6 +176,13 @@ export function setupPrivacyToggles() {
                 return;
             }
             lastSavedVisibility = requested;
+            if (outcome && outcome.unsynced) {
+                window.showToast(
+                    'Profile visibility applied on this device but not synced',
+                    'info',
+                );
+                return;
+            }
             window.showToast('Profile visibility updated', 'success');
         });
     }
@@ -187,7 +201,7 @@ export function setupDefaultDMSettings() {
 
     if (!dmBehaviorSelect) return;
 
-    const currentBehavior = localStorage.getItem('plexichat-default-dm-behavior') || 'last';
+    const currentBehavior = readLocalSetting('plexichat-default-dm-behavior', 'last');
     dmBehaviorSelect.value = currentBehavior;
 
     if (fixedDmContainer) {
@@ -195,17 +209,24 @@ export function setupDefaultDMSettings() {
     }
 
     if (fixedDmIdInput) {
-        fixedDmIdInput.value = localStorage.getItem('plexichat-fixed-dm-id') || '';
+        fixedDmIdInput.value = readLocalSetting('plexichat-fixed-dm-id', '');
 
         fixedDmIdInput.addEventListener('change', async (e) => {
             const val = e.target.value.trim();
-            const previous = localStorage.getItem('plexichat-fixed-dm-id') || '';
-            localStorage.setItem('plexichat-fixed-dm-id', val);
+            const previous = readLocalSetting('plexichat-fixed-dm-id', '');
+            writeLocalSetting('plexichat-fixed-dm-id', val);
             const outcome = await syncSettingToCloud('fixed_dm_id', val);
             if (outcome && outcome.ok === false) {
-                localStorage.setItem('plexichat-fixed-dm-id', previous);
+                writeLocalSetting('plexichat-fixed-dm-id', previous);
                 fixedDmIdInput.value = previous;
                 window.showToast('Failed to save startup conversation ID', 'error');
+                return;
+            }
+            if (outcome && outcome.unsynced) {
+                window.showToast(
+                    'Startup conversation ID saved on this device but not synced',
+                    'info',
+                );
                 return;
             }
             window.showToast('Startup conversation ID saved', 'success');
@@ -214,8 +235,8 @@ export function setupDefaultDMSettings() {
 
     dmBehaviorSelect.addEventListener('change', async (e) => {
         const behavior = e.target.value;
-        const previous = localStorage.getItem('plexichat-default-dm-behavior') || 'last';
-        localStorage.setItem('plexichat-default-dm-behavior', behavior);
+        const previous = readLocalSetting('plexichat-default-dm-behavior', 'last');
+        writeLocalSetting('plexichat-default-dm-behavior', behavior);
 
         if (fixedDmContainer) {
             fixedDmContainer.classList.toggle('hidden', behavior !== 'fixed');
@@ -223,12 +244,20 @@ export function setupDefaultDMSettings() {
 
         const outcome = await syncSettingToCloud('default_dm_behavior', behavior);
         if (outcome && outcome.ok === false) {
-            localStorage.setItem('plexichat-default-dm-behavior', previous);
+            writeLocalSetting('plexichat-default-dm-behavior', previous);
             dmBehaviorSelect.value = previous;
             if (fixedDmContainer) {
                 fixedDmContainer.classList.toggle('hidden', previous !== 'fixed');
             }
             window.showToast('Failed to update default DM behavior', 'error');
+            return;
+        }
+
+        if (outcome && outcome.unsynced) {
+            window.showToast(
+                'Default DM behavior applied on this device but not synced',
+                'info',
+            );
             return;
         }
 
@@ -246,14 +275,14 @@ export function setupTelemetrySettings() {
     const telemetryToggle = document.getElementById('send-telemetry');
     if (!telemetryToggle) return;
 
-    const storedSetting = localStorage.getItem('plexichat-telemetry-enabled');
+    const storedSetting = readLocalSetting('plexichat-telemetry-enabled');
     // Opt-in: an unset preference counts as disabled, matching PlexiTelemetry.
     const isEnabled = storedSetting === 'true';
     telemetryToggle.checked = isEnabled;
 
     telemetryToggle.addEventListener('change', (e) => {
         const enabled = e.target.checked;
-        localStorage.setItem('plexichat-telemetry-enabled', enabled ? 'true' : 'false');
+        writeLocalSetting('plexichat-telemetry-enabled', enabled ? 'true' : 'false');
 
         if (typeof PlexiTelemetry !== 'undefined') {
             PlexiTelemetry.setEnabled(enabled);

@@ -9,6 +9,9 @@
  * @module settings/account/data-export
  */
 
+// One poll loop at a time; re-entering the panel must not stack intervals.
+let dataExportPollTimer = null;
+
 const DATA_EXPORT_STATUS_LABELS = {
     pending: 'Requested',
     approved: 'Approved',
@@ -467,7 +470,8 @@ export async function setupDataExport() {
 
     await refreshList();
 
-    setInterval(async () => {
+    if (dataExportPollTimer) clearInterval(dataExportPollTimer);
+    dataExportPollTimer = setInterval(async () => {
         const hasInProgress = list.querySelector(
             '.data-export-status.pending, .data-export-status.approved, .data-export-status.generating',
         );

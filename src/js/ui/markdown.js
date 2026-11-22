@@ -2,7 +2,62 @@
  * Plexichat UI Utilities - Markdown rendering and message scrolling
  */
 
-import { sanitizeUrl } from './sanitize.js';
+import { escapeAttribute, escapeCssSelector, escapeHtml, sanitizeUrl } from './sanitize.js';
+
+/**
+ * renderMarkdown() is the single markdown -> HTML parser behind message
+ * content, search results, pins/bookmarks and reply quotes. The same body is
+ * re-parsed with identical inputs many times (virtual-list scroll passes,
+ * reconnect re-renders, re-opening a thread, duplicating a message into a
+ * quote, ...). The parser is pure for a given input: every text node goes
+ * through escapeHtml() and every link through sanitizeUrl() on the miss path,
+ * so caching the finished HTML can never bypass an XSS / URL guard — the
+ * guards still execute in full on every miss.
+ *
+ * This is a bounded LRU (same policy as ui/avatar.js#_memoDerive): a hit only
+ * refreshes recency, and once the cap is reached the least-recently-used key
+ * is evicted, so a hostile stream of unique messages cannot grow it without
+ * limit. The key is the FULL source text (never a prefix/hash that could
+ * collide) plus the options bag and the origin relative URLs resolve against,
+ * so a stale cross-origin link can never be served on a different origin.
+ */
+export const MARKDOWN_CACHE_CAP = 256;
+export const markdownCache = new Map();
+export const markdownCacheStats = { hits: 0, misses: 0 };
+
+function _markdownCacheKey(text, options) {
+    let origin = '';
+    try {
+        origin = (typeof window !== 'undefined' && window.location && window.location.origin) || '';
+    } catch { /* non-browser context: no origin to fold in */ }
+    // JSON encoding of [origin, fullText, options] is unambiguous even when
+    // the message itself contains the separator or quote characters.
+    return JSON.stringify([origin, String(text), options == null ? null : options]);
+}
+
+function _memoMarkdown(cache, cap, key, compute) {
+    const cached = cache.get(key);
+    if (cached !== undefined) {
+        markdownCacheStats.hits += 1;
+        // Refresh LRU recency so hot messages survive eviction.
+        cache.delete(key);
+        cache.set(key, cached);
+        return cached;
+    }
+    markdownCacheStats.misses += 1;
+    const value = compute();
+    if (cache.size >= cap) {
+        const oldest = cache.keys().next().value;
+        if (oldest !== undefined) cache.delete(oldest);
+    }
+    cache.set(key, value);
+    return value;
+}
+
+/** Drop every memoized render (e.g. after a capability/origin change). */
+export function clearMarkdownCache() {
+    markdownCache.clear();
+}
 
 /**
  * Scroll to a rendered message by id and flash-highlight it.
@@ -15,9 +70,9 @@ export function scrollToMessage(messageId) {
     if (!messageId) return;
 
     const attempt = () => {
-        const safeId = typeof window.escapeCssSelector === "function"
-            ? window.escapeCssSelector(messageId)
-            : String(messageId ?? "");
+        // Use the statically imported escaper, not the mutable window bridge:
+        // a clobbered bridge would make this selector attacker-controlled.
+        const safeId = escapeCssSelector(messageId);
         const el = document.querySelector(`[data-message-id="${safeId}"]`);
         if (!el) return false;
 
@@ -35,15 +90,33 @@ export function scrollToMessage(messageId) {
     setTimeout(attempt, 200);
 }
 
-export function renderMarkdown(text) {
+export function renderMarkdown(text, options) {
     if (!text) return "";
+    // `options` is reserved for future renderer flags but already participates
+    // in the key, so adding one later can never return a stale render.
+    const key = _markdownCacheKey(text, options);
+    return _memoMarkdown(markdownCache, MARKDOWN_CACHE_CAP, key, () => renderMarkdownUncached(text));
+}
 
+/**
+ * The unguarded-by-cache parser. Every call performs the full link extraction,
+ * HTML escaping and markdown pass below; only the final HTML is memoized.
+ */
+function renderMarkdownUncached(text) {
     const NS = 'MDSENT' + Math.random().toString(36).slice(2) + '_';
 
     // Extract links before HTML escaping to avoid double-escaping URLs
     // and to prevent bold/italic/strikethrough from corrupting URLs.
+    // The label class used to be `[^\]]+`, which also matched `[`. On a
+    // message of many `[` characters with no `]`/`](`, each candidate start
+    // made `[^\]]+` scan to the end of the string and backtrack one character
+    // at a time -- O(n^2) catastrophic backtracking (a 50k-char message took
+    // ~4s of main-thread CPU). A markdown label never needs a nested `[`, so
+    // excluding it makes each attempt bounded by the text before the next
+    // `[` and keeps the whole pass linear. This only narrows what is parsed
+    // as a link; sanitizeUrl() still gates every href below.
     const links = [];
-    text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, url) => {
+    text = text.replace(/\[([^\[\]]+)\]\(([^)\s]+)\)/g, (m, label, url) => {
         if (/^Attachment:\s/.test(label)) return m;
         // Use the statically imported implementation.  The previous guard
         // tested this import (`typeof sanitizeUrl === "function"`) but then
@@ -57,8 +130,11 @@ export function renderMarkdown(text) {
 
     // Always escape raw text first — this keeps any user-supplied HTML
     // inert and is the single source of truth for XSS safety.  Everything
-    // below operates on the already-escaped string.
-    let src = window.escapeHtml(text);
+    // below operates on the already-escaped string. Use the statically
+    // imported escaper: `window.escapeHtml` is a mutable bridge that another
+    // script (or DOM clobbering) can replace with an identity function, which
+    // turned every markdown message into a stored-XSS sink.
+    let src = escapeHtml(text);
 
     // Pull fenced code blocks out FIRST so their contents are never
     // interpreted as markdown (including inline code).  Then extract
@@ -172,7 +248,7 @@ export function renderMarkdown(text) {
     html = html.replace(new RegExp(`${NS}L(\\d+)${NS}`, 'g'), (m, i) => {
         const link = links[+i];
         if (!link) return '';
-        return `<a href="${window.escapeAttribute(link.url)}" target="_blank" rel="noopener noreferrer">${window.escapeHtml(link.label)}</a>`;
+        return `<a href="${escapeAttribute(link.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.label)}</a>`;
     });
     return html;
 }

@@ -3,6 +3,17 @@
  * @module settings/utils
  */
 
+import { writeLocalSetting } from './storage.js';
+// Bind the canonical escapers directly rather than reading the mutable
+// `window.escapeHtml` / `window.escapeAttribute` bridges. ui/index.js installs
+// those as plain writable globals; a page script or DOM clobbering that swaps
+// them for identity functions before this module loads used to make every
+// settings sink below an XSS vector, and the old guard could not tell because
+// an identity function still satisfies `typeof === 'function'`. A module import
+// is immutable and independent of load order, so these helpers are now safe
+// no matter what happens to the global bridge.
+import { escapeHtml, escapeAttribute } from '../ui/sanitize.js';
+
 /**
  * Escapes HTML special characters in a string
  * @param {string} text - Text to escape
@@ -11,13 +22,7 @@
  * @export
  * @name settingsEscapeHtml
  */
-export const settingsEscapeHtml = typeof escapeHtml === 'function'
-    ? escapeHtml
-    : (text) => {
-        const div = document.createElement('div');
-        div.textContent = text;
-        return div.innerHTML;
-    };
+export const settingsEscapeHtml = escapeHtml;
 
 /**
  * Escapes HTML attribute special characters in a string
@@ -27,14 +32,21 @@ export const settingsEscapeHtml = typeof escapeHtml === 'function'
  * @export
  * @name settingsEscapeAttribute
  */
-export const settingsEscapeAttribute = typeof escapeAttribute === 'function'
-    ? escapeAttribute
-    : (value) => String(value ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
+export const settingsEscapeAttribute = escapeAttribute;
+
+// `type` is interpolated into the toast's class list, so it must come from a
+// fixed allowlist. An untrusted value containing spaces could otherwise tack
+// arbitrary classes onto the live region (UI redressing — e.g. `hidden` to make
+// an error invisible, or `danger` to spoof a warning) and desync aria-live.
+const TOAST_TYPES = new Set(['info', 'success', 'error', 'warning']);
+
+// A gateway event or a burst of API errors can route through this helper many
+// times at once. Without a cap the shared container grows unbounded (each node
+// survives ~3.3s), stalling the DOM until the browser becomes unresponsive.
+// Track only nodes created here so a coexisting manager's nodes are untouched,
+// and keep only the newest few one-shot toasts (matching ui/toast.js).
+const MAX_LIVE_TOASTS = 8;
+const liveToasts = [];
 
 /**
  * Shows a toast notification
@@ -45,6 +57,8 @@ export const settingsEscapeAttribute = typeof escapeAttribute === 'function'
  * @name showToast
  */
 export function showToast(message, type = 'info') {
+    const safeType = TOAST_TYPES.has(type) ? type : 'info';
+
     let container = document.getElementById('toast-container');
     if (!container) {
         container = document.createElement('div');
@@ -53,12 +67,25 @@ export function showToast(message, type = 'info') {
         document.body.appendChild(container);
     }
 
+    // Retire the oldest tracked toasts before adding a new one. Only toasts
+    // created here are in `liveToasts`, so other surfaces' nodes are left alone.
+    while (liveToasts.length >= MAX_LIVE_TOASTS) {
+        const oldest = liveToasts.shift();
+        if (oldest) oldest.remove();
+    }
+
     const toast = document.createElement('div');
-    toast.className = `toast ${type}`;
+    toast.className = `toast ${safeType}`;
+    toast.setAttribute('role', 'status');
+    toast.setAttribute('aria-live', safeType === 'error' ? 'assertive' : 'polite');
+    // The message is always a text node; never route it through an HTML sink.
     toast.textContent = message;
+    liveToasts.push(toast);
     container.appendChild(toast);
 
     setTimeout(() => {
+        const idx = liveToasts.indexOf(toast);
+        if (idx !== -1) liveToasts.splice(idx, 1);
         toast.style.opacity = '0';
         setTimeout(() => toast.remove(), 300);
     }, 3000);
@@ -133,6 +160,9 @@ export function parseUserAgent(ua) {
  * @name renderInlineLoading
  */
 export function renderInlineLoading(text = 'Loading...') {
+    if (typeof window !== 'undefined' && typeof window.renderInlineLoading === 'function') {
+        return window.renderInlineLoading(text);
+    }
     return `<span class="inline-loading"><span class="spinner"></span> ${settingsEscapeHtml(text)}</span>`;
 }
 
@@ -145,6 +175,9 @@ export function renderInlineLoading(text = 'Loading...') {
  * @name renderSpinner
  */
 export function renderSpinner(size = 'md') {
+    if (typeof window !== 'undefined' && typeof window.renderSpinner === 'function') {
+        return window.renderSpinner(size);
+    }
     return `<span class="spinner spinner-${size}"></span>`;
 }
 
@@ -209,7 +242,7 @@ export function applyTheme(theme, save = true) {
         window.applyTheme(theme);
     } else {
         document.documentElement.setAttribute('data-theme', theme);
-        if (save) localStorage.setItem('plexichat-theme', theme);
+        if (save) writeLocalSetting('plexichat-theme', theme);
     }
 }
 
@@ -231,7 +264,7 @@ export function applyAccentColor(color, save = true) {
         window.applyAccentColor(color);
     } else {
         document.documentElement.style.setProperty('--accent-color', color);
-        if (save) localStorage.setItem('plexichat-accent', color);
+        if (save) writeLocalSetting('plexichat-accent', color);
     }
 }
 
@@ -254,7 +287,7 @@ export function applyLayoutMode(mode, save = true) {
     } else {
         document.body.classList.remove('layout-next', 'layout-classic', 'layout-compact');
         document.body.classList.add(`layout-${mode}`);
-        if (save) localStorage.setItem('plexichat-layout-mode', mode);
+        if (save) writeLocalSetting('plexichat-layout-mode', mode);
     }
 }
 

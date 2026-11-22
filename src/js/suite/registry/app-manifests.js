@@ -8,7 +8,9 @@
 export const PLEXISUITE_APP_MANIFESTS = Object.freeze([
   Object.freeze({
     id: 'plexichat',
-    label: 'Plexichat',
+    label: 'Chat',
+    fullLabel: 'Plexichat',
+    description: 'Messages, channels, and real-time collaboration with your servers and friends.',
     icon: 'ph-chat-circle',
     color: 'chat',
     artifactTypes: [],
@@ -25,7 +27,9 @@ export const PLEXISUITE_APP_MANIFESTS = Object.freeze([
   }),
   Object.freeze({
     id: 'plexiscribe',
-    label: 'PlexiScribe',
+    label: 'Scribe',
+    fullLabel: 'Plexiscribe',
+    description: 'Collaborative documents with live co-editing, comments, and tracked changes.',
     icon: 'ph-notebook',
     color: 'scribe',
     artifactTypes: ['plexiscribe'],
@@ -42,7 +46,9 @@ export const PLEXISUITE_APP_MANIFESTS = Object.freeze([
   }),
   Object.freeze({
     id: 'plexiscript',
-    label: 'PlexiScript',
+    label: 'Script',
+    fullLabel: 'Plexiscript',
+    description: 'A code editor with IntelliSense, a sandboxed runtime, and a terminal.',
     icon: 'ph-code',
     color: 'script',
     artifactTypes: ['plexiscript'],
@@ -59,7 +65,9 @@ export const PLEXISUITE_APP_MANIFESTS = Object.freeze([
   }),
   Object.freeze({
     id: 'plexiboard',
-    label: 'PlexiBoard',
+    label: 'Board',
+    fullLabel: 'Plexiboard',
+    description: 'An infinite canvas for workshops, diagrams, and live visual collaboration.',
     icon: 'ph-chalkboard',
     color: 'board',
     artifactTypes: ['whiteboard'],
@@ -76,7 +84,9 @@ export const PLEXISUITE_APP_MANIFESTS = Object.freeze([
   }),
   Object.freeze({
     id: 'plexistash',
-    label: 'PlexiStash',
+    label: 'Stash',
+    fullLabel: 'Plexistash',
+    description: 'A home for uploaded files, links, and notes with collections and previews.',
     icon: 'ph-vault',
     color: 'stash',
     artifactTypes: ['stash'],
@@ -93,7 +103,9 @@ export const PLEXISUITE_APP_MANIFESTS = Object.freeze([
   }),
   Object.freeze({
     id: 'plexisum',
-    label: 'PlexiSum',
+    label: 'Sum',
+    fullLabel: 'Plexisum',
+    description: 'Spreadsheets with formulas, charts, pivots, and an offline-capable workbook.',
     icon: 'ph-table',
     color: 'sum',
     artifactTypes: ['sum'],

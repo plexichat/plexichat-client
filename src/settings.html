@@ -6,11 +6,8 @@
         <title>Settings - Plexichat</title>
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <link rel="apple-touch-icon" href="/favicon.svg" />
-        <link
-            href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
-            rel="stylesheet"
-        />
-        <script src="/config.js?v=a.1.0-131"></script>
+        <link rel="preload" href="/fonts/inter/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+        <script src="/config.js?v=1.0.0a147"></script>
         <script src="/js/theme-init.js"></script>
         <link rel="stylesheet" href="/css/entry-main.css" />
     </head>
@@ -51,7 +48,7 @@
                     </div>
                     <div class="nav-section">
                         <h4>Support</h4>
-                        <a href="https://api.plexichat.com/docs/end-user/index.md" target="_blank" rel="noopener" class="settings-nav-link">
+                        <a href="https://api.plexichat.com/docs/end-user/index.md" target="_blank" rel="noopener noreferrer" class="settings-nav-link">
                             <i class="ph ph-book"></i> Documentation
                         </a>
                         <a href="#feedback" data-section="feedback"
@@ -60,18 +57,21 @@
                         <a href="#applications" data-section="applications">Applications</a>
                     </div>
                     <div class="nav-section">
-                        <h4>Artifacts</h4>
+                        <h4>PlexiSuite</h4>
+                        <a href="#plexisum" class="settings-nav-link" data-section="plexisum">
+                            <i class="ph ph-table"></i> Sum
+                        </a>
                         <a href="#plexiscribe" class="settings-nav-link" data-section="plexiscribe">
-                            <i class="ph ph-file-text"></i> Plexiscribe
+                            <i class="ph ph-file-text"></i> Scribe
                         </a>
                         <a href="#plexiscript" class="settings-nav-link" data-section="plexiscript">
-                            <i class="ph ph-code-block"></i> Plexiscript
+                            <i class="ph ph-code-block"></i> Script
                         </a>
                         <a href="#whiteboard" class="settings-nav-link" data-section="whiteboard">
-                            <i class="ph ph-chalkboard"></i> Whiteboard
+                            <i class="ph ph-chalkboard"></i> Board
                         </a>
-                        <a href="#plexisum" class="settings-nav-link" data-section="plexisum">
-                            <i class="ph ph-table"></i> Plexisum
+                        <a href="#plexistash" class="settings-nav-link" data-section="plexistash">
+                            <i class="ph ph-vault"></i> Stash
                         </a>
                     </div>
                     <div class="nav-divider"></div>
@@ -114,9 +114,7 @@
                             <div class="account-details">
                                 <div class="detail-row">
                                     <label>Username</label>
-                                    <span id="account-username"
-                                        >Loading...</span
-                                    >
+                                    <span id="account-username" data-loading-label="Loading account..." aria-live="polite"></span>
                                     <button
                                         class="btn btn-small"
                                         data-edit="username"
@@ -126,7 +124,7 @@
                                 </div>
                                 <div class="detail-row">
                                     <label>Email</label>
-                                    <span id="account-email">Loading...</span>
+                                    <span id="account-email" data-loading-label="Loading account..." aria-live="polite"></span>
                                     <button
                                         class="btn btn-small"
                                         data-edit="email"
@@ -136,7 +134,7 @@
                                 </div>
                                 <div class="detail-row">
                                     <label>User ID</label>
-                                    <span id="account-id">Loading...</span>
+                                    <span id="account-id" data-loading-label="Loading account..." aria-live="polite"></span>
                                     <button
                                         class="btn btn-small"
                                         id="copy-user-id-btn"
@@ -182,10 +180,11 @@
                                 Refresh
                             </button>
                         </div>
-                        <div id="data-export-rate-limit-info" class="data-export-hint"></div>
+                        <div id="data-export-rate-limit-info" class="data-export-hint" aria-live="polite"></div>
                         <div
                             id="data-export-list"
                             class="data-export-list"
+                            aria-live="polite"
                         ></div>
                     </div>
 
@@ -264,7 +263,7 @@
                     <h2>Security</h2>
                     <div class="settings-card">
                         <h3>Two-Factor Authentication</h3>
-                        <p id="2fa-status">Loading 2FA status...</p>
+                        <p id="2fa-status" data-loading-label="Loading 2FA status..."></p>
                         <div id="2fa-actions">
                             <button
                                 class="btn btn-secondary"
@@ -380,13 +379,11 @@
                     <!-- Passkey (WebAuthn) Management -->
                     <div class="settings-card">
                         <h3>Passkeys</h3>
-                        <p id="passkey-status">
+                        <p id="passkey-status" role="status">
                             Manage your passkeys for passwordless
                             authentication.
                         </p>
-                        <div id="passkey-list" class="passkey-list">
-                            <p>Loading passkeys...</p>
-                        </div>
+                        <div id="passkey-list" class="passkey-list" data-loading-label="Loading passkeys..." aria-live="polite"></div>
                         <div id="passkey-actions" class="passkey-actions">
                             <button
                                 class="btn btn-secondary"
@@ -506,15 +503,26 @@
                     <div class="settings-card">
                         <h3>Active Sessions</h3>
                         <p>Manage your active sessions across devices.</p>
-                        <div id="sessions-list" class="sessions-list">
-                            <p>Loading sessions...</p>
-                        </div>
+                        <div id="sessions-list" class="sessions-list" data-loading-label="Loading sessions..." aria-live="polite"></div>
                         <button
                             class="btn btn-danger"
                             id="revoke-all-sessions-btn"
                         >
                             Revoke All Other Sessions
                         </button>
+                    </div>
+                    <div class="settings-card">
+                        <h3>Known Devices</h3>
+                        <p>
+                            Devices this account has signed in from. Forgetting
+                            a device revokes every session created from it.
+                        </p>
+                        <div
+                            id="devices-list"
+                            class="sessions-list"
+                            data-loading-label="Loading devices..."
+                            aria-live="polite"
+                        ></div>
                     </div>
                 </section>
 
@@ -1336,9 +1344,7 @@
                     <div class="settings-card">
                         <h3>My Applications</h3>
                         <p>Create and manage applications for building bots and integrations.</p>
-                        <div class="applications-list" id="applications-list">
-                            <div class="loading">Loading applications...</div>
-                        </div>
+                        <div class="applications-list" id="applications-list" data-loading-label="Loading applications..."></div>
                         <div class="form-actions" style="margin-top:16px;">
                             <button class="btn btn-primary" id="create-app-btn" type="button">New Application</button>
                         </div>
@@ -1410,7 +1416,7 @@
 
                 <!-- Plexiscript Section -->
                 <section id="plexiscript-section" class="settings-section">
-                  <h2><i class="ph ph-code-block"></i> Plexiscript</h2>
+                  <h2><i class="ph ph-code-block"></i> Script</h2>
                   <div class="settings-card">
                     <h3>Code Editor Preferences</h3>
                     <p>Configure your Plexiscript code editor defaults.</p>
@@ -1491,14 +1497,14 @@
                             <span class="toggle-slider"></span>
                             Acoustic Eavesdropping Defense
                         </label>
-                        <p class="setting-description">Protect against AI keystroke eavesdropping by masking keyboard clicks in voice channels. <a href="https://api.plexichat.com/docs/end-user/acoustic-defense.md" target="_blank" rel="noopener" class="settings-help-link">Read more</a></p>
+                        <p class="setting-description">Protect against AI keystroke eavesdropping by masking keyboard clicks in voice channels. <a href="https://api.plexichat.com/docs/end-user/acoustic-defense.md" target="_blank" rel="noopener noreferrer" class="settings-help-link">Read more</a></p>
                         <p class="setting-tooltip" title="Injects jitter, spectral masking, VAD gating, and transient shaving to prevent AI models from deciphering keystrokes from voice audio. Imperceptible to humans during conversation.">?</p>
                     </div>
                 </section>
 
                 <!-- Plexiscribe Section -->
                 <section id="plexiscribe-section" class="settings-section">
-                  <h2><i class="ph ph-file-text"></i> Plexiscribe</h2>
+                  <h2><i class="ph ph-file-text"></i> Scribe</h2>
                   <div class="settings-card">
                     <h3>Document Editor Preferences</h3>
                     <p>Configure your Plexiscribe word processor defaults.</p>
@@ -1551,7 +1557,7 @@
 
                 <!-- Whiteboard Section -->
                 <section id="whiteboard-section" class="settings-section">
-                  <h2><i class="ph ph-chalkboard"></i> Whiteboard</h2>
+                  <h2><i class="ph ph-chalkboard"></i> Board</h2>
                   <div class="settings-card">
                     <h3>Whiteboard Preferences</h3>
                     <p>Configure your whiteboard defaults.</p>
@@ -1577,10 +1583,10 @@
 
                 <!-- PlexiSum Section -->
                 <section id="plexisum-section" class="settings-section">
-                    <h2><i class="ph ph-table"></i> Plexisum</h2>
+                    <h2><i class="ph ph-table"></i> Sum</h2>
                     <div class="settings-card">
                         <h3>Workbook Preferences</h3>
-                        <p>Configure how PlexiSum workbooks render.</p>
+                        <p>Configure how Plexisum workbooks render.</p>
                         <div class="setting-field">
                             <label for="plexisum-render-quality">Render quality</label>
                             <select id="plexisum-render-quality">
@@ -1590,6 +1596,23 @@
                             </select>
                         </div>
                         <p class="settings-hint">Lower quality reduces GPU and CPU load on large workbooks.</p>
+                    </div>
+                </section>
+
+                <!-- PlexiStash Section -->
+                <section id="plexistash-section" class="settings-section">
+                    <h2><i class="ph ph-vault"></i> Stash</h2>
+                    <div class="settings-card">
+                        <h3>Stash Preferences</h3>
+                        <p>Configure how Plexistash displays your saved items.</p>
+                        <div class="setting-field">
+                            <label for="plexistash-view-mode">Default view</label>
+                            <select id="plexistash-view-mode">
+                                <option value="grid">Grid</option>
+                                <option value="list">List</option>
+                            </select>
+                        </div>
+                        <p class="settings-hint">This preference is stored on this device.</p>
                     </div>
                 </section>
 

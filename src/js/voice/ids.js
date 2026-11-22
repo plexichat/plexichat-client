@@ -1,0 +1,86 @@
+// Snowflake id normalisation shared by the voice method groups.
+
+// ICE servers arrive from the voice API and are handed straight to
+// RTCPeerConnection. An unbounded or malformed list is a resource-exhaustion
+// vector (thousands of TURN endpoints pollute every peer connection) and a
+// place to smuggle non-ICE URLs. Keep only a bounded set of well-formed STUN /
+// TURN entries before any of it reaches WebRTC.
+const MAX_ICE_SERVERS = 16;
+const MAX_ICE_URL_LENGTH = 2048;
+const MAX_ICE_CREDENTIAL_LENGTH = 512;
+const ICE_URL_SCHEMES = new Set(['stun:', 'stuns:', 'turn:', 'turns:']);
+
+/**
+ * @returns {Array|null} a sanitised `iceServers` array, or null when the value
+ * is unusable (callers then keep their fallback list).
+ */
+export function normalizeIceServers(value) {
+    if (!Array.isArray(value) || value.length === 0) return null;
+
+    const out = [];
+    for (const entry of value) {
+        if (out.length >= MAX_ICE_SERVERS) break;
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+
+        const rawUrls = Array.isArray(entry.urls) ? entry.urls : [entry.urls];
+        const urls = [];
+        for (const raw of rawUrls) {
+            if (typeof raw !== 'string') continue;
+            const url = raw.trim();
+            if (!url || url.length > MAX_ICE_URL_LENGTH) continue;
+            try {
+                if (!ICE_URL_SCHEMES.has(new URL(url).protocol)) continue;
+            } catch {
+                continue;
+            }
+            if (urls.length < MAX_ICE_SERVERS && !urls.includes(url)) urls.push(url);
+        }
+        if (urls.length === 0) continue;
+
+        const normalized = { urls: urls.length === 1 ? urls[0] : urls };
+        if (typeof entry.username === 'string' && entry.username.length <= MAX_ICE_CREDENTIAL_LENGTH) {
+            normalized.username = entry.username;
+        }
+        if (typeof entry.credential === 'string' && entry.credential.length <= MAX_ICE_CREDENTIAL_LENGTH) {
+            normalized.credential = entry.credential;
+        }
+        if (entry.credentialType === 'password' || entry.credentialType === 'token') {
+            normalized.credentialType = entry.credentialType;
+        }
+        out.push(normalized);
+    }
+    return out.length > 0 ? out : null;
+}
+
+// JSON.parse keeps `__proto__` / `constructor` / `prototype` as ordinary own
+// keys. `out[key] = ...` on a fresh `{}` with key `__proto__` invokes the
+// inherited setter and reparents `out` to an attacker-chosen object, so a
+// normalized voice frame could inherit arbitrary fields. Drop those keys at
+// the copy boundary (same guard as snowflakes.js and the websocket receive
+// boundary) so they stay inert even if a caller passes untrusted JSON here.
+var UNSAFE_COPY_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+export function stringifySnowflakeIds(value) {
+    if (Array.isArray(value)) {
+        return value.map(function (item) { return stringifySnowflakeIds(item); });
+    }
+    if (value && typeof value === 'object') {
+        var out = {};
+        Object.keys(value).forEach(function (key) {
+            if (UNSAFE_COPY_KEYS.has(key)) return;
+            var item = value[key];
+            if (key === 'id' || key.endsWith('_id') || key.endsWith('_ids') ||
+                key.endsWith('Id') || key.endsWith('Ids')) {
+                if (Array.isArray(item)) {
+                    out[key] = item.map(function (v) { return v == null ? v : String(v); });
+                } else {
+                    out[key] = item == null ? item : String(item);
+                }
+            } else {
+                out[key] = stringifySnowflakeIds(item);
+            }
+        });
+        return out;
+    }
+    return value;
+}

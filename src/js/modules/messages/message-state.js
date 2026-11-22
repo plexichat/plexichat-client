@@ -4,6 +4,8 @@
  */
 
 import { retryWhenTransient } from '../../api/retry.js';
+import { setSafeInnerHtml } from './message-sanitize.js';
+import { invalidateReactionAggregate } from './reaction-aggregate.js';
 
 /**
  * Service-generated event (join, leave, rename). These carry author_id 0 and
@@ -18,6 +20,21 @@ function isSystemEvent(message) {
     return String(message.author_id) === '0';
 }
 
+// Gateway/REST payload fields (channel_id, user_id, author_id, ...) are used
+// as keys on plain-object state maps (AppState.messages / unreadCounts /
+// typingUsers).  A compromised or malicious peer can send the special object
+// keys below: indexing AppState.typingUsers with "__proto__" resolves to
+// Object.prototype, so writing/deleting a nested property mutates every
+// object in the realm (e.g. `delete Object.prototype.toString`, or planting
+// `Object.prototype.isAdmin`).  "constructor" / "prototype" cause the same
+// inherited-key confusion and make lookups call Object.prototype methods,
+// throwing TypeErrors inside gateway handlers.  Real ids are numeric or
+// UUID-like strings, so rejecting these three keys loses no valid traffic.
+const UNSAFE_STATE_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
+function isSafeStateKey(value) {
+    return value !== null && value !== undefined && !UNSAFE_STATE_KEYS.has(String(value));
+}
+
 window.MessageState = window.MessageState || (function() {
     return {
         messagesFetchedAt: {},
@@ -27,17 +44,49 @@ window.MessageState = window.MessageState || (function() {
             this.MESSAGES_CACHE_TTL_MS = ttlMs;
         },
 
+        // Presence is resolved once per rendered row on every repaint. Without
+        // a memo each author paid a linear find over relationships AND members,
+        // so a 200-row channel did 200 full scans even when nothing moved. The
+        // memo is bounded and cleared by the gateway dispatch layer whenever a
+        // frame can change presence (and by the in-place dot refresh below).
+        PRESENCE_MEMO_MAX: 512,
+        _presenceMemo: null,
+
+        invalidatePresenceMemo(authorId = null) {
+            if (!this._presenceMemo) return;
+            if (authorId === null || authorId === undefined) {
+                this._presenceMemo.clear();
+                return;
+            }
+            this._presenceMemo.delete(String(authorId));
+        },
+
         getAuthorPresence(authorId) {
             const authorIdStr = String(authorId);
-            if (authorIdStr === String(AppState.currentUser?.id || AppState.currentUser?.user_id)) return "online";
-            const rel = AppState.relationships?.find(r => String(r.user_id) === authorIdStr);
-            if (rel?.presence?.status) return rel.presence.status;
-            if (AppState.currentServer?.id) {
-                const members = AppState.members?.[AppState.currentServer.id] || [];
-                const member = members.find(m => String(m.user_id || m.id) === authorIdStr);
-                if (member?.presence?.status) return member.presence.status;
+            if (!this._presenceMemo) this._presenceMemo = new Map();
+            const cached = this._presenceMemo.get(authorIdStr);
+            if (cached !== undefined) return cached;
+
+            let status;
+            if (authorIdStr === String(AppState.currentUser?.id || AppState.currentUser?.user_id)) {
+                status = "online";
+            } else {
+                const rel = AppState.relationships?.find(r => String(r.user_id) === authorIdStr);
+                status = rel?.presence?.status;
+                if (!status && AppState.currentServer?.id) {
+                    const members = AppState.members?.[AppState.currentServer.id] || [];
+                    const member = members.find(m => String(m.user_id || m.id) === authorIdStr);
+                    status = member?.presence?.status;
+                }
+                if (!status) status = "offline";
             }
-            return "offline";
+            const max = Number(this.PRESENCE_MEMO_MAX) > 0 ? Number(this.PRESENCE_MEMO_MAX) : 512;
+            if (this._presenceMemo.size >= max) {
+                const oldest = this._presenceMemo.keys().next().value;
+                if (oldest !== undefined) this._presenceMemo.delete(oldest);
+            }
+            this._presenceMemo.set(authorIdStr, status);
+            return status;
         },
 
         _isLoading: {},
@@ -111,7 +160,7 @@ window.MessageState = window.MessageState || (function() {
                 // Nothing cached yet: show skeleton while we fetch.
                 const list = document.getElementById('messages-list');
                 if (list && typeof renderSkeletonMessages === 'function') {
-                    list.innerHTML = renderSkeletonMessages(8);
+                    setSafeInnerHtml(list, renderSkeletonMessages(8));
                 }
             }
 
@@ -309,6 +358,9 @@ window.MessageState = window.MessageState || (function() {
                     message.reactions.push({ emoji: emoji, count: 1, me: true });
                 }
             }
+            // The render signature is memoized; an in-place tally change must
+            // drop the cached entry before the optimistic repaint below.
+            invalidateReactionAggregate(messageId);
 
             // Resolve callback: caller-provided explicit parameter wins,
             // otherwise fall back to the bound instance property, then to
@@ -357,6 +409,7 @@ window.MessageState = window.MessageState || (function() {
                         }
                     }
                 }
+                invalidateReactionAggregate(messageId);
 
                 if (callback) {
                     callback(channelId);
@@ -568,6 +621,7 @@ window.MessageState = window.MessageState || (function() {
         },
 
         handleNewMessage(data, handlers) {
+            if (!data || !isSafeStateKey(data.channel_id)) return;
             const channelId = data.channel_id;
             if (!AppState.messages[channelId]) AppState.messages[channelId] = [];
             if (!AppState.messages[channelId].find(m => String(m.id) === String(data.id))) {
@@ -575,7 +629,12 @@ window.MessageState = window.MessageState || (function() {
                 const currentChannelId = AppState.currentChannel?.id;
                 const systemEvent = isSystemEvent(data);
                 if (currentChannelId && String(currentChannelId) === String(channelId)) {
-                    if (handlers && handlers.onNewMessageRender) handlers.onNewMessageRender(data);
+                    const ui = window.MessageUI;
+                    if (ui && typeof ui.queueMessageAppend === 'function') {
+                        ui.queueMessageAppend(data, handlers);
+                    } else if (handlers && handlers.onNewMessageRender) {
+                        handlers.onNewMessageRender(data);
+                    }
                 } else {
                     const myId = String(AppState.currentUser?.id || AppState.currentUser?.user_id || "");
                     if (!systemEvent && String(data.author_id) !== myId && !data._isOwnMessage) {
@@ -597,7 +656,7 @@ window.MessageState = window.MessageState || (function() {
                     }
                 }
             }
-            if (AppState.typingUsers[channelId]?.[data.author_id]) {
+            if (isSafeStateKey(data.author_id) && AppState.typingUsers[channelId]?.[data.author_id]) {
                 const entry = AppState.typingUsers[channelId][data.author_id];
                 if (entry.timeoutId) clearTimeout(entry.timeoutId);
                 delete AppState.typingUsers[channelId][data.author_id];
@@ -606,6 +665,7 @@ window.MessageState = window.MessageState || (function() {
         },
 
         handleMessageUpdate(data, handlers) {
+            if (!data || !isSafeStateKey(data.channel_id)) return;
             const channelId = data.channel_id;
             if (!AppState.messages[channelId]) return;
             const index = AppState.messages[channelId].findIndex(m => String(m.id) === String(data.id));
@@ -624,6 +684,9 @@ window.MessageState = window.MessageState || (function() {
         },
 
         handleMessageDelete(data, handlers) {
+            // A missing channel_id is allowed (the handler searches for the
+            // message below), but an unsafe *present* key must be rejected.
+            if (!data || (data.channel_id != null && !isSafeStateKey(data.channel_id))) return;
             let channelId = data.channel_id;
             const msgIdStr = String(data.id);
 
@@ -670,6 +733,7 @@ window.MessageState = window.MessageState || (function() {
         },
 
         handleMessageAck(data) {
+            if (!data || !isSafeStateKey(data.channel_id) || !isSafeStateKey(data.user_id)) return;
             const { channel_id, user_id, message_id } = data;
             if (!AppState.messages[channel_id]) return;
 
@@ -745,6 +809,7 @@ window.MessageState = window.MessageState || (function() {
         },
 
         handleReactionAdd(data, renderCallback) {
+            if (!data || !isSafeStateKey(data.channel_id)) return;
             const channelId = String(data.channel_id);
             if (!AppState.messages[channelId]) return;
             const message = AppState.messages[channelId].find(m => String(m.id) === String(data.message_id));
@@ -757,10 +822,12 @@ window.MessageState = window.MessageState || (function() {
             } else {
                 message.reactions.push({ emoji: data.emoji, count: 1, me: String(data.user_id) === String(AppState.currentUser?.id) });
             }
+            invalidateReactionAggregate(message.id);
             if (String(AppState.currentChannel?.id) === channelId) renderCallback(message);
         },
 
         handleReactionRemove(data, renderCallback) {
+            if (!data || !isSafeStateKey(data.channel_id)) return;
             const channelId = String(data.channel_id);
             if (!AppState.messages[channelId]) return;
             const message = AppState.messages[channelId].find(m => String(m.id) === String(data.message_id));
@@ -771,16 +838,19 @@ window.MessageState = window.MessageState || (function() {
                 if (String(data.user_id) === String(AppState.currentUser?.id)) existing.me = false;
                 if (existing.count <= 0) message.reactions = message.reactions.filter(r => r.emoji !== data.emoji);
             }
+            invalidateReactionAggregate(message.id);
             if (String(AppState.currentChannel?.id) === channelId) renderCallback(message);
         },
 
         // Moderator cleared every reaction of one emoji on this message.
         handleReactionRemoveEmoji(data, renderCallback) {
+            if (!data || !isSafeStateKey(data.channel_id)) return;
             const channelId = String(data.channel_id);
             if (!AppState.messages[channelId]) return;
             const message = AppState.messages[channelId].find(m => String(m.id) === String(data.message_id));
             if (!message || !message.reactions) return;
             message.reactions = message.reactions.filter(r => r.emoji !== data.emoji);
+            invalidateReactionAggregate(message.id);
             if (typeof cacheMessages === 'function') cacheMessages(channelId, AppState.messages[channelId]);
             if (typeof renderCallback === 'function' && String(AppState.currentChannel?.id) === channelId) {
                 renderCallback(message);
@@ -788,11 +858,13 @@ window.MessageState = window.MessageState || (function() {
         },
 
         handleReactionRemoveAll(data, renderCallback) {
+            if (!data || !isSafeStateKey(data.channel_id)) return;
             const channelId = String(data.channel_id);
             if (!AppState.messages[channelId]) return;
             const message = AppState.messages[channelId].find(m => String(m.id) === String(data.message_id));
             if (!message) return;
             message.reactions = [];
+            invalidateReactionAggregate(message.id);
             if (typeof cacheMessages === 'function') cacheMessages(channelId, AppState.messages[channelId]);
             if (typeof renderCallback === 'function' && String(AppState.currentChannel?.id) === channelId) {
                 renderCallback(message);
@@ -812,6 +884,7 @@ window.MessageState = window.MessageState || (function() {
         },
 
         handleTypingStart(data) {
+            if (!data || !isSafeStateKey(data.channel_id) || !isSafeStateKey(data.user_id)) return;
             if (String(data.channel_id) !== String(AppState.currentChannel?.id)) return;
             if (String(data.user_id) === String(AppState.currentUser?.id)) return;
             if (!AppState.typingUsers[data.channel_id]) AppState.typingUsers[data.channel_id] = {};
@@ -828,6 +901,7 @@ window.MessageState = window.MessageState || (function() {
         },
 
         handleTypingStop(data) {
+            if (!data || !isSafeStateKey(data.channel_id) || !isSafeStateKey(data.user_id)) return;
             const channelId = data.channel_id;
             if (AppState.typingUsers[channelId]?.[data.user_id]) {
                 if (AppState.typingUsers[channelId][data.user_id].timeoutId) clearTimeout(AppState.typingUsers[channelId][data.user_id].timeoutId);
@@ -885,6 +959,36 @@ window.MessageState = window.MessageState || (function() {
             Object.keys(AppState.typingUsers).forEach(id => this.clearTypingStateForChannel(id));
             AppState.typingUsers = {};
             this.stopTypingIndicator();
+        },
+
+        // Presence updates change a dot class, not the message itself. Apply
+        // them in place so a status flip never triggers a message-list repaint.
+        refreshMessagePresence(authorId) {
+            // The cached status is stale the moment a presence frame lands.
+            this.invalidatePresenceMemo(authorId);
+            const ui = window.MessageUI;
+            if (ui && typeof ui.updatePresenceInDOM === 'function') {
+                return ui.updatePresenceInDOM(authorId);
+            }
+            return 0;
+        },
+
+        // One DOM pass for a whole gateway burst. Even a 500-frame presence
+        // flood names only a handful of distinct authors, so this keeps dot
+        // refreshes O(rows), not O(frames x rows).
+        refreshMessagePresences(authorIds) {
+            const ids = new Set();
+            for (const id of authorIds || []) {
+                if (id == null) continue;
+                ids.add(String(id));
+                this.invalidatePresenceMemo(id);
+            }
+            if (ids.size === 0) return 0;
+            const ui = window.MessageUI;
+            if (ui && typeof ui.updatePresenceInDOM === 'function') {
+                return ui.updatePresenceInDOM(null, ids);
+            }
+            return 0;
         },
 
         incrementUnreadBelow() {

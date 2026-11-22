@@ -5,6 +5,7 @@
  * entry point so the historical "import './servers'" path stays stable.
  */
 
+import { getAuthenticatedMediaUrl } from '../../../ui/media.js';
 import {
   escapeCssSelector,
 } from './server-join-ui.js';
@@ -12,6 +13,19 @@ import {
 import {
   serverActivity,
 } from './server-list.js';
+
+// Escape/sanitize with the canonical static helpers from ui/sanitize.js, never
+// the mutable `window.escapeHtml` / `window.escapeAttribute` / `window.sanitizeUrl`
+// bridges installed by ui/index.js. Those globals are plain writable properties:
+// a page script or DOM-clobbering gadget can replace them with identity
+// functions, turning every server-controlled field rendered below (emoji names,
+// invite codes, webhook names, ban reasons, audit targets, ...) into a stored-XSS
+// sink. Static imports are the exact same functions, so behaviour is unchanged.
+import {
+  escapeHtml,
+  escapeAttribute,
+  sanitizeUrl,
+} from '../../../ui/sanitize.js';
 
 async function loadChannelSettings(serverId) {
     const defaultSelect = document.getElementById('default-channel-select');
@@ -27,11 +41,11 @@ async function loadChannelSettings(serverId) {
     
     // Populate default channel select
     defaultSelect.innerHTML = '<option value="">Select a channel...</option>' + 
-        textChannels.map(c => `<option value="${c.id}" ${String(c.id) === String(server?.default_channel_id) ? 'selected' : ''}>#${window.escapeHtml(c.name)}</option>`).join('');
+        textChannels.map(c => `<option value="${escapeAttribute(String(c.id))}" ${String(c.id) === String(server?.default_channel_id) ? 'selected' : ''}>#${escapeHtml(c.name)}</option>`).join('');
     
     // Populate system channel select
     systemSelect.innerHTML = '<option value="">None (disabled)</option>' + 
-        textChannels.map(c => `<option value="${c.id}" ${String(c.id) === String(server?.system_channel_id) ? 'selected' : ''}>#${window.escapeHtml(c.name)}</option>`).join('');
+        textChannels.map(c => `<option value="${escapeAttribute(String(c.id))}" ${String(c.id) === String(server?.system_channel_id) ? 'selected' : ''}>#${escapeHtml(c.name)}</option>`).join('');
 }
 
 async function loadServerEmoji(serverId) {
@@ -60,17 +74,17 @@ async function loadServerEmoji(serverId) {
     }
     
     list.innerHTML = emoji.map(e => `
-        <div class="emoji-item" data-emoji-id="${window.escapeAttribute(e.id)}">
-            <img src="${window.sanitizeUrl(getAuthenticatedMediaUrl(e.url))}" alt=":${window.escapeAttribute(e.name)}:" class="emoji-preview" loading="lazy">
+        <div class="emoji-item" data-emoji-id="${escapeAttribute(e.id)}">
+            <img src="${sanitizeUrl(getAuthenticatedMediaUrl(e.url))}" alt=":${escapeAttribute(e.name)}:" class="emoji-preview" loading="lazy">
             <div class="emoji-info">
-                <span class="emoji-name">:${window.escapeHtml(e.name)}:</span>
-                <span class="emoji-uploader">by ${window.escapeHtml(e.uploader_username || 'Unknown')}</span>
+                <span class="emoji-name">:${escapeHtml(e.name)}:</span>
+                <span class="emoji-uploader">by ${escapeHtml(e.uploader_username || 'Unknown')}</span>
             </div>
             <div class="emoji-actions">
-                <button class="icon-btn copy-emoji-btn" title="Copy emoji code" data-code=":${window.escapeAttribute(e.name)}:">
+                <button class="icon-btn copy-emoji-btn" title="Copy emoji code" data-code=":${escapeAttribute(e.name)}:">
                     <i class="ph ph-copy-simple"></i>
                 </button>
-                <button class="icon-btn delete-emoji-btn" title="Delete emoji" data-emoji-id="${window.escapeAttribute(e.id)}" data-emoji-name="${window.escapeAttribute(e.name)}">
+                <button class="icon-btn delete-emoji-btn" title="Delete emoji" data-emoji-id="${escapeAttribute(e.id)}" data-emoji-name="${escapeAttribute(e.name)}">
                     <i class="ph ph-trash"></i>
                 </button>
             </div>
@@ -120,16 +134,25 @@ async function loadServerInvites(serverId) {
         return;
     }
     
-    list.innerHTML = invites.map(invite => `
-        <div class="invite-item" data-code="${window.escapeAttribute(encodeURIComponent(invite.code))}">
+    const toCount = (value) => {
+        const n = Number(value);
+        return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+    };
+    list.innerHTML = invites.map(invite => {
+        const uses = toCount(invite.uses);
+        const maxUses = invite.max_uses ? toCount(invite.max_uses) : 0;
+        const usesText = `${uses}${maxUses ? '/' + maxUses : ''} uses`;
+        return `
+        <div class="invite-item" data-code="${escapeAttribute(encodeURIComponent(invite.code))}">
             <div class="invite-info">
-                <span class="invite-code">${window.escapeHtml(invite.code)}</span>
-                <span class="invite-uses">${invite.uses || 0}${invite.max_uses ? '/' + invite.max_uses : ''} uses</span>
-                <span class="invite-creator">by ${window.escapeHtml(invite.inviter?.username || 'Unknown')}</span>
+                <span class="invite-code">${escapeHtml(invite.code)}</span>
+                <span class="invite-uses">${escapeHtml(usesText)}</span>
+                <span class="invite-creator">by ${escapeHtml(invite.inviter?.username || 'Unknown')}</span>
             </div>
             <button class="btn btn-small btn-danger delete-invite-btn" title="Delete this invite">Delete</button>
         </div>
-    `).join('');
+    `;
+    }).join('');
     
     list.querySelectorAll('.delete-invite-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
@@ -169,7 +192,7 @@ async function loadServerWebhooks(serverId) {
     const channels = AppState.channels?.[serverId] || [];
     const textChannels = channels.filter(ch => (ch.channel_type || '').toLowerCase() === 'text');
     channelSelect.innerHTML = '<option value="">Select a channel...</option>' +
-        textChannels.map(ch => `<option value="${String(ch.id)}">${window.escapeHtml(ch.name || 'unnamed')}</option>`).join('');
+        textChannels.map(ch => `<option value="${escapeAttribute(String(ch.id))}">${escapeHtml(ch.name || 'unnamed')}</option>`).join('');
 
     const result = await PlexiAPI.getServerWebhooks(serverId);
     if (result.error) {
@@ -254,20 +277,20 @@ function renderServerWebhooksList(serverId, webhooks) {
         const channel = (AppState.channels?.[serverId] || []).find(ch => String(ch.id) === String(w.channel_id));
         const avatarUrl = w.avatar_url ? getAuthenticatedMediaUrl(w.avatar_url) : '';
         const avatarHtml = avatarUrl
-            ? `<img src="${window.sanitizeUrl(avatarUrl)}" alt="" class="webhook-item-avatar">`
+            ? `<img src="${sanitizeUrl(avatarUrl)}" alt="" class="webhook-item-avatar">`
             : `<div class="webhook-item-avatar-fallback"><i class="ph ph-user"></i></div>`;
         const signedBadge = w.require_signed_deliveries
             ? '<span class="webhook-item-badge" title="Unsigned executions are rejected even with a valid token">Signed</span>'
             : '';
 
         return `
-            <div class="webhook-item" data-webhook-id="${window.escapeAttribute(String(w.id))}" data-requires-signature="${w.require_signed_deliveries ? '1' : '0'}">
+            <div class="webhook-item" data-webhook-id="${escapeAttribute(String(w.id))}" data-requires-signature="${w.require_signed_deliveries ? '1' : '0'}">
                 ${avatarHtml}
                 <div class="webhook-item-main">
-                    <div class="webhook-item-name">${window.escapeHtml(w.name || 'Webhook')} ${signedBadge}</div>
+                    <div class="webhook-item-name">${escapeHtml(w.name || 'Webhook')} ${signedBadge}</div>
                     <div class="webhook-item-meta">
-                        <span>ID: ${window.escapeHtml(String(w.id))}</span>
-                        <span>Channel: #${window.escapeHtml(channel?.name || String(w.channel_id))}</span>
+                        <span>ID: ${escapeHtml(String(w.id))}</span>
+                        <span>Channel: #${escapeHtml(channel?.name || String(w.channel_id))}</span>
                     </div>
                 </div>
                 <div class="webhook-item-actions">
@@ -446,10 +469,10 @@ async function loadServerBans(serverId) {
     }
     
     list.innerHTML = bans.map(ban => `
-        <div class="ban-item" data-user-id="${ban.user_id}">
+        <div class="ban-item" data-user-id="${escapeAttribute(String(ban.user_id))}">
             <div class="ban-info">
-                <span class="ban-username">${window.escapeHtml(ban.user?.username || 'Unknown User')}</span>
-                <span class="ban-reason">${ban.reason ? window.escapeHtml(ban.reason) : 'No reason provided'}</span>
+                <span class="ban-username">${escapeHtml(ban.user?.username || 'Unknown User')}</span>
+                <span class="ban-reason">${ban.reason ? escapeHtml(ban.reason) : 'No reason provided'}</span>
             </div>
             <button class="btn btn-small btn-secondary unban-btn" title="Unban this user">Unban</button>
         </div>
@@ -491,9 +514,9 @@ async function loadServerAuditLog(serverId) {
     list.innerHTML = entries.map(entry => `
         <div class="audit-entry">
             <div class="audit-info">
-                <span class="audit-user">${window.escapeHtml(entry.user?.username || 'Unknown')}</span>
-                <span class="audit-action">${formatAuditAction(entry.action)}</span>
-                <span class="audit-target">${window.escapeHtml(entry.target_name || '')}</span>
+                <span class="audit-user">${escapeHtml(entry.user?.username || 'Unknown')}</span>
+                <span class="audit-action">${escapeHtml(formatAuditAction(entry.action))}</span>
+                <span class="audit-target">${escapeHtml(entry.target_name || '')}</span>
             </div>
             <span class="audit-time">${formatTimestamp(entry.created_at)}</span>
         </div>
@@ -517,8 +540,8 @@ async function loadOnboardingPresets(serverId) {
         <div class="feature-preset-card" data-preset="${p.id}">
             <div class="feature-preset-icon">${p.icon}</div>
             <div class="feature-preset-info">
-                <h4>${window.escapeHtml(p.name)}</h4>
-                <p>${window.escapeHtml(p.desc)}</p>
+                <h4>${escapeHtml(p.name)}</h4>
+                <p>${escapeHtml(p.desc)}</p>
             </div>
             <button class="btn btn-secondary btn-sm apply-preset-btn" data-preset-id="${p.id}">Apply</button>
         </div>

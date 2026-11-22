@@ -9,13 +9,199 @@
 import { createDebounceGate } from '../../suite/shared/search.js';
 // Canonical quote-safe escapers (ui/sanitize.js): used directly so markup
 // never depends on the window-global bridge installed at app runtime.
-import { escapeAttribute, escapeHtml } from '../../ui/sanitize.js';
+import { escapeAttribute, escapeHtml, escapeCssSelector, sanitizeMessageHtml, sanitizePresenceClass, sanitizeUrl, setSafeInnerHtml } from './message-sanitize.js';
 import { normalizeTimestampMs } from '../../ui/format.js';
+import { readStorage } from '../../storage.js';
+import { getReactionSignature } from './reaction-aggregate.js';
 
 window.MessageUI = window.MessageUI || (function () {
     return {
         _lastRenderTime: 0,
         RENDER_THROTTLE_MS: 500,
+
+        // Incoming messages often arrive in bursts (gateway backfill, a busy
+        // channel, or a reconnect replay). Appending each row as it arrives
+        // forces a layout/read/scroll cycle per message. Queue them and do one
+        // fragment append + one scroll + one ack per animation frame instead.
+        _pendingAppends: [],
+        _appendFrame: 0,
+
+        queueMessageAppend(message, handlers) {
+            this._pendingAppends.push({ message, handlers });
+            if (this._appendFrame) return;
+            const flush = () => {
+                this._appendFrame = 0;
+                this.flushMessageAppends();
+            };
+            if (typeof requestAnimationFrame === 'function') {
+                this._appendFrame = requestAnimationFrame(flush);
+            } else {
+                // Node/test environment without a frame scheduler: a microtask
+                // still coalesces a synchronous burst into one DOM update.
+                this._appendFrame = -1;
+                Promise.resolve().then(flush);
+            }
+        },
+
+        flushMessageAppends() {
+            const items = this._pendingAppends.splice(0);
+            if (items.length === 0) return 0;
+            const list = document.getElementById("messages-list");
+            if (!list) return 0;
+
+            const channelId = String(window.AppState?.currentChannel?.id ?? '');
+            const batch = items.filter(({ message }) => String(message.channel_id) === channelId);
+            if (batch.length === 0) return 0;
+
+            const container = list.closest(".messages-container") || list.parentElement;
+            const scroller = window.MessageScroller;
+            const wasAtBottom = scroller && typeof scroller.isNearBottom === 'function'
+                ? scroller.isNearBottom(container, 150)
+                : true;
+            list.querySelector(".no-messages")?.remove();
+
+            const handlers = {
+                setupMessageEventHandlers: (batch[0].handlers && batch[0].handlers.setupMessageEventHandlers)
+                    || window.setupMessageEventHandlers
+                    || undefined,
+            };
+            const fragment = document.createDocumentFragment();
+            const myId = String(window.AppState?.currentUser?.id || window.AppState?.currentUser?.user_id || "");
+            let anyOwn = false;
+            let lastMessage = null;
+            for (const { message } of batch) {
+                const channelMessages = window.AppState.messages[message.channel_id] || [];
+                const el = this.createMessageElement(message, channelMessages, channelMessages.length - 1, handlers);
+                if (el) fragment.appendChild(el);
+                if (String(message.author_id) === myId || message._isOwnMessage) anyOwn = true;
+                lastMessage = message;
+            }
+            // One DOM insertion for the entire burst.
+            list.appendChild(fragment);
+
+            if (wasAtBottom || anyOwn) {
+                // One scroll/resize-observer setup instead of one per message.
+                if (scroller && typeof scroller.scrollToBottom === 'function') scroller.scrollToBottom(true);
+                if (!anyOwn && lastMessage && typeof window.PlexiAPI?.acknowledgeMessages === 'function'
+                    && typeof document.hasFocus === 'function' && document.hasFocus()) {
+                    setTimeout(() => window.PlexiAPI.acknowledgeMessages(channelId, lastMessage.id), 100);
+                }
+            } else if (window.MessageState && typeof window.MessageState.incrementUnreadBelow === 'function') {
+                // One badge bump for the burst rather than one per message.
+                window.MessageState.incrementUnreadBelow();
+            }
+            return batch.length;
+        },
+
+        // Rows are reused across repaints unless a render-relevant field
+        // changed. Presence is deliberately excluded: status flips are applied
+        // in place by updatePresenceInDOM so they never rebuild the list, and
+        // typing events only touch the indicator.
+        messageSignature(message, compact = false) {
+            // Reaction tallies are mutated in place by reaction events; the
+            // memo is keyed by message id and invalidated at every such site
+            // (message-reactions.js / message-state.js) before this repaint.
+            const reactions = getReactionSignature(message);
+            const readers = (message.read_by || []).map(r => String((r && r.id) ?? r)).join(',');
+            return [
+                String(message.id ?? ''), String(message.content ?? ''),
+                String(message.edited_at ?? ''), String(message.author_id ?? ''),
+                String(message.author_username ?? ''), String(message.reply_to_id ?? ''),
+                String(message.deleted === true), String(message.metadata?.automod_removed === true),
+                String(message.metadata?.system === true), String(message.message_type ?? ''),
+                String(message.embeds_suppressed === true), String(message.metadata?.embeds_suppressed === true),
+                reactions, readers, String(message.read_count || 0),
+                String(message.delivery_count || 0), String((message.attachments || []).length),
+                String((message.embeds || []).length), String(compact ? 1 : 0),
+                message.poll ? JSON.stringify(message.poll) : '',
+            ].join('|');
+        },
+
+        _shouldCompactAt(messages, index) {
+            const compactEnabled = AppState.messagingSettings?.compact_messages_enabled
+                ?? (readStorage('plexichat-compact-messages-enabled') !== 'false');
+            if (!compactEnabled || index <= 0) return false;
+            const current = messages[index];
+            const prev = messages[index - 1];
+            const timeDiff = Math.abs(normalizeTimestampMs(current.created_at) - normalizeTimestampMs(prev.created_at));
+            return String(current.author_id) === String(prev.author_id)
+                && timeDiff < 5 * 60 * 1000
+                && !current.reply_to_id;
+        },
+
+        /**
+         * Update presence dots for one author — or a whole Set of authors — in
+         * place; never rebuild rows. A gateway burst passes a Set so every
+         * affected dot is patched with a single DOM query instead of one query
+         * (and one full row scan) per frame.
+         */
+        updatePresenceInDOM(authorId, authorIds = null) {
+            let updated = 0;
+            const many = authorIds instanceof Set;
+            document.querySelectorAll('.message[data-author-id]').forEach((row) => {
+                const rowAuthor = String(row.dataset.authorId);
+                if (many ? !authorIds.has(rowAuthor) : rowAuthor !== String(authorId)) return;
+                const dot = row.querySelector('.presence-dot');
+                if (!dot) return;
+                const status = (typeof window.getAuthorPresence === 'function'
+                    ? window.getAuthorPresence(rowAuthor)
+                    : 'offline') || 'offline';
+                // `status` comes from server presence payloads and is written
+                // straight to `className`. Normalise it to the styled tokens
+                // so a crafted "online hidden admin-badge" cannot inject extra
+                // CSS classes (UI redressing) into every message row.
+                const className = `presence-dot ${sanitizePresenceClass(status)}`;
+                if (dot.className !== className) {
+                    dot.className = className;
+                    updated += 1;
+                }
+            });
+            return updated;
+        },
+
+        /**
+         * Reconcile the existing rows against channel state. Unchanged rows keep
+         * their DOM node (and therefore focus, listeners and media state); only
+         * rows whose signature changed are rebuilt. Returns counters so perf
+         * tests can assert how little work a repaint performed.
+         */
+        patchMessages(channelId, handlers) {
+            const list = document.getElementById('messages-list');
+            const result = { reused: 0, replaced: 0, removed: 0, total: 0, virtual: false };
+            if (!list) return result;
+            if (list._virtual) { result.virtual = true; return result; }
+
+            const messages = AppState.messages[channelId] || [];
+            const existing = new Map();
+            list.querySelectorAll('.message').forEach((el) => {
+                existing.set(String(el.dataset.messageId), el);
+            });
+            const wanted = new Set();
+            result.total = messages.length;
+
+            messages.forEach((message, index) => {
+                const id = String(message.id ?? '');
+                wanted.add(id);
+                const signature = this.messageSignature(message, this._shouldCompactAt(messages, index));
+                let el = existing.get(id);
+                if (el && el._signature === signature) {
+                    result.reused += 1;
+                } else {
+                    const fresh = this.createMessageElement(message, messages, index, handlers);
+                    fresh._signature = signature;
+                    if (el) el.remove();
+                    el = fresh;
+                    result.replaced += 1;
+                }
+                // Re-appending an existing node preserves its identity while
+                // restoring the order of the channel's messages.
+                list.appendChild(el);
+            });
+            existing.forEach((el, id) => {
+                if (!wanted.has(id)) { el.remove(); result.removed += 1; }
+            });
+            return result;
+        },
 
         renderMessages(channelId, handlers, force) {
             const now = Date.now();
@@ -49,10 +235,37 @@ window.MessageUI = window.MessageUI || (function () {
 
             const messages = AppState.messages[channelId] || [];
             if (messages.length === 0) {
-                list.innerHTML = typeof MessageRenderer !== 'undefined' && typeof MessageRenderer.emptyStateHTML === 'function'
+                if (window.MessageVirtualList) window.MessageVirtualList.clear(list);
+                setSafeInnerHtml(list, typeof MessageRenderer !== 'undefined' && typeof MessageRenderer.emptyStateHTML === 'function'
                     ? MessageRenderer.emptyStateHTML()
-                    : '<div class="no-messages">No messages yet. Start the conversation!</div>';
+                    : '<div class="no-messages">No messages yet. Start the conversation!</div>');
                 return;
+            }
+
+            // Windowed rendering for large channels (see message-virtual-list).
+            const virtualOptions = handlers && handlers.virtual;
+            if (window.MessageVirtualList && typeof window.MessageVirtualList.shouldVirtualize === 'function'
+                && window.MessageVirtualList.shouldVirtualize(messages, virtualOptions || {})) {
+                const container = list.closest(".messages-container") || list.parentElement;
+                const lastRead = AppState.lastRead[String(channelId)];
+                const lastReadIndex = lastRead && lastRead.messageId
+                    ? messages.findIndex(m => String(m.id) === String(lastRead.messageId))
+                    : -1;
+                return window.MessageVirtualList.renderWindow(
+                    list,
+                    messages,
+                    (msg, all, index, h) => this.createMessageElement(msg, all, index, h),
+                    window.MessageVirtualList.measure(container),
+                    { handlers, lastReadIndex, channelId, container },
+                );
+            }
+            if (window.MessageVirtualList) window.MessageVirtualList.clear(list);
+
+            // A repaint of the same channel can reuse every unchanged row.
+            // Presence/typing events therefore cost no message DOM work at all.
+            if (list.dataset.renderedChannel === String(channelId) && list.querySelector('.message')) {
+                const patched = this.patchMessages(channelId, handlers);
+                if (!patched.virtual) return patched;
             }
 
             const INITIAL_RENDER_COUNT = 100;
@@ -63,7 +276,7 @@ window.MessageUI = window.MessageUI || (function () {
             if (startIndex > 0) {
                 const placeholder = document.createElement("div");
                 placeholder.className = "messages-load-more-placeholder";
-                placeholder.innerHTML = `<button class="btn-load-more">Load older messages (${startIndex})</button>`;
+                setSafeInnerHtml(placeholder, `<button class="btn-load-more">Load older messages (${escapeHtml(String(startIndex))})</button>`);
                 placeholder.querySelector('button').onclick = () => this.renderFullConversation(channelId, handlers, true);
                 fragment.appendChild(placeholder);
             }
@@ -82,7 +295,7 @@ window.MessageUI = window.MessageUI || (function () {
                 if (!dividerInserted && lastReadIndex >= 0 && globalIndex > lastReadIndex) {
                     const divider = document.createElement("div");
                     divider.className = "last-read-divider";
-                    divider.innerHTML = '<span class="last-read-label">— New —</span>';
+                    setSafeInnerHtml(divider, '<span class="last-read-label">— New —</span>');
                     fragment.appendChild(divider);
                     dividerInserted = true;
                 }
@@ -92,6 +305,7 @@ window.MessageUI = window.MessageUI || (function () {
 
             list.innerHTML = "";
             list.appendChild(fragment);
+            list.dataset.renderedChannel = String(channelId);
         },
 
         renderFullConversation(channelId, handlers, force) {
@@ -122,7 +336,7 @@ window.MessageUI = window.MessageUI || (function () {
             const messages = AppState.messages[channelId] || [];
             if (!list || messages.length === 0) return;
 
-            const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (localStorage.getItem('plexichat-compact-messages-enabled') !== 'false');
+            const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (readStorage('plexichat-compact-messages-enabled') !== 'false');
             const COMPACT_THRESHOLD = 5 * 60 * 1000;
 
             const lastReadInfo = AppState.lastRead[String(channelId)];
@@ -147,7 +361,7 @@ window.MessageUI = window.MessageUI || (function () {
                 }
                 html.push(this.createMessageHTML(msg, shouldCompact));
             });
-            list.innerHTML = html.join("");
+            setSafeInnerHtml(list, html.join(""));
 
             const messageById = new Map(messages.map((m) => [String(m.id), m]));
             list.querySelectorAll(".message").forEach((el) => {
@@ -166,7 +380,16 @@ window.MessageUI = window.MessageUI || (function () {
             });
         },
         updateMessageStatusInDOM(messageId, message) {
-            const msgEl = document.querySelector(`[data-message-id="${messageId}"]`);
+            // messageId ultimately comes from gateway/REST message payloads, i.e.
+            // untrusted data. Interpolating it verbatim into an attribute selector
+            // is a selector-injection sink: a value like
+            //   x"],[data-message-id="victim
+            // turns this into `[data-message-id="x"],[data-message-id="victim"]`
+            // and makes us mutate (and attach an onclick to) an unrelated row --
+            // or throw a SyntaxError that aborts the whole ack handler. Escape it
+            // the same way the other DOM lookups in this module do.
+            const safeMessageId = escapeCssSelector(String(messageId ?? ''));
+            const msgEl = document.querySelector(`[data-message-id="${safeMessageId}"]`);
             if (!msgEl) return;
 
             const statusEl = msgEl.querySelector('.status-icon');
@@ -212,7 +435,7 @@ window.MessageUI = window.MessageUI || (function () {
         },
 
         createMessageElement(msg, messages, globalIndex, handlers) {
-            const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (localStorage.getItem('plexichat-compact-messages-enabled') !== 'false');
+            const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (readStorage('plexichat-compact-messages-enabled') !== 'false');
             let shouldCompact = false;
             const COMPACT_THRESHOLD = 5 * 60 * 1000;
             if (compactEnabled && globalIndex > 0) {
@@ -224,7 +447,7 @@ window.MessageUI = window.MessageUI || (function () {
             }
 
             const temp = document.createElement("div");
-            temp.innerHTML = this.createMessageHTML(msg, shouldCompact);
+            setSafeInnerHtml(temp, this.createMessageHTML(msg, shouldCompact));
             const el = temp.firstElementChild;
 
             if (handlers && typeof handlers.setupMessageEventHandlers === 'function') {
@@ -242,6 +465,7 @@ window.MessageUI = window.MessageUI || (function () {
             if (typeof MessageRenderer !== 'undefined' && typeof MessageRenderer.labelMessageRow === 'function') {
                 MessageRenderer.labelMessageRow(el, msg);
             }
+            el._signature = this.messageSignature(msg, shouldCompact);
             return el;
         },
 
@@ -265,7 +489,7 @@ window.MessageUI = window.MessageUI || (function () {
             const apply = (name) => {
                 if (!name) return;
                 message.author_username = name;
-                document.querySelectorAll(`.message[data-author-id="${window.escapeCssSelector ? window.escapeCssSelector(authorId) : authorId}"]`).forEach((row) => {
+                document.querySelectorAll(`.message[data-author-id="${escapeCssSelector(authorId)}"]`).forEach((row) => {
                     const el = row.querySelector(".message-author");
                     if (el && el.textContent === "Unknown User") el.textContent = name;
                     // The row's accessible name was built from the rendered
@@ -316,13 +540,14 @@ window.MessageUI = window.MessageUI || (function () {
             }
             // Defensive fallback if the renderer module is not loaded yet (e.g.
             // in a minimal embed): render a safe plain-text message.
-            const escape = (typeof escapeHtml === 'function') ? escapeHtml : (value) => String(value ?? '');
+            const escape = (typeof escapeHtml === "function") ? escapeHtml : (value) => String(value ?? "");
+            const escapeAttr = (typeof escapeAttribute === "function") ? escapeAttribute : (typeof window.escapeAttribute === "function" ? window.escapeAttribute : escape);
             return `
-            <div class="message" role="article" aria-roledescription="Message" tabindex="0" data-message-id="${message.id}" data-author-id="${message.author_id}">
+            <div class="message" role="article" aria-roledescription="Message" tabindex="0" data-message-id="${escapeAttr(String(message.id ?? ""))}" data-author-id="${escapeAttr(String(message.author_id ?? ""))}">
                 <div class="message-content">
                     <div class="message-header">
                         <span class="message-author">${escape(message.author_username || "Unknown User")}</span>
-                        <span class="message-timestamp">${typeof formatTimestamp === 'function' ? formatTimestamp(message.created_at) : ''}</span>
+                        <span class="message-timestamp">${typeof formatTimestamp === 'function' ? escapeHtml(formatTimestamp(message.created_at)) : ''}</span>
                     </div>
                     <div class="message-text">${escape(message.content || '')}</div>
                 </div>
@@ -365,7 +590,7 @@ window.MessageUI = window.MessageUI || (function () {
                 const renderSuggestions = (items) => {
                     if (!items || items.length === 0) { suggEl.classList.add("hidden"); suggEl.innerHTML = ""; return; }
                     const escAttr = typeof escapeAttribute === 'function' ? escapeAttribute : (typeof window.escapeAttribute === 'function' ? window.escapeAttribute : escapeHtml);
-                    suggEl.innerHTML = items.map(s => `<button class="sugg-item" data-sugg="${escAttr(String(s ?? ''))}">${window.escapeHtml(String(s ?? ''))}</button>`).join("");
+                    setSafeInnerHtml(suggEl, items.map(s => `<button class="sugg-item" data-sugg="${escAttr(String(s ?? ''))}">${escapeHtml(String(s ?? ''))}</button>`).join(""));
                     suggEl.classList.remove("hidden");
                     suggEl.querySelectorAll(".sugg-item").forEach(b => b.addEventListener("click", () => {
                         input.value = b.dataset.sugg;
@@ -477,22 +702,22 @@ window.MessageUI = window.MessageUI || (function () {
             const container = document.getElementById("search-results");
             if (!container) return;
             if (!messages || messages.length === 0) { container.innerHTML = '<div class="empty-state"><p>No messages found.</p></div>'; return; }
-            container.innerHTML = messages.map(msg => {
-                const channelLabel = msg.channel_id ? `#${window.escapeHtml(String(msg.channel_id).slice(-4))}` : "";
-                const serverLabel = msg.server_id ? `srv ${window.escapeHtml(String(msg.server_id).slice(-4))}` : "";
-                const snippet = window.escapeHtml((msg.content || msg.text || "").substring(0, 240));
+            setSafeInnerHtml(container, messages.map(msg => {
+                const channelLabel = msg.channel_id ? `#${escapeHtml(String(msg.channel_id).slice(-4))}` : "";
+                const serverLabel = msg.server_id ? `srv ${escapeHtml(String(msg.server_id).slice(-4))}` : "";
+                const snippet = escapeHtml((msg.content || msg.text || "").substring(0, 240));
                 // SECURITY: never trust server-provided highlight HTML. Escape
                 // it fully, then restore only the literal <mark> tags the
                 // search backend is documented to emit; any other markup in a
                 // malicious highlight becomes inert text instead of stored XSS.
                 let snippetHtml = snippet;
                 if (msg.highlight) {
-                    snippetHtml = window.escapeHtml(String(msg.highlight))
+                    snippetHtml = escapeHtml(String(msg.highlight))
                         .replace(/&lt;mark&gt;/g, "<mark>")
                         .replace(/&lt;\/mark&gt;/g, "</mark>");
                 }
-                return `<div class="search-result" data-message-id="${escapeAttribute(String(msg.id ?? ''))}" data-channel-id="${escapeAttribute(String(msg.channel_id ?? ''))}"><div class="search-result-header"><span class="search-author">${window.escapeHtml(msg.author_username || msg.author_name || "Unknown")}</span><span class="search-meta">${channelLabel} ${serverLabel}</span><span class="search-time">${formatTimestamp(msg.created_at || msg.timestamp)}</span></div><div class="search-content">${snippetHtml}</div>${msg.score !== undefined ? `<div class="search-score">relevance ${Number(msg.score).toFixed(2)}</div>` : ''}</div>`;
-            }).join("");
+                return `<div class="search-result" data-message-id="${escapeAttribute(String(msg.id ?? ''))}" data-channel-id="${escapeAttribute(String(msg.channel_id ?? ''))}"><div class="search-result-header"><span class="search-author">${escapeHtml(msg.author_username || msg.author_name || "Unknown")}</span><span class="search-meta">${channelLabel} ${serverLabel}</span><span class="search-time">${escapeHtml(formatTimestamp(msg.created_at || msg.timestamp))}</span></div><div class="search-content">${snippetHtml}</div>${msg.score !== undefined ? `<div class="search-score">relevance ${Number(msg.score).toFixed(2)}</div>` : ''}</div>`;
+            }).join(""));
             container.querySelectorAll(".search-result").forEach(el => el.addEventListener("click", async () => {
                 const chanId = el.dataset.channelId;
                 const msgId = el.dataset.messageId;
@@ -519,7 +744,7 @@ window.MessageUI = window.MessageUI || (function () {
             }
             const names = typingUsers.map(u => u.username);
             const text = names.length === 1 ? `${names[0]} is typing` : names.length === 2 ? `${names[0]} and ${names[1]} are typing` : `${names.length} people are typing`;
-            indicator.innerHTML = `<div class="typing-dots"><span></span><span></span><span></span></div><span>${window.escapeHtml(text)}</span>`;
+            setSafeInnerHtml(indicator, `<div class="typing-dots"><span></span><span></span><span></span></div><span>${escapeHtml(text)}</span>`);
         },
 
         openPdfPreview(url, filename) {
@@ -558,8 +783,8 @@ window.MessageUI = window.MessageUI || (function () {
                     const dl = resolvedUrl + (resolvedUrl.includes('?') ? '&' : '?') + 'download=1';
                     const escAttr = typeof escapeAttribute === 'function' ? escapeAttribute : (typeof window.escapeAttribute === 'function' ? window.escapeAttribute : escapeHtml);
                     const safeDl = escAttr(dl);
-                    const safeErr = window.escapeHtml(err.message || 'The PDF could not be loaded for preview.');
-                    iframe.srcdoc = `<div style="color: #eaeaea; background: #1a1a2e; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; font-family: sans-serif; text-align: center; padding: 20px;"><svg viewBox="0 0 24 24" fill="#e94560" width="48" height="48" style="margin-bottom: 15px;"><path d="M13 14h-2V9h2v5zm0 4h-2v-2h2v2zm-12 3h22L12 2 1 21z"/></svg><div style="font-size: 18px; font-weight: bold; margin-bottom: 10px;">Unable to preview PDF</div><div style="font-size: 14px; opacity: 0.8; margin-bottom: 20px;">${safeErr}</div><a href="${safeDl}" target="_blank" style="background: #e94560; color: white; text-decoration: none; padding: 10px 20px; border-radius: 4px; font-weight: bold;">Download File Instead</a></div>`;
+                    const safeErr = escapeHtml(err.message || 'The PDF could not be loaded for preview.');
+                    iframe.srcdoc = sanitizeMessageHtml(`<div style="color: #eaeaea; background: #1a1a2e; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; font-family: sans-serif; text-align: center; padding: 20px;"><svg viewBox="0 0 24 24" fill="#e94560" width="48" height="48" style="margin-bottom: 15px;"><path d="M13 14h-2V9h2v5zm0 4h-2v-2h2v2zm-12 3h22L12 2 1 21z"/></svg><div style="font-size: 18px; font-weight: bold; margin-bottom: 10px;">Unable to preview PDF</div><div style="font-size: 14px; opacity: 0.8; margin-bottom: 20px;">${safeErr}</div><a href="${safeDl}" target="_blank" rel="noopener noreferrer" style="background: #e94560; color: white; text-decoration: none; padding: 10px 20px; border-radius: 4px; font-weight: bold;">Download File Instead</a></div>`);
                     // Ensure sandbox even if iframe was created before the fix
                     try { iframe.setAttribute('sandbox', ''); } catch {}
                     const btn = document.getElementById("pdf-download-btn"); btn.href = dl; btn.download = filename || "document.pdf";
@@ -599,8 +824,52 @@ window.MessageUI = window.MessageUI || (function () {
 
         updateReportPreview() {
             const sel = document.getElementById("report-attachment"), pre = document.getElementById("report-image-preview"), img = document.getElementById("report-preview-img");
+            if (!sel || !pre || !img) return;
             const url = sel.options[sel.selectedIndex]?.dataset?.url;
-            if (url && this.isImageUrl(url)) { img.src = url; pre.style.display = "block"; } else pre.style.display = "none";
+            const safeUrl = this.safeImagePreviewUrl(url);
+            if (safeUrl) {
+                img.src = safeUrl;
+                pre.style.display = "block";
+            } else {
+                // Drop any URL left on the element by a previous selection so a
+                // hostile attachment can never keep a live off-site load going.
+                img.removeAttribute("src");
+                pre.style.display = "none";
+            }
+        },
+
+        /**
+         * Attachment URLs arrive with the message payload and are untrusted.
+         * The extension-only check in isImageUrl() is not a scheme gate:
+         * `javascript:...jpg`, `data:image/svg+xml,...png` and other hostile
+         * schemes all contain an image extension and used to be assigned
+         * straight to the <img src> sink. Resolve against the page origin and
+         * allow only known image-safe schemes before assigning (the same gate
+         * renderReadersList() uses for avatars below).
+         */
+        safeImagePreviewUrl(url) {
+            if (!url || !this.isImageUrl(url)) return "";
+            const trimmed = String(url).trim();
+            // `sanitizeUrl` resolves with `new URL(...)`, which strips ASCII
+            // control characters before parsing. A tab between the leading
+            // slash and the host therefore turns the value into the off-site
+            // authority "//evil.example/x.jpg" *after* the leading-separator
+            // check below has already accepted it as a relative path. Reject
+            // raw control characters so a hostile attachment cannot smuggle
+            // an off-site image load past this gate (same rule as the message
+            // URL gates).
+            for (let i = 0; i < trimmed.length; i += 1) {
+                const code = trimmed.charCodeAt(i);
+                if (code <= 0x1F || code === 0x7F) return "";
+            }
+            // Protocol-relative (and its backslash spellings, which the URL
+            // parser reads as slashes) inherits the page scheme and loads an
+            // off-site host — the same tracking/referrer leak the message URL
+            // gates reject. Refuse it here too.
+            if (/^[/\\][/\\]/.test(trimmed)) return "";
+            const resolved = sanitizeUrl(trimmed, ["http:", "https:", "blob:"]);
+            if (!resolved || !/^(https?:|blob:)/i.test(resolved)) return "";
+            return resolved;
         },
 
         isImageUrl(url) {
@@ -611,8 +880,19 @@ window.MessageUI = window.MessageUI || (function () {
         showReportImageModal(message, attachmentIndex) { this.showReportContentModal(message, attachmentIndex); },
 
         async submitContentReport(modal, message) {
-            const idx = parseInt(document.getElementById("report-attachment").value), reason = document.getElementById("report-reason").value, det = document.getElementById("report-details").value.trim(), block = document.getElementById("report-block-uploader").checked;
-            const atts = JSON.parse(modal.dataset.attachments), att = atts[idx];
+            const idx = parseInt(document.getElementById("report-attachment").value, 10), reason = document.getElementById("report-reason").value, det = document.getElementById("report-details").value.trim(), block = document.getElementById("report-block-uploader").checked;
+            // dataset.attachments is serialized by showReportContentModal; a
+            // truncated or missing value used to throw here, outside the try
+            // below, so the click produced no toast and no reset at all.
+            let atts = [];
+            try {
+                const parsed = JSON.parse(modal.dataset.attachments || "[]");
+                if (Array.isArray(parsed)) atts = parsed;
+            } catch {
+                // A truncated dataset must not abort the submit before the
+                // toast/disabled-button handling below runs.
+            }
+            const att = atts[idx];
             if (!att) { window.showToast("Please select an attachment to report", "error"); return; }
             // The server requires hash_value >= 16 chars; the old 10-char
             // "URL_REPORT" fallback always 422'd. This constant keeps the
@@ -658,7 +938,7 @@ window.MessageUI = window.MessageUI || (function () {
             const escAttr = typeof escapeAttribute === 'function' ? escapeAttribute : (typeof window.escapeAttribute === 'function' ? window.escapeAttribute : escapeHtml);
             const escHtml = typeof escapeHtml === 'function' ? escapeHtml : (typeof window.escapeHtml === 'function' ? window.escapeHtml : (v) => String(v ?? ''));
             const safeUrl = typeof sanitizeUrl === 'function' ? sanitizeUrl : (typeof window.sanitizeUrl === 'function' ? window.sanitizeUrl : (v) => String(v ?? ''));
-            listContent.innerHTML = `
+            setSafeInnerHtml(listContent, `
             <div class="reader-section-header">Readers (${readers.length})</div>
             ${readers.map(u => {
                 const uid = escAttr(String(u.id || u.user_id || ''));
@@ -682,7 +962,7 @@ window.MessageUI = window.MessageUI || (function () {
                         <span class="reader-name">${escHtml(username)}</span>
                     </div>`;
             }).join('')}
-        `;
+        `);
 
             // Add click handlers for profiles
             listContent.querySelectorAll('.reader-item').forEach(item => {

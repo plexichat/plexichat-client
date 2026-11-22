@@ -1,0 +1,360 @@
+// Voice state and the method groups merged onto VoiceManager by voice.js.
+// Voice UI, recording and participant menus.
+import { normalizeIceServers } from './ids.js';
+
+export function createUiMethods() {
+    return {
+_hideRecordingIndicator() {
+        const indicator = document.getElementById('voice-recording-indicator');
+        if (indicator) indicator.classList.add('hidden');
+    },
+
+_showRecordingConsentModal() {
+        if (document.getElementById('recording-consent-modal')) return;
+        const modal = document.createElement('div');
+        modal.id = 'recording-consent-modal';
+        modal.className = 'modal recording-consent-modal';
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="recording-consent-title">
+                <div class="modal-header">
+                    <h2 id="recording-consent-title"><i class="ph ph-warning"></i> Recording in Progress</h2>
+                </div>
+                <div class="modal-body">
+                    <p>This voice call is being recorded.</p>
+                    <p>Do you consent to being recorded?</p>
+                </div>
+                <div class="modal-actions">
+                    <button class="btn btn-danger" id="recording-consent-leave">Leave Call</button>
+                    <button class="btn btn-secondary" id="recording-consent-no">No</button>
+                    <button class="btn btn-primary" id="recording-consent-yes">Yes</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+
+        modal.querySelector('#recording-consent-yes').addEventListener('click', () => {
+            this._consented = true;
+            this._sendVoiceMessage(this.OPCODES.VOICE_STATE_UPDATE, {
+                channel_id: this.currentChannelId,
+                consented: true
+            });
+            modal.remove();
+        });
+
+        modal.querySelector('#recording-consent-no').addEventListener('click', () => {
+            // H4: refusing recording must not hijack the caller's mute/deafen
+            // state. Consent is tracked on its own flag (and echoed to the
+            // server), so declining a recording keeps the user's existing
+            // audio controls intact — they can mute themselves or Leave Call.
+            this._consented = false;
+            this._sendVoiceMessage(this.OPCODES.VOICE_STATE_UPDATE, {
+                channel_id: this.currentChannelId,
+                consented: false
+            });
+            window.showToast('You did not consent to being recorded.', 'warning');
+            modal.remove();
+        });
+
+        modal.querySelector('#recording-consent-leave').addEventListener('click', () => {
+            this.leaveChannel();
+            modal.remove();
+        });
+
+        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.remove());
+    },
+
+togglePttMode() {
+        this._pttMode = !this._pttMode;
+        if (this._pttMode) {
+            this._setupPttListeners();
+            this.isMuted = true;
+            if (this.localStream) {
+                this.localStream.getAudioTracks().forEach(track => { track.enabled = false; });
+            }
+            this._sendVoiceStateUpdate();
+            this._updateVoiceUI();
+            this._emitVoiceState();
+        } else {
+            this._removePttListeners();
+        }
+    },
+
+_isTypingTarget(e) {
+        const target = e.target;
+        if (!target || !target.tagName) return false;
+        const tag = target.tagName.toUpperCase();
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+        return target.isContentEditable === true;
+    },
+
+_setupPttListeners() {
+        this._removePttListeners();
+        this._pttKeyDownHandler = (e) => {
+            if (e.code !== this._pttKey || !this._pttMode) return;
+            if (this._isTypingTarget(e)) return;
+            // PTT is a held-key interaction, so stop the browser scrolling or
+            // quick-finding on the same key.
+            e.preventDefault();
+            this.setSelfMute(false);
+        };
+        this._pttKeyUpHandler = (e) => {
+            if (e.code !== this._pttKey || !this._pttMode) return;
+            if (this._isTypingTarget(e)) return;
+            e.preventDefault();
+            this.setSelfMute(true);
+        };
+        document.addEventListener('keydown', this._pttKeyDownHandler);
+        document.addEventListener('keyup', this._pttKeyUpHandler);
+    },
+
+_removePttListeners() {
+        if (this._pttKeyDownHandler) {
+            document.removeEventListener('keydown', this._pttKeyDownHandler);
+            this._pttKeyDownHandler = null;
+        }
+        if (this._pttKeyUpHandler) {
+            document.removeEventListener('keyup', this._pttKeyUpHandler);
+            this._pttKeyUpHandler = null;
+        }
+    },
+
+_showParticipantContextMenu(e, peerId) {
+        e.preventDefault();
+        this._hideParticipantContextMenu();
+
+        const menu = document.createElement('div');
+        menu.id = 'voice-context-menu';
+        menu.className = 'voice-context-menu';
+        menu.setAttribute('role', 'menu');
+        menu.style.left = e.clientX + 'px';
+        menu.style.top = e.clientY + 'px';
+
+        const username = peerId === 'local' ? (AppState.currentUser?.username || 'You') : 'User';
+        const isMuted = this.remoteStreams.has(peerId) && document.getElementById(`voice-audio-${this._sanitizePeerId(peerId)}`)?.muted;
+
+        // Build the menu with the DOM API instead of an innerHTML template. The
+        // display name comes from the server and `peerId` arrives in voice
+        // signalling frames, so interpolating either through the replaceable
+        // `window.escapeHtml` / `window.escapeAttribute` bridges turned this
+        // menu into a stored-XSS / attribute-injection sink whenever a bridge
+        // was clobbered by another script or not installed at all (the voice
+        // module also loads without the UI barrel). textContent/dataset treat
+        // both values strictly as data, so no bridge is involved.
+        const muteItem = document.createElement('div');
+        muteItem.className = 'voice-context-menu-item';
+        muteItem.setAttribute('role', 'menuitem');
+        muteItem.tabIndex = 0;
+        muteItem.dataset.action = 'mute';
+        muteItem.textContent = `${isMuted ? 'Unmute' : 'Mute'} @${username}`;
+
+        const volumeItem = document.createElement('div');
+        volumeItem.className = 'voice-context-menu-item';
+        volumeItem.dataset.action = 'volume';
+        volumeItem.appendChild(document.createTextNode('Adjust Volume '));
+        const slider = document.createElement('input');
+        slider.type = 'range';
+        slider.min = '0';
+        slider.max = '200';
+        slider.value = '100';
+        slider.className = 'voice-volume-slider';
+        slider.setAttribute('aria-label', 'Volume');
+        slider.dataset.peer = String(peerId);
+        volumeItem.appendChild(slider);
+
+        const profileItem = document.createElement('div');
+        profileItem.className = 'voice-context-menu-item';
+        profileItem.setAttribute('role', 'menuitem');
+        profileItem.tabIndex = 0;
+        profileItem.dataset.action = 'profile';
+        profileItem.textContent = 'View Profile';
+
+        menu.append(muteItem, volumeItem, profileItem);
+
+        const muteAction = () => {
+            const audioEl = document.getElementById(`voice-audio-${this._sanitizePeerId(peerId)}`);
+            if (audioEl) {
+                audioEl.muted = !audioEl.muted;
+            }
+            this._hideParticipantContextMenu();
+        };
+        const muteEl = menu.querySelector('[data-action="mute"]');
+        muteEl.addEventListener('click', muteAction);
+        muteEl.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter' || ev.key === ' ') {
+                ev.preventDefault();
+                muteAction();
+            }
+        });
+
+        menu.querySelector('.voice-volume-slider')?.addEventListener('input', (ev) => {
+            const volumeEl = document.getElementById(`voice-audio-${this._sanitizePeerId(peerId)}`);
+            if (volumeEl) {
+                volumeEl.volume = ev.target.value / 100;
+            }
+        });
+
+        const profileAction = () => {
+            if (typeof showUserProfile === 'function') {
+                showUserProfile(peerId);
+            }
+            this._hideParticipantContextMenu();
+        };
+        const profileEl = menu.querySelector('[data-action="profile"]');
+        profileEl.addEventListener('click', profileAction);
+        profileEl.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter' || ev.key === ' ') {
+                ev.preventDefault();
+                profileAction();
+            }
+        });
+
+        document.body.appendChild(menu);
+
+        this._contextMenuDismissHandler = (ev) => {
+            if (!menu.contains(ev.target)) {
+                this._hideParticipantContextMenu();
+            }
+        };
+        // Deferring the bind by a tick is what stops the same click that opened
+        // the menu from immediately dismissing it. It also opened a leak: hide()
+        // ran (on disconnect, or on the next right-click) before this timer
+        // fired, cleared the handler reference, and then the timer attached a
+        // document listener that nothing would ever remove. Keep the timer id
+        // so hide() can cancel it, and re-check that the menu is still live.
+        this._contextMenuBindTimer = setTimeout(() => {
+            this._contextMenuBindTimer = null;
+            if (!this._contextMenuDismissHandler || !menu.isConnected) return;
+            document.addEventListener('click', this._contextMenuDismissHandler);
+        }, 0);
+
+        this._contextMenuKeyHandler = (ev) => {
+            if (ev.key === 'Escape') {
+                this._hideParticipantContextMenu();
+            }
+        };
+        document.addEventListener('keydown', this._contextMenuKeyHandler);
+    },
+
+    _hideParticipantContextMenu() {
+        // Cancel a pending bind first, otherwise it attaches a listener after
+        // this cleanup has already run.
+        if (this._contextMenuBindTimer) {
+            clearTimeout(this._contextMenuBindTimer);
+            this._contextMenuBindTimer = null;
+        }
+        const menu = document.getElementById('voice-context-menu');
+        if (menu) menu.remove();
+        if (this._contextMenuDismissHandler) {
+            document.removeEventListener('click', this._contextMenuDismissHandler);
+            this._contextMenuDismissHandler = null;
+        }
+        if (this._contextMenuKeyHandler) {
+            document.removeEventListener('keydown', this._contextMenuKeyHandler);
+            this._contextMenuKeyHandler = null;
+        }
+    },
+
+_setupVolumeBars() {
+    },
+
+_startConnectionStatsPolling() {
+        this._stopConnectionStatsPolling();
+        this._connectionStatsInterval = setInterval(() => this._pollConnectionStats(), 5000);
+    },
+
+_stopConnectionStatsPolling() {
+        if (this._connectionStatsInterval) {
+            clearInterval(this._connectionStatsInterval);
+            this._connectionStatsInterval = null;
+        }
+    },
+
+async _pollConnectionStats() {
+        for (const [peerId, pc] of this.peerConnections) {
+            try {
+                const stats = await pc.getStats();
+                let rtt, packetLoss, jitter, bitrate;
+                stats.forEach(report => {
+                    if (report.type === 'candidate-pair' && report.state === 'succeeded') {
+                        rtt = report.currentRoundTripTime * 1000;
+                    }
+                    if (report.type === 'inbound-rtp' && report.kind === 'audio') {
+                        packetLoss = report.packetsLost / (report.packetsReceived || 1);
+                        jitter = report.jitter * 1000;
+                    }
+                    if (report.type === 'outbound-rtp' && report.kind === 'audio') {
+                        bitrate = report.bitrate || (report.bytesSent / (report.timestamp - report.lastTimestamp || 1) * 8);
+                    }
+                });
+                // Go through the bounded setter so locally-polled stats cannot
+                // grow the telemetry map past the server-frame cap.
+                this._setPeerQuality(peerId, { rtt: Math.round(rtt || 0), packetLoss: Math.round((packetLoss || 0) * 100), jitter: Math.round(jitter || 0) });
+                this._sendVoiceMessage(26, {
+                    channel_id: this.currentChannelId,
+                    peer_id: peerId,
+                    rtt: Math.round(rtt || 0),
+                    packet_loss: Math.round((packetLoss || 0) * 100),
+                    jitter: Math.round(jitter || 0),
+                    bitrate: Math.round(bitrate || 0)
+                });
+                this._updateParticipantQuality(peerId);
+            } catch { /* ignore */ }
+        }
+    },
+
+_updateParticipantQuality(peerId) {
+        const quality = this._connectionQuality.get(peerId);
+        if (!quality) return;
+        let color = 'green';
+        if (quality.rtt > 150 || quality.packetLoss > 5) color = 'red';
+        else if (quality.rtt > 50 || quality.packetLoss > 2) color = 'yellow';
+        const el = document.querySelector(`[data-voice-user="${this._sanitizePeerId(peerId)}"] .voice-quality-dot`);
+        if (el) el.style.background = color;
+    },
+
+startTurnRefresh() {
+        if (this._turnRefreshTimer) clearInterval(this._turnRefreshTimer);
+        this._turnRefreshTimer = setInterval(async () => {
+            try {
+                const response = await fetch(`${PlexiAPI.baseUrl}/voice/ice-servers`, {
+                    headers: {
+                        'Authorization': `Bearer ${PlexiAPI?.token || window.PLEXICHAT_TOKEN || ''}`
+                    }
+                });
+                if (response.ok) {
+                    const iceData = await response.json();
+                    const newIceServers = normalizeIceServers(iceData && iceData.ice_servers);
+                    if (newIceServers) {
+                        this.iceServers = newIceServers;
+                        for (const [_, pc] of this.peerConnections) {
+                            try {
+                                await pc.setConfiguration({ iceServers: newIceServers });
+                            } catch { /* ignore */ }
+                        }
+                    }
+                }
+            } catch (e) {
+                console.warn('Failed to refresh ICE servers:', e);
+            }
+        }, 30 * 60 * 1000);
+    },
+
+toggleVideoFullscreen() {
+        const container = document.getElementById('voice-video-container');
+        if (!container) return;
+        if (document.fullscreenElement) {
+            document.exitFullscreen();
+        } else {
+            container.requestFullscreen();
+        }
+    },
+
+toggleVideoLayout() {
+        this._videoLayoutGrid = !this._videoLayoutGrid;
+        const container = document.getElementById('voice-video-container');
+        if (!container) return;
+        container.style.display = this._videoLayoutGrid ? 'grid' : 'flex';
+    }
+    };
+}

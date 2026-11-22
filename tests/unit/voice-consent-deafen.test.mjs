@@ -1,11 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import { voiceSource } from './support/voice-source.mjs';
 
-const voice = fs.readFileSync(
-  new URL('../../src/js/voice.js', import.meta.url),
-  'utf8',
-);
+const voice = voiceSource();
 
 // H4: the recording-consent modal's "No" handler used to force the caller
 // deafened and mute every remote audio element as a side effect of refusing

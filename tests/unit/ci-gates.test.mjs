@@ -85,10 +85,12 @@ test('the unit job bounds test-file concurrency by the container CPU budget', ()
     // calibration test cannot see that inflation, so it reds test:unit on such
     // a runner -- which is what pipelines #2018/#2020 did.
     //
-    // The cap came down from four for the same reason: pipelines #2048/#2049
-    // measured the range-paste test at 5.93s and 7.60s on the runner while the
-    // calibration stood at 1.34, and #2049 redded on it; the same test is 1.93s
-    // in-suite at two concurrent files and 0.83s run on its own.
+    // The cap was two while the runner ran up to eight jobs at once: pipelines
+    // #2048/#2049 measured the range-paste test at 5.93s and 7.60s on the
+    // runner while the calibration stood at 1.34, and #2049 redded on it. The
+    // runner is now capped at four jobs, so the suite's four files are the
+    // only load the job shares the box with, and four files is the faster
+    // configuration on an idle box (wall clock 31s against 44s at two).
     const unit = jobLines('test:unit').join('\n');
     assert.match(
         unit,
@@ -105,27 +107,41 @@ test('the unit job bounds test-file concurrency by the container CPU budget', ()
     assert.match(
         unit,
         /BUDGET" -gt 2 \]; then BUDGET=2/,
-        'the budget is capped at two concurrent files: each extra co-resident DOM and sqlite '
-            + 'fixture inflates the per-test wall clock, and a CPU-scaled ceiling cannot see it',
+        'the budget is capped at two concurrent files: each co-resident DOM and sqlite fixture '
+            + 'adds its whole resident set to the job, and a CPU-scaled ceiling cannot see the '
+            + 'memory it costs',
     );
 });
 
 test('the slow-test gate judges every report a job publishes', () => {
-    const gate = jobLines(GATE_JOB)
-        .map((line) => line.trim())
-        .find((line) => line.startsWith('- node scripts/check-slow-tests.cjs'));
-    assert.ok(gate, 'the performance job does not run the gate');
+    // The invocation is a block scalar that builds its argument lists (e2e is
+    // sharded, so the number of e2e reports is not known when the file is
+    // written), so read the whole block rather than one line.
+    const lines = jobLines(GATE_JOB).map((line) => line.trim());
+    const run = lines.findIndex((line) => line.includes('node scripts/check-slow-tests.cjs'));
+    assert.notEqual(run, -1, 'the performance job does not run the gate');
+    const gate = lines.slice(0, run + 1).join('\n');
 
-    const jobs = [...gate.matchAll(/--job\s+([^\s=]+)/g)].map((match) => match[1]);
-    const reports = gate.split(/\s+/).filter((word) => word.endsWith('.xml'));
+    // The jobs named with a literal ceiling. e2e is the sharded one: it gets a
+    // --job per shard from the loop, because one shard's report cannot speak
+    // for the whole suite.
+    const jobs = [...gate.matchAll(/--job\s+(test:[a-z_]+)=/g)].map((match) => match[1]);
+    assert.deepEqual(
+        jobs,
+        ['test:unit', 'test:formula_parity', 'test:bench'],
+        'the gate must hand every test job its own ceiling, in report order',
+    );
+    assert.match(
+        gate,
+        /--job test:e2e-shard\$\{index\}=20/,
+        'each e2e shard is judged on the e2e ceiling; a shard that is not named '
+            + 'here is downloaded and then never judged',
+    );
 
-    assert.equal(jobs.length, reports.length, 'every ceiling is paired with one report');
-    assert.equal(new Set(jobs).size, jobs.length, 'a job may not be judged twice');
-    assert.ok(jobs.length >= 4, 'the two heaviest test jobs were both missing here');
-    assert.ok(jobs.includes('test:bench') && jobs.includes('test:formula_parity'));
-
+    // Every job the gate reports on has to deliver artifacts to it, and the
+    // shard names are derived rather than declared, so ``needs`` names the job.
     const needs = jobLines(GATE_JOB).join('\n');
-    for (const job of jobs) {
+    for (const job of ['test:unit', 'test:e2e', 'test:formula_parity', 'test:bench']) {
         assert.ok(jobNames().includes(job), `${job} is not a job in this pipeline`);
         assert.ok(needs.includes(`- ${job}`), `${GATE_JOB} must need ${job}`);
     }
@@ -133,7 +149,13 @@ test('the slow-test gate judges every report a job publishes', () => {
     // Each report has to be produced somewhere other than the gate that reads
     // it, or ``needs`` has nothing to deliver.
     const withoutGate = CI.slice(0, CI.indexOf(`${GATE_JOB}:`));
-    for (const report of reports) {
+    for (const report of [
+        'test-results/unit-junit.xml',
+        'test-results/formula-parity-junit.xml',
+        'test-results/bench-junit.xml',
+        // e2e's, written per shard by the job that runs the suite.
+        'test-results.xml',
+    ]) {
         const name = path.basename(report);
         assert.ok(
             withoutGate.includes(name) || withoutGate.includes(report),

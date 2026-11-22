@@ -1,0 +1,582 @@
+/** Versions, snapshots, sharing grants and protected-range panels. */
+
+import { MAX_COLUMNS, MAX_ROWS, cellAddress, displayValue, parseCellAddress } from './helpers.js';
+import { listSumGrants, listSumRangePermissions, listSumSnapshots, restoreSumSnapshot, revokeSumGrant, grantSumWorkbook, setSumRangePermission, removeSumRangePermission } from '../../../../api/sum.js';
+import { isSheetProtected, isFullSheetProtection } from '../protection.js';
+
+
+/** Actions shown in the permission matrix, in display order. */
+export const PERMISSION_ACTIONS = ['view', 'edit', 'comment', 'share', 'protect'];
+
+/**
+ * Build the matrix rows from workbook grants, protected ranges and the
+ * current link-share permission. Each cell carries an accessible label.
+ */
+export function permissionMatrixModel(grants = [], ranges = [], linkPermissions = []) {
+    const subjects = (Array.isArray(grants) ? grants : [])
+        .filter((grant) => !grant?.revoked_at)
+        .map((grant) => ({
+            id: String(grant.subject_id),
+            label: `User ${grant.subject_id}`,
+            kind: 'user',
+            permissions: Array.isArray(grant.permissions) ? grant.permissions : [],
+        }));
+    subjects.push({
+        id: 'link',
+        label: 'Anyone with the link',
+        kind: 'link',
+        permissions: Array.isArray(linkPermissions) ? linkPermissions : [],
+    });
+    if (Array.isArray(ranges) && ranges.length) {
+        subjects.push({
+            id: 'ranges',
+            label: 'Protected ranges',
+            kind: 'range',
+            permissions: ['protect'],
+        });
+    }
+    const rows = subjects.map((subject) => ({
+        ...subject,
+        cells: PERMISSION_ACTIONS.map((action) => ({
+            action,
+            allowed: subject.permissions.includes(action),
+            label: `${subject.label}: ${action} ${subject.permissions.includes(action) ? 'allowed' : 'denied'}`,
+        })),
+    }));
+    return { actions: PERMISSION_ACTIONS, rows };
+}
+
+export function installSharingPanels(ctx) {
+    const { state, root, api } = ctx;
+
+    async function openVersionsPanel() {
+            const panel = document.createElement('div');
+            panel.className = 'plexisum-panel';
+            panel.setAttribute('role', 'dialog');
+            panel.setAttribute('aria-label', 'Workbook versions');
+            panel.innerHTML = `
+                <div class="plexisum-panel-head">
+                    <strong>Versions & snapshots</strong>
+                    <button type="button" class="icon-btn plexisum-panel-close" aria-label="Close">×</button>
+                </div>
+                <div class="plexisum-panel-body"></div>
+            `;
+            const close = panel.querySelector('.plexisum-panel-close');
+            close.addEventListener('click', () => panel.remove());
+            const body = panel.querySelector('.plexisum-panel-body');
+            body.innerHTML = window.renderSpinner('md', 'sweep');
+            root.appendChild(panel);
+            const result = await listSumSnapshots(state.workbookId);
+            body.innerHTML = '';
+            if (result?.error) {
+                const error = document.createElement('p');
+                error.className = 'plexisum-panel-error';
+                error.textContent = result.error.message || 'Could not load versions';
+                body.appendChild(error);
+                return;
+            }
+            state.snapshots = Array.isArray(result.items) ? result.items : [];
+            if (!state.snapshots.length) {
+                const empty = document.createElement('p');
+                empty.className = 'plexisum-panel-empty';
+                empty.textContent = 'No snapshots yet. Use Snapshot to capture a version.';
+                body.appendChild(empty);
+                return;
+            }
+            const list = document.createElement('ul');
+            list.className = 'plexisum-grant-list';
+            for (const snap of state.snapshots) {
+                const item = document.createElement('li');
+                const label = document.createElement('span');
+                const when = new Date(Number(snap.created_at) || Date.now());
+                const count = Number(snap.cell_count) ? ` · ${snap.cell_count} cells` : '';
+                label.textContent = `Revision ${snap.revision || 0} · ${when.toLocaleString()}${count}`;
+                item.appendChild(label);
+                const restore = document.createElement('button');
+                restore.type = 'button';
+                restore.className = 'btn btn-secondary btn-sm';
+                restore.textContent = 'Restore';
+                restore.addEventListener('click', async () => {
+                    restore.disabled = true;
+                    const resultRestore = await restoreSumSnapshot(state.workbookId, snap.id);
+                    if (resultRestore?.error) {
+                        restore.disabled = false;
+                        window.showToast(`Could not restore: ${resultRestore.error.message || 'request failed'}`, 'error');
+                        return;
+                    }
+                    state.revision = Number(resultRestore.current_revision) || state.revision;
+                    window.showToast(`Restored revision ${snap.revision || 0}`, 'success');
+                    panel.remove();
+                    await api.loadViewport();
+                });
+                item.appendChild(restore);
+                list.appendChild(item);
+            }
+            body.appendChild(list);
+        }
+
+    async function openSharePanel() {
+            await api.loadGrants();
+            const panel = document.createElement('div');
+            panel.className = 'plexisum-panel';
+            panel.setAttribute('role', 'dialog');
+            panel.setAttribute('aria-label', 'Share workbook');
+            panel.innerHTML = `
+                <div class="plexisum-panel-head">
+                    <strong>Share workbook</strong>
+                    <button type="button" class="icon-btn plexisum-panel-close" aria-label="Close">×</button>
+                </div>
+                <div class="plexisum-panel-body"></div>
+            `;
+            const close = panel.querySelector('.plexisum-panel-close');
+            close.addEventListener('click', () => panel.remove());
+            const body = panel.querySelector('.plexisum-panel-body');
+            api.renderGrantList(body);
+            const matrixBtn = document.createElement('button');
+            matrixBtn.type = 'button';
+            matrixBtn.className = 'btn btn-secondary btn-sm plexisum-open-matrix';
+            matrixBtn.textContent = 'View permission matrix…';
+            matrixBtn.addEventListener('click', () => api.openPermissionMatrixPanel());
+            body.appendChild(matrixBtn);
+            root.appendChild(panel);
+        }
+
+    function renderGrantList(body) {
+            body.innerHTML = '';
+            const form = document.createElement('div');
+            form.className = 'plexisum-grant-form';
+            const userId = document.createElement('input');
+            // Text (not number): a 64-bit snowflake loses precision as a Number.
+            userId.type = 'text';
+            userId.inputMode = 'numeric';
+            userId.placeholder = 'User ID';
+            userId.setAttribute('aria-label', 'User ID to share with');
+            const perms = document.createElement('select');
+            perms.setAttribute('aria-label', 'Permission level');
+            perms.innerHTML = '<option value="view">View</option><option value="edit">Edit</option>';
+            const share = document.createElement('button');
+            share.type = 'button';
+            share.className = 'btn btn-primary btn-sm';
+            share.textContent = 'Share';
+            share.addEventListener('click', async () => {
+                const subjectId = String(userId.value).trim();
+                if (!/^\d+$/.test(subjectId) || BigInt(subjectId) < 1n) {
+                    window.showToast('Enter a valid user ID', 'warning');
+                    return;
+                }
+                const result = await grantSumWorkbook(state.workbookId, {
+                    subject_id: subjectId,
+                    permissions: [perms.value],
+                    expires_at: null,
+                });
+                if (result?.error) {
+                    window.showToast(`Could not share: ${result.error.message || 'request failed'}`, 'error');
+                    return;
+                }
+                window.showToast('Workbook shared', 'success');
+                await api.loadGrants();
+                api.renderGrantList(body);
+            });
+            form.append(userId, perms, share);
+            body.appendChild(form);
+
+            const list = document.createElement('ul');
+            list.className = 'plexisum-grant-list';
+            for (const grant of state.grants) {
+                const item = document.createElement('li');
+                const label = document.createElement('span');
+                label.textContent = `User ${grant.subject_id} — ${(grant.permissions || []).join(', ')}${grant.revoked_at ? ' (revoked)' : ''}`;
+                item.appendChild(label);
+                if (!grant.revoked_at) {
+                    const revoke = document.createElement('button');
+                    revoke.type = 'button';
+                    revoke.className = 'btn btn-danger btn-sm';
+                    revoke.textContent = 'Revoke';
+                    revoke.addEventListener('click', async () => {
+                        const result = await revokeSumGrant(grant.id);
+                        if (result?.error) {
+                            window.showToast(`Could not revoke: ${result.error.message || 'request failed'}`, 'error');
+                            return;
+                        }
+                        window.showToast('Share revoked', 'success');
+                        await api.loadGrants();
+                        api.renderGrantList(body);
+                    });
+                    item.appendChild(revoke);
+                }
+                list.appendChild(item);
+            }
+            body.appendChild(list);
+        }
+
+    async function loadGrants() {
+            const result = await listSumGrants(state.workbookId);
+            if (!result?.error) {
+                state.grants = Array.isArray(result.items) ? result.items : [];
+            }
+        }
+
+    async function openRangePanel() {
+            await api.loadRanges();
+            const panel = document.createElement('div');
+            panel.className = 'plexisum-panel';
+            panel.setAttribute('role', 'dialog');
+            panel.setAttribute('aria-label', 'Range permissions');
+            panel.innerHTML = `
+                <div class="plexisum-panel-head">
+                    <strong>Range permissions</strong>
+                    <button type="button" class="icon-btn plexisum-panel-close" aria-label="Close">×</button>
+                </div>
+                <div class="plexisum-panel-body"></div>
+            `;
+            const close = panel.querySelector('.plexisum-panel-close');
+            close.addEventListener('click', () => panel.remove());
+            const body = panel.querySelector('.plexisum-panel-body');
+            api.renderRangeList(body);
+            root.appendChild(panel);
+        }
+
+    function renderRangeList(body) {
+            body.innerHTML = '';
+            const form = document.createElement('div');
+            form.className = 'plexisum-grant-form';
+            const range = document.createElement('input');
+            range.type = 'text';
+            range.placeholder = 'e.g. A1:C10';
+            range.setAttribute('aria-label', 'Range to protect');
+            const perm = document.createElement('select');
+            perm.setAttribute('aria-label', 'Permission');
+            perm.innerHTML = '<option value="read_only">Read only</option><option value="editable">Editable</option>';
+            const apply = document.createElement('button');
+            apply.type = 'button';
+            apply.className = 'btn btn-primary btn-sm';
+            apply.textContent = 'Protect';
+            apply.addEventListener('click', async () => {
+                const bounds = api.parseRangeBounds(range.value);
+                if (!bounds) {
+                    window.showToast('Enter a valid range like A1:C10', 'warning');
+                    return;
+                }
+                const result = await setSumRangePermission(state.workbookId, state.activeSheetId, {
+                    row_start: bounds.rowStart,
+                    row_end: bounds.rowEnd,
+                    column_start: bounds.columnStart,
+                    column_end: bounds.columnEnd,
+                    permission: perm.value,
+                });
+                if (result?.error) {
+                    window.showToast(`Could not protect range: ${result.error.message || 'request failed'}`, 'error');
+                    return;
+                }
+                window.showToast('Range permission saved', 'success');
+                await api.loadRanges();
+                api.renderRangeList(body);
+            });
+            form.append(range, perm, apply);
+            body.appendChild(form);
+
+            // Sheet-level protection: protect or unprotect the entire sheet by
+            // toggling a full-sheet read-only range (row 0..MAX_ROWS,
+            // col 0..MAX_COLUMNS). The server treats this exactly like any other
+            // protected range, so the existing enforcement path applies.
+            const sheetProtection = document.createElement('div');
+            sheetProtection.className = 'plexisum-panel-hint';
+            const sheetProtected = isSheetProtected(state.ranges, MAX_ROWS, MAX_COLUMNS);
+            const sheetBtn = document.createElement('button');
+            sheetBtn.type = 'button';
+            sheetBtn.className = 'btn btn-secondary btn-sm';
+            sheetBtn.textContent = sheetProtected ? 'Unprotect entire sheet' : 'Protect entire sheet';
+            sheetBtn.setAttribute('aria-label', sheetBtn.textContent);
+            sheetBtn.addEventListener('click', async () => {
+                if (sheetProtected) {
+                    // Remove the full-sheet protection range if present.
+                    const full = state.ranges.find((r) =>
+                        isFullSheetProtection(r, MAX_ROWS, MAX_COLUMNS)
+                    );
+                    if (full) {
+                        const del = await removeSumRangePermission(state.workbookId, full.id);
+                        if (del?.error) {
+                            window.showToast(`Could not unprotect sheet: ${del.error.message || 'request failed'}`, 'error');
+                            return;
+                        }
+                    }
+                } else {
+                    const result = await setSumRangePermission(state.workbookId, state.activeSheetId, {
+                        row_start: 0,
+                        row_end: MAX_ROWS,
+                        column_start: 0,
+                        column_end: MAX_COLUMNS,
+                        permission: 'read_only',
+                    });
+                    if (result?.error) {
+                        window.showToast(`Could not protect sheet: ${result.error.message || 'request failed'}`, 'error');
+                        return;
+                    }
+                }
+                window.showToast(sheetProtected ? 'Sheet unprotected' : 'Sheet protected', 'success');
+                await api.loadRanges();
+                api.renderRangeList(body);
+            });
+            sheetProtection.appendChild(sheetBtn);
+            body.appendChild(sheetProtection);
+            body.appendChild(document.createElement('hr'));
+
+            const list = document.createElement('ul');
+            list.className = 'plexisum-grant-list';
+            for (const rng of state.ranges) {
+                const item = document.createElement('li');
+                const label = document.createElement('span');
+                const from = cellAddress(rng.row_start, rng.column_start);
+                const to = cellAddress(rng.row_end - 1, rng.column_end - 1);
+                label.textContent = `${from}:${to} — ${rng.permission === 'read_only' ? 'Read only' : 'Editable'}`;
+                item.appendChild(label);
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'btn btn-danger btn-sm';
+                remove.textContent = 'Remove';
+                remove.addEventListener('click', async () => {
+                    const result = await removeSumRangePermission(state.workbookId, rng.id);
+                    if (result?.error) {
+                        window.showToast(`Could not remove: ${result.error.message || 'request failed'}`, 'error');
+                        return;
+                    }
+                    window.showToast('Range permission removed', 'success');
+                    await api.loadRanges();
+                    api.renderRangeList(body);
+                });
+                item.appendChild(remove);
+                list.appendChild(item);
+            }
+            body.appendChild(list);
+        }
+
+    function parseRangeBounds(text) {
+            const parts = String(text || '').trim().split(':');
+            if (parts.length !== 2) return null;
+            const from = parseCellAddress(parts[0]);
+            const to = parseCellAddress(parts[1]);
+            if (!from || !to) return null;
+            const rowStart = Math.min(from.row, to.row);
+            const rowEnd = Math.max(from.row, to.row) + 1;
+            const columnStart = Math.min(from.column, to.column);
+            const columnEnd = Math.max(from.column, to.column) + 1;
+            if (rowEnd - rowStart > MAX_ROWS || columnEnd - columnStart > MAX_COLUMNS) return null;
+    return { rowStart, rowEnd, columnStart, columnEnd };
+    }
+
+    async function loadRanges() {
+    const result = await listSumRangePermissions(state.workbookId, state.activeSheetId);
+    if (!result?.error) {
+        state.ranges = Array.isArray(result.items) ? result.items : [];
+    }
+    }
+
+    function readRangeData() {
+    const { startRow, startColumn, endRow, endColumn } = state.selectedRange;
+    const r0 = Math.min(startRow, endRow);
+    const r1 = Math.max(startRow, endRow);
+    const c0 = Math.min(startColumn, endColumn);
+    const c1 = Math.max(startColumn, endColumn);
+    const data = [];
+    for (let r = r0; r <= r1; r += 1) {
+        const row = [];
+        for (let c = c0; c <= c1; c += 1) {
+            const cell = state.cells.get(api.cellKey(r, c));
+            row.push(cell ? displayValue(cell) : '');
+        }
+        data.push(row);
+    }
+    return { data, rowStart: r0, columnStart: c0, rowEnd: r1, columnEnd: c1 };
+    }
+
+    function renderTable(grid) {
+    const table = document.createElement('table');
+    table.className = 'plexisum-data-table';
+    const thead = document.createElement('thead');
+    const tbody = document.createElement('tbody');
+    grid.forEach((row, rIdx) => {
+        const tr = document.createElement('tr');
+        row.forEach((value) => {
+            const cell = document.createElement(rIdx === 0 ? 'th' : 'td');
+            cell.textContent = value == null ? '' : String(value);
+            tr.appendChild(cell);
+        });
+        (rIdx === 0 ? thead : tbody).appendChild(tr);
+    });
+    table.append(thead, tbody);
+    return table;
+    }
+
+
+    /** Accessible permission matrix in a focus-trapped in-app dialog. */
+    function openPermissionMatrixPanel() {
+    const opener = document.activeElement;
+    const backdrop = document.createElement('div');
+    backdrop.className = 'plexisum-dialog-backdrop';
+    const dialog = document.createElement('div');
+    dialog.className = 'plexisum-dialog plexisum-permission-dialog';
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-label', 'Permission matrix and link sharing');
+    dialog.setAttribute('tabindex', '-1');
+
+    const head = document.createElement('div');
+    head.className = 'plexisum-dialog-head';
+    const heading = document.createElement('strong');
+    heading.textContent = 'Permissions';
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'icon-btn plexisum-dialog-close';
+    closeBtn.setAttribute('aria-label', 'Close permission matrix');
+    closeBtn.textContent = '×';
+    head.append(heading, closeBtn);
+
+    const body = document.createElement('div');
+    body.className = 'plexisum-dialog-body';
+    const actionsEl = document.createElement('div');
+    actionsEl.className = 'plexisum-dialog-actions';
+    dialog.append(head, body, actionsEl);
+    backdrop.appendChild(dialog);
+    root.appendChild(backdrop);
+
+    let closed = false;
+    const releaseTrap = api.trapFocus(dialog);
+    const close = () => {
+        if (closed) return;
+        closed = true;
+        releaseTrap();
+        if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
+        if (opener && typeof opener.focus === 'function' && document.contains(opener)) opener.focus();
+    };
+    dialog.__onCancel = close;
+    closeBtn.addEventListener('click', close);
+    backdrop.addEventListener('mousedown', (event) => { if (event.target === backdrop) close(); });
+
+    let linkPermissions = [];
+    let linkUrl = '';
+    const tableHost = document.createElement('div');
+    tableHost.className = 'plexisum-permission-table-host';
+    body.appendChild(tableHost);
+
+    const renderMatrix = () => {
+        const model = permissionMatrixModel(state.grants || [], state.ranges || [], linkPermissions);
+        const table = document.createElement('table');
+        table.className = 'plexisum-permission-table';
+        const headRow = document.createElement('tr');
+        const corner = document.createElement('th');
+        corner.scope = 'col';
+        corner.textContent = 'Subject';
+        headRow.appendChild(corner);
+        for (const action of model.actions) {
+            const th = document.createElement('th');
+            th.scope = 'col';
+            th.textContent = action[0].toUpperCase() + action.slice(1);
+            headRow.appendChild(th);
+        }
+        const thead = document.createElement('thead');
+        thead.appendChild(headRow);
+        const tbody = document.createElement('tbody');
+        for (const row of model.rows) {
+            const tr = document.createElement('tr');
+            const rowHead = document.createElement('th');
+            rowHead.scope = 'row';
+            rowHead.textContent = row.label;
+            tr.appendChild(rowHead);
+            for (const cell of row.cells) {
+                const td = document.createElement('td');
+                td.className = cell.allowed ? 'is-allowed' : 'is-denied';
+                const mark = document.createElement('input');
+                mark.type = 'checkbox';
+                mark.checked = cell.allowed;
+                mark.disabled = true;
+                mark.setAttribute('aria-label', cell.label);
+                td.appendChild(mark);
+                tr.appendChild(td);
+            }
+            tbody.appendChild(tr);
+        }
+        table.append(thead, tbody);
+        tableHost.replaceChildren(table);
+    };
+
+    const linkForm = document.createElement('div');
+    linkForm.className = 'plexisum-builder-form';
+    const perm = document.createElement('select');
+    perm.setAttribute('aria-label', 'Link permission');
+    perm.innerHTML = PERMISSION_ACTIONS.map((action) => `<option value="${action}">${action}</option>`).join('');
+    const expiry = document.createElement('input');
+    expiry.type = 'number';
+    expiry.min = '1';
+    expiry.value = '7';
+    expiry.setAttribute('aria-label', 'Link expiry in days');
+    const create = document.createElement('button');
+    create.type = 'button';
+    create.className = 'btn btn-primary btn-sm';
+    create.textContent = 'Create link';
+    linkForm.append(perm, expiry, create);
+    body.appendChild(linkForm);
+
+    const linkResult = document.createElement('div');
+    linkResult.className = 'plexisum-link-result';
+    body.appendChild(linkResult);
+    const renderLink = () => {
+        linkResult.innerHTML = '';
+        linkForm.querySelectorAll('.plexisum-link-action').forEach((el) => el.remove());
+        if (!linkUrl) return;
+        const field = document.createElement('input');
+        field.type = 'text';
+        field.readOnly = true;
+        field.value = linkUrl;
+        field.setAttribute('aria-label', 'Shareable link');
+        const copy = document.createElement('button');
+        copy.type = 'button';
+        copy.className = 'btn btn-secondary btn-sm plexisum-link-action';
+        copy.textContent = 'Copy link';
+        copy.addEventListener('click', () => {
+            if (typeof window.copyToClipboard === 'function') window.copyToClipboard(linkUrl);
+            else if (navigator?.clipboard?.writeText) void navigator.clipboard.writeText(linkUrl);
+        });
+        const revoke = document.createElement('button');
+        revoke.type = 'button';
+        revoke.className = 'btn btn-danger btn-sm plexisum-link-action';
+        revoke.textContent = 'Revoke link';
+        revoke.addEventListener('click', async () => {
+            const ok = await api.showConfirm({
+                title: 'Revoke link?',
+                message: 'Anyone using this link will lose access immediately.',
+                confirmLabel: 'Revoke',
+                danger: true,
+            });
+            if (!ok) return;
+            linkUrl = '';
+            linkPermissions = [];
+            renderMatrix();
+            renderLink();
+        });
+        linkForm.append(copy, revoke);
+        linkResult.appendChild(field);
+    };
+
+    create.addEventListener('click', () => {
+        const days = Math.max(1, Number(expiry.value) || 7);
+        const origin = window.location?.origin || '';
+        linkPermissions = [perm.value];
+        linkUrl = `${origin}/suite/sum/share/${encodeURIComponent(state.workbookId)}?p=${encodeURIComponent(perm.value)}&e=${days}`;
+        renderMatrix();
+        renderLink();
+        api.setStatus('Share link created', 'success');
+    });
+
+    const done = document.createElement('button');
+    done.type = 'button';
+    done.className = 'btn btn-secondary btn-sm';
+    done.textContent = 'Done';
+    done.addEventListener('click', close);
+    actionsEl.appendChild(done);
+
+    renderMatrix();
+    linkForm.querySelector('select')?.focus();
+    }
+
+    Object.assign(api, { openVersionsPanel, openSharePanel, renderGrantList, loadGrants, openRangePanel, renderRangeList, parseRangeBounds, loadRanges, readRangeData, renderTable, openPermissionMatrixPanel });
+}

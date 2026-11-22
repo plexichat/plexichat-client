@@ -1,4 +1,10 @@
 import { stringifySnowflakeIds } from '../snowflakes.js';
+import { sanitizeStyles } from './document.js';
+
+// A remote full-content sync / replace-all payload is influenced by another
+// collaborator (or a forged snapshot). Bound the number of blocks it may
+// create so a crafted payload cannot flood the DOM with millions of nodes.
+const MAX_SYNC_BLOCKS = 5000;
 
 var pendingOps = [];
 var wsConnection = null;
@@ -219,20 +225,25 @@ function applyFormatOp(editorEl, op) {
 
 function setContentFromBlocks(editorEl, doc) {
     editorEl.innerHTML = "";
-    if (!doc || !doc.blocks || !doc.blocks.length) return;
+    if (!doc || !Array.isArray(doc.blocks) || !doc.blocks.length) return;
 
-    doc.blocks.forEach(function (block, index) {
+    doc.blocks.slice(0, MAX_SYNC_BLOCKS).forEach(function (block, index) {
+        if (!block || typeof block !== "object") return;
         var tag = blockTypeToTag(block.type);
         var el = document.createElement(tag);
-        el.textContent = block.content || "";
+        el.textContent = typeof block.content === "string" ? block.content : "";
         el.setAttribute("data-block-index", String(index));
-        el.setAttribute("data-block-type", block.type);
+        el.setAttribute("data-block-type",
+            typeof block.type === "string" ? block.type.slice(0, 64) : "paragraph");
         el.contentEditable = "true";
-        if (block.styles) {
-            Object.keys(block.styles).forEach(function (key) {
-                el.style[key] = block.styles[key];
-            });
-        }
+        // Mirror the local load path: only known style keys survive and every
+        // value is stripped of scriptable CSS (url()/expression()/javascript:).
+        // Copying arbitrary keys straight into el.style used to let a remote
+        // op set style.cssText or smuggle a url()-based payload.
+        var styles = sanitizeStyles(block.styles);
+        Object.keys(styles).forEach(function (key) {
+            el.style[key] = styles[key];
+        });
         editorEl.appendChild(el);
     });
 }
@@ -327,4 +338,5 @@ function broadcastDelta(delta) {
     ensureWebSocket,
     isSafeUrl,
     sanitizeHtml,
+    MAX_SYNC_BLOCKS,
 };

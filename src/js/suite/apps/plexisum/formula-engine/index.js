@@ -9,6 +9,7 @@
 import { FormulaEvaluator } from './evaluator.js';
 import { parseFormula, parseCellRef } from './parser.js';
 import { tokenize } from './tokenizer.js';
+import { loadFunctionCategories, CORE_CATEGORY_NAMES, CATEGORY_NAMES } from './function-categories.js';
 
 // Re-export all modules
 export { FormulaEvaluator, parseFormula, parseCellRef, tokenize };
@@ -48,9 +49,39 @@ export function createFormulaEngine(options = {}) {
     evaluator.registerFunctions(FinancialFunctions);
     evaluator.registerFunctions(StatisticalFunctions);
     evaluator.registerFunctions(EngineeringFunctions);
+    // The eager compatibility path has loaded every category, so a later
+    // loadFunctionCategories() call is a no-op for this evaluator.
+    evaluator._loadedCategories = new Set(CATEGORY_NAMES);
     
     return evaluator;
 }
+
+/**
+ * Create a formula engine whose heavy function categories are loaded on
+ * demand. Only the small core graph (LOGICAL/AGGREGATE/MATH/TEXT/INFORMATION)
+ * is registered up front; pass `categories` to choose a different initial
+ * set, or call `await loadCategories([...])` on the returned evaluator later.
+ *
+ * This is the lazy counterpart of the synchronous createFormulaEngine(), which
+ * keeps registering all 12 categories for existing callers and tests.
+ *
+ * @param {Object} options - FormulaEvaluator options
+ * @param {string[]} [categories] - Categories to load initially
+ * @returns {Promise<FormulaEvaluator>} Engine with the requested categories
+ */
+export async function createFormulaEngineAsync(options = {}, categories = CORE_CATEGORY_NAMES) {
+    const evaluator = new FormulaEvaluator(options);
+    await loadFunctionCategories(evaluator, categories);
+    // Expose a bound loader so callers can add a category later without
+    // importing the loader module themselves.
+    evaluator.loadCategories = (names) => loadFunctionCategories(evaluator, names);
+    return evaluator;
+}
+
+/**
+ * Re-export for callers that want to add categories to any evaluator.
+ */
+export { loadFunctionCategories, CORE_CATEGORY_NAMES, CATEGORY_NAMES };
 
 /**
  * Evaluate a formula string

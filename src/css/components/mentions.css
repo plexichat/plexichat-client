@@ -13,6 +13,7 @@
     overflow-y: auto;
     z-index: var(--z-dropdown);
     padding: 6px;
+    contain: layout paint;
 }
 
 .mention-autocomplete.hidden {
@@ -27,6 +28,8 @@
     border-radius: var(--radius);
     cursor: pointer;
     transition: var(--transition);
+    content-visibility: auto;
+    contain-intrinsic-size: auto 46px;
 }
 
 .mention-item:hover,
@@ -49,14 +52,14 @@
 }
 
 .mention-username {
-    font-size: 14px;
+    font-size: var(--text-sm);
     font-weight: 500;
 }
 
 .mention-empty {
     padding: 12px 16px;
     color: var(--text-muted);
-    font-size: 13px;
+    font-size: 0.8125rem;
     text-align: center;
 }
 

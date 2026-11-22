@@ -4,8 +4,9 @@
  * Extracted from message-ui.js
  */
 
-import { escapeAttribute, escapeHtml, sanitizeUrl } from '../../ui/sanitize.js';
+import { escapeAttribute, escapeHtml, sanitizeUrl, sanitizeCssColor, sanitizeMessageHtml, sanitizePresenceClass, setSafeInnerHtml } from './message-sanitize.js';
 import { normalizeTimestampMs } from '../../ui/format.js';
+import { readStorage } from '../../storage.js';
 
 const REACTION_GROUP_LABEL = "Reactions";
 
@@ -121,9 +122,32 @@ const MessageRenderer = {
 
         const messages = AppState.messages[channelId] || [];
         if (messages.length === 0) {
-            list.innerHTML = this.emptyStateHTML();
+            if (window.MessageVirtualList) window.MessageVirtualList.clear(list);
+            setSafeInnerHtml(list, this.emptyStateHTML());
             return;
         }
+
+        // Large channels use windowed rendering: only the visible slice (plus
+        // a buffer) becomes DOM nodes, with spacers preserving scroll height.
+        // Small channels keep the simple path below, which existing callers
+        // and tests rely on.
+        const virtualOptions = handlers && handlers.virtual;
+        if (window.MessageVirtualList && typeof window.MessageVirtualList.shouldVirtualize === 'function'
+            && window.MessageVirtualList.shouldVirtualize(messages, virtualOptions || {})) {
+            const container = list.closest(".messages-container") || list.parentElement;
+            const lastRead = AppState.lastRead[String(channelId)];
+            const lastReadIndex = lastRead && lastRead.messageId
+                ? messages.findIndex(m => String(m.id) === String(lastRead.messageId))
+                : -1;
+            return window.MessageVirtualList.renderWindow(
+                list,
+                messages,
+                (msg, all, index, h) => this.createMessageElement(msg, all, index, h),
+                window.MessageVirtualList.measure(container),
+                { handlers, lastReadIndex, channelId, container },
+            );
+        }
+        if (window.MessageVirtualList) window.MessageVirtualList.clear(list);
 
         const INITIAL_RENDER_COUNT = 100;
         const totalCount = messages.length;
@@ -140,7 +164,7 @@ const MessageRenderer = {
         if (startIndex > 0) {
             const placeholder = document.createElement("div");
             placeholder.className = "messages-load-more-placeholder";
-            placeholder.innerHTML = `<button class="btn-load-more">Load older messages (${startIndex})</button>`;
+            setSafeInnerHtml(placeholder, `<button class="btn-load-more">Load older messages (${escapeHtml(String(startIndex))})</button>`);
             placeholder.querySelector('button').onclick = () => this.renderFullConversation(channelId, handlers);
             fragment.appendChild(placeholder);
         }
@@ -152,7 +176,7 @@ const MessageRenderer = {
             if (!dividerInserted && lastReadIndex >= 0 && globalIndex > lastReadIndex) {
                 const divider = document.createElement("div");
                 divider.className = "last-read-divider";
-                divider.innerHTML = '<span class="last-read-label">— New —</span>';
+                setSafeInnerHtml(divider, '<span class="last-read-label">— New —</span>');
                 fragment.appendChild(divider);
                 dividerInserted = true;
             }
@@ -182,7 +206,7 @@ const MessageRenderer = {
             lastReadIndex = messages.findIndex(m => String(m.id) === String(lastReadInfo.messageId));
         }
 
-        const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (localStorage.getItem('plexichat-compact-messages-enabled') !== 'false');
+        const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (readStorage('plexichat-compact-messages-enabled') !== 'false');
         const COMPACT_THRESHOLD = 5 * 60 * 1000;
 
         const html = [];
@@ -201,7 +225,7 @@ const MessageRenderer = {
             }
             html.push(this.createMessageHTML(msg, shouldCompact));
         });
-        list.innerHTML = html.join("");
+        setSafeInnerHtml(list, html.join(""));
 
         const messageById = new Map(messages.map((m) => [String(m.id), m]));
         list.querySelectorAll(".message").forEach((el) => {
@@ -268,7 +292,7 @@ const MessageRenderer = {
      * Create a DOM element for a single message.
      */
     createMessageElement(msg, messages, globalIndex, handlers) {
-        const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (localStorage.getItem('plexichat-compact-messages-enabled') !== 'false');
+        const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (readStorage('plexichat-compact-messages-enabled') !== 'false');
         let shouldCompact = false;
         const COMPACT_THRESHOLD = 5 * 60 * 1000;
         if (compactEnabled && globalIndex > 0) {
@@ -280,7 +304,7 @@ const MessageRenderer = {
         }
 
         const temp = document.createElement("div");
-        temp.innerHTML = this.createMessageHTML(msg, shouldCompact);
+        setSafeInnerHtml(temp, this.createMessageHTML(msg, shouldCompact));
         const el = temp.firstElementChild;
 
         if (handlers && typeof handlers.setupMessageEventHandlers === 'function') {
@@ -371,11 +395,15 @@ const MessageRenderer = {
         const displayAuthorId = isOwn ? (AppState.currentUser?.id || AppState.currentUser?.user_id || message.author_id) : message.author_id;
         const avatarColor = getAvatarColor(displayAuthorId);
         const authorPresence = typeof window.getAuthorPresence === 'function' ? window.getAuthorPresence(displayAuthorId) : "offline";
-        const presenceClass = authorPresence || "offline";
+        // Server-controlled presence reaches a CSS class attribute below.
+        // escapeAttribute stops attribute breakout but not extra class tokens
+        // (spaces survive), so normalise to the allowlisted statuses first —
+        // the same guard members.js/user-panel.js apply to the same payload.
+        const presenceClass = sanitizePresenceClass(authorPresence || "offline");
         const isSystem = String(message.author_id) === "0";
         const actuallyCompact = shouldCompact && !isSystem;
         const compactClass = actuallyCompact ? " message-compact" : "";
-        const hoverTimestampHtml = `<div class="message-gutter-compact"><span class="message-hover-timestamp">${formatTimestamp(message.created_at, true)}</span></div>`;
+        const hoverTimestampHtml = `<div class="message-gutter-compact"><span class="message-hover-timestamp">${escapeHtml(formatTimestamp(message.created_at, true))}</span></div>`;
 
         // Inline artifact card: render a rich, distinct block when the message
         // carries the "artifact" message type (or references an artifact id).
@@ -384,9 +412,9 @@ const MessageRenderer = {
             return `
                 <div class="message message-artifact${actuallyCompact ? " message-compact" : ""}" role="article" aria-roledescription="Message" tabindex="0" data-message-id="${escapeAttribute(String(message.id ?? ''))}" data-author-id="${escapeAttribute(String(message.author_id ?? ''))}" data-artifact-id="${escapeAttribute(String(message.metadata?.artifact_id || ''))}">
                     ${!actuallyCompact ? `
-                    <div class="message-avatar clickable-avatar" style="background: ${avatarColor}" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">
-                        <span class="avatar-initials">${initials}</span>
-                        <span class="presence-dot ${presenceClass}"></span>
+                    <div class="message-avatar clickable-avatar" style="background: ${escapeHtml(avatarColor)}" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">
+                        <span class="avatar-initials">${escapeHtml(initials)}</span>
+                        <span class="presence-dot ${escapeAttribute(presenceClass)}"></span>
                     </div>
                     ` : hoverTimestampHtml}
                     <div class="message-content">
@@ -394,7 +422,7 @@ const MessageRenderer = {
                         ${!actuallyCompact ? `
                         <div class="message-header">
                             <span class="message-author clickable-author" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">${escapeHtml(message.author_username || "Unknown User")}</span>
-                            <span class="message-timestamp">${formatTimestamp(message.created_at)}</span>
+                            <span class="message-timestamp">${escapeHtml(formatTimestamp(message.created_at))}</span>
                         </div>
                         ` : ""}
                         ${inlineCard}
@@ -408,9 +436,9 @@ const MessageRenderer = {
         return `
             <div class="message${compactClass}" role="article" aria-roledescription="Message" tabindex="0" data-message-id="${escapeAttribute(String(message.id ?? ''))}" data-author-id="${escapeAttribute(String(message.author_id ?? ''))}">
                 ${!actuallyCompact ? `
-                <div class="message-avatar clickable-avatar" style="background: ${avatarColor}" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">
-                    <span class="avatar-initials">${initials}</span>
-                    <span class="presence-dot ${presenceClass}"></span>
+                <div class="message-avatar clickable-avatar" style="background: ${escapeHtml(avatarColor)}" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">
+                    <span class="avatar-initials">${escapeHtml(initials)}</span>
+                    <span class="presence-dot ${escapeAttribute(presenceClass)}"></span>
                 </div>
                 ` : hoverTimestampHtml}
                 <div class="message-content">
@@ -418,7 +446,7 @@ const MessageRenderer = {
                     ${!actuallyCompact ? `
                     <div class="message-header">
                         <span class="message-author clickable-author" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">${escapeHtml(message.author_username || "Unknown User")}</span>
-                        <span class="message-timestamp">${formatTimestamp(message.created_at)}</span>
+                        <span class="message-timestamp">${escapeHtml(formatTimestamp(message.created_at))}</span>
                         ${(() => {
                         if (!isOwn || isSystem) return "";
                         if (AppState.messagingSettings?.read_receipts_enabled === false) return "";
@@ -434,7 +462,7 @@ const MessageRenderer = {
                         return '<button type="button" class="status-icon sent" disabled><i class="ph ph-check" aria-hidden="true"></i></button>';
                     })()}</div>
                     ` : ""}
-                    <div class="message-text">${this.renderMessageContent(message.content)}${edited}</div>
+                    <div class="message-text">${this.getParsedContent(message)}${edited}</div>
                     ${(() => {
                     if (!message.attachments || message.attachments.length === 0) return "";
                     const content = message.content || "";
@@ -469,7 +497,7 @@ const MessageRenderer = {
      */
     renderSystemMessageHTML(message) {
         const eventType = String(message.metadata?.event_type || "").toLowerCase();
-        const icon = SYSTEM_EVENT_ICONS[eventType] || DEFAULT_SYSTEM_ICON;
+        const icon = escapeAttribute(SYSTEM_EVENT_ICONS[eventType] || DEFAULT_SYSTEM_ICON);
         const text = message.content || "Conversation updated";
         const time = formatTimestamp(message.created_at, true);
         const timeHtml = time ? `<span class="message-system-time">${escapeHtml(time)}</span>` : "";
@@ -493,7 +521,7 @@ const MessageRenderer = {
         const authorName = message.author_username || "Unknown User";
         const initials = typeof getAvatarInitials === 'function' ? getAvatarInitials(authorName) : authorName.charAt(0).toUpperCase();
         const avatarColor = getAvatarColor(message.author_id);
-        const label = isAutoMod ? "Message removed by Automod" : "Message deleted by user";
+        const label = escapeHtml(isAutoMod ? "Message removed by Automod" : "Message deleted by user");
 
         let auditLink = "";
         if (isAutoMod && this._canViewAutoModAudit()) {
@@ -505,14 +533,14 @@ const MessageRenderer = {
 
         return `
             <div class="message message-tombstone${isAutoMod ? " message-tombstone-automod" : " message-tombstone-deleted"}" role="article" aria-roledescription="Message" tabindex="0" data-message-id="${escapeAttribute(String(message.id ?? ''))}" data-author-id="${escapeAttribute(String(message.author_id ?? ''))}">
-                <div class="message-avatar clickable-avatar" style="background: ${avatarColor}" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">
-                    <span class="avatar-initials">${initials}</span>
+                <div class="message-avatar clickable-avatar" style="background: ${escapeHtml(avatarColor)}" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">
+                    <span class="avatar-initials">${escapeHtml(initials)}</span>
                     <span class="presence-dot offline"></span>
                 </div>
                 <div class="message-content">
                     <div class="message-header">
                         <span class="message-author clickable-author" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">${escapeHtml(authorName)}</span>
-                        <span class="message-timestamp">${formatTimestamp(message.created_at)}</span>
+                        <span class="message-timestamp">${escapeHtml(formatTimestamp(message.created_at))}</span>
                     </div>
                     <div class="message-tombstone-text">
                         <i class="ph ${isAutoMod ? "ph-shield-warning" : "ph-trash"}"></i>
@@ -560,30 +588,44 @@ const MessageRenderer = {
 
         if (imageExts.includes(ext)) {
             setTimeout(() => { if (typeof this.loadSecureMedia === 'function') this.loadSecureMedia(uniqueId, resolvedUrl, 'img'); }, 0);
-            return `<div class="attachment attachment-image" data-attachment-url="${escapeAttribute(attrUrl)}" data-attachment-filename="${safeFilename}" data-attachment-hash="${attrHash}">
+            return sanitizeMessageHtml(`<div class="attachment attachment-image" data-attachment-url="${escapeAttribute(attrUrl)}" data-attachment-filename="${safeFilename}" data-attachment-hash="${attrHash}">
                 <a href="${escapeAttribute(attrUrl)}" target="_blank" rel="noopener" class="attachment-preview-link"><img id="${uniqueId}" src="" alt="${safeFilename}" loading="lazy" class="attachment-preview loading"></a>
                 <div class="attachment-actions-overlay"><button class="attachment-report-btn" title="Report Image" data-url="${escapeAttribute(attrUrl)}"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M14.4 6L14 4H5v17h2v-7h5.6l.4 2h7V6h-5.6z"/></svg></button></div>
                 <div class="attachment-footer"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name" title="Download ${safeFilename}">${safeFilename}</a><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download-btn" title="Download"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div>
-            </div>`;
+            </div>`);
         } else if (videoExts.includes(ext)) {
             setTimeout(() => { if (typeof this.loadSecureMedia === 'function') this.loadSecureMedia(uniqueId, resolvedUrl, 'video'); }, 0);
-            return `<div class="attachment attachment-video" data-attachment-hash="${attrHash}"><video id="${uniqueId}" controls preload="metadata" class="attachment-preview loading"></video><div class="attachment-footer"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div>`;
+            return sanitizeMessageHtml(`<div class="attachment attachment-video" data-attachment-hash="${attrHash}"><video id="${uniqueId}" controls preload="metadata" class="attachment-preview loading"></video><div class="attachment-footer"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div>`);
         } else if (audioExts.includes(ext)) {
             setTimeout(() => { if (typeof this.loadSecureMedia === 'function') this.loadSecureMedia(uniqueId, resolvedUrl, 'audio'); }, 0);
-            return `<div class="attachment attachment-audio" data-attachment-hash="${attrHash}"><div class="audio-preview-container"><div class="audio-icon"><svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg></div><div class="audio-info"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><audio id="${uniqueId}" controls preload="metadata" class="loading"></audio></div><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div>`;
+            return sanitizeMessageHtml(`<div class="attachment attachment-audio" data-attachment-hash="${attrHash}"><div class="audio-preview-container"><div class="audio-icon"><svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg></div><div class="audio-info"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><audio id="${uniqueId}" controls preload="metadata" class="loading"></audio></div><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div>`);
         } else if (textExts.includes(ext)) {
             setTimeout(() => { if (typeof this.loadSecureMedia === 'function') this.loadSecureMedia(uniqueId, resolvedUrl, 'text'); }, 0);
-            return `<div class="attachment attachment-text" data-attachment-hash="${attrHash}"><div class="text-preview-header"><svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="text-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div><pre class="text-preview-content" id="${uniqueId}"><code>Loading...</code></pre></div>`;
+            return sanitizeMessageHtml(`<div class="attachment attachment-text" data-attachment-hash="${attrHash}"><div class="text-preview-header"><svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="text-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div><pre class="text-preview-content" id="${uniqueId}"><code>Loading...</code></pre></div>`);
         } else if (pdfExts.includes(ext)) {
-            return `<div class="attachment attachment-pdf" title="Click to preview PDF" data-attachment-hash="${attrHash}"><div class="pdf-preview-card"><div id="${uniqueId}" class="pdf-icon clickable-pdf" data-url="${escapeAttribute(attrUrl)}" data-filename="${safeFilename}"><svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M20 2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-8.5 7.5c0 .83-.67 1.5-1.5 1.5H9v2H7.5V7H10c.83 0 1.5.67 1.5 1.5v1zm5 2c0 .83-.67 1.5-1.5 1.5h-2.5V7H15c.83 0 1.5.67 1.5 1.5v3zm4-3H19v1h1.5V11H19v2h-1.5V7h3v1.5zM9 9.5h1v-1H9v1zM4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm10 5.5h1v-3h-1v3z"/></svg></div><div class="pdf-info"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="pdf-download"><svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div></div>`;
+            return sanitizeMessageHtml(`<div class="attachment attachment-pdf" title="Click to preview PDF" data-attachment-hash="${attrHash}"><div class="pdf-preview-card"><div id="${uniqueId}" class="pdf-icon clickable-pdf" data-url="${escapeAttribute(attrUrl)}" data-filename="${safeFilename}"><svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M20 2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-8.5 7.5c0 .83-.67 1.5-1.5 1.5H9v2H7.5V7H10c.83 0 1.5.67 1.5 1.5v1zm5 2c0 .83-.67 1.5-1.5 1.5h-2.5V7H15c.83 0 1.5.67 1.5 1.5v3zm4-3H19v1h1.5V11H19v2h-1.5V7h3v1.5zM9 9.5h1v-1H9v1zM4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm10 5.5h1v-3h-1v3z"/></svg></div><div class="pdf-info"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="pdf-download"><svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div></div>`);
         } else {
-            return `<div class="attachment attachment-file" data-attachment-hash="${attrHash}"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download"><svg viewBox="0 0 24 24" fill="currentColor" width="24" height="24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11zm-3-7v4h-2v-4H9l4-4 4 4h-4z"/></svg><span>${safeFilename}</span></a></div>`;
+            return sanitizeMessageHtml(`<div class="attachment attachment-file" data-attachment-hash="${attrHash}"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download"><svg viewBox="0 0 24 24" fill="currentColor" width="24" height="24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11zm-3-7v4h-2v-4H9l4-4 4 4h-4z"/></svg><span>${safeFilename}</span></a></div>`);
         }
     },
 
     _normalizeMediaUrl(url) {
         if (!url) return url;
         const trimmed = String(url).trim();
+        // The WHATWG URL parser silently strips ASCII control characters
+        // (tab, newline, carriage return, ...) from a URL *before* resolving
+        // it. A payload such as "/\t/evil.example/x.png" therefore has its
+        // tab removed by `sanitizeUrl`'s `new URL(value, origin)` and becomes
+        // the off-site authority "//evil.example/x.png", even though the
+        // leading-separator guard below only sees "/\t" and mistakes it for
+        // a relative path. MessageParser._isSafeUrl already rejects raw
+        // control characters; apply the same rule here so an
+        // attacker-controlled attachment/sticker URL cannot smuggle an
+        // off-site resource or navigation past the scheme gate.
+        for (let i = 0; i < trimmed.length; i += 1) {
+            const code = trimmed.charCodeAt(i);
+            if (code <= 0x1F || code === 0x7F) return '';
+        }
         // Scheme allow-list (mirrors MessageParser._isSafeUrl): reject
         // javascript:/data:/vbscript: payloads before any rewriting so a
         // hostile attachment URL can never reach a ``src``/``href``
@@ -619,6 +661,58 @@ const MessageRenderer = {
     },
 
     _ALLOWED_URL_SCHEMES: ["http:", "https:", "mailto:", "/"],
+
+    // Bounded memo of parsed message content. Keyed by message id + edit
+    // revision (edited_at, falling back to created_at) so edits re-parse, with
+    // the source string stored alongside to catch late content changes (e.g.
+    // decryption) that do not bump the revision.
+    CONTENT_CACHE_MAX: 256,
+    _contentCache: null,
+
+    contentRevision(message) {
+        const revision = message ? (message.edited_at ?? message.created_at ?? '') : '';
+        return String(revision);
+    },
+
+    contentCacheKey(message) {
+        const id = message && message.id != null ? String(message.id) : '';
+        return `${id}|${this.contentRevision(message)}`;
+    },
+
+    // Content containing these tokens makes the parser allocate random
+    // placeholder ids and schedule media/embed timers. Caching that HTML would
+    // strand the timers on a detached node, so it is parsed fresh each time.
+    isCacheableContent(content) {
+        if (!content) return true;
+        return !/\[Attachment:/.test(content)
+            && !/\/invite\//.test(content)
+            && !/https?:\/\/[^\s<"']+\.(?:jpg|jpeg|png|gif|webp)/i.test(content)
+            && !/&lt;a?:[a-zA-Z0-9_]+:\d+&gt;/.test(content);
+    },
+
+    getParsedContent(message) {
+        if (!this._contentCache) this._contentCache = new Map();
+        const cache = this._contentCache;
+        const source = (message && message.content) || '';
+        const key = this.contentCacheKey(message);
+        const hit = cache.get(key);
+        if (hit && hit.source === source) return hit.html;
+
+        const html = this.renderMessageContent(source);
+        if (this.isCacheableContent(source)) {
+            const max = Number(this.CONTENT_CACHE_MAX) > 0 ? Number(this.CONTENT_CACHE_MAX) : 256;
+            if (cache.size >= max) {
+                const oldest = cache.keys().next().value;
+                if (oldest !== undefined) cache.delete(oldest);
+            }
+            cache.set(key, { source, html });
+        }
+        return html;
+    },
+
+    clearContentCache() {
+        if (this._contentCache) this._contentCache.clear();
+    },
 
     // Delegate to MessageParser for content rendering
     renderMessageContent(content) {

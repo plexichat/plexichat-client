@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import { voiceSource } from './support/voice-source.mjs';
 import { Window } from 'happy-dom';
 
 // The server keeps ONE peer connection per user, and it can now start a
@@ -10,10 +10,7 @@ import { Window } from 'happy-dom';
 // be answered on this client's own session with the server -- the per-peer
 // mesh lookup (keyed by from_user_id) would find nothing and drop it.
 
-const source = fs.readFileSync(
-  new URL('../../src/js/voice.js', import.meta.url),
-  'utf8',
-);
+const source = voiceSource();
 
 class FakePC {
   constructor(config) {

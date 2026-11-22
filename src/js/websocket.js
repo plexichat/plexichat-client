@@ -51,6 +51,76 @@ var WS_OPCODES = window.WS_OPCODES || {
     SUM_SYNC: 67
 };
 
+/**
+ * Coarse state scopes used for coalescing. Several events in one burst usually
+ * touch the same channel/guild; collapsing them to one scope per burst is what
+ * lets the state layer notify subscribers once instead of once per frame.
+ * @param {string} eventType
+ * @param {*} data
+ * @returns {string}
+ */
+function scopeForEvent(eventType, data) {
+    const d = data && typeof data === 'object' ? data : {};
+    if (typeof eventType === 'string' && eventType.startsWith('MESSAGE') ||
+        typeof eventType === 'string' && eventType.startsWith('TYPING')) {
+        return d.channel_id != null ? `channel:${d.channel_id}` : 'messages';
+    }
+    if (eventType === 'PRESENCE_UPDATE' || eventType === 'USER_UPDATE' ||
+        (typeof eventType === 'string' && eventType.startsWith('GUILD_MEMBER'))) {
+        const guild = d.guild_id != null ? d.guild_id : d.server_id;
+        return guild != null ? `guild:${guild}` : 'members';
+    }
+    return eventType;
+}
+
+// Gateway sequences are non-negative integers. A malformed frame can carry an
+// Infinity/NaN/fractional/negative `s`; feeding that straight into the replay
+// dedup floor either silences every later dispatch (s=Infinity becomes a floor
+// nothing can exceed) or lets replays through. Normalize once at ingress;
+// null means "not a usable sequence" and is treated as unsequenced.
+function normalizeSequence(s) {
+    if (typeof s !== 'number' && typeof s !== 'string') return null;
+    if (s === '') return null;
+    const n = Number(s);
+    return Number.isSafeInteger(n) && n >= 0 ? n : null;
+}
+
+// Gateway frames are JSON. JSON.parse keeps `__proto__` as an ordinary *own*
+// key (it never invokes the setter), but stringifySnowflakeIds() copies every
+// key into a fresh `{}` — so a `__proto__` key assigns to that new object's
+// prototype. A frame such as {"__proto__":{"op":0,"t":"READY"},"foo":1} then
+// *inherits* op/t/d and is routed as a forged DISPATCH even though it declared
+// no opcode of its own. Nested payloads can be poisoned the same way. Strip
+// prototype-dangerous keys recursively at the receive boundary, before the id
+// normalizer ever sees the frame.
+const UNSAFE_FRAME_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+function stripUnsafeFrameKeys(value) {
+    if (Array.isArray(value)) return value.map(stripUnsafeFrameKeys);
+    if (value && typeof value === 'object') {
+        const out = {};
+        for (const key of Object.keys(value)) {
+            if (UNSAFE_FRAME_KEYS.has(key)) continue;
+            out[key] = stripUnsafeFrameKeys(value[key]);
+        }
+        return out;
+    }
+    return value;
+}
+
+// Heartbeat cadence is carried in the server's HELLO frame and is therefore
+// attacker-influenced. Clamp it before it reaches setInterval: 0/negative/NaN
+// would otherwise spin the timer in a tight loop (CPU + gateway flood), a tiny
+// value would hammer the server, and an absurdly large value disables zombie
+// detection. A missing/malformed value falls back to the safe default.
+var HEARTBEAT_DEFAULT_MS = 30000;
+var HEARTBEAT_MIN_MS = 1000;
+var HEARTBEAT_MAX_MS = 120000;
+function safeHeartbeatInterval(interval) {
+    const parsed = Number(interval);
+    if (!Number.isFinite(parsed) || parsed <= 0) return HEARTBEAT_DEFAULT_MS;
+    return Math.min(HEARTBEAT_MAX_MS, Math.max(HEARTBEAT_MIN_MS, parsed));
+}
+
 var WebSocketManager = window.WebSocketManager || {
     url: null,
     heartbeatInterval: null,
@@ -63,6 +133,66 @@ var WebSocketManager = window.WebSocketManager || {
     // echo can be recognized (and ignored) as our own edit instead of being
     // re-applied as a remote op. Unique per tab so cross-tab sync still works.
     clientId: 'ws-' + Math.random().toString(36).slice(2) + '-' + Date.now().toString(36),
+
+    // Bounded coalescing queue for high-frequency, idempotent state dispatches.
+    // A busy channel can push hundreds of presence/typing/reaction frames in a
+    // single task. Dispatching each one synchronously meant N state mutations
+    // and N subscriber notifications back-to-back (a jank spike). These frames
+    // are queued and drained once per microtask inside a single state batch;
+    // the queue is hard-bounded so a flood can never pin unbounded payloads.
+    MAX_EVENT_QUEUE: 512,
+    eventQueue: [],
+    eventFlushScheduled: false,
+    eventDroppedCount: 0,
+    // Only these event types are deferred. Ordering-sensitive/latency-critical
+    // dispatches (READY, MESSAGE_CREATE, voice, ...) keep the synchronous path.
+    // The additions below are all idempotent state merges (reaction/receipt
+    // counts, bookmark rows, notification read flags, edit merge): FIFO order is
+    // preserved inside the queue, so batching them cannot reorder an event
+    // relative to another queued event. They previously paid one state batch
+    // (and one subscriber notification) per frame during a busy-channel burst.
+    BATCHABLE_EVENTS: new Set([
+        'TYPING_START',
+        'TYPING_STOP',
+        'PRESENCE_UPDATE',
+        'MESSAGE_ACK',
+        'MESSAGE_UPDATE',
+        'MESSAGE_REACTION_ADD',
+        'MESSAGE_REACTION_REMOVE',
+        'MESSAGE_REACTION_REMOVE_EMOJI',
+        'MESSAGE_REACTION_REMOVE_ALL',
+        'MESSAGE_BOOKMARK_ADD',
+        'MESSAGE_BOOKMARK_REMOVE',
+        'GUILD_MEMBER_UPDATE',
+        'USER_UPDATE',
+        'POLL_UPDATE',
+        'NOTIFICATION_CREATE',
+        'NOTIFICATION_UPDATE',
+    ]),
+
+    // A RESUME replays buffered NOTIFICATION_CREATE frames that were already
+    // applied live. NotificationManager dedups by id, but that is a linear scan
+    // plus a full notification re-render for every duplicate. Keep a bounded
+    // FIFO of ids at the ingress so replays are dropped in O(1) and the seen
+    // set itself can never grow without limit. The server signals edits with
+    // NOTIFICATION_UPDATE, so a repeated CREATE id is always a replay.
+    MAX_SEEN_NOTIFICATIONS: 512,
+    seenNotificationIds: new Set(),
+    droppedNotificationReplays: 0,
+
+    // Byte-identical gateway frames (HEARTBEAT_ACK, RESUME replays, repeated
+    // presence/typing frames) were each paying a fresh JSON.parse at the
+    // receive boundary. Memoize the PARSED form of identical raw frames in a
+    // bounded FIFO. Only the parse is cached: every frame still runs BOTH
+    // receive-boundary guards (stripUnsafeFrameKeys + stringifySnowflakeIds)
+    // below, and the cached object is never handed to a handler, so no handler
+    // can mutate a future frame through it. Oversized frames bypass the cache
+    // so a flood of unique multi-MB payloads cannot pin memory.
+    MAX_PARSED_FRAME_CACHE: 32,
+    MAX_PARSED_FRAME_CACHE_BYTES: 262144,
+    parsedFrameCache: new Map(),
+    parsedFrameHits: 0,
+    parsedFrameMisses: 0,
 
     connect() {
         if (AppState.ws && AppState.ws.readyState === WebSocket.OPEN) return;
@@ -146,8 +276,10 @@ var WebSocketManager = window.WebSocketManager || {
 
     onMessage(event) {
         try {
-            const data = JSON.parse(event.data);
-            this.handleMessage(data);
+            // Pass the raw frame through; handleMessage parses it via the
+            // bounded memo and applies the receive-boundary guards. A malformed
+            // frame still throws here and is reported as before.
+            this.handleMessage(event.data);
         } catch (err) {
             console.error('Failed to parse WebSocket message:', err);
         }
@@ -158,14 +290,25 @@ var WebSocketManager = window.WebSocketManager || {
         // funnel. A frame that (regression) carries a numeric snowflake would
         // otherwise round past 2**53 and poison every comparison and cache key
         // derived from it. Non-id values are untouched.
-        const data = stringifySnowflakeIds(rawData);
+        // The parse is memoized for byte-identical frames, but both guards run
+        // on EVERY frame: stripUnsafeFrameKeys() drops prototype-dangerous keys
+        // and stringifySnowflakeIds() coerces ids into a fresh copy. A cached
+        // parse of a poisoned frame is therefore sanitized exactly like a new
+        // one, and handlers only ever see the fresh, guarded copy.
+        const data = stringifySnowflakeIds(stripUnsafeFrameKeys(this._parseInboundFrame(rawData)));
         const { op, d, s, t } = data;
 
-        if (s) this.lastSequence = s;
+        // Validate the sequence before it can touch the dedup floor. Invalid
+        // values are treated as unsequenced frames, never as a replay cursor.
+        const seq = normalizeSequence(s);
+        if (seq != null && seq > 0) this.lastSequence = seq;
 
         switch (op) {
             case WS_OPCODES.HELLO:
-                this.startHeartbeat(d.heartbeat_interval);
+                // `d` is optional in a malformed/hostile frame; never deref it
+                // blindly or the throw aborts identify()/resume() and strands
+                // the connection with no auth frame ever sent.
+                this.startHeartbeat(d && d.heartbeat_interval);
                 // Try to resume if we have a session, otherwise identify
                 if (this.canResume && this.sessionId) {
                     this.resume();
@@ -187,11 +330,23 @@ var WebSocketManager = window.WebSocketManager || {
                 // non-resumable closes, and failed resumes).
                 if (t === 'READY') {
                     this.lastAppliedSequence = null;
+                    // A fresh server session restarts its sequence at 1. Drop
+                    // the previous session's *received* cursor too: it is no
+                    // longer meaningful, and a READY that arrives without its
+                    // own `s` (malformed/hostile frame) would otherwise leave
+                    // the stale high-water mark for the READY dispatch handler
+                    // to re-adopt as the dedup floor, swallowing every
+                    // low-sequence event in the new session.
+                    this.lastSequence = null;
+                    // A fresh session restarts notification ids at 1; a stale
+                    // seen-set would silently swallow the first real creates.
+                    this.seenNotificationIds.clear();
                 }
                 // De-duplicate replayed events: after a RESUME the server
                 // replays buffered events with s > client_seq, but any event
                 // delivered live during that window is also streamed again.
-                else if (s && this.lastAppliedSequence && s <= this.lastAppliedSequence) {
+                else if (seq != null && seq > 0 && this.lastAppliedSequence &&
+                         seq <= this.lastAppliedSequence) {
                     break;
                 }
                 // RESUMED carries the session's LATEST sequence (M), while
@@ -199,8 +354,21 @@ var WebSocketManager = window.WebSocketManager || {
                 // the dedup floor to M here would discard every replayed
                 // event as a duplicate; instead leave the floor untouched so
                 // the buffered events replay naturally and advance it.
-                if (s && t !== 'RESUMED') this.lastAppliedSequence = s;
-                this.handleDispatch(t, d);
+                if (seq != null && seq > 0 && t !== 'RESUMED') this.lastAppliedSequence = seq;
+                // Replayed notification creates carry a new sequence, so the
+                // floor above cannot catch them. Drop them here instead; the
+                // bounded seen-set is the only per-notification state we keep.
+                if (t === 'NOTIFICATION_CREATE' && d && d.id != null &&
+                    this.isDuplicateNotification(d.id)) {
+                    break;
+                }
+                // Presence is resolved once per rendered row; a dispatch can
+                // change relationship/member presence, so drop the memo before
+                // any handler reads it (the flush clears it once for a burst).
+                if (window.MessageState && typeof window.MessageState.invalidatePresenceMemo === 'function') {
+                    window.MessageState.invalidatePresenceMemo();
+                }
+                this.routeDispatch(t, d);
                 break;
 
             case WS_OPCODES.RECONNECT:
@@ -403,6 +571,188 @@ var WebSocketManager = window.WebSocketManager || {
         handleGatewayDispatch(this, eventType, data);
     },
 
+    /**
+     * Fan a dispatch either straight to its handler (ordering-sensitive
+     * events) or into the bounded coalescing queue (high-frequency state
+     * events). Sequence/dedup bookkeeping happens before this method in
+     * handleMessage, so deferring application cannot admit replays.
+     */
+    routeDispatch(eventType, data) {
+        if (this.BATCHABLE_EVENTS && this.BATCHABLE_EVENTS.has(eventType)) {
+            this.enqueueDispatch(eventType, data);
+        } else {
+            this.handleDispatch(eventType, data);
+        }
+    },
+
+    /** Queue one dispatch, evicting the oldest when the bound is exceeded. */
+    enqueueDispatch(eventType, data) {
+        const queue = this.eventQueue;
+        const cap = Math.max(1, Number(this.MAX_EVENT_QUEUE) || 512);
+        if (queue.length >= cap) {
+            queue.shift(); // newest state wins; keeps the queue strictly bounded
+            this.eventDroppedCount += 1;
+        }
+        queue.push({ eventType, data });
+        this.scheduleEventFlush();
+    },
+
+    /** Schedule a single microtask flush for the whole burst. */
+    scheduleEventFlush() {
+        if (this.eventFlushScheduled) return;
+        this.eventFlushScheduled = true;
+        const flush = () => {
+            this.eventFlushScheduled = false;
+            this.flushEventQueue();
+        };
+        // A resolved-promise continuation is a microtask; avoids depending on
+        // the window.queueMicrotask global (eslint no-undef in this tree).
+        Promise.resolve().then(flush);
+    },
+
+    /**
+     * Drain the queue in FIFO order inside one state batch. Every handler still
+     * runs (no behaviour is dropped) and ordering is preserved; only the *when*
+     * is coalesced. Returns the number of events applied (useful for tests).
+     */
+    flushEventQueue() {
+        if (this.eventQueue.length === 0) return 0;
+        const pending = this.eventQueue;
+        this.eventQueue = [];
+        const batching = (typeof window !== 'undefined' && window.StateBatching) || null;
+        const canBatch = batching && typeof batching.beginStateBatch === 'function' &&
+            typeof batching.endStateBatch === 'function';
+        const messageState = (typeof window !== 'undefined' && window.MessageState) || null;
+        // Presence resolution is memoized for rendering. One clear per burst
+        // (not per frame) keeps every handler reading fresh relationship state.
+        if (messageState && typeof messageState.invalidatePresenceMemo === 'function') {
+            messageState.invalidatePresenceMemo();
+        }
+        const presenceIds = new Set();
+        if (canBatch) batching.beginStateBatch();
+        try {
+            for (const item of pending) {
+                this.handleDispatch(item.eventType, item.data);
+                if (item.eventType === 'PRESENCE_UPDATE' && item.data && item.data.user_id != null) {
+                    presenceIds.add(String(item.data.user_id));
+                }
+                if (batching && typeof batching.markStateDirty === 'function') {
+                    batching.markStateDirty(scopeForEvent(item.eventType, item.data));
+                }
+            }
+            // All handlers have now written the new presence into AppState.
+            // Patch the affected dots once instead of once per frame, and never
+            // rebuild a message row for a status flip.
+            if (presenceIds.size && messageState && typeof messageState.refreshMessagePresences === 'function') {
+                messageState.refreshMessagePresences(presenceIds);
+            }
+        } finally {
+            if (canBatch) batching.endStateBatch();
+        }
+        return pending.length;
+    },
+
+    /** Test/debug helper: drop any pending burst without applying it. */
+    resetEventQueue() {
+        this.eventQueue = [];
+        this.eventFlushScheduled = false;
+        this.eventDroppedCount = 0;
+    },
+
+    getEventQueueStats() {
+        return {
+            pending: this.eventQueue.length,
+            flushScheduled: this.eventFlushScheduled,
+            dropped: this.eventDroppedCount,
+            cap: this.MAX_EVENT_QUEUE,
+        };
+    },
+
+    /** True when this notification id was already applied in this session. */
+    isDuplicateNotification(id) {
+        if (id == null) return false;
+        const key = String(id);
+        const seen = this.seenNotificationIds;
+        if (seen.has(key)) {
+            this.droppedNotificationReplays += 1;
+            return true;
+        }
+        const cap = Math.max(1, Number(this.MAX_SEEN_NOTIFICATIONS) || 512);
+        if (seen.size >= cap) {
+            const oldest = seen.values().next().value;
+            if (oldest !== undefined) seen.delete(oldest);
+        }
+        seen.add(key);
+        return false;
+    },
+
+    resetNotificationDedup() {
+        this.seenNotificationIds.clear();
+        this.droppedNotificationReplays = 0;
+    },
+
+    getNotificationDedupStats() {
+        return {
+            seen: this.seenNotificationIds.size,
+            dropped: this.droppedNotificationReplays,
+            cap: this.MAX_SEEN_NOTIFICATIONS,
+        };
+    },
+
+    /**
+     * Parse a raw inbound frame, memoizing the result for byte-identical frames.
+     *
+     * Security invariants (kept outside the memo on purpose):
+     *  - only exact raw strings are cached, and then only under a byte cap;
+     *  - the cached value is the raw JSON.parse result, which is NEVER returned
+     *    to a caller/handler — handleMessage always re-runs stripUnsafeFrameKeys
+     *    and stringifySnowflakeIds to build a fresh, sanitized copy;
+     *  - JSON.parse errors are not cached and still propagate to onMessage.
+     * Direct handleMessage() callers that pass an object (tests) skip the memo.
+     */
+    _parseInboundFrame(rawData) {
+        const isString = typeof rawData === 'string';
+        const cacheable = isString && rawData.length <= this.MAX_PARSED_FRAME_CACHE_BYTES;
+        if (cacheable) {
+            const cached = this.parsedFrameCache.get(rawData);
+            if (cached !== undefined) {
+                this.parsedFrameHits += 1;
+                return cached;
+            }
+            this.parsedFrameMisses += 1;
+        }
+        const parsed = isString ? JSON.parse(rawData) : rawData;
+        if (cacheable) this._cacheParsedFrame(rawData, parsed);
+        return parsed;
+    },
+
+    /** Insert a parsed frame into the FIFO, evicting the oldest at the cap. */
+    _cacheParsedFrame(raw, parsed) {
+        const cache = this.parsedFrameCache;
+        const cap = Math.max(1, Number(this.MAX_PARSED_FRAME_CACHE) || 32);
+        if (!cache.has(raw) && cache.size >= cap) {
+            const oldest = cache.keys().next().value;
+            cache.delete(oldest);
+        }
+        cache.set(raw, parsed);
+    },
+
+    resetParsedFrameCache() {
+        this.parsedFrameCache.clear();
+        this.parsedFrameHits = 0;
+        this.parsedFrameMisses = 0;
+    },
+
+    getParsedFrameCacheStats() {
+        return {
+            entries: this.parsedFrameCache.size,
+            hits: this.parsedFrameHits,
+            misses: this.parsedFrameMisses,
+            cap: this.MAX_PARSED_FRAME_CACHE,
+            bytesCap: this.MAX_PARSED_FRAME_CACHE_BYTES,
+        };
+    },
+
     handleSecurityLogout(data) {
         console.warn('Security logout received:', data.message);
 
@@ -467,7 +817,7 @@ var WebSocketManager = window.WebSocketManager || {
             PlexiAPI.token = null;
             PlexiAPI.accessToken = null;
         }
-        try { if (typeof state !== 'undefined' && state) state.token = null; } catch {}
+        try { if (globalThis.state) globalThis.state.token = null; } catch {}
     },
 
     handleServerStatus(data) {
@@ -483,20 +833,27 @@ var WebSocketManager = window.WebSocketManager || {
 
     startHeartbeat(interval) {
         this.stopHeartbeat();
+        // Clamp the server-supplied cadence before it reaches the timer. See
+        // safeHeartbeatInterval(): a hostile 0/NaN value would otherwise spin
+        // setInterval at full speed and hammer both CPU and the gateway.
+        const heartbeatMs = safeHeartbeatInterval(interval);
+        this.heartbeatMs = heartbeatMs;
         this._lastHeartbeatAckAt = Date.now();
         this.heartbeatInterval = setInterval(() => {
             // Zombie-socket detection: if no HEARTBEAT_ACK has arrived within
             // two intervals, the TCP connection is likely half-open. Force a
             // reconnect instead of silently dropping sends into a dead socket.
+            // Use the clamped cadence (not the raw frame value) so the check
+            // stays meaningful even when the frame omitted or poisoned it.
             const now = Date.now();
-            if (this._lastHeartbeatAckAt && now - this._lastHeartbeatAckAt > interval * 2) {
+            if (this._lastHeartbeatAckAt && now - this._lastHeartbeatAckAt > heartbeatMs * 2) {
                 console.warn('No heartbeat ACK received - forcing reconnect');
                 this.stopHeartbeat();
                 this.reconnect();
                 return;
             }
             this.send({ op: WS_OPCODES.HEARTBEAT, d: this.lastSequence });
-        }, interval);
+        }, heartbeatMs);
     },
 
     stopHeartbeat() {

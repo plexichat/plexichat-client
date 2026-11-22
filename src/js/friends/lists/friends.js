@@ -7,12 +7,15 @@ export function createFriendItem(rel) {
     const item = document.createElement('div');
     item.className = 'friend-item';
     item.dataset.userId = rel.user_id;
+    // The whole row opens the DM; make it keyboard-operable, not just clickable.
+    item.setAttribute('role', 'button');
+    item.setAttribute('tabindex', '0');
 
     // Use the username from the relationship data (already enriched by server)
     const displayName = rel.username || 'User ' + String(rel.user_id).slice(-4);
-    const presenceStatus = rel.presence?.status || 'offline';
+    const presenceStatus = safePresence(rel.presence?.status);
     const statusText = formatStatusText(presenceStatus, rel.presence?.custom_status);
-    const initials = typeof getAvatarInitials === 'function' ? getAvatarInitials(displayName) : displayName.charAt(0).toUpperCase();
+    const initials = safeInitials(displayName);
 
     // Check if this is the current user (self-friend indicator)
     const isSelf = String(rel.user_id) === String(AppState.currentUser?.id);
@@ -20,16 +23,16 @@ export function createFriendItem(rel) {
     const presenceIndicator = `<span class="presence-dot ${presenceStatus}"></span>`;
 
     item.innerHTML = `
-        <div class="friend-avatar" style="background: ${getAvatarColor(rel.user_id)}">
+        <div class="friend-avatar" style="background: ${safeAvatarColor(rel.user_id)}">
             <span class="avatar-initials">${initials}</span>
             ${presenceIndicator}
         </div>
         <div class="friend-info">
-            <span class="friend-name">${window.escapeHtml(displayName)}${selfIndicator}</span>
-            <span class="friend-status">${window.escapeHtml(statusText)}</span>
+            <span class="friend-name">${safeHtmlText(displayName)}${selfIndicator}</span>
+            <span class="friend-status">${safeHtmlText(statusText)}</span>
         </div>
         <div class="friend-buttons">
-            ${isSelf ? '<button class="icon-btn dm-btn" title="Personal Notes"><i class="ph ph-pencil-simple"></i></button>' : '<button class="icon-btn dm-btn" title="Message"><i class="ph ph-chat-text"></i></button>'}
+            ${isSelf ? '<button class="icon-btn dm-btn" title="Personal Notes" aria-label="Personal Notes"><i class="ph ph-pencil-simple"></i></button>' : '<button class="icon-btn dm-btn" title="Message" aria-label="Message"><i class="ph ph-chat-text"></i></button>'}
         </div>
     `;
 
@@ -43,6 +46,12 @@ export function createFriendItem(rel) {
         } else {
             openDM(rel.user_id);
         }
+    });
+
+    item.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        item.click();
     });
 
     item.querySelector('.dm-btn').addEventListener('click', (e) => {
@@ -70,3 +79,4 @@ import { openPersonalNotes } from '../notes/index.js';
 import { openDM } from '../actions/dm.js';
 import { showFriendContextMenu } from '../context-menu.js';
 import { loadUserInfo } from '../profile/index.js';
+import { safeAvatarColor, safeHtmlText, safeInitials, safePresence } from './render-safety.js';

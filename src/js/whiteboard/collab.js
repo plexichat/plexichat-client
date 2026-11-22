@@ -2,6 +2,20 @@
 // by W3-RFB refactor. Behavior-preserving: cross-section references
 // resolve late through `ctx` so initialization order never matters.
 
+import {
+  sanitizeRemoteStroke,
+  sanitizeRemoteShape,
+  sanitizeRemoteText,
+  sanitizeRemoteConnector,
+  sanitizeRemoteFrame,
+  sanitizeRemoteCollaborator,
+  sanitizeRemoteGroup,
+  safeCollaboratorId,
+  MAX_REMOTE_COLLABORATORS,
+  MAX_REMOTE_GROUPS,
+  REMOTE_LIMITS,
+} from "./remote.js";
+
 export function createCollab(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
   function replayStrokes(...a) { return ctx.replayStrokes(...a); }
@@ -42,18 +56,40 @@ export function createCollab(ctx) {
     }
   }
 
-  function applyRemoteCursor(op) {
-    const actorId = op.actor_id == null
-      ? op.user_id
-      : op.actor_id;
-    if (actorId == null) return;
-    state.peers.set(actorId, {
-      x: op.x,
-      y: op.y,
-      color: op.color || colorForPeer(actorId),
-      name: op.name || ("User " + actorId),
-      ts: Date.now(),
+  // Both collaborator maps are keyed by server/peer-provided ids. A flood of
+  // unique ids used to grow them without limit, and each new cursor also
+  // forced a full O(n) redraw. Drop stale entries first (the 1s reaper may not
+  // have run yet), then refuse new ids once the cap is reached. Existing peers
+  // are always updated so a busy board stays usable at the cap.
+  function pruneStaleCollaborators(map) {
+    const now = Date.now();
+    map.forEach((peer, id) => {
+      if (now - peer.ts > MAX_CURSORS_AGE_MS) map.delete(id);
     });
+  }
+
+  function applyRemoteCursor(op) {
+    const actorId = op && op.actor_id == null ? op.user_id : op && op.actor_id;
+    const id = safeCollaboratorId(actorId);
+    if (!id) return;
+    const peer = sanitizeRemoteCollaborator(op, id, colorForPeer(id));
+    if (!peer) return;
+    pruneStaleCollaborators(state.peers);
+    const now = Date.now();
+    const existing = state.peers.get(peer.id);
+    if (existing) {
+      existing.x = peer.x;
+      existing.y = peer.y;
+      existing.color = peer.color;
+      existing.name = peer.name;
+      existing.ts = now;
+    } else if (state.peers.size < MAX_REMOTE_COLLABORATORS) {
+      state.peers.set(peer.id, {
+        x: peer.x, y: peer.y, color: peer.color, name: peer.name, ts: now,
+      });
+    } else {
+      return;
+    }
     renderCursors();
   }
 
@@ -157,35 +193,43 @@ export function createCollab(ctx) {
     }
   }
 
+  // Live ops are untrusted: a peer must not be able to push unbounded or
+  // malformed objects straight into board state the way a crafted import
+  // cannot. Every object is sanitized first, and new objects are only added
+  // while the collection is below its (import-parity) ceiling.
   function applyRemoteShapeUpdate(op) {
-    if (!op.shape || !op.shape.id) return;
-    var existing = shapeById(op.shape.id);
-    if (existing) Object.assign(existing, op.shape);
-    else state.shapes.push(op.shape);
+    var clean = sanitizeRemoteShape(op && op.shape);
+    if (!clean) return;
+    var existing = shapeById(clean.id);
+    if (existing) Object.assign(existing, clean);
+    else if (state.shapes.length < REMOTE_LIMITS.shapes) state.shapes.push(clean);
     replayStrokes();
   }
 
   function applyRemoteTextUpdate(op) {
-    if (!op.text || !op.text.id) return;
-    var existing = state.textElements.find(function (x) { return x.id === op.text.id; });
-    if (existing) Object.assign(existing, op.text);
-    else state.textElements.push(op.text);
+    var clean = sanitizeRemoteText(op && op.text);
+    if (!clean) return;
+    var existing = state.textElements.find(function (x) { return x.id === clean.id; });
+    if (existing) Object.assign(existing, clean);
+    else if (state.textElements.length < REMOTE_LIMITS.textElements) state.textElements.push(clean);
     replayStrokes();
   }
 
   function applyRemoteConnector(op) {
-    if (!op.connector || !op.connector.id) return;
-    var existing = state.connectors.find(function (x) { return x.id === op.connector.id; });
-    if (existing) Object.assign(existing, op.connector);
-    else state.connectors.push(op.connector);
+    var clean = sanitizeRemoteConnector(op && op.connector);
+    if (!clean) return;
+    var existing = state.connectors.find(function (x) { return x.id === clean.id; });
+    if (existing) Object.assign(existing, clean);
+    else if (state.connectors.length < REMOTE_LIMITS.connectors) state.connectors.push(clean);
     replayStrokes();
   }
 
   function applyRemoteFrame(op) {
-    if (!op.frame || !op.frame.id) return;
-    var existing = state.frames.find(function (x) { return x.id === op.frame.id; });
-    if (existing) Object.assign(existing, op.frame);
-    else state.frames.push(op.frame);
+    var clean = sanitizeRemoteFrame(op && op.frame);
+    if (!clean) return;
+    var existing = state.frames.find(function (x) { return x.id === clean.id; });
+    if (existing) Object.assign(existing, clean);
+    else if (state.frames.length < REMOTE_LIMITS.frames) state.frames.push(clean);
     replayStrokes();
   }
 
@@ -197,7 +241,12 @@ export function createCollab(ctx) {
     state.frames = state.frames.filter(function (f) { return f.id !== op.id; });
     state.images = state.images.filter(function (im) { return im.id !== op.id; });
     state.notes = state.notes.filter(function (n) { return n.id !== op.id; });
-    state.groups = state.groups.filter(function (g) { return g.childIds.indexOf(op.id) === -1; });
+    // `childIds` must be an array before it can be searched. Remote groups are
+    // sanitized on ingest, but a group already in state from an older frame
+    // could be malformed; skip it instead of throwing out of this handler.
+    state.groups = state.groups.filter(function (g) {
+      return Array.isArray(g && g.childIds) && g.childIds.indexOf(op.id) === -1;
+    });
     replayStrokes();
   }
 
@@ -217,23 +266,22 @@ export function createCollab(ctx) {
       return;
     }
     if (op.op_type === "stroke") {
-      drawRemoteStroke(op);
-      if (op.points && op.points.length > 1) {
-        var remoteStroke = {
-          points: op.points,
-          color: op.color,
-          width: op.width,
-          actor_id: op.actor_id || actorId,
-        };
-        state.strokes.push(remoteStroke);
+      var stroke = sanitizeRemoteStroke(op, actorId);
+      if (!stroke) return;
+      drawRemoteStroke(stroke);
+      // Keep persisted strokes within the same ceiling as an imported board;
+      // the stroke still renders transiently, it just is not accumulated.
+      if (state.strokes.length < REMOTE_LIMITS.strokes) {
+        state.strokes.push(stroke);
       }
     } else if (op.op_type === "cursor") {
       applyRemoteCursor(op);
     } else if (op.op_type === "presence") {
       applyRemotePresence(actorId, op);
     } else if (op.op_type === "presence_leave") {
-      var leaveId = op.actor_id != null ? op.actor_id : actorId;
-      state.participants.delete(String(leaveId));
+      var leaveId = safeCollaboratorId(op.actor_id != null ? op.actor_id : actorId);
+      if (!leaveId) return;
+      state.participants.delete(leaveId);
       renderParticipants();
     } else if (op.op_type === "template") {
       applyRemoteTemplate(op);
@@ -255,7 +303,14 @@ export function createCollab(ctx) {
       applyRemoteNote(op);
     } else if (op.op_type === "groups") {
       if (Array.isArray(op.groups)) {
-        state.groups = op.groups.slice(0, 500);
+        // Untrusted like every other element op: cap the number of groups and
+        // sanitize each record so one peer cannot flood every viewer with
+        // huge childIds arrays or wedge later delete/marquee handlers with a
+        // non-array childIds.
+        state.groups = op.groups
+          .slice(0, MAX_REMOTE_GROUPS)
+          .map(sanitizeRemoteGroup)
+          .filter(Boolean);
         replayStrokes();
       }
     } else if (op.op_type === "delete") {
@@ -281,10 +336,19 @@ export function createCollab(ctx) {
   // ---- Presence roster ---------------------------------------------------
 
   function applyRemotePresence(actorId, op) {
-    var id = String(op.actor_id != null ? op.actor_id : actorId);
-    state.participants.set(id, {
-      name: op.name || ("User " + id),
-      color: op.color || colorForPeer(id),
+    var rawId = op && op.actor_id != null ? op.actor_id : actorId;
+    var id = safeCollaboratorId(rawId);
+    if (!id) return;
+    var peer = sanitizeRemoteCollaborator(op, id, colorForPeer(id));
+    if (!peer) return;
+    pruneStaleCollaborators(state.participants);
+    if (!state.participants.has(peer.id) &&
+        state.participants.size >= MAX_REMOTE_COLLABORATORS) return;
+    state.participants.set(peer.id, {
+      name: peer.name,
+      // `renderParticipants` writes this to `style.background`; the sanitizer
+      // only lets hex/rgb colours through, never a url()/expression string.
+      color: peer.color,
       ts: Date.now(),
     });
     renderParticipants();

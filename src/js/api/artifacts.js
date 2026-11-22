@@ -4,6 +4,38 @@
  */
 
 import { request } from './core.js';
+import { isSafeSessionBlobUrl, prepareFetch } from './url-safety.js';
+
+/**
+ * Reduce a server-supplied download filename to a single safe basename.
+ *
+ * Content-Disposition is derived data: a compromised or MITM'd server can put
+ * path separators, control characters or quotes in it. Assigning that string
+ * to an anchor's `download` attribute is a filename/path-injection sink, so
+ * keep only the last path component and strip anything unsafe. Mirrors the
+ * same invariant already enforced for downloadDataExport() in users.js.
+ *
+ * @param {*} value
+ * @param {string} [fallback]
+ * @returns {string}
+ */
+function sanitizeDownloadFilename(value, fallback = "download.bin") {
+  let name = typeof value === "string" ? value : "";
+  try {
+    name = decodeURIComponent(name);
+  } catch {
+    // A literal '%' is legal in a filename; keep the raw value on decode failure.
+  }
+  name = name.split(/[\\/]/).pop() || "";
+  name = name.replace(/["'<>|]/g, "");
+  // Char-code filter avoids a no-control-regex lint error, same result.
+  name = Array.from(name).filter((ch) => {
+    const code = ch.charCodeAt(0);
+    return code >= 0x20 && code !== 0x7f;
+  }).join("");
+  name = name.replace(/^\.+/, "");
+  return name.slice(0, 200) || fallback;
+}
 
 /**
  * Resolve whether the delete affordance for an artifact may be shown.
@@ -27,13 +59,23 @@ import { request } from './core.js';
 export function resolveArtifactCanDelete(artifact, currentUser) {
   if (!artifact || typeof artifact !== 'object') return false;
   const perms = artifact.my_permissions;
-  if (perms && typeof perms === 'object' && typeof perms.can_delete === 'boolean') {
+  // Read the grant from an OWN property. A polluted Object.prototype that
+  // supplies `can_delete` must never fabricate delete rights for a viewer the
+  // server did not authorize. (Keeps fail-closed on an explicit own `false`.)
+  if (perms && typeof perms === 'object'
+      && Object.prototype.hasOwnProperty.call(perms, 'can_delete')
+      && typeof perms.can_delete === 'boolean') {
     return perms.can_delete;
   }
   if (!currentUser || typeof currentUser !== 'object') return false;
-  const myId = currentUser.id != null ? currentUser.id : currentUser.user_id;
+  const myId = Object.prototype.hasOwnProperty.call(currentUser, 'id') && currentUser.id != null
+    ? currentUser.id
+    : (Object.prototype.hasOwnProperty.call(currentUser, 'user_id') ? currentUser.user_id : undefined);
   if (myId == null || myId === '') return false;
-  return artifact.author_id != null && String(artifact.author_id) === String(myId);
+  // Identity is likewise read from own properties only, so a polluted
+  // `author_id` cannot manufacture an ownership match.
+  if (!Object.prototype.hasOwnProperty.call(artifact, 'author_id') || artifact.author_id == null) return false;
+  return String(artifact.author_id) === String(myId);
 }
 
 /**
@@ -234,9 +276,16 @@ async function exportArtifact(id, format = "html") {
   }
 
   try {
-    const response = await fetch(
+    const prepared = prepareFetch(
       `${base}/artifacts/${encodeURIComponent(String(id))}/export?export_format=${fmt}`,
-      { method: "GET", headers, credentials: "include" },
+      { credentials: "include", headers },
+    );
+    if (!prepared) {
+      return { error: { code: 0, message: "Refusing an unsafe fetch target" } };
+    }
+    const response = await fetch(
+      prepared.url,
+      { method: "GET", headers: prepared.headers, credentials: prepared.credentials },
     );
     if (!response.ok) {
       let message = `Export failed (${response.status})`;
@@ -260,8 +309,15 @@ async function exportArtifact(id, format = "html") {
         filename = match[1];
       }
     }
+    // Content-Disposition is server-derived; reduce it to a safe basename
+    // before it reaches the anchor's `download` attribute.
+    filename = sanitizeDownloadFilename(filename, `export.${fmt}`);
     const url = URL.createObjectURL(blob);
+    if (!isSafeSessionBlobUrl(url)) {
+      return { error: { code: 0, message: "Export produced an unsafe download URL" } };
+    }
     const anchor = document.createElement("a");
+    // Safe: a blob: URL minted by createObjectURL above, validated by the gate.
     anchor.href = url;
     anchor.download = filename;
     document.body.appendChild(anchor);

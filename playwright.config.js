@@ -115,7 +115,10 @@ export default defineConfig({
     // 13.0 min at 1 worker in CI job 30705 -- the job is the client
     // pipeline's critical path, so the second worker is worth ~5 min. Above
     // 2 the browsers starve the preview server and the backend, and the run
-    // gets slower, not faster.
+    // gets slower, not faster: four workers on pipeline #2513 (runner capped
+    // at four jobs, so the box had nothing else on it) took 15.3 min with 4
+    // flaky and 1 failed test, all page.waitForLoadState 30s timeouts, against
+    // 6.8 min at two on the same job in #2501.
     workers: process.env.CI ? 2 : undefined,
     reporter: [
         ['html', { outputFolder: 'test-results/html-report' }],

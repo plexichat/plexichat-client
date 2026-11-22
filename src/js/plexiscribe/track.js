@@ -163,3 +163,49 @@ export function toChangeRecords(ops, author, ts) {
     .filter((op) => op.type === "insert" || op.type === "delete")
     .map((op) => ({ type: op.type, text: op.text, author: author || "unknown", ts: ts || Date.now() }));
 }
+
+
+/**
+ * List `<ins>`/`<del>` markers in document order with author metadata.
+ * @param {string} html
+ * @returns {Array<{type:'insert'|'delete', text:string, author:string, start:number, end:number}>}
+ */
+export function listChanges(html) {
+  const out = [];
+  const re = /<(ins|del)\b([^>]*)>([\s\S]*?)<\/\1>/gi;
+  let match;
+  while ((match = re.exec(String(html == null ? '' : html))) !== null) {
+    const author = /data-tc-author="([^"]*)"/i.exec(match[2]);
+    const text = String(match[3] || '').replace(/<[^>]*>/g, '');
+    out.push({
+      type: match[1].toLowerCase() === 'ins' ? 'insert' : 'delete',
+      text,
+      author: author ? author[1] : 'unknown',
+      start: match.index,
+      end: match.index + match[0].length,
+    });
+  }
+  return out;
+}
+
+/**
+ * Accept or reject a single tracked change by its index in document order.
+ * Accepting an insertion keeps its text; accepting a deletion drops it, and
+ * rejecting does the inverse. All other markers are left untouched.
+ * @param {string} html
+ * @param {number} index
+ * @param {boolean} accept
+ * @returns {string}
+ */
+export function resolveChangeAt(html, index, accept) {
+  let seen = 0;
+  return String(html == null ? '' : html).replace(
+    /<(ins|del)\b[^>]*>([\s\S]*?)<\/\1>/gi,
+    (full, tag, inner) => {
+      if (seen++ !== index) return full;
+      const insertion = String(tag).toLowerCase() === 'ins';
+      if (accept) return insertion ? inner : '';
+      return insertion ? '' : inner;
+    }
+  );
+}

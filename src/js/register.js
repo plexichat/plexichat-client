@@ -21,6 +21,72 @@ document.addEventListener("DOMContentLoaded", initRegisterPage);
 let _capabilityDebounce = null;
 let _passwordValue = "";
 
+const MAX_SERVER_URL_LENGTH = 2048;
+
+/**
+ * True for a value that may seed the API server address. Mirrors the gate
+ * login.js applies to the same config/stored values: http(s) only, an explicit
+ * host, no embedded credentials, no control characters, no protocol-relative /
+ * backslash authority and a bounded length. register.js used to seed the API
+ * base from the *raw* PLEXICHAT_CONFIG.serverUrl, raw stored values and the
+ * field value with only a `startsWith("http")` check, so `//attacker.example`
+ * became `https:////attacker.example` and the registration POST — carrying the
+ * new account's email and password in its body — went to the attacker origin.
+ * The API fetch gate strips ambient cookies cross-origin but cannot protect a
+ * secret in the request body, so the address must be validated at the source.
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+function isValidServerAddress(value) {
+  if (typeof value !== "string") return false;
+  const candidate = value.trim();
+  if (!candidate || candidate.length > MAX_SERVER_URL_LENGTH) return false;
+  if (/^[\\/]{2}/.test(candidate)) return false;
+  for (let i = 0; i < candidate.length; i += 1) {
+    const code = candidate.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) return false;
+  }
+  // The URL parser treats a backslash as a slash for http(s), so it can build
+  // an authority form that hides the real host (`https:\evil.example`).
+  if (candidate.includes("\\")) return false;
+  try {
+    const base = (window.location && window.location.href)
+      ? window.location.href
+      : "https://localhost/";
+    const parsed = new URL(candidate, base);
+    return (parsed.protocol === "http:" || parsed.protocol === "https:")
+      && !!parsed.hostname && !parsed.username && !parsed.password;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Validate and normalize a server address into an absolute API base. Returns
+ * null for anything unsafe so callers fail closed before initializing the API
+ * client, posting credentials or persisting the address to storage.
+ * @param {unknown} value
+ * @returns {string|null}
+ */
+function normalizeServerAddress(value) {
+  if (!isValidServerAddress(value)) return null;
+  let base = value.trim().replace(/\/$/, "");
+  if (!/^https?:\/\//i.test(base)) base = "https://" + base;
+  if (!/^https?:\/\//i.test(base) || !isValidServerAddress(base)) return null;
+  return base;
+}
+
+/** First valid stored server address, or "" when none/poisoned. */
+function firstValidStoredServerAddress() {
+  for (const value of [
+    readStored("plexichat_server_url"),
+    readStored("plexichat_server_address"),
+  ]) {
+    if (isValidServerAddress(value)) return String(value).trim();
+  }
+  return "";
+}
+
 // ─── init ─────────────────────────────────────────────────────────────────────
 async function initRegisterPage() {
   const serverInput = document.getElementById("server-address");
@@ -30,14 +96,16 @@ async function initRegisterPage() {
   const form = document.getElementById("register-form");
 
   const cfg = window.PLEXICHAT_CONFIG || {};
-  const configuredUrl = (cfg.serverUrl || "").trim();
+  // Never trust the raw injected value: validate before displaying, persisting
+  // or using it as an API base (see isValidServerAddress).
+  const configuredUrl = isValidServerAddress(cfg.serverUrl)
+    ? String(cfg.serverUrl).trim()
+    : "";
   const hideField = cfg.hideServerField === true;
 
-  // Priority: config.js serverUrl > localStorage saved value
-  const saved =
-    localStorage.getItem("plexichat_server_url") ||
-    localStorage.getItem("plexichat_server_address") ||
-    "";
+  // Priority: config.js serverUrl > localStorage saved value. Both are
+  // validated so a poisoned stored address cannot survive a reload.
+  const saved = firstValidStoredServerAddress();
   const initial = configuredUrl || saved;
 
   if (serverInput) {
@@ -46,7 +114,7 @@ async function initRegisterPage() {
   }
 
   if (configuredUrl) {
-    localStorage.setItem("plexichat_server_url", configuredUrl);
+    writeStored("plexichat_server_url", configuredUrl);
   }
   if (serverGroup && hideField) {
     serverGroup.style.display = "none";
@@ -169,8 +237,13 @@ async function probeServer(url) {
     setServerDot("");
     return;
   }
-  let base = url.replace(/\/$/, "");
-  if (!base.startsWith("http")) base = "https://" + base;
+  // The probe initializes the API client with this address, so fail closed on
+  // an authority/credential/control-char value before handing it over.
+  const base = normalizeServerAddress(url);
+  if (!base) {
+    setServerDot("err", "invalid address");
+    return;
+  }
 
   window.PlexiAPI.init(base, null);
 
@@ -220,6 +293,25 @@ function setServerDot(state, tooltip = "") {
 }
 
 // ─── register form ────────────────────────────────────────────────────────────
+// Web storage can be refused (private browsing, policy, quota). The page still
+// has to boot and submit, so both helpers swallow the refusal and the server
+// address falls back to config.js or an empty field.
+function readStored(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStored(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Best-effort persistence only.
+  }
+}
+
 async function handleRegisterSubmit() {
   const serverInput = document.getElementById("server-address");
   const url = (serverInput?.value || "").trim();
@@ -227,11 +319,18 @@ async function handleRegisterSubmit() {
     showStatus("Please enter a server address");
     return;
   }
-  let base = url.replace(/\/$/, "");
-  if (!base.startsWith("http")) base = "https://" + base;
+  // The registration body carries the new account's email and password.
+  // Validate/normalize before the address reaches the API client or storage so
+  // a tampered config, a poisoned stored value or a crafted field cannot ship
+  // those credentials to an attacker origin.
+  const base = normalizeServerAddress(url);
+  if (!base) {
+    showStatus("Please enter a valid server address");
+    return;
+  }
 
   window.PlexiAPI.init(base, null);
-  localStorage.setItem("plexichat_server_url", base);
+  writeStored("plexichat_server_url", base);
 
   const username = document.getElementById("username")?.value?.trim() || "";
   const email = document.getElementById("email")?.value?.trim() || "";
@@ -323,4 +422,9 @@ function setSubmitLoading(loading, formId, label) {
   }
 }
 
-window.PlexiRegister = { initRegisterPage, handleRegisterSubmit };
+window.PlexiRegister = {
+  initRegisterPage,
+  handleRegisterSubmit,
+  isValidServerAddress,
+  normalizeServerAddress,
+};

@@ -34,9 +34,9 @@
     min-height: 84px;
 }
 
-.form-group input:focus,
-.form-group textarea:focus,
-.form-group select:focus {
+.form-group input:focus-visible,
+.form-group textarea:focus-visible,
+.form-group select:focus-visible {
     outline: none;
     border-color: var(--accent);
     box-shadow: 0 0 0 2px rgb(var(--accent-rgb), 0.12);
@@ -167,7 +167,10 @@
     top: 2px;
     left: 3px;
     box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
-    transition: left var(--dur) var(--ease-spring), transform var(--dur) var(--ease-spring);
+
+    /* Slide with a compositor-only transform. Animating `left` forced a
+       layout pass on every frame for every visible settings toggle. */
+    transition: transform var(--dur) var(--ease-spring);
 }
 
 .toggle input:checked + .toggle-slider {
@@ -176,7 +179,7 @@
 }
 
 .toggle input:checked + .toggle-slider::after {
-    left: 21px;
+    transform: translateX(18px);
 }
 
 .toggle input:focus-visible + .toggle-slider {
@@ -236,7 +239,11 @@ input[type="range"] {
     height: 6px;
     background: var(--bg-tertiary);
     border-radius: 3px;
-    outline: none;
+}
+
+input[type="range"]:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
 }
 
 input[type="range"]::-webkit-slider-thumb {
@@ -279,7 +286,7 @@ input[type="range"]::-moz-range-thumb {
 .emoji-trigger-btn,
 .sticker-trigger-btn {
     opacity: 0.7;
-    font-size: 20px;
+    font-size: var(--text-xl);
     width: 36px;
     height: 36px;
     padding: 0;
@@ -303,13 +310,14 @@ input[type="range"]::-moz-range-thumb {
     background: transparent;
     border: none;
     color: var(--text-primary);
-    font-size: 16px;
+    font-size: var(--text-base);
     padding: 8px 10px;
     min-width: 0;
 }
 
-.input-wrapper input:focus {
-    outline: none;
+.input-wrapper input:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
 }
 
 .input-wrapper input::placeholder {
@@ -355,7 +363,7 @@ input[type="range"]::-moz-range-thumb {
 .char-count {
     display: block;
     text-align: right;
-    font-size: 11px;
+    font-size: var(--text-2xs);
     color: var(--text-muted);
     margin-top: 4px;
 }
@@ -388,7 +396,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .forgot-password-link {
-    font-size: 13px;
+    font-size: 0.8125rem;
     color: var(--accent);
     text-decoration: none;
     transition: color 0.15s ease;
@@ -477,7 +485,7 @@ input[type="range"]::-moz-range-thumb {
     border: none;
     background: transparent;
     color: var(--text-primary);
-    font-size: 15px;
+    font-size: 0.9375rem;
     line-height: 1.5;
     padding: 13px 16px 6px;
     resize: none;
@@ -486,8 +494,9 @@ input[type="range"]::-moz-range-thumb {
     font-family: inherit;
 }
 
-.composer-input:focus {
-    outline: none;
+.composer-input:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
 }
 
 .composer-input::placeholder {

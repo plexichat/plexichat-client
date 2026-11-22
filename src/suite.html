@@ -6,16 +6,15 @@
         <title>PlexiSuite</title>
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <link rel="apple-touch-icon" href="/favicon.svg" />
-        <link
-            href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
-            rel="stylesheet"
-        />
-        <script src="/config.js?v=a.1.0-131"></script>
+        <link rel="preload" href="/fonts/inter/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+        <script src="/config.js?v=1.0.0a147"></script>
         <script src="/js/theme-init.js"></script>
         <link rel="stylesheet" href="/css/entry-main.css" />
         <script src="/js/suite-hash-capture.js"></script>
     </head>
     <body class="suite-page">
+        <!-- Single polite status region for the whole suite chrome. -->
+        <div id="suite-live-status" class="suite-sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
         <!-- Ambient background effects for Next theme -->
         <div class="ambient-bg" aria-hidden="true"></div>
         <div class="ambient-grid" aria-hidden="true"></div>
@@ -23,89 +22,59 @@
         <div class="ambient-arc ambient-arc-2" aria-hidden="true"></div>
 
         <div class="suite-frame">
-            <!-- App rail: PlexiSuite owns the full browser viewport. Chat is
-                 just the first app in the rail, not the host of this shell. -->
+            <!-- App rail: one Plexichat mark for the whole suite, then the apps. -->
             <aside class="suite-rail" aria-label="PlexiSuite apps">
                 <button
                     type="button"
                     class="suite-rail-brand"
                     id="plexisuite-home-btn"
-                    title="PlexiSuite home"
-                    aria-label="PlexiSuite home"
+                    title="Open PlexiSuite apps"
+                    aria-label="Open PlexiSuite app launcher"
+                    aria-haspopup="dialog"
+                    aria-expanded="false"
+                    aria-controls="suite-app-picker"
                 >
-                    <i class="ph ph-squares-four"></i>
+                    <img src="/favicon.svg" alt="" />
                 </button>
                 <nav class="suite-rail-nav" id="suite-rail-nav">
-                    <button
-                        type="button"
-                        class="suite-rail-item"
-                        data-suite-app="plexichat"
-                        title="Plexichat"
-                    >
+                    <button type="button" class="suite-rail-item" data-suite-app="plexichat" title="Plexichat (Chat)">
                         <i class="ph ph-chat-circle"></i>
-                        <span class="suite-rail-label">Plexichat</span>
+                        <span class="suite-rail-label">Chat</span>
                     </button>
-                    <button
-                        type="button"
-                        class="suite-rail-item"
-                        data-suite-app="plexiscribe"
-                        title="PlexiScribe"
-                    >
-                        <i class="ph ph-notebook"></i>
-                        <span class="suite-rail-label">PlexiScribe</span>
-                    </button>
-                    <button
-                        type="button"
-                        class="suite-rail-item"
-                        data-suite-app="plexiscript"
-                        title="PlexiScript"
-                    >
-                        <i class="ph ph-code"></i>
-                        <span class="suite-rail-label">PlexiScript</span>
-                    </button>
-                    <button
-                        type="button"
-                        class="suite-rail-item"
-                        data-suite-app="plexiboard"
-                        title="PlexiBoard"
-                    >
-                        <i class="ph ph-chalkboard"></i>
-                        <span class="suite-rail-label">PlexiBoard</span>
-                    </button>
-                    <button
-                        type="button"
-                        class="suite-rail-item"
-                        data-suite-app="plexisum"
-                        title="PlexiSum"
-                    >
+                    <button type="button" class="suite-rail-item" data-suite-app="plexisum" title="Plexisum (Sum)">
                         <i class="ph ph-table"></i>
-                        <span class="suite-rail-label">PlexiSum</span>
+                        <span class="suite-rail-label">Sum</span>
                     </button>
-                    <button
-                        type="button"
-                        class="suite-rail-item"
-                        data-suite-app="plexistash"
-                        title="PlexiStash"
-                    >
+                    <button type="button" class="suite-rail-item" data-suite-app="plexiscribe" title="Plexiscribe (Scribe)">
+                        <i class="ph ph-notebook"></i>
+                        <span class="suite-rail-label">Scribe</span>
+                    </button>
+                    <button type="button" class="suite-rail-item" data-suite-app="plexiscript" title="Plexiscript (Script)">
+                        <i class="ph ph-code"></i>
+                        <span class="suite-rail-label">Script</span>
+                    </button>
+                    <button type="button" class="suite-rail-item" data-suite-app="plexiboard" title="Plexiboard (Board)">
+                        <i class="ph ph-chalkboard"></i>
+                        <span class="suite-rail-label">Board</span>
+                    </button>
+                    <button type="button" class="suite-rail-item" data-suite-app="plexistash" title="Plexistash (Stash)">
                         <i class="ph ph-vault"></i>
-                        <span class="suite-rail-label">PlexiStash</span>
+                        <span class="suite-rail-label">Stash</span>
                     </button>
                 </nav>
                 <div class="suite-rail-footer">
-                    <a
-                        class="suite-rail-item"
-                        href="/settings"
-                        title="Settings"
-                        id="suite-settings-link"
-                    >
+                    <a class="suite-rail-item" href="/settings" title="Settings" id="suite-settings-link">
                         <i class="ph ph-gear-six"></i>
                         <span class="suite-rail-label">Settings</span>
                     </a>
                 </div>
             </aside>
 
+            <!-- M365-style waffle: the Plexichat mark opens the app picker. -->
+            <div class="suite-app-picker hidden" id="suite-app-picker" role="dialog" aria-label="PlexiSuite apps"></div>
+
             <div class="suite-main">
-                <!-- Top bar: current app name, global search, create, account -->
+                <!-- Top bar: current app name, global search, account -->
                 <header class="suite-topbar">
                     <div class="suite-topbar-brand">
                         <p class="suite-topbar-eyebrow">PlexiSuite</p>
@@ -116,44 +85,85 @@
                         <input
                             id="suite-global-search"
                             type="search"
-                            placeholder="Search your PlexiSuite"
-                            aria-label="Search your PlexiSuite"
+                            placeholder="Search PlexiSuite"
+                            aria-label="Search PlexiSuite"
                             autocomplete="off"
                         />
                     </label>
+                    <p class="suite-context-restore hidden" id="suite-context-restore" role="note"></p>
                     <div class="suite-topbar-actions">
-                        <button
-                            class="btn btn-primary"
-                            id="suite-new-btn"
-                            type="button"
-                        >
-                            <i class="ph ph-plus" aria-hidden="true"></i>
-                            <span>New</span>
-                        </button>
-                        <div
-                            class="suite-user"
-                            id="suite-user"
-                            title="Your account"
-                        >
-                            <span
-                                class="suite-user-avatar"
-                                id="suite-user-avatar"
-                                aria-hidden="true"
-                                >?</span
-                            >
+                        <div class="suite-user" id="suite-user" title="Your account">
+                            <span class="suite-user-avatar" id="suite-user-avatar" aria-hidden="true">?</span>
                         </div>
                     </div>
                 </header>
 
-                <!-- Stage: hosts the existing PlexiSuite launcher shell.
-                     The chat sidebars / members list / artifact pane are
-                     deliberately absent: they belong to the chat app. -->
+                <!-- Persistent ribbon: grouped commands, not a row of loose buttons. -->
+                <div class="suite-ribbon" id="suite-ribbon" aria-label="PlexiSuite commands">
+                    <div class="suite-ribbon-app">
+                        <i class="ph ph-squares-four" id="suite-ribbon-app-icon" aria-hidden="true"></i>
+                        <span id="suite-ribbon-app">Home</span>
+                    </div>
+                    <div class="suite-ribbon-group">
+                        <span class="suite-ribbon-label">Create</span>
+                        <div class="suite-ribbon-row">
+                            <button type="button" class="suite-ribbon-btn is-primary" data-suite-command="new">
+                                <i class="ph ph-plus" aria-hidden="true"></i><span>New</span>
+                            </button>
+                            <button type="button" class="suite-ribbon-btn" data-suite-command="browse">
+                                <i class="ph ph-folder-open" aria-hidden="true"></i><span>Browse</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="suite-ribbon-group">
+                        <span class="suite-ribbon-label">Find</span>
+                        <div class="suite-ribbon-row">
+                            <button type="button" class="suite-ribbon-btn" data-suite-command="search">
+                                <i class="ph ph-magnifying-glass" aria-hidden="true"></i><span>Search</span>
+                            </button>
+                            <button type="button" class="suite-ribbon-btn" data-suite-command="home">
+                                <i class="ph ph-house" aria-hidden="true"></i><span>Home</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="suite-ribbon-group suite-ribbon-group-right">
+                        <span class="suite-ribbon-label">Account</span>
+                        <div class="suite-ribbon-row">
+                            <div class="suite-settings">
+                                <button
+                                    type="button"
+                                    class="suite-ribbon-btn"
+                                    id="suite-settings-btn"
+                                    aria-haspopup="true"
+                                    aria-expanded="false"
+                                    aria-controls="suite-settings-menu"
+                                >
+                                    <i class="ph ph-gear-six" aria-hidden="true"></i><span>Settings</span>
+                                    <i class="ph ph-caret-down" aria-hidden="true"></i>
+                                </button>
+                                <div class="suite-settings-menu hidden" id="suite-settings-menu" role="menu" aria-label="Settings">
+                                    <a href="/settings#account" role="menuitem">Account settings</a>
+                                    <p class="suite-settings-heading">App settings</p>
+                                    <a href="/settings#plexisum" role="menuitem">Sum</a>
+                                    <a href="/settings#plexiscribe" role="menuitem">Scribe</a>
+                                    <a href="/settings#plexiscript" role="menuitem">Script</a>
+                                    <a href="/settings#whiteboard" role="menuitem">Board</a>
+                                    <a href="/settings#plexistash" role="menuitem">Stash</a>
+                                    <div class="suite-settings-sep" role="separator"></div>
+                                    <button type="button" data-suite-command="home" role="menuitem">Suite home</button>
+                                    <a href="/app" role="menuitem">Back to Chat</a>
+                                </div>
+                            </div>
+                            <a class="suite-ribbon-btn" href="/app" title="Back to Chat">
+                                <i class="ph ph-chat-circle" aria-hidden="true"></i><span>Chat</span>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Stage: hosts the existing PlexiSuite launcher shell. -->
                 <div class="suite-stage" id="suite-stage">
-                    <section
-                        class="plexisuite-shell"
-                        id="plexisuite-shell"
-                        aria-label="PlexiSuite"
-                    >
+                    <section class="plexisuite-shell" id="plexisuite-shell" aria-label="PlexiSuite">
                         <header class="plexisuite-header">
                             <div class="plexisuite-brand">
                                 <div class="plexisuite-brand-mark" aria-hidden="true"><i class="ph ph-squares-four"></i></div>
@@ -179,10 +189,17 @@
                         <div class="plexisuite-switcher hidden" id="plexisuite-switcher" role="menu" aria-label="PlexiSuite apps"></div>
                         <div class="plexisuite-content" id="plexisuite-content">
                             <div class="plexisuite-hero" id="plexisuite-hero"></div>
+                            <div class="plexisuite-jump" id="plexisuite-jump-section" hidden>
+                                <div class="plexisuite-section-heading">
+                                    <div><p class="plexisuite-kicker">Continue</p><h2>Jump back in</h2></div>
+                                    <span class="plexisuite-section-note" id="plexisuite-jump-status" role="status" aria-live="polite"></span>
+                                </div>
+                                <div class="plexisuite-jump-grid" id="plexisuite-jump-grid"></div>
+                            </div>
                             <div class="plexisuite-toolbar">
                                 <label class="plexisuite-search">
                                     <i class="ph ph-magnifying-glass"></i>
-                                    <input id="plexisuite-search" type="search" placeholder="Search your PlexiSuite" aria-label="Search your PlexiSuite" />
+                                    <input id="plexisuite-search" type="search" placeholder="Search PlexiSuite" aria-label="Search PlexiSuite" />
                                 </label>
                                 <button class="btn btn-primary" id="plexisuite-create-btn" type="button">
                                     <i class="ph ph-plus"></i><span>New</span>
@@ -215,6 +232,12 @@
                 </div>
             </div>
         </div>
+
+        <!-- Global command palette (Ctrl/Cmd+K), populated by suite/shell.js. -->
+        <div class="suite-command-palette hidden" id="suite-command-palette" aria-label="Command palette"></div>
+
+        <!-- Keyboard shortcut cheatsheet (?), populated by suite/shell.js. -->
+        <div class="suite-shortcuts-overlay hidden" id="suite-shortcuts-overlay" aria-label="Keyboard shortcuts"></div>
 
         <div id="plexichat-config" class="hidden"
             data-api-url=""

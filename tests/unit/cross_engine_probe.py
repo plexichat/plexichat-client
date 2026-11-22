@@ -95,10 +95,25 @@ def _cells(table: Dict[str, Any]) -> Grid:
     return cells
 
 
-# The name the engine's modules are imported under here. It is deliberately not
-# ``src.core.suite.sum``: see the module docstring for why the application's
-# package initialisers are skipped.
-_ENGINE_PACKAGE = "plexisum_formula_engine"
+# The names the engine's modules are imported under here. They are deliberately
+# not ``src.core.suite.sum``: see the module docstring for why the application's
+# package initialisers are skipped. The engine is nested one level down so its
+# ``from ..boundaries import ...`` resolves to a sibling of ``sum`` inside the
+# synthetic root, rather than escaping a top-level package.
+_ENGINE_ROOT = "plexisum_formula_engine"
+_ENGINE_PACKAGE = f"{_ENGINE_ROOT}.sum"
+
+
+def _synthetic_package(name: str, directory: Path) -> None:
+    """Register a package with a search path but no executable ``__init__``.
+
+    A synthetic parent lets a relative import (or an absolute ``src.core``
+    import) resolve inside the checkout without running the real package
+    initialisers, which pull in the database/auth stack and PyYAML.
+    """
+    spec = importlib.machinery.ModuleSpec(name, None, is_package=True)
+    spec.submodule_search_locations = [str(directory)]
+    sys.modules[name] = importlib.util.module_from_spec(spec)
 
 
 def _load_evaluator(server: Path) -> Any:
@@ -107,19 +122,24 @@ def _load_evaluator(server: Path) -> Any:
     @param server - The server checkout root.
     @returns The evaluator class the engine module exports.
     """
-    directory = server / "src" / "core" / "suite" / "sum"
+    suite = server / "src" / "core" / "suite"
+    directory = suite / "sum"
     entry = directory / "formulas.py"
     if not entry.is_file():
         raise SystemExit(f"{server} has no PlexiSum engine at {entry}")
 
-    # A synthetic package whose search path *is* the engine's directory, so the
-    # engine's ``from ._formula_core import ...`` imports resolve inside it
-    # without any of the real parent packages being executed.
-    package_spec = importlib.machinery.ModuleSpec(
-        _ENGINE_PACKAGE, None, is_package=True
-    )
-    package_spec.submodule_search_locations = [str(directory)]
-    sys.modules[_ENGINE_PACKAGE] = importlib.util.module_from_spec(package_spec)
+    # A synthetic root whose search path is the suite directory gives ``sum`` a
+    # parent package, so ``from ..boundaries import ...`` in the engine resolves
+    # to the suite's dependency-free ``boundaries`` module. ``boundaries`` in
+    # turn imports ``src.core.security.hardening`` absolutely; synthetic parents
+    # for that chain keep the real ``src``/``core`` initialisers (and their
+    # third-party imports) from running. ``hardening`` and ``boundaries`` are
+    # both standard-library-only, so ``python -S`` still works.
+    _synthetic_package(_ENGINE_ROOT, suite)
+    _synthetic_package(_ENGINE_PACKAGE, directory)
+    _synthetic_package("src", server / "src")
+    _synthetic_package("src.core", server / "src" / "core")
+    _synthetic_package("src.core.security", server / "src" / "core" / "security")
 
     spec = importlib.util.spec_from_file_location(f"{_ENGINE_PACKAGE}.formulas", entry)
     if spec is None or spec.loader is None:

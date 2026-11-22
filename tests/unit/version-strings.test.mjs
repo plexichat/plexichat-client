@@ -38,7 +38,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
-const VERSION_TAG = /^[abcr]\.\d+\.\d+-\d+$/;
+const VERSION_TAG = /^(\d+)\.(\d+)\.(\d+)(?:(a|b|rc)(\d+))?(?:\.post(\d+))?(?:\.dev(\d+))?(?:\+(.+))?$/;
 
 const read = (path) => readFileSync(join(ROOT, path), 'utf8');
 
@@ -51,15 +51,15 @@ const PUBLISHED_CLAIMS = [
     ['public/config.js', /^\s*version: "([^"]+)"/m, 'dev-server runtime config'],
     ['src/js/api/core.js', /window\.PLEXICHAT_CONFIG\?\.version \|\| "([^"]+)"/m, 'client version fallback'],
     ['README.md', /The app version is `([^`]+)`/, "README 'app version' line"],
-    ['README.md', /^git push origin ([abcr]\.\d+\.\d+-\d+)$/m, 'README release-tag example'],
+    ['README.md', /^git push origin (\d+\.\d+\.\d+(?:(a|b|rc)\d+)?)?$/m, 'README release-tag example'],
     ['src/README.md', /`version` to `([^`]+)`/, 'src README package.json description'],
-    ['docs/README.md', /package\.json:3\s+# Version ([abcr]\.\d+\.\d+-\d+)/, 'docs tree version comment'],
+    ['docs/README.md', /package\.json:3\s+# Version (\d+\.\d+\.\d+(?:(a|b|rc)\d+)?)/, 'docs tree version comment'],
     ['docs/deployment.md', /The current version is `([^`]+)`/, 'deployment doc version claim'],
     ['docs/deployment.md', /— version `([^`]+)`/, 'deployment doc build line'],
 ];
 
 test('package.json publishes a well-formed release version', () => {
-    assert.match(VERSION, VERSION_TAG, `package.json version ${JSON.stringify(VERSION)} is not a.X.Y-N`);
+    assert.match(VERSION, VERSION_TAG, `package.json version ${JSON.stringify(VERSION)} is not PEP 440`);
 });
 
 for (const [path, pattern, note] of PUBLISHED_CLAIMS) {

@@ -1,4 +1,5 @@
-import { getLoadingMessage } from './loading.js';
+import { getLoadingMessage, renderSpinner } from './loading.js';
+import { escapeHtml } from './sanitize.js';
 
 /**
  * Show loading state in an element
@@ -12,7 +13,10 @@ export function showElementLoading(container, message = 'Loading...') {
 
     const el = document.createElement('div');
     el.className = 'skeleton-loading-overlay pcx-loading-overlay';
-    el.innerHTML = `${window.renderSpinner('md', 'orbital')}<span class="pcx-loading-message">${window.escapeHtml(getLoadingMessage(message))}</span>`;
+    // Import the escaper and the spinner instead of reading them off window:
+    // this runs during the first paint of the suite shell, before the shared UI
+    // barrel has installed those bridges.
+    el.innerHTML = `${renderSpinner('md', 'orbital')}<span class="pcx-loading-message">${escapeHtml(getLoadingMessage(message))}</span>`;
     container.appendChild(el);
 }
 

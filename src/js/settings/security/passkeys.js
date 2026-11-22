@@ -82,10 +82,10 @@ export async function loadPasskeys() {
                         </div>
                     </div>
                     <div class="passkey-actions">
-                        <button class="btn btn-small btn-icon rename-passkey-btn" title="Rename" data-id="${settingsEscapeAttribute(pk.id)}">
+                        <button class="btn btn-small btn-icon rename-passkey-btn" title="Rename" aria-label="Rename passkey" data-id="${settingsEscapeAttribute(pk.id)}">
                             <i class="ph ph-pencil-simple"></i>
                         </button>
-                        <button class="btn btn-small btn-icon btn-danger revoke-passkey-btn" title="Remove" data-id="${settingsEscapeAttribute(pk.id)}">
+                        <button class="btn btn-small btn-icon btn-danger revoke-passkey-btn" title="Remove" aria-label="Remove passkey" data-id="${settingsEscapeAttribute(pk.id)}">
                             <i class="ph ph-trash"></i>
                         </button>
                     </div>

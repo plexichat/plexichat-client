@@ -1,0 +1,168 @@
+// Launcher filter bar: owner, type, date, collection and pinned.
+//
+// Pure matching plus a small accessible control. Filters are applied on top of
+// whatever the domain loader already fetched, so they stay instant and never
+// widen the data the server is asked for.
+
+export const FILTER_FIELDS = Object.freeze(['owner', 'type', 'date', 'collection', 'pinned']);
+export const DATE_OPTIONS = Object.freeze(['any', 'today', 'week', 'month']);
+
+export function createFilterState() {
+    return { owner: '', type: '', date: 'any', collection: '', pinned: false };
+}
+
+/** Coerce arbitrary values to a bounded, renderable filter state. */
+export function normalizeFilters(input = {}) {
+    const source = input && typeof input === 'object' ? input : {};
+    return {
+        owner: String(source.owner || ''),
+        type: String(source.type || ''),
+        date: DATE_OPTIONS.includes(source.date) ? source.date : 'any',
+        collection: String(source.collection || ''),
+        pinned: Boolean(source.pinned),
+    };
+}
+
+export function hasActiveFilters(filters = {}) {
+    const f = normalizeFilters(filters);
+    return Boolean(f.owner || f.type || f.collection || f.pinned || f.date !== 'any');
+}
+
+function itemTime(item) {
+    const raw = item?.updated_at ?? item?.updatedAt ?? item?.created_at ?? item?.createdAt ?? 0;
+    const value = Number(raw);
+    return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+function matchesDate(item, range, now = Date.now()) {
+    if (range === 'any') return true;
+    const time = itemTime(item);
+    if (!time) return false;
+    const day = 24 * 60 * 60 * 1000;
+    const windows = { today: day, week: 7 * day, month: 30 * day };
+    const span = windows[range];
+    return span ? (now - time) <= span : true;
+}
+
+function ownerOf(item) {
+    return String(
+        item?.owner_id ?? item?.ownerId ?? item?.owner
+        ?? item?.owner_name ?? item?.ownerName ?? '',
+    ).toLowerCase();
+}
+
+/**
+ * True when an item satisfies every active filter. Empty/inactive fields match
+ * everything, so a default filter state is a no-op on the list.
+ */
+export function matchesFilters(item, filters = {}, now = Date.now()) {
+    const f = normalizeFilters(filters);
+    if (!item || typeof item !== 'object') return false;
+    if (f.owner && !ownerOf(item).includes(f.owner.toLowerCase())) return false;
+    if (f.type) {
+        const type = String(item.item_type ?? item.type ?? '').toLowerCase();
+        if (type !== f.type.toLowerCase()) return false;
+    }
+    if (f.collection) {
+        const collection = String(item.collection_id ?? item.collectionId ?? '').toLowerCase();
+        if (collection !== f.collection.toLowerCase()) return false;
+    }
+    if (f.pinned && !item.pinned) return false;
+    if (!matchesDate(item, f.date, now)) return false;
+    return true;
+}
+
+// Filter state is kept per app in-memory; a fresh list render reuses it.
+const byApp = new Map();
+
+export function getFilters(appId = 'plexistash') {
+    return byApp.get(appId) || createFilterState();
+}
+
+export function setFilters(appId, filters) {
+    byApp.set(appId, normalizeFilters(filters));
+    return getFilters(appId);
+}
+
+function labeledSelect(label, options, value, onChange) {
+    const wrap = document.createElement('label');
+    wrap.className = 'plexisuite-filter-field';
+    const title = document.createElement('span');
+    title.textContent = label;
+    wrap.appendChild(title);
+    const select = document.createElement('select');
+    for (const option of options) {
+        const el = document.createElement('option');
+        el.value = String(option.value);
+        el.textContent = option.label;
+        if (String(option.value) === String(value)) el.selected = true;
+        select.appendChild(el);
+    }
+    select.value = String(value);
+    select.addEventListener('change', () => onChange(select.value));
+    wrap.appendChild(select);
+    return wrap;
+}
+
+/**
+ * Render the filter bar. Every change produces a full normalized state object
+ * so callers can persist/apply it without re-reading individual controls.
+ *
+ * @param {{filters?: Object, collections?: Array, onChange?: (filters: Object) => void}} [options]
+ * @returns {HTMLElement}
+ */
+export function renderFilterBar({ filters, collections = [], onChange } = {}) {
+    const current = normalizeFilters(filters);
+    const root = document.createElement('div');
+    root.className = 'plexisuite-filter-bar';
+    root.setAttribute('role', 'group');
+    root.setAttribute('aria-label', 'Filter items');
+
+    const emit = (patch) => onChange?.(normalizeFilters({ ...current, ...patch }));
+
+    const owner = document.createElement('label');
+    owner.className = 'plexisuite-filter-field';
+    const ownerTitle = document.createElement('span');
+    ownerTitle.textContent = 'Owner';
+    const ownerInput = document.createElement('input');
+    ownerInput.type = 'search';
+    ownerInput.placeholder = 'Any owner';
+    ownerInput.value = current.owner;
+    ownerInput.addEventListener('input', () => emit({ owner: ownerInput.value }));
+    owner.append(ownerTitle, ownerInput);
+    root.appendChild(owner);
+
+    root.appendChild(labeledSelect('Type', [
+        { value: '', label: 'Any type' },
+        { value: 'file', label: 'File' },
+        { value: 'note', label: 'Note' },
+        { value: 'link', label: 'Link' },
+    ], current.type, (value) => emit({ type: value })));
+
+    root.appendChild(labeledSelect('Date', [
+        { value: 'any', label: 'Any time' },
+        { value: 'today', label: 'Today' },
+        { value: 'week', label: 'This week' },
+        { value: 'month', label: 'This month' },
+    ], current.date, (value) => emit({ date: value })));
+
+    const collectionOptions = [{ value: '', label: 'Any collection' }];
+    if (Array.isArray(collections)) {
+        for (const collection of collections) {
+            collectionOptions.push({ value: String(collection.id), label: collection.name || 'Untitled' });
+        }
+    }
+    root.appendChild(labeledSelect('Collection', collectionOptions, current.collection,
+        (value) => emit({ collection: value })));
+
+    const pinnedLabel = document.createElement('label');
+    pinnedLabel.className = 'plexisuite-filter-field plexisuite-filter-pinned';
+    const pinned = document.createElement('input');
+    pinned.type = 'checkbox';
+    pinned.checked = current.pinned;
+    pinned.addEventListener('change', () => emit({ pinned: pinned.checked }));
+    pinnedLabel.append(pinned, document.createTextNode(' Pinned only'));
+    root.appendChild(pinnedLabel);
+
+    return root;
+}

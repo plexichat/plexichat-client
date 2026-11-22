@@ -32,7 +32,7 @@ You find all 6 files in `src/css/layout/`.
 +-----------------------------------------------------------------+
 ```
 
-You set the frame in `src/css/themes/next.css:19` (`body.theme-next .app-container` is `display: flex` with `height: 100vh` and `padding-top: var(--next-topbar-height)`).
+You set the frame in `src/css/themes/next.css:19` (`body.theme-next .app-container` is `display: flex` with `height: 100dvh` and `padding-top: var(--next-topbar-height)`).
 
 You use a fixed top bar for servers in `src/css/themes/next.css:29` (`body.theme-next .server-sidebar` is `position: fixed` with `height: var(--next-topbar-height)`).
 

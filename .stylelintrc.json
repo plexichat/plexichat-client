@@ -16,7 +16,10 @@
     "keyframes-name-pattern": null,
     "declaration-block-single-line-max-declarations": null,
     "selector-not-notation": null,
-    "annotation-no-unknown": null
+    "annotation-no-unknown": null,
+    "declaration-property-value-disallowed-list": {
+      "font-size": ["/\\bpx\\b/"]
+    }
   },
   "ignoreFiles": ["node_modules/**", "test-results/**", "dist/**"]
 }

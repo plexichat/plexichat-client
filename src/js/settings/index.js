@@ -9,12 +9,14 @@ import { setupDataExport } from './account/data-export.js';
 import { setupAvatar } from './profile/index.js';
 import { setupTheme } from './appearance/index.js';
 import { loadSessions } from './sessions/index.js';
+import { loadDevices } from './sessions/devices.js';
 import { loadServerConfig, checkConnection } from './connection/index.js';
 import { loadApplications } from './applications/index.js';
 import { setupNavigation } from './navigation.js';
 import { setupForms } from './forms.js';
 import { setupLogout } from './logout.js';
 import { loadCloudSettingsForSettingsPage } from './account/cloud-settings.js';
+import { readLocalSetting } from './storage.js';
 
 /**
  * Main initialization function
@@ -30,7 +32,7 @@ export async function init() {
     const configUrl = (cfg.serverUrl || "").trim();
     const savedApiUrl =
         configUrl ||
-        localStorage.getItem("plexichat_server_url") ||
+        readLocalSetting("plexichat_server_url") ||
         window.PLEXICHAT_DEFAULT_SERVER ||
         window.location.origin;
     if (!window.PLEXICHAT_API_READY) {
@@ -87,7 +89,7 @@ export async function init() {
     }
 
     try {
-        const savedStatus = localStorage.getItem('plexichat-connected-status') || 'online';
+        const savedStatus = readLocalSetting('plexichat-connected-status', 'online');
         const presenceSelect = document.getElementById('presence-status');
         if (presenceSelect) {
             presenceSelect.value = savedStatus;
@@ -121,6 +123,12 @@ export async function init() {
         await loadSessions();
     } catch (e) {
         console.error('Error loading sessions:', e);
+    }
+
+    try {
+        await loadDevices();
+    } catch (e) {
+        console.error('Error loading devices:', e);
     }
 
     try {
@@ -178,6 +186,8 @@ export {
 } from './sessions/index.js';
 
 export { setupSessionSettings } from './sessions/settings.js';
+
+export { loadDevices, renameDevice, revokeDevice } from './sessions/devices.js';
 
 export {
     setupTheme,

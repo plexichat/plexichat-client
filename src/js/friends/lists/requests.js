@@ -9,15 +9,15 @@ export function createFriendRequestItem(rel) {
     item.dataset.userId = rel.user_id;
 
     const displayName = rel.username || 'User ' + String(rel.user_id).slice(-4);
-    const messageHtml = rel.message ? `<span class="friend-request-message">"${window.escapeHtml(rel.message)}"</span>` : '';
-    const initials = typeof getAvatarInitials === 'function' ? getAvatarInitials(displayName) : displayName.charAt(0).toUpperCase();
+    const messageHtml = rel.message ? `<span class="friend-request-message">"${safeHtmlText(rel.message)}"</span>` : '';
+    const initials = safeInitials(displayName);
 
     item.innerHTML = `
-        <div class="friend-avatar" style="background: ${getAvatarColor(rel.user_id)}">
+        <div class="friend-avatar" style="background: ${safeAvatarColor(rel.user_id)}">
             <span class="avatar-initials">${initials}</span>
         </div>
         <div class="friend-info">
-            <span class="friend-name">${window.escapeHtml(displayName)}</span>
+            <span class="friend-name">${safeHtmlText(displayName)}</span>
             <span class="friend-status">Incoming friend request</span>
             ${messageHtml}
         </div>
@@ -60,18 +60,18 @@ export function createOutgoingRequestItem(rel) {
     item.dataset.userId = rel.user_id;
 
     const displayName = rel.username || 'User ' + String(rel.user_id).slice(-4);
-    const initials = typeof getAvatarInitials === 'function' ? getAvatarInitials(displayName) : displayName.charAt(0).toUpperCase();
+    const initials = safeInitials(displayName);
 
     item.innerHTML = `
-        <div class="friend-avatar" style="background: ${getAvatarColor(rel.user_id)}">
+        <div class="friend-avatar" style="background: ${safeAvatarColor(rel.user_id)}">
             <span class="avatar-initials">${initials}</span>
         </div>
         <div class="friend-info">
-            <span class="friend-name">${window.escapeHtml(displayName)}</span>
+            <span class="friend-name">${safeHtmlText(displayName)}</span>
             <span class="friend-status">Outgoing friend request</span>
         </div>
         <div class="friend-buttons">
-            <button class="icon-btn cancel-btn" title="Cancel Request"><i class="ph ph-x"></i></button>
+            <button class="icon-btn cancel-btn" title="Cancel Request" aria-label="Cancel request"><i class="ph ph-x"></i></button>
         </div>
     `;
 
@@ -95,3 +95,4 @@ export function createOutgoingRequestItem(rel) {
 // Import dependencies (external modules are exposed as window globals)
 import { acceptFriendRequest, declineFriendRequest, cancelFriendRequest } from '../actions/requests.js';
 import { loadUserInfo } from '../profile/index.js';
+import { safeAvatarColor, safeHtmlText, safeInitials } from './render-safety.js';

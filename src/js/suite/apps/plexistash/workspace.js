@@ -23,8 +23,26 @@ import {
     uploadStashFile,
 } from '../../../api/stash.js';
 import { searchUsersGlobal } from '../../../api/search.js';
+// The share-panel title is interpolated into an `innerHTML` template, so it
+// must be escaped with the static escaper. The `window.escapeHtml` bridge is a
+// plain writable global (installed by ui/index.js); a clobbered bridge returns
+// the raw title and re-opens a stored-XSS path for attacker-influenced item
+// titles. Never read that mutable bridge here.
+import { escapeHtml } from '../../../ui/sanitize.js';
 import { createDebounceGate } from '../../shared/search.js';
 import { renderStashItemPreview } from './preview.js';
+import { safeAvatarUrl } from './media-url.js';
+import { createInlineRename, openDeleteDialog } from './dialogs.js';
+import { renderStashEmptyState } from './empty-states.js';
+import { attachFocusTrap, focusFirst } from './focus-trap.js';
+import { createVersionHistory, renderVersionCompare } from './versions.js';
+import {
+    createShareLink,
+    readMatrixPermissions,
+    renderPermissionMatrix,
+    renderShareLink,
+    renderShareSettings,
+} from './sharing.js';
 
 export function mountStashWorkspace(container, item, { onBack } = {}) {
     if (!container || !item) return;
@@ -73,6 +91,15 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
     title.className = 'plexistash-title';
     title.textContent = item.title || 'Untitled item';
     toolbar.appendChild(title);
+
+    const renameBtn = document.createElement('button');
+    renameBtn.type = 'button';
+    renameBtn.className = 'btn btn-secondary btn-sm plexistash-rename-btn';
+    renameBtn.append(createIcon('pencil-simple'));
+    renameBtn.appendChild(document.createTextNode(' Rename'));
+    renameBtn.setAttribute('aria-label', 'Rename this item');
+    renameBtn.addEventListener('click', () => beginRename(title, renameBtn));
+    toolbar.appendChild(renameBtn);
 
     const spacer = document.createElement('span');
     spacer.className = 'plexistash-toolbar-spacer';
@@ -206,6 +233,52 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         if (busy) setStatus(message || 'Working...');
     }
 
+    /** Swap the toolbar title for an inline editor, then persist a new name. */
+    function beginRename(titleEl, buttonEl) {
+        if (state.busy) return;
+        const previous = state.item.title || '';
+        titleEl.classList.add('hidden');
+        buttonEl.classList.add('hidden');
+        const editor = createInlineRename({
+            value: previous,
+            label: 'Item name',
+            onCancel: () => {
+                editor.remove();
+                titleEl.classList.remove('hidden');
+                buttonEl.classList.remove('hidden');
+                titleEl.focus?.();
+            },
+            onCommit: async (name) => {
+                if (name === previous) {
+                    editor.remove();
+                    titleEl.classList.remove('hidden');
+                    buttonEl.classList.remove('hidden');
+                    return;
+                }
+                setBusy(true, 'Renaming...');
+                const result = await updateStashItem(state.itemId, { title: name });
+                setBusy(false);
+                const updated = result?.item || result?.data || result;
+                if (result?.error || !updated?.id) {
+                    window.showToast(`Could not rename: ${result?.error?.message || 'request failed'}`, 'error');
+                    editor.remove();
+                    titleEl.classList.remove('hidden');
+                    buttonEl.classList.remove('hidden');
+                    return;
+                }
+                state.item = updated;
+                titleEl.textContent = state.item.title || 'Untitled item';
+                root.setAttribute('aria-label', `${state.item.title || 'Item'} stash workspace`);
+                editor.remove();
+                titleEl.classList.remove('hidden');
+                buttonEl.classList.remove('hidden');
+                window.showToast('Renamed', 'success');
+                setStatus('');
+            },
+        });
+        toolbar.insertBefore(editor, renameBtn.nextSibling);
+    }
+
     // ---- Render -----------------------------------------------------------
 
     function renderFields() {
@@ -266,29 +339,65 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         listEl.innerHTML = '';
         if (!Array.isArray(versions) || !versions.length) {
             statusElV.textContent = 'No versions yet';
+            listEl.appendChild(renderStashEmptyState({
+                variant: 'no-versions',
+                context: 'Versions you upload become restore points for this item.',
+                onAction: () => void uploadNewVersion(),
+            }));
             return;
         }
         statusElV.textContent = `${versions.length} version${versions.length === 1 ? '' : 's'}`;
-        const list = document.createElement('ul');
-        list.className = 'plexistash-version-list';
-        versions.forEach((version) => {
-            const entry = document.createElement('li');
-            entry.className = 'plexistash-version';
-            const meta = document.createElement('span');
-            meta.textContent =
-                `${version.content_type || 'file'}` +
-                `${version.size_bytes != null ? ` · ${formatBytes(version.size_bytes)}` : ''}` +
-                ` · ${new Date(Number(version.created_at)).toLocaleString()}`;
-            const download = document.createElement('button');
-            download.type = 'button';
-            download.className = 'btn btn-secondary btn-sm';
-            download.append(createIcon('download-simple'));
-            download.appendChild(document.createTextNode(' Download'));
-            download.addEventListener('click', () => void downloadVersion(version));
-            entry.append(meta, download);
-            list.appendChild(entry);
+        const history = createVersionHistory({
+            versions,
+            currentVersionId: state.item?.current_version_id,
+            onRestore: (version) => void restoreVersion(version),
+            onQuickRestore: (version) => void restoreVersion(version),
+            onCompare: (a, b) => showVersionCompare(a, b),
         });
-        listEl.appendChild(list);
+        listEl.appendChild(history);
+    }
+
+    function showVersionCompare(a, b) {
+        const panel = document.createElement('div');
+        panel.className = 'plexistash-panel plexistash-compare-panel';
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', 'Compare versions');
+        panel.innerHTML = `
+            <div class="plexistash-panel-head">
+                <strong>Compare versions</strong>
+                <button type="button" class="icon-btn plexistash-panel-close" aria-label="Close">×</button>
+            </div>
+            <div class="plexistash-panel-body"></div>
+        `;
+        panel.querySelector('.plexistash-panel-close').addEventListener('click', () => panel.remove());
+        panel.querySelector('.plexistash-panel-body').appendChild(renderVersionCompare({
+            before: a,
+            after: b,
+            beforeLabel: `Version ${a.id}`,
+            afterLabel: `Version ${b.id}`,
+        }));
+        root.appendChild(panel);
+    }
+
+    async function restoreVersion(version) {
+        if (state.busy) return;
+        setBusy(true, 'Restoring version...');
+        // Server-authoritative and auditable: create a new version that points
+        // back at the older media object. The current version stays in history,
+        // so the operation is reversible rather than destructive.
+        const result = await createStashVersion(state.itemId, {
+            media_object_id: String(version.media_object_id ?? ''),
+            content_type: version.content_type || state.item?.metadata?.content_type || 'application/octet-stream',
+            size_bytes: Number(version.size_bytes) || 0,
+            restored_from: version.id,
+        });
+        setBusy(false);
+        if (result?.error) {
+            window.showToast(`Could not restore version: ${result.error.message || 'request failed'}`, 'error');
+            return;
+        }
+        window.showToast('Version restored', 'success');
+        render();
     }
 
     // ---- Actions ----------------------------------------------------------
@@ -361,7 +470,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             window.showToast(`Download denied: ${redeemed.error.message || 'request failed'}`, 'error');
             return;
         }
-        const mediaUrl = redeemed.media_url || redeemed.data?.media_url;
+        const mediaUrl = safeHttpUrl(redeemed.media_url || redeemed.data?.media_url);
         if (!mediaUrl) {
             window.showToast('No downloadable content for this item', 'info');
             return;
@@ -391,7 +500,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             window.showToast(`Download denied: ${redeemed.error.message || 'request failed'}`, 'error');
             return;
         }
-        const mediaUrl = redeemed.media_url || redeemed.data?.media_url;
+        const mediaUrl = safeHttpUrl(redeemed.media_url || redeemed.data?.media_url);
         if (!mediaUrl) {
             window.showToast('No downloadable content for this version', 'info');
             return;
@@ -406,19 +515,27 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         setStatus('');
     }
 
-    async function deleteItem() {
+    function deleteItem() {
         if (state.busy) return;
-        if (!window.confirm('Delete this item? This can be restored from the app home if permitted.')) {
-            return;
-        }
-        setBusy(true, 'Deleting...');
+        // Non-destructive flow: the in-app dialog explains the item moves to
+        // trash and stays restorable, instead of a blocking native confirm.
+        openDeleteDialog({
+            itemName: state.item.title || 'this item',
+            detail: 'You can undo this from the app home while the item is in trash.',
+            onConfirm: () => void performDelete(),
+        });
+    }
+
+    async function performDelete() {
+        if (state.busy) return;
+        setBusy(true, 'Moving to trash...');
         const result = await deleteStashItem(state.itemId);
         setBusy(false);
         if (result?.error) {
-            window.showToast(`Could not delete: ${result.error.message || 'request failed'}`, 'error');
+            window.showToast(`Could not move to trash: ${result.error.message || 'request failed'}`, 'error');
             return;
         }
-        window.showToast('Item deleted', 'success');
+        window.showToast('Moved to trash — restorable from the app home', 'success');
         if (typeof onBack === 'function') onBack();
     }
 
@@ -426,6 +543,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         const panel = document.createElement('div');
         panel.className = 'plexistash-panel plexistash-share-panel';
         panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-modal', 'true');
         panel.setAttribute('aria-label', 'Share item');
         panel.innerHTML = `
             <div class="plexistash-panel-head">
@@ -434,9 +552,21 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             </div>
             <div class="plexistash-panel-body"></div>
         `;
+        const previouslyFocused = document.activeElement;
+        function closeSharePanel() {
+            detachTrap();
+            panel.remove();
+            if (previouslyFocused && document.contains(previouslyFocused)) {
+                previouslyFocused.focus?.();
+            }
+        }
         const close = panel.querySelector('.plexistash-panel-close');
-        close.addEventListener('click', () => panel.remove());
+        close.addEventListener('click', closeSharePanel);
+        // The permission matrix and link settings are only usable if keyboard
+        // focus cannot wander into the workspace behind the dialog.
+        const detachTrap = attachFocusTrap(panel, { onEscape: closeSharePanel });
         root.appendChild(panel);
+        focusFirst(panel);
         const body = panel.querySelector('.plexistash-panel-body');
         void renderShareBody(body);
     }
@@ -636,6 +766,49 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             await renderShareBody(body);
         });
 
+        // ---- Share link + permission matrix --------------------------------
+        const linkSection = document.createElement('div');
+        linkSection.className = 'plexistash-share-section plexistash-share-link-section';
+        const linkHeading = document.createElement('strong');
+        linkHeading.className = 'plexistash-share-heading';
+        linkHeading.textContent = 'Share by link';
+        linkSection.appendChild(linkHeading);
+
+        const matrix = renderPermissionMatrix(['preview']);
+        linkSection.appendChild(matrix);
+        const settings = renderShareSettings({});
+        linkSection.appendChild(settings.element);
+
+        const generateBtn = document.createElement('button');
+        generateBtn.type = 'button';
+        generateBtn.className = 'btn btn-primary btn-sm plexistash-share-generate';
+        generateBtn.textContent = 'Generate link';
+        linkSection.appendChild(generateBtn);
+        const linkHost = document.createElement('div');
+        linkHost.className = 'plexistash-share-link-host';
+        linkSection.appendChild(linkHost);
+
+        generateBtn.addEventListener('click', async () => {
+            if (state.busy) return;
+            setBusy(true, 'Creating link...');
+            const { expiresIn, passwordRequired } = settings.settings();
+            const linkResult = await createShareLink({
+                itemId: state.itemId,
+                permissions: readMatrixPermissions(matrix),
+                expiresIn,
+                passwordRequired,
+                grant: grantStashItem,
+            });
+            setBusy(false);
+            if (linkResult.error) {
+                window.showToast(`Could not create link: ${linkResult.error}`, 'error');
+                return;
+            }
+            linkHost.replaceChildren(renderShareLink(linkResult.url));
+            window.showToast('Share link generated', 'success');
+        });
+        body.appendChild(linkSection);
+
         body.appendChild(addSection);
 
         // ---- Load current grants ------------------------------------------
@@ -661,10 +834,10 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             // The backend may or may not resolve subject_id to a username /
             // avatar yet; render whichever is available (defensive).
             const displayName = grant.username || grant.subject_id;
-            const avatarUrl = typeof grant.avatar_url === 'string' && grant.avatar_url
-                ? grant.avatar_url
-                : null;
-            if (avatarUrl && /^(https?:\/\/|data:image\/)/i.test(avatarUrl)) {
+            // Reject javascript:/data: (including script-capable SVG) avatar
+            // URLs; only http(s) or base64 raster data images may reach .src.
+            const avatarUrl = safeAvatarUrl(grant.avatar_url);
+            if (avatarUrl) {
                 const avatar = document.createElement('img');
                 avatar.className = 'plexistash-share-avatar';
                 avatar.src = avatarUrl;
@@ -816,12 +989,10 @@ function createIcon(name) {
 }
 
 function escapeHtmlText(text) {
-    if (typeof window.escapeHtml === 'function') return window.escapeHtml(text);
-    return String(text == null ? '' : text)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+    // Use the statically imported escaper, never the mutable `window.escapeHtml`
+    // bridge (which also fails to escape single quotes). A clobbered or missing
+    // bridge must not downgrade escaping of the share-panel title.
+    return escapeHtml(text == null ? '' : text);
 }
 
 /**

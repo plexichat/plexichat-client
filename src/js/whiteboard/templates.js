@@ -2,6 +2,8 @@
 // by W3-RFB refactor. Behavior-preserving: cross-section references
 // resolve late through `ctx` so initialization order never matters.
 
+import { sanitizeRemoteTemplate, REMOTE_LIMITS } from "./remote.js";
+
 export function createTemplatesUi(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
   function replayStrokes(...a) { return ctx.replayStrokes(...a); }
@@ -141,8 +143,15 @@ export function createTemplatesUi(ctx) {
   }
 
   function applyRemoteTemplate(op) {
-    (op.shapes || []).forEach(function (s) { state.shapes.push(s); });
-    (op.text_elements || []).forEach(function (t) { state.textElements.push(t); });
+    // A remote template op is untrusted data, not a locally built template:
+    // bound and sanitize its elements before they enter board state.
+    var clean = sanitizeRemoteTemplate(op);
+    clean.shapes.forEach(function (s) {
+      if (state.shapes.length < REMOTE_LIMITS.shapes) state.shapes.push(s);
+    });
+    clean.text_elements.forEach(function (t) {
+      if (state.textElements.length < REMOTE_LIMITS.textElements) state.textElements.push(t);
+    });
     replayStrokes();
   }
 

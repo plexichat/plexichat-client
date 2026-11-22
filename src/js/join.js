@@ -34,6 +34,50 @@ function joinSafeMediaUrl(url) {
     return trimmed;
 }
 
+/**
+ * Encode a federated id for use as ONE URL path segment.
+ *
+ * Join ids / request ids come from remote instances (`/Join/list`,
+ * `Join_request` websocket events) and are untrusted. Interpolating them raw
+ * into a template URL let a hostile id rewrite the request path with `..`,
+ * `/`, `?` or `#`: an id like `../../../auth/sessions/revoke-all?` turned an
+ * innocuous "Approve"/"Break" click into a credentialed POST to a different
+ * endpoint (a confused-deputy CSRF). Encoding keeps the id inside its own
+ * path segment while preserving legitimate ids verbatim after server decode.
+ */
+const JOIN_PATH_ESCAPES = {
+    '/': '%2F',
+    '\\': '%5C',
+    '?': '%3F',
+    '#': '%23',
+};
+
+function joinPathSegment(value) {
+    const text = String(value ?? '');
+    if (text === '.') return '%2E';
+    // Escape only characters that can change URL structure: '/', '\\', '?',
+    // '#', control chars, and runs of two or more dots (a `../` dot-segment).
+    // A single dot inside an id is harmless and stays unchanged. Char-code
+    // checks avoid a `no-control-regex` lint failure.
+    let out = '';
+    for (let i = 0; i < text.length; i += 1) {
+        const ch = text[i];
+        const code = text.charCodeAt(i);
+        if (code < 0x20 || code === 0x7f) {
+            out += encodeURIComponent(ch);
+        } else if (ch === '.' && text[i + 1] === '.') {
+            while (i < text.length && text[i] === '.') {
+                out += '%2E';
+                i += 1;
+            }
+            i -= 1;
+        } else {
+            out += JOIN_PATH_ESCAPES[ch] || ch;
+        }
+    }
+    return out;
+}
+
 // Status values style the Join panel dot via .Join-status.<state> (see
 // join.css). Only the states the stylesheet knows are admitted as classes;
 // anything else renders as text only, so a hostile status can neither break
@@ -43,6 +87,24 @@ const JOIN_KNOWN_STATUSES = ['active', 'pending', 'broken'];
 function joinStatusClass(status) {
     const state = String(status ?? '').toLowerCase();
     return JOIN_KNOWN_STATUSES.includes(state) ? `Join-status ${state}` : 'Join-status';
+}
+
+// Federation input (the /Join/list response and Join_* gateway events) comes
+// from a remote instance, so the number of distinct Join ids and federated
+// user ids it can emit is not under our control. These two caches used to be
+// plain unbounded Maps: a hostile or buggy peer could stream unique ids and
+// grow them until the tab ran out of memory. Bound both caches and evict the
+// oldest inserted entry before adding a new key (Map preserves insertion
+// order). Re-setting an existing key never evicts — only genuine growth does.
+const MAX_ACTIVE_JOINS = 64;
+const MAX_REMOTE_USERS = 512;
+
+function setBounded(map, key, value, cap) {
+    if (!map.has(key) && map.size >= cap) {
+        const oldest = map.keys().next();
+        if (!oldest.done) map.delete(oldest.value);
+    }
+    map.set(key, value);
 }
 
 var PlexiJoin = window.PlexiJoin || {
@@ -88,7 +150,7 @@ var PlexiJoin = window.PlexiJoin || {
             if (response && response.Joins) {
                 response.Joins.forEach(Join => {
                     if (Join.status === 'active') {
-                        this.activeJoins.set(Join.Join_id, Join);
+                        setBounded(this.activeJoins, Join.Join_id, Join, MAX_ACTIVE_JOINS);
                     }
                 });
                 console.log(`[Join] Loaded ${this.activeJoins.size} active Joins`);
@@ -122,7 +184,7 @@ var PlexiJoin = window.PlexiJoin || {
         
         switch (data.type) {
             case 'Join_created':
-                this.activeJoins.set(data.Join_id, data);
+                setBounded(this.activeJoins, data.Join_id, data, MAX_ACTIVE_JOINS);
                 this.showJoinNotification(`Join established with ${data.remote_instance_id}`);
                 break;
             case 'Join_broken':
@@ -166,13 +228,15 @@ var PlexiJoin = window.PlexiJoin || {
     handleRemoteMessage(data) {
         const { channel_id, author, content, instance_id } = data.payload;
         
-        // Cache remote user
+        // Cache remote user. The federated instance/user ids are untrusted and
+        // unique ids can be streamed from a hostile peer, so this insert goes
+        // through the bounded setter rather than an unbounded Map.set().
         const userKey = `${instance_id}:${author.id}`;
-        this.remoteUsers.set(userKey, {
+        setBounded(this.remoteUsers, userKey, {
             ...author,
             instance_id,
             is_remote: true
-        });
+        }, MAX_REMOTE_USERS);
         
         // Add message to channel if currently viewing
         if (window.PlexiChannels && window.PlexiChannels.currentChannelId === channel_id) {
@@ -239,7 +303,7 @@ var PlexiJoin = window.PlexiJoin || {
         const user = this.remoteUsers.get(userKey);
         if (user) {
             user.presence = status;
-            this.remoteUsers.set(userKey, user);
+            setBounded(this.remoteUsers, userKey, user, MAX_REMOTE_USERS);
         }
         
         // Update UI
@@ -529,7 +593,7 @@ var PlexiJoin = window.PlexiJoin || {
      */
     async sendJoinMessage(JoinId, channelId, content) {
         try {
-            const response = await PlexiAPI.request(`/Join/${JoinId}/message`, {
+            const response = await PlexiAPI.request(`/Join/${joinPathSegment(JoinId)}/message`, {
                 method: 'POST',
                 body: JSON.stringify({
                     message_type: 'channel_message',
@@ -632,7 +696,7 @@ var PlexiJoin = window.PlexiJoin || {
      */
     async approveRequest(requestId) {
         try {
-            const response = await PlexiAPI.request(`/Join/${requestId}/approve`, {
+            const response = await PlexiAPI.request(`/Join/${joinPathSegment(requestId)}/approve`, {
                 method: 'POST',
                 body: JSON.stringify({
                     selected_servers: [] // Would be populated from UI
@@ -658,7 +722,7 @@ var PlexiJoin = window.PlexiJoin || {
      */
     async rejectRequest(requestId) {
         try {
-            const response = await PlexiAPI.request(`/Join/${requestId}/reject`, {
+            const response = await PlexiAPI.request(`/Join/${joinPathSegment(requestId)}/reject`, {
                 method: 'POST'
             });
 
@@ -815,7 +879,7 @@ var PlexiJoin = window.PlexiJoin || {
         if (!confirm('Are you sure you want to break this Join?')) return;
 
         try {
-            const response = await PlexiAPI.request(`/Join/${JoinId}/break`, {
+            const response = await PlexiAPI.request(`/Join/${joinPathSegment(JoinId)}/break`, {
                 method: 'POST'
             });
 
@@ -844,4 +908,6 @@ if (document.readyState === 'loading') {
 
 // Export for global access
 window.PlexiJoin = PlexiJoin;
+
+export { PlexiJoin, MAX_ACTIVE_JOINS, MAX_REMOTE_USERS, setBounded };
 

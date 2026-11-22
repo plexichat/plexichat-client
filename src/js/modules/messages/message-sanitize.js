@@ -1,0 +1,335 @@
+/**
+ * Message-module HTML safety helpers.
+ *
+ * Every markup sink under src/js/modules/messages routes its values through
+ * the canonical escapers in ui/sanitize.js. Re-exporting them from one place
+ * gives the message modules a single import path and makes the "escape before
+ * interpolation" contract explicit (and lintable — see
+ * tests/unit/message-template-escape-lint.test.mjs).
+ *
+ * Two defence layers sit behind setSafeInnerHtml():
+ *  * stripDangerousMarkup() — removes event handlers, javascript:/data: URLs
+ *    and active elements (script/iframe/...) from any parsed markup.
+ *  * sanitizeMessageHtml() — the strict allowlist used for embeds,
+ *    attachments and polls: only the tags/attributes the UI actually emits
+ *    survive, plus quote-safe escaping of their values.
+ *
+ * The window.* bridges are deliberately NOT consulted here: a missing or
+ * replaced bridge must never be able to turn an escaped value back into live
+ * markup. The statically imported implementations are always available.
+ */
+import {
+    escapeHtml,
+    escapeAttribute,
+    escapeCssSelector,
+    sanitizeUrl,
+    sanitizeCssColor,
+} from '../../ui/sanitize.js';
+
+export { escapeHtml, escapeAttribute, escapeCssSelector, sanitizeUrl, sanitizeCssColor };
+
+/**
+ * Presence status is server-controlled (REST presence + gateway
+ * PRESENCE_UPDATE) and the message renderers echo it into CSS class names —
+ * both the static `class="presence-dot ${…}"` sink in message-renderer.js and
+ * the `dot.className = …` sink in message-ui.js. Without validation a value
+ * such as `"online hidden admin-badge"` injects arbitrary class tokens into
+ * every message row, enabling UI redressing (hiding security-relevant UI) —
+ * the same sink already hardened in members.js / user-panel.js /
+ * websocket-dispatch.js, which the message module previously missed.
+ * Restrict the value to the tokens the client actually styles; anything else
+ * (including `invisible`) degrades to the long-standing `offline` fallback.
+ */
+const PRESENCE_CLASS_TOKENS = new Set(['online', 'idle', 'dnd', 'offline']);
+export function sanitizePresenceClass(status) {
+    return PRESENCE_CLASS_TOKENS.has(status) ? status : 'offline';
+}
+
+/**
+ * Active elements that are never valid in a message and must be dropped
+ * wholesale. SVG itself is allowed in the embed allowlist (attachment icons
+ * use it) but never in plain message text.
+ */
+const DANGEROUS_TAGS = new Set([
+    'script', 'iframe', 'object', 'embed', 'form', 'link', 'meta', 'base',
+    'style', 'frame', 'frameset', 'applet', 'template', 'math',
+    'foreignobject', 'animate', 'animatetransform', 'set', 'use',
+]);
+
+/** Text content must never emit SVG even though embed icons may. */
+const TEXT_DANGEROUS_TAGS = new Set([...DANGEROUS_TAGS, 'svg']);
+
+/**
+ * Allowlist of tags a rendered message (including embeds/attachments) may
+ * contain. Anything outside this set is removed with its subtree.
+ */
+const ALLOWED_TAGS = new Set([
+    'a', 'abbr', 'audio', 'b', 'blockquote', 'br', 'button', 'circle', 'code',
+    'del', 'div', 'em', 'g', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'i',
+    'img', 'input', 'label', 'li', 'line', 'ol', 'p', 'path', 'polyline',
+    'polygon', 'pre', 'rect', 's', 'small', 'source', 'span', 'strong', 'sub',
+    'sup', 'svg', 'table', 'tbody', 'td', 'th', 'thead', 'tr', 'u', 'ul',
+    'video',
+]);
+
+/**
+ * Allowlist of attributes. `data-*` is allowed as a pattern (message ids,
+ * attachment hashes, poll option ids, …) but never used as an execution sink.
+ * `on*` is rejected by construction; there is no "on" entry here.
+ */
+const ALLOWED_ATTRS = new Set([
+    'class', 'id', 'role', 'tabindex', 'title', 'aria-label', 'aria-labelledby',
+    'aria-hidden', 'aria-pressed', 'aria-roledescription', 'aria-live',
+    'aria-expanded', 'aria-controls', 'aria-describedby',
+    // `name` is intentionally absent: named form controls are a DOM-clobbering
+    // primitive and no message/embed/attachment renderer emits one.
+    'type', 'value', 'disabled', 'checked', 'readonly', 'min', 'max',
+    'step', 'placeholder', 'maxlength', 'for',
+    'href', 'target', 'rel', 'download', 'src', 'alt', 'loading', 'poster',
+    'controls', 'preload', 'width', 'height', 'colspan', 'rowspan',
+    'viewbox', 'd', 'fill', 'stroke', 'stroke-width', 'stroke-linecap',
+    'stroke-linejoin', 'xmlns', 'preserveaspectratio',
+    'style',
+]);
+
+/** Attributes whose values are URLs and must pass the scheme gate. */
+const URL_ATTRS = new Set([
+    'href', 'src', 'srcdoc', 'action', 'formaction', 'poster',
+    'xlink:href', 'background', 'cite', 'longdesc',
+]);
+
+/** Inline-style properties the message UI emits, with their value grammar. */
+const SAFE_STYLE_PROPERTIES = new Set([
+    'width', 'height', 'max-width', 'max-height', 'min-width', 'min-height',
+    'margin', 'margin-top', 'margin-bottom', 'margin-left', 'margin-right',
+    'padding', 'padding-top', 'padding-bottom', 'padding-left', 'padding-right',
+]);
+
+const SAFE_CSS_COLOR_FALLBACK = '';
+
+const NAMED_ENTITIES = {
+    amp: '&', lt: '<', gt: '>', quot: '"', apos: "'",
+    tab: '\t', newline: '\n', nbsp: '\u00a0', colon: ':',
+};
+
+/** Decode HTML entities repeatedly so obfuscated `jav&#x61;script:` is caught. */
+function decodeEntitiesForCheck(value) {
+    let text = String(value ?? '');
+    for (let pass = 0; pass < 4; pass += 1) {
+        const next = text.replace(
+            /&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);?/g,
+            (whole, entity) => {
+                if (entity[0] === '#') {
+                    const code = entity[1] === 'x' || entity[1] === 'X'
+                        ? parseInt(entity.slice(2), 16)
+                        : parseInt(entity.slice(1), 10);
+                    return Number.isFinite(code) && code > 0 && code <= 0x10ffff
+                        ? String.fromCodePoint(code)
+                        : whole;
+                }
+                return NAMED_ENTITIES[entity.toLowerCase()] ?? whole;
+            },
+        );
+        if (next === text) break;
+        text = next;
+    }
+    return text;
+}
+
+/**
+ * Normalise a URL for the safety gate: decode entities, apply Unicode NFKC
+ * (full-width `ｊａｖａｓｃｒｉｐｔ:` becomes `javascript:`), strip control
+ * characters and comment separators that browsers ignore, then lowercase.
+ */
+export function normalizeUrlForCheck(value) {
+    return decodeEntitiesForCheck(value)
+        .normalize('NFKC')
+        .replace(/[^\x21-\x7e]/g, '')
+        .toLowerCase();
+}
+
+/** True for schemes/forms that must never reach a src/href/srcdoc attribute. */
+export function isUnsafeUrlValue(value) {
+    const url = normalizeUrlForCheck(value);
+    if (!url) return false;
+    if (/^(?:javascript|vbscript|data|file):/.test(url)) return true;
+    // Protocol-relative (including the backslash spellings browsers treat as
+    // slashes) would inherit the document scheme and leak to an off-site host.
+    if (/^[/\\][/\\]/.test(url)) return true;
+    return false;
+}
+
+/** Allow only the tiny subset of CSS the message renderers actually emit. */
+export function sanitizeStyleValue(value) {
+    const raw = String(value ?? '');
+    const declarations = raw.split(';').map((part) => part.trim()).filter(Boolean);
+    const clean = [];
+    for (const declaration of declarations) {
+        const colon = declaration.indexOf(':');
+        if (colon < 0) continue;
+        const property = declaration.slice(0, colon).trim().toLowerCase();
+        const rawValue = declaration.slice(colon + 1).trim();
+        if (/(?:javascript|vbscript|expression\s*\()/i.test(declaration)) continue;
+        if (property === 'object-fit') {
+            if (/^(?:contain|cover|fill|none|scale-down)$/i.test(rawValue)) {
+                clean.push(`object-fit: ${rawValue.toLowerCase()}`);
+            }
+            continue;
+        }
+        if (property === 'background' || property === 'background-color'
+            || property === 'color' || property === 'border-left-color') {
+            const color = sanitizeCssColor(rawValue, SAFE_CSS_COLOR_FALLBACK);
+            if (color) clean.push(`${property}: ${color}`);
+            continue;
+        }
+        if (SAFE_STYLE_PROPERTIES.has(property)
+            && /^\d+(?:\.\d+)?(?:px|%|em|rem)?$/i.test(rawValue)) {
+            clean.push(`${property}: ${rawValue.toLowerCase()}`);
+        }
+    }
+    return clean.join('; ');
+}
+
+function scrubAttributes(element, changed, allowlist) {
+    for (const attr of [...element.attributes]) {
+        const name = attr.name.toLowerCase();
+        let unsafe = false;
+        if (name.startsWith('on') || name === 'srcdoc') {
+            unsafe = true;
+        } else if (URL_ATTRS.has(name) && isUnsafeUrlValue(attr.value)) {
+            unsafe = true;
+        } else if (name === 'style') {
+            const clean = sanitizeStyleValue(attr.value);
+            if (clean !== attr.value) {
+                if (clean) element.setAttribute(attr.name, clean);
+                else element.removeAttribute(attr.name);
+                changed.value = true;
+            }
+            continue;
+        } else if (allowlist && !ALLOWED_ATTRS.has(name) && !name.startsWith('data-')) {
+            unsafe = true;
+        }
+        if (unsafe) {
+            element.removeAttribute(attr.name);
+            changed.value = true;
+        }
+    }
+}
+
+/**
+ * Parse markup in an inert <template> and scrub it in place. Only the tags,
+ * attributes and URLs permitted above survive. When nothing needed removing
+ * the original string is returned, so clean renderer output is byte-for-byte
+ * unchanged (important for tests and for CSS that depends on exact markup).
+ */
+export function sanitizeMessageHtml(html) {
+    if (!html) return html || '';
+    const source = String(html);
+    if (!/[<]/.test(source)) return source;
+
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+        return regexScrub(source);
+    }
+
+    let template;
+    try {
+        template = document.createElement('template');
+        if (!template.content) return regexScrub(source);
+        template.innerHTML = source;
+    } catch {
+        return regexScrub(source);
+    }
+
+    const changed = { value: false };
+    const elements = [...template.content.querySelectorAll('*')];
+    for (const element of elements) {
+        if (!element.parentNode) continue;
+        const tag = String(element.localName || element.tagName || '').toLowerCase();
+        scrubAttributes(element, changed, true);
+        if (DANGEROUS_TAGS.has(tag) || !ALLOWED_TAGS.has(tag)) {
+            element.parentNode.removeChild(element);
+            changed.value = true;
+            continue;
+        }
+        // Nested anchors produce interactive-element confusion; the inner one
+        // is kept as text but must never carry a destination.
+        if (tag === 'a' && element.getAttribute('href')) {
+            let parent = element.parentNode;
+            while (parent && parent !== template.content) {
+                if (String(parent.localName || parent.tagName || '').toLowerCase() === 'a') {
+                    element.removeAttribute('href');
+                    changed.value = true;
+                    break;
+                }
+                parent = parent.parentNode;
+            }
+        }
+    }
+    return changed.value ? template.innerHTML : source;
+}
+
+/** Active-markup-only scrubber (no tag allowlist) used for message text. */
+export function stripDangerousMarkup(html) {
+    if (!html) return html || '';
+    const source = String(html);
+    if (!/[<]/.test(source)) return source;
+
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+        return regexScrub(source);
+    }
+
+    let template;
+    try {
+        template = document.createElement('template');
+        if (!template.content) return regexScrub(source);
+        template.innerHTML = source;
+    } catch {
+        return regexScrub(source);
+    }
+
+    const changed = { value: false };
+    for (const element of [...template.content.querySelectorAll('*')]) {
+        if (!element.parentNode) continue;
+        const tag = String(element.localName || element.tagName || '').toLowerCase();
+        scrubAttributes(element, changed, false);
+        if (TEXT_DANGEROUS_TAGS.has(tag)) {
+            element.parentNode.removeChild(element);
+            changed.value = true;
+        }
+    }
+    return changed.value ? template.innerHTML : source;
+}
+
+/** Conservative fallback for environments without a DOM template. */
+function regexScrub(html) {
+    let out = html.replace(/<[^>]*>/g, (tag) => {
+        let clean = tag;
+        if (/<\s*\/?\s*(?:script|iframe|object|embed|form|link|meta|base|style|foreignobject|animate|set|use)\b/i.test(clean)) {
+            return '';
+        }
+        clean = clean.replace(/\s+on[a-z-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+        clean = clean.replace(/\s+(?:href|src|srcdoc|action|formaction|xlink:href)\s*=\s*(?:"[^"]*"|'[^']*')/gi, (attr) => {
+            const value = attr.replace(/^[^=]*=\s*['"]?|['"]?$/g, '');
+            return isUnsafeUrlValue(value) ? '' : attr;
+        });
+        return clean;
+    });
+    if (/javascript\s*:/i.test(out) || /on[a-z]+\s*=/i.test(out)) {
+        out = out.replace(/javascript\s*:/gi, 'javascript&#58;');
+        out = out.replace(/\son[a-z]+\s*=/gi, ' data-scrubbed-on=');
+    }
+    return out;
+}
+
+/**
+ * Assign already-escaped, module-generated markup to an element. Every
+ * dynamic HTML sink in this area calls this helper so the sanitisation layer
+ * cannot be bypassed by adding a new assignment site.
+ *
+ * @param {Element|null} element
+ * @param {string} html trusted, already-escaped markup
+ */
+export function setSafeInnerHtml(element, html) {
+    if (!element) return;
+    element.innerHTML = html == null ? '' : sanitizeMessageHtml(String(html));
+}

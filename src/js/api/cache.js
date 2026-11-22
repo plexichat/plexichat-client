@@ -14,9 +14,74 @@
 import {
     safeStorageRemove,
 } from './storage.js';
+import { shallowClone } from './immutable.js';
 
 /** @type {string} */
 const cacheVersion = "1.1";
+
+/** Clone counters — cheap shallow clones vs opt-in full clones (perf telemetry). */
+const _cloneStats = { shallow: 0, deep: 0 };
+
+/**
+ * Hard bounds on the in-memory caches. A caller that drives many distinct
+ * endpoints (or a rotating ETag server) otherwise grows them without limit.
+ * The response cache is bounded by BOTH entry count and approximate bytes so
+ * a handful of huge snapshots cannot pin the tab under the entry cap, and it
+ * evicts least-recently-used first (a read moves an entry to the MRU end).
+ */
+export const MAX_CACHE_ENTRIES = 500;
+
+/** Bounds on the localStorage snapshot restored on the next page load. */
+export const MAX_PERSISTED_CACHE_BYTES = 512 * 1024;
+export const MAX_PERSISTED_ENTRY_BYTES = 64 * 1024;
+export const MAX_CACHE_BYTES = 4 * 1024 * 1024;
+/**
+ * ETags are server-supplied strings stored in a bounded-by-count map. Without
+ * a per-value cap a single hostile/broken server sending multi-megabyte ETag
+ * headers could still pin unbounded memory across the MAX_CACHE_ENTRIES slots.
+ */
+export const MAX_ETAG_CHARS = 1024;
+/**
+ * Last-resort TTL used when configuration or a caller supplies a non-numeric
+ * value. It is a plain constant (not looked up on `_cacheTTL`) so a polluted
+ * prototype can never turn it into a never-expiring or non-expiring entry.
+ */
+const DEFAULT_TTL_MS = 60000;
+/**
+ * Largest TTL the cache will honour. The longest value the client itself uses
+ * is /version (10 min), so nothing legitimate needs more. A merely finite TTL
+ * is not enough: `configureCacheTTL` is a public runtime hook and its config
+ * can come from server-supplied data, so a poisoned numeric value such as 1e12
+ * would pin `/users/@me` (and the other short auth-sensitive F9 entries) for
+ * decades. A rolled/expired cookie would then keep being served a stale body
+ * and the 401 would be deferred indefinitely. Treat an out-of-range numeric
+ * TTL exactly like the non-numeric / Infinity values already rejected: as an
+ * invalid configuration the cache refuses to honour.
+ */
+export const MAX_TTL_MS = 10 * 60 * 1000;
+const _limits = { entries: MAX_CACHE_ENTRIES, bytes: MAX_CACHE_BYTES };
+const _evictionStats = { lru: 0, expired: 0, bytes: 0 };
+
+/** True only for a TTL the cache can actually honour (finite, positive, bounded ms). */
+function _isValidTtl(value) {
+    return Number.isFinite(value) && value > 0 && value <= MAX_TTL_MS;
+}
+
+/** Adjust bounds at runtime (tests / low-memory devices). */
+export function configureCacheLimits({ entries, bytes } = {}) {
+    if (Number.isFinite(entries) && entries > 0) _limits.entries = Math.floor(entries);
+    if (Number.isFinite(bytes) && bytes > 0) _limits.bytes = Math.floor(bytes);
+    _trimCache();
+}
+
+/** Rough UTF-16 footprint of a cached value (strings are 2 bytes/char). */
+function _estimateSize(data) {
+    try {
+        return JSON.stringify(data).length * 2;
+    } catch {
+        return 256;
+    }
+}
 
 /**
  * In-memory cache with TTL
@@ -66,34 +131,67 @@ let _saveTimeout = null;
  * @returns {number}
  */
 function _getCacheTTL(endpoint) {
-    if (_cacheTTL[endpoint]) return _cacheTTL[endpoint];
-    for (const [key, ttl] of Object.entries(_cacheTTL)) {
-        if (key !== "default" && endpoint.startsWith(key)) return ttl;
+    if (typeof endpoint !== 'string') return DEFAULT_TTL_MS;
+    // `endpoint` is derived from request paths that can carry server data. A
+    // direct `_cacheTTL[endpoint]` lookup would walk the prototype chain, so a
+    // key like "constructor"/"__proto__" could return a function or a value
+    // planted by a poisoned configuration. Only own, numeric entries count.
+    if (Object.prototype.hasOwnProperty.call(_cacheTTL, endpoint)) {
+        const own = _cacheTTL[endpoint];
+        return _isValidTtl(own) ? own : DEFAULT_TTL_MS;
     }
-    return _cacheTTL["default"];
+    for (const [key, ttl] of Object.entries(_cacheTTL)) {
+        if (key !== "default" && typeof key === 'string' && endpoint.startsWith(key)) {
+            return _isValidTtl(ttl) ? ttl : DEFAULT_TTL_MS;
+        }
+    }
+    const fallback = _cacheTTL["default"];
+    return _isValidTtl(fallback) ? fallback : DEFAULT_TTL_MS;
 }
 
 /**
  * Configure cache TTL values.
+ *
+ * Copied entry-by-entry instead of `Object.assign`: a JSON-parsed config
+ * carries an own `__proto__` key which `Object.assign` would feed to the
+ * prototype setter, reparenting `_cacheTTL` and letting later lookups inherit
+ * attacker-chosen TTLs for arbitrary endpoint names. Dangerous keys and
+ * non-numeric values are dropped.
  * @param {Object.<string, number>} config
  */
 function configureCacheTTL(config) {
-    Object.assign(_cacheTTL, config);
+    if (!config || typeof config !== 'object' || Array.isArray(config)) return;
+    for (const [key, value] of Object.entries(config)) {
+        if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+        if (!_isValidTtl(value)) continue;
+        _cacheTTL[key] = value;
+    }
 }
 
 /**
- * Deep-clone a cached value so callers cannot mutate the stored entry.
- * Uses structuredClone when available, JSON round-trip otherwise.
+ * Structural (shallow) clone of a cached value. Large responses are nested
+ * snapshots (arrays of messages/members); deep-cloning them on every read was
+ * O(total nested bytes) and the dominant allocation cost on cache hits. The
+ * top-level container is copied so callers can add/remove entries safely,
+ * while nested records are shared by reference (structural sharing). Cached
+ * snapshots are treated as immutable; callers that truly need a detached
+ * nested graph can pass { deepClone: true } to _getCached/_peekCached.
  * @param {*} value
  * @returns {*}
  */
 function _cloneCachedValue(value) {
     if (value === null || typeof value !== "object") return value;
+    _cloneStats.shallow += 1;
+    return shallowClone(value);
+}
+
+/** Full detachment for the rare caller that mutates nested cached records. */
+function _deepCloneCachedValue(value) {
+    _cloneStats.deep += 1;
+    if (value === null || typeof value !== "object") return value;
     try {
         if (typeof structuredClone === "function") return structuredClone(value);
-    } catch {
-        // Fall through to JSON clone
-    }
+    } catch {}
     try {
         return JSON.parse(JSON.stringify(value));
     } catch {
@@ -108,13 +206,12 @@ function _cloneCachedValue(value) {
  * @returns {*|null}
  */
 function _getCached(key, opts = {}) {
+    const clone = opts.deepClone ? _deepCloneCachedValue : _cloneCachedValue;
     const cached = _cache.get(key);
     if (!cached) return null;
-    if (Date.now() < cached.expires) {
-        return _cloneCachedValue(cached.data);
-    }
-    if (opts.allowStale) {
-        return _cloneCachedValue(cached.data);
+    if (Date.now() < cached.expires || opts.allowStale) {
+        _touchCache(key); // MRU promotion — this is what makes eviction LRU
+        return clone(cached.data);
     }
     _cache.delete(key);
     return null;
@@ -128,10 +225,11 @@ function _getCached(key, opts = {}) {
  * @param {string} key
  * @returns {*|null}
  */
-function _peekCached(key) {
+function _peekCached(key, opts = {}) {
     const cached = _cache.get(key);
     if (!cached) return null;
-    return _cloneCachedValue(cached.data);
+    _touchCache(key);
+    return (opts.deepClone ? _deepCloneCachedValue : _cloneCachedValue)(cached.data);
 }
 
 /**
@@ -140,9 +238,79 @@ function _peekCached(key) {
  * @param {*} data
  * @param {number} ttl
  */
+function _trimMap(map) {
+    let excess = map.size - _limits.entries;
+    if (excess <= 0) return;
+    for (const key of map.keys()) {
+        if (excess-- <= 0) break;
+        map.delete(key);
+    }
+}
+
+/** Move a live entry to the most-recently-used end of the Map. */
+function _touchCache(key) {
+    const entry = _cache.get(key);
+    if (!entry) return;
+    _cache.delete(key);
+    _cache.set(key, entry);
+}
+
+/**
+ * Evict expired entries, then LRU entries until both bounds are satisfied.
+ * Map iteration order is LRU -> MRU because reads promote via _touchCache.
+ */
+function _trimCache() {
+    const now = Date.now();
+    for (const [key, entry] of _cache.entries()) {
+        if (entry.expires < now) {
+            _cache.delete(key);
+            _evictionStats.expired += 1;
+        }
+    }
+    let total = 0;
+    for (const entry of _cache.values()) total += entry.size || 0;
+    for (const [key, entry] of _cache.entries()) {
+        if (_cache.size <= _limits.entries && total <= _limits.bytes) break;
+        total -= entry.size || 0;
+        _cache.delete(key);
+        _evictionStats.lru += 1;
+        _evictionStats.bytes += entry.size || 0;
+    }
+}
+
 function _setCache(key, data, ttl) {
-    _cache.set(key, { data: _cloneCachedValue(data), expires: Date.now() + ttl });
+    const value = _cloneCachedValue(data);
+    // A non-numeric ttl (from a direct caller or a poisoned config) used to
+    // produce a string/NaN expiry via `Date.now() + ttl`. Such an entry either
+    // never expires or is immediately dropped; fall back to a real TTL so the
+    // TTL/byte bounds remain meaningful.
+    const effectiveTtl = _isValidTtl(ttl) ? ttl : DEFAULT_TTL_MS;
+    _cache.set(key, {
+        data: value,
+        expires: Date.now() + effectiveTtl,
+        size: _estimateSize(value),
+    });
+    _trimCache();
     _schedulePersistentSave();
+}
+
+/** Store an ETag with the same bounded-growth policy as the response cache. */
+function _setEtagCache(key, etag) {
+    // ETags come straight off a response header. Cap the value as well as the
+    // map size so a hostile server cannot grow memory without bound by
+    // sending an enormous ETag for each of the MAX_CACHE_ENTRIES keys.
+    if (typeof etag !== 'string' || !etag || etag.length > MAX_ETAG_CHARS) return;
+    _etagCache.set(key, etag);
+    _trimMap(_etagCache);
+}
+
+/** Read an ETag and promote it to MRU so hot keys survive truncation. */
+function _getEtagCache(key) {
+    if (!_etagCache.has(key)) return null;
+    const etag = _etagCache.get(key);
+    _etagCache.delete(key);
+    _etagCache.set(key, etag);
+    return etag;
 }
 
 /**
@@ -223,38 +391,66 @@ function cancelScheduledPersistentSave() {
  * their original expiry.
  */
 function _loadPersistentCache() {
+    let stored;
     try {
-        const stored = localStorage.getItem("plexichat_api_cache");
-        if (stored) {
-            const envelope = JSON.parse(stored);
-
-            if (!envelope.version || envelope.version !== cacheVersion) {
-                console.log("API Cache version mismatch, clearing...");
-                safeStorageRemove(localStorage, "plexichat_api_cache");
-                return;
-            }
-
-            const data = envelope.data || {};
-            const now = Date.now();
-            const envelopeAge = envelope.timestamp ? now - envelope.timestamp : 0;
-            Object.entries(data).forEach(([key, value]) => {
-                if (!value || typeof value.expires !== "number" || value.expires <= now) return;
-                // Expire on reload older than TTL/2: derive logical endpoint
-                // from cache key ("GET:/features" -> "/features")
-                const logical = key.startsWith("GET:") ? key.slice(4) : key;
-                const ttl = _getCacheTTL(logical);
-                if (envelopeAge > ttl / 2) return;
-                // Also drop if remaining lifetime is suspiciously short due to
-                // clock skew / long suspend — treat as stale.
-                _cache.set(key, { data: _cloneCachedValue(value.data), expires: value.expires });
-                // If envelope is older than a few minutes, schedule a
-                // background revalidation via the ETag path on next request
-                // (handled in core.js via If-None-Match). No inline fetch here.
-            });
-        }
-    } catch (e) {
-        console.warn("Failed to load persistent API cache:", e);
+        stored = localStorage.getItem("plexichat_api_cache");
+    } catch {
+        return;
     }
+    const drop = () => safeStorageRemove(localStorage, "plexichat_api_cache");
+    if (typeof stored !== 'string' || !stored) return;
+    if (stored.length > MAX_PERSISTED_CACHE_BYTES) { drop(); return; }
+
+    let envelope;
+    try {
+        envelope = JSON.parse(stored);
+    } catch {
+        drop();
+        return;
+    }
+    // Validate the deserialized shape before trusting any of its fields.
+    if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope)
+        || envelope.version !== cacheVersion
+        || !Number.isFinite(envelope.timestamp) || envelope.timestamp < 0
+        || envelope.timestamp > Date.now() + 60_000
+        || !envelope.data || typeof envelope.data !== 'object' || Array.isArray(envelope.data)) {
+        drop();
+        return;
+    }
+
+    const now = Date.now();
+    const envelopeAge = now - envelope.timestamp;
+    let restored = 0;
+    for (const [key, value] of Object.entries(envelope.data)) {
+        if (restored >= MAX_CACHE_ENTRIES) break;
+        if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+        if (typeof key !== 'string' || key.length > 512) continue;
+        if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
+        if (!Number.isFinite(value.expires)) continue;
+        if (!Object.prototype.hasOwnProperty.call(value, 'data')) continue;
+        let bytes;
+        try { bytes = JSON.stringify(value.data).length * 2; } catch { continue; }
+        if (!Number.isFinite(bytes) || bytes > MAX_PERSISTED_ENTRY_BYTES) continue;
+        const logical = key.startsWith('GET:') ? key.slice(4) : key;
+        const ttl = _getCacheTTL(logical);
+        if (!Number.isFinite(ttl) || ttl <= 0 || value.expires <= now) continue;
+        if (envelopeAge > ttl / 2) continue;
+        // A tampered/poisoned localStorage snapshot can carry an arbitrary
+        // future `expires`. Never trust that value beyond one TTL for the
+        // endpoint: the short auth-sensitive TTLs (F9) exist precisely so a
+        // rolled cookie is revalidated instead of being served a forever-stale
+        // body from RAM/storage. Clamping defeats an attacker who writes a
+        // snapshot with timestamp=now and expires decades into the future.
+        const expires = Math.min(value.expires, now + ttl);
+        const restoredData = _cloneCachedValue(value.data);
+        _cache.set(key, {
+            data: restoredData,
+            expires,
+            size: _estimateSize(restoredData),
+        });
+        restored += 1;
+    }
+    _trimCache();
 }
 
 /**
@@ -266,6 +462,7 @@ function _savePersistentCache() {
         const now = Date.now();
         let hasData = false;
 
+        let totalBytes = 0;
         for (const [key, value] of _cache.entries()) {
             if (
                 value.expires > now &&
@@ -273,7 +470,12 @@ function _savePersistentCache() {
                     key.includes("/settings") ||
                     key.includes("/version"))
             ) {
+                let bytes;
+                try { bytes = JSON.stringify(value.data).length * 2; } catch { continue; }
+                if (!Number.isFinite(bytes) || bytes > MAX_PERSISTED_ENTRY_BYTES) continue;
+                if (totalBytes + bytes > MAX_PERSISTED_CACHE_BYTES) break;
                 persistentData[key] = value;
+                totalBytes += bytes;
                 hasData = true;
             }
         }
@@ -310,6 +512,10 @@ function warmCache(endpoint, data, ttl = null) {
  * Get cache statistics.
  * @returns {CacheStats}
  */
+function getCloneStats() {
+    return { shallow: _cloneStats.shallow, deep: _cloneStats.deep };
+}
+
 function getCacheStats() {
     let totalSize = 0;
     let expiredCount = 0;
@@ -320,10 +526,15 @@ function getCacheStats() {
         if (value.expires < now) expiredCount++;
     }
 
+    let bytes = 0;
+    for (const value of _cache.values()) bytes += value.size || 0;
     return {
         totalEntries: totalSize,
         expiredEntries: expiredCount,
         activeEntries: totalSize - expiredCount,
+        bytes,
+        lruEvictions: _evictionStats.lru,
+        expiredEvictions: _evictionStats.expired,
     };
 }
 
@@ -331,12 +542,7 @@ function getCacheStats() {
  * Clean up expired cache entries.
  */
 function cleanupCache() {
-    const now = Date.now();
-    for (const [key, value] of _cache.entries()) {
-        if (value.expires < now) {
-            _cache.delete(key);
-        }
-    }
+    _trimCache();
 }
 
 export {
@@ -351,11 +557,14 @@ export {
     _getCached,
     _peekCached,
     _setCache,
+    _setEtagCache,
+    _getEtagCache,
     invalidateCache,
     _schedulePersistentSave,
     _loadPersistentCache,
     _savePersistentCache,
     warmCache,
     getCacheStats,
+    getCloneStats,
     cleanupCache,
 };

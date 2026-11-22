@@ -1,3 +1,60 @@
+// Web storage can be refused (private mode, policy). This read happens inside
+// the submit handler, so a throw meant the request was never sent and the
+// button stayed enabled with no message at all.
+function readStored(key) {
+    try {
+        return localStorage.getItem(key);
+    } catch {
+        return null;
+    }
+}
+
+// Every candidate below feeds a credentialed fetch that carries the reset
+// token. A tampered runtime config or a poisoned stored value must not turn it
+// into an exfiltration channel, so apply the same validation config-bootstrap
+// uses for PLEXICHAT_DEFAULT_SERVER to *all* sources (not just the config
+// global): http(s) only, an explicit host, no embedded credentials, no control
+// characters and no protocol-relative / backslash authority prefix.
+function isValidServerUrl(value) {
+    if (window.PlexiTheme && typeof window.PlexiTheme.isValidServerUrl === "function") {
+        return window.PlexiTheme.isValidServerUrl(value);
+    }
+    if (typeof value !== "string") return false;
+    var candidate = value.trim();
+    if (!candidate || /^[\\/]{2}/.test(candidate)) return false;
+    for (var i = 0; i < candidate.length; i += 1) {
+        var code = candidate.charCodeAt(i);
+        if (code < 0x20 || code === 0x7f) return false;
+    }
+    try {
+        var base = (window.location && window.location.href)
+            ? window.location.href
+            : "https://localhost/";
+        var parsed = new URL(candidate, base);
+        return (parsed.protocol === "http:" || parsed.protocol === "https:")
+            && !!parsed.hostname && !parsed.username && !parsed.password;
+    } catch {
+        return false;
+    }
+}
+
+function resolveServerAddress() {
+    var candidates = [
+        window.PLEXICHAT_CONFIG && window.PLEXICHAT_CONFIG.serverUrl,
+        readStored("plexichat_server_url"),
+        readStored("plexichat_server_address"),
+        window.PLEXICHAT_DEFAULT_SERVER,
+        window.location.origin,
+    ];
+    for (var i = 0; i < candidates.length; i += 1) {
+        var value = candidates[i];
+        if (typeof value === "string" && isValidServerUrl(value)) {
+            return value.trim();
+        }
+    }
+    return window.location.origin;
+}
+
 (function () {
     // Token arrives ONLY via the URL fragment (#token=...): a fragment is
     // NEVER sent to the server, so it stays out of access logs, proxy logs,
@@ -10,11 +67,17 @@
     var tokenField = document.getElementById("token");
     if (tokenParam && tokenField) {
         tokenField.value = tokenParam;
-        // Strip token from the visible URL.
+    }
+    // Scrub the token from the visible URL and history even when the form (or
+    // its token input) is absent. Tying the scrub to the input's existence
+    // meant a stripped/partial DOM left a live token in the address bar and in
+    // browser history; a query-only ?token= (already sent to the server) was
+    // left behind too. Never keep a credential in the URL.
+    var hasTokenInUrl = !!tokenParam
+        || /(?:^|[?&])token=/.test(window.location.search || "");
+    if (hasTokenInUrl && window.history && typeof window.history.replaceState === "function") {
         var cleanedUrl = window.location.origin + window.location.pathname;
-        if (window.history && typeof window.history.replaceState === "function") {
-            window.history.replaceState(null, "", cleanedUrl);
-        }
+        window.history.replaceState(null, "", cleanedUrl);
     }
 
     var form = document.getElementById("reset-password-form");
@@ -34,12 +97,7 @@
         var password = document.getElementById("password").value;
         var confirmPassword =
             document.getElementById("confirm-password").value;
-        var serverAddress =
-            (window.PLEXICHAT_CONFIG?.serverUrl || "").trim() ||
-            localStorage.getItem("plexichat_server_url") ||
-            localStorage.getItem("plexichat_server_address") ||
-            window.PLEXICHAT_DEFAULT_SERVER ||
-            window.location.origin;
+        var serverAddress = resolveServerAddress();
 
         if (password !== confirmPassword) {
             errorMessage.textContent = "Passwords do not match.";

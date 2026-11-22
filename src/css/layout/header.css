@@ -158,7 +158,7 @@
 }
 
 .notification-title {
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 500;
     color: var(--text-primary);
     white-space: nowrap;
@@ -185,5 +185,5 @@
     padding: 40px 20px;
     text-align: center;
     color: var(--text-muted);
-    font-size: 13px;
+    font-size: 0.8125rem;
 }

@@ -6,7 +6,118 @@
  * with request-sequence protection. Used by the launcher home search, the
  * domain app homes (Stash/Sum/Scribe/Script/Board), and the chat-side
  * artifacts pane.
+ *
+ * Every keystroke used to rebuild the lowercased search haystack ("index
+ * entry") for every item from scratch. The haystack depends only on the item's
+ * text, never on the query, so it is now memoized per item in a bounded LRU
+ * cache. The cache is keyed by the item object (a cheap pointer lookup - no
+ * hashing of long haystack strings), and every entry carries the exact field
+ * values / raw text it was built from. A changed value misses and rebuilds,
+ * so an in-place edit can never return a stale haystack. The fixed entry cap
+ * keeps a large catalog from growing memory without bound.
  */
+
+/**
+ * Hard cap on cached per-item haystacks. A fixed LRU bound keeps index memory
+ * predictable while letting the small hot set of visible rows keep hitting.
+ */
+export const SEARCH_INDEX_CACHE_CAP = 512;
+
+/**
+ * Bounded LRU: item (object/value) -> entry. Map keys are the items themselves,
+ * so lookups are pointer-speed rather than O(haystack length) string hashing.
+ */
+export const searchIndexCache = new Map();
+
+/** Diagnostics: how many haystacks were actually built (i.e. cache misses). */
+export const searchIndexComputes = { count: 0 };
+
+/** True when two arrays of field values are element-for-element identical. */
+function sameParts(a, b) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i += 1) {
+        // Object.is also treats NaN as equal to itself (stringified as "NaN").
+        if (!Object.is(a[i], b[i])) return false;
+    }
+    return true;
+}
+
+/**
+ * Collision-free key for a list of field names. Call sites pass a fresh array
+ * literal on every query, so the key must describe the field list's *content*
+ * rather than its identity. Length-prefixing keeps odd names unambiguous.
+ */
+function fieldsKey(fields) {
+    return fields
+        .map((field) => String(field))
+        .map((field) => field.length + ':' + field)
+        .join('|');
+}
+
+/** Record a fresh (miss) derivation, evicting the LRU entry when at the cap. */
+function store(item, entry) {
+    searchIndexComputes.count += 1;
+    if (searchIndexCache.size >= SEARCH_INDEX_CACHE_CAP) {
+        const oldest = searchIndexCache.keys().next().value;
+        if (oldest !== undefined) searchIndexCache.delete(oldest);
+    }
+    searchIndexCache.set(item, entry);
+    return entry.lower;
+}
+
+/**
+ * Return the lowercased haystack for `item`, building it only when the item's
+ * searchable text actually changed.
+ *
+ * For an array of field names we read the values and compare them with the
+ * cached entry's values (and the field-list key) - no join or lowercase on a
+ * hit. For a haystack function we call it to obtain the raw text (needed to
+ * detect a change) but still skip the lowercasing on a hit. Neither path keys
+ * on the `fields` object identity: call sites create fresh arrays/functions on
+ * every keystroke, and equality is decided by field-list content / raw text.
+ * The original ``String(raw || '')`` normalization is preserved byte-for-byte.
+ *
+ * @param {*} item
+ * @param {Array<string>|Function} fields
+ * @returns {string} lowercased haystack
+ */
+export function haystackFor(item, fields) {
+    const isFunction = typeof fields === 'function';
+    const entry = searchIndexCache.get(item);
+
+    if (isFunction) {
+        const raw = fields(item);
+        if (entry && entry.isFunction && entry.raw === raw) {
+            // Refresh recency without changing the (immutable) cached value.
+            searchIndexCache.delete(item);
+            searchIndexCache.set(item, entry);
+            return entry.lower;
+        }
+        return store(item, { isFunction: true, raw, lower: String(raw || '').toLowerCase() });
+    }
+
+    const key = fieldsKey(fields);
+    const parts = fields.map((field) => item?.[field]);
+    if (entry && !entry.isFunction && entry.fieldsKey === key && sameParts(entry.parts, parts)) {
+        // Refresh recency without changing the (immutable) cached value.
+        searchIndexCache.delete(item);
+        searchIndexCache.set(item, entry);
+        return entry.lower;
+    }
+    const raw = parts.join(' ');
+    return store(item, {
+        isFunction: false,
+        fieldsKey: key,
+        parts,
+        lower: String(raw || '').toLowerCase(),
+    });
+}
+
+/** Test/maintenance helper: drop every cached haystack and reset diagnostics. */
+export function clearSearchIndexCache() {
+    searchIndexCache.clear();
+    searchIndexComputes.count = 0;
+}
 
 /**
  * Case-insensitive substring filter over the given fields of each item.
@@ -21,10 +132,21 @@
 export function filterByText(items, query, fields) {
     const needle = String(query || '').trim().toLowerCase();
     if (!needle) return items;
-    const haystackOf = typeof fields === 'function'
-        ? fields
-        : (item) => fields.map((field) => item?.[field]).join(' ');
-    return items.filter((item) => String(haystackOf(item) || '').toLowerCase().includes(needle));
+    // The query changes on every keystroke while the per-item haystacks do
+    // not, so repeated queries reuse the already-lowercased index entries.
+    return items.filter((item) => haystackFor(item, fields).includes(needle));
+}
+
+/**
+ * Human-readable, screen-reader-friendly result count.
+ *
+ * @param {number} count
+ * @returns {string} "No results" / "1 result" / "N results"
+ */
+export function formatResultCount(count) {
+    const value = Math.max(0, Math.trunc(Number(count) || 0));
+    if (value === 0) return 'No results';
+    return `${value} result${value === 1 ? '' : 's'}`;
 }
 
 /**

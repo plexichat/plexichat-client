@@ -1,4 +1,12 @@
 import { formatTimestamp } from './utils.js';
+import { escapeAttribute, escapeHtml } from '../ui/sanitize.js';
+
+// Scheduled message ids and bodies are server-controlled and are interpolated
+// into the innerHTML template below. Use the statically imported escapers,
+// never the mutable `window.escapeHtml` / `window.escapeAttribute` bridges:
+// clobbering them with identity functions allows attribute breakout from
+// data-scheduled-id and injection of arbitrary markup from the message body.
+
 
 export async function showScheduledMessagesModal() {
     const channelId = AppState.currentChannel?.id;
@@ -16,14 +24,14 @@ export async function showScheduledMessagesModal() {
         modal.className = 'modal';
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content modal-large">
+            <div class="modal-content modal-large" role="dialog" aria-modal="true">
                 <div class="modal-header">
                     <h2><i class="ph ph-clock"></i> Scheduled Messages</h2>
-                    <button class="icon-btn" data-close>&times;</button>
+                    <button class="icon-btn" data-close aria-label="Close">&times;</button>
                 </div>
                 <div class="modal-body">
                     <button class="btn btn-primary btn-sm" id="create-scheduled-msg-btn" style="margin-bottom:12px;">+ Schedule a Message</button>
-                    <div id="scheduled-messages-list" class="feature-list"></div>
+                    <div id="scheduled-messages-list" class="feature-list" aria-live="polite"></div>
                 </div>
             </div>
         `;
@@ -40,13 +48,13 @@ export async function showScheduledMessagesModal() {
         list.innerHTML = '<div class="feature-empty">No scheduled messages. Click the button above to schedule one.</div>';
     } else {
         list.innerHTML = messages.map(msg => `
-            <div class="feature-list-item" data-scheduled-id="${window.escapeAttribute(msg.id)}">
+            <div class="feature-list-item" data-scheduled-id="${escapeAttribute(msg.id)}">
                 <div class="feature-item-icon"><i class="ph ph-clock"></i></div>
                 <div class="feature-item-content">
-                    <div class="feature-item-title">${window.escapeHtml((msg.content || '').substring(0, 80))}</div>
+                    <div class="feature-item-title">${escapeHtml((msg.content || '').substring(0, 80))}</div>
                     <div class="feature-item-meta">Scheduled for: ${formatTimestamp(msg.scheduled_at)}</div>
                 </div>
-                <button class="icon-btn feature-item-remove" data-scheduled-id="${window.escapeAttribute(msg.id)}" title="Cancel scheduled message">&times;</button>
+                <button class="icon-btn feature-item-remove" data-scheduled-id="${escapeAttribute(msg.id)}" title="Cancel scheduled message" aria-label="Cancel scheduled message">&times;</button>
             </div>
         `).join('');
 
@@ -78,16 +86,16 @@ export function showCreateScheduledMessageForm() {
     form.innerHTML = `
         <div class="form-group">
             <label>Message Content</label>
-            <textarea id="sched-msg-content" class="form-input" rows="3" placeholder="Type your message..."></textarea>
+            <textarea id="sched-msg-content" class="form-input" rows="3" maxlength="4000" aria-label="Message content" placeholder="Type your message..."></textarea>
         </div>
         <div class="form-row">
             <div class="form-group col">
                 <label>Date</label>
-                <input type="date" id="sched-msg-date" class="form-input" min="${new Date().toISOString().split('T')[0]}">
+                <input type="date" id="sched-msg-date" class="form-input" aria-label="Scheduled date" min="${new Date().toISOString().split('T')[0]}">
             </div>
             <div class="form-group col">
                 <label>Time</label>
-                <input type="time" id="sched-msg-time" class="form-input">
+                <input type="time" id="sched-msg-time" class="form-input" aria-label="Scheduled time">
             </div>
         </div>
         <div class="form-actions" style="margin-top:8px;">
@@ -114,6 +122,9 @@ export function showCreateScheduledMessageForm() {
         // sent seconds, so every schedule compared as 1970 and was rejected
         // with "Scheduled time must be at least 1 minute in the future".
         const scheduledAt = new Date(`${dateVal}T${timeVal}`).getTime();
+        // An unparsable date yields NaN, and `NaN <= Date.now()` is false, so
+        // the future check alone let it through and the request carried null.
+        if (!Number.isFinite(scheduledAt)) { window.showToast('Please pick a valid date and time', 'error'); return; }
         if (scheduledAt <= Date.now()) { window.showToast('Must be in the future', 'error'); return; }
 
         const channelId = AppState.currentChannel?.id;

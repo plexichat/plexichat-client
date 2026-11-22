@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import { voiceSource } from './support/voice-source.mjs';
 import { Window } from 'happy-dom';
 
 // Joining voice is asynchronous in two hops: the client sends VOICE_CONNECT
@@ -9,10 +9,7 @@ import { Window } from 'happy-dom';
 // whole uplink) was unreachable the channel sat on "Connecting..." forever and
 // held the microphone open. These tests pin the deadline that now ends it.
 
-const source = fs.readFileSync(
-  new URL('../../src/js/voice.js', import.meta.url),
-  'utf8',
-);
+const source = voiceSource();
 
 const sleep = (ms) =>
   new Promise((resolve) => {

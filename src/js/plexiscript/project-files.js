@@ -4,7 +4,9 @@
 import { getContent as getContentModule, setContent as setContentModule, setLanguage as setLanguageModule } from "../plexiscript/editor.js";
 import { upsertFile, removeFile } from "../plexiscript/project.js";
 import { openFileFromDisk } from "../plexiscript/file-handlers.js";
-import { sanitizePath, isPathTraversal, detectBinary, MAX_FILE_SIZE, MAX_FILENAME_LENGTH } from "../plexiscript/security.js";
+import { sanitizePath, detectBinary, MAX_FILE_SIZE } from "../plexiscript/security.js";
+import { validateFileNameInput } from "../plexiscript/file-name.js";
+import { setFileDirty, clearAllDirty } from "../plexiscript/tabs.js";
 import { getStashItems, uploadStashFile, createStashDownloadTicket, redeemStashDownloadTicket } from "../api/stash.js";
 
 export function createProjectFiles(ctx) {
@@ -41,11 +43,16 @@ export function createProjectFiles(ctx) {
         tab.className = "plexiscript-file-tab" + (file.id === state.activeFileId ? " active" : "");
         tab.title = file.name + " (double-click to rename)";
         tab.draggable = true;
+        tab.setAttribute("data-file-id", file.id);
         var label = document.createElement("span");
         label.className = "plexiscript-file-tab-label";
         label.textContent = file.name;
         label.addEventListener("click", function () { switchActiveFile(file.id); });
-        label.addEventListener("dblclick", function () { renameFile(file.id); });
+        label.addEventListener("dblclick", function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          beginInlineRename(file.id, tab);
+        });
         var close = document.createElement("button");
         close.type = "button";
         close.className = "plexiscript-file-tab-close";
@@ -69,27 +76,67 @@ export function createProjectFiles(ctx) {
           var fromId = e.dataTransfer.getData("text/plain");
           if (fromId && fromId !== file.id) reorderFiles(fromId, file.id);
         });
+        var dirty = document.createElement("span");
+        dirty.className = "plexiscript-file-tab-dirty" + (file.dirty ? " visible" : "");
+        dirty.title = "Unsaved changes";
+        dirty.setAttribute("aria-label", "Unsaved changes");
+        dirty.textContent = "\u25cf";
         tab.appendChild(label);
+        tab.appendChild(dirty);
         tab.appendChild(close);
         tabs.appendChild(tab);
       })(state.files[i]);
     }
   }
 
-  function renameFile(id) {
+  // Inline rename: the tab label becomes a text input. Enter/blur commits after
+  // validation; Escape cancels. No blocking window.prompt, and invalid names
+  // keep the editor focused so the user can correct them in place.
+  function beginInlineRename(id, tab) {
+    if (!tab || tab.querySelector(".plexiscript-file-tab-input")) return;
     var file = state.files.find(function (f) { return f.id === id; });
-    if (!file) return;
-    var raw = window.prompt("Rename file:", file.name);
-    if (raw == null || raw === file.name) return;
-    if (isPathTraversal(raw) || raw.length > MAX_FILENAME_LENGTH) {
-      if (typeof window.showToast === "function") window.showToast("Invalid file name: no path separators or '..', max " + MAX_FILENAME_LENGTH + " characters.", "error");
-      return;
+    var label = tab.querySelector(".plexiscript-file-tab-label");
+    if (!file || !label) return;
+    tab.classList.add("renaming");
+    var input = document.createElement("input");
+    input.type = "text";
+    input.className = "plexiscript-file-tab-input";
+    input.value = file.name;
+    input.setAttribute("aria-label", "File name");
+    label.replaceWith(input);
+    input.focus();
+    input.select();
+    var finished = false;
+    function finish(commit) {
+      if (finished) return;
+      if (!commit) { finished = true; renderFileTabs(); return; }
+      var check = validateFileNameInput(input.value, state.files, id);
+      if (!check.valid) {
+        if (typeof window.showToast === "function") window.showToast(check.error, "error");
+        input.focus();
+        input.select();
+        return;
+      }
+      finished = true;
+      applyRename(id, check.name);
     }
-    var name = sanitizePath(raw);
-    if (!name) return;
-    var result = upsertFile(state.files, { id: id, name: name });
+    input.addEventListener("keydown", function (e) {
+      e.stopPropagation();
+      if (e.key === "Enter") { e.preventDefault(); finish(true); }
+      else if (e.key === "Escape") { e.preventDefault(); finish(false); }
+    });
+    input.addEventListener("blur", function () { finish(true); });
+    return input;
+  }
+
+  function applyRename(id, name) {
+    var file = state.files.find(function (f) { return f.id === id; });
+    if (!file || file.name === name) { renderFileTabs(); return; }
+    // Preserve content: upsertFile overwrites content when it is omitted.
+    var result = upsertFile(state.files, { id: id, name: name, content: file.content });
     if (result.error) {
       if (typeof window.showToast === "function") window.showToast(result.error, "error");
+      renderFileTabs();
       return;
     }
     state.files = result.files;
@@ -103,6 +150,50 @@ export function createProjectFiles(ctx) {
     renderFileTabs();
     updateStatusBar();
     state.dirty = true;
+  }
+
+  function renameFile(id) {
+    var tabs = $(MODAL_ID + "-file-tabs");
+    if (!tabs) return;
+    var target = tabs.querySelector('[data-file-id="' + id + '"]');
+    if (target) beginInlineRename(id, target);
+  }
+
+  // Per-tab unsaved marker. Only the indicator DOM is touched on each keystroke
+  // so typing never rebuilds the tabs (and never disrupts inline rename).
+  function markFileDirty(id, dirty) {
+    var target = (state.files || []).find(function (f) { return f.id === id; });
+    if (!target || !!target.dirty === !!dirty) return;
+    state.files = setFileDirty(state.files, id, dirty);
+    var tabs = $(MODAL_ID + "-file-tabs");
+    if (!tabs) return;
+    var tab = tabs.querySelector('[data-file-id="' + id + '"]');
+    if (!tab) return;
+    var dot = tab.querySelector(".plexiscript-file-tab-dirty");
+    if (!dot) {
+      dot = document.createElement("span");
+      dot.className = "plexiscript-file-tab-dirty";
+      dot.title = "Unsaved changes";
+      dot.setAttribute("aria-label", "Unsaved changes");
+      dot.textContent = "\u25cf";
+      var closeBtn = tab.querySelector(".plexiscript-file-tab-close");
+      tab.insertBefore(dot, closeBtn);
+    }
+    dot.classList.toggle("visible", !!dirty);
+    tab.classList.toggle("dirty", !!dirty);
+  }
+
+  function markActiveFileDirty() { markFileDirty(state.activeFileId, true); }
+
+  function clearFileDirtyFlags() {
+    state.files = clearAllDirty(state.files);
+    var tabs = $(MODAL_ID + "-file-tabs");
+    if (!tabs) return;
+    tabs.querySelectorAll(".plexiscript-file-tab").forEach(function (tab) {
+      tab.classList.remove("dirty");
+      var dot = tab.querySelector(".plexiscript-file-tab-dirty");
+      if (dot) dot.classList.remove("visible");
+    });
   }
 
   function reorderFiles(fromId, toId) {
@@ -137,14 +228,14 @@ export function createProjectFiles(ctx) {
   }
 
   function addNewFile() {
-    var raw = window.prompt("New file name:", "file-" + (state.files.length + 1) + ".js");
-    if (raw == null) return;
-    if (isPathTraversal(raw) || raw.length > MAX_FILENAME_LENGTH) {
-      if (typeof window.showToast === "function") window.showToast("Invalid file name: no path separators or '..', max " + MAX_FILENAME_LENGTH + " characters.", "error");
-      return;
+    // Seed a unique placeholder name, then immediately open the inline editor
+    // on the new tab (same rename UI, same validation - no window.prompt).
+    var name = "file-" + (state.files.length + 1) + ".js";
+    var n = 2;
+    while (state.files.some(function (f) { return f.name === name; })) {
+      name = "file-" + (state.files.length + n) + ".js";
+      n += 1;
     }
-    var name = sanitizePath(raw);
-    if (!name) name = "file-" + (state.files.length + 1) + ".txt";
     var result = upsertFile(state.files, { name: name, content: "" });
     if (result.error) {
       if (typeof window.showToast === "function") window.showToast(result.error, "error");
@@ -167,6 +258,11 @@ export function createProjectFiles(ctx) {
     updateCursorPosition();
     updateStatusBar();
     state.dirty = true;
+    var tabs = $(MODAL_ID + "-file-tabs");
+    if (tabs) {
+      var newTab = tabs.querySelector('[data-file-id="' + result.id + '"]');
+      if (newTab) beginInlineRename(result.id, newTab);
+    }
   }
 
   function openFileFromDiskAction() {

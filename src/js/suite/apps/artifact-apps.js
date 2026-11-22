@@ -11,8 +11,9 @@
 export const ARTIFACT_APP_MANIFESTS = {
     plexiscribe: {
         id: 'plexiscribe',
-        label: 'PlexiScribe',
+        label: 'Scribe',
         artifactType: 'plexiscribe',
+        description: 'Write and review documents together in real time.',
         tagline: 'Collaborative documents with live co-editing, comments, and tracked changes.',
         icon: 'ph-file-text',
         createLabel: 'New document',
@@ -31,8 +32,9 @@ export const ARTIFACT_APP_MANIFESTS = {
     },
     plexiscript: {
         id: 'plexiscript',
-        label: 'PlexiScript',
+        label: 'Script',
         artifactType: 'plexiscript',
+        description: 'Edit, run, and debug code in a collaborative sandbox.',
         tagline: 'A code editor with IntelliSense, a sandboxed runtime, and a terminal.',
         icon: 'ph-code',
         createLabel: 'New file',
@@ -51,11 +53,13 @@ export const ARTIFACT_APP_MANIFESTS = {
     },
     plexiboard: {
         id: 'plexiboard',
-        label: 'PlexiBoard',
+        label: 'Board',
         artifactType: 'whiteboard',
+        description: 'Sketch ideas on an infinite canvas with live collaborators.',
         tagline: 'An infinite canvas whiteboard with shapes, connectors, and live cursors.',
         icon: 'ph-chalkboard',
         createLabel: 'New board',
+        capability: 'artifacts_whiteboard',
         features: [
             'Infinite canvas with zoom and pan',
             'Freehand pen, shapes, sticky notes, text, and templates',
@@ -64,9 +68,10 @@ export const ARTIFACT_APP_MANIFESTS = {
             'Live multi-user cursors and presence, SVG/PNG export',
         ],
         onboardingSteps: [
-            'Create a board and pick a tool (pen, select, connector, frame)',
-            'Drag shapes onto the canvas and connect them',
+            'Create a board and pick a drawing tool (pen, select, connector, frame)',
+            'Watch live cursors and presence while collaborators draw',
             'Share the board to collaborate in real time',
+            'Viewers without artifact.edit see a read-only board with a clear banner',
         ],
     },
 };

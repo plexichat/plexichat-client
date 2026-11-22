@@ -1,3 +1,5 @@
+import { showAvatarPreviewModal } from '../../settings/profile/index.js';
+import { readStorage, writeStorage, removeStorage } from '../../storage.js';
 /**
  * Settings UI Module
  * Base settings modal tabs, event navigation, and form handlers.
@@ -56,7 +58,7 @@ async function init() {
 
     // Initialize presence status dropdown
     try {
-        const savedStatus = localStorage.getItem('plexichat-connected-status') || 'online';
+        const savedStatus = readStorage('plexichat-connected-status') || 'online';
         const presenceSelect = document.getElementById('presence-status');
         if (presenceSelect) presenceSelect.value = savedStatus;
     } catch (e) {
@@ -184,7 +186,7 @@ function setupDeleteAccount() {
         form.reset();
         if (error) error.textContent = '';
         if (twofaGroup) {
-            const user = window.currentUser || (typeof currentUser !== 'undefined' ? currentUser : null);
+            const user = window.currentUser || window.AppState?.currentUser || null;
             twofaGroup.style.display = user?.totp_enabled ? 'block' : 'none';
         }
         modal.classList.remove('hidden');
@@ -213,7 +215,7 @@ function setupDeleteAccount() {
                 window.showToast('Account scheduled for deletion. Logging out...', 'success');
                 modal.classList.add('hidden');
                 setTimeout(() => {
-                    localStorage.removeItem('plexichat-token');
+                    removeStorage('plexichat-token');
                     window.location.replace('/login?deleted=1');
                 }, 2000);
             }
@@ -243,7 +245,7 @@ function setupLogout() {
                 if (typeof handleAuthFailure === 'function') {
                     handleAuthFailure('User logged out');
                 } else {
-                    localStorage.removeItem('plexichat-token');
+                    removeStorage('plexichat-token');
                     window.location.replace('/login?force_logout=1');
                 }
             }, 500);
@@ -264,11 +266,7 @@ function setupAvatar() {
         if (file.size > 5 * 1024 * 1024) { window.showToast('Avatar must be less than 5MB', 'error'); return; }
         if (!file.type.startsWith('image/')) { window.showToast('Please select an image file', 'error'); return; }
         // Delegates to the original settings.js implementation
-        if (typeof window.showAvatarPreviewModal === 'function') {
-            window.showAvatarPreviewModal(file);
-        } else if (typeof showAvatarPreviewModal === 'function') {
-            showAvatarPreviewModal(file);
-        }
+        showAvatarPreviewModal(file);
     });
 }
 
@@ -278,14 +276,14 @@ function loadServerConfig() {
     const cfg = window.PLEXICHAT_CONFIG || {};
     const configuredUrl = (cfg.serverUrl || '').trim();
     const hideField = cfg.hideServerField === true;
-    const savedAddress = localStorage.getItem('plexichat-server-address');
+    const savedAddress = readStorage('plexichat-server-address');
     const currentApiUrl = window.PLEXICHAT_API_URL || 'http://localhost:8000';
 
     serverAddressInput.placeholder = currentApiUrl.replace('/api/v1', '');
     serverAddressInput.value = configuredUrl || savedAddress || '';
 
     if (configuredUrl) {
-        localStorage.setItem('plexichat_server_url', configuredUrl);
+        writeStorage('plexichat_server_url', configuredUrl);
     }
     if (hideField) {
         serverAddressInput.disabled = true;

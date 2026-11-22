@@ -24,7 +24,9 @@ tests/
 └── bench/  # PlexiSum micro-benchmarks (*.bench.mjs)
 ```
 
-For details about the browser suites, see `tests/e2e/README.md`.
+For details about the browser suites, see `tests/e2e/README.md`. For the
+timing-sensitive tests and the policy on sleeps vs. deterministic waits, see
+`tests/FLAKY_TEST_QUARANTINE.md`.
 
 ## Prerequisites
 

@@ -2,6 +2,7 @@
 // by W3-RFB refactor. Behavior-preserving: cross-section references
 // resolve late through `ctx` so initialization order never matters.
 import { unionBounds } from "../whiteboard/arrange.js";
+import { sanitizeRemoteNote, REMOTE_LIMITS } from "./remote.js";
 
 export function createMinimapNotes(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -244,10 +245,11 @@ export function createMinimapNotes(ctx) {
   }
 
   function applyRemoteNote(op) {
-    if (!op.note || !op.note.id) return;
-    var existing = state.notes.find(function (n) { return n.id === op.note.id; });
-    if (existing) Object.assign(existing, op.note);
-    else state.notes.push(op.note);
+    var clean = sanitizeRemoteNote(op && op.note);
+    if (!clean) return;
+    var existing = state.notes.find(function (n) { return n.id === clean.id; });
+    if (existing) Object.assign(existing, clean);
+    else if (state.notes.length < REMOTE_LIMITS.notes) state.notes.push(clean);
     replayStrokes();
   }
 

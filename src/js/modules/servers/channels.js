@@ -1,3 +1,10 @@
+import { readStorage, writeStorage, removeStorage } from '../../storage.js';
+import { getUnreadBadgeHtml } from '../../unread-badge-memo.js';
+import {
+    bumpChannelStateVersion,
+    emptyChannelBucket,
+    getCachedChannelGroups,
+} from './channels-list-memo.js';
 /**
  * Channels Module
  * Channels rendering, category toggle, and category grouping logic.
@@ -19,6 +26,7 @@ async function loadChannels(serverId, autoSelect = true) {
     const cached = await getCachedChannels(serverId);
     if (cached.length > 0) {
         AppState.channels[serverId] = cached;
+        bumpChannelStateVersion();
         renderChannelList(serverId);
     }
 
@@ -29,6 +37,7 @@ async function loadChannels(serverId, autoSelect = true) {
     }
 
     AppState.channels[serverId] = Array.isArray(result) ? result : [];
+    bumpChannelStateVersion();
     await cacheChannels(serverId, AppState.channels[serverId]);
     renderChannelList(serverId);
 
@@ -43,8 +52,9 @@ function renderChannelList(serverId) {
     if (!list) return;
 
     const channels = AppState.channels[serverId] || [];
-    const categories = channels.filter(c => c.channel_type === 'category');
-    const uncategorized = channels.filter(c => !c.category_id && c.channel_type !== 'category');
+    // Grouping is cached per (server, channel-state version); the old code
+    // re-ran these filter passes on every single render.
+    const { categories, uncategorized, byCategory } = getCachedChannelGroups(serverId, channels);
 
     list.innerHTML = '';
 
@@ -85,7 +95,7 @@ function renderChannelList(serverId) {
         catEl.innerHTML = `<span>${window.escapeHtml(category.name)}</span>`;
         list.appendChild(catEl);
 
-        channels.filter(c => c.category_id === category.id).forEach(channel => {
+        (byCategory.get(category.id) || emptyChannelBucket()).forEach(channel => {
             list.appendChild(createChannelItem(channel));
         });
     });
@@ -104,10 +114,10 @@ function createChannelItem(channel) {
         ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.91-3c-.49 0-.9.36-.98.85C16.52 14.2 14.47 16 12 16s-4.52-1.8-4.93-4.15c-.08-.49-.49-.85-.98-.85-.61 0-1.09.54-1 1.14.49 3 2.89 5.35 5.91 5.78V20c0 .55.45 1 1 1s1-.45 1-1v-2.08c3.02-.43 5.42-2.78 5.91-5.78.1-.6-.39-1.14-1-1.14z"/></svg>'
         : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M5.41 21L6.12 17H2.12L2.47 15H6.47L7.53 9H3.53L3.88 7H7.88L8.59 3H10.59L9.88 7H15.88L16.59 3H18.59L17.88 7H21.88L21.53 9H17.53L16.47 15H20.47L20.12 17H16.12L15.41 21H13.41L14.12 17H8.12L7.41 21H5.41ZM9.47 9L8.47 15H14.47L15.47 9H9.47Z"/></svg>';
 
-    const unreadCount = AppState.unreadCounts[channel.id] || 0;
-    const badgeHtml = unreadCount > 0
-        ? `<span class="unread-count-badge">${unreadCount > 99 ? '99+' : unreadCount}</span>`
-        : '';
+    // unread_counts comes from the server; the badge helper coerces before
+    // interpolating into innerHTML so a non-numeric payload cannot become live
+    // markup, and memoizes the result by count value across re-renders.
+    const badgeHtml = getUnreadBadgeHtml(AppState.unreadCounts[channel.id]);
 
     item.innerHTML = `${icon}<span>${window.escapeHtml(channel.name)}</span>${badgeHtml}`;
 
@@ -227,8 +237,8 @@ async function selectChannel(channelId) {
     if (startupBtn) {
         if (isDM) {
             startupBtn.classList.remove('hidden');
-            const currentStartupId = localStorage.getItem('plexichat-fixed-dm-id');
-            const currentBehavior = localStorage.getItem('plexichat-default-dm-behavior');
+            const currentStartupId = readStorage('plexichat-fixed-dm-id');
+            const currentBehavior = readStorage('plexichat-default-dm-behavior');
             if (currentBehavior === 'fixed' && String(currentStartupId) === String(channelId)) {
                 startupBtn.classList.add('active');
                 startupBtn.title = 'Current startup conversation';
@@ -242,13 +252,13 @@ async function selectChannel(channelId) {
     }
 
     if (isDM) {
-        localStorage.setItem('plexichat-last-dm', String(channelId));
+        writeStorage('plexichat-last-dm', String(channelId));
         if (typeof syncSettingToCloud === 'function') {
             syncSettingToCloud('last_dm_id', String(channelId));
         }
     }
 
-    localStorage.setItem('plexichat-last-channel-id', String(channelId));
+    writeStorage('plexichat-last-channel-id', String(channelId));
     if (typeof syncSettingToCloud === 'function') {
         syncSettingToCloud('last_channel_id', String(channelId));
     }

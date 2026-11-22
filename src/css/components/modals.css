@@ -41,6 +41,10 @@
     box-shadow: var(--shadow-pop);
     z-index: var(--z-modal);
     animation: modal-in var(--dur-slow) var(--ease-spring);
+
+    /* Modal bodies are independent paint/layout islands: form-heavy dialogs
+       can re-flow without touching the page underneath the overlay. */
+    contain: layout paint;
 }
 
 @keyframes modal-in {
@@ -61,7 +65,7 @@
 
 .modal-content.modal-fullscreen {
     width: 100vw;
-    height: 100vh;
+    height: 100dvh;
     max-width: none;
     max-height: none;
     border-radius: 0;
@@ -104,306 +108,125 @@
     color: var(--warning);
 }
 
-/* ==================== Rate Limit Details ==================== */
-.rate-limit-details {
-    margin: 0 0 var(--space-md);
-    display: grid;
-    gap: 8px;
-}
-
-.rate-limit-details > div {
-    display: flex;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 6px 10px;
-    background: var(--bg-tertiary, rgb(0, 0, 0, 0.15));
-    border-radius: 6px;
-}
-
-.rate-limit-details dt {
-    color: var(--text-muted);
-    font-size: var(--text-sm);
-    font-weight: 600;
-}
-
-.rate-limit-details dd {
-    margin: 0;
-    font-size: var(--text-sm);
-    word-break: break-all;
-    text-align: right;
-}
-
-/* ==================== Modal Profile ==================== */
-.modal-profile .modal-content {
-    max-width: 400px;
-}
-
-/* ==================== Add Server Options ==================== */
-.add-server-options {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
-
-/* ==================== Server Templates ==================== */
-.server-templates {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: var(--space-sm);
-}
-
-.template-option {
-    cursor: pointer;
-}
-
-.template-option input {
-    display: none;
-}
-
-.template-card {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-xs);
-    padding: var(--space-md);
-    background: var(--bg-tertiary);
-    border: 2px solid var(--border);
-    border-radius: var(--radius);
-    transition: var(--transition);
-}
-
-.template-option input:checked + .template-card {
-    border-color: var(--accent);
-    background: var(--bg-hover);
-}
-
-.template-card:hover {
-    border-color: var(--accent);
-}
-
-.template-icon {
-    font-size: 24px;
-}
-
-.template-name {
-    font-size: var(--text-xs);
-    font-weight: 500;
-}
-
-/* ==================== HTTP Warning Modal ==================== */
-#http-warning-modal .modal-content {
-    max-width: 480px;
-    border: 2px solid var(--error);
-}
-
-#http-warning-modal .modal-header h2 {
-    color: var(--error);
-}
-
-.http-warning-title {
-    font-size: 18px;
-    font-weight: 600;
-    color: var(--text-primary);
-    margin-bottom: var(--space-sm);
-}
-
-.http-warning-danger {
-    font-size: var(--text-base);
-    font-weight: 600;
-    color: var(--error);
-    margin-bottom: var(--space-md);
-    padding: 12px;
-    background: rgb(239, 68, 68, 0.1);
-    border-radius: var(--radius);
-    border-left: 4px solid var(--error);
-}
-
-.http-warning-list {
-    list-style: disc;
-    padding-left: var(--space-lg);
-    margin-bottom: var(--space-md);
-    color: var(--text-secondary);
-}
-
-.http-warning-list li {
-    margin-bottom: var(--space-sm);
-}
-
-.http-warning-recommendation {
-    font-size: var(--text-sm);
-    color: var(--text-muted);
-    font-style: italic;
-}
-
-/* ==================== Server Shutdown Modal ==================== */
-#server-shutdown-modal {
-    z-index: 10000;
-}
-
-#server-shutdown-modal .modal-content {
-    background: var(--bg-secondary);
-    border: 2px solid var(--warning);
-}
-
-#server-shutdown-modal .modal-header {
-    background: rgb(251, 191, 36, 0.1);
-}
-
-#shutdown-message {
-    font-size: var(--text-base);
-    margin-bottom: 12px;
-}
-
-#shutdown-details {
-    font-size: var(--text-sm);
-    color: var(--text-muted);
-}
-
-/* ==================== PDF Preview Modal ==================== */
-.pdf-preview-modal {
+/* ==================== Accessible dialog service ==================== */
+.pcx-dialog {
     position: fixed;
     inset: 0;
-    z-index: 10000;
-    display: flex;
-    flex-direction: column;
-    background: rgb(0, 0, 0, 0.9);
-}
-
-.pdf-preview-modal .pdf-modal-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 12px 16px;
-    background: var(--bg-secondary);
-    border-bottom: 1px solid var(--border);
-}
-
-.pdf-preview-modal .pdf-modal-title {
-    font-size: var(--text-sm);
-    font-weight: 500;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.pdf-preview-modal .pdf-modal-actions {
-    display: flex;
-    gap: var(--space-sm);
-}
-
-.pdf-preview-modal .pdf-modal-body {
-    flex: 1;
+    z-index: var(--z-modal, 1000);
     display: flex;
     align-items: center;
     justify-content: center;
-    overflow: auto;
     padding: var(--space-md);
 }
 
-.pdf-preview-modal iframe {
-    width: 100%;
-    height: 100%;
-    max-width: 900px;
-    border: none;
-    border-radius: var(--radius);
-    background: white;
+.pcx-dialog-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgb(0, 0, 0, 0.55);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
 }
 
-.pdf-preview-body {
-    flex: 1;
-    min-height: 500px;
-    margin: var(--space-md) 0;
-}
-
-.pdf-preview-body iframe {
-    width: 100%;
-    height: 100%;
-    min-height: 500px;
-    border: none;
-    border-radius: var(--radius);
-    background: white;
-}
-
-
-/* ==================== Report Modals ==================== */
-#report-message-modal .modal-content,
-#report-user-modal .modal-content,
-#report-content-modal .modal-content {
-    max-width: 480px;
-}
-
-.report-message-preview,
-.report-user-info {
-    margin-bottom: var(--space-md);
-    padding: 12px;
-    background: var(--bg-tertiary);
-    border-radius: var(--radius);
-    border-left: 3px solid var(--accent);
-}
-
-.report-preview-author,
-.report-user-name {
-    font-weight: 600;
-    color: var(--text-primary);
-    margin-bottom: 4px;
-}
-
-.report-preview-content {
-    color: var(--text-secondary);
-    font-size: var(--text-sm);
-    word-break: break-all;
-    max-height: 100px;
-    overflow-y: auto;
-}
-
-.report-user-info {
+.pcx-dialog-panel {
+    position: relative;
     display: flex;
-    align-items: center;
-    gap: 12px;
-    border-left-color: var(--danger);
-}
-
-.report-user-avatar {
-    width: 48px;
-    height: 48px;
-    border-radius: 50%;
-    background: var(--accent);
-    background-size: cover;
-    background-position: center;
-    flex-shrink: 0;
-}
-
-#report-image-preview {
-    margin-bottom: var(--space-md);
-}
-
-#report-preview-img {
-    max-width: 200px;
-    max-height: 150px;
-    border-radius: var(--radius);
+    flex-direction: column;
+    width: 100%;
+    max-width: 440px;
+    max-height: 90vh;
+    overflow: hidden;
+    background: var(--bg-elevated, var(--bg-tertiary));
     border: 1px solid var(--border);
+    border-radius: var(--sq-xl, var(--radius));
+    box-shadow: var(--shadow-pop);
+    animation: modal-in var(--dur-slow) var(--ease-spring);
 }
 
-/* Report form styling */
-#report-message-modal .form-group,
-#report-user-modal .form-group,
-#report-content-modal .form-group {
-    margin-bottom: var(--space-md);
+.pcx-dialog-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-md);
+    padding: var(--space-lg) var(--space-lg) 0;
 }
 
-#report-message-modal label,
-#report-user-modal label,
-#report-content-modal label {
-    display: block;
-    margin-bottom: 6px;
+.pcx-dialog-title {
+    margin: 0;
+    font-size: var(--text-lg);
+    color: var(--text-primary);
+}
+
+.pcx-dialog-close {
+    flex: 0 0 auto;
+    border: 0;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: var(--text-xl);
+    line-height: 1;
+    cursor: pointer;
+}
+
+.pcx-dialog-close:hover {
+    color: var(--text-primary);
+}
+
+.pcx-dialog-body {
+    padding: var(--space-md) var(--space-lg);
+    overflow-y: auto;
+    color: var(--text-secondary);
+    contain: layout paint;
+}
+
+.pcx-dialog-description {
+    margin: 0 0 var(--space-md);
+    color: var(--text-muted);
     font-size: var(--text-sm);
-    font-weight: 500;
+}
+
+.pcx-dialog-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-sm);
+    padding: 0 var(--space-lg) var(--space-lg);
+}
+
+.pcx-dialog:focus,
+.pcx-dialog-panel:focus {
+    outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pcx-dialog-panel {
+        animation: none;
+    }
+}
+
+/* ==================== Prompt / confirm dialogs ==================== */
+.pcx-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+
+.pcx-prompt-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+}
+
+.pcx-prompt-label {
+    font-size: var(--text-sm);
+    font-weight: 600;
     color: var(--text-secondary);
 }
 
-#report-message-modal .form-input,
-#report-user-modal .form-input,
-#report-content-modal .form-input {
+.pcx-prompt-input {
     width: 100%;
     padding: 10px 12px;
     background: var(--bg-tertiary);
@@ -413,38 +236,35 @@
     font-size: var(--text-sm);
 }
 
-#report-message-modal .form-input:focus,
-#report-user-modal .form-input:focus,
-#report-content-modal .form-input:focus {
+.pcx-prompt-input:focus-visible {
     outline: none;
     border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgb(var(--accent-rgb), 0.12);
 }
 
-#report-message-modal textarea.form-input,
-#report-user-modal textarea.form-input,
-#report-content-modal textarea.form-input {
-    resize: vertical;
-    min-height: 80px;
+.pcx-prompt-input[aria-invalid='true'] {
+    border-color: var(--danger);
 }
 
-/* Block uploader checkbox styling */
-#report-content-modal .form-group:has(#report-block-uploader) {
-    margin-top: var(--space-md);
-    padding: 12px;
-    background: var(--bg-tertiary);
-    border-radius: var(--radius);
+.pcx-prompt-error {
+    min-height: 1em;
+    color: var(--danger);
+    font-size: var(--text-sm);
 }
 
-#report-content-modal .form-group:has(#report-block-uploader) label {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    cursor: pointer;
-    margin-bottom: 0;
+.pcx-prompt-error:empty {
+    display: none;
 }
 
-#report-content-modal #report-block-uploader {
-    width: 18px;
-    height: 18px;
-    accent-color: var(--danger);
+.pcx-confirm-message {
+    color: var(--text-secondary);
+    line-height: 1.5;
+}
+
+.pcx-dialog--destructive .pcx-dialog-panel {
+    border-color: var(--danger);
+}
+
+.pcx-dialog--destructive .pcx-dialog-title {
+    color: var(--danger);
 }

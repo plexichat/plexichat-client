@@ -82,16 +82,16 @@
 .search-author {
     font-weight: 600;
     color: var(--text-primary);
-    font-size: 13px;
+    font-size: 0.8125rem;
 }
 
 .search-time {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     color: var(--text-muted);
 }
 
 .search-content {
-    font-size: 13px;
+    font-size: 0.8125rem;
     color: var(--text-secondary);
     white-space: nowrap;
     overflow: hidden;
@@ -132,16 +132,16 @@
 .pinned-author {
     font-weight: 600;
     color: var(--text-primary);
-    font-size: 13px;
+    font-size: 0.8125rem;
 }
 
 .pinned-time {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     color: var(--text-muted);
 }
 
 .pinned-content {
-    font-size: 13px;
+    font-size: 0.8125rem;
     color: var(--text-secondary);
     margin-bottom: 10px;
     overflow-wrap: break-word;
@@ -153,7 +153,7 @@
 }
 
 .pinned-actions .btn {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     padding: 4px 10px;
 }
 
@@ -170,7 +170,7 @@
     border: 1px solid var(--border);
     background: var(--bg-secondary);
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: var(--text-xs);
     cursor: pointer;
 }
 
@@ -208,13 +208,13 @@
     border: none;
     color: var(--text-secondary);
     cursor: pointer;
-    font-size: 12px;
+    font-size: var(--text-xs);
 }
 
 .search-modal-content .sugg-item:hover { background: var(--bg-hover); color: var(--text-primary); }
 
 .search-modal-content .search-hint {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     color: var(--text-muted);
     margin-top: 6px;
 }
@@ -223,27 +223,27 @@
     background: var(--bg-secondary);
     padding: 1px 4px;
     border-radius: 3px;
-    font-size: 11px;
+    font-size: var(--text-2xs);
 }
 
 .search-modal-content .search-meta {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     color: var(--text-muted);
     margin-left: auto;
 }
 
 .search-modal-content .search-score {
-    font-size: 10px;
+    font-size: var(--text-2xs);
     color: var(--text-muted);
     margin-top: 4px;
 }
 
-.search-backend-badge { font-size: 10px; padding: 2px 6px; border-radius: 10px; background: var(--bg-secondary); color: var(--text-muted); margin-left: 8px; }
+.search-backend-badge { font-size: var(--text-2xs); padding: 2px 6px; border-radius: 10px; background: var(--bg-secondary); color: var(--text-muted); margin-left: 8px; }
 
 .search-backend-badge.low { background: #1a3a2a; color: #6ee7b7; border: 1px solid #065f46; }
 
 .search-backend-badge.high { background: #2a1a3a; color: #c4b5fd; border: 1px solid #5b21b6; }
 
-.search-health-note { font-size: 11px; color: var(--text-muted); background: var(--bg-secondary); padding: 6px 8px; border-radius: 6px; margin-top: 6px; }
+.search-health-note { font-size: var(--text-2xs); color: var(--text-muted); background: var(--bg-secondary); padding: 6px 8px; border-radius: 6px; margin-top: 6px; }
 
 .search-health-note.hidden { display: none; }

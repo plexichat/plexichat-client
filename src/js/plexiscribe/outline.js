@@ -1,0 +1,181 @@
+/**
+ * Document map (outline navigation) for PlexiScribe.
+ *
+ * Reuses toc.js's heading extraction and markup, but presents the headings as
+ * a dockable sidebar that tracks the current position and can jump to any
+ * heading. Kept self-contained so the ribbon action can drive it without
+ * adding another cross-section hook to the manager.
+ */
+import { buildTocHtml, extractHeadings } from './toc.js';
+
+const PANEL_ID = 'plexiscribe-outline-panel';
+
+let activeIndex = -1;
+let headings = [];
+
+function editorRoot() {
+    return document.querySelector('.plexiscribe-editor');
+}
+
+function pageContainer() {
+    return document.querySelector('.plexiscribe-page-container');
+}
+
+function headingNodes() {
+    const editor = editorRoot();
+    return editor ? Array.from(editor.querySelectorAll('h1,h2,h3,h4,h5,h6')) : [];
+}
+
+/** Extract headings, giving each DOM heading a stable id to navigate to. */
+export function collectOutline() {
+    const editor = editorRoot();
+    if (!editor) return [];
+    const found = extractHeadings(editor.innerHTML);
+    const nodes = headingNodes();
+    found.forEach((heading, i) => {
+        const node = nodes[i];
+        if (node && !node.id) node.id = heading.id;
+        if (node) node.setAttribute('tabindex', '-1');
+    });
+    return found;
+}
+
+function escapeSelector(value) {
+    return String(value).replace(/["\\]/g, '\\$&');
+}
+
+function setActive(index, scroll) {
+    const panel = document.getElementById(PANEL_ID);
+    if (!panel) return;
+    const rows = panel.querySelectorAll('.plexiscribe-toc-row');
+    rows.forEach((row, i) => {
+        row.classList.toggle('active', i === index);
+        if (i === index) row.setAttribute('aria-current', 'location');
+        else row.removeAttribute('aria-current');
+    });
+    activeIndex = index;
+    if (!scroll || !headings[index]) return;
+    const editor = editorRoot();
+    if (!editor) return;
+    const target = editor.querySelector('[id="' + escapeSelector(headings[index].id) + '"]');
+    if (!target) return;
+    if (typeof target.scrollIntoView === 'function') {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else if (pageContainer()) {
+        pageContainer().scrollTop = Math.max(0, target.offsetTop - 24);
+    }
+    if (typeof target.focus === 'function') target.focus({ preventScroll: true });
+}
+
+/** Move the outline selection to the next/previous heading. */
+export function navigateOutline(direction) {
+    if (!headings.length) return null;
+    if (activeIndex < 0) activeIndex = direction > 0 ? -1 : 0;
+    const next = (activeIndex + direction + headings.length) % headings.length;
+    setActive(next, true);
+    return headings[next];
+}
+
+/** Highlight the heading nearest the current caret or scroll position. */
+export function syncOutline() {
+    if (!document.getElementById(PANEL_ID)) return;
+    const editor = editorRoot();
+    if (!editor || !headings.length) return;
+    const sel = window.getSelection && window.getSelection();
+    let node = sel && sel.anchorNode;
+    if (node && node.nodeType === 3) node = node.parentNode;
+    const current = node && node.closest ? node.closest('h1,h2,h3,h4,h5,h6') : null;
+    if (current && current.id) {
+        const idx = headings.findIndex((h) => h.id === current.id);
+        if (idx >= 0) { setActive(idx, false); return; }
+    }
+    const top = pageContainer() ? pageContainer().scrollTop : editor.scrollTop || 0;
+    let best = 0;
+    headings.forEach((h, i) => {
+        const el = editor.querySelector('[id="' + escapeSelector(h.id) + '"]');
+        if (el && el.offsetTop <= top + 32) best = i;
+    });
+    setActive(best, false);
+}
+
+export function closeOutline() {
+    const panel = document.getElementById(PANEL_ID);
+    if (panel && panel.parentNode) panel.parentNode.removeChild(panel);
+    activeIndex = -1;
+}
+
+export function renderOutline() {
+    closeOutline();
+    headings = collectOutline();
+    const panel = document.createElement('div');
+    panel.id = PANEL_ID;
+    panel.className = 'plexiscribe-outline-panel';
+    panel.setAttribute('role', 'complementary');
+    panel.setAttribute('aria-label', 'Document map');
+
+    const head = document.createElement('div');
+    head.className = 'plexiscribe-outline-head';
+    const title = document.createElement('h4');
+    title.textContent = 'Document map';
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'icon-btn';
+    close.setAttribute('aria-label', 'Close document map');
+    close.innerHTML = '<i class="ph ph-x" aria-hidden="true"></i>';
+    close.addEventListener('click', closeOutline);
+    head.append(title, close);
+    panel.appendChild(head);
+
+    const list = document.createElement('div');
+    list.className = 'plexiscribe-outline-list';
+    if (!headings.length) {
+        const empty = document.createElement('p');
+        empty.className = 'plexiscribe-outline-empty';
+        empty.textContent = 'No headings yet. Apply a Heading style to build an outline.';
+        list.appendChild(empty);
+    } else {
+        list.innerHTML = buildTocHtml(headings);
+        list.querySelectorAll('.plexiscribe-toc-row').forEach((row, i) => {
+            row.tabIndex = 0;
+            row.setAttribute('role', 'button');
+            row.setAttribute('aria-label', 'Jump to ' + headings[i].text);
+            const go = (event) => {
+                if (event && typeof event.preventDefault === 'function') event.preventDefault();
+                setActive(i, true);
+            };
+            row.addEventListener('click', go);
+            row.addEventListener('keydown', (event) => {
+                if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); go(); }
+            });
+        });
+    }
+    panel.appendChild(list);
+
+    const nav = document.createElement('div');
+    nav.className = 'plexiscribe-outline-nav';
+    const prev = document.createElement('button');
+    prev.type = 'button';
+    prev.className = 'ribbon-btn';
+    prev.textContent = 'Previous';
+    prev.addEventListener('click', () => navigateOutline(-1));
+    const next = document.createElement('button');
+    next.type = 'button';
+    next.className = 'ribbon-btn';
+    next.textContent = 'Next';
+    next.addEventListener('click', () => navigateOutline(1));
+    nav.append(prev, next);
+    panel.appendChild(nav);
+
+    const host = pageContainer() || document.body;
+    host.appendChild(panel);
+    if (headings.length) setActive(0, false);
+    return panel;
+}
+
+export function toggleOutline() {
+    if (document.getElementById(PANEL_ID)) {
+        closeOutline();
+        return null;
+    }
+    return renderOutline();
+}

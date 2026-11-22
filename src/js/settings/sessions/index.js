@@ -3,8 +3,9 @@
  * @module settings/sessions
  */
 
-import { formatDate, parseUserAgent, settingsEscapeHtml, settingsEscapeAttribute } from '../utils.js';
+import { settingsEscapeHtml, settingsEscapeAttribute } from '../utils.js';
 import { PlexiAPI } from '../../api.js';
+import { getSessionListModel } from '../session-list-derive.js';
 
 /**
  * Loads active sessions
@@ -39,19 +40,22 @@ export async function loadSessions() {
         container.dataset.revokeHandlerBound = 'true';
     }
 
-    container.innerHTML = sessions.map(session => {
-        const isCurrent = session.current === true;
-        const deviceName = parseUserAgent(session.user_agent) || session.device || 'Unknown Device';
+    // Derive the pure row model once per unique list. Renders over an unchanged
+    // session list (initial load followed by revoke-one/revoke-all) reuse it;
+    // escaping and template assembly still run for every render below.
+    const { rows } = getSessionListModel(sessions);
+    container.innerHTML = rows.map(row => {
+        const isCurrent = row.isCurrent;
         return `
-            <div class="session-item ${isCurrent ? 'current' : ''}" data-session-id="${settingsEscapeAttribute(session.id)}">
+            <div class="session-item ${isCurrent ? 'current' : ''}" data-session-id="${settingsEscapeAttribute(row.id)}">
                 <div class="session-info">
-                    <div class="session-device">${settingsEscapeHtml(deviceName)}${isCurrent ? ' (Current)' : ''}</div>
+                    <div class="session-device">${settingsEscapeHtml(row.deviceName)}${isCurrent ? ' (Current)' : ''}</div>
                     <div class="session-details">
-                        <span>IP: ${settingsEscapeHtml(session.ip_address || session.ip || 'Unknown')}</span>
-                        <span>Last active: ${formatDate(session.last_activity || session.last_used)}</span>
+                        <span>IP: ${settingsEscapeHtml(row.ipText)}</span>
+                        <span>Last active: ${row.lastActiveText}</span>
                     </div>
                 </div>
-                ${!isCurrent ? `<button class="btn btn-small btn-danger revoke-session-btn" type="button" data-session-id="${settingsEscapeAttribute(session.id)}">Revoke</button>` : ''}
+                ${!isCurrent ? `<button class="btn btn-small btn-danger revoke-session-btn" type="button" data-session-id="${settingsEscapeAttribute(row.id)}">Revoke</button>` : ''}
             </div>
         `;
     }).join('');
@@ -67,7 +71,7 @@ export async function loadSessions() {
 export async function revokeSession(sessionId) {
     if (!confirm('Revoke this session? The device will be logged out.')) return;
 
-    const btn = document.querySelector(`.revoke-session-btn[data-session-id="${sessionId}"]`);
+    const btn = document.querySelector(`.revoke-session-btn[data-session-id="${window.escapeCssSelector(sessionId)}"]`);
     if (btn) { btn.disabled = true; btn.innerHTML = window.renderSpinner('sm'); }
 
     try {

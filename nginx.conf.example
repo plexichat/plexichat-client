@@ -102,7 +102,7 @@ server {
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 
     # Permissions policy — restrict access to browser features we don't use
-    add_header Permissions-Policy "geolocation=(), microphone=(self), camera=()" always;
+    add_header Permissions-Policy "geolocation=(), microphone=(self), camera=(self)" always;
 
     # Content Security Policy
     # - script-src 'self'           : Only load scripts from this origin (no inline scripts, no CDN)
@@ -118,7 +118,7 @@ server {
     # - media-src 'self' blob:      : Audio/video from self and blobs
     # - worker-src blob:            : Web workers from blobs
     # - frame-ancestors 'none'      : Deny embedding in iframes (additional clickjack protection)
-    add_header Content-Security-Policy "default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://api.plexichat.com wss://api.plexichat.com; img-src 'self' data: blob:; media-src 'self' blob:; worker-src blob:; manifest-src 'self'; frame-ancestors 'none';" always;
+    add_header Content-Security-Policy "default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://api.plexichat.com wss://api.plexichat.com; img-src 'self' data: blob:; media-src 'self' blob:; worker-src blob:; manifest-src 'self'; frame-ancestors 'none';" always;
 
     # ---------------------------------------------------------------------------
     # Cache policy
@@ -203,6 +203,12 @@ server {
     # Invite links — redirect to app (JS handles the invite code in the URL hash/query)
     location ~ ^/invite/(.+)$ {
         return 302 /app.html?invite=$1;
+    }
+
+    # Friend QR codes encode /add-friend/<id>; app.js reads the id from the
+    # query string the same way it reads an invite code.
+    location ~ ^/add-friend/([0-9]+)/?$ {
+        return 302 /app.html?add_friend=$1;
     }
 
     # ---------------------------------------------------------------------------

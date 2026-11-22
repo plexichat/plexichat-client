@@ -9,7 +9,7 @@
     right: -4px;
     background: var(--error);
     color: white;
-    font-size: 10px;
+    font-size: var(--text-2xs);
     font-weight: 600;
     min-width: 16px;
     height: 16px;
@@ -24,7 +24,7 @@
 .unread-count-badge {
     background: var(--accent);
     color: white;
-    font-size: 10px;
+    font-size: var(--text-2xs);
     font-weight: 700;
     padding: 2px 6px;
     border-radius: 10px;
@@ -40,7 +40,7 @@
 
 /* ==================== Role Badge ==================== */
 .role-badge {
-    font-size: 9px;
+    font-size: var(--text-2xs);
     padding: 1px 4px;
     border-radius: 3px;
     margin-left: 4px;
@@ -48,7 +48,7 @@
 
 /* ==================== Owner Badge ==================== */
 .owner-badge {
-    font-size: 10px;
+    font-size: var(--text-2xs);
     padding: 2px 6px;
     background: var(--warning);
     color: var(--bg-primary);
@@ -59,7 +59,7 @@
 
 /* ==================== Self Indicator ==================== */
 .self-indicator {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     color: var(--accent-ink);
     background: var(--accent-soft);
     padding: 2px 7px;
@@ -123,7 +123,7 @@
 .bot-tag {
     background: var(--accent-soft);
     color: var(--accent-ink);
-    font-size: 10px;
+    font-size: var(--text-2xs);
     font-weight: 700;
     padding: 1px 4px;
     border-radius: 3px;

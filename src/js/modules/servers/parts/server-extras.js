@@ -5,6 +5,11 @@
  * entry point so the historical "import './servers'" path stays stable.
  */
 
+import { getAuthenticatedMediaUrl } from '../../../ui/media.js';
+// Windowed rendering for the server-controlled bot directory lists. Exposes
+// window.BoundedList so a hostile/malformed roster cannot mount one DOM node
+// per entry (see the "Apply remaining client security hardening" pass).
+import '../../../ui/bounded-list.js';
 import {
   handleServerCreate,
   handleServerDelete,
@@ -211,10 +216,25 @@ async function loadServerBots(serverId) {
         if (botList.length > 0) {
             appSelect.innerHTML = '<option value="">Select an application...</option>' +
                 botList.map(function(bot) {
-                    return '<option value="' + String(bot.id) + '">' + window.escapeHtml(bot.name || 'Unknown') + '</option>';
+                    return '<option value="' + window.escapeAttribute(String(bot.id)) + '">' + window.escapeHtml(bot.name || 'Unknown') + '</option>';
                 }).join('');
         }
     }
+}
+
+// Server-supplied ids are untrusted and not guaranteed unique. Compute the
+// key list once per render (a Map avoids inherited-property surprises from ids
+// like "__proto__") so keyed window updates never mount a key twice and keep
+// the exact same node — and its event listeners — for rows that survive a
+// scroll swap.
+function makeBoundedKeys(items, idOf) {
+    const counts = new Map();
+    return items.map(function(item, index) {
+        const base = String(idOf(item, index));
+        const seen = (counts.get(base) || 0) + 1;
+        counts.set(base, seen);
+        return seen === 1 ? base : base + '#' + seen;
+    });
 }
 
 function renderServerBotsList(serverId, bots) {
@@ -222,37 +242,46 @@ function renderServerBotsList(serverId, bots) {
     if (!list) return;
 
     if (!bots.length) {
+        window.BoundedList.dispose(list);
         list.innerHTML = '<div class="empty-state">No bots approved for this server.</div>';
         return;
     }
 
-    list.innerHTML = bots.map(function(bot) {
-        const disabled = bot.status === 'disabled';
-        const statusClass = disabled ? 'status-disabled' : 'status-active';
-        return '<div class="bot-item" data-app-id="' + String(bot.application_id) + '">' +
-            '<div class="bot-info">' +
-                '<span class="bot-name">' + window.escapeHtml(bot.app_name || bot.bot_name || 'Unknown Bot') + '</span>' +
-                '<span class="bot-status ' + statusClass + '">' + window.escapeHtml(bot.status || 'unknown') + '</span>' +
-            '</div>' +
-            '<div class="bot-actions">' +
-                '<button class="btn btn-small btn-secondary remove-bot-btn">Remove</button>' +
-            '</div>' +
-        '</div>';
-    }).join('');
-
-    list.querySelectorAll('.remove-bot-btn').forEach(function(btn) {
-        btn.addEventListener('click', async function() {
-            const appId = btn.closest('.bot-item').dataset.appId;
-            if (confirm('Remove this bot from the server?')) {
-                const result = await PlexiAPI.removeApprovedBot(serverId, appId);
-                if (result && result.error) {
-                    window.showToast('Failed to remove bot', 'error');
-                } else {
-                    window.showToast('Bot removed', 'success');
-                    loadServerBots(serverId);
+    const keys = makeBoundedKeys(bots, function(bot, index) {
+        return 'bot:' + (bot.application_id != null ? bot.application_id : index);
+    });
+    window.BoundedList.render(list, bots, {
+        getKey: function(bot, index) { return keys[index]; },
+        createItem: function(bot) {
+            const disabled = bot.status === 'disabled';
+            const statusClass = disabled ? 'status-disabled' : 'status-active';
+            const template = document.createElement('template');
+            // Identical HTML/sinks to the former full render: every value is
+            // still escaped by the caller, so no guard is weakened.
+            template.innerHTML = '<div class="bot-item" data-app-id="' + window.escapeAttribute(String(bot.application_id)) + '">' +
+                '<div class="bot-info">' +
+                    '<span class="bot-name">' + window.escapeHtml(bot.app_name || bot.bot_name || 'Unknown Bot') + '</span>' +
+                    '<span class="bot-status ' + statusClass + '">' + window.escapeHtml(bot.status || 'unknown') + '</span>' +
+                '</div>' +
+                '<div class="bot-actions">' +
+                    '<button class="btn btn-small btn-secondary remove-bot-btn">Remove</button>' +
+                '</div>' +
+            '</div>';
+            const item = template.content.firstElementChild;
+            item.querySelector('.remove-bot-btn').addEventListener('click', async function() {
+                const appId = item.dataset.appId;
+                if (confirm('Remove this bot from the server?')) {
+                    const result = await PlexiAPI.removeApprovedBot(serverId, appId);
+                    if (result && result.error) {
+                        window.showToast('Failed to remove bot', 'error');
+                    } else {
+                        window.showToast('Bot removed', 'success');
+                        loadServerBots(serverId);
+                    }
                 }
-            }
-        });
+            });
+            return item;
+        },
     });
 }
 
@@ -261,48 +290,53 @@ function renderBotRequestsList(serverId, requests) {
     if (!list) return;
 
     if (!requests.length) {
+        window.BoundedList.dispose(list);
         list.innerHTML = '<div class="empty-state">No pending requests.</div>';
         return;
     }
 
-    list.innerHTML = requests.map(function(req) {
-        return '<div class="bot-request-item" data-req-id="' + String(req.id) + '">' +
-            '<div class="request-info">' +
-                '<span class="request-app-name">' + window.escapeHtml(String(req.application_id)) + '</span>' +
-                '<span class="request-reason">' + (req.reason ? window.escapeHtml(req.reason) : 'No reason') + '</span>' +
-                '<span class="request-status">' + window.escapeHtml(req.status || 'pending') + '</span>' +
-            '</div>' +
-            '<div class="request-actions">' +
-                '<button class="btn btn-small btn-success approve-request-btn">Approve</button>' +
-                '<button class="btn btn-small btn-danger deny-request-btn">Deny</button>' +
-            '</div>' +
-        '</div>';
-    }).join('');
-
-    list.querySelectorAll('.approve-request-btn').forEach(function(btn) {
-        btn.addEventListener('click', async function() {
-            const reqId = btn.closest('.bot-request-item').dataset.reqId;
-            const result = await PlexiAPI.reviewBotRequest(serverId, reqId, true, '');
-            if (result && result.error) {
-                window.showToast('Failed to approve request', 'error');
-            } else {
-                window.showToast('Request approved', 'success');
-                loadServerBots(serverId);
-            }
-        });
+    const keys = makeBoundedKeys(requests, function(req, index) {
+        return 'request:' + (req.id != null ? req.id : index);
     });
-
-    list.querySelectorAll('.deny-request-btn').forEach(function(btn) {
-        btn.addEventListener('click', async function() {
-            const reqId = btn.closest('.bot-request-item').dataset.reqId;
-            const result = await PlexiAPI.reviewBotRequest(serverId, reqId, false, 'Denied by admin');
-            if (result && result.error) {
-                window.showToast('Failed to deny request', 'error');
-            } else {
-                window.showToast('Request denied', 'success');
-                loadServerBots(serverId);
-            }
-        });
+    window.BoundedList.render(list, requests, {
+        getKey: function(req, index) { return keys[index]; },
+        createItem: function(req) {
+            const template = document.createElement('template');
+            // Same escaping helpers and sinks as the former full render.
+            template.innerHTML = '<div class="bot-request-item" data-req-id="' + window.escapeAttribute(String(req.id)) + '">' +
+                '<div class="request-info">' +
+                    '<span class="request-app-name">' + window.escapeHtml(String(req.application_id)) + '</span>' +
+                    '<span class="request-reason">' + (req.reason ? window.escapeHtml(req.reason) : 'No reason') + '</span>' +
+                    '<span class="request-status">' + window.escapeHtml(req.status || 'pending') + '</span>' +
+                '</div>' +
+                '<div class="request-actions">' +
+                    '<button class="btn btn-small btn-success approve-request-btn">Approve</button>' +
+                    '<button class="btn btn-small btn-danger deny-request-btn">Deny</button>' +
+                '</div>' +
+            '</div>';
+            const item = template.content.firstElementChild;
+            item.querySelector('.approve-request-btn').addEventListener('click', async function() {
+                const reqId = item.dataset.reqId;
+                const result = await PlexiAPI.reviewBotRequest(serverId, reqId, true, '');
+                if (result && result.error) {
+                    window.showToast('Failed to approve request', 'error');
+                } else {
+                    window.showToast('Request approved', 'success');
+                    loadServerBots(serverId);
+                }
+            });
+            item.querySelector('.deny-request-btn').addEventListener('click', async function() {
+                const reqId = item.dataset.reqId;
+                const result = await PlexiAPI.reviewBotRequest(serverId, reqId, false, 'Denied by admin');
+                if (result && result.error) {
+                    window.showToast('Failed to deny request', 'error');
+                } else {
+                    window.showToast('Request denied', 'success');
+                    loadServerBots(serverId);
+                }
+            });
+            return item;
+        },
     });
 }
 // === Bot Request Button Handler ===

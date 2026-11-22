@@ -2,6 +2,14 @@
 // by W3-RFB refactor. Behavior-preserving: cross-section references
 // resolve late through `ctx` so initialization order never matters.
 
+// Imported boards cap embedded images at 50 (see sanitizeBoard() in
+// whiteboard.js). A live `image` op must obey the same ceiling: otherwise a
+// single peer could push an unlimited number of ~0.6MB data URLs, exhausting
+// memory on every viewer and bloating every persisted snapshot. The other
+// remote collection handlers already apply their import-parity caps; images
+// were the one collection left unbounded.
+export const MAX_REMOTE_IMAGES = 50;
+
 export function createImagesUi(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
   function replayStrokes(...a) { return ctx.replayStrokes(...a); }
@@ -15,6 +23,39 @@ export function createImagesUi(ctx) {
   // ---- Image embedding --------------------------------------------------
 
   const MAX_IMAGE_DATA_URL = 650000;
+
+  // Locally embedded images are always downscaled to a PNG data URL (see
+  // insertImageFromFile), and the same policy is enforced for imported boards
+  // by sanitizeBoard(). A live `image` op from a collaborator must obey it too:
+  // otherwise a peer could push `http://attacker/track.png` and make every
+  // viewer's browser fetch it (privacy leak / tracking beacon), or smuggle a
+  // `data:image/svg+xml` or `javascript:` URL into an <img> sink. The whitelist
+  // below only accepts bounded raster data URLs.
+  const REMOTE_IMAGE_SRC_RE =
+    /^data:image\/(?:png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=\s]+$/;
+
+  function sanitizeRemoteImage(image) {
+    if (!image || typeof image !== "object") return null;
+    var src = typeof image.src === "string" ? image.src : "";
+    if (src.length > MAX_IMAGE_DATA_URL || !REMOTE_IMAGE_SRC_RE.test(src)) {
+      return null;
+    }
+    var id = (typeof image.id === "string" || typeof image.id === "number")
+      ? String(image.id) : "";
+    if (!id || id.length > 128) return null;
+    function finite(value, fallback) {
+      var n = Number(value);
+      return Number.isFinite(n) ? n : fallback;
+    }
+    return {
+      id: id,
+      x: finite(image.x, 0),
+      y: finite(image.y, 0),
+      w: Math.min(1024, Math.max(1, finite(image.w, 100))),
+      h: Math.min(1024, Math.max(1, finite(image.h, 80))),
+      src: src,
+    };
+  }
 
   function insertImageFromFile(file) {
     if (!file) return;
@@ -94,10 +135,11 @@ export function createImagesUi(ctx) {
   }
 
   function applyRemoteImage(op) {
-    if (!op.image || !op.image.id) return;
-    var existing = state.images.find(function (x) { return x.id === op.image.id; });
-    if (existing) Object.assign(existing, op.image);
-    else state.images.push(op.image);
+    var clean = sanitizeRemoteImage(op && op.image);
+    if (!clean) return;
+    var existing = state.images.find(function (x) { return x.id === clean.id; });
+    if (existing) Object.assign(existing, clean);
+    else if (state.images.length < MAX_REMOTE_IMAGES) state.images.push(clean);
     replayStrokes();
   }
 

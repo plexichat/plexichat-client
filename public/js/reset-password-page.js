@@ -1,14 +1,93 @@
+// Web storage can be refused (private mode, policy). This read happens inside
+// the submit handler, so a throw meant the request was never sent and the
+// button stayed enabled with no message at all.
+function readStored(key) {
+    try {
+        return localStorage.getItem(key);
+    } catch {
+        return null;
+    }
+}
+
+// Every candidate below feeds a credentialed fetch that carries the reset
+// token. A tampered runtime config or a poisoned stored value must not turn it
+// into an exfiltration channel, so apply the same validation config-bootstrap
+// uses for PLEXICHAT_DEFAULT_SERVER to *all* sources (not just the config
+// global): http(s) only, an explicit host, no embedded credentials, no control
+// characters and no protocol-relative / backslash authority prefix.
+function isValidServerUrl(value) {
+    if (window.PlexiTheme && typeof window.PlexiTheme.isValidServerUrl === "function") {
+        return window.PlexiTheme.isValidServerUrl(value);
+    }
+    if (typeof value !== "string") return false;
+    var candidate = value.trim();
+    if (!candidate || /^[\\/]{2}/.test(candidate)) return false;
+    for (var i = 0; i < candidate.length; i += 1) {
+        var code = candidate.charCodeAt(i);
+        if (code < 0x20 || code === 0x7f) return false;
+    }
+    try {
+        var base = (window.location && window.location.href)
+            ? window.location.href
+            : "https://localhost/";
+        var parsed = new URL(candidate, base);
+        return (parsed.protocol === "http:" || parsed.protocol === "https:")
+            && !!parsed.hostname && !parsed.username && !parsed.password;
+    } catch {
+        return false;
+    }
+}
+
+function resolveServerAddress() {
+    var candidates = [
+        window.PLEXICHAT_CONFIG && window.PLEXICHAT_CONFIG.serverUrl,
+        readStored("plexichat_server_url"),
+        readStored("plexichat_server_address"),
+        window.PLEXICHAT_DEFAULT_SERVER,
+        window.location.origin,
+    ];
+    for (var i = 0; i < candidates.length; i += 1) {
+        var value = candidates[i];
+        if (typeof value === "string" && isValidServerUrl(value)) {
+            return value.trim();
+        }
+    }
+    return window.location.origin;
+}
+
 (function () {
-    // Pre-fill token from URL query param if present
-    var params = new URLSearchParams(window.location.search);
-    var tokenParam = params.get("token");
-    if (tokenParam) {
-        document.getElementById("token").value = tokenParam;
+    // Token arrives ONLY via the URL fragment (#token=...): a fragment is
+    // NEVER sent to the server, so it stays out of access logs, proxy logs,
+    // and Referer headers. The legacy ?token= query variant is deliberately
+    // NOT read — query strings hit the server on every request and leak into
+    // browser history and "link copied" shares (M4). After reading, scrub the
+    // location so the token does not persist in history state for the tab.
+    var hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    var tokenParam = hashParams.get("token");
+    var tokenField = document.getElementById("token");
+    if (tokenParam && tokenField) {
+        tokenField.value = tokenParam;
+    }
+    // Scrub the token from the visible URL and history even when the form (or
+    // its token input) is absent. Tying the scrub to the input's existence
+    // meant a stripped/partial DOM left a live token in the address bar and in
+    // browser history; a query-only ?token= (already sent to the server) was
+    // left behind too. Never keep a credential in the URL.
+    var hasTokenInUrl = !!tokenParam
+        || /(?:^|[?&])token=/.test(window.location.search || "");
+    if (hasTokenInUrl && window.history && typeof window.history.replaceState === "function") {
+        var cleanedUrl = window.location.origin + window.location.pathname;
+        window.history.replaceState(null, "", cleanedUrl);
     }
 
     var form = document.getElementById("reset-password-form");
     var errorMessage = document.getElementById("error-message");
     var submitBtn = document.getElementById("submit-btn");
+
+    // This file is loaded on reset-password.html, but it must survive being
+    // evaluated anywhere: wiring listeners onto a missing element throws on a
+    // null reference and aborts the whole script. Do nothing instead.
+    if (!form || !errorMessage || !submitBtn || !tokenField) return;
 
     form.addEventListener("submit", async function (e) {
         e.preventDefault();
@@ -18,12 +97,7 @@
         var password = document.getElementById("password").value;
         var confirmPassword =
             document.getElementById("confirm-password").value;
-        var serverAddress =
-            (window.PLEXICHAT_CONFIG?.serverUrl || "").trim() ||
-            localStorage.getItem("plexichat_server_url") ||
-            localStorage.getItem("plexichat_server_address") ||
-            window.PLEXICHAT_DEFAULT_SERVER ||
-            window.location.origin;
+        var serverAddress = resolveServerAddress();
 
         if (password !== confirmPassword) {
             errorMessage.textContent = "Passwords do not match.";
@@ -59,8 +133,7 @@
                 );
                 window.location.href = "/index.html";
             }
-        } catch (err) {
-            console.warn("Password reset failed:", err);
+        } catch {
             errorMessage.textContent =
                 "An error occurred. Please try again later.";
         } finally {

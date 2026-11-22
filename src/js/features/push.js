@@ -1,5 +1,16 @@
 
 import { retryWhenTransient } from '../api/retry.js';
+import { readStorage, writeStorage, removeStorage } from '../storage.js';
+import { escapeAttribute, escapeHtml } from '../ui/sanitize.js';
+
+// Push token rows are built from server-controlled fields (platform,
+// token_hint, device_id, id) interpolated into an innerHTML template. Use the
+// statically imported escapers, never the mutable `window.escapeHtml` /
+// `window.escapeAttribute` bridges, which a page script or DOM clobbering can
+// replace with identity functions to inject markup or break out of
+// data-token-id.
+
+
 
 export async function registerPushNotifications() {
     if (!('Notification' in window)) {
@@ -29,9 +40,9 @@ export async function registerPushNotifications() {
 
         const sub = subscription.toJSON();
         const deviceId =
-            localStorage.getItem('plexi_device_id') ||
+            readStorage('plexi_device_id') ||
             ('web-' + (crypto.randomUUID ? crypto.randomUUID() : Date.now()));
-        localStorage.setItem('plexi_device_id', deviceId);
+        const deviceRemembered = writeStorage('plexi_device_id', deviceId);
 
         const res = await PlexiAPI.registerPushToken(
             sub.endpoint,
@@ -42,9 +53,19 @@ export async function registerPushNotifications() {
             sub.keys ? sub.keys.auth : null
         );
         if (res && res.success) {
-            // Persist the endpoint so the Disable flow can find it later.
-            localStorage.setItem('plexi_push_token', sub.endpoint);
-            window.showToast('Push token registered!', 'success');
+            // Persist the endpoint so the Disable flow can find it later. When
+            // the browser refuses storage the endpoint is gone at the next
+            // reload and the Disable flow has nothing to unregister, so report
+            // that now instead of leaving a subscription nothing can reach.
+            const endpointRemembered = writeStorage('plexi_push_token', sub.endpoint);
+            if (endpointRemembered && deviceRemembered) {
+                window.showToast('Push token registered!', 'success');
+            } else {
+                window.showToast(
+                    'Push notifications are on, but this browser blocks storage, so they cannot be turned off from here. Disable them from a browser that stores data.',
+                    'info'
+                );
+            }
         } else {
             window.showToast('Failed to register push notifications', 'error');
         }
@@ -62,14 +83,14 @@ export async function showPushSettingsModal() {
         modal.className = 'modal';
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content">
+            <div class="modal-content" role="dialog" aria-modal="true">
                 <div class="modal-header">
                     <h2><i class="ph ph-bell"></i> Push Notifications</h2>
-                    <button class="icon-btn" data-close>&times;</button>
+                    <button class="icon-btn" data-close aria-label="Close">&times;</button>
                 </div>
                 <div class="modal-body">
                     <div id="push-settings-loading">${renderLoadingBlock('Loading settings...')}</div>
-                    <div id="push-settings-content" class="hidden"></div>
+                    <div id="push-settings-content" class="hidden" aria-live="polite"></div>
                 </div>
             </div>
         `;
@@ -104,7 +125,7 @@ export async function showPushSettingsModal() {
         </div>
         <div class="form-group">
             <label>Registered Devices</label>
-            <div id="push-devices-list">${renderLoadingBlock('Loading devices...')}</div>
+            <div id="push-devices-list" aria-live="polite">${renderLoadingBlock('Loading devices...')}</div>
         </div>
     `;
 
@@ -136,7 +157,7 @@ export async function showPushSettingsModal() {
             disableBtn.disabled = true;
             disableBtn.textContent = 'Disabling...';
             try {
-                const token = localStorage.getItem('plexi_push_token');
+                const token = readStorage('plexi_push_token');
                 if (token) {
                     // Unregistering is idempotent, so a transient failure is
                     // retried once before the flow reports it.
@@ -154,7 +175,7 @@ export async function showPushSettingsModal() {
                         disableBtn.textContent = 'Disable Push Notifications';
                         return;
                     }
-                    localStorage.removeItem('plexi_push_token');
+                    removeStorage('plexi_push_token');
                 }
                 if (typeof showToast === 'function') window.showToast('Push notifications disabled', 'success');
                 showPushSettingsModal();
@@ -183,8 +204,8 @@ export async function showPushSettingsModal() {
                         : (hint || `Device ${i + 1}`);
                     return `
                     <div class="feature-list-item">
-                        <span>${window.escapeHtml(label)}</span>
-                        <button class="btn btn-secondary btn-sm unregister-device-btn" data-token-id="${window.escapeAttribute(String(t.id ?? ''))}">Remove</button>
+                        <span>${escapeHtml(label)}</span>
+                        <button class="btn btn-secondary btn-sm unregister-device-btn" data-token-id="${escapeAttribute(String(t.id ?? ''))}">Remove</button>
                     </div>
                     `;
                 }).join('');

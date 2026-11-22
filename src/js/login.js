@@ -10,6 +10,13 @@
  */
 import "./api";
 import "./state";
+import {
+  readSessionStorage,
+  readStorage,
+  removeSessionStorage,
+  writeSessionStorage,
+  writeStorage,
+} from "./storage.js";
 
 document.addEventListener("DOMContentLoaded", initLoginPage);
 
@@ -17,30 +24,151 @@ document.addEventListener("DOMContentLoaded", initLoginPage);
 let _challengeToken = null;
 let _capabilityDebounce = null;
 
+/**
+ * OAuth authorization URLs come from the server, but they are handed straight
+ * to `window.location.href`. A `javascript:` (or `data:`) URL would execute in
+ * the login page's origin, so allow only absolute http(s) URLs. Control
+ * characters can be stripped by the URL parser to smuggle a scheme, embedded
+ * credentials (`https://trusted.example@evil.example/...`) produce look-alike
+ * links that navigate somewhere other than the host the user sees, and
+ * protocol-relative (`//host`) or backslash authority forms inherit/obscure
+ * the real destination — reject all of them. The authorization provider is
+ * legitimately cross-origin, so the origin itself is not restricted here.
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+function isSafeRedirectUrl(value) {
+  try {
+    const text = String(value);
+    // Control characters (and DEL) can be stripped by the URL parser to
+    // smuggle a scheme past the checks below, so reject them outright.
+    for (let i = 0; i < text.length; i += 1) {
+      const code = text.charCodeAt(i);
+      if (code < 0x20 || code === 0x7f) return false;
+    }
+    // In "special" schemes (http/https) the URL parser treats a backslash as
+    // a slash, so `\` can build a protocol-relative/authority form that hides
+    // the real host (e.g. `\evil.example`, `/\evil.example`,
+    // `https:\evil.example`). Legitimate OAuth URLs never need a raw
+    // backslash, so reject any occurrence.
+    if (text.includes("\\")) return false;
+    // The authorization URL must be absolute with an explicit http(s) scheme.
+    // A protocol-relative `//host` would silently inherit the login page's
+    // scheme and navigate off-site, so reject it. Requiring a leading scheme
+    // also rejects opaque path/relative values that a base URL would otherwise
+    // resolve against the login origin.
+    if (text.startsWith("//")) return false;
+    if (!/^[A-Za-z][A-Za-z0-9+.-]*:/.test(text)) return false;
+    // Parse as an absolute URL with no base, so a relative input can never be
+    // reinterpreted against the login page's origin.
+    const url = new URL(text);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+    if (url.username || url.password) return false;
+    // An absolute URL whose path starts with `//` normalizes to a
+    // protocol-relative authority when re-parsed (the same form the OAuth
+    // callback gate rejects), so refuse it here too as defense in depth.
+    if (url.pathname.startsWith("//")) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const MAX_SERVER_URL_LENGTH = 2048;
+
+/**
+ * True for a value that may seed the API server address. This mirrors the
+ * checks config-bootstrap.js / app/boot-config.js apply to the same config and
+ * stored values: http(s) only, an explicit host, no embedded credentials, no
+ * control characters, no protocol-relative / backslash authority and a bounded
+ * length. login.js used to read the *raw* PLEXICHAT_CONFIG.serverUrl (and raw
+ * stored values), so a tampered/injected config or poisoned storage could send
+ * the login POST — including the username and password in its body — to an
+ * attacker origin. The API-layer fetch gate only withholds ambient cookies for
+ * cross-origin targets; it cannot protect a secret placed in the request body,
+ * so the address must be validated before it becomes the API base.
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+function isValidServerAddress(value) {
+  if (typeof value !== "string") return false;
+  const candidate = value.trim();
+  if (!candidate || candidate.length > MAX_SERVER_URL_LENGTH) return false;
+  if (/^[\\/]{2}/.test(candidate)) return false;
+  for (let i = 0; i < candidate.length; i += 1) {
+    const code = candidate.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) return false;
+  }
+  // The URL parser treats a backslash as a slash for http(s), so it can build
+  // an authority form that hides the real host (`https:\evil.example`).
+  // Legitimate server addresses never need one.
+  if (candidate.includes("\\")) return false;
+  try {
+    const base = (window.location && window.location.href)
+      ? window.location.href
+      : "https://localhost/";
+    const parsed = new URL(candidate, base);
+    return (parsed.protocol === "http:" || parsed.protocol === "https:")
+      && !!parsed.hostname && !parsed.username && !parsed.password;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Validate and normalize a server address into an absolute API base. Returns
+ * null for anything unsafe so callers fail closed before initializing the API
+ * client or persisting the address to storage.
+ * @param {unknown} value
+ * @returns {string|null}
+ */
+function normalizeServerAddress(value) {
+  if (!isValidServerAddress(value)) return null;
+  let base = value.trim().replace(/\/$/, "");
+  if (!/^https?:\/\//i.test(base)) base = "https://" + base;
+  // Re-check the normalized absolute form: values such as `https:host` pass the
+  // relative check but are not valid absolute bases.
+  if (!/^https?:\/\//i.test(base) || !isValidServerAddress(base)) return null;
+  return base;
+}
+
+/** First valid server address from storage, or "" when none/poisoned. */
+function firstValidStoredServerAddress() {
+  for (const value of [
+    readStorage("plexichat_server_url"),
+    readStorage("plexichat_server_address"),
+  ]) {
+    if (isValidServerAddress(value)) return String(value).trim();
+  }
+  return "";
+}
+
 // ─── init ─────────────────────────────────────────────────────────────────────
 async function initLoginPage() {
   const serverInput = document.getElementById("server-address");
   const serverGroup = document.getElementById("server-address-group");
 
-  // Read runtime config (public/config.js, served by Nginx, no rebuild needed)
+  // Read runtime config (public/config.js, served by Nginx, no rebuild needed).
+  // Never trust the raw injected value: validate it before it is displayed,
+  // persisted, or used as an API base (a protocol-relative / credentialed
+  // value could otherwise exfiltrate the login POST body).
   const cfg = window.PLEXICHAT_CONFIG || {};
-  const configuredUrl = (cfg.serverUrl || "").trim();
+  const configuredUrl = isValidServerAddress(cfg.serverUrl)
+    ? String(cfg.serverUrl).trim()
+    : "";
   const hideField = cfg.hideServerField === true;
 
   // Priority: config.js serverUrl > localStorage saved value
   // (plexichat_server_url is the current key; plexichat_server_address is
   // the legacy fallback so an old saved address still restores).
-  const saved =
-    localStorage.getItem("plexichat_server_url") ||
-    localStorage.getItem("plexichat_server_address") ||
-    "";
+  const saved = firstValidStoredServerAddress();
   const initial = configuredUrl || saved;
 
   if (serverInput) serverInput.value = initial;
 
   // When a server URL is locked in config, save it and hide the field
   if (configuredUrl) {
-    localStorage.setItem("plexichat_server_url", configuredUrl);
+    writeStorage("plexichat_server_url", configuredUrl);
   }
   if (serverGroup && hideField) {
     serverGroup.style.display = "none";
@@ -62,18 +190,9 @@ async function initLoginPage() {
   // M1: an OAuth sign-in that requires 2FA parked its challenge token here
   // (see entry-oauth-callback.js). Resume that flow by opening the 2FA step
   // with the challenge ready instead of forcing a re-login.
-  let oauthChallenge = null;
-  try {
-    oauthChallenge = sessionStorage.getItem("plexichat_oauth_challenge_token");
-  } catch {
-    /* storage unavailable */
-  }
+  const oauthChallenge = readSessionStorage("plexichat_oauth_challenge_token");
   if (oauthChallenge) {
-    try {
-      sessionStorage.removeItem("plexichat_oauth_challenge_token");
-    } catch {
-      /* ignore */
-    }
+    removeSessionStorage("plexichat_oauth_challenge_token");
     _challengeToken = oauthChallenge;
     showSection("twofa-section");
     showStatus("Enter your 2FA code to finish signing in.", "info");
@@ -216,8 +335,8 @@ async function generatePkcePair() {
 
 async function startOAuth(provider) {
   const redirectUri = window.location.origin + "/oauth-callback.html";
-  localStorage.setItem("plexichat_oauth_provider", provider);
-  localStorage.setItem("plexichat_oauth_redirect_uri", redirectUri);
+  writeStorage("plexichat_oauth_provider", provider);
+  writeStorage("plexichat_oauth_redirect_uri", redirectUri);
 
   // SECURITY: generate the PKCE verifier here so the server never sees the
   // secret half of the pair (code interception defense per RFC 7636).
@@ -239,9 +358,25 @@ async function startOAuth(provider) {
   // Keep the verifier in sessionStorage (cleared when the tab closes) — it
   // must be presented at the OAuth callback. The server never sees it; it
   // receives only the S256 challenge sent with the request above.
-  sessionStorage.setItem("plexichat_oauth_code_verifier", pkce.verifier);
+  // Blocked storage used to throw here, so the provider redirect never
+  // happened and the click looked like a dead button. The verifier cannot be
+  // reconstructed at the callback, so say why instead of bouncing the user
+  // through the provider to a generic failure.
+  if (!writeSessionStorage("plexichat_oauth_code_verifier", pkce.verifier)) {
+    showStatus(
+      "This browser blocks storage, so sign-in cannot finish. Enable storage and retry.",
+      "error",
+    );
+    return;
+  }
   const authorizationUrl = result.url || result.auth_url;
-  if (authorizationUrl) window.location.href = authorizationUrl;
+  if (authorizationUrl) {
+    if (!isSafeRedirectUrl(authorizationUrl)) {
+      showStatus("OAuth provider returned an invalid redirect URL");
+      return;
+    }
+    window.location.href = authorizationUrl;
+  }
 }
 
 // ─── login form ───────────────────────────────────────────────────────────────
@@ -254,11 +389,17 @@ async function handleLoginSubmit() {
     return;
   }
 
-  let base = url.replace(/\/$/, "");
-  if (!base.startsWith("http")) base = "https://" + base;
+  // Fail closed on a malformed/poisoned address before it reaches the API
+  // client or localStorage. The login body carries the password, so it must
+  // never be sent to a host chosen by an injected config or a tampered field.
+  const base = normalizeServerAddress(url);
+  if (!base) {
+    showStatus("Please enter a valid server address");
+    return;
+  }
 
   window.PlexiAPI.init(base, null);
-  localStorage.setItem("plexichat_server_url", base);
+  writeStorage("plexichat_server_url", base);
 
   const username = document.getElementById("username")?.value?.trim();
   const password = document.getElementById("password")?.value;
@@ -387,4 +528,11 @@ function setSubmitLoading(loading, formId, label) {
   }
 }
 
-window.PlexiLogin = { initLoginPage, handleLoginSubmit, handleTwoFaSubmit };
+window.PlexiLogin = {
+  initLoginPage,
+  handleLoginSubmit,
+  handleTwoFaSubmit,
+  isSafeRedirectUrl,
+  isValidServerAddress,
+  normalizeServerAddress,
+};

@@ -7,6 +7,7 @@
  */
 
 import { request } from './core.js';
+import { searchDedup, invalidateSearchCache } from './search-dedup.js';
 
 /**
  * Search messages globally with advanced query syntax.
@@ -31,7 +32,8 @@ async function searchMessagesGlobal(query, opts = {}) {
   if (opts.authorId) params.set('author_id', String(opts.authorId));
   if (opts.limit) params.set('limit', String(opts.limit));
   if (opts.cursor) params.set('cursor', opts.cursor);
-  return request('GET', `/search/messages?${params.toString()}`);
+  const endpoint = `/search/messages?${params.toString()}`;
+  return searchDedup.dedupe(endpoint, () => request('GET', endpoint));
 }
 
 /**
@@ -48,7 +50,8 @@ async function searchUsersGlobal(query, opts = {}) {
   if (opts.serverId) params.set('server_id', String(opts.serverId));
   if (opts.limit) params.set('limit', String(opts.limit));
   if (opts.cursor) params.set('cursor', opts.cursor);
-  return request('GET', `/search/users?${params.toString()}`);
+  const endpoint = `/search/users?${params.toString()}`;
+  return searchDedup.dedupe(endpoint, () => request('GET', endpoint));
 }
 
 /**
@@ -65,7 +68,8 @@ async function searchServersGlobal(query, opts = {}) {
   if (opts.category) params.set('category', opts.category);
   if (opts.limit) params.set('limit', String(opts.limit));
   if (opts.cursor) params.set('cursor', opts.cursor);
-  return request('GET', `/search/servers?${params.toString()}`);
+  const endpoint = `/search/servers?${params.toString()}`;
+  return searchDedup.dedupe(endpoint, () => request('GET', endpoint));
 }
 
 /**
@@ -77,7 +81,8 @@ async function getSearchSuggestions(partial, limit = 10) {
   const params = new URLSearchParams();
   params.set('q', partial);
   params.set('limit', String(limit));
-  return request('GET', `/search/suggestions?${params.toString()}`);
+  const endpoint = `/search/suggestions?${params.toString()}`;
+  return searchDedup.dedupe(endpoint, () => request('GET', endpoint));
 }
 
 /**
@@ -120,4 +125,5 @@ export {
   listPublicServers,
   getDiscoveryCategories,
   getSearchHealth,
+  invalidateSearchCache,
 };

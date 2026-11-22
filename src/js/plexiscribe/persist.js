@@ -2,6 +2,7 @@
 // by W3-RFB refactor. Behavior-preserving: cross-section references
 // resolve late through `ctx` so initialization order never matters.
 import { serializeToPlexiscribe } from "../plexiscribe/document.js";
+import { updatePageCount } from "../plexiscribe/page-layout.js";
 
 export function createPersistUi(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -10,6 +11,13 @@ export function createPersistUi(ctx) {
   const state = ctx.state;
   function $(...a) { return ctx.$(...a); }
   function ensureOtClient(...a) { return ctx.ensureOtClient(...a); }
+  function updateStatusBar(...a) { return ctx.updateStatusBar(...a); }
+
+  function escapeStatusText(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, function (ch) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+    });
+  }
 
   // ---- Snapshot Persistence ----
 
@@ -36,6 +44,9 @@ export function createPersistUi(ctx) {
       seq: state.lastAppliedSeq || 0,
       updated_at: Date.now(),
     });
+     state.saving = true;
+     state.saveFailed = false;
+     updateStatusBar();
      try {
        if (typeof window.PlexiAPI !== "undefined" &&
            typeof window.PlexiAPI.updateArtifact === "function") {
@@ -51,6 +62,10 @@ export function createPersistUi(ctx) {
        }
      } catch {
        // best-effort; retry on the next interval while still dirty
+       state.saveFailed = true;
+     } finally {
+       state.saving = false;
+       updateStatusBar();
      }
   }
 
@@ -62,13 +77,24 @@ export function createPersistUi(ctx) {
   // ---- Status Bar ----
 
   function updateStatusBar() {
+    updatePageCount(state, state.editor && state.editor.element);
     var statusEl = $(MODAL_ID + "-status");
     if (!statusEl) return;
+    var saveState = state.saveFailed ? "Save failed"
+      : state.saving ? "Saving…"
+      : state.dirty ? "Unsaved changes" : "Saved";
+    var saveKind = state.saveFailed ? "error"
+      : state.saving || state.dirty ? "pending" : "saved";
+    var saveIcon = state.saveFailed ? "ph-warning-circle"
+      : saveKind === "saved" ? "ph-check-circle" : "ph-circle-notch";
+    var language = escapeStatusText(state.language || "en-US");
     statusEl.innerHTML =
-      '<span><i class="ph ph-text-t"></i> ' + state.wordCount + ' words</span>' +
-      '<span><i class="ph ph-scribble"></i> ' + state.charCount + ' chars</span>' +
-      '<span><i class="ph ph-file"></i> Page ' + state.currentPage + '</span>' +
-      '<span><i class="ph ph-magnifying-glass-plus"></i> ' + state.zoom + '%</span>';
+      '<span data-status="words"><i class="ph ph-text-t"></i> ' + state.wordCount + ' words</span>' +
+      '<span data-status="chars"><i class="ph ph-scribble"></i> ' + state.charCount + ' chars</span>' +
+      '<span data-status="page"><i class="ph ph-file"></i> Page ' + state.currentPage + ' of ' + (state.pageCount || 1) + '</span>' +
+      '<span data-status="language"><i class="ph ph-translate"></i> ' + language + '</span>' +
+      '<span data-status="save" class="save-' + saveKind + '" aria-live="polite"><i class="ph ' + saveIcon + '"></i> ' + saveState + '</span>' +
+      '<span data-status="zoom"><i class="ph ph-magnifying-glass-plus"></i> ' + state.zoom + '%</span>';
   }
 
   return {

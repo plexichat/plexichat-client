@@ -7,7 +7,7 @@
 
 import { loadServers } from '../server-ui.js';
 
-import { computeTotalUnread } from '../../../unread-badge.js';
+import { getUnreadView, invalidateUnreadView } from '../../../unread-view.js';
 
 import {
   escapeCssSelector,
@@ -38,6 +38,9 @@ async function refreshUnreadCounts() {
     const result = await PlexiAPI.getAllUnreadCounts();
     if (!result.error && result.unread_counts) {
         AppState.unreadCounts = result.unread_counts;
+        // The count map was replaced wholesale; drop every cached projection
+        // so the next read derives from the fresh snapshot.
+        invalidateUnreadView();
         updateUnreadUI();
         // Also fetch last read positions for channels with unread
         const channelIds = Object.keys(result.unread_counts).filter(k => result.unread_counts[k] > 0).slice(0, 20);
@@ -70,32 +73,19 @@ function updateUnreadUI() {
         }
     });
 
-    // 2. Update server icons based on their channels' unread counts
-    const serverUnreads = {};
-    const dmUnreads = [];
-
-    // Pre-calculate channel -> server map to avoid O(N^2) nested scan
-    const channelToServer = {};
-    for (const [sid, channels] of Object.entries(AppState.channels)) {
-        if (Array.isArray(channels)) {
-            for (const c of channels) {
-                channelToServer[String(c.id)] = sid;
-            }
-        }
-    }
-
-    Object.entries(AppState.unreadCounts).forEach(([channelId, count]) => {
-        if (count <= 0) return;
-
-        const serverId = channelToServer[String(channelId)];
-        if (serverId) {
-            serverUnreads[serverId] = (serverUnreads[serverId] || 0) + count;
-        } else {
-            // If not in our known server channels map, assume it's a DM or unloaded channel
-            // For now, we count it as DM if we can't map it to a server
-            dmUnreads.push(count);
-        }
+    // 2. Update server icons based on their channels' unread counts.
+    // The channel -> server map and the unread aggregates are derived state:
+    // recomputing them from every channel on every unread event is wasted work
+    // when a burst does not change the roster or the counters. The memo is keyed
+    // on a version of exactly those inputs and invalidated on mutations.
+    const notifTotal = (typeof NotificationManager !== 'undefined')
+        ? NotificationManager.unreadCount : 0;
+    const view = getUnreadView({
+        unreadCounts: AppState.unreadCounts,
+        channels: AppState.channels,
+        notifTotal,
     });
+    const { serverUnreads, dmUnreads } = view;
 
     // Mark servers with activity
     AppState.servers.forEach(server => {
@@ -133,7 +123,14 @@ function updateTotalUnreadBadge() {
     // max of the two authoritative counters instead: it covers plain channel
     // unread (channelTotal) and mention-only traffic in muted channels that
     // intentionally skips the channel counter (notifTotal).
-    const total = computeTotalUnread(AppState.unreadCounts, notifTotal);
+    // Reuse the memoized projection: the unread total is the MAX of the channel
+    // sum and the notification counter (see unread-badge.js). The wrapper still
+    // normalizes hostile values on every miss — memoization never skips a guard.
+    const total = getUnreadView({
+        unreadCounts: AppState.unreadCounts,
+        channels: AppState.channels,
+        notifTotal,
+    }).total;
     if (total > 0) {
         document.title = `(${total}) Plexichat`;
     } else {

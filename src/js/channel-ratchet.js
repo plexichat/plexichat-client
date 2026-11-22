@@ -390,8 +390,9 @@ const _internals = {
   KEY_BYTES,
 };
 
-if (typeof module !== "undefined" && module.exports) {
-  module.exports = { PlexiRatchet, _internals };
+const cjsModule = typeof globalThis !== "undefined" ? globalThis.module : undefined;
+if (cjsModule && cjsModule.exports) {
+  cjsModule.exports = { PlexiRatchet, _internals };
 }
 if (typeof globalThis !== "undefined") {
   globalThis.PlexiRatchet = PlexiRatchet;

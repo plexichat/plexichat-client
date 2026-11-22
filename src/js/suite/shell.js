@@ -1,15 +1,55 @@
 /**
  * Standalone PlexiSuite shell chrome (suite.html).
  *
- * Owns the full-browser application frame: the left app rail, the top bar
- * (current app name, global search, create action, account), and route-aware
- * active-state highlighting. All suite app rendering itself stays in the
- * launcher (launcher.js) — this module only wires the chrome around it and
- * forwards top-bar intents onto the launcher's own controls.
+ * Owns the full-browser application frame: the compact left app rail, the top
+ * bar (current app name, global search, account), the persistent ribbon, and
+ * route-aware active-state highlighting. All suite app rendering itself stays
+ * in the launcher (launcher.js) — this module only wires the chrome around it
+ * and forwards ribbon/top-bar intents onto the launcher's own controls.
  */
 
 import { parseSuiteHash } from './shared/navigation.js';
-import { getSuiteAppManifest } from './registry/app-manifests.js';
+import { registerSuiteAction } from './shared/actions.js';
+import { getRecentApps, recordRecentApp } from './shared/recents.js';
+import { createRovingFocus } from './shared/roving-tabindex.js';
+import { announceSuiteStatus, ensureLiveRegion } from './shared/status.js';
+import { wireSearchAnnouncements } from './shared/search-a11y.js';
+import { createPickerNavigation } from './shared/picker-navigation.js';
+import {
+    createRailToggle,
+    RAIL_COLLAPSE_QUERY,
+} from './shared/responsive-rail.js';
+import { createAggregatedStatusRegion } from './shared/status-aggregate.js';
+import { setStageLoading } from './shared/picker-skeleton.js';
+import {
+    ensureAccessibleName,
+    nameInteractiveElements,
+    setCompositeWidget,
+    setDisclosure,
+} from './shared/a11y.js';
+import {
+    applyContextEdit,
+    formatContextEdit,
+    formatContextRestore,
+    hasRestoreContext,
+    parseContextEdit,
+} from './shared/context-restore.js';
+import { createCommandPalette, isPaletteShortcut } from './shared/command-palette.js';
+import {
+    createShortcutOverlay,
+    isHelpShortcut,
+    isTypingTarget,
+} from './shared/shortcuts.js';
+import {
+    getSuiteAppManifest,
+    PLEXISUITE_APP_MANIFESTS,
+} from './registry/app-manifests.js';
+
+// Every shell-originated status change goes through one live region.
+let lastAnnouncedAppId = undefined;
+function suiteStatus(message, options) {
+    return announceSuiteStatus(message, options);
+}
 
 function railItems() {
     return [...document.querySelectorAll('.suite-rail-item[data-suite-app]')];
@@ -21,17 +61,55 @@ function suiteTopbarTitleFor(appId) {
         || (appId.charAt(0).toUpperCase() + appId.slice(1));
 }
 
+function iconNameFor(app) {
+    const value = String(app?.icon || 'squares-four').replace(/^ph-/, '');
+    return /^[a-z0-9-]+$/.test(value) ? value : 'squares-four';
+}
+
 function syncRailActiveState() {
     const route = parseSuiteHash();
     const activeAppId = route?.appId || null;
+    const app = activeAppId ? getSuiteAppManifest(activeAppId) : null;
     for (const item of railItems()) {
         const isActive = (item.dataset.suiteApp || null) === activeAppId;
         item.classList.toggle('active', isActive);
         if (isActive) item.setAttribute('aria-current', 'page');
         else item.removeAttribute('aria-current');
     }
+    const label = suiteTopbarTitleFor(activeAppId);
     const title = document.getElementById('suite-topbar-title');
-    if (title) title.textContent = suiteTopbarTitleFor(activeAppId);
+    if (title) title.textContent = label;
+    const ribbonApp = document.getElementById('suite-ribbon-app');
+    if (ribbonApp) ribbonApp.textContent = label;
+    const ribbonIcon = document.getElementById('suite-ribbon-app-icon');
+    if (ribbonIcon) ribbonIcon.className = `ph ph-${iconNameFor(app)}`;
+    document.title = activeAppId ? `${label} · PlexiSuite` : 'PlexiSuite';
+
+    const newButton = document.querySelector('[data-suite-command="new"]');
+    const browseButton = document.querySelector('[data-suite-command="browse"]');
+    if (newButton) newButton.disabled = !activeAppId;
+    if (browseButton) browseButton.disabled = !activeAppId;
+
+    // Show exactly which chat context a switch back will restore.
+    const contextChip = document.getElementById('suite-context-restore');
+    if (contextChip) {
+        const state = window.AppState || {};
+        const names = {
+            serverName: state.currentServer?.name,
+            channelName: state.currentChannel?.name,
+            conversationName: state.currentChannel?.recipient_name,
+        };
+        const context = hasRestoreContext(route) ? route : null;
+        contextChip.textContent = context
+            ? formatContextRestore(context, names)
+            : 'Switching back restores your last chat';
+        contextChip.classList.toggle('hidden', !context);
+    }
+
+    if (activeAppId !== lastAnnouncedAppId) {
+        lastAnnouncedAppId = activeAppId;
+        suiteStatus(activeAppId ? `${label} is open` : 'Suite home is open');
+    }
 }
 
 // history.pushState does not fire hashchange/popstate, but the launcher uses
@@ -49,10 +127,172 @@ function installNavigationObserver() {
     window.addEventListener('popstate', syncRailActiveState);
 }
 
+function openSuiteApp(appId) {
+    recordRecentApp(appId);
+    suiteStatus(`Opening ${getSuiteAppManifest(appId)?.label || appId}`);
+    if (appId === 'plexichat') {
+        window.location.href = '/app';
+        return;
+    }
+    if (typeof window.openSuiteHome === 'function') {
+        void window.openSuiteHome(appId);
+    }
+}
+
+function wireAppPicker() {
+    const button = document.getElementById('plexisuite-home-btn');
+    const picker = document.getElementById('suite-app-picker');
+    if (!button || !picker) return;
+
+    // Single composite widget: one tab stop, arrow keys move inside it.
+    const pickerNav = createPickerNavigation(picker);
+    setCompositeWidget(picker, { role: 'dialog', label: 'PlexiSuite apps' });
+
+    const close = (restoreFocus = false) => {
+        picker.classList.add('hidden');
+        button.setAttribute('aria-expanded', 'false');
+        if (restoreFocus) button.focus();
+    };
+
+    const refreshRecentSection = () => {
+        const existing = picker.querySelector('.suite-app-picker-recent');
+        existing?.remove();
+        const recentIds = getRecentApps();
+        if (!recentIds.length) return;
+        const recent = document.createElement('div');
+        recent.className = 'suite-app-picker-recent';
+        const heading = document.createElement('p');
+        heading.className = 'suite-app-picker-section-label';
+        heading.textContent = 'Recent items';
+        recent.appendChild(heading);
+        const row = document.createElement('div');
+        row.className = 'suite-app-picker-recent-row';
+        for (const id of recentIds) {
+            const manifest = getSuiteAppManifest(id);
+            if (!manifest) continue;
+            const tile = document.createElement('button');
+            tile.type = 'button';
+            tile.className = 'suite-app-picker-recent-item';
+            tile.dataset.recentAppId = id;
+            const glyph = document.createElement('i');
+            glyph.className = manifest.icon || 'ph ph-squares-four';
+            glyph.setAttribute('aria-hidden', 'true');
+            const label = document.createElement('span');
+            label.textContent = manifest.label;
+            tile.append(glyph, label);
+            tile.addEventListener('click', () => {
+                close();
+                openSuiteApp(id);
+            });
+            row.appendChild(tile);
+        }
+        if (row.childElementCount) {
+            recent.appendChild(row);
+            const grid = picker.querySelector('.suite-app-picker-grid');
+            grid?.before(recent);
+        }
+    };
+
+    const build = () => {
+        if (picker.dataset.ready === 'true') {
+            refreshRecentSection();
+            return;
+        }
+        picker.innerHTML = '';
+        const head = document.createElement('div');
+        head.className = 'suite-app-picker-head';
+        const copy = document.createElement('div');
+        const title = document.createElement('strong');
+        title.textContent = 'PlexiSuite';
+        const detail = document.createElement('span');
+        detail.textContent = 'One workspace for chat, files, and focused apps.';
+        copy.append(title, detail);
+        head.appendChild(copy);
+        picker.appendChild(head);
+
+        const grid = document.createElement('div');
+        grid.className = 'suite-app-picker-grid';
+        for (const manifest of PLEXISUITE_APP_MANIFESTS) {
+            const tile = document.createElement('button');
+            tile.type = 'button';
+            tile.className = 'suite-app-picker-app';
+            tile.dataset.appId = manifest.id;
+            const icon = document.createElement('span');
+            icon.className = 'suite-app-picker-icon';
+            const glyph = document.createElement('i');
+            glyph.className = manifest.icon || 'ph ph-squares-four';
+            glyph.setAttribute('aria-hidden', 'true');
+            icon.appendChild(glyph);
+            const text = document.createElement('span');
+            text.className = 'suite-app-picker-copy';
+            const label = document.createElement('strong');
+            label.textContent = manifest.label;
+            const full = document.createElement('span');
+            full.textContent = manifest.fullLabel || manifest.label;
+            text.append(label, full);
+            tile.append(icon, text);
+            tile.addEventListener('click', () => {
+                close();
+                openSuiteApp(manifest.id);
+            });
+            grid.appendChild(tile);
+        }
+        picker.appendChild(grid);
+        refreshRecentSection();
+
+        const footer = document.createElement('div');
+        footer.className = 'suite-app-picker-footer';
+        const home = document.createElement('button');
+        home.type = 'button';
+        home.textContent = 'Suite home';
+        home.addEventListener('click', () => {
+            close();
+            if (typeof window.openSuiteHome === 'function') void window.openSuiteHome();
+        });
+        const settings = document.createElement('a');
+        settings.href = '/settings';
+        settings.textContent = 'Settings';
+        const chat = document.createElement('a');
+        chat.href = '/app';
+        chat.textContent = 'Back to Chat';
+        footer.append(home, settings, chat);
+        picker.appendChild(footer);
+        // Icon-only tiles still get a name when responsive CSS hides text.
+        nameInteractiveElements(picker);
+        picker.dataset.ready = 'true';
+    };
+
+    button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        build();
+        pickerNav.refresh();
+        if (picker.classList.contains('hidden')) {
+            picker.classList.remove('hidden');
+            button.setAttribute('aria-expanded', 'true');
+            pickerNav.focusFirst();
+        } else {
+            close();
+        }
+    });
+    document.addEventListener('click', (event) => {
+        if (picker.classList.contains('hidden')) return;
+        if (!picker.contains(event.target) && !button.contains(event.target)) close();
+    });
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !picker.classList.contains('hidden')) {
+            event.preventDefault();
+            close(true);
+        }
+    });
+    picker.addEventListener('keydown', (event) => pickerNav.handleKeydown(event));
+}
+
 function wireRail() {
     for (const item of railItems()) {
+        ensureAccessibleName(item, item.title || '');
         item.addEventListener('click', () => {
             const appId = item.dataset.suiteApp;
+            recordRecentApp(appId);
             if (appId === 'plexichat') {
                 // Chat is a real app in the suite: navigate to the chat page,
                 // which owns its own sidebars, members list, and artifact pane.
@@ -66,12 +306,47 @@ function wireRail() {
     }
 }
 
-// The top bar mirrors its search/create intent onto the launcher's controls
-// so all existing search filtering and create flows keep working unchanged.
+// The rail and each ribbon group are composite widgets: one tab stop each,
+// arrow keys move inside them. Buttons keep their native Enter/Space activation.
+function wireRovingFocus() {
+    const rail = document.querySelector('.suite-rail');
+    if (rail) {
+        const items = [...rail.querySelectorAll('button, a')];
+        const activeIndex = items.findIndex((item) => item.classList.contains('active'));
+        const roving = createRovingFocus(items, { orientation: 'vertical' });
+        if (activeIndex >= 0) roving.focusAt(activeIndex);
+        rail.addEventListener('keydown', (event) => roving.handleKeydown(event));
+    }
+    for (const row of document.querySelectorAll('.suite-ribbon-row')) {
+        const items = [...row.querySelectorAll('button, a')];
+        if (!items.length) continue;
+        const roving = createRovingFocus(items, { orientation: 'horizontal' });
+        row.addEventListener('keydown', (event) => roving.handleKeydown(event));
+    }
+}
+
+// Count what the launcher is currently showing so the live region can
+// report a real number instead of a vague "search complete".
+function visibleSearchResultCount() {
+    const cards = [...document.querySelectorAll(
+        '.plexisuite-app-card:not(.hidden), .plexisuite-recent-grid > :not(.hidden)',
+    )];
+    return cards.filter((card) => !card.classList.contains('skeleton')
+        && !card.classList.contains('inline-loading')
+        && !card.classList.contains('plexisuite-jump-empty')).length;
+}
+
+// The top bar mirrors its search intent onto the launcher's control so the
+// existing search filtering keeps working unchanged.
 function wireTopbarForwarding() {
     const globalSearch = document.getElementById('suite-global-search');
     const launcherSearch = document.getElementById('plexisuite-search');
     if (globalSearch && launcherSearch) {
+        wireSearchAnnouncements({
+            input: globalSearch,
+            getCount: visibleSearchResultCount,
+            announce: suiteStatus,
+        });
         globalSearch.addEventListener('input', () => {
             if (launcherSearch.value !== globalSearch.value) {
                 launcherSearch.value = globalSearch.value;
@@ -79,11 +354,151 @@ function wireTopbarForwarding() {
             launcherSearch.dispatchEvent(new Event('input', { bubbles: true }));
         });
     }
-    const newButton = document.getElementById('suite-new-btn');
-    const launcherCreate = document.getElementById('plexisuite-create-btn');
-    if (newButton && launcherCreate) {
-        newButton.addEventListener('click', () => launcherCreate.click());
+}
+
+function wireRibbon() {
+    const commands = {
+        new: () => document.getElementById('plexisuite-create-btn')?.click(),
+        browse: () => {
+            const route = parseSuiteHash();
+            if (typeof window.openSuiteHome === 'function') {
+                void window.openSuiteHome(route?.appId || null);
+            }
+        },
+        search: () => document.getElementById('suite-global-search')?.focus(),
+        home: () => {
+            if (typeof window.openSuiteHome === 'function') void window.openSuiteHome();
+        },
+    };
+    for (const button of document.querySelectorAll('[data-suite-command]')) {
+        const handler = commands[button.dataset.suiteCommand];
+        if (!handler) continue;
+        button.addEventListener('click', (event) => {
+            event.preventDefault();
+            handler();
+        });
     }
+}
+
+// Commands are registered once through the shared registry; the palette,
+// the help overlay and any future shortcut surface all read the same list.
+function registerSuiteCommands() {
+    registerSuiteAction({
+        id: 'suite.home',
+        label: 'Go to Suite home',
+        group: 'Navigate',
+        hint: 'H',
+        keywords: ['home', 'launcher', 'apps'],
+        run: () => {
+            if (typeof window.openSuiteHome === 'function') void window.openSuiteHome();
+        },
+    });
+    for (const manifest of PLEXISUITE_APP_MANIFESTS) {
+        registerSuiteAction({
+            id: `suite.open.${manifest.id}`,
+            label: `Open ${manifest.fullLabel || manifest.label}`,
+            group: 'Apps',
+            keywords: [manifest.id, manifest.label, manifest.fullLabel],
+            icon: manifest.icon,
+            run: () => openSuiteApp(manifest.id),
+        });
+    }
+    registerSuiteAction({
+        id: 'suite.search',
+        label: 'Search PlexiSuite',
+        group: 'Find',
+        hint: '/',
+        keywords: ['find', 'filter', 'lookup'],
+        run: () => document.getElementById('suite-global-search')?.focus(),
+    });
+    registerSuiteAction({
+        id: 'suite.settings',
+        label: 'Open settings',
+        group: 'Account',
+        keywords: ['preferences', 'account'],
+        run: () => { window.location.href = '/settings'; },
+    });
+    registerSuiteAction({
+        id: 'suite.shortcuts',
+        label: 'Show keyboard shortcuts',
+        group: 'Help',
+        hint: '?',
+        keywords: ['help', 'keys', 'cheatsheet'],
+        run: () => shortcutOverlay?.open(),
+    });
+    registerSuiteAction({
+        id: 'suite.chat',
+        label: 'Back to Plexichat',
+        group: 'Navigate',
+        keywords: ['chat', 'messages', 'exit'],
+        run: () => { window.location.href = '/app'; },
+    });
+}
+
+let shortcutOverlay = null;
+
+function wireShortcutsOverlay() {
+    const root = document.getElementById('suite-shortcuts-overlay');
+    shortcutOverlay = createShortcutOverlay({ root });
+    document.addEventListener('keydown', (event) => {
+        if (!isHelpShortcut(event) || isTypingTarget(event.target)) return;
+        event.preventDefault();
+        shortcutOverlay.toggle();
+    });
+}
+
+function wireCommandPalette() {
+    const root = document.getElementById('suite-command-palette');
+    const palette = createCommandPalette({
+        root,
+        onRun: (command) => {
+            suiteStatus(`Running ${command.label}`);
+            command.run();
+        },
+    });
+    document.addEventListener('keydown', (event) => {
+        if (!isPaletteShortcut(event)) return;
+        event.preventDefault();
+        palette.toggle();
+    });
+}
+
+function wireSettingsMenu() {
+    const button = document.getElementById('suite-settings-btn');
+    const menu = document.getElementById('suite-settings-menu');
+    if (!button || !menu) return;
+
+    setDisclosure(button, menu, false, { role: 'menu' });
+    const close = (restoreFocus = false) => {
+        menu.classList.add('hidden');
+        setDisclosure(button, menu, false, { role: 'menu' });
+        if (restoreFocus) button.focus();
+    };
+    const open = () => {
+        menu.classList.remove('hidden');
+        setDisclosure(button, menu, true, { role: 'menu' });
+    };
+
+    button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (menu.classList.contains('hidden')) open();
+        else close();
+    });
+    menu.addEventListener('click', (event) => {
+        if (!event.target.closest('[data-suite-command], a')) return;
+        close();
+    });
+    document.addEventListener('click', (event) => {
+        if (!menu.classList.contains('hidden') && !menu.contains(event.target) && event.target !== button) {
+            close();
+        }
+    });
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !menu.classList.contains('hidden')) {
+            event.preventDefault();
+            close(true);
+        }
+    });
 }
 
 async function loadAccountAvatar() {
@@ -150,9 +565,134 @@ function initEditorAdapters() {
     }
 }
 
+// One aggregate for every app's save/sync/offline/error state. Apps
+// report through `suitestatus` CustomEvents; connectivity comes from
+// the window online/offline events. The visible chip mirrors the same
+// priority-ordered result for sighted users.
+function wireAggregatedStatus() {
+    let chip = document.getElementById('suite-status-chip');
+    const actions = document.querySelector('.suite-topbar-actions');
+    if (!chip && actions) {
+        chip = document.createElement('span');
+        chip.id = 'suite-status-chip';
+        chip.className = 'suite-status-chip hidden';
+        chip.setAttribute('role', 'status');
+        chip.setAttribute('aria-live', 'polite');
+        actions.prepend(chip);
+    }
+    const region = createAggregatedStatusRegion({ chip });
+    window.PlexiSuiteStatus = region;
+    return region;
+}
+
+// Below the phone breakpoint the rail collapses by default; the toggle
+// in the top bar lets users override it and remembers the choice.
+function wireResponsiveRail() {
+    const frame = document.querySelector('.suite-frame');
+    const actions = document.querySelector('.suite-topbar-actions');
+    if (!frame || !actions) return null;
+    let toggle = document.getElementById('suite-rail-toggle');
+    if (!toggle) {
+        toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.id = 'suite-rail-toggle';
+        toggle.className = 'suite-rail-toggle';
+        toggle.innerHTML = '<i class="ph ph-list" aria-hidden="true"></i>';
+        actions.prepend(toggle);
+    }
+    const media = typeof window.matchMedia === 'function'
+        ? window.matchMedia(RAIL_COLLAPSE_QUERY)
+        : null;
+    let storage;
+    try { storage = window.sessionStorage; } catch { storage = null; }
+    const rail = createRailToggle({ frame, toggle, media, storage });
+    window.PlexiSuiteRail = rail;
+    return rail;
+}
+
+// Turn the context hint into an editable disclosure. Applying an edit
+// rewrites the server/channel query params in place so switching back
+// restores the context the user actually chose.
+function wireContextRestoreEditor() {
+    const chip = document.getElementById('suite-context-restore');
+    if (!chip) return;
+    chip.setAttribute('tabindex', '0');
+    chip.setAttribute('role', 'button');
+    chip.setAttribute('aria-label', 'Edit chat context to restore');
+    chip.classList.add('suite-context-restore-editable');
+
+    const closeEditor = () => {
+        chip.parentElement?.querySelector('.suite-context-editor')?.remove();
+        chip.classList.remove('hidden');
+        chip.focus();
+    };
+    const openEditor = () => {
+        if (chip.parentElement?.querySelector('.suite-context-editor')) return;
+        const route = parseSuiteHash() || {};
+        const form = document.createElement('form');
+        form.className = 'suite-context-editor';
+        form.setAttribute('aria-label', 'Edit chat restore context');
+        const label = document.createElement('label');
+        label.className = 'suite-context-editor-label';
+        label.textContent = 'Server and channel to restore';
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'suite-context-editor-input';
+        input.value = formatContextEdit(route);
+        input.placeholder = 'server/channel';
+        input.setAttribute('aria-label', 'Server and channel to restore');
+        const apply = document.createElement('button');
+        apply.type = 'submit';
+        apply.className = 'suite-context-editor-apply';
+        apply.textContent = 'Apply';
+        const cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.className = 'suite-context-editor-cancel';
+        cancel.textContent = 'Cancel';
+        cancel.addEventListener('click', closeEditor);
+        form.append(label, input, apply, cancel);
+        form.addEventListener('submit', (event) => {
+            event.preventDefault();
+            const edit = parseContextEdit(input.value);
+            const next = applyContextEdit(route, edit);
+            const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+            for (const key of ['server', 'channel', 'conversation']) params.delete(key);
+            if (next.serverId) params.set('server', next.serverId);
+            if (next.channelId) params.set('channel', next.channelId);
+            history.replaceState(null, '', `#${params.toString()}`);
+            window.dispatchEvent(new Event('suitenavigate'));
+            setStageLoading(document.getElementById('suite-stage'), true, { label: 'Restoring chat context' });
+            suiteStatus(`Chat context set to ${formatContextEdit(next) || 'your last chat'}`);
+            form.remove();
+            chip.classList.remove('hidden');
+            chip.focus();
+        });
+        chip.after(form);
+        chip.classList.add('hidden');
+        input.focus();
+    };
+    chip.addEventListener('click', openEditor);
+    chip.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        openEditor();
+    });
+}
+
 async function boot() {
+    ensureLiveRegion();
+    wireAggregatedStatus();
+    wireResponsiveRail();
+    wireContextRestoreEditor();
+    registerSuiteCommands();
+    wireCommandPalette();
+    wireShortcutsOverlay();
+    wireAppPicker();
     wireRail();
+    wireRovingFocus();
     wireTopbarForwarding();
+    wireRibbon();
+    wireSettingsMenu();
     installNavigationObserver();
     syncRailActiveState();
 

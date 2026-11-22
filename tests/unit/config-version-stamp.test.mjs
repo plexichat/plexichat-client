@@ -31,7 +31,7 @@ const { packageVersion, stampConfigVersion } = require('../../scripts/stamp-conf
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SCRIPT = resolve(HERE, '..', '..', 'scripts', 'stamp-config-version.cjs');
 
-const CONFIG = `window.PLEXICHAT_CONFIG = {\n  serverUrl: "",\n  hideServerField: false,\n  defaultTheme: "ocean",\n  version: "a.1.0-124"\n};\n`;
+const CONFIG = `window.PLEXICHAT_CONFIG = {\n  serverUrl: "",\n  hideServerField: false,\n  defaultTheme: "ocean",\n  version: "1.0.0a124"\n};\n`;
 
 function makeDist(configJs = CONFIG) {
     const dir = mkdtempSync(join(tmpdir(), 'stamp-config-'));
@@ -43,13 +43,13 @@ function makeDist(configJs = CONFIG) {
 test('the version field is replaced and nothing else in the file changes', () => {
     const dir = makeDist();
     try {
-        const report = stampConfigVersion(dir, 'a.1.0-132');
+        const report = stampConfigVersion(dir, '1.0.0a132');
 
         assert.equal(report.changed, true);
-        assert.equal(report.previous, 'a.1.0-124');
+        assert.equal(report.previous, '1.0.0a124');
         assert.equal(
             readFileSync(join(dir, 'config.js'), 'utf8'),
-            CONFIG.replace('a.1.0-124', 'a.1.0-132'),
+            CONFIG.replace('1.0.0a124', '1.0.0a132'),
         );
     } finally {
         rmSync(dir, { recursive: true, force: true });
@@ -57,10 +57,10 @@ test('the version field is replaced and nothing else in the file changes', () =>
 });
 
 test('a version that is already correct is left untouched', () => {
-    const dir = makeDist(CONFIG.replace('a.1.0-124', 'a.1.0-132'));
+    const dir = makeDist(CONFIG.replace('1.0.0a124', '1.0.0a132'));
     try {
         const before = readFileSync(join(dir, 'config.js'), 'utf8');
-        const report = stampConfigVersion(dir, 'a.1.0-132');
+        const report = stampConfigVersion(dir, '1.0.0a132');
 
         assert.equal(report.changed, false);
         assert.match(report.reason, /already stamped/);
@@ -72,14 +72,14 @@ test('a version that is already correct is left untouched', () => {
 
 test('a version-looking string elsewhere in the file is not the one replaced', () => {
     const dir = makeDist(
-        `// Build a.1.0-124 -- historical, must survive\nwindow.PLEXICHAT_CONFIG = {\n  version: "a.1.0-124"\n};\n`,
+        `// Build 1.0.0a124 -- historical, must survive\nwindow.PLEXICHAT_CONFIG = {\n  version: "1.0.0a124"\n};\n`,
     );
     try {
-        stampConfigVersion(dir, 'a.1.0-132');
+        stampConfigVersion(dir, '1.0.0a132');
         const text = readFileSync(join(dir, 'config.js'), 'utf8');
 
-        assert.match(text, /^\/\/ Build a\.1\.0-124 -- historical/m, 'the comment was rewritten');
-        assert.match(text, /^ {2}version: "a\.1\.0-132"$/m, 'the field was not stamped');
+        assert.match(text, /^\/\/ Build 1\.0\.0a124 -- historical/m, 'the comment was rewritten');
+        assert.match(text, /^ {2}version: "1\.0\.0a132"$/m, 'the field was not stamped');
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }
@@ -89,10 +89,10 @@ test('a build with no config.js, or one with no version field, is not an error',
     const noConfig = makeDist(null);
     const noField = makeDist('window.PLEXICHAT_CONFIG = {};\n');
     try {
-        assert.equal(stampConfigVersion(noConfig, 'a.1.0-132').changed, false);
-        assert.match(stampConfigVersion(noConfig, 'a.1.0-132').reason, /no config\.js/);
+        assert.equal(stampConfigVersion(noConfig, '1.0.0a132').changed, false);
+        assert.match(stampConfigVersion(noConfig, '1.0.0a132').reason, /no config\.js/);
 
-        const report = stampConfigVersion(noField, 'a.1.0-132');
+        const report = stampConfigVersion(noField, '1.0.0a132');
         assert.equal(report.changed, false);
         assert.match(report.reason, /no version field/);
         assert.equal(readFileSync(join(noField, 'config.js'), 'utf8'), 'window.PLEXICHAT_CONFIG = {};\n');
@@ -105,7 +105,7 @@ test('a build with no config.js, or one with no version field, is not an error',
 test('a malformed version is refused instead of written', () => {
     const dir = makeDist();
     try {
-        for (const bad of ['1.0.0', 'a.1.0', 'v1.2.3-4', 'a.1.0-']) {
+        for (const bad of ['1.0', 'a.1.0', 'v1.2.3-4', 'a.1.0-']) {
             assert.throws(() => stampConfigVersion(dir, bad), /not a release version/);
         }
         assert.equal(readFileSync(join(dir, 'config.js'), 'utf8'), CONFIG);
@@ -118,7 +118,7 @@ test('the CLI stamps with the package version by default', async () => {
     const dir = makeDist();
     try {
         const { stdout } = await execFileAsync(process.execPath, [SCRIPT, dir]);
-        assert.match(stdout, new RegExp(`config\\.js a\\.1\\.0-124 -> ${packageVersion()}`));
+        assert.match(stdout, new RegExp(`config\\.js 1\\.0\\.0a124 -> ${packageVersion()}`));
         assert.match(readFileSync(join(dir, 'config.js'), 'utf8'), new RegExp(`version: "${packageVersion()}"`));
     } finally {
         rmSync(dir, { recursive: true, force: true });

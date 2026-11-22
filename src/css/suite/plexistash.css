@@ -1,5 +1,86 @@
 /* PlexiStash workspace — Drive-like item surface (metadata, versions, grants). */
 
+/* ── In-app dialogs: inline rename + non-destructive delete ─────────────── */
+.plexistash-inline-rename {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xs, 6px);
+    min-width: 0;
+}
+
+.plexistash-inline-rename-input {
+    min-width: 12rem;
+    max-width: 24rem;
+    font-size: var(--text-lg);
+}
+
+.plexistash-inline-rename-input[aria-invalid='true'] {
+    border-color: var(--danger-color, #e5484d);
+}
+
+.plexistash-inline-rename-hint {
+    color: var(--danger-color, #e5484d);
+    font-size: var(--text-xs, 0.75rem);
+}
+
+.plexistash-dialog-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-md);
+    background: rgb(0 0 0 / 55%);
+}
+
+.plexistash-dialog {
+    width: min(28rem, 100%);
+    padding: var(--space-lg);
+    background: var(--bg-secondary, var(--bg-primary));
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg, 0 18px 48px rgb(0 0 0 / 45%));
+}
+
+.plexistash-dialog-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    margin-bottom: var(--space-sm);
+    color: var(--text-primary);
+    font-size: var(--text-lg);
+}
+
+.plexistash-dialog-head-icon {
+    color: var(--danger-color, #e5484d);
+    font-size: var(--text-xl, 1.25rem);
+}
+
+.plexistash-dialog-body {
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+}
+
+.plexistash-dialog-body p {
+    margin: 0 0 var(--space-sm);
+}
+
+.plexistash-dialog-detail {
+    color: var(--text-dim, var(--text-muted));
+    font-size: var(--text-xs, 0.75rem);
+}
+
+.plexistash-dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-sm);
+    margin-top: var(--space-lg);
+    padding-top: var(--space-md);
+    border-top: 1px solid var(--border);
+}
+
 /* Empty/failure result inside the share-target user search dropdown. */
 .plexistash-share-result-empty {
     padding: var(--space-sm) var(--space-md);
@@ -390,4 +471,1261 @@
     gap: var(--space-sm);
     flex-wrap: wrap;
     align-items: flex-start;
+}
+
+/* ── file manager: sidebar, command ribbon, cards, selection ───────────── */
+
+.plexistash-filemanager {
+    display: grid;
+    grid-template-columns: 232px minmax(0, 1fr);
+    gap: 14px;
+    width: 100%;
+    align-items: start;
+}
+
+.plexistash-sidebar {
+    position: sticky;
+    top: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-secondary);
+}
+
+.plexistash-sidebar-brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 2px 4px 10px;
+    border-bottom: 1px solid var(--border);
+}
+
+.plexistash-sidebar-brand-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: var(--radius-md);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 1.1rem;
+}
+
+.plexistash-sidebar-brand div {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.plexistash-sidebar-brand strong {
+    font-size: var(--text-md);
+}
+
+.plexistash-sidebar-brand span {
+    color: var(--text-muted);
+    font-size: 10px;
+}
+
+.plexistash-views,
+.plexistash-collections {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.plexistash-view-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+    padding: 7px 8px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: var(--text-sm);
+    text-align: left;
+    cursor: pointer;
+}
+
+.plexistash-view-item i {
+    flex: 0 0 auto;
+    font-size: 1rem;
+}
+
+.plexistash-view-item:hover {
+    background: var(--surface-hover);
+    color: var(--text-primary);
+}
+
+.plexistash-view-item.is-active {
+    background: var(--surface-selected);
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.plexistash-view-count {
+    margin-left: auto;
+    color: var(--text-muted);
+    font-size: 10px;
+    font-weight: 400;
+}
+
+.plexistash-sidebar-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 6px;
+    color: var(--text-muted);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+}
+
+.plexistash-sidebar-add {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 1rem;
+    cursor: pointer;
+}
+
+.plexistash-sidebar-add:hover {
+    background: var(--surface-hover);
+    color: var(--accent);
+}
+
+.plexistash-storage {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-primary);
+    color: var(--text-muted);
+    font-size: 10px;
+}
+
+.plexistash-storage-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+    color: var(--text-secondary);
+}
+
+.plexistash-storage-head strong {
+    font-size: var(--text-xs);
+}
+
+.plexistash-storage-head span {
+    font-variant-numeric: tabular-nums;
+}
+
+.plexistash-storage-track {
+    height: 5px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--bg-secondary);
+}
+
+.plexistash-storage-fill {
+    height: 100%;
+    border-radius: inherit;
+    background: var(--accent);
+}
+
+.plexistash-storage-fill.is-high {
+    background: var(--destructive, #ef4444);
+}
+
+.plexistash-storage-source,
+.plexistash-storage-loading {
+    color: var(--text-muted);
+    font-size: 9px;
+}
+
+.plexistash-main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-secondary);
+    overflow: visible;
+}
+
+.plexistash-commandbar {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+}
+
+.plexistash-command-group {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    padding: 0 10px;
+    border-right: 1px solid var(--border);
+}
+
+.plexistash-command-group:first-child {
+    padding-left: 0;
+}
+
+.plexistash-command-group-right {
+    margin-left: auto;
+    border-right: 0;
+}
+
+.plexistash-command-label {
+    color: var(--text-muted);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+}
+
+.plexistash-command-row {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+}
+
+.plexistash-command {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 30px;
+    padding: 0 8px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 12px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.plexistash-command:hover {
+    background: var(--surface-hover);
+    color: var(--text-primary);
+}
+
+.plexistash-command.is-primary {
+    background: var(--accent);
+    color: var(--color-primary-contrast, #fff);
+}
+
+.plexistash-command.is-primary:hover {
+    background: var(--accent-strong, var(--accent));
+    color: var(--color-primary-contrast, #fff);
+}
+
+.plexistash-command i {
+    font-size: 1rem;
+}
+
+.plexistash-danger {
+    color: var(--destructive, #ef4444);
+}
+
+.plexistash-view-toggle {
+    display: inline-flex;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    gap: 1px;
+}
+
+.plexistash-view-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 24px;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+.plexistash-view-toggle-btn.is-active {
+    background: var(--surface-selected);
+    color: var(--accent);
+}
+
+.plexistash-sort-select {
+    min-height: 28px;
+    max-width: 130px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-primary);
+    color: var(--text-secondary);
+    font-size: 11px;
+}
+
+.plexistash-contextbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 38px;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--border);
+}
+
+.plexistash-context-title {
+    font-size: var(--text-sm);
+}
+
+.plexistash-context-hint {
+    color: var(--text-muted);
+    font-size: 10px;
+}
+
+.plexistash-selectionbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--accent-soft);
+    color: var(--text-primary);
+    font-size: var(--text-xs);
+}
+
+.plexistash-selectionbar[hidden] {
+    display: none;
+}
+
+.plexistash-selection-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex-wrap: wrap;
+}
+
+.plexistash-items {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 10px;
+    min-height: 150px;
+    padding: 12px;
+}
+
+.plexistash-filemanager.is-list .plexistash-items {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.plexistash-file-card {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-primary);
+    transition: border-color var(--transition-fast, 120ms), background var(--transition-fast, 120ms);
+}
+
+.plexistash-file-card:hover,
+.plexistash-file-card:focus-within {
+    border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+}
+
+.plexistash-file-card.is-selected {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+}
+
+.plexistash-file-main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    padding: 10px;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.plexistash-file-main > .plexisuite-card-thumb {
+    width: 100%;
+    height: 104px;
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+    background: var(--bg-secondary);
+}
+
+.plexistash-file-main > .plexisuite-card-thumb img,
+.plexistash-file-main > .plexisuite-card-thumb video,
+.plexistash-file-main > .plexisuite-card-thumb embed {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.plexistash-file-main > .plexisuite-card-thumb-file {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    color: var(--accent);
+    font-size: 1.8rem;
+}
+
+.plexistash-file-main > .plexisuite-card-thumb-file .plexisuite-card-thumb-badge {
+    color: var(--text-muted);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+}
+
+.plexistash-file-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-sm);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 1.4rem;
+}
+
+.plexistash-file-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.plexistash-file-copy strong {
+    overflow: hidden;
+    font-size: var(--text-sm);
+    line-height: 1.3;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.plexistash-file-copy span {
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: 10px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.plexistash-file-pinned {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    color: var(--accent);
+    font-size: 9px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.plexistash-select {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 2;
+    width: 16px;
+    height: 16px;
+    accent-color: var(--accent);
+    cursor: pointer;
+}
+
+.plexistash-card-menu-wrap {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    z-index: 3;
+}
+
+.plexistash-card-more {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--bg-primary) 76%, transparent);
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+.plexistash-card-more:hover,
+.plexistash-card-more[aria-expanded="true"] {
+    border-color: var(--border);
+    color: var(--text-primary);
+}
+
+.plexistash-card-menu {
+    position: absolute;
+    top: 30px;
+    right: 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    min-width: 142px;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-elevated);
+    box-shadow: var(--shadow-md, 0 8px 24px rgb(0 0 0 / 0.3));
+}
+
+.plexistash-card-menu[hidden] {
+    display: none;
+}
+
+.plexistash-card-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.plexistash-card-menu-item:hover {
+    background: var(--surface-hover);
+    color: var(--text-primary);
+}
+
+.plexistash-empty {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 210px;
+    padding: 36px 20px;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-lg);
+    background: transparent;
+    color: var(--text-muted);
+    text-align: center;
+}
+
+.plexistash-empty > i {
+    color: var(--text-dim, var(--text-muted));
+    font-size: 2.5rem;
+}
+
+.plexistash-empty > strong {
+    color: var(--text-primary);
+}
+
+.plexistash-empty > span {
+    max-width: 360px;
+    font-size: var(--text-sm);
+}
+
+.plexistash-empty .btn {
+    margin-top: 8px;
+}
+
+.plexistash-drop-hint {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px;
+    border-top: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: 10px;
+}
+
+.plexistash-load-more {
+    grid-column: 1 / -1;
+    align-self: center;
+}
+
+.plexistash-filemanager.is-list .plexistash-file-main {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 10px;
+}
+
+.plexistash-filemanager.is-list .plexistash-file-main > .plexisuite-card-thumb {
+    width: 40px;
+    height: 40px;
+    flex: 0 0 auto;
+}
+
+.plexistash-filemanager.is-list .plexistash-file-copy {
+    flex: 1;
+}
+
+.plexistash-filemanager.is-list .plexistash-file-pinned {
+    margin-left: auto;
+    flex: 0 0 auto;
+}
+
+/* ── safe native viewer dialog ─────────────────────────────────────────── */
+
+.plexistash-viewer-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal, 2000);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: rgb(0 0 0 / 0.68);
+    backdrop-filter: blur(6px);
+}
+
+.plexistash-viewer {
+    display: flex;
+    flex-direction: column;
+    width: min(1040px, 100%);
+    max-height: 90vh;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-primary);
+    box-shadow: var(--shadow-xl, 0 24px 80px rgb(0 0 0 / 0.45));
+}
+
+.plexistash-viewer-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-secondary);
+}
+
+.plexistash-viewer-appicon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    flex: 0 0 auto;
+    border-radius: var(--radius-md);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 1.1rem;
+}
+
+.plexistash-viewer-copy {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.plexistash-viewer-copy strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.plexistash-viewer-copy span {
+    color: var(--text-muted);
+    font-size: 10px;
+}
+
+.plexistash-viewer-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+}
+
+.plexistash-viewer-close {
+    width: 30px;
+    height: 30px;
+}
+
+.plexistash-viewer-body {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    min-height: 240px;
+    overflow: auto;
+    background: var(--bg-secondary);
+}
+
+/* ── preview zoom / rotate / fullscreen ─────────────────────────────────── */
+.plexistash-viewer-controls-wrap {
+    display: flex;
+    justify-content: center;
+    width: 100%;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--border);
+}
+
+.plexistash-preview-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--bg-primary);
+}
+
+.plexistash-preview-ctrl {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    color: var(--text-primary);
+    background: transparent;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+}
+
+.plexistash-preview-ctrl:hover {
+    background: var(--bg-hover, rgb(127 127 127 / 15%));
+}
+
+.plexistash-preview-ctrl:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
+.plexistash-preview-zoom-readout {
+    min-width: 48px;
+    color: var(--text-muted);
+    font-size: var(--text-xs, 0.75rem);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
+.plexistash-viewer-stage {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 0;
+    overflow: auto;
+    transition: transform 120ms ease-out;
+}
+
+.plexistash-viewer:fullscreen .plexistash-viewer-body {
+    min-height: 0;
+}
+
+.plexistash-viewer-body .plexistash-preview-image {
+    max-width: 100%;
+    max-height: 76vh;
+    object-fit: contain;
+}
+
+.plexistash-viewer-body .plexistash-preview-media {
+    width: 100%;
+    max-height: 76vh;
+}
+
+.plexistash-viewer-body .plexistash-preview-audio {
+    width: min(560px, 90%);
+}
+
+.plexistash-viewer-body .plexistash-preview-body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    padding: 24px;
+    color: var(--accent);
+    font-size: 3rem;
+}
+
+.plexistash-viewer-body .plexistash-preview-pdf {
+    width: 100%;
+    height: 76vh;
+    border: 0;
+}
+
+.plexistash-viewer-body .plexistash-preview-text,
+.plexistash-viewer-text {
+    width: 100%;
+    margin: 0;
+    padding: 20px;
+    overflow: auto;
+    color: var(--text-primary);
+    font-family: var(--font-mono, monospace);
+    font-size: 12px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.plexistash-viewer-text {
+    min-height: 100%;
+}
+
+.plexistash-viewer-link {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 90%;
+    padding: 18px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-primary);
+    color: var(--accent);
+}
+
+.plexistash-viewer-link a {
+    overflow: hidden;
+    color: var(--accent);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.plexistash-viewer-fallback {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 40px;
+    color: var(--text-muted);
+    text-align: center;
+}
+
+.plexistash-viewer-fallback i {
+    color: var(--accent);
+    font-size: 2rem;
+}
+
+.plexistash-viewer-fallback strong {
+    color: var(--text-primary);
+}
+
+.plexistash-viewer-loading {
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+}
+
+@media (width <= 900px) {
+    .plexistash-filemanager {
+        grid-template-columns: 1fr;
+    }
+
+    .plexistash-sidebar {
+        position: static;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        align-items: start;
+    }
+
+    .plexistash-sidebar-brand,
+    .plexistash-storage {
+        grid-column: 1 / -1;
+    }
+
+    .plexistash-views,
+    .plexistash-collections {
+        flex-flow: row wrap;
+        gap: 2px;
+    }
+
+    .plexistash-view-item {
+        width: auto;
+    }
+
+    .plexistash-command-group-right {
+        margin-left: 0;
+    }
+}
+
+@media (width <= 600px) {
+    .plexistash-sidebar {
+        grid-template-columns: 1fr;
+    }
+
+    .plexistash-items {
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+        padding: 8px;
+    }
+
+    .plexistash-context-hint {
+        display: none;
+    }
+
+    .plexistash-viewer-overlay {
+        padding: 0;
+    }
+
+    .plexistash-viewer {
+        width: 100%;
+        height: 100dvh;
+        max-height: 100dvh;
+        border-radius: 0;
+    }
+
+    .plexistash-viewer-body .plexistash-preview-pdf {
+        height: 100%;
+    }
+}
+
+/* ── preview navigation readout ─────────────────────────────────────────── */
+.plexistash-preview-nav-readout {
+    min-width: 44px;
+    color: var(--text-muted);
+    font-size: var(--text-xs, 0.75rem);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
+.plexistash-preview-ctrl:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+/* ── deep file-manager / upload / version / sharing surfaces ─────────────── */
+.plexistash-items[role="listbox"] .plexistash-file-card {
+    outline-offset: 1px;
+}
+
+.plexistash-items .plexistash-file-card:focus-visible {
+    outline: 2px solid var(--accent);
+}
+
+.plexistash-items .plexistash-file-card[aria-selected="true"] {
+    border-color: var(--accent);
+}
+
+.plexistash-upload-row {
+    display: grid;
+    grid-template-columns: 18px 1fr auto auto;
+    align-items: center;
+    gap: 6px;
+}
+
+.plexistash-upload-actions {
+    display: inline-flex;
+    gap: 2px;
+}
+
+.plexistash-upload-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    color: var(--text-primary);
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-sm, 6px);
+    cursor: pointer;
+}
+
+.plexistash-upload-action:hover {
+    background: var(--bg-hover, rgb(127 127 127 / 15%));
+}
+
+.plexistash-upload-action:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
+.plexistash-upload-row[data-status="canceled"] .plexistash-upload-state {
+    color: var(--text-muted);
+    text-decoration: line-through;
+}
+
+.plexistash-version-history {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.plexistash-version-entry {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.plexistash-version-current {
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: var(--text-xs, 0.75rem);
+}
+
+.plexistash-version-compare-table,
+.plexistash-share-matrix table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-xs, 0.75rem);
+}
+
+.plexistash-version-compare-table th,
+.plexistash-version-compare-table td,
+.plexistash-share-matrix th,
+.plexistash-share-matrix td {
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    text-align: left;
+}
+
+.plexistash-version-compare-table tr.is-changed td {
+    background: var(--accent-soft);
+}
+
+.plexistash-share-section {
+    margin-bottom: 14px;
+}
+
+.plexistash-share-setting {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-right: 12px;
+}
+
+.plexistash-share-link {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.plexistash-share-link-input {
+    flex: 1;
+    min-width: 0;
+}
+
+/* ── storage category breakdown ─────────────────────────────────────────── */
+.plexistash-storage-breakdown-bar {
+    display: flex;
+    width: 100%;
+    height: 8px;
+    margin-top: 10px;
+    overflow: hidden;
+    background: var(--bg-tertiary, rgb(127 127 127 / 20%));
+    border-radius: 999px;
+}
+
+.plexistash-storage-breakdown-segment {
+    display: block;
+    height: 100%;
+    min-width: 2px;
+}
+
+.plexistash-storage-breakdown-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.plexistash-storage-breakdown-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--text-muted);
+    font-size: var(--text-xs, 0.75rem);
+}
+
+.plexistash-storage-breakdown-swatch {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+}
+
+.plexistash-storage-breakdown-value {
+    font-variant-numeric: tabular-nums;
+}
+
+/* ── folder-aware dropzone hint ──────────────────────────────────────────── */
+.plexistash-dropzone-inner i.ph-folder-open {
+    color: var(--accent-color, #4f8cff);
+}
+
+.plexistash-dropzone .plexistash-dropzone-hint {
+    display: block;
+    margin-top: 6px;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    font-weight: normal;
+}
+
+/* ── accessible cards + sortable list headers ───────────────────────────── */
+.plexistash-sort-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 160px 100px;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-secondary);
+}
+
+.plexistash-sort-header-cell {
+    min-width: 0;
+}
+
+.plexistash-sort-header-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 6px;
+    color: var(--text-muted);
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-sm, 6px);
+    cursor: pointer;
+    font: inherit;
+}
+
+.plexistash-sort-header-btn:hover,
+.plexistash-sort-header-btn.is-active {
+    color: var(--text-primary);
+}
+
+.plexistash-sort-header-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
+.plexistash-sort-arrow {
+    color: var(--accent-color, #4f8cff);
+    font-size: 0.9em;
+}
+
+.plexistash-file-card[role='option']:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.plexistash-file-card[aria-selected='true'] {
+    border-color: var(--accent-color, #4f8cff);
+    background: var(--bg-hover, rgb(127 127 127 / 10%));
+}
+
+/* ── PlexiStash empty states ────────────────────────────────────────────── */
+
+.plexistash-empty-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-width: 34rem;
+}
+
+.plexistash-empty-copy strong {
+    color: var(--text-primary);
+    font-size: var(--text-md, 1rem);
+}
+
+.plexistash-empty-copy span {
+    font-size: var(--text-sm);
+    line-height: 1.5;
+}
+
+.plexistash-empty-query {
+    color: var(--text-dim, var(--text-muted));
+    font-style: italic;
+}
+
+.plexistash-empty-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    margin-top: 4px;
+}
+
+.plexistash-empty-no-versions {
+    padding: 20px 12px;
+}
+
+/* ── focus-trapped share / permission matrix dialog ─────────────────────── */
+.plexistash-share-panel[aria-modal='true'] {
+    box-shadow: 0 0 0 9999px rgb(0 0 0 / 45%), var(--shadow-lg, 0 18px 48px rgb(0 0 0 / 45%));
+}
+
+.plexistash-share-panel .plexistash-share-permission:focus-visible,
+.plexistash-share-panel .form-input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
+/* ── one-click version restore ──────────────────────────────────────────── */
+.plexistash-version-quick-restore {
+    border-color: var(--accent-color, #4f8cff);
+    color: var(--accent-color, #4f8cff);
+}
+
+.plexistash-version-quick-restore:hover:not(:disabled) {
+    background: var(--accent-color, #4f8cff);
+    color: var(--text-on-accent, #fff);
+}
+
+.plexistash-version-quick-restore[aria-busy='true'] {
+    opacity: 0.7;
+    cursor: progress;
+}
+
+/* Stash panels slide in on open and file cards / the viewer stage tween their
+   hover surface. Those are decorative: keep the end state, drop the motion. */
+@media (prefers-reduced-motion: reduce) {
+    .plexistash-panel {
+        animation: none;
+    }
+
+    .plexistash-file-card,
+    .plexistash-viewer-stage {
+        transition: none;
+    }
 }

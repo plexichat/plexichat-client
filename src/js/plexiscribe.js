@@ -25,6 +25,7 @@ import {
   insertHorizontalRule,
 } from './plexiscribe/format.js';
 import { sanitizeExportedHtml } from './plexiscribe/export-sanitize.js';
+import { openSafePrintWindow } from './ui/safe-popup.js';
 import { createFindReplace } from './plexiscribe/findreplace.js';
 import { createPersistUi } from './plexiscribe/persist.js';
 import { createModalUi } from './plexiscribe/modal-ui.js';
@@ -32,6 +33,7 @@ import { createHistoryUi } from './plexiscribe/history-ui.js';
 import { createAnnotations } from './plexiscribe/annotations.js';
 import { createHomeCommands } from './plexiscribe/home-commands.js';
 import { createNotesUi } from './plexiscribe/notes-ui.js';
+import { insertPageBreak as insertPageBreakCommand, preparePageBreaks } from './plexiscribe/page-layout.js';
 
 var PlexiscribeManager = (function () {
   "use strict";
@@ -62,6 +64,9 @@ var PlexiscribeManager = (function () {
     charCount: 0,
     pageCount: 1,
     currentPage: 1,
+    language: (typeof navigator !== "undefined" && navigator.language) || "en-US",
+    saving: false,
+    saveFailed: false,
     zoom: 100,
     showRuler: true,
     darkMode: true,
@@ -120,18 +125,25 @@ var PlexiscribeManager = (function () {
   function canEdit(artifact) {
     // Prefer the server's authoritative per-artifact projection when present;
     // it is computed by the exact authorization path that enforces edits.
+    // Grants are read from OWN properties only so a polluted prototype cannot
+    // invent edit rights via inherited `can_edit` / `artifact.edit` keys.
     if (artifact && artifact.my_permissions && typeof artifact.my_permissions === "object") {
-      return artifact.my_permissions.can_edit === true;
+      return Object.prototype.hasOwnProperty.call(artifact.my_permissions, "can_edit")
+        && artifact.my_permissions.can_edit === true;
     }
     const me = window.AppState && window.AppState.currentUser;
     if (!me) return false; // fail closed: unknown user is never editable
     const myId = currentUserId();
     if (artifact && String(artifact.author_id) === myId) return true;
     const perms = me.permissions || me.server_permissions || {};
-    if (typeof perms === "object" && perms["artifact.edit"]) return true;
+    if (typeof perms === "object"
+        && Object.prototype.hasOwnProperty.call(perms, "artifact.edit")
+        && perms["artifact.edit"]) return true;
     if (window.AppState && window.AppState.currentServer) {
       const sp = window.AppState.currentServer.permissions;
-      if (sp && sp["artifact.edit"]) return true;
+      if (sp && typeof sp === "object"
+          && Object.prototype.hasOwnProperty.call(sp, "artifact.edit")
+          && sp["artifact.edit"]) return true;
     }
     return false;
   }
@@ -167,6 +179,7 @@ var PlexiscribeManager = (function () {
     pushUndoSnapshot();
     if (!state.readOnly) {
       state.dirty = true;
+      updateStatusBar();
       clearTimeout(state.saveTimer);
       state.saveTimer = setTimeout(persistSnapshot, AUTO_SAVE_INTERVAL_MS);
       emitGranularOps();
@@ -546,7 +559,11 @@ var PlexiscribeManager = (function () {
       state.mutationObserver = null;
     }
 
-    if (state.artifactId && !state.readOnly) {
+    // Flush a queued per-keystroke note write before the document switches.
+    // If no note write was pending, fall back to the normal dirty flush.
+    const flushedNoteSave =
+      typeof __ctx.flushNoteSaves === "function" ? __ctx.flushNoteSaves() : false;
+    if (!flushedNoteSave && state.artifactId && !state.readOnly) {
       persistSnapshot();
     }
 
@@ -671,7 +688,7 @@ function clientSideExport(format) {
       if (!state.editor) return;
       var content = sanitizeExportedHtml(state.editor.element.innerHTML);
       var title = state.artifact ? state.artifact.title : "Document";
-      var win = window.open("", "_blank");
+      var win = openSafePrintWindow();
       if (!win) return;
       // Header/footer (including {PAGE}/{PAGES} page-number fields) render via
       // @page margin boxes, which give real per-page counters in Chromium.
@@ -881,6 +898,7 @@ function clientSideExport(format) {
   // keep referencing extracted sections by their original names.
   function acceptAllChanges(...a) { return __ctx.acceptAllChanges(...a); }
   function addComment(...a) { return __ctx.addComment(...a); }
+  function openChangeReview(...a) { return __ctx.openChangeReview(...a); }
   function applyPageSetup(...a) { return __ctx.applyPageSetup(...a); }
   function changeCase(...a) { return __ctx.changeCase(...a); }
   function changeZoom(...a) { return __ctx.changeZoom(...a); }
@@ -895,6 +913,17 @@ function clientSideExport(format) {
   function getHeaderFooter(...a) { return __ctx.getHeaderFooter(...a); }
   function insertNote(...a) { return __ctx.insertNote(...a); }
   function insertPageNumber(...a) { return __ctx.insertPageNumber(...a); }
+  function insertPageBreak(...a) {
+    var root = state.editor && state.editor.element;
+    if (!root || state.readOnly) return false;
+    preparePageBreaks(root);
+    var added = insertPageBreakCommand(root);
+    if (added) {
+      state.dirty = true;
+      updateStatusBar();
+    }
+    return added;
+  }
   function loadCommentsFromPayload(...a) { return __ctx.loadCommentsFromPayload(...a); }
   function loadHeaderFooterFromPayload(...a) { return __ctx.loadHeaderFooterFromPayload(...a); }
   function navigateNotes(...a) { return __ctx.navigateNotes(...a); }
@@ -958,6 +987,7 @@ function clientSideExport(format) {
     undo: undo,
     redo: redo,
     addComment: addComment,
+    openChangeReview: openChangeReview,
     toggleTrackChanges: toggleTrackChanges,
     acceptAllChanges: acceptAllChanges,
     rejectAllChanges: rejectAllChanges,
@@ -976,6 +1006,8 @@ function clientSideExport(format) {
     clearFormatting: clearFormatting,
     formatPainter: formatPainter,
     insertPageNumber: insertPageNumber,
+    insertPageBreak: insertPageBreak,
+    getPageCount: function () { return state.pageCount || 1; },
     insertNote: insertNote,
     nextNote: function () { navigateNotes(1); },
     prevNote: function () { navigateNotes(-1); },

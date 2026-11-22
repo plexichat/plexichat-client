@@ -1,3 +1,58 @@
+// Web storage can be refused (private mode, policy). This read happens inside
+// the submit handler, so a throw meant the request was never sent and the
+// button stayed enabled with no message at all.
+function readStored(key) {
+    try {
+        return localStorage.getItem(key);
+    } catch {
+        return null;
+    }
+}
+
+// The address chosen here is concatenated into a credentialed fetch. Validate
+// every source with the same rules config-bootstrap applies to
+// PLEXICHAT_DEFAULT_SERVER so a tampered config or a poisoned stored value
+// cannot turn the request into a cross-origin credential-exfiltration channel.
+function isValidServerUrl(value) {
+    if (window.PlexiTheme && typeof window.PlexiTheme.isValidServerUrl === "function") {
+        return window.PlexiTheme.isValidServerUrl(value);
+    }
+    if (typeof value !== "string") return false;
+    var candidate = value.trim();
+    if (!candidate || /^[\\/]{2}/.test(candidate)) return false;
+    for (var i = 0; i < candidate.length; i += 1) {
+        var code = candidate.charCodeAt(i);
+        if (code < 0x20 || code === 0x7f) return false;
+    }
+    try {
+        var base = (window.location && window.location.href)
+            ? window.location.href
+            : "https://localhost/";
+        var parsed = new URL(candidate, base);
+        return (parsed.protocol === "http:" || parsed.protocol === "https:")
+            && !!parsed.hostname && !parsed.username && !parsed.password;
+    } catch {
+        return false;
+    }
+}
+
+function resolveServerAddress() {
+    var candidates = [
+        window.PLEXICHAT_CONFIG && window.PLEXICHAT_CONFIG.serverUrl,
+        readStored("plexichat_server_url"),
+        readStored("plexichat_server_address"),
+        window.PLEXICHAT_DEFAULT_SERVER,
+        window.location.origin,
+    ];
+    for (var i = 0; i < candidates.length; i += 1) {
+        var value = candidates[i];
+        if (typeof value === "string" && isValidServerUrl(value)) {
+            return value.trim();
+        }
+    }
+    return window.location.origin;
+}
+
 (function () {
     var form = document.getElementById("forgot-password-form");
     var errorMessage = document.getElementById("error-message");
@@ -16,12 +71,7 @@
         successMessage.textContent = "";
 
         var email = document.getElementById("email").value;
-        var serverAddress =
-            (window.PLEXICHAT_CONFIG?.serverUrl || "").trim() ||
-            localStorage.getItem("plexichat_server_url") ||
-            localStorage.getItem("plexichat_server_address") ||
-            window.PLEXICHAT_DEFAULT_SERVER ||
-            window.location.origin;
+        var serverAddress = resolveServerAddress();
 
         submitBtn.disabled = true;
         submitBtn.textContent = "Sending...";

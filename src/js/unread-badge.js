@@ -22,3 +22,20 @@ export function computeTotalUnread(channelCounts, notifTotal) {
     const notifs = Math.max(0, Number(notifTotal) || 0);
     return Math.max(channelTotal, notifs);
 }
+
+/**
+ * Coerce an API-supplied per-channel unread count to a finite, non-negative
+ * integer before it is interpolated into markup.
+ *
+ * `AppState.unreadCounts` is assigned straight from the server's
+ * `unread_counts` map (see server-unread-create.js / server-channels-menus.js),
+ * so its values are untrusted. The channel renderers interpolate the count
+ * into an `innerHTML` badge; a string such as `<img src=x onerror=...>` used
+ * to land there as live markup because `count > 99` coerces for the comparison
+ * but the false branch interpolated the raw string. Returning a number here
+ * makes every downstream sink safe regardless of the response shape.
+ */
+export function normalizeUnreadCount(value) {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}

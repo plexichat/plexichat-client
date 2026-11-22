@@ -5,6 +5,7 @@
 
 import { request, _getAccessToken, _getCached } from './core.js';
 import { state } from './state.js';
+import { prepareFetch } from './url-safety.js';
 
 // Settings surface: the canonical implementations live in ./settings.js,
 // the single source of truth for the generic KV store and the validated
@@ -23,6 +24,36 @@ import {
   getMessagingSettings,
   updateMessagingSettings,
 } from './settings.js';
+
+/**
+ * Reduce a server-supplied download filename to a single safe basename.
+ *
+ * Content-Disposition is derived data: a compromised or MITM'd server can put
+ * path separators, control characters or quotes in it. Assigning that string
+ * to an anchor's `download` attribute is a path-traversal / filename-injection
+ * sink, so keep only the last path component and strip anything unsafe.
+ *
+ * @param {*} value
+ * @param {string} [fallback]
+ * @returns {string}
+ */
+function sanitizeDownloadFilename(value, fallback = "download.bin") {
+  let name = typeof value === "string" ? value : "";
+  try {
+    name = decodeURIComponent(name);
+  } catch {
+    // A literal '%' is legal in a filename; keep the raw value on decode failure.
+  }
+  name = name.split(/[\\/]/).pop() || "";
+  name = name.replace(/["'<>|]/g, "");
+  // Char-code filter avoids a no-control-regex lint error, same result.
+  name = Array.from(name).filter((ch) => {
+    const code = ch.charCodeAt(0);
+    return code >= 0x20 && code !== 0x7f;
+  }).join("");
+  name = name.replace(/^\.+/, "");
+  return name.slice(0, 200) || fallback;
+}
 
 /**
  * Get current user profile.
@@ -107,7 +138,10 @@ async function cancelDataExport(requestId) {
  * @returns {Promise<{blob: Blob, filename: string, checksum: string, size: number, format: string} | ApiResponse<never>>}
  */
 async function downloadDataExport(requestId) {
-  const url = `/users/@me/data-export/${requestId}/download`;
+  // requestId is caller-controlled; encoding it keeps separators, query and
+  // fragment characters from rewriting the endpoint path.
+  const safeRequestId = encodeURIComponent(String(requestId));
+  const url = `/users/@me/data-export/${safeRequestId}/download`;
   const headers = { Accept: "*/*" };
 
   if (state.token) {
@@ -118,11 +152,21 @@ async function downloadDataExport(requestId) {
     headers["X-API-Access-Token"] = accessToken;
   }
 
+  const prepared = prepareFetch(state.baseUrl + url, { credentials: "include", headers });
+  if (!prepared) {
+    return { error: { code: 0, message: "Refusing an unsafe fetch target" } };
+  }
+
   try {
-    const response = await fetch(state.baseUrl + url, {
+    // Use the *prepared* headers/credentials, never the originals. For a
+    // cross-origin base URL prepareFetch() strips Authorization /
+    // X-API-Access-Token and downgrades to credentials:"omit"; sending the raw
+    // `headers` object with `credentials:"include"` here would hand the bearer
+    // token and cookies to a different origin.
+    const response = await fetch(prepared.url, {
       method: "GET",
-      headers,
-      credentials: "include",
+      headers: prepared.headers,
+      credentials: prepared.credentials,
     });
 
     if (!response.ok) {
@@ -144,9 +188,9 @@ async function downloadDataExport(requestId) {
     const blob = await response.blob();
     const disposition = response.headers.get("Content-Disposition") || "";
     const filenameMatch = disposition.match(/filename="?([^";]+)"?/i);
-    const filename = filenameMatch
-      ? filenameMatch[1]
-      : `dsar_export_${requestId}.bin`;
+    const filename = sanitizeDownloadFilename(
+      filenameMatch ? filenameMatch[1] : `dsar_export_${safeRequestId}.bin`,
+    );
 
     return {
       blob,
@@ -192,13 +236,25 @@ async function searchUserByUsername(username) {
 async function getUsersBatch(userIds) {
   if (!userIds || userIds.length === 0) return {};
 
+  // User ids are caller/server-supplied strings. JSON.parse keeps a
+  // "__proto__" key as an ordinary own property, so `results[id] = value` on a
+  // fresh `{}` would invoke the inherited setter and reparent the returned
+  // object — inherited keys (e.g. `isAdmin`) would then look like batch results
+  // to every caller. Drop prototype-dangerous ids at this boundary, matching
+  // the gateway receive boundary and the id normalizers.
+  const UNSAFE_RESULT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
   const results = {};
   const uncachedIds = [];
+  const store = (id, value) => {
+    const key = String(id);
+    if (UNSAFE_RESULT_KEYS.has(key)) return;
+    results[key] = value;
+  };
 
   for (const id of userIds) {
     const cached = _getCached(`GET:/users/${id}`);
     if (cached) {
-      results[id] = cached;
+      store(id, cached);
     } else {
       uncachedIds.push(id);
     }
@@ -210,7 +266,7 @@ async function getUsersBatch(userIds) {
       const batch = uncachedIds.slice(i, i + batchSize);
       const promises = batch.map((id) =>
         getUser(id).then((user) => {
-          if (!user.error) results[id] = user;
+          if (!user.error) store(id, user);
           return user;
         }),
       );

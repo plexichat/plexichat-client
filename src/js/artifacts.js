@@ -735,9 +735,14 @@ var ArtifactsPane = (function () {
 
     const search = $("artifacts-search");
     if (search) {
+      // renderList() walks every loaded artifact and rebuilds the DOM. On a
+      // large library that is far more work than a keystroke needs, so coalesce
+      // bursts of input into one render.
+      let searchTimer = null;
       search.addEventListener("input", () => {
         uiState.search = search.value.trim();
-        renderList();
+        window.clearTimeout(searchTimer);
+        searchTimer = window.setTimeout(() => renderList(), 150);
       });
     }
 
@@ -798,14 +803,18 @@ var ArtifactsPane = (function () {
   // Chat artifact cards are PREVIEW-ONLY: they never host an editor. Each
   // editable type routes to its PlexiSuite app via a single primary action.
   const SUITE_APP_BY_TYPE = {
-    plexiscribe: { id: "plexiscribe", label: "PlexiScribe" },
-    plexiscript: { id: "plexiscript", label: "PlexiScript" },
-    whiteboard: { id: "plexiboard", label: "PlexiBoard" },
-    sum: { id: "plexisum", label: "PlexiSum" },
-    stash: { id: "plexistash", label: "PlexiStash" },
-    upload: { id: "plexistash", label: "PlexiStash" },
-    file: { id: "plexistash", label: "PlexiStash" },
+    plexiscribe: { id: "plexiscribe", label: "Scribe" },
+    plexiscript: { id: "plexiscript", label: "Script" },
+    whiteboard: { id: "plexiboard", label: "Board" },
+    sum: { id: "plexisum", label: "Sum" },
+    stash: { id: "plexistash", label: "Stash" },
+    upload: { id: "plexistash", label: "Stash" },
+    file: { id: "plexistash", label: "Stash" },
   };
+  // The open action's app id is read back from a data-suite-app DOM attribute
+  // when a card is clicked. Only ids this renderer emits may drive navigation,
+  // so an injected/mismatched attribute cannot route to an arbitrary app.
+  const SUITE_APP_IDS = new Set(Object.values(SUITE_APP_BY_TYPE).map((a) => a.id));
 
   function suiteAppForType(type) {
     return SUITE_APP_BY_TYPE[type] || null;
@@ -848,7 +857,7 @@ var ArtifactsPane = (function () {
 
   /** Route to the Suite workspace for an artifact (never opens an editor in chat). */
   function openArtifactInSuite(appId, objectId) {
-    if (!appId) return;
+    if (!appId || !SUITE_APP_IDS.has(String(appId))) return;
     window.location.hash = suiteRouteHash(appId, objectId);
   }
 

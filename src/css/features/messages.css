@@ -35,7 +35,7 @@
 }
 
 .no-messages-icon i {
-  font-size: 24px;
+  font-size: var(--text-2xl);
 }
 
 .no-messages-title {
@@ -131,7 +131,7 @@
 
 .message-system-icon {
   flex: 0 0 auto;
-  font-size: 14px;
+  font-size: var(--text-sm);
   color: var(--text-muted);
 }
 
@@ -165,7 +165,7 @@
 .message-author {
   font-weight: 600;
   color: var(--text-primary);
-  font-size: 14px;
+  font-size: var(--text-sm);
 }
 
 .clickable-author:hover {
@@ -174,7 +174,7 @@
 }
 
 .message-timestamp {
-  font-size: 11px;
+  font-size: var(--text-2xs);
   color: var(--text-muted);
 }
 
@@ -193,7 +193,7 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
 
 /* ==================== Message Status Icons (Ticks) ==================== */
 .status-icon {
-  font-size: 12px;
+  font-size: var(--text-xs);
   margin-left: 4px;
   user-select: none;
   cursor: pointer;
@@ -233,7 +233,7 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
     padding: 8px 12px;
     z-index: 1000;
     box-shadow: var(--shadow-lg);
-    font-size: 13px;
+    font-size: 0.8125rem;
     color: var(--text-primary);
     pointer-events: none;
     max-width: 250px;
@@ -246,7 +246,7 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
 
 .tooltip-click-hint {
     margin-top: 6px;
-    font-size: 11px;
+    font-size: var(--text-2xs);
     color: var(--accent);
     border-top: 1px solid var(--border);
     padding-top: 4px;
@@ -312,7 +312,7 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
 }
 
 .reader-section-header {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     color: var(--text-muted);
     font-weight: bold;
     margin: 10px 0 5px 8px;
@@ -383,7 +383,7 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
 .message-hover-timestamp {
   width: 100%;
   text-align: right;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-muted);
   opacity: 0 !important;
   transition: opacity 0.1s ease;
@@ -428,8 +428,8 @@ body.compact-mode .message-avatar {
   cursor: pointer;
   box-shadow: 0 4px 12px rgb(0, 0, 0, 0.4);
   z-index: 1000;
-  transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-  font-size: 12px;
+  transition: background-color, border-color, color, box-shadow, transform, opacity 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  font-size: var(--text-xs);
   font-weight: 500;
 }
 
@@ -450,7 +450,7 @@ body.compact-mode .message-avatar {
 .new-messages-count {
   background: var(--accent);
   color: white;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   font-weight: bold;
   padding: 2px 6px;
   border-radius: 10px;
@@ -470,7 +470,7 @@ body.compact-mode .message-avatar {
   padding: 8px 16px;
   background: var(--bg-tertiary);
   border-bottom: 1px solid var(--border);
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--text-secondary);
   animation: slideDown 0.2s ease-out;
 }
@@ -504,7 +504,7 @@ body.compact-mode .message-avatar {
   background: transparent;
   border: none;
   color: var(--text-muted);
-  font-size: 18px;
+  font-size: var(--text-lg);
   cursor: pointer;
   padding: 0 4px;
   line-height: 1;
@@ -519,7 +519,7 @@ body.compact-mode .message-avatar {
   align-items: center;
   gap: 8px;
   margin-bottom: 4px;
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-family: inherit;
   text-align: left;
   color: var(--text-muted);
@@ -553,7 +553,7 @@ body.compact-mode .message-avatar {
   overflow: hidden;
   text-overflow: ellipsis;
   font-style: italic;
-  font-size: 11px;
+  font-size: var(--text-2xs);
 }
 
 /* ==================== Highlights & Editing ==================== */
@@ -632,7 +632,7 @@ body.compact-mode .message-avatar {
 }
 
 .message-edited {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-muted);
   margin-left: 6px;
   font-style: italic;
@@ -706,7 +706,7 @@ body.compact-mode .message-avatar {
   border-radius: var(--sq-sm);
   corner-shape: var(--corner-smoothing);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 600;
   line-height: 1;
   user-select: none;
@@ -739,7 +739,7 @@ body.compact-mode .message-avatar {
 .reaction-emoji {
   display: inline-flex;
   align-items: center;
-  font-size: 14px;
+  font-size: var(--text-sm);
   line-height: 1;
 }
 
@@ -837,7 +837,7 @@ body.compact-mode .message-avatar {
 }
 
 .file-name {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -858,7 +858,7 @@ body.compact-mode .message-avatar {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
+  font-size: var(--text-sm);
   box-shadow: 0 2px 4px rgb(0,0,0,0.3);
   z-index: 5;
 }
@@ -917,7 +917,7 @@ body.compact-mode .message-avatar {
 }
 
 .attachment-name {
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
@@ -964,13 +964,13 @@ body.compact-mode .message-avatar {
 
 .poll-question {
   font-weight: 600;
-  font-size: 16px;
+  font-size: var(--text-base);
   margin-bottom: 6px;
   color: var(--text-primary);
 }
 
 .poll-meta {
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
   margin-bottom: 16px;
 }
@@ -989,7 +989,7 @@ body.compact-mode .message-avatar {
   border-radius: 8px;
   padding: 12px;
   position: relative;
-  transition: all 0.2s ease;
+  transition: background-color, border-color, color, box-shadow, transform, opacity 0.2s ease;
   cursor: pointer;
   display: block;
 }
@@ -998,7 +998,7 @@ body.compact-mode .message-avatar {
   width: 100%;
   text-align: left;
   color: var(--text-primary);
-  font-size: 14px;
+  font-size: var(--text-sm);
 }
 
 .poll-option-results:hover,
@@ -1025,12 +1025,12 @@ body.compact-mode .message-avatar {
 }
 
 .poll-option-text {
-  font-size: 14px;
+  font-size: var(--text-sm);
   font-weight: 500;
 }
 
 .poll-option-count {
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
   font-weight: 600;
 }
@@ -1063,7 +1063,7 @@ body.compact-mode .message-avatar {
 }
 
 .poll-voted-badge {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   font-weight: 700;
   color: var(--accent);
   background: rgb(var(--accent-rgb), 0.15);
@@ -1091,7 +1091,7 @@ body.compact-mode .message-avatar {
   text-decoration: none;
   cursor: pointer;
   padding: 4px 0;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
   transition: color 0.2s;
 }
@@ -1102,7 +1102,7 @@ body.compact-mode .message-avatar {
 }
 
 .poll-results-hidden {
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
   font-style: italic;
 }
@@ -1150,7 +1150,7 @@ body.compact-mode .message-avatar {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 14px;
+  font-size: var(--text-sm);
   color: var(--text-primary);
 }
 
@@ -1172,7 +1172,7 @@ body.compact-mode .message-avatar {
 /* ==================== Typing Indicator ==================== */
 .typing-indicator {
   padding: 4px 16px;
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
   min-height: 24px;
   display: flex;
@@ -1200,7 +1200,7 @@ body.compact-mode .message-avatar {
 }
 
 .special-create-btn {
-  font-size: 22px;
+  font-size: 1.375rem;
   line-height: 1;
   font-weight: 500;
   width: 32px;
@@ -1266,10 +1266,10 @@ body.compact-mode .message-avatar {
   border: 1px solid var(--border);
   background: var(--bg-tertiary);
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color, border-color, color, box-shadow, transform, opacity 0.15s ease;
   white-space: nowrap;
 }
 
@@ -1329,7 +1329,7 @@ body.compact-mode .message-avatar {
   border: 1px solid var(--border);
   background: var(--bg-tertiary);
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: 0.8125rem;
   cursor: pointer;
   min-width: 180px;
   max-width: 100%;
@@ -1337,7 +1337,6 @@ body.compact-mode .message-avatar {
 
 .interaction-select:focus {
   border-color: var(--accent);
-  outline: none;
 }
 
 .interaction-emoji {
@@ -1351,7 +1350,7 @@ body.compact-mode .message-avatar {
 .bot-tag {
   display: inline-flex;
   align-items: center;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   font-weight: 700;
   padding: 1px 6px;
   border-radius: 4px;
@@ -1363,7 +1362,7 @@ body.compact-mode .message-avatar {
 
 /* Interaction response ephemeral notice */
 .ephemeral-notice {
-  font-size: 11px;
+  font-size: var(--text-2xs);
   color: var(--text-muted);
   font-style: italic;
   padding: 4px 0;
@@ -1406,11 +1405,11 @@ body.compact-mode .message-avatar {
 .slash-command-name {
   font-weight: 600;
   color: var(--accent);
-  font-size: 14px;
+  font-size: var(--text-sm);
 }
 
 .slash-command-desc {
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -1436,7 +1435,7 @@ body.compact-mode .message-avatar {
 }
 
 .oauth-scope-icon {
-  font-size: 18px;
+  font-size: var(--text-lg);
   width: 32px;
   height: 32px;
   display: flex;
@@ -1452,12 +1451,12 @@ body.compact-mode .message-avatar {
 
 .oauth-scope-name {
   font-weight: 500;
-  font-size: 14px;
+  font-size: var(--text-sm);
   color: var(--text-primary);
 }
 
 .oauth-scope-desc {
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
 }
 
@@ -1469,19 +1468,19 @@ body.compact-mode .message-avatar {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 28px;
+  font-size: 1.75rem;
   margin: 0 auto 12px;
 }
 
 .oauth-app-name {
-  font-size: 18px;
+  font-size: var(--text-lg);
   font-weight: 700;
   text-align: center;
   margin-bottom: 4px;
 }
 
 .oauth-app-desc {
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--text-muted);
   text-align: center;
   margin-bottom: 16px;
@@ -1517,7 +1516,7 @@ body.compact-mode .message-avatar {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 22px;
+  font-size: 1.375rem;
   flex-shrink: 0;
 }
 
@@ -1528,12 +1527,12 @@ body.compact-mode .message-avatar {
 
 .application-name {
   font-weight: 600;
-  font-size: 15px;
+  font-size: 0.9375rem;
   color: var(--text-primary);
 }
 
 .application-description {
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
   margin-top: 2px;
   white-space: nowrap;
@@ -1542,7 +1541,7 @@ body.compact-mode .message-avatar {
 }
 
 .application-meta {
-  font-size: 11px;
+  font-size: var(--text-2xs);
   color: var(--text-muted);
   margin-top: 4px;
   display: flex;
@@ -1562,14 +1561,14 @@ body.compact-mode .message-avatar {
 
 .bot-profile-form label {
   display: block;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--text-primary);
   margin-bottom: 6px;
 }
 
 .bot-profile-form .form-help {
-  font-size: 11px;
+  font-size: var(--text-2xs);
   color: var(--text-muted);
   margin-top: 4px;
 }
@@ -1583,7 +1582,7 @@ body.compact-mode .message-avatar {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   font-family: monospace;
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--text-secondary);
   word-break: break-all;
 }
@@ -1592,7 +1591,7 @@ body.compact-mode .message-avatar {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: var(--text-2xs);
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 10px;
@@ -1626,7 +1625,7 @@ body.compact-mode .message-avatar {
 }
 
 .last-read-label {
-  font-size: 11px;
+  font-size: var(--text-2xs);
   font-weight: 600;
   color: var(--accent);
   padding: 0 12px;
@@ -1659,7 +1658,7 @@ body.compact-mode .message-avatar {
   border: 1px solid var(--border);
   border-radius: 24px;
   padding: 8px 16px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--text-primary);
   cursor: pointer;
   box-shadow: 0 2px 8px rgb(0,0,0,0.2);

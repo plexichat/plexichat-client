@@ -4,6 +4,76 @@
 
 import { renderMenuLoading } from './loading.js';
 import { getAuthenticatedMediaUrl } from './media.js';
+import { escapeAttribute, escapeHtml, sanitizeUrl } from './sanitize.js';
+
+// Emoji/sticker names, ids and URLs are server-controlled. Escape and URL-gate
+// them with the statically imported helpers, never through the mutable
+// `window.escapeHtml` / `window.escapeAttribute` / `window.sanitizeUrl` bridges:
+// those can be replaced (DOM clobbering or another script) with identity
+// functions, which turned each of the innerHTML templates below into a
+// stored-XSS sink.
+
+/**
+ * Bounded LRU memo for the picker's pure render derivations.
+ *
+ * `EmojiPicker._renderPicker()` rebuilds the entire category grid on every
+ * open, tab click and emoji-list update. For the static unicode categories
+ * that means re-escaping hundreds of emoji strings on every render — pure,
+ * repeated work whose result depends only on the category name. `_renderTabs()`
+ * rebuilds the tab list just as often. Cache the already-escaped HTML in a
+ * fixed-size LRU so hot categories keep hitting: the statically imported
+ * escapers still run in full on every miss (so a replaced `window.*` bridge
+ * cannot re-open an XSS sink), and the hard entry cap keeps the cache from
+ * growing with server-controlled category data.
+ */
+export const PICKER_HTML_CACHE_CAP = 16;
+export const pickerHtmlCache = new Map();
+
+/**
+ * Bounded LRU memoizer. `cache` is a Map used as an insertion-ordered LRU:
+ * hits refresh recency, misses evict the least-recently-used entry at the cap.
+ * `compute` is called only on a miss and its (already-validated) result is
+ * cached. `key` must encode every input that affects the result.
+ */
+export function memoPickerHtml(key, compute) {
+    if (pickerHtmlCache.has(key)) {
+        const html = pickerHtmlCache.get(key);
+        // Refresh recency without changing the (immutable) cached value.
+        pickerHtmlCache.delete(key);
+        pickerHtmlCache.set(key, html);
+        return html;
+    }
+    const html = compute();
+    if (pickerHtmlCache.size >= PICKER_HTML_CACHE_CAP) {
+        const oldest = pickerHtmlCache.keys().next().value;
+        if (oldest !== undefined) pickerHtmlCache.delete(oldest);
+    }
+    pickerHtmlCache.set(key, html);
+    return html;
+}
+
+/** Test/maintenance helper: drop every memoized picker HTML fragment. */
+export function clearPickerHtmlCache() {
+    pickerHtmlCache.clear();
+}
+
+/**
+ * Hard cap on the number of server-controlled rows a picker may mount in one
+ * render. Emoji/sticker metadata reaches the client from REST *and* from the
+ * `GUILD_EMOJIS_UPDATE` / `GUILD_STICKERS_UPDATE` gateway events; neither is a
+ * trusted bound. Without a client-side ceiling a hostile or misconfigured
+ * server can force synchronous construction and insertion of an arbitrarily
+ * large innerHTML string on every open, tab click and list update, freezing
+ * the UI and exhausting memory. The static unicode categories are fixed-size
+ * and already memoized, so only the server-fed lists need capping. The server's
+ * own limits (tens of emojis, ~100 stickers per pack) sit well under this.
+ */
+export const PICKER_MAX_ITEMS = 500;
+
+/** Return at most `PICKER_MAX_ITEMS` rows of a server-fed list. */
+export function capPickerItems(items) {
+    return Array.isArray(items) ? items.slice(0, PICKER_MAX_ITEMS) : [];
+}
 
 export const EmojiPicker = {
     element: null,
@@ -45,15 +115,20 @@ export const EmojiPicker = {
         const tabsContainer = document.getElementById('emoji-category-tabs');
         if (!tabsContainer) return;
 
+        const hasServer = this.serverEmojis.length > 0;
         const categories = [];
-        if (this.serverEmojis.length > 0) categories.push('Server');
+        if (hasServer) categories.push('Server');
         categories.push(...Object.keys(this.unicodeEmojis));
 
-        const html = categories.map(cat =>
-            `<div class="emoji-tab${this.currentCategory === cat ? ' active' : ''}" data-category="${window.escapeAttribute(cat)}">${this._getCategoryIcon(cat)}</div>`
-        ).join('');
-
-        tabsContainer.innerHTML = html;
+        // The tab list is a pure function of (hasServer, activeCategory): the
+        // category keys are static and _getCategoryIcon() is a constant switch.
+        // Memoize it so repeated renders don't rebuild the same short list.
+        const key = `tabs:${hasServer ? 1 : 0}:${this.currentCategory}`;
+        tabsContainer.innerHTML = memoPickerHtml(key, () =>
+            categories.map(cat =>
+                `<div class="emoji-tab${this.currentCategory === cat ? ' active' : ''}" data-category="${escapeAttribute(cat)}">${this._getCategoryIcon(cat)}</div>`
+            ).join('')
+        );
     },
 
     _getCategoryIcon(cat) {
@@ -85,20 +160,29 @@ export const EmojiPicker = {
             } else if (this.serverEmojis.length === 0) {
                 html += '<div class="emoji-empty">No server emojis available</div>';
             } else {
-                html += this.serverEmojis.map(e =>
-                    `<div class="emoji-item custom-emoji" data-emoji="${window.escapeAttribute(`<:${e.name}:${e.id}>`)}" data-custom="true" title=":${window.escapeAttribute(e.name)}:">
-                        <img src="${window.sanitizeUrl(getAuthenticatedMediaUrl(e.url))}" alt=":${window.escapeAttribute(e.name)}:" loading="lazy">
+                html += capPickerItems(this.serverEmojis).map(e =>
+                    `<div class="emoji-item custom-emoji" data-emoji="${escapeAttribute(`<:${e.name}:${e.id}>`)}" data-custom="true" title=":${escapeAttribute(e.name)}:">
+                        <img src="${sanitizeUrl(getAuthenticatedMediaUrl(e.url))}" alt=":${escapeAttribute(e.name)}:" loading="lazy">
                     </div>`
                 ).join('');
             }
             html += '</div></div>';
         } else {
-            const emojis = this.unicodeEmojis[this.currentCategory] || [];
-            html += `<div class="emoji-category"><div class="emoji-category-title">${this.currentCategory}</div><div class="emoji-category-grid">`;
-            html += emojis.map(e =>
-                `<div class="emoji-item" data-emoji="${window.escapeAttribute(e)}">${window.escapeHtml(e)}</div>`
-            ).join('');
-            html += '</div></div>';
+            const category = this.currentCategory;
+            const emojis = this.unicodeEmojis[category] || [];
+            // Static unicode category data: the grid HTML is a pure function of
+            // the category name. Escape and build the whole list once, then
+            // serve the validated HTML from the bounded memo on later renders
+            // instead of re-escaping every emoji each time the picker opens.
+            const gridHtml = memoPickerHtml(`unicode:${category}`, () => {
+                let inner = `<div class="emoji-category"><div class="emoji-category-title">${category}</div><div class="emoji-category-grid">`;
+                inner += emojis.map(e =>
+                    `<div class="emoji-item" data-emoji="${escapeAttribute(e)}">${escapeHtml(e)}</div>`
+                ).join('');
+                inner += '</div></div>';
+                return inner;
+            });
+            html += gridHtml;
         }
 
         grid.innerHTML = html;
@@ -164,7 +248,7 @@ export const EmojiPicker = {
         try {
             const result = await PlexiAPI.getServerEmojis(serverId);
             if (result && !result.error && Array.isArray(result)) {
-                this.serverEmojis = result.filter(e => e.available && e.url);
+                this.serverEmojis = capPickerItems(result.filter(e => e.available && e.url));
                 if (this.serverEmojis.length > 0 && this.currentCategory === 'Smileys') {
                     this.currentCategory = 'Server';
                 }
@@ -182,9 +266,9 @@ export const EmojiPicker = {
     },
 
     updateServerEmojis(serverId, emojis = []) {
-        const normalized = Array.isArray(emojis)
-            ? emojis.filter(e => e?.available && e?.url)
-            : [];
+        const normalized = capPickerItems(
+            Array.isArray(emojis) ? emojis.filter(e => e?.available && e?.url) : []
+        );
 
         if (serverId && typeof PlexiAPI !== 'undefined') {
             PlexiAPI.warmCache?.(`/servers/${serverId}/emojis`, normalized);
@@ -273,6 +357,35 @@ export const EmojiPicker = {
     }
 };
 
+/**
+ * Build the id -> sticker index used by the picker's click handler.
+ *
+ * The handler used to walk every pack and every sticker (`String(s.id) ===
+ * String(clickedId)`) for each click: O(total stickers) per selection, with a
+ * fresh `String()` conversion for every sticker it passed. Packs/stickers are
+ * server-controlled and a server can carry thousands of them, so that lookup
+ * grew with a value the client does not control.
+ *
+ * The index is built from the current pack list only (see `_render()` /
+ * `_stickerById()`); it is never retained across a data swap, so it cannot go
+ * stale or leak a sticker belonging to another server/user. First duplicate id
+ * wins, matching the old `.find()` order. Lookup keys are `String(id)`, exactly
+ * as before, and no escaping/URL-gating is touched here.
+ */
+export function buildStickerIndex(packs) {
+    const index = new Map();
+    if (!Array.isArray(packs)) return index;
+    for (const pack of packs) {
+        const stickers = Array.isArray(pack?.stickers) ? pack.stickers : [];
+        for (const sticker of stickers) {
+            if (sticker == null) continue;
+            const key = String(sticker.id);
+            if (!index.has(key)) index.set(key, sticker);
+        }
+    }
+    return index;
+}
+
 export const StickerPicker = {
     element: null,
     callback: null,
@@ -280,6 +393,9 @@ export const StickerPicker = {
     currentServerId: null,
     currentPackId: null,
     loadingServerStickers: false,
+    /** Per-data-set id index; rebuilt on every render, never shared across swaps. */
+    _stickerIndex: null,
+    _stickerIndexSource: null,
 
     init() {
         this.element = document.getElementById('sticker-picker');
@@ -326,7 +442,7 @@ export const StickerPicker = {
         try {
             const result = await PlexiAPI.getServerStickers(serverId);
             if (result && !result.error && Array.isArray(result)) {
-                this.serverPacks = result;
+                this.serverPacks = capPickerItems(result);
                 if (this.serverPacks.length > 0) {
                     this.currentPackId = this.serverPacks[0].id;
                 }
@@ -343,8 +459,25 @@ export const StickerPicker = {
     },
 
     _render() {
+        // Rebuild the index from the current packs on each render. `_render()`
+        // is the single funnel through which every `serverPacks` assignment
+        // passes, so the index always describes exactly the data on screen.
+        this._stickerIndexSource = this.serverPacks;
+        this._stickerIndex = buildStickerIndex(this.serverPacks);
         this._renderTabs();
         this._renderPicker();
+    },
+
+    /** O(1) sticker lookup, guarded against a pack swap without a render. */
+    _stickerById(stickerId) {
+        if (this._stickerIndexSource !== this.serverPacks) {
+            // Defensive: if `serverPacks` was replaced behind our back (e.g. a
+            // cross-user switch that skipped `_render()`), rebuild rather than
+            // return a stale/other-user sticker from the previous index.
+            this._stickerIndexSource = this.serverPacks;
+            this._stickerIndex = buildStickerIndex(this.serverPacks);
+        }
+        return this._stickerIndex?.get(String(stickerId)) ?? null;
     },
 
     _renderTabs() {
@@ -361,8 +494,8 @@ export const StickerPicker = {
             return;
         }
 
-        const html = this.serverPacks.map(pack =>
-            `<div class="emoji-tab${this.currentPackId === pack.id ? ' active' : ''}" data-pack-id="${window.escapeAttribute(pack.id)}" title="${window.escapeAttribute(pack.name)}"><i class="ph ph-package"></i></div>`
+        const html = capPickerItems(this.serverPacks).map(pack =>
+            `<div class="emoji-tab${this.currentPackId === pack.id ? ' active' : ''}" data-pack-id="${escapeAttribute(pack.id)}" title="${escapeAttribute(pack.name)}"><i class="ph ph-package"></i></div>`
         ).join('');
 
         tabsContainer.innerHTML = html;
@@ -383,15 +516,19 @@ export const StickerPicker = {
         }
 
         const currentPack = this.serverPacks.find(p => p.id === this.currentPackId) || this.serverPacks[0];
+        // Each pack's `stickers` array is server-controlled too. Cap it at the
+        // render choke point so one oversized pack cannot mount an unbounded
+        // row list, and so a non-array value cannot throw here.
+        const stickers = capPickerItems(currentPack.stickers);
 
-        let html = `<div class="emoji-category"><div class="emoji-category-title">${window.escapeHtml(currentPack.name)}</div><div class="emoji-category-grid sticker-grid-layout">`;
+        let html = `<div class="emoji-category"><div class="emoji-category-title">${escapeHtml(currentPack.name)}</div><div class="emoji-category-grid sticker-grid-layout">`;
 
-        if (currentPack.stickers.length === 0) {
+        if (stickers.length === 0) {
              html += '<div class="emoji-empty">Pack is empty</div>';
         } else {
-            html += currentPack.stickers.map(s =>
-                `<div class="sticker-item" data-sticker-id="${window.escapeAttribute(s.id)}" title="${window.escapeAttribute(s.name)}" style="width: 80px; height: 80px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 5px;">
-                    <img src="${window.sanitizeUrl(getAuthenticatedMediaUrl(s.url))}" alt="${window.escapeAttribute(s.name)}" loading="lazy" style="max-width: 100%; max-height: 100%; object-fit: contain;">
+            html += stickers.map(s =>
+                `<div class="sticker-item" data-sticker-id="${escapeAttribute(s.id)}" title="${escapeAttribute(s.name)}" style="width: 80px; height: 80px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 5px;">
+                    <img src="${sanitizeUrl(getAuthenticatedMediaUrl(s.url))}" alt="${escapeAttribute(s.name)}" loading="lazy" style="max-width: 100%; max-height: 100%; object-fit: contain;">
                 </div>`
             ).join('');
         }
@@ -415,17 +552,9 @@ export const StickerPicker = {
             if (item && this.callback) {
                 const stickerId = item.dataset.stickerId;
                 // Contract: consumers receive the full sticker object
-                // (id/name/url), not the raw id string.
-                let sticker = null;
-                for (const pack of this.serverPacks) {
-                    const match = (pack.stickers || []).find(
-                        s => String(s.id) === String(stickerId)
-                    );
-                    if (match) {
-                        sticker = match;
-                        break;
-                    }
-                }
+                // (id/name/url), not the raw id string. Resolve it through the
+                // per-data-set index instead of rescanning every pack/sticker.
+                const sticker = this._stickerById(stickerId);
                 if (sticker) {
                     this.callback(sticker);
                     this.hide();

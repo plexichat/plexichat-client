@@ -5,6 +5,7 @@
  */
 
 import { retryWhenTransient } from '../../api/retry.js';
+import { invalidateReactionAggregate } from './reaction-aggregate.js';
 
 const MessageReactions = {
     /**
@@ -33,6 +34,9 @@ const MessageReactions = {
             existingReaction.count++;
             existingReaction.me = true;
         }
+        // Invalidate before the repaint: messageSignature() now memoizes the
+        // reaction aggregate, so an in-place count/me change must drop it.
+        invalidateReactionAggregate(messageId);
 
         // Re-render
         this._renderReactions(channelId);
@@ -95,6 +99,7 @@ const MessageReactions = {
             existingReaction.count++;
             existingReaction.me = true;
         }
+        invalidateReactionAggregate(messageId);
     },
 
     _renderReactions(channelId) {
@@ -120,6 +125,7 @@ const MessageReactions = {
             if (existingReaction.count <= 0) {
                 message.reactions = message.reactions.filter(r => r.emoji !== emoji);
             }
+            invalidateReactionAggregate(messageId);
         }
     },
 

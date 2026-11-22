@@ -1,5 +1,12 @@
 import { importFromHTML } from './import.js';
 import { sanitizeNoteValue } from './notes.js';
+import { stripUrlControlChars } from './url-href.js';
+
+// Imported documents and remote snapshots are untrusted. Cap the amount of
+// data we materialize so a crafted artifact cannot freeze the editor with an
+// unbounded number of blocks (or inline marks on a single block).
+export const MAX_IMPORT_BLOCKS = 20000;
+export const MAX_MARKS_PER_BLOCK = 4000;
 
 export function serializeToContentXml(doc) {
     var blocks = (doc && doc.blocks) || [];
@@ -76,8 +83,11 @@ function sanitizeCssValue(value) {
 }
 
 function sanitizeLinkHref(value) {
-    var v = String(value == null ? "" : value).trim();
+    var v = stripUrlControlChars(String(value == null ? "" : value).trim());
     if (!v) return "";
+    // Control characters are gone: the browser URL parser strips TAB/LF/CR
+    // before resolving an href, so validating the stripped string is what
+    // prevents `java\nscript:` from becoming a javascript: link on click.
     if (/^[a-z][a-z0-9+.-]*:/i.test(v) && !/^(https?|mailto):/i.test(v)) return "";
     return v;
 }
@@ -97,7 +107,7 @@ export function sanitizeStyles(styles) {
 export function sanitizeMarks(marks) {
     var out = [];
     if (!Array.isArray(marks)) return out;
-    marks.forEach(function (m) {
+    marks.slice(0, MAX_MARKS_PER_BLOCK).forEach(function (m) {
         if (!m || typeof m !== "object") return;
         if (SAFE_MARK_KEYS.indexOf(m.key) === -1) return;
         var value = m.value;
@@ -122,7 +132,7 @@ export function sanitizeMarks(marks) {
 
 export function sanitizeBlocks(blocks) {
     if (!Array.isArray(blocks)) return [];
-    return blocks.map(function (block) {
+    return blocks.slice(0, MAX_IMPORT_BLOCKS).map(function (block) {
         if (!block || typeof block !== "object") return { type: "paragraph", content: "", styles: {}, marks: [] };
         var out = {
             id: typeof block.id === "string" ? block.id : undefined,

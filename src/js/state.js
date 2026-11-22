@@ -826,6 +826,96 @@ async function clearCache() {
   return clearCacheImpl(AppState, DB_NAME);
 }
 
+// ==================== Batched state updates ====================
+
+/**
+ * High-frequency gateway dispatches mutate AppState in bursts. Without a
+ * batch boundary each mutation notifies every subscriber synchronously, so a
+ * 200-frame presence/typing burst becomes 200 re-render passes back-to-back.
+ * A producer opens one scope, marks the coarse scopes it touched, and every
+ * subscriber is notified exactly once when the scope closes. Nesting is
+ * supported: only the outermost end() emits.
+ *
+ * This facility is deliberately dumb — it does not know about fetch or the
+ * DOM — so both the WebSocket ingress and any UI producer can share it.
+ */
+const _batchState = {
+  depth: 0,
+  dirty: new Set(),
+  listeners: new Set(),
+  batches: 0,
+  notifications: 0,
+  coalescedScopes: 0,
+};
+
+function _notifyStateBatch(scopes) {
+  _batchState.notifications += 1;
+  for (const listener of _batchState.listeners) {
+    try {
+      listener(scopes);
+    } catch (e) {
+      console.warn("state batch listener failed:", e);
+    }
+  }
+}
+
+/** Subscribe to completed state batches. Returns an unsubscribe function. */
+function onStateBatch(listener) {
+  if (typeof listener !== "function") return () => {};
+  _batchState.listeners.add(listener);
+  return () => _batchState.listeners.delete(listener);
+}
+
+/**
+ * Record that a scope changed. Inside a batch this is O(1) and deferred; a
+ * standalone call notifies immediately so non-batched producers keep working.
+ */
+function markStateDirty(scope) {
+  const key = scope == null ? "*" : String(scope);
+  if (_batchState.depth === 0) {
+    _notifyStateBatch([key]);
+    return;
+  }
+  _batchState.dirty.add(key);
+}
+
+function beginStateBatch() {
+  _batchState.depth += 1;
+  return _batchState.depth;
+}
+
+/** @returns {number} remaining depth (0 means listeners were notified). */
+function endStateBatch() {
+  if (_batchState.depth === 0) return 0;
+  _batchState.depth -= 1;
+  if (_batchState.depth > 0) return _batchState.depth;
+  _batchState.batches += 1;
+  _batchState.coalescedScopes += _batchState.dirty.size;
+  const scopes = Array.from(_batchState.dirty);
+  _batchState.dirty.clear();
+  if (scopes.length) _notifyStateBatch(scopes);
+  return 0;
+}
+
+function getStateBatchStats() {
+  return {
+    depth: _batchState.depth,
+    batches: _batchState.batches,
+    notifications: _batchState.notifications,
+    coalescedScopes: _batchState.coalescedScopes,
+    pendingScopes: _batchState.dirty.size,
+    listeners: _batchState.listeners.size,
+  };
+}
+
+function resetStateBatchStats() {
+  _batchState.depth = 0;
+  _batchState.dirty.clear();
+  _batchState.batches = 0;
+  _batchState.notifications = 0;
+  _batchState.coalescedScopes = 0;
+}
+
 // ==================== URL Preview Cache ====================
 
 /**
@@ -922,3 +1012,236 @@ window.invalidateChannelRatchetInterval = (channelId) =>
 
 // Expose to window for cross-chunk access (Vite ESM isolation)
 window.AppState = AppState;
+
+// Batched-state public surface (used by websocket.js ingress and testable in
+// isolation). Kept off the AppState data object so it never serialises into
+// snapshots or the cache.
+window.StateBatching = {
+  beginStateBatch,
+  endStateBatch,
+  markStateDirty,
+  onStateBatch,
+  getStateBatchStats,
+  resetStateBatchStats,
+};
+
+// ==================== Id indexes for state lookups ====================
+
+/**
+ * Map-backed id index over the array-shaped collections in AppState. The old
+ * hot paths used Array.prototype.find/findIndex on every inbound event — O(n)
+ * per lookup over thousands of messages/members/channels. This index is built
+ * once and then kept in sync by the upsert/remove helpers, giving O(1) lookup.
+ */
+class EntityIndex {
+  constructor(name, idKey = 'id', idFrom = null) {
+    this.name = name;
+    this.idKey = idKey;
+    this.idFrom = idFrom || ((e) => e && e[idKey]);
+    this.byId = new Map();      // id string -> entity
+    this.location = new Map();  // id string -> { containerKey, index }
+  }
+
+  static key(id) {
+    return id === null || id === undefined ? null : String(id);
+  }
+
+  get(id) {
+    return this.byId.get(EntityIndex.key(id)) || null;
+  }
+
+  has(id) {
+    return this.byId.has(EntityIndex.key(id));
+  }
+
+  get size() {
+    return this.byId.size;
+  }
+
+  clear() {
+    this.byId.clear();
+    this.location.clear();
+  }
+
+  /** Rebuild from a `{ containerKey: Entity[] }` map in O(total entities). */
+  rebuild(grouped) {
+    this.clear();
+    for (const [containerKey, list] of Object.entries(grouped || {})) {
+      if (!Array.isArray(list)) continue;
+      for (let i = 0; i < list.length; i++) {
+        const entity = list[i];
+        const key = EntityIndex.key(this.idFrom(entity));
+        if (key === null) continue;
+        this.byId.set(key, entity);
+        this.location.set(key, { containerKey, index: i });
+      }
+    }
+  }
+
+  _list(grouped, containerKey) {
+    // Container keys come from server-supplied ids (server_id / channel_id) and
+    // land on plain `{}` maps in AppState. A key such as "__proto__",
+    // "constructor" or "toString" otherwise resolves to an inherited, non-array
+    // value and the caller's `.findIndex()`/`.push()` throws (remote DoS), while
+    // `grouped['__proto__'] = []` invokes the inherited setter and reparents the
+    // whole map. Read only own properties and materialize the bucket with
+    // defineProperty, which writes a real own key even for "__proto__".
+    if (
+      !Object.prototype.hasOwnProperty.call(grouped, containerKey) ||
+      !Array.isArray(grouped[containerKey])
+    ) {
+      Object.defineProperty(grouped, containerKey, {
+        value: [],
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
+    }
+    return grouped[containerKey];
+  }
+
+  /** Insert or replace an entity in O(1) amortized, preserving array position. */
+  upsert(containerKey, entity, grouped) {
+    const key = EntityIndex.key(this.idFrom(entity));
+    if (key === null || !entity) return null;
+    const list = this._list(grouped, containerKey);
+    const loc = this.location.get(key);
+    if (loc && loc.containerKey === containerKey &&
+        list[loc.index] === this.byId.get(key)) {
+      list[loc.index] = entity; // in-place replace, same position
+    } else {
+      const idx = list.findIndex(
+        (e) => EntityIndex.key(this.idFrom(e)) === key,
+      );
+      if (idx >= 0) list[idx] = entity;
+      else list.push(entity);
+      this.location.set(key, {
+        containerKey,
+        index: idx >= 0 ? idx : list.length - 1,
+      });
+    }
+    this.byId.set(key, entity);
+    return entity;
+  }
+
+  /** Remove by id in O(1) via swap-pop, repairing the moved entity's slot. */
+  remove(id, grouped) {
+    const key = EntityIndex.key(id);
+    if (key === null) return false;
+    const loc = this.location.get(key);
+    if (!loc) return false;
+    const list = this._list(grouped, loc.containerKey);
+    const last = list.length - 1;
+    if (loc.index >= 0 && loc.index <= last) {
+      const moved = list[last];
+      if (loc.index !== last) {
+        list[loc.index] = moved;
+        const movedKey = EntityIndex.key(this.idFrom(moved));
+        if (movedKey !== null && this.location.has(movedKey)) {
+          this.location.set(movedKey, {
+            containerKey: loc.containerKey,
+            index: loc.index,
+          });
+        }
+      }
+      list.pop();
+    }
+    this.byId.delete(key);
+    this.location.delete(key);
+    return true;
+  }
+}
+
+const stateIndexes = {
+  channels: new EntityIndex('channels', 'id'),
+  users: new EntityIndex('users', 'id', (e) => e && (e.user_id ?? e.id)),
+  messages: new EntityIndex('messages', 'id'),
+};
+
+let indexesDirty = true;
+
+function rebuildStateIndexes() {
+  stateIndexes.channels.rebuild(AppState.channels);
+  stateIndexes.users.rebuild(AppState.members);
+  stateIndexes.messages.rebuild(AppState.messages);
+  // The signed-in user and relationships are keyed by user id too; they live
+  // outside the per-server member arrays but must still resolve in O(1).
+  if (AppState.currentUser && AppState.currentUser.id != null) {
+    stateIndexes.users.byId.set(String(AppState.currentUser.id), AppState.currentUser);
+  }
+  for (const rel of AppState.relationships || []) {
+    if (rel && rel.user_id != null) {
+      stateIndexes.users.byId.set(String(rel.user_id), rel);
+    }
+  }
+  indexesDirty = false;
+  return getStateIndexStats();
+}
+
+/** Force a rebuild on the next lookup (call after bulk external mutations). */
+function invalidateStateIndexes() {
+  indexesDirty = true;
+}
+
+function ensureStateIndexes() {
+  if (indexesDirty) rebuildStateIndexes();
+}
+
+// A completed state batch is the natural refresh boundary: index once per
+// burst, not once per inbound frame.
+onStateBatch(() => { indexesDirty = true; });
+
+function getChannelById(id) { ensureStateIndexes(); return stateIndexes.channels.get(id); }
+function getUserById(id) { ensureStateIndexes(); return stateIndexes.users.get(id); }
+function getMessageById(id) { ensureStateIndexes(); return stateIndexes.messages.get(id); }
+
+function upsertChannel(serverId, channel) {
+  ensureStateIndexes();
+  return stateIndexes.channels.upsert(serverId, channel, AppState.channels);
+}
+function upsertUser(serverId, user) {
+  ensureStateIndexes();
+  return stateIndexes.users.upsert(serverId, user, AppState.members);
+}
+function upsertMessage(channelId, message) {
+  ensureStateIndexes();
+  return stateIndexes.messages.upsert(channelId, message, AppState.messages);
+}
+function removeChannelById(id) {
+  ensureStateIndexes();
+  return stateIndexes.channels.remove(id, AppState.channels);
+}
+function removeUserById(id) {
+  ensureStateIndexes();
+  return stateIndexes.users.remove(id, AppState.members);
+}
+function removeMessageById(id) {
+  ensureStateIndexes();
+  return stateIndexes.messages.remove(id, AppState.messages);
+}
+
+function getStateIndexStats() {
+  return {
+    channels: stateIndexes.channels.size,
+    users: stateIndexes.users.size,
+    messages: stateIndexes.messages.size,
+    dirty: indexesDirty,
+  };
+}
+
+window.StateIndex = {
+  EntityIndex,
+  stateIndexes,
+  rebuildStateIndexes,
+  invalidateStateIndexes,
+  getChannelById,
+  getUserById,
+  getMessageById,
+  upsertChannel,
+  upsertUser,
+  upsertMessage,
+  removeChannelById,
+  removeUserById,
+  removeMessageById,
+  getStateIndexStats,
+};

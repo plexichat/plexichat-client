@@ -59,7 +59,7 @@
 
 .invite-code-value {
     font-family: var(--font-mono);
-    font-size: 24px;
+    font-size: var(--text-2xl);
     font-weight: bold;
     color: var(--accent);
     letter-spacing: 2px;

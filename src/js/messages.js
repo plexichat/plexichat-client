@@ -3,13 +3,27 @@
  * Bridge for functional modules to legacy global scripts.
  */
 
+import { escapeHtml } from './ui/sanitize.js';
+
 (function() {
     const findMessageElement = (messageId) => {
-        const safeMessageId = window.escapeCssSelector
-            ? window.escapeCssSelector(messageId)
-            : String(messageId ?? '');
-        return document.querySelector(`[data-message-id="${safeMessageId}"]`);
+        if (messageId == null || messageId === '') return null;
+        const target = String(messageId);
+        // Message ids come from gateway/REST payloads and are untrusted. The old
+        // code interpolated them into an attribute selector, falling back to the
+        // raw value whenever the replaceable window.escapeCssSelector bridge was
+        // absent. A quote/bracket payload (e.g. `x"],[data-message-id="victim`)
+        // then widened the selector to hit an unrelated row, or threw a
+        // SyntaxError that aborted the delete/edit flow. Compare the attribute
+        // value as data instead: the selector is a constant and cannot be
+        // influenced by the id at all.
+        const rows = document.querySelectorAll('[data-message-id]');
+        for (const row of rows) {
+            if (String(row.getAttribute('data-message-id')) === target) return row;
+        }
+        return null;
     };
+    window.findMessageElement = findMessageElement;
 
     const state = window.MessageState;
     const ui = window.MessageUI;
@@ -272,7 +286,15 @@
             indicator = document.createElement("div"); indicator.className = "reply-indicator";
             document.getElementById("message-input-container")?.prepend(indicator);
         }
-        indicator.innerHTML = `<span>Replying to</span><span class="reply-author">${window.escapeHtml(message.author_username || "Unknown")}</span><span class="reply-content">${window.escapeHtml((message.content || "").substring(0, 50))}</span><button class="cancel-reply">&times;</button>`;
+        // message.author_username / message.content come from gateway/REST
+        // payloads. Escape with the statically imported helper, NOT the
+        // mutable `window.escapeHtml` bridge: a page script or DOM clobbering
+        // can replace that global with an identity function, which turned
+        // this innerHTML template into a stored-XSS sink (the reply indicator
+        // is the one message surface here with no sanitizer downstream).
+        indicator.innerHTML = `<span>Replying to</span><span class="reply-author">${escapeHtml(message.author_username || "Unknown")}</span><span class="reply-content">${escapeHtml((message.content || "").substring(0, 50))}</span><button class="cancel-reply" aria-label="Cancel reply">&times;</button>`;
+        indicator.setAttribute("role", "status");
+        indicator.setAttribute("aria-live", "polite");
         indicator.querySelector(".cancel-reply").addEventListener("click", window.clearReplyTo);
         document.getElementById("message-input")?.focus();
     };

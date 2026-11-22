@@ -5,17 +5,63 @@
 
 import { request, registerSessionCleanup } from './core.js';
 
+/**
+ * ACK coalescing state. A plain debounce that resets on every call can be
+ * starved forever by a caller that acknowledges faster than the debounce
+ * window (a busy server pushing many channels, or a hostile page script).
+ * `_ackWaiters` then grows without bound and every promise hangs. Bound it the
+ * same way the settings queue is bounded: a max-wait timer that flushes even
+ * under continuous input, plus a hard batch cap that forces an immediate
+ * flush. The queue uses a null prototype so a server-supplied channel id can
+ * never reparent it through `__proto__`/`constructor`/`prototype`.
+ */
+const ACK_DEBOUNCE_MS = 500;
+const ACK_MAX_WAIT_MS = 2000;
+const ACK_MAX_BATCH = 256;
+const UNSAFE_QUEUE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
 /** @type {Object<string, string>} */
-let _ackQueue = {};
+let _ackQueue = Object.create(null);
 let _ackWaiters = [];
 
 /** @type {number|null} */
 let _ackTimeout = null;
+/** @type {number} */
+let _ackFirstQueuedAt = 0;
+
+function _flushAckQueue() {
+  if (!_ackTimeout && Object.keys(_ackQueue).length === 0) return;
+  if (_ackTimeout) {
+    clearTimeout(_ackTimeout);
+    _ackTimeout = null;
+  }
+  _ackFirstQueuedAt = 0;
+  const batch = Object.assign(Object.create(null), _ackQueue);
+  _ackQueue = Object.create(null);
+  const waiters = _ackWaiters;
+  _ackWaiters = [];
+  (async () => {
+    try {
+      const result = await request("POST", "/channels/ack/bulk", batch);
+      waiters.forEach(({ resolve: resolveWaiter }) => resolveWaiter(result));
+    } catch (err) {
+      waiters.forEach(({ reject: rejectWaiter }) => rejectWaiter(err));
+    }
+  })();
+}
+
+function _scheduleAckFlush() {
+  if (_ackTimeout) clearTimeout(_ackTimeout);
+  const elapsed = _ackFirstQueuedAt ? Date.now() - _ackFirstQueuedAt : 0;
+  // Continuous acks must not postpone the flush indefinitely.
+  _ackTimeout = setTimeout(_flushAckQueue, elapsed >= ACK_MAX_WAIT_MS ? 0 : ACK_DEBOUNCE_MS);
+}
 
 function clearAcknowledgementQueue() {
   if (_ackTimeout) clearTimeout(_ackTimeout);
   _ackTimeout = null;
-  _ackQueue = {};
+  _ackFirstQueuedAt = 0;
+  _ackQueue = Object.create(null);
   const waiters = _ackWaiters;
   _ackWaiters = [];
   waiters.forEach(({ resolve }) => resolve({ error: { code: 0, message: "Session ended" } }));
@@ -167,31 +213,25 @@ async function createChannel(serverId, data) {
  */
 async function acknowledgeMessages(channelId, messageId = null) {
   return new Promise((resolve, reject) => {
-    _ackWaiters.push({ resolve, reject });
-    _ackQueue[channelId] = messageId;
-
-    if (_ackTimeout) {
-      clearTimeout(_ackTimeout);
+    let key;
+    try {
+      key = String(channelId);
+    } catch {
+      reject(new Error("Unsafe channel id"));
+      return;
     }
-
-    _ackTimeout = setTimeout(async () => {
-      const batch = { ..._ackQueue };
-      _ackQueue = {};
-      _ackTimeout = null;
-      const waiters = _ackWaiters;
-      _ackWaiters = [];
-
-      try {
-        const result = await request(
-          "POST",
-          "/channels/ack/bulk",
-          batch,
-        );
-        waiters.forEach(({ resolve: resolveWaiter }) => resolveWaiter(result));
-      } catch (err) {
-        waiters.forEach(({ reject: rejectWaiter }) => rejectWaiter(err));
-      }
-    }, 500);
+    if (!key || UNSAFE_QUEUE_KEYS.has(key)) {
+      reject(new Error("Unsafe channel id"));
+      return;
+    }
+    _ackWaiters.push({ resolve, reject });
+    _ackQueue[key] = messageId;
+    if (!_ackFirstQueuedAt) _ackFirstQueuedAt = Date.now();
+    _scheduleAckFlush();
+    // A burst larger than the cap flushes now instead of pinning every waiter.
+    if (_ackWaiters.length >= ACK_MAX_BATCH || Object.keys(_ackQueue).length >= ACK_MAX_BATCH) {
+      _flushAckQueue();
+    }
   });
 }
 

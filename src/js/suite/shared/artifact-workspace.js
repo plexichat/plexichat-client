@@ -22,9 +22,9 @@ import { renderWorkspaceHeader } from './workspace-header.js';
 import '../../../css/features/suite-workspace-fixes.css';
 
 const APP_META = {
-  plexiscribe: { label: 'PlexiScribe', icon: 'notebook', opener: 'openPlexiscribe', native: 'plexiscribe', modalId: 'plexiscribe-modal' },
-  plexiscript: { label: 'PlexiScript', icon: 'code', opener: 'openPlexiscript', native: 'plexiscript', modalId: 'plexiscript-modal' },
-  plexiboard: { label: 'PlexiBoard', icon: 'chalkboard', opener: 'openWhiteboard', native: 'plexiboard', modalId: 'whiteboard-modal' },
+  plexiscribe: { label: 'Scribe', fullLabel: 'Plexiscribe', icon: 'notebook', opener: 'openPlexiscribe', native: 'plexiscribe', modalId: 'plexiscribe-modal', settingsPath: '/settings#plexiscribe' },
+  plexiscript: { label: 'Script', fullLabel: 'Plexiscript', icon: 'code', opener: 'openPlexiscript', native: 'plexiscript', modalId: 'plexiscript-modal', settingsPath: '/settings#plexiscript' },
+  plexiboard: { label: 'Board', fullLabel: 'Plexiboard', icon: 'chalkboard', opener: 'openWhiteboard', native: 'plexiboard', modalId: 'whiteboard-modal', settingsPath: '/settings#whiteboard' },
 };
 
 function statusTone(status) {
@@ -72,6 +72,34 @@ function closeEmbeddedEditor(modalId) {
     } catch {
       // The editor may not be mounted yet; nothing to close.
     }
+  }
+}
+
+/**
+ * Resolve an editor opener, waiting briefly for the adapters to register.
+ *
+ * The opener globals (``window.openPlexiscribe`` and friends) are installed by
+ * the editor managers' ``init()``, which the chat bootstrap runs after boot.
+ * A suite deep link (``#app=plexiscribe&artifact=…``) mounts its workspace
+ * during module evaluation, so a one-shot lookup races the bootstrap and the
+ * workspace used to render "editor is still loading" permanently. Poll for a
+ * short window instead of giving up on the first frame.
+ *
+ * @param {string} name Window global that opens the editor.
+ * @param {number} [timeoutMs] How long to wait for the adapter.
+ * @param {Function} [isStale] Returns true once the host left the DOM.
+ * @returns {Promise<Function|null>} The opener, or null if it never appears.
+ */
+async function resolveOpener(name, timeoutMs = 30000, isStale = null) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const opener = window[name];
+    if (typeof opener === 'function') return opener;
+    if (Date.now() >= deadline) return null;
+    if (typeof isStale === 'function' && isStale()) return null;
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
   }
 }
 
@@ -155,6 +183,11 @@ export async function mountArtifactWorkspace(container, artifact, appId, opts = 
     },
     actions: [
       {
+        label: 'Settings',
+        icon: 'gear-six',
+        onClick: () => { window.location.href = meta.settingsPath; },
+      },
+      {
         label: 'Rename',
         icon: 'pencil-simple',
         onClick: async () => {
@@ -212,13 +245,26 @@ export async function mountArtifactWorkspace(container, artifact, appId, opts = 
   const editorHost = el('div', 'plexisuite-artifact-editor-host');
   container.appendChild(editorHost);
 
-  const opener = window[meta.opener];
-  if (typeof opener !== 'function') {
-    editorHost.appendChild(
-      el('p', 'plexisuite-workspace-notice', `${meta.label} editor is still loading. Please try again in a moment.`),
-    );
+  // The adapters register from the chat bootstrap, whose timing relative to
+  // this deep-linked mount depends on module evaluation order. Keep the notice
+  // on screen and mount as soon as the opener exists, rather than deciding on
+  // the first frame that the editor will never arrive.
+  const notice = el(
+    'p',
+    'plexisuite-workspace-notice',
+    `${meta.label} editor is still loading. Please try again in a moment.`,
+  );
+  const immediate = window[meta.opener];
+  if (typeof immediate === 'function') {
+    notice.remove();
+    immediate(artifact, { attachTo: editorHost });
+    revealEmbeddedEditor(editorHost, meta.modalId);
     return;
   }
+  editorHost.appendChild(notice);
+  const opener = await resolveOpener(meta.opener, 30000, () => !document.contains(editorHost));
+  if (typeof opener !== 'function') return;
+  notice.remove();
   opener(artifact, { attachTo: editorHost });
   revealEmbeddedEditor(editorHost, meta.modalId);
 }

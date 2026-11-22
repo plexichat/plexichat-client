@@ -8,9 +8,22 @@ import { createVcsPanel } from './plexiscript/vcs-panel.js';
 import { createDebugPanel } from './plexiscript/debug-panel.js';
 import { createRepl } from './plexiscript/repl.js';
 import { createFindReplace } from './plexiscript/findreplace.js';
+import { createQuickOpen } from './plexiscript/quick-open.js';
 import { createPersist } from './plexiscript/persist.js';
 import { createLifecycle } from './plexiscript/lifecycle.js';
 import { diffReplaceOp } from './plexiscript/vcs.js';
+// Deep feature factories. These were authored as self-contained modules but
+// were never registered in this entry point, leaving their features unreachable
+// from the editor. Each factory only closes over __ctx, so registering them here
+// (after the core factories) makes them live without changing the extracted
+// sections themselves. The DOM-free helpers they build on (split-panes,
+// quick-open-rank, recent-files, param-hints, staging, commit-message) are
+// imported transitively by these factories.
+import { createSplitViewUI } from './plexiscript/split-view-ui.js';
+import { createDebugWorkbench } from './plexiscript/debug-workbench.js';
+import { createQuickOpenPalette } from './plexiscript/quick-open-palette.js';
+import { createIntellisenseUX } from './plexiscript/intellisense-ux.js';
+import { createVcsWorkbench } from './plexiscript/vcs-workbench.js';
 
 /**
  * Plexiscript Code Editor Artifact
@@ -87,6 +100,9 @@ var PlexiscriptManager = (function () {
     minimapTimer: null,
     // Active snippet (tab-stop navigation after inserting a completion).
     activeSnippet: null,
+    // Split-editor view: secondary pane state.
+    splitView: false,
+    splitFileId: null,
   };
 
   var LANGUAGES = {
@@ -170,18 +186,25 @@ var PlexiscriptManager = (function () {
   function canEdit(artifact) {
     // Prefer the server's authoritative per-artifact projection when present;
     // it is computed by the exact authorization path that enforces edits.
+    // Grants are read from OWN properties only so a polluted prototype cannot
+    // invent edit rights via inherited `can_edit` / `artifact.edit` keys.
     if (artifact && artifact.my_permissions && typeof artifact.my_permissions === "object") {
-      return artifact.my_permissions.can_edit === true;
+      return Object.prototype.hasOwnProperty.call(artifact.my_permissions, "can_edit")
+        && artifact.my_permissions.can_edit === true;
     }
     var me = window.AppState && window.AppState.currentUser;
     if (!me) return false; // fail closed: unknown user is never editable
     var myId = currentUserId();
     if (artifact && String(artifact.author_id) === myId) return true;
     var perms = me.permissions || me.server_permissions || {};
-    if (typeof perms === "object" && perms["artifact.edit"]) return true;
+    if (typeof perms === "object"
+        && Object.prototype.hasOwnProperty.call(perms, "artifact.edit")
+        && perms["artifact.edit"]) return true;
     if (window.AppState && window.AppState.currentServer) {
       var sp = window.AppState.currentServer.permissions;
-      if (sp && sp["artifact.edit"]) return true;
+      if (sp && typeof sp === "object"
+          && Object.prototype.hasOwnProperty.call(sp, "artifact.edit")
+          && sp["artifact.edit"]) return true;
     }
     return false;
   }
@@ -257,6 +280,11 @@ var PlexiscriptManager = (function () {
     container.appendChild(minimap);
     state.minimapEl = minimap;
 
+    var splitPane = document.createElement("div");
+    splitPane.className = "plexiscript-split-pane";
+    splitPane.id = MODAL_ID + "-split-pane";
+    container.appendChild(splitPane);
+
     var view = createEditorModule(main, {
       language: state.language,
       theme: state.theme,
@@ -303,7 +331,18 @@ var PlexiscriptManager = (function () {
         }
         if ((e.ctrlKey || e.metaKey) && e.key === "p") {
           e.preventDefault();
-          $(MODAL_ID + "-print").click();
+          openQuickOpen();
+        }
+        // Deep workbench shortcuts (distinct from F5/F9/F10/F11 debug steps and
+        // Ctrl+P quick open). These are the UI entry points for the debug
+        // workbench and the local VCS workbench.
+        if ((e.ctrlKey || e.metaKey) && e.shiftKey && String(e.key).toLowerCase() === "d") {
+          e.preventDefault();
+          __ctx.debugWorkbench.open();
+        }
+        if ((e.ctrlKey || e.metaKey) && e.shiftKey && String(e.key).toLowerCase() === "g") {
+          e.preventDefault();
+          __ctx.vcsWorkbench.open();
         }
         if (e.key === "Escape") {
           closeFindReplace();
@@ -323,6 +362,14 @@ var PlexiscriptManager = (function () {
       view.dom.addEventListener("keyup", updateCursorPosition);
       view.dom.addEventListener("click", updateCursorPosition);
       view.dom.addEventListener("mousedown", updateCursorPosition);
+      view.dom.addEventListener("click", function (e) {
+        var gutter = e.target.closest && e.target.closest(".cm-gutters");
+        if (!gutter || !view.posAtCoords || !view.lineBlockAtHeight) return;
+        var lineBlock = view.lineBlockAtHeight(e.clientY - view.dom.getBoundingClientRect().top);
+        if (!lineBlock) return;
+        var line = view.state.doc.lineAt(lineBlock.from).number;
+        __ctx.toggleBreakpointAtLine(line);
+      });
       view.dom.addEventListener("scroll", updateCursorPosition);
     }
 
@@ -636,6 +683,7 @@ var PlexiscriptManager = (function () {
   // ---- Remote Operations + live collaboration ----------------------------
 
   function onLocalContentChange(newContent) {
+    __ctx.markActiveFileDirty(true);
     if (state.readOnly || state.closed || !state.artifactId) {
       state.lastEmittedContent = newContent;
       return;
@@ -809,6 +857,9 @@ var PlexiscriptManager = (function () {
     updateStatusBar,
     closePlexiscript,
     onLocalContentChange,
+    // Late-bound editor accessors consumed by the IntelliSense UX factory.
+    getContent: getContentModule,
+    getCursorPosition: getCursorPositionModule,
   });
 
   Object.assign(__ctx, createIcons(__ctx));
@@ -816,12 +867,55 @@ var PlexiscriptManager = (function () {
   Object.assign(__ctx, createToolbar(__ctx));
   Object.assign(__ctx, createRunPanel(__ctx));
   Object.assign(__ctx, createProjectFiles(__ctx));
+  Object.assign(__ctx, createQuickOpen(__ctx));
   Object.assign(__ctx, createVcsPanel(__ctx));
   Object.assign(__ctx, createDebugPanel(__ctx));
   Object.assign(__ctx, createRepl(__ctx));
   Object.assign(__ctx, createFindReplace(__ctx));
   Object.assign(__ctx, createPersist(__ctx));
   Object.assign(__ctx, createLifecycle(__ctx));
+
+  // ---- Deep feature factories ---------------------------------------------
+  // Register each factory under its own key (their `open`/`close`/`render`
+  // methods would otherwise clobber one another when flattened into __ctx),
+  // then bridge the shared entry points the rest of the editor already calls.
+  var splitViewUI = createSplitViewUI(__ctx);
+  var debugWorkbench = createDebugWorkbench(__ctx);
+  var quickOpenPalette = createQuickOpenPalette(__ctx);
+  var intellisenseUX = createIntellisenseUX(__ctx);
+  var vcsWorkbench = createVcsWorkbench(__ctx);
+
+  __ctx.splitViewUI = splitViewUI;
+  __ctx.debugWorkbench = debugWorkbench;
+  __ctx.quickOpenPalette = quickOpenPalette;
+  __ctx.intellisenseUX = intellisenseUX;
+  __ctx.vcsWorkbench = vcsWorkbench;
+
+  // Split editor: the existing "-split-view" toolbar button calls the
+  // `toggleSplitView` delegate, which now drives the richer two-pane UI.
+  __ctx.toggleSplitView = function (...a) { return splitViewUI.toggleSplit(...a); };
+  __ctx.renderSplitView = function (...a) { return splitViewUI.updateSplitButton(...a); };
+
+  // Quick Open: the recency-aware palette supersedes the older basic palette so
+  // there is a single Quick Open feature behind Ctrl+P and the toolbar button.
+  __ctx.openQuickOpen = function (...a) { return quickOpenPalette.open(...a); };
+  __ctx.closeQuickOpen = function (...a) { return quickOpenPalette.close(...a); };
+
+  // IntelliSense UX: route the existing Ctrl+Space / signature triggers to the
+  // richer completion+documentation layer (the older runpanel implementation
+  // stays registered but is no longer the active completion UI).
+  __ctx.showCompletions = function (...a) { return intellisenseUX.showCompletions(...a); };
+  __ctx.showSignatureHelp = function (...a) { return intellisenseUX.showSignatureHelp(...a); };
+
+  // Introspectable registry used by the registration test and by callers that
+  // want a feature handle without reaching into the private __ctx bag.
+  __ctx.deepFeatures = {
+    splitView: splitViewUI,
+    debugWorkbench: debugWorkbench,
+    quickOpenPalette: quickOpenPalette,
+    intellisenseUX: intellisenseUX,
+    vcsWorkbench: vcsWorkbench,
+  };
 
   // Hoisted delegates so the rest of this module and its public API can
   // keep referencing extracted sections by their original names.
@@ -832,6 +926,12 @@ var PlexiscriptManager = (function () {
   function jumpToNextSnippetStop(...a) { return __ctx.jumpToNextSnippetStop(...a); }
   function loadFromPayload(...a) { return __ctx.loadFromPayload(...a); }
   function openFindReplace(...a) { return __ctx.openFindReplace(...a); }
+  function openQuickOpen(...a) { return __ctx.openQuickOpen(...a); }
+  function markActiveFileDirty(...a) { return __ctx.markActiveFileDirty(...a); }
+  function toggleBreakpointAtLine(...a) { return __ctx.toggleBreakpointAtLine(...a); }
+  function toggleSplitView(...a) { return __ctx.toggleSplitView(...a); }
+  function renderSplitView(...a) { return __ctx.renderSplitView(...a); }
+  function switchActiveFile(...a) { return __ctx.switchActiveFile(...a); }
   function persistSnapshot(...a) { return __ctx.persistSnapshot(...a); }
   function renderMinimap(...a) { return __ctx.renderMinimap(...a); }
   function scheduleMinimapRefresh(...a) { return __ctx.scheduleMinimapRefresh(...a); }
@@ -860,6 +960,17 @@ var PlexiscriptManager = (function () {
     close: closePlexiscript,
     handleRemoteOp: handleRemoteOp,
     handleRemoteSync: handleRemoteSync,
+
+    // Deep PlexiScript feature entry points. Each is registered in __ctx above
+    // and reachable from the editor via a toolbar hook or keyboard shortcut.
+    getContext: function () { return __ctx; },
+    openDebugWorkbench: function (...a) { return debugWorkbench.open(...a); },
+    closeDebugWorkbench: function (...a) { return debugWorkbench.close(...a); },
+    openVcsWorkbench: function (...a) { return vcsWorkbench.open(...a); },
+    closeVcsWorkbench: function (...a) { return vcsWorkbench.close(...a); },
+    openQuickOpenPalette: function (...a) { return quickOpenPalette.open(...a); },
+    toggleSplitView: function (...a) { return splitViewUI.toggleSplit(...a); },
+    showIntellisenseCompletions: function (...a) { return intellisenseUX.showCompletions(...a); },
   };
 })();
 

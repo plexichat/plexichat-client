@@ -2,6 +2,21 @@
  * Plexichat Channel Management
  */
 
+import { bumpChannelStateVersion } from './modules/servers/channels-list-memo.js';
+
+// Gateway payload fields (`server_id`) are used as keys into the plain-object
+// maps below (AppState.channels). A hostile server_id equal to one of these
+// keys would either resolve to an inherited Object.prototype member (making
+// the truthiness checks below treat it as an existing bucket, so the later
+// .find()/.findIndex()/.filter() throws and aborts the dispatch) or, for
+// "__proto__", reparent the whole map on assignment. Other inherited names
+// (`toString`, `valueOf`, ...) are handled by hasOwnProperty at each use site.
+const UNSAFE_CHANNEL_STATE_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
+function isSafeChannelStateKey(value) {
+    return value !== null && value !== undefined &&
+        !UNSAFE_CHANNEL_STATE_KEYS.has(String(value));
+}
+
 function showChannelContextMenu(e, channel) {
     e.preventDefault();
     
@@ -189,12 +204,15 @@ function openEditChannelModal(channel) {
 
 function handleChannelCreate(data) {
     const serverId = data.server_id;
-    if (!AppState.channels[serverId]) {
+    if (!isSafeChannelStateKey(serverId)) return;
+    AppState.channels = AppState.channels || {};
+    if (!Object.prototype.hasOwnProperty.call(AppState.channels, serverId)) {
         AppState.channels[serverId] = [];
     }
     
     if (!AppState.channels[serverId].find(c => c.id === data.id)) {
         AppState.channels[serverId].push(data);
+        bumpChannelStateVersion();
         window.upsertCachedChannel?.(data)?.catch?.(() => {});
         if (AppState.currentServer?.id === serverId) {
             renderChannelList(serverId);
@@ -204,11 +222,13 @@ function handleChannelCreate(data) {
 
 function handleChannelUpdate(data) {
     const serverId = data.server_id;
-    if (!AppState.channels[serverId]) return;
+    if (!isSafeChannelStateKey(serverId)) return;
+    if (!AppState.channels || !Object.prototype.hasOwnProperty.call(AppState.channels, serverId)) return;
     
     const index = AppState.channels[serverId].findIndex(c => c.id === data.id);
     if (index !== -1) {
         AppState.channels[serverId][index] = { ...AppState.channels[serverId][index], ...data };
+        bumpChannelStateVersion();
         window.upsertCachedChannel?.(AppState.channels[serverId][index])?.catch?.(() => {});
         if (AppState.currentServer?.id === serverId) {
             renderChannelList(serverId);
@@ -223,7 +243,8 @@ function handleChannelUpdate(data) {
 
 function handleChannelDelete(data) {
     const serverId = data.server_id || AppState.currentServer?.id;
-    if (!serverId || !AppState.channels[serverId]) return;
+    if (!isSafeChannelStateKey(serverId)) return;
+    if (!AppState.channels || !Object.prototype.hasOwnProperty.call(AppState.channels, serverId)) return;
     
     AppState.channels[serverId] = AppState.channels[serverId].filter(c => c.id !== data.id);
     window.deleteCachedChannel?.(data.id)?.catch?.(() => {});

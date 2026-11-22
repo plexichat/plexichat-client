@@ -4,6 +4,64 @@
  * Extracted from message-ui.js
  */
 
+import { escapeHtml, escapeCssSelector, setSafeInnerHtml } from './message-sanitize.js';
+
+/**
+ * A channel can accumulate an unbounded number of pinned messages, and the
+ * modal used to turn every one of them into a row. Past a small threshold we
+ * keep only the visible slice (plus a buffer) in the DOM, with two spacers
+ * preserving the scroll height -- the same strategy MessageVirtualList uses
+ * for the main message list. The modal's list is itself the scroll container
+ * (`.pinned-messages-list` has `overflow-y: auto` and `max-height: 400px`).
+ */
+const PINNED_WINDOW_THRESHOLD = 40;
+const PINNED_ROW_HEIGHT_ESTIMATE = 120;
+const PINNED_SCROLL_BUFFER = 6;
+const PINNED_FALLBACK_VIEWPORT_HEIGHT = 400; // matches the CSS max-height
+
+/**
+ * Pure window calculation for the pinned-message list. Kept free of DOM access
+ * so perf tests can exercise it directly. Mirrors MessageVirtualList's math.
+ */
+function computePinnedWindow(totalCount, viewport = {}, options = {}) {
+    const count = Math.max(0, Number(totalCount) || 0);
+    const estimate = Math.max(1, Number(options.estimate) || PINNED_ROW_HEIGHT_ESTIMATE);
+    const buffer = Math.max(0, Number(options.buffer) === 0
+        ? 0
+        : (Number(options.buffer) || PINNED_SCROLL_BUFFER));
+    const fallback = Number(options.fallbackViewportHeight) || PINNED_FALLBACK_VIEWPORT_HEIGHT;
+    const scrollTop = Math.max(0, Number(viewport.scrollTop) || 0);
+    const clientHeight = Math.max(0, Number(viewport.clientHeight) || 0);
+    const threshold = Number(options.threshold) > 0 ? Number(options.threshold) : PINNED_WINDOW_THRESHOLD;
+
+    // Small modals keep every row and need no spacers, so the change is a
+    // no-op for the common case (and existing pin UX/tests are untouched).
+    if (count > 0 && count <= threshold) {
+        return {
+            startIndex: 0, endIndex: count, padTop: 0, padBottom: 0,
+            renderCount: count, estimate, buffer,
+        };
+    }
+
+    const viewportHeight = clientHeight > 0 ? clientHeight : fallback;
+    let start = Math.floor(scrollTop / estimate) - buffer;
+    let end = Math.ceil((scrollTop + viewportHeight) / estimate) + buffer;
+    if (start < 0) start = 0;
+    if (start > count) start = count;
+    if (end > count) end = count;
+    if (end < start) end = start;
+
+    return {
+        startIndex: start,
+        endIndex: end,
+        padTop: start * estimate,
+        padBottom: (count - end) * estimate,
+        renderCount: end - start,
+        estimate,
+        buffer,
+    };
+}
+
 const MessageActions = {
     /**
      * Show message context menu with reply, react, copy, pin, edit, delete, report.
@@ -114,16 +172,119 @@ const MessageActions = {
             modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => modal.classList.add("hidden")));
         }
         const list = modal.querySelector("#pinned-messages-list");
-        if (messages.length === 0) list.innerHTML = '<div class="empty-state"><p>No pinned messages in this channel.</p></div>';
-        else {
-            list.innerHTML = messages.map(msg => `<div class="pinned-message" data-message-id="${msg.id}"><div class="pinned-message-header"><span class="pinned-author">${window.escapeHtml(msg.author_username || "Unknown")}</span><span class="pinned-time">${formatTimestamp(msg.created_at)}</span></div><div class="pinned-content">${window.escapeHtml(msg.content || "")}</div><div class="pinned-actions"><button class="btn btn-small btn-secondary jump-btn">Jump to Message</button><button class="btn btn-small btn-secondary unpin-btn">Unpin</button></div></div>`).join("");
-            list.querySelectorAll(".pinned-message").forEach(el => {
-                const id = el.dataset.messageId;
-                el.querySelector(".jump-btn").addEventListener("click", () => { modal.classList.add("hidden"); if (typeof window.scrollToMessage === 'function') window.scrollToMessage(id); });
-                el.querySelector(".unpin-btn").addEventListener("click", async () => { if (typeof window.unpinMessage === 'function') await window.unpinMessage(id); el.remove(); if (list.querySelectorAll(".pinned-message").length === 0) list.innerHTML = '<div class="empty-state"><p>No pinned messages in this channel.</p></div>'; });
-            });
+        const all = Array.isArray(messages) ? messages : [];
+        if (all.length === 0) {
+            setSafeInnerHtml(list, '<div class="empty-state"><p>No pinned messages in this channel.</p></div>');
+            delete list._pinned;
+        } else {
+            this._renderPinnedWindow(list, all, modal);
         }
+        this._setupPinnedDelegation(list, modal);
         modal.classList.remove("hidden");
+    },
+
+    /** Build the markup for one pinned-message row (escaping unchanged). */
+    createPinnedRow(msg) {
+        const row = document.createElement("div");
+        row.className = "pinned-message";
+        row.dataset.messageId = String(msg?.id ?? "");
+        setSafeInnerHtml(row, `<div class="pinned-message-header"><span class="pinned-author">${escapeHtml(msg?.author_username || "Unknown")}</span><span class="pinned-time">${escapeHtml(formatTimestamp(msg?.created_at))}</span></div><div class="pinned-content">${escapeHtml(msg?.content || "")}</div><div class="pinned-actions"><button class="btn btn-small btn-secondary jump-btn">Jump to Message</button><button class="btn btn-small btn-secondary unpin-btn">Unpin</button></div>`);
+        return row;
+    },
+
+    _makePinnedSpacer(position, height, estimate) {
+        const spacer = document.createElement("div");
+        spacer.className = `pinned-spacer pinned-spacer-${position}`;
+        spacer.setAttribute("aria-hidden", "true");
+        spacer.style.height = `${Math.max(0, height)}px`;
+        spacer.style.pointerEvents = "none";
+        spacer.dataset.pinnedSpacer = position;
+        spacer.dataset.estimate = String(estimate);
+        return spacer;
+    },
+
+    /** Render only the visible slice of `messages` into the modal list. */
+    _renderPinnedWindow(list, messages, modal) {
+        const priorScroll = (list && Number(list.scrollTop)) || 0;
+        const window = computePinnedWindow(messages.length, {
+            scrollTop: list.scrollTop,
+            clientHeight: list.clientHeight,
+        });
+        const fragment = document.createDocumentFragment();
+        const smallList = messages.length <= PINNED_WINDOW_THRESHOLD;
+        if (!smallList) {
+            fragment.appendChild(this._makePinnedSpacer("top", window.padTop, window.estimate));
+        }
+        for (let i = window.startIndex; i < window.endIndex; i += 1) {
+            fragment.appendChild(this.createPinnedRow(messages[i]));
+        }
+        if (!smallList) {
+            fragment.appendChild(this._makePinnedSpacer("bottom", window.padBottom, window.estimate));
+        }
+
+        setSafeInnerHtml(list, "");
+        list.appendChild(fragment);
+        list.scrollTop = priorScroll;
+
+        list._pinned = {
+            messages,
+            modal,
+            window,
+        };
+        return Object.assign({}, window, { scrollRestored: priorScroll });
+    },
+
+    /** Swap the slice when scrolling crosses a window boundary. */
+    updatePinnedWindow(list) {
+        const context = list && list._pinned;
+        if (!context || !list.isConnected) return { changed: false };
+        const next = computePinnedWindow(context.messages.length, {
+            scrollTop: list.scrollTop,
+            clientHeight: list.clientHeight,
+        });
+        const prev = context.window;
+        if (prev && prev.startIndex === next.startIndex && prev.endIndex === next.endIndex) {
+            return { changed: false, window: next };
+        }
+        return Object.assign({ changed: true },
+            this._renderPinnedWindow(list, context.messages, context.modal));
+    },
+
+    /** One delegated listener serves every row, so swaps need no re-binding. */
+    _setupPinnedDelegation(list, modal) {
+        if (!list || list._pinnedDelegationSetup) return;
+        list._pinnedDelegationSetup = true;
+
+        list.addEventListener("scroll", () => this.updatePinnedWindow(list));
+
+        list.addEventListener("click", (event) => {
+            const row = event.target && typeof event.target.closest === "function"
+                ? event.target.closest(".pinned-message")
+                : null;
+            if (!row || !list.contains(row)) return;
+            const id = row.dataset.messageId;
+
+            if (event.target.closest(".jump-btn")) {
+                modal.classList.add("hidden");
+                if (typeof window.scrollToMessage === "function") window.scrollToMessage(id);
+                return;
+            }
+            if (event.target.closest(".unpin-btn")) {
+                const context = list._pinned;
+                if (!context) return;
+                const index = context.messages.findIndex(m => String(m?.id) === String(id));
+                if (index >= 0) context.messages.splice(index, 1);
+                if (typeof window.unpinMessage === "function") {
+                    void Promise.resolve(window.unpinMessage(id)).catch(() => {});
+                }
+                if (context.messages.length === 0) {
+                    setSafeInnerHtml(list, '<div class="empty-state"><p>No pinned messages in this channel.</p></div>');
+                    delete list._pinned;
+                } else {
+                    this._renderPinnedWindow(list, context.messages, context.modal);
+                }
+            }
+        });
     },
 
     /** Show report message modal */
@@ -220,7 +381,13 @@ const MessageActions = {
 
     /** Re-render a single message element in place using the renderer. */
     rerenderMessageElement(message, channelId) {
-        const el = document.querySelector(`.message[data-message-id="${window.CSS && window.CSS.escape ? window.CSS.escape(String(message.id)) : String(message.id)}"]`);
+        // Use the canonical selector escaper instead of an ad-hoc CSS.escape
+        // check with a raw fallback. In environments without window.CSS.escape
+        // the old fallback interpolated message.id verbatim, so a quote/bracket
+        // in a gateway-supplied id could widen the selector and replace an
+        // unrelated message row (or throw and abort the conversion flow).
+        const safeId = escapeCssSelector(String(message?.id ?? ''));
+        const el = document.querySelector(`.message[data-message-id="${safeId}"]`);
         if (!el || !window.MessageRenderer) return;
         const messages = (channelId && window.AppState?.messages?.[channelId]) || [message];
         const index = messages.findIndex((m) => String(m.id) === String(message.id));
@@ -300,10 +467,10 @@ const MessageActions = {
             modal.className = "modal hidden";
             modal.innerHTML = `
                 <div class="modal-overlay"></div>
-                <div class="modal-content">
+                <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="convert-to-artifact-title">
                     <div class="modal-header">
-                        <h2>Convert to artifact</h2>
-                        <button class="icon-btn" data-close><i class="ph ph-x"></i></button>
+                        <h2 id="convert-to-artifact-title">Convert to artifact</h2>
+                        <button class="icon-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                     </div>
                     <div class="modal-body">
                         <p class="convert-to-edit-message">This file isn't an artifact yet. Convert it to an artifact to edit?</p>
@@ -423,4 +590,7 @@ window.updateReadersList = (message) => {
     }
 };
 
-export { MessageActions };
+MessageActions.computePinnedWindow = computePinnedWindow;
+MessageActions.PINNED_WINDOW_THRESHOLD = PINNED_WINDOW_THRESHOLD;
+
+export { MessageActions, computePinnedWindow };

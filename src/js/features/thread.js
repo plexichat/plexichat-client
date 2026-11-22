@@ -1,4 +1,17 @@
 
+import { escapeAttribute, escapeHtml } from '../ui/sanitize.js';
+// Windowed rendering for the server-controlled thread list. A channel can
+// accumulate an arbitrary number of threads; mounting one row (and two
+// listeners) per entry made opening the threads pane a DOM/CPU DoS. Exposes
+// window.BoundedList, which caps mounted rows regardless of list length.
+import '../ui/bounded-list.js';
+
+// Thread names, ids, states, author names, message bodies and API error
+// strings are all server-controlled and land in the innerHTML templates
+// below. Use the statically imported escapers, never the mutable
+// `window.escapeHtml` / `window.escapeAttribute` bridges: a clobbered bridge
+// (DOM clobbering or another script) can be replaced with an identity
+// function, turning every one of those templates into a stored-XSS sink.
 
 // --- Slowmode (legacy) ---
 export async function showThreadSlowmodeDialog(channelOrThreadId) {
@@ -115,11 +128,11 @@ export async function showThreadsPane() {
             <div class="threads-pane-header">
                 <h3>Threads</h3>
                 <div style="display:flex;gap:6px">
-                    <button class="icon-btn" id="threads-create-btn" title="New thread"><i class="ph ph-plus"></i></button>
-                    <button class="icon-btn" id="threads-close-btn" title="Close"><i class="ph ph-x"></i></button>
+                    <button class="icon-btn" id="threads-create-btn" title="New thread" aria-label="New thread"><i class="ph ph-plus"></i></button>
+                    <button class="icon-btn" id="threads-close-btn" title="Close" aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
             </div>
-            <div id="threads-list" class="threads-list"></div>
+            <div id="threads-list" class="threads-list" aria-live="polite"></div>
             <div class="threads-pane-footer"><button id="threads-archived-toggle" class="btn btn-secondary btn-sm">Show archived</button></div>
         `;
         document.querySelector('.app-container')?.appendChild(pane);
@@ -149,25 +162,50 @@ export async function showThreadsPane() {
     renderThreadsList(threads);
 }
 
-function renderThreadsList(threads, archived=false) {
+export function renderThreadsList(threads, archived=false) {
     const el = document.getElementById('threads-list');
     if (!el) return;
     if (!threads || threads.length===0) {
+        window.BoundedList.dispose(el);
         el.innerHTML = `<div class="empty-state"><p>${archived?'No archived threads':'No threads yet. Create one!'}</p></div>`;
         return;
     }
-    el.innerHTML = threads.map(t => {
-        const state = t.state || (t.locked?'locked':'active');
-        const count = t.message_count ?? 0;
-        return `<div class="thread-row" data-thread-id="${t.id}">
+    // Only a bounded window of rows is mounted. The row markup is the old
+    // full-render template verbatim (same statically imported escapers), so the
+    // XSS guards are unchanged; only the number of mounted nodes is capped.
+    window.BoundedList.render(el, threads, {
+        getKey: (t, index) => `thread:${index}:${String(t?.id ?? '')}`,
+        createItem: (t) => {
+            const state = t.state || (t.locked?'locked':'active');
+            const count = t.message_count ?? 0;
+            const template = document.createElement('template');
+            template.innerHTML = `<div class="thread-row" data-thread-id="${escapeAttribute(String(t.id))}" role="button" tabindex="0" aria-label="Open thread ${escapeAttribute(t.name || "Untitled")}">
             <div class="thread-row-main">
-                <span class="thread-name">${window.escapeHtml(t.name||'Untitled')}</span>
-                <span class="thread-meta">${window.escapeHtml(state)} · ${count} msgs</span>
+                <span class="thread-name">${escapeHtml(t.name||'Untitled')}</span>
+                <span class="thread-meta">${escapeHtml(state)} · ${count} msgs</span>
             </div>
             <span class="thread-chevron"><i class="ph ph-caret-right"></i></span>
         </div>`;
-    }).join('');
-    el.querySelectorAll('.thread-row').forEach(row => row.addEventListener('click', () => openThread(row.dataset.threadId)));
+            return template.content.firstElementChild;
+        },
+    });
+    // Delegate open from the stable container: O(1) listeners instead of two
+    // per thread, and they keep working across window swaps because they are
+    // bound to the container, not to individual rows.
+    if (!el.dataset.threadHandlerBound) {
+        el.dataset.threadHandlerBound = '1';
+        el.addEventListener('click', (e) => {
+            const row = e.target.closest?.('.thread-row[data-thread-id]');
+            if (row) openThread(row.dataset.threadId);
+        });
+        el.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            const row = e.target.closest?.('.thread-row[data-thread-id]');
+            if (!row) return;
+            e.preventDefault();
+            openThread(row.dataset.threadId);
+        });
+    }
 }
 
 export async function showCreateThreadModal(parentMessageId=null) {
@@ -177,7 +215,7 @@ export async function showCreateThreadModal(parentMessageId=null) {
     if (!modal) {
         modal = document.createElement('div');
         modal.id='create-thread-modal'; modal.className='modal hidden';
-        modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content"><div class="modal-header"><h2>New Thread</h2><button class="close-btn" data-close>&times;</button></div><div class="modal-body"><div class="form-group"><label>Thread name</label><input id="thread-name-input" class="form-input" maxlength="100" placeholder="Discussion topic"></div><div class="form-group"><label>Type</label><select id="thread-type-select" class="form-input"><option value="public">Public (everyone in channel)</option><option value="private">Private (invite only)</option></select></div></div><div class="modal-actions"><button class="btn btn-secondary" data-close>Cancel</button><button id="thread-create-confirm" class="btn btn-primary">Create</button></div></div>`;
+        modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content" role="dialog" aria-modal="true"><div class="modal-header"><h2>New Thread</h2><button class="close-btn" data-close aria-label="Close">&times;</button></div><div class="modal-body"><div class="form-group"><label>Thread name</label><input id="thread-name-input" class="form-input" maxlength="100" placeholder="Discussion topic"></div><div class="form-group"><label>Type</label><select id="thread-type-select" class="form-input"><option value="public">Public (everyone in channel)</option><option value="private">Private (invite only)</option></select></div></div><div class="modal-actions"><button class="btn btn-secondary" data-close aria-label="Close">Cancel</button><button id="thread-create-confirm" class="btn btn-primary">Create</button></div></div>`;
         document.body.appendChild(modal);
         modal.querySelector('.modal-overlay').addEventListener('click', ()=>modal.classList.add('hidden'));
         modal.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click', ()=>modal.classList.add('hidden')));
@@ -216,11 +254,11 @@ export async function openThread(threadId) {
         drawer.id='thread-drawer'; drawer.className='thread-drawer';
         drawer.innerHTML = `
             <div class="thread-drawer-header">
-                <button class="icon-btn" id="thread-back-btn"><i class="ph ph-arrow-left"></i></button>
+                <button class="icon-btn" id="thread-back-btn" aria-label="Back to threads"><i class="ph ph-arrow-left"></i></button>
                 <h3 id="thread-title">Thread</h3>
-                <button class="icon-btn" id="thread-close-btn"><i class="ph ph-x"></i></button>
+                <button class="icon-btn" id="thread-close-btn" aria-label="Close thread"><i class="ph ph-x"></i></button>
             </div>
-            <div id="thread-messages" class="thread-messages"></div>
+            <div id="thread-messages" class="thread-messages" aria-live="polite"></div>
             <form id="thread-form" class="thread-form"><input id="thread-input" class="form-input" placeholder="Reply in thread…" autocomplete="off"><button type="submit" class="btn btn-primary">Send</button></form>
             <div class="thread-actions-bar">
                 <button id="thread-join-btn" class="btn btn-secondary btn-sm">Join</button>
@@ -279,12 +317,12 @@ async function refreshThreadMessages() {
     container.innerHTML = '<div class="empty-state"><p>Loading…</p></div>';
     try {
         const res = await PlexiAPI.getThreadMessages(_activeThreadId, {limit:50});
-        if (res.error) { container.innerHTML = `<div class="empty-state"><p>Failed to load: ${window.escapeHtml(res.error.message)}</p></div>`; return; }
+        if (res.error) { container.innerHTML = `<div class="empty-state"><p>Failed to load: ${escapeHtml(res.error.message)}</p></div>`; return; }
         const msgs = Array.isArray(res) ? res : (res.messages||res.results||[]);
         if (msgs.length===0) { container.innerHTML='<div class="empty-state"><p>No messages yet</p></div>'; return; }
-        container.innerHTML = msgs.map(m=>{ const _d = normalizeThreadTimestamp(m.created_at||m.timestamp||0); return `<div class="thread-msg"><div class="thread-msg-author">${window.escapeHtml(m.author_username||m.author_name||'Unknown')}</div><div class="thread-msg-content">${window.escapeHtml(m.content||'')}</div><div class="thread-msg-time">${_d.toLocaleString()}</div></div>`; }).join('');
+        container.innerHTML = msgs.map(m=>{ const _d = normalizeThreadTimestamp(m.created_at||m.timestamp||0); return `<div class="thread-msg"><div class="thread-msg-author">${escapeHtml(m.author_username||m.author_name||'Unknown')}</div><div class="thread-msg-content">${escapeHtml(m.content||'')}</div><div class="thread-msg-time">${_d.toLocaleString()}</div></div>`; }).join('');
         container.scrollTop = container.scrollHeight;
-    } catch(e){ container.innerHTML = `<div class="empty-state"><p>Failed to load: ${window.escapeHtml(e.message)}</p></div>`; }
+    } catch(e){ container.innerHTML = `<div class="empty-state"><p>Failed to load: ${escapeHtml(e.message)}</p></div>`; }
 }
 
 // context menu hook: add "Create thread" for messages

@@ -1,4 +1,8 @@
 import { escapeHtml, showToast, formatTimestamp } from './utils.js';
+// Windowed rendering for the server-controlled audit-log list. A hostile or
+// oversized API response must not mount one DOM node per entry. Installing
+// window.BoundedList here is a side effect (same pattern as bookmarks/bots).
+import '../ui/bounded-list.js';
 
 export async function showEnhancedReportModal(message = null, userId = null) {
     let modal = document.getElementById('enhanced-report-modal');
@@ -8,10 +12,10 @@ export async function showEnhancedReportModal(message = null, userId = null) {
         modal.className = 'modal';
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content">
+            <div class="modal-content" role="dialog" aria-modal="true">
                 <div class="modal-header">
                     <h2><i class="ph ph-flag"></i> Report Content</h2>
-                    <button class="icon-btn" data-close>&times;</button>
+                    <button class="icon-btn" data-close aria-label="Close">&times;</button>
                 </div>
                 <form id="enhanced-report-form">
                     <input type="hidden" id="report-message-id">
@@ -38,15 +42,15 @@ export async function showEnhancedReportModal(message = null, userId = null) {
                     </div>
                     <div class="form-group">
                         <label for="report-reason">Reason</label>
-                        <textarea id="report-reason" class="form-input" rows="3" placeholder="Describe the issue..." required></textarea>
+                        <textarea id="report-reason" class="form-input" rows="3" maxlength="500" placeholder="Describe the issue..." required></textarea>
                     </div>
                     <div class="form-group">
                         <label for="report-evidence-urls">Evidence URLs (one per line, optional)</label>
-                        <textarea id="report-evidence-urls" class="form-input" rows="2" placeholder="https://..."></textarea>
+                        <textarea id="report-evidence-urls" class="form-input" rows="2" maxlength="8000" placeholder="https://..."></textarea>
                     </div>
                     <div id="report-error" class="error-message"></div>
                     <div class="modal-actions">
-                        <button type="button" class="btn btn-secondary" data-close>Cancel</button>
+                        <button type="button" class="btn btn-secondary" data-close aria-label="Close">Cancel</button>
                         <button type="submit" class="btn btn-danger">Submit Report</button>
                     </div>
                 </form>
@@ -116,18 +120,18 @@ export async function showUserAuditLogsModal(serverId = null) {
         modal.className = 'modal';
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content modal-large">
+            <div class="modal-content modal-large" role="dialog" aria-modal="true">
                 <div class="modal-header">
                     <h2><i class="ph ph-clipboard"></i> Your Audit Logs</h2>
-                    <button class="icon-btn" data-close>&times;</button>
+                    <button class="icon-btn" data-close aria-label="Close">&times;</button>
                 </div>
                 <div class="modal-body">
                     <div class="form-group">
-                        <select id="audit-log-server-filter" class="form-input">
+                        <select id="audit-log-server-filter" class="form-input" aria-label="Filter by server">
                             <option value="">All Servers</option>
                         </select>
                     </div>
-                    <div id="user-audit-logs-list" class="feature-list"></div>
+                    <div id="user-audit-logs-list" class="feature-list" aria-live="polite"></div>
                 </div>
             </div>
         `;
@@ -136,9 +140,17 @@ export async function showUserAuditLogsModal(serverId = null) {
         modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => modal.classList.add('hidden')));
 
         const filter = modal.querySelector('#audit-log-server-filter');
-        AppState.servers.forEach(s => {
-            filter.innerHTML += `<option value="${s.id}">${escapeHtml(s.name)}</option>`;
-        });
+        // Build the option list in one parse instead of re-parsing the whole
+        // <select> once per server.
+        filter.insertAdjacentHTML(
+            'beforeend',
+            AppState.servers
+                .map(
+                    (s) =>
+                        `<option value="${escapeHtml(String(s.id))}">${escapeHtml(s.name)}</option>`,
+                )
+                .join(''),
+        );
 
         filter.addEventListener('change', async () => {
             const sid = filter.value || null;
@@ -152,12 +164,12 @@ export async function showUserAuditLogsModal(serverId = null) {
                 return;
             }
             const filtered = res.entries || res || [];
-            _renderAuditLogEntries(modal.querySelector('#user-audit-logs-list'), filtered);
+            _renderAuditLogEntries(modal.querySelector('#user-audit-logs-list'), filtered, modal.querySelector('.modal-content'));
         });
     }
 
     const list = modal.querySelector('#user-audit-logs-list');
-    _renderAuditLogEntries(list, entries);
+    _renderAuditLogEntries(list, entries, modal.querySelector('.modal-content'));
     modal.classList.remove('hidden');
 }
 
@@ -169,15 +181,30 @@ const actionIcons = {
     message_delete: '<i class="ph ph-trash"></i>', invite_create: '<i class="ph ph-link"></i>', invite_delete: '<i class="ph ph-link"></i>',
 };
 
-export function _renderAuditLogEntries(container, entries) {
-    if (entries.length === 0) {
-        container.innerHTML = '<div class="feature-empty">No audit log entries found.</div>';
-        return;
-    }
+// `actionIcons` is a plain object, so a bare `actionIcons[key]` read also sees
+// inherited properties. With `entry.action_type` supplied by the audit-log API,
+// a key such as `__proto__`, `constructor` or `toString` resolves to an
+// inherited object/function, and — worse — if any code has polluted
+// `Object.prototype` (e.g. `{ iconHtml: '<img onerror=...>' }`), an unknown
+// action whose name matches that key would splice attacker-controlled markup
+// straight into the list's innerHTML. Restrict the lookup to own keys and fall
+// back to the inert default icon for everything else.
+const DEFAULT_ACTION_ICON = '<i class="ph ph-clipboard"></i>';
+function auditActionIcon(actionType) {
+    const key = typeof actionType === 'string' ? actionType : '';
+    return Object.prototype.hasOwnProperty.call(actionIcons, key)
+        ? actionIcons[key]
+        : DEFAULT_ACTION_ICON;
+}
 
-    container.innerHTML = entries.map(entry => `
+// The row markup the unwindowed renderer produced, kept as one template so the
+// mounted head of a large list is byte-for-byte identical to a small list's
+// full render. Every value still flows through the same escapers/helpers; only
+// the number of rows mounted by the caller changes.
+function auditEntryHtml(entry) {
+    return `
         <div class="feature-list-item">
-            <div class="feature-item-icon">${actionIcons[entry.action_type] || '<i class="ph ph-clipboard"></i>'}</div>
+            <div class="feature-item-icon">${auditActionIcon(entry.action_type)}</div>
             <div class="feature-item-content">
                 <div class="feature-item-title">${escapeHtml(entry.action_type || 'Action')}</div>
                 <div class="feature-item-meta">
@@ -186,5 +213,23 @@ export function _renderAuditLogEntries(container, entries) {
                 </div>
             </div>
         </div>
-    `).join('');
+    `;
+}
+
+export function _renderAuditLogEntries(container, entries, viewportContainer) {
+    if (!container) return;
+    if (!Array.isArray(entries) || entries.length === 0) {
+        window.BoundedList.dispose(container);
+        container.innerHTML = '<div class="feature-empty">No audit log entries found.</div>';
+        return;
+    }
+
+    window.BoundedList.render(container, entries, {
+        viewportContainer: viewportContainer || container,
+        // An index-based key is unique even when the API repeats ids, and is
+        // stable for the lifetime of one render, so a scroll swap reuses the
+        // exact node (and any listeners) for rows that survive it.
+        getKey: (entry, index) => `audit:${index}:${String(entry?.id ?? '')}`,
+        createItem: (entry) => auditEntryHtml(entry),
+    });
 }

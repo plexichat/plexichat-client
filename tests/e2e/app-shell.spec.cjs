@@ -149,7 +149,7 @@ test.describe('App shell', () => {
         await expect(page.locator('#members-list')).toContainText('Online — 2');
     });
 
-    test('PlexiSuite launcher renders the universal app catalog and normalizes Phosphor icons', async ({ page, isMobile }) => {
+    test('PlexiSuite launcher opens the standalone app catalog and normalizes Phosphor icons', async ({ page, isMobile }) => {
         // The launcher trigger lives in the desktop server rail, which is off-canvas on touch layouts.
         test.skip(isMobile, 'launcher rail is a desktop layout surface');
         const { session } = await authenticateWithMocks(page, {
@@ -160,11 +160,13 @@ test.describe('App shell', () => {
         await page.goto('/app');
         await page.locator('#plexisuite-home-btn').click();
 
+        await expect(page).toHaveURL(/\/suite$/);
+        await expect(page.locator('body')).toHaveClass(/suite-page/);
+        await expect(page.locator('#suite-global-search')).toBeVisible();
         await expect(page.locator('#plexisuite-shell')).toBeVisible();
         await expect(page.locator('#plexisuite-title')).toHaveText('PlexiSuite');
         await expect(page.locator('[data-app-id="plexiscribe"]')).toBeVisible();
         await expect(page.locator('[data-app-id="plexiscribe"] .plexisuite-app-icon i')).toHaveClass(/notebook/);
-        await expect(page.locator('.main-content')).toHaveClass(/hidden/);
     });
 
     test('PlexiSuite artifact deep links fetch and hand off to the existing editor adapter', async ({ page }) => {

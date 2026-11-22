@@ -5,6 +5,30 @@ import { setContent as setContentModule, setLanguage as setLanguageModule, setFo
 import { projectFromPayload, projectToPayload } from "../plexiscript/project.js";
 import { sanitizeCommits } from "../plexiscript/vcs.js";
 
+// Editor settings are read from an artifact `source` payload, which can come
+// from a shared or otherwise untrusted artifact. They are written straight
+// into `state` and forwarded to the editor (font size even lands in a CSS
+// custom property), so accept only ordinary, bounded values rather than raw
+// JSON types. Rejecting the prototype keys also keeps theme/language lookups
+// from ever resolving inherited Object properties.
+var UNSAFE_SETTING_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+function safeSettingToken(value) {
+  if (typeof value !== "string") return null;
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(value)) return null;
+  if (UNSAFE_SETTING_KEYS.has(value)) return null;
+  return value;
+}
+
+function clampSettingNumber(value, min, max) {
+  var n = Number(value);
+  if (!Number.isFinite(n)) return null;
+  n = Math.trunc(n);
+  if (n < min) n = min;
+  if (n > max) n = max;
+  return n;
+}
+
 export function createPersist(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
   const MODAL_ID = ctx.MODAL_ID;
@@ -17,6 +41,7 @@ export function createPersist(ctx) {
   function currentActiveFile(...a) { return ctx.currentActiveFile(...a); }
   function flushActiveFileContent(...a) { return ctx.flushActiveFileContent(...a); }
   function renderFileTabs(...a) { return ctx.renderFileTabs(...a); }
+  function clearFileDirtyFlags(...a) { return ctx.clearFileDirtyFlags(...a); }
   function updateUndoButtons(...a) { return ctx.updateUndoButtons(...a); }
   function updateStatusBar(...a) { return ctx.updateStatusBar(...a); }
 
@@ -74,13 +99,17 @@ export function createPersist(ctx) {
         setContentModule(data.content);
       }
       syncContentBaseline();
-      if (data.language) state.language = data.language;
+      var safeLanguage = safeSettingToken(data.language);
+      var safeTheme = safeSettingToken(data.theme);
+      var safeTabSize = clampSettingNumber(data.tab_size, 1, 16);
+      var safeFontSize = clampSettingNumber(data.font_size, 8, 72);
+      if (safeLanguage) state.language = safeLanguage;
       if (activeFile) state.filename = activeFile.name;
-      else if (data.filename) state.filename = data.filename;
-      if (data.theme) state.theme = data.theme;
-      if (data.tab_size) state.tabSize = data.tab_size;
-      if (data.font_size) state.fontSize = data.font_size;
-      if (data.word_wrap !== undefined) state.wordWrap = data.word_wrap;
+      else if (typeof data.filename === "string") state.filename = data.filename.slice(0, 120);
+      if (safeTheme) state.theme = safeTheme;
+      if (safeTabSize !== null) state.tabSize = safeTabSize;
+      if (safeFontSize !== null) state.fontSize = safeFontSize;
+      if (typeof data.word_wrap === "boolean") state.wordWrap = data.word_wrap;
 
       if (state.editor) {
         setFontSizeModule(state.fontSize);
@@ -127,9 +156,11 @@ export function createPersist(ctx) {
           window.showToast("Save failed: " + (res.error.message || "error"), "error");
         } else {
           state.dirty = false;
+          clearFileDirtyFlags();
         }
       } else {
         state.dirty = false;
+        clearFileDirtyFlags();
       }
     } catch {
       // best-effort; retry on the next interval while still dirty

@@ -12,6 +12,7 @@ function refreshVoiceUI() {
         const muted = !!vm.isMuted;
         const pttMode = !!vm._pttMode;
         micBtn.classList.toggle('active', muted || pttMode);
+        micBtn.setAttribute('aria-pressed', String(muted || pttMode));
         const icon = micBtn.querySelector('i');
         if (icon) icon.className = muted || pttMode ? 'ph ph-microphone-slash' : 'ph ph-microphone';
         micBtn.title = pttMode ? 'Hold V to speak (PTT)' : (muted ? 'Unmute microphone' : 'Mute microphone');
@@ -19,6 +20,7 @@ function refreshVoiceUI() {
     if (deafenBtn && vm) {
         const deaf = !!vm.isDeafened;
         deafenBtn.classList.toggle('active', deaf);
+        deafenBtn.setAttribute('aria-pressed', String(deaf));
         const icon = deafenBtn.querySelector('i');
         if (icon) icon.className = deaf ? 'ph ph-ear-slash' : 'ph ph-headphones';
         deafenBtn.title = deaf ? 'Undeafen' : 'Deafen';

@@ -28,6 +28,15 @@ import { initPlexiscribeSettings } from './artifacts/plexiscribe.js';
 import { initPlexiscriptSettings } from './artifacts/plexiscript.js';
 import { initWhiteboardSettings } from './artifacts/whiteboard.js';
 import { initPlexisumSettings } from './artifacts/plexisum.js';
+import { initPlexistashSettings } from './artifacts/plexistash.js';
+import { renderInlineLoading } from '../ui/loading.js';
+import { readLocalSetting } from './storage.js';
+
+function paintLoadingPlaceholders(root = document) {
+    root.querySelectorAll('[data-loading-label]').forEach((element) => {
+        element.innerHTML = renderInlineLoading(element.dataset.loadingLabel || 'Loading...');
+    });
+}
 
 /**
  * Main initialization function
@@ -38,12 +47,13 @@ import { initPlexisumSettings } from './artifacts/plexisum.js';
  */
 export async function init() {
     console.log('Settings init() starting...');
+    paintLoadingPlaceholders();
 
     const cfg = window.PLEXICHAT_CONFIG || {};
     const configUrl = (cfg.serverUrl || "").trim();
     const savedApiUrl =
         configUrl ||
-        localStorage.getItem("plexichat_server_url") ||
+        readLocalSetting("plexichat_server_url") ||
         window.PLEXICHAT_DEFAULT_SERVER ||
         window.location.origin;
     if (!window.PLEXICHAT_API_READY) {
@@ -83,6 +93,17 @@ export async function init() {
         console.error('Error loading theme:', e);
     }
 
+    // Bind the appearance handlers before the first network await. The section
+    // is visible and clickable as soon as the page is parsed, so a click that
+    // lands while init() is still waiting on the API moves the control but is
+    // never stored or synced -- the saved value stayed at the boot default.
+    try {
+        setupTheme();
+        console.log('Theme handlers bound');
+    } catch (e) {
+        console.error('Error setting up theme:', e);
+    }
+
     if (window.PLEXICHAT_API_READY && typeof window.PLEXICHAT_API_READY.then === 'function') {
         try {
             await window.PLEXICHAT_API_READY;
@@ -100,7 +121,7 @@ export async function init() {
     }
 
     try {
-        const savedStatus = localStorage.getItem('plexichat-connected-status') || 'online';
+        const savedStatus = readLocalSetting('plexichat-connected-status', 'online');
         const presenceSelect = document.getElementById('presence-status');
         if (presenceSelect) {
             presenceSelect.value = savedStatus;
@@ -149,12 +170,6 @@ export async function init() {
     }
 
     try {
-        setupTheme();
-    } catch (e) {
-        console.error('Error setting up theme:', e);
-    }
-
-    try {
         setupPrivacyToggles();
         setupDefaultDMSettings();
         setupTelemetrySettings();
@@ -194,6 +209,7 @@ export async function init() {
       if (typeof initPlexiscriptSettings === 'function') initPlexiscriptSettings();
       if (typeof initWhiteboardSettings === 'function') initWhiteboardSettings();
       if (typeof initPlexisumSettings === 'function') initPlexisumSettings();
+      if (typeof initPlexistashSettings === 'function') initPlexistashSettings();
     } catch (e) {
       console.error('Error setting up artifact settings:', e);
     }

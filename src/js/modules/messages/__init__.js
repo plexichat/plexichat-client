@@ -11,6 +11,7 @@ import './message-state.js';
 import './message-ui.js';
 import './message-scroller.js';
 import './message-renderer.js';
+import './message-virtual-list.js';
 import './message-parser.js';
 import './message-reactions.js';
 import './message-actions.js';

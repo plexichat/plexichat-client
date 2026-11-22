@@ -435,18 +435,18 @@ export async function showAutoModAuditModal(violationId) {
         const matched = v.matched_content || '(none)';
         const rate = v.metadata && v.metadata.rate_tracking ? v.metadata.rate_tracking : null;
         const rateHtml = rate
-            ? `<div class="audit-row"><dt>Violations (window)</dt><dd>${window.escapeHtml(String(rate.count))} / ${window.escapeHtml(String(rate.max_violations_before_action))}</dd></div>`
+            ? `<div class="audit-row"><dt>Violations (window)</dt><dd>${escapeHtml(String(rate.count))} / ${escapeHtml(String(rate.max_violations_before_action))}</dd></div>`
             : '';
 
         details.innerHTML = `
             <dl class="automod-audit-list">
-                <div class="audit-row"><dt>Violation ID</dt><dd>${window.escapeHtml(String(v.id))}</dd></div>
-                <div class="audit-row"><dt>Rule</dt><dd>${window.escapeHtml(String(ruleType))}</dd></div>
-                <div class="audit-row"><dt>Severity</dt><dd>${window.escapeHtml(String(severity))}</dd></div>
-                <div class="audit-row"><dt>Matched content</dt><dd class="audit-matched">${window.escapeHtml(String(matched))}</dd></div>
-                <div class="audit-row"><dt>Actions taken</dt><dd>${window.escapeHtml(String(actions))}</dd></div>
-                <div class="audit-row"><dt>User ID</dt><dd>${window.escapeHtml(String(v.user_id))}</dd></div>
-                <div class="audit-row"><dt>Channel ID</dt><dd>${window.escapeHtml(String(v.channel_id))}</dd></div>
+                <div class="audit-row"><dt>Violation ID</dt><dd>${escapeHtml(String(v.id))}</dd></div>
+                <div class="audit-row"><dt>Rule</dt><dd>${escapeHtml(String(ruleType))}</dd></div>
+                <div class="audit-row"><dt>Severity</dt><dd>${escapeHtml(String(severity))}</dd></div>
+                <div class="audit-row"><dt>Matched content</dt><dd class="audit-matched">${escapeHtml(String(matched))}</dd></div>
+                <div class="audit-row"><dt>Actions taken</dt><dd>${escapeHtml(String(actions))}</dd></div>
+                <div class="audit-row"><dt>User ID</dt><dd>${escapeHtml(String(v.user_id))}</dd></div>
+                <div class="audit-row"><dt>Channel ID</dt><dd>${escapeHtml(String(v.channel_id))}</dd></div>
                 ${rateHtml}
                 <div class="audit-row"><dt>Recorded</dt><dd>${formatTimestamp(v.created_at)}</dd></div>
             </dl>

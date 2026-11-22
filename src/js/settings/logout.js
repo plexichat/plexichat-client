@@ -45,7 +45,11 @@ export function setupLogout() {
                     handleAuthFailure('User logged out');
                 } else {
                     console.warn('handleAuthFailure not found, performing manual redirect');
-                    localStorage.removeItem('plexichat-token');
+                    try {
+                        localStorage.removeItem('plexichat-token');
+                    } catch {
+                        // Blocked storage must not stop the forced logout.
+                    }
                     window.location.replace('/login?force_logout=1');
                 }
             }, 500);

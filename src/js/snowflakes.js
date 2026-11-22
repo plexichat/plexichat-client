@@ -13,6 +13,18 @@
 
 const ID_KEYS = new Set(['id']);
 
+// JSON.parse keeps `__proto__` / `constructor` / `prototype` as ordinary own
+// keys. Copying them with `out[key] = ...` into a fresh `{}` does NOT create a
+// harmless own property for `__proto__`: it invokes the inherited setter and
+// reparents `out` to an attacker-chosen object. The normalized frame is then
+// destructured (op/d/s/t) and its payload merged into AppState, so an inherited
+// `op`/`t`/`d` or `isAdmin` value can forge a gateway dispatch or escalate a
+// permission without the frame ever declaring it. Keep these keys inert by
+// dropping them at the copy boundary, matching stripUnsafeFrameKeys() at the
+// websocket receive boundary. `constructor`/`prototype` are dropped too so a
+// downstream Object.assign cannot reparent its target either.
+const UNSAFE_COPY_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 export function isIdKey(key) {
   return (
     typeof key === 'string' &&
@@ -45,6 +57,7 @@ export function stringifySnowflakeIds(value) {
   if (value && typeof value === 'object') {
     const out = {};
     for (const [key, item] of Object.entries(value)) {
+      if (UNSAFE_COPY_KEYS.has(key)) continue;
       if (isIdKey(key)) {
         if (Array.isArray(item)) {
           out[key] = item.map((v) => (v == null ? v : String(v)));

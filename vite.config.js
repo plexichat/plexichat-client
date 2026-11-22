@@ -98,7 +98,14 @@ function injectInitialRoute(source, route) {
   if (!configPattern.test(source)) {
     throw new Error("app.html is missing data-initial-route");
   }
-  return source.replace(configPattern, `data-initial-route="${routeJson}"`);
+  // Use a replacer FUNCTION, never a string. String.prototype.replace gives
+  // `$&`, `$'`, `` $` ``, `$1` and friends special meaning in a string
+  // replacement: route values come from the request path, so a URL such as
+  // /app/servers/$&/channels/x would otherwise splice the matched attribute
+  // (with its literal quotes) into the output and corrupt the markup. A
+  // function replacer returns the value verbatim, so URL text can never be
+  // interpreted as a substitution pattern.
+  return source.replace(configPattern, () => `data-initial-route="${routeJson}"`);
 }
 
 // Map protected routes (``/app``, ``/settings`` and their sub-routes) to
@@ -167,7 +174,7 @@ function protectedRoutePlugin() {
 // ``public/config.js`` is copied verbatim, so the artifact otherwise ships
 // whatever literal the template was last edited to -- a release that bumps
 // ``package.json`` and misses it publishes a bundle reporting an older build
-// (a.1.0-131 shipped "a.1.0-124"). Runs before ``fullCacheBust``, which hashes
+// (1.0.0a131 shipped "1.0.0a124"). Runs before ``fullCacheBust``, which hashes
 // this file into the entry pages' ``?v=`` query, and before ``precompress``,
 // which deliberately writes no twin for it.
 function configVersionPlugin() {
@@ -323,6 +330,33 @@ export default defineConfig({
             normalizedId.endsWith("/src/js/whiteboard.js")
           ) {
             return "artifact-adapters";
+          }
+
+          // The Suite launcher is statically imported by both the app and
+          // suite entries (and its refresh hook is reached from the Stash
+          // uploader). As one chunk its local graph outgrew the 500 kB
+          // non-lazy budget. Split it into logical, independently cacheable
+          // pieces so each stays under the budget -- keep the budget intact.
+          // The formula engine and the spreadsheet workspace are the two
+          // largest subgraphs; isolate them before the general launcher core.
+          if (normalizedId.includes("/src/js/suite/apps/plexisum/formula-engine/")) {
+            return "launcher-formulas";
+          }
+          if (normalizedId.includes("/src/js/suite/apps/plexisum/workspace/")) {
+            return "launcher-workspace";
+          }
+          if (normalizedId.includes("/src/js/suite/apps/plexisum/")) {
+            return "launcher-sheets";
+          }
+          if (
+            normalizedId.endsWith("/src/js/suite/launcher.js") ||
+            normalizedId.includes("/src/js/suite/launcher/") ||
+            normalizedId.includes("/src/js/suite/apps/plexistash/") ||
+            normalizedId.includes("/src/js/suite/shared/") ||
+            normalizedId.includes("/src/js/suite/registry/") ||
+            normalizedId.includes("/src/js/suite/home/")
+          ) {
+            return "launcher-core";
           }
           return undefined;
         },

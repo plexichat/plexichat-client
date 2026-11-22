@@ -6,6 +6,7 @@ import { buildHomeTab, buildInsertTab, buildLayoutTab, buildReviewTab, buildRefe
 import { loadFromPlexiscribe } from "../plexiscribe/document.js";
 import { clampMargin, countDocument, estimatePages, resolvePageDimensions } from "../plexiscribe/proofing.js";
 import { renumberNotes } from "../plexiscribe/notes.js";
+import { createRuler } from "../plexiscribe/ruler.js";
 
 export function createModalUi(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -26,6 +27,12 @@ export function createModalUi(ctx) {
   function wireTableContextMenu(...a) { return ctx.wireTableContextMenu(...a); }
   function renderNotes(...a) { return ctx.renderNotes(...a); }
 
+  const ruler = createRuler({
+    state,
+    MODAL_ID,
+    onMarginsChange: (mm) => setMargins(mm),
+  });
+
   // ---- Page Setup (Layout tab) ----
 
   function editorPageElement() {
@@ -43,6 +50,7 @@ export function createModalUi(ctx) {
     el.style.minHeight = dims.height + "mm";
     el.style.padding = m + "mm";
     el.style.margin = "0 auto";
+    ruler.refresh();
   }
 
   function setPageSize(id) {
@@ -125,7 +133,7 @@ export function createModalUi(ctx) {
     var ribbonHtml = buildRibbonToolbarHtml(state.editor);
 
     var editorHtml =
-      '<div class="plexiscribe-page-container">' +
+      '<div class="plexiscribe-page-container plexiscribe-print-layout">' +
         '<div class="plexiscribe-ruler" id="' + MODAL_ID + '-ruler">' +
           '<div class="plexiscribe-ruler-scale"></div>' +
         "</div>" +
@@ -158,6 +166,7 @@ export function createModalUi(ctx) {
           if (wrap && !state.editor) {
             state.editor = createEditor(wrap);
             applyPageSetup();
+            ruler.wire();
             renderHeaderFooter();
             if (state.artifact && state.artifact.payload && state.artifact.payload.document) {
               loadFromPlexiscribe(state.artifact.payload.document).then(function (loaded) {

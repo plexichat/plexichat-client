@@ -48,9 +48,9 @@ test.describe('PlexiStash home', () => {
         await expect(page.locator('.plexisuite-domain-card', { hasText: 'Meeting notes' })).toBeVisible();
 
         // The view toggle starts in grid mode.
-        const toggleButtons = page.locator('.plexisuite-view-toggle-btn');
+        const toggleButtons = page.locator('.plexistash-view-toggle-btn');
         await expect(toggleButtons).toHaveCount(2);
-        await expect(toggleButtons.first()).toHaveText(/Grid/);
+        await expect(toggleButtons.first()).toHaveAttribute('aria-label', 'Grid view');
         await expect(toggleButtons.first()).toHaveAttribute('aria-pressed', 'true');
         await expect(page.locator('.plexisuite-stash-home')).not.toHaveClass(/is-list/);
 
@@ -100,7 +100,7 @@ test.describe('PlexiStash home', () => {
         await expect(page.locator('.plexisuite-card-thumb')).toHaveCount(1);
 
         // Toggling still works with a thumbnail present.
-        await page.locator('.plexisuite-view-toggle-btn', { hasText: 'List' }).click();
+        await page.getByRole('button', { name: 'List view' }).click();
         await expect(page.locator('.plexisuite-stash-home')).toHaveClass(/is-list/);
     });
 });

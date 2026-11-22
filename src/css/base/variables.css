@@ -70,7 +70,7 @@
     --shadow-pop: 0 16px 40px -8px rgb(0 0 0 / 0.45), 0 4px 12px rgb(0 0 0 / 0.28);
 
     /* ==================== Typography ==================== */
-    --font-sans: 'Inter', -apple-system, blinkmacsystemfont, 'Segoe UI', roboto, sans-serif;
+    --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', roboto, sans-serif;
     --font-mono: 'Fira Code', 'Consolas', 'Monaco', monospace;
     --text-2xs: 0.6875rem; /* 11px — micro labels (badges, timestamps, counts) */
     --text-xs: 0.75rem;    /* 12px */
@@ -133,8 +133,13 @@
     --channel-sidebar-compact-width: 60px;
     --members-sidebar-width: 240px;
     --header-height: 64px;
-    --user-panel-height: 52px;
+
+    /* Match the header so the user panel baseline lines up with the sidebar
+       header instead of sitting 12px short. */
+    --user-panel-height: 64px;
     --mobile-nav-height: 72px;
+    --suite-rail-width-tablet: 56px;
+    --suite-ribbon-wrap-gap: 4px;
     --mobile-panel-width: min(84vw, 320px);
     --safe-area-top: env(safe-area-inset-top, 0px);
     --safe-area-bottom: env(safe-area-inset-bottom, 0px);
@@ -142,7 +147,22 @@
     --message-padding-left: 20px;
     --message-padding-right: 20px;
 
-    /* ==================== OKLCH Color Palette (Dark Default — matches admin panel) ==================== */
+    /* ==================== Self-Hosted Inter Font ====================
+   Inter is licensed under the SIL Open Font License (OFL). The variable
+   WOFF2 is vendored in public/fonts/inter/, so the client never requests
+   fonts.googleapis.com / fonts.gstatic.com. One variable file covers the
+   whole 100-900 weight range used by the UI.
+*/
+
+@font-face {
+    font-family: Inter;
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url('/fonts/inter/inter-latin-wght-normal.woff2') format('woff2');
+}
+
+/* ==================== OKLCH Color Palette (Dark Default — matches admin panel) ==================== */
 
     /* Background hierarchy */
     --bg-elevated: oklch(19% 0.005 240deg);
@@ -268,7 +288,11 @@
        --bg-elevated. It was left at the dark :root value here, so the light
        theme rendered dark modals and dark menus on a white page. */
     --bg-elevated: oklch(100% 0 0deg);
-    --bg-hover: oklch(88% 0 0deg);
+
+    /* Was 88% against --bg-tertiary at 93% -- too small a step for hover and
+       selected rows to read. 86% keeps the state visible without turning
+       every hover into a grey block. */
+    --bg-hover: oklch(86% 0 0deg);
     --text-primary: oklch(15% 0 0deg);
     --text-secondary: oklch(35% 0 0deg);
     --text-muted: oklch(45% 0 0deg);

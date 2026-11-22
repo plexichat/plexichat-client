@@ -1,7 +1,16 @@
 // Extracted verbatim from plexiscribe.js (lines 1494-1766)
 // by W3-RFB refactor. Behavior-preserving: cross-section references
 // resolve late through `ctx` so initialization order never matters.
-import { diffText, renderTrackedHtml, acceptAll, rejectAll, toChangeRecords } from "../plexiscribe/track.js";
+import { diffText, renderTrackedHtml, acceptAll, rejectAll, toChangeRecords, listChanges, resolveChangeAt } from "../plexiscribe/track.js";
+import { setToggleActive } from "./toolbar/a11y.js";
+import { promptCommentText } from "./prompt-dialogs.js";
+import {
+  openCount as openCommentCount,
+  visibleThreads as visibleCommentThreads,
+  renderAnchors as renderCommentAnchors,
+  setActiveAnchor as setActiveCommentAnchor,
+  wireThreadKeyboardNav,
+} from "./comment-nav.js";
 
 export function createAnnotations(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -55,7 +64,15 @@ export function createAnnotations(ctx) {
       last = m.index + m[0].length;
     }
     if (last < text.length) parts.push(JSON.stringify(text.slice(last)));
-    return parts.length ? parts.join(" ") : JSON.stringify(text);
+    var value = parts.length ? parts.join(" ") : JSON.stringify(text);
+    // This CSS value is written verbatim into a <style> element in the print
+    // window (printDocument -> document.write). JSON.stringify escapes quotes
+    // and control characters but NOT '<', so a header loaded from a shared
+    // artifact payload such as `</style><img src=x onerror=alert(1)>` would
+    // close the <style> element and inject live markup (stored XSS).
+    // HTML-significant characters are encoded as CSS hex escapes: they render
+    // as the same visible text but can never terminate the <style> element.
+    return value.replace(/</g, "\\3C ").replace(/>/g, "\\3E ").replace(/&/g, "\\26 ");
   }
 
   function setHeaderFooter(header, footer) {
@@ -104,23 +121,22 @@ export function createAnnotations(ctx) {
     }
   }
 
-  function addComment() {
+  async function addComment() {
     if (state.readOnly || !state.editor || !state.editor.element) {
       if (typeof window.showToast === "function") window.showToast("This document is read-only.", "info");
       return;
     }
-    var text = typeof window.prompt === "function" ? window.prompt("Comment text:") : null;
-    if (text == null) return;
-    var body = String(text).slice(0, 2000);
-    if (!body.trim()) return;
     // Anchor the comment to the current selection via a stable block id.
     var selection = window.getSelection && window.getSelection();
+    var selectedText = selection && selection.toString ? selection.toString() : "";
     var blockId = null;
     if (selection && selection.anchorNode) {
       var node = selection.anchorNode.nodeType === 3 ? selection.anchorNode.parentNode : selection.anchorNode;
       var blockEl = node && node.closest ? node.closest("[data-block-id]") : null;
       blockId = blockEl ? blockEl.getAttribute("data-block-id") : null;
     }
+    var body = await promptCommentText(selectedText.trim());
+    if (body == null) return;
     var comment = {
       id: nextCommentId(),
       block_id: blockId,
@@ -129,12 +145,61 @@ export function createAnnotations(ctx) {
       created_at: Date.now(),
       body: body,
       resolved: false,
+      replies: [],
     };
     state.comments.push(comment);
     state.dirty = true;
     renderComments();
     void persistSnapshot(true);
     if (typeof window.showToast === "function") window.showToast("Comment added", "success");
+  }
+
+  function findComment(id) {
+    for (var i = 0; i < state.comments.length; i++) {
+      if (String(state.comments[i].id) === String(id)) return state.comments[i];
+    }
+    return null;
+  }
+
+  function replyToComment(id, body) {
+    var comment = findComment(id);
+    var text = String(body == null ? "" : body).trim().slice(0, 2000);
+    if (!comment || !text) return false;
+    if (!Array.isArray(comment.replies)) comment.replies = [];
+    comment.replies.push({
+      id: nextCommentId(),
+      author_id: currentUserId(),
+      author_name: currentUserName(),
+      created_at: Date.now(),
+      body: text,
+    });
+    state.dirty = true;
+    renderComments();
+    void persistSnapshot(true);
+    return true;
+  }
+
+  function toggleResolved(id) {
+    var comment = findComment(id);
+    if (!comment) return false;
+    comment.resolved = !comment.resolved;
+    state.dirty = true;
+    renderComments();
+    void persistSnapshot(true);
+    return comment.resolved;
+  }
+
+  function jumpToComment(id) {
+    var comment = findComment(id);
+    var el = editorRoot();
+    if (!comment || !el || !comment.block_id) return false;
+    var target = el.querySelector('[data-block-id="' + String(comment.block_id).replace(/["\\]/g, '\\$&') + '"]');
+    if (!target) return false;
+    if (typeof target.scrollIntoView === "function") target.scrollIntoView({ block: "center" });
+    target.classList.add("plexiscribe-comment-anchor");
+    setActiveCommentAnchor(el, id);
+    if (typeof target.focus === "function") target.focus();
+    return true;
   }
 
   function editorRoot() {
@@ -178,8 +243,7 @@ export function createAnnotations(ctx) {
   }
 
   function setTrackButtonActive(active) {
-    var btn = document.querySelector('[data-action="track-changes"]');
-    if (btn) btn.classList.toggle("active", !!active);
+    setToggleActive(document.querySelector('[data-action="track-changes"]'), active);
   }
 
   function toggleTrackChanges() {
@@ -230,35 +294,165 @@ export function createAnnotations(ctx) {
     resolveTrackedChanges(false);
   }
 
+  function closeChangeReview() {
+    var panel = document.getElementById("plexiscribe-change-review-panel");
+    if (panel && panel.parentNode) panel.parentNode.removeChild(panel);
+  }
+
+  function resolveChange(index, accept) {
+    var el = editorRoot();
+    if (!el || !state.trackRecords || !state.trackRecords[index]) return false;
+    el.innerHTML = resolveChangeAt(el.innerHTML, index, accept);
+    state.trackRecords.splice(index, 1);
+    state.dirty = true;
+    void persistSnapshot(true);
+    openChangeReview();
+    return true;
+  }
+
+  function openChangeReview() {
+    closeChangeReview();
+    var el = editorRoot();
+    if (!el) return null;
+    if (!Array.isArray(state.trackRecords) || !state.trackRecords.length) {
+      state.trackRecords = listChanges(el.innerHTML).map(function (change) {
+        return { type: change.type, text: change.text, author: change.author, ts: Date.now() };
+      });
+    }
+    var panel = document.createElement("div");
+    panel.id = "plexiscribe-change-review-panel";
+    panel.className = "plexiscribe-change-review-panel";
+    panel.setAttribute("role", "complementary");
+    panel.setAttribute("aria-label", "Track changes review");
+
+    var head = document.createElement("div");
+    head.className = "plexiscribe-review-head";
+    var title = document.createElement("h4");
+    var insertCount = state.trackRecords.filter(function (r) { return r.type === "insert"; }).length;
+    var deleteCount = state.trackRecords.length - insertCount;
+    title.textContent = "Track changes (" + state.trackRecords.length + ") · +" + insertCount + " added · −" + deleteCount + " removed";
+    var close = document.createElement("button");
+    close.type = "button";
+    close.className = "icon-btn";
+    close.setAttribute("aria-label", "Close change review");
+    close.innerHTML = '<i class="ph ph-x" aria-hidden="true"></i>';
+    close.addEventListener("click", closeChangeReview);
+    head.append(title, close);
+    panel.appendChild(head);
+
+    var list = document.createElement("div");
+    list.className = "plexiscribe-review-list";
+    if (!state.trackRecords.length) {
+      var empty = document.createElement("p");
+      empty.className = "plexiscribe-review-empty";
+      empty.textContent = "No tracked changes to review.";
+      list.appendChild(empty);
+    } else {
+      state.trackRecords.forEach(function (record, index) {
+        var row = document.createElement("div");
+        row.className = "plexiscribe-review-row";
+        var badge = document.createElement("span");
+        badge.className = "plexiscribe-review-badge " + (record.type === "insert" ? "insert" : "delete");
+        badge.textContent = record.type === "insert" ? "+" : "−";
+        var body = document.createElement("span");
+        body.className = "plexiscribe-review-text";
+        body.textContent = (record.text || "").slice(0, 160) + " — " + (record.author || "unknown");
+        var actions = document.createElement("div");
+        actions.className = "plexiscribe-review-actions";
+        var accept = document.createElement("button");
+        accept.type = "button";
+        accept.className = "plexiscribe-review-accept";
+        accept.textContent = "Accept";
+        accept.setAttribute("aria-label", "Accept change " + (index + 1));
+        accept.addEventListener("click", function () { resolveChange(index, true); });
+        var reject = document.createElement("button");
+        reject.type = "button";
+        reject.className = "plexiscribe-review-reject";
+        reject.textContent = "Reject";
+        reject.setAttribute("aria-label", "Reject change " + (index + 1));
+        reject.addEventListener("click", function () { resolveChange(index, false); });
+        actions.append(accept, reject);
+        row.append(badge, body, actions);
+        list.appendChild(row);
+      });
+    }
+    panel.appendChild(list);
+
+    var footer = document.createElement("div");
+    footer.className = "plexiscribe-review-footer";
+    var acceptAll = document.createElement("button");
+    acceptAll.type = "button";
+    acceptAll.className = "ribbon-btn";
+    acceptAll.textContent = "Accept all";
+    acceptAll.addEventListener("click", function () { acceptAllChanges(); closeChangeReview(); });
+    var rejectAll = document.createElement("button");
+    rejectAll.type = "button";
+    rejectAll.className = "ribbon-btn";
+    rejectAll.textContent = "Reject all";
+    rejectAll.addEventListener("click", function () { rejectAllChanges(); closeChangeReview(); });
+    footer.append(acceptAll, rejectAll);
+    panel.appendChild(footer);
+    document.body.appendChild(panel);
+    return panel;
+  }
+
   function renderComments() {
     closeComments();
+    var threads = visibleCommentThreads(state.comments, state.commentsFilter);
     var panel = document.createElement("div");
     panel.id = "plexiscribe-comments-panel";
     panel.className = "plexiscribe-comments-panel";
+    panel.setAttribute("role", "complementary");
+    panel.setAttribute("aria-label", "Comments");
     var head = document.createElement("div");
     head.className = "plexiscribe-comments-head";
     var title = document.createElement("h4");
-    title.textContent = "Comments (" + state.comments.length + ")";
+    title.textContent = "Comments (" + openCommentCount(state.comments) + " open / " + state.comments.length + ")";
+    var controls = document.createElement("div");
+    controls.className = "plexiscribe-comments-controls";
+    var filter = document.createElement("select");
+    filter.className = "plexiscribe-comments-filter";
+    filter.setAttribute("aria-label", "Filter comments");
+    [["all", "All threads"], ["open", "Open only"]].forEach(function (opt) {
+      var option = document.createElement("option");
+      option.value = opt[0];
+      option.textContent = opt[1];
+      if ((state.commentsFilter || "all") === opt[0]) option.selected = true;
+      filter.appendChild(option);
+    });
+    filter.addEventListener("change", function () {
+      state.commentsFilter = filter.value;
+      renderComments();
+    });
+    var hint = document.createElement("span");
+    hint.className = "plexiscribe-comments-hint";
+    hint.textContent = "↑↓ navigate · Enter reply · S resolve · G go to text";
+    controls.append(filter, hint);
+    head.appendChild(controls);
     var closeBtn = document.createElement("button");
     closeBtn.type = "button";
     closeBtn.className = "icon-btn";
     closeBtn.title = "Close";
-    closeBtn.innerHTML = '<i class="ph ph-x"></i>';
+    closeBtn.innerHTML = '<i class="ph ph-x" aria-hidden="true"></i>';
+    closeBtn.setAttribute("aria-label", "Close comments");
     closeBtn.addEventListener("click", closeComments);
     head.appendChild(title);
     head.appendChild(closeBtn);
     panel.appendChild(head);
     var list = document.createElement("div");
     list.className = "plexiscribe-comments-list";
-    if (!state.comments.length) {
+    if (!threads.length) {
       var empty = document.createElement("p");
       empty.className = "plexiscribe-comments-empty";
-      empty.textContent = "No comments yet.";
+      empty.textContent = state.comments.length
+        ? "No open comments — all threads are resolved."
+        : "No comments yet. Use Comment in the ribbon to start a thread.";
       list.appendChild(empty);
     } else {
-      state.comments.slice().reverse().forEach(function (c) {
-        var row = document.createElement("div");
-        row.className = "plexiscribe-comment-row";
+      threads.forEach(function (c) {
+          var row = document.createElement("div");
+          row.className = "plexiscribe-comment-thread" + (c.resolved ? " resolved" : "");
+          row.setAttribute("data-comment-id", String(c.id));
         var meta = document.createElement("div");
         meta.className = "plexiscribe-comment-meta";
         var who = document.createElement("span");
@@ -274,11 +468,79 @@ export function createAnnotations(ctx) {
         body.textContent = c.body || "";
         row.appendChild(meta);
         row.appendChild(body);
+
+        var replies = document.createElement("div");
+        replies.className = "plexiscribe-comment-replies";
+        (Array.isArray(c.replies) ? c.replies : []).forEach(function (reply) {
+          var item = document.createElement("div");
+          item.className = "plexiscribe-comment-reply";
+          var author = document.createElement("span");
+          author.className = "plexiscribe-comment-author";
+          author.textContent = (reply.author_name || "User") + ": ";
+          var text = document.createElement("span");
+          text.textContent = reply.body || "";
+          item.append(author, text);
+          replies.appendChild(item);
+        });
+        if (replies.childNodes.length) row.appendChild(replies);
+
+        var actions = document.createElement("div");
+        actions.className = "plexiscribe-comment-actions";
+        var resolve = document.createElement("button");
+        resolve.type = "button";
+        resolve.className = "plexiscribe-comment-resolve";
+        resolve.textContent = c.resolved ? "Reopen" : "Resolve";
+        resolve.addEventListener("click", function () { toggleResolved(c.id); });
+        var jump = document.createElement("button");
+        jump.type = "button";
+        jump.className = "plexiscribe-comment-jump";
+        jump.textContent = "Go to text";
+        jump.addEventListener("click", function () { jumpToComment(c.id); });
+        var replyBtn = document.createElement("button");
+        replyBtn.type = "button";
+        replyBtn.className = "plexiscribe-comment-reply-btn";
+        replyBtn.textContent = "Reply";
+        replyBtn.setAttribute("aria-expanded", "false");
+        actions.append(resolve, jump, replyBtn);
+        row.appendChild(actions);
+
+        var composer = document.createElement("div");
+        composer.className = "plexiscribe-comment-composer hidden";
+        var input = document.createElement("textarea");
+        input.rows = 2;
+        input.className = "plexiscribe-comment-reply-input";
+        input.setAttribute("aria-label", "Reply to " + (c.author_name || "comment"));
+        var send = document.createElement("button");
+        send.type = "button";
+        send.className = "ribbon-btn";
+        send.textContent = "Send reply";
+        send.addEventListener("click", function () {
+          if (replyToComment(c.id, input.value)) renderComments();
+        });
+        composer.append(input, send);
+        replyBtn.addEventListener("click", function () {
+          composer.classList.toggle("hidden");
+          replyBtn.setAttribute("aria-expanded", composer.classList.contains("hidden") ? "false" : "true");
+          if (!composer.classList.contains("hidden")) input.focus();
+        });
+        row.appendChild(composer);
         list.appendChild(row);
       });
     }
     panel.appendChild(list);
     document.body.appendChild(panel);
+
+    // Persistent in-document anchors plus roving-tabindex keyboard navigation.
+    renderCommentAnchors(editorRoot(), state.comments);
+    wireThreadKeyboardNav(list, {
+      onFocus: function (id) { setActiveCommentAnchor(editorRoot(), id); },
+      onReply: function (id, row) {
+        var btn = row.querySelector(".plexiscribe-comment-reply-btn");
+        if (btn) btn.click();
+      },
+      onResolve: function (id) { toggleResolved(id); },
+      onJump: function (id) { jumpToComment(id); },
+    });
   }
 
   function closeComments() {
@@ -308,5 +570,12 @@ export function createAnnotations(ctx) {
     rejectAllChanges,
     renderComments,
     closeComments,
+    openChangeReview,
+    closeChangeReview,
+    resolveChange,
+    replyToComment,
+    toggleResolved,
+    jumpToComment,
+    findComment,
   };
 }

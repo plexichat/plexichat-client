@@ -3,6 +3,7 @@
  * Session tracking, device lists, logout-all, and passkey management.
  * Extracted from settings.js
  */
+import { getSessionListModel } from '../../settings/session-list-derive.js';
 
 /**
  * Formats a passkey's creation timestamp for display. The API serves
@@ -46,19 +47,22 @@ async function loadSessions() {
         container.dataset.revokeHandlerBound = 'true';
     }
 
-    container.innerHTML = sessions.map(session => {
-        const isCurrent = session.current === true;
-        const deviceName = parseUserAgent(session.user_agent) || session.device || 'Unknown Device';
+    // The pure row derivation is shared with the canonical settings page
+    // through a bounded, fingerprint-keyed memo. Escaping stays local to this
+    // module so no window-global bridge is trusted here.
+    const { rows } = getSessionListModel(sessions);
+    container.innerHTML = rows.map(row => {
+        const isCurrent = row.isCurrent;
         return `
-            <div class="session-item ${isCurrent ? 'current' : ''}" data-session-id="${escapeAttr(session.id)}">
+            <div class="session-item ${isCurrent ? 'current' : ''}" data-session-id="${escapeAttr(row.id)}">
                 <div class="session-info">
-                    <div class="session-device">${escapeHtmlStr(deviceName)}${isCurrent ? ' (Current)' : ''}</div>
+                    <div class="session-device">${escapeHtmlStr(row.deviceName)}${isCurrent ? ' (Current)' : ''}</div>
                     <div class="session-details">
-                        <span>IP: ${escapeHtmlStr(session.ip_address || session.ip || 'Unknown')}</span>
-                        <span>Last active: ${formatDate(session.last_activity || session.last_used)}</span>
+                        <span>IP: ${escapeHtmlStr(row.ipText)}</span>
+                        <span>Last active: ${row.lastActiveText}</span>
                     </div>
                 </div>
-                ${!isCurrent ? `<button class="btn btn-small btn-danger revoke-session-btn" type="button" data-session-id="${escapeAttr(session.id)}">Revoke</button>` : ''}
+                ${!isCurrent ? `<button class="btn btn-small btn-danger revoke-session-btn" type="button" data-session-id="${escapeAttr(row.id)}">Revoke</button>` : ''}
             </div>
         `;
     }).join('');
@@ -124,11 +128,24 @@ function escapeAttr(value) {
     return String(value ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+// Server-controlled fields (session IP, the user-agent-derived device name,
+// passkey device name/type) are interpolated into the innerHTML templates
+// above/below through this helper. Escape with this module's own DOM-free
+// implementation, NOT the mutable `window.escapeHtml` bridge: that bridge is a
+// plain writable global installed by ui/index.js, so a page script or DOM
+// clobbering can replace it with an identity function and turn every template
+// into a stored-XSS sink. The old code guarded on the bare `escapeHtml` global
+// but then called `window.escapeHtml`, so a clobbered bridge slipped straight
+// through the guard. The `textContent -> innerHTML` fallback was also weaker
+// than the real escaper (it left quotes intact); escape all five HTML-significant
+// characters here so the result is safe in both text and attribute contexts.
 function escapeHtmlStr(text) {
-    if (typeof escapeHtml === 'function') return window.escapeHtml(text);
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
+    return String(text ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 }
 
 // Passkey management

@@ -338,7 +338,6 @@
 .plexisum-context-menu button:focus-visible {
     background: var(--bg-hover);
     color: var(--accent);
-    outline: none;
 }
 
 /* Load-more overlay inside the Univer host: the engine owns the host surface,
@@ -389,7 +388,6 @@
 .plexisum-format-btn:hover,
 .plexisum-format-btn:focus-visible {
     background: var(--bg-hover);
-    outline: none;
 }
 
 .plexisum-format-btn.is-active {
@@ -704,7 +702,7 @@
 }
 
 .plexisum-col-header-icon {
-    font-size: 10px;
+    font-size: var(--text-2xs);
     opacity: 0.7;
 }
 
@@ -776,6 +774,402 @@
 
 .plexisum-sparkline-row svg {
     display: block;
+}
+
+/* ── in-app dialogs (prompt / confirm / cell picker) ───────────────────── */
+
+.plexisum-dialog-backdrop {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-md);
+    background: var(--bg-overlay, rgb(0, 0, 0, 0.45));
+    z-index: calc(var(--z-modal) + 10);
+}
+
+.plexisum-dialog {
+    width: min(420px, 100%);
+    max-height: 90%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-elevated);
+}
+
+.plexisum-dialog-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-md);
+    border-bottom: 1px solid var(--border);
+}
+
+.plexisum-dialog-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    padding: var(--space-md);
+    overflow-y: auto;
+}
+
+.plexisum-dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-md);
+    border-top: 1px solid var(--border);
+}
+
+.plexisum-dialog-message {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+}
+
+.plexisum-dialog-error {
+    margin: 0;
+    color: var(--error);
+    font-size: var(--text-sm);
+}
+
+.plexisum-dialog-error:empty {
+    display: none;
+}
+
+.plexisum-dialog-input {
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+}
+
+.plexisum-cellpicker-grid {
+    display: grid;
+    grid-template-columns: 32px repeat(auto-fit, minmax(46px, 1fr));
+    gap: 2px;
+    font-size: var(--text-xs);
+    text-align: center;
+}
+
+.plexisum-cellpicker-corner,
+.plexisum-cellpicker-col,
+.plexisum-cellpicker-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+    font-weight: 600;
+    user-select: none;
+}
+
+.plexisum-cellpicker-cell {
+    padding: 5px 2px;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    cursor: pointer;
+    font: inherit;
+}
+
+.plexisum-cellpicker-cell:hover,
+.plexisum-cellpicker-cell:focus-visible {
+    border-color: var(--accent);
+    color: var(--text-primary);
+}
+
+.plexisum-cellpicker-cell.is-selected {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--text-on-accent, #fff);
+}
+
+
+/* ── conditional-format / validation builders ─────────────────────────── */
+
+.plexisum-cf-preview,
+.plexisum-val-preview {
+    max-height: 220px;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+
+.plexisum-cf-preview-table td.is-cf-match {
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+
+.plexisum-val-test {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+}
+
+.plexisum-val-test input {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 5px 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+}
+
+.plexisum-val-result {
+    padding: var(--space-xs) var(--space-sm);
+    border-radius: var(--radius-sm);
+    font-size: var(--text-sm);
+}
+
+.plexisum-val-result.is-valid {
+    border-left: 3px solid var(--success);
+    color: var(--success);
+}
+
+.plexisum-val-result.is-invalid {
+    border-left: 3px solid var(--error);
+    color: var(--error);
+}
+
+.plexisum-builder-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+    align-items: center;
+}
+
+.plexisum-builder-form input,
+.plexisum-builder-form select {
+    flex: 1 1 90px;
+    min-width: 0;
+    padding: 5px 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-size: var(--text-xs);
+}
+
+.plexisum-builder-criteria {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+    align-items: center;
+    min-height: 24px;
+}
+
+.plexisum-builder-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-secondary);
+    font-size: var(--text-xs);
+}
+
+.plexisum-builder-preview {
+    max-height: 260px;
+}
+
+.plexisum-view-section h4 {
+    margin: 0 0 var(--space-xs);
+    font-size: var(--text-sm);
+}
+
+
+/* ── paginated print preview ───────────────────────────────────────────── */
+
+.plexisum-print-nav {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-xs);
+}
+
+.plexisum-print-page-label {
+    min-width: 92px;
+    text-align: center;
+    font-size: var(--text-sm);
+}
+
+.plexisum-print-sheet {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    padding: var(--space-md);
+    background: var(--bg-primary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+
+.plexisum-print-header,
+.plexisum-print-footer {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.plexisum-print-header {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: var(--space-xs);
+    font-weight: 600;
+}
+
+.plexisum-print-footer {
+    border-top: 1px solid var(--border);
+    padding-top: var(--space-xs);
+    text-align: center;
+}
+
+
+/* ── chart / pivot wizards ─────────────────────────────────────────────── */
+
+.plexisum-wizard-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+}
+
+.plexisum-wizard-step-chip {
+    padding: 3px 8px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.plexisum-wizard-step-chip.is-active {
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.plexisum-wizard-step-chip.is-done {
+    border-color: var(--success);
+    color: var(--success);
+}
+
+.plexisum-wizard-step {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    align-items: center;
+    min-height: 42px;
+}
+
+.plexisum-wizard-step input,
+.plexisum-wizard-step select {
+    padding: 5px 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+}
+
+.plexisum-wizard-nav {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-sm);
+}
+
+.plexisum-wizard-preview {
+    margin-top: var(--space-sm);
+}
+
+.plexisum-pivot-builder {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+}
+
+.plexisum-pivot-bucket {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+    align-items: center;
+}
+
+.plexisum-pivot-bucket > strong {
+    min-width: 62px;
+    font-size: var(--text-xs);
+}
+
+.plexisum-pivot-bucket select {
+    flex: 1 1 110px;
+    min-width: 0;
+    padding: 4px 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+}
+
+
+/* ── permission matrix / link sharing ──────────────────────────────────── */
+
+.plexisum-permission-dialog {
+    width: min(560px, 100%);
+}
+
+.plexisum-permission-table-host {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+
+.plexisum-permission-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-xs);
+}
+
+.plexisum-permission-table th,
+.plexisum-permission-table td {
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    text-align: center;
+}
+
+.plexisum-permission-table thead th {
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    font-weight: 600;
+}
+
+.plexisum-permission-table tbody th {
+    text-align: left;
+}
+
+.plexisum-permission-table td.is-allowed {
+    background: color-mix(in srgb, var(--success) 12%, transparent);
+}
+
+.plexisum-permission-table td.is-denied {
+    color: var(--text-muted);
+}
+
+.plexisum-link-result {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+}
+
+.plexisum-link-result:empty {
+    display: none;
 }
 
 
@@ -975,4 +1369,160 @@
     border-radius: var(--radius-sm);
     padding: var(--space-xs);
     background: var(--bg-primary);
+}
+
+/* Workbook ribbon: labelled command groups instead of a 30-button wrap. */
+.plexisum-ribbon {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    overflow-x: auto;
+    padding: 6px 0;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+}
+
+.plexisum-ribbon-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: max-content;
+    padding: 0 12px;
+    border-right: 1px solid var(--border);
+}
+
+.plexisum-ribbon-group:first-child {
+    padding-left: 0;
+}
+
+.plexisum-ribbon-group:last-child {
+    border-right: 0;
+}
+
+.plexisum-ribbon-label {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+.plexisum-ribbon-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.plexisum-ribbon .btn {
+    white-space: nowrap;
+}
+
+/* ── motion preferences ────────────────────────────────────────────────────
+   Sheet tabs, context-menu rows, format buttons and data-hub cards fade their
+   hover surface. The colour change carries the meaning, so dropping the tween
+   under `prefers-reduced-motion` loses no information. */
+@media (prefers-reduced-motion: reduce) {
+    .plexisum-sheet-tab,
+    .plexisum-sheet-add,
+    .plexisum-context-menu button,
+    .plexisum-format-btn,
+    .plexisum-datahub-card {
+        transition: none;
+    }
+}
+
+/* ── tablet / phone layouts ────────────────────────────────────────────────
+   PlexiSum historically shipped with no media queries: the command ribbon and
+   the overlay panels kept their desktop geometry at every width, and the sheet
+   clipped its right-hand columns. These two breakpoints keep the sheet usable
+   without changing the 320px/480px grid-host height floors those narrower
+   viewports rely on (see src/css/features/suite-workspace-fixes.css). */
+@media (width <= 1024px) {
+    .plexisum-workspace.plexisuite-domain-workspace {
+        padding: var(--space-sm);
+        gap: var(--space-xs);
+    }
+
+    /* Commands stay reachable by swiping the ribbon rather than wrapping it
+       into a tall stack that would eat the sheet's viewport. */
+    .plexisum-ribbon {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: thin;
+    }
+
+    .plexisum-ribbon-group {
+        flex: 0 0 auto;
+    }
+
+    /* The column strip already scrolls; the grid host must scroll with it so
+       columns beyond the fold are reachable instead of being clipped. */
+    .plexisum-grid-host {
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: thin;
+    }
+
+    .plexisum-column-headers {
+        min-width: max-content;
+    }
+
+    .plexisum-panel {
+        width: min(360px, calc(100% - var(--space-lg)));
+    }
+}
+
+@media (width <= 600px) {
+    .plexisum-workspace.plexisuite-domain-workspace {
+        padding: var(--space-xs);
+    }
+
+    .plexisum-toolbar .plexisum-title {
+        margin-left: 0;
+        max-width: 40vw;
+    }
+
+    /* Give the title/revision row its own line instead of squeezing every
+       toolbar button into an unreadable icon-only strip. */
+    .plexisum-toolbar-spacer {
+        flex-basis: 100%;
+        height: 0;
+    }
+
+    .plexisum-grid-host {
+        overflow-x: auto;
+    }
+
+    /* Overlay panels become bottom sheets. They keep their head (and its
+       close button) visible and collapse to a peek until hovered or focused,
+       so a wide panel never covers the whole phone screen. The existing close
+       button still dismisses the sheet — no markup or script change needed. */
+    .plexisum-panel {
+        inset: auto var(--space-xs) var(--space-xs);
+        width: auto;
+        max-height: 38dvh;
+        border-radius: var(--radius-md);
+    }
+
+    .plexisum-panel:is(:hover, :focus-within) {
+        max-height: 78dvh;
+    }
+
+    .plexisum-panel-body {
+        max-height: 22dvh;
+        overflow-y: auto;
+    }
+
+    .plexisum-panel:is(:hover, :focus-within) .plexisum-panel-body {
+        max-height: 60dvh;
+    }
+
+    .plexisum-dialog-backdrop {
+        padding: var(--space-xs);
+    }
+
+    .plexisum-dialog {
+        width: 100%;
+    }
 }

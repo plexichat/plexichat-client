@@ -88,6 +88,10 @@ test('frames without a sequence never advance the dedup floor', () => {
     const calls = recordedDispatch();
 
     WebSocketManager.handleMessage({ op: OP.DISPATCH, t: 'TYPING_START', d: {} });
+    // TYPING_START is a high-frequency event drained from the coalescing
+    // queue on a microtask; flush it deterministically before observing the
+    // fan-out so the assertion never depends on microtask timing.
+    WebSocketManager.flushEventQueue();
     assert.equal(calls.length, 1, 'unsequenced dispatches are always delivered');
     assert.equal(WebSocketManager.lastAppliedSequence, 8, 'unsequenced frames must not move the floor');
 });

@@ -15,6 +15,7 @@
  *   window.ArtifactPanel.isMinimized(panelId)
  *   window.ArtifactPanel.isMaximized(panelId)
  *   window.ArtifactPanel.isStandalone(panelId)
+ *   window.ArtifactPanel.destroyPanel(panelId)  — tear down + unregister
  *   window.ArtifactPanel.on(event, callback)
  *   window.ArtifactPanel.setStatus(panelId, html)
  *   window.ArtifactPanel.setStatusText(panelId, text)
@@ -39,6 +40,13 @@ var ArtifactPanel = (function () {
   };
 
   var panels = new Map();
+  // Panels stay in this registry for the lifetime of the page so a closed
+  // floating modal can be reopened without losing its editor state. Each
+  // entry pins a DOM subtree plus its config/closure graph forever. Callers
+  // open panels with fresh ids (one per artifact), so an unbounded Map is a
+  // real memory-exhaustion / DoS vector. Cap it and evict the oldest inactive
+  // panel before inserting a new one.
+  var MAX_PANELS = 24;
   var eventCallbacks = {};
   var styleInjected = false;
 
@@ -214,18 +222,27 @@ var ArtifactPanel = (function () {
     // the same authorization path that enforces edits) wins when present.
     // Mirrors artifact-editor.js / plexiscribe.js / plexiscript.js /
     // whiteboard.js and resolveArtifactCanDelete in api/artifacts.js.
+    //
+    // Every grant key below is read from an OWN property only. A polluted
+    // Object.prototype that supplies `can_edit` / `artifact.edit` must never
+    // fabricate edit rights for a viewer the server did not authorize.
     if (artifact && artifact.my_permissions && typeof artifact.my_permissions === "object") {
-      return artifact.my_permissions.can_edit === true;
+      return Object.prototype.hasOwnProperty.call(artifact.my_permissions, "can_edit")
+        && artifact.my_permissions.can_edit === true;
     }
     var me = window.AppState && window.AppState.currentUser;
     if (!me) return false; // fail closed: unknown user is never editable
     var myId = currentUserId();
     if (artifact && String(artifact.author_id) === myId) return true;
     var perms = me.permissions || me.server_permissions || {};
-    if (typeof perms === "object" && perms["artifact.edit"]) return true;
+    if (typeof perms === "object"
+        && Object.prototype.hasOwnProperty.call(perms, "artifact.edit")
+        && perms["artifact.edit"]) return true;
     if (window.AppState && window.AppState.currentServer) {
       var sp = window.AppState.currentServer.permissions;
-      if (sp && sp["artifact.edit"]) return true;
+      if (sp && typeof sp === "object"
+          && Object.prototype.hasOwnProperty.call(sp, "artifact.edit")
+          && sp["artifact.edit"]) return true;
     }
     return false;
   }
@@ -464,6 +481,39 @@ var ArtifactPanel = (function () {
      };
    }
 
+   // Fully tear a panel down: drop it from the registry and detach its DOM so
+   // the element (and every listener/closure it owns) can be collected.
+   function destroyPanel(panelId) {
+     var record = panels.get(panelId);
+     if (!record) return false;
+     if (record.standaloneWindow) {
+       try { record.standaloneWindow.close(); } catch (e) { /* already closed */ }
+       record.standaloneWindow = null;
+     }
+     if (record.element && record.element.parentNode) {
+       record.element.parentNode.removeChild(record.element);
+     }
+     panels.delete(panelId);
+     return true;
+   }
+
+   // Map iteration order is insertion order, so the first hidden entry is the
+   // least recently created inactive panel. Prefer evicting a closed panel so
+   // we never yank an editor the user is actively typing in.
+   function evictOldestPanel() {
+     var candidate = null;
+     panels.forEach(function (record, id) {
+       if (candidate !== null) return;
+       if (record.element && !record.element.classList.contains("hidden")) return;
+       candidate = id;
+     });
+     if (candidate === null) {
+       // Every panel is open; still honour the cap by taking the oldest.
+       candidate = panels.keys().next().value;
+     }
+     if (candidate !== null && candidate !== undefined) destroyPanel(candidate);
+   }
+
   function createPanel(config) {
     if (!config || !config.modalId) return null;
     injectStyles();
@@ -507,6 +557,8 @@ var ArtifactPanel = (function () {
     panel.className = embedded ? "artifact-panel artifact-panel-embedded" : "artifact-panel hidden";
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-hidden", embedded ? "false" : "true");
+    panel.setAttribute("aria-modal", embedded ? "false" : "true");
+    panel.setAttribute("aria-labelledby", config.modalId + "-title");
 
     var icon = config.icon || "ph-cube";
     var title = config.title || "Artifact";
@@ -515,18 +567,18 @@ var ArtifactPanel = (function () {
       '<div class="artifact-panel-header">' +
         '<div class="artifact-panel-drag-handle">' +
           '<i class="ph ' + escapeHtml(icon) + '"></i>' +
-          '<span class="artifact-panel-title">' + escapeHtml(title) + '</span>' +
+          '<span class="artifact-panel-title" id="' + escapeHtml(config.modalId) + '-title">' + escapeHtml(title) + '</span>' +
         '</div>' +
         '<div class="artifact-panel-controls">' +
-          '<button class="artifact-panel-btn" data-action="minimize" title="Minimize"><i class="ph ph-minus"></i></button>' +
-          '<button class="artifact-panel-btn" data-action="restore" title="Restore" style="display:none"><i class="ph ph-arrows-in"></i></button>' +
-          '<button class="artifact-panel-btn" data-action="maximize" title="Maximize"><i class="ph ph-arrows-out"></i></button>' +
-          '<button class="artifact-panel-btn artifact-panel-close" data-action="close" title="Close"><i class="ph ph-x"></i></button>' +
+          '<button class="artifact-panel-btn" data-action="minimize" title="Minimize" aria-label="Minimize"><i class="ph ph-minus"></i></button>' +
+          '<button class="artifact-panel-btn" data-action="restore" title="Restore" aria-label="Restore" style="display:none"><i class="ph ph-arrows-in"></i></button>' +
+          '<button class="artifact-panel-btn" data-action="maximize" title="Maximize" aria-label="Maximize"><i class="ph ph-arrows-out"></i></button>' +
+          '<button class="artifact-panel-btn artifact-panel-close" data-action="close" title="Close" aria-label="Close"><i class="ph ph-x"></i></button>' +
         '</div>' +
       '</div>' +
       '<div class="artifact-panel-body">' + sanitizeHtml(config.contentHtml || "") + '</div>' +
-      '<div class="artifact-panel-status-bar" id="' + escapeHtml(config.modalId) + '-status-bar"></div>' +
-      '<div class="artifact-panel-resize-handle" data-direction="se"></div>';
+      '<div class="artifact-panel-status-bar" id="' + escapeHtml(config.modalId) + '-status-bar" role="status" aria-live="polite"></div>' +
+      '<div class="artifact-panel-resize-handle" data-direction="se" role="separator" aria-label="Resize artifact panel"></div>';
 
     if (embedded) {
       config.attachTo.appendChild(panel);
@@ -546,6 +598,9 @@ var ArtifactPanel = (function () {
        _callbacksFired: {},
      };
 
+    // Bound the registry before inserting so the cap always holds, even when
+    // callers open a fresh panel id for every artifact they inspect.
+    if (panels.size >= MAX_PANELS) evictOldestPanel();
     panels.set(config.modalId, record);
 
     panel.addEventListener("click", function (e) {
@@ -790,7 +845,13 @@ var ArtifactPanel = (function () {
 
   function setStatus(panelId, html) {
     var bar = $(panelId + "-status-bar");
-    if (bar) bar.innerHTML = html;
+    // This public API accepts an HTML string, so it is a live-markup sink.
+    // Route it through the same allowlist sanitizer used for panel content:
+    // callers' status strings often embed server-supplied error messages, and
+    // an <img onerror>/<script>/javascript: payload must never become
+    // executable just because it reached the status bar. Benign markup
+    // (spans, classes) survives; setStatusText stays the plain-text variant.
+    if (bar) bar.innerHTML = sanitizeHtml(String(html == null ? "" : html));
   }
 
   function setStatusText(panelId, text) {
@@ -815,6 +876,7 @@ var ArtifactPanel = (function () {
      isStandalone: isStandalone,
      getPanelState: getPanelState,
      on: on,
+     destroyPanel: destroyPanel,
      setStatus: setStatus,
      setStatusText: setStatusText,
      escapeHtml: escapeHtml,

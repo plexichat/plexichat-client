@@ -3,6 +3,7 @@
 // resolve late through `ctx` so initialization order never matters.
 import { setContent as setContentModule, setLanguage as setLanguageModule } from "../plexiscript/editor.js";
 import { createCommit, pushCommit, sanitizeCommits, renderDiffText, diffFileBetween } from "../plexiscript/vcs.js";
+import { validateCommitMessage } from "../plexiscript/commit-message.js";
 
 export function createVcsPanel(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -54,11 +55,29 @@ export function createVcsPanel(ctx) {
     commitBtn.className = "btn btn-primary btn-sm";
     commitBtn.textContent = "Commit";
     commitBtn.addEventListener("click", function () {
-      commitCurrentState(input.value);
+      var check = validateCommitMessage(input.value);
+      if (!check.valid) {
+        if (typeof window.showToast === "function") window.showToast(check.error, "error");
+        input.focus();
+        return;
+      }
+      commitCurrentState(check.message);
       renderCommitList(panel);
       input.value = "";
     });
+    var previewBtn = document.createElement("button");
+    previewBtn.type = "button";
+    previewBtn.className = "btn btn-secondary btn-sm";
+    previewBtn.textContent = "Preview changes";
+    previewBtn.addEventListener("click", function () {
+      flushActiveFileContent();
+      var last = state.commits.length ? state.commits[state.commits.length - 1] : null;
+      var from = last ? (last.files || []) : [];
+      var ops = diffFileBetween(from, state.files, null);
+      showUncommittedDiff(ops);
+    });
     form.appendChild(input);
+    form.appendChild(previewBtn);
     form.appendChild(commitBtn);
     panel.appendChild(form);
 
@@ -66,6 +85,24 @@ export function createVcsPanel(ctx) {
     list.className = "plexiscript-commit-list";
     panel.appendChild(list);
     renderCommitList(panel);
+  }
+
+  function showUncommittedDiff(ops) {
+    var panel = makeOverlayPanel("plexiscript-diff-panel");
+    var head = document.createElement("div");
+    head.className = "plexiscript-overlay-head";
+    head.innerHTML = "<strong>Uncommitted changes</strong>";
+    var closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "icon-btn";
+    closeBtn.textContent = "\u00d7";
+    closeBtn.addEventListener("click", function () { panel.remove(); });
+    head.appendChild(closeBtn);
+    panel.appendChild(head);
+    var pre = document.createElement("pre");
+    pre.className = "plexiscript-diff-view";
+    pre.textContent = renderDiffText(ops || []) || "(no changes since the last commit)";
+    panel.appendChild(pre);
   }
 
   function commitCurrentState(message) {
@@ -144,7 +181,33 @@ export function createVcsPanel(ctx) {
   }
 
   function restoreCommit(commit) {
-    if (!window.confirm("Restore this commit? Current files will be replaced.")) return;
+    // Inline confirmation replaces the blocking window.confirm dialog.
+    var panel = document.querySelector(".plexiscript-commit-panel");
+    if (!panel) return;
+    var existing = panel.querySelector(".plexiscript-restore-confirm");
+    if (existing) existing.remove();
+    var confirm = document.createElement("div");
+    confirm.className = "plexiscript-restore-confirm";
+    confirm.setAttribute("role", "alertdialog");
+    var label = document.createElement("span");
+    label.textContent = "Restore this commit? Current files will be replaced.";
+    var yes = document.createElement("button");
+    yes.type = "button";
+    yes.className = "btn btn-primary btn-sm";
+    yes.textContent = "Restore";
+    var no = document.createElement("button");
+    no.type = "button";
+    no.className = "btn btn-secondary btn-sm";
+    no.textContent = "Cancel";
+    no.addEventListener("click", function () { confirm.remove(); });
+    yes.addEventListener("click", function () { confirm.remove(); applyRestore(commit); });
+    confirm.appendChild(label);
+    confirm.appendChild(yes);
+    confirm.appendChild(no);
+    panel.appendChild(confirm);
+  }
+
+  function applyRestore(commit) {
     var files = sanitizeCommits([commit])[0];
     var restored = (files && files.files ? files.files : []).map(function (f) {
       return { id: "f" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6), name: f.name, content: f.content };
@@ -174,9 +237,11 @@ export function createVcsPanel(ctx) {
   return {
     makeOverlayPanel,
     openCommitPanel,
+    showUncommittedDiff,
     commitCurrentState,
     renderCommitList,
     viewCommitDiff,
     restoreCommit,
+    applyRestore,
   };
 }

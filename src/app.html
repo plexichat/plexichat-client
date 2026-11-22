@@ -6,16 +6,14 @@
         <title>Plexichat Alpha</title>
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <link rel="apple-touch-icon" href="/favicon.svg" />
-        <link
-            href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
-            rel="stylesheet"
-        />
-        <script src="/config.js?v=a.1.0-131"></script>
+        <link rel="preload" href="/fonts/inter/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+        <script src="/config.js?v=1.0.0a147"></script>
         <script src="/js/theme-init.js"></script>
         <link rel="stylesheet" href="/css/entry-main.css" />
         <script src="/js/suite-hash-capture.js"></script>
     </head>
     <body class="app-page">
+        <a class="skip-link" href="#main-content">Skip to content</a>
         <!-- Ambient background effects for Next theme -->
         <div class="ambient-bg" aria-hidden="true"></div>
         <div class="ambient-grid" aria-hidden="true"></div>
@@ -25,8 +23,8 @@
 
         <div class="app-container">
             <!-- Server Sidebar -->
-            <aside class="server-sidebar">
-                <div class="server-list" id="server-list">
+            <aside class="server-sidebar" aria-label="Servers">
+                <div class="server-list" id="server-list" aria-live="polite">
                     <div
                         class="server-item home active"
                         data-server="home"
@@ -43,7 +41,7 @@
                         aria-controls="plexisuite-shell"
                         aria-expanded="false"
                     >
-                        <i class="ph ph-squares-four"></i>
+                        <img src="/favicon.svg" alt="" class="suite-launcher-logo" />
                     </button>
                     <div class="server-divider"></div>
                 </div>
@@ -57,7 +55,7 @@
             </aside>
 
             <!-- Channel Sidebar -->
-            <aside class="channel-sidebar">
+            <aside class="channel-sidebar" aria-label="Channels">
                 <div class="channel-header" id="channel-header">
                     <h2>Direct Messages</h2>
                     <button
@@ -72,18 +70,18 @@
                         class="icon-btn"
                         id="add-dm-btn"
                         title="Start a new conversation or add a friend"
-                    >
+                     aria-label="Start a new conversation or add a friend">
                         <i class="ph ph-plus"></i>
                     </button>
                     <button
                         class="icon-btn hidden"
                         id="channel-header-menu-btn"
                         title="Server options"
-                    >
+                     aria-label="Server options">
                         <i class="ph ph-caret-down"></i>
                     </button>
                 </div>
-                <div class="channel-list" id="channel-list"></div>
+                <div class="channel-list" id="channel-list" aria-live="polite"></div>
                 <div class="user-panel" id="user-panel">
                     <div class="user-avatar-wrapper">
                         <div
@@ -131,7 +129,7 @@
                             class="icon-btn"
                             id="settings-btn"
                             title="User Settings"
-                        >
+                         aria-label="User Settings">
                             <i class="ph ph-gear-six"></i>
                         </button>
                         <button
@@ -163,7 +161,7 @@
             </aside>
 
             <!-- Main Content -->
-            <main class="main-content" aria-hidden="false">
+            <main class="main-content" id="main-content" aria-hidden="false">
                 <div class="content-header" id="content-header">
                     <button
                         class="mobile-menu-btn"
@@ -194,7 +192,7 @@
                             class="header-action-btn"
                             id="search-btn"
                             title="Search messages"
-                        >
+                         aria-label="Search messages">
                             <i class="ph ph-magnifying-glass"></i>
                         </button>
                         <button
@@ -228,7 +226,9 @@
                                 class="header-action-btn"
                                 id="notifications-btn"
                                 title="Notifications"
-                            >
+                                aria-label="Notifications"
+                                aria-haspopup="true"
+                                aria-expanded="false">
                                 <i class="ph ph-bell"></i>
                                 <span
                                     id="notification-badge"
@@ -252,6 +252,7 @@
                                 <div
                                     id="notification-list"
                                     class="notification-list"
+                                    aria-live="polite"
                                 ></div>
                             </div>
                         </div>
@@ -284,7 +285,7 @@
                             </button>
                         </div>
                     </section>
-                    <div class="messages-list" id="messages-list"></div>
+                    <div class="messages-list" id="messages-list" role="log" aria-live="polite" aria-relevant="additions" aria-label="Messages"></div>
                 </div>
                 <div
                     class="message-input-container"
@@ -297,7 +298,7 @@
                                 class="icon-btn special-create-btn"
                                 id="special-create-btn"
                                 title="Create"
-                            >
+                             aria-label="Create">
                                 <i class="ph ph-plus"></i>
                             </button>
                             <button
@@ -325,7 +326,7 @@
                                         class="icon-btn attach-btn hidden"
                                         id="attach-btn"
                                         title="Attach file"
-                                    >
+                                     aria-label="Attach file">
                                         <i class="ph ph-paperclip"></i>
                                     </button>
                                     <button
@@ -333,7 +334,7 @@
                                         class="icon-btn emoji-trigger-btn"
                                         id="emoji-trigger-btn"
                                         title="Emojis"
-                                    >
+                                     aria-label="Emojis">
                                         <i class="ph ph-smiley"></i>
                                     </button>
                                     <button
@@ -341,20 +342,20 @@
                                         class="icon-btn sticker-trigger-btn"
                                         id="sticker-trigger-btn"
                                         title="Stickers"
-                                    >
+                                     aria-label="Stickers">
                                         <i class="ph ph-sticker"></i>
                                     </button>
                                     <span class="composer-divider"></span>
-                                    <button type="button" class="icon-btn fmt-btn" data-fmt="bold" title="Bold"><i class="ph ph-text-bolder"></i></button>
-                                    <button type="button" class="icon-btn fmt-btn" data-fmt="italic" title="Italic"><i class="ph ph-text-italic"></i></button>
-                                    <button type="button" class="icon-btn fmt-btn" data-fmt="strike" title="Strikethrough"><i class="ph ph-text-strikethrough"></i></button>
-                                    <button type="button" class="icon-btn fmt-btn" data-fmt="link" title="Link"><i class="ph ph-link"></i></button>
-                                    <button type="button" class="icon-btn fmt-btn" data-fmt="code" title="Code block"><i class="ph ph-code"></i></button>
-                                    <button type="button" class="icon-btn fmt-btn" data-fmt="ol" title="Numbered list"><i class="ph ph-list-numbers"></i></button>
-                                    <button type="button" class="icon-btn fmt-btn" data-fmt="ul" title="Bulleted list"><i class="ph ph-list"></i></button>
+                                    <button type="button" class="icon-btn fmt-btn" data-fmt="bold" title="Bold" aria-label="Bold"><i class="ph ph-text-bolder"></i></button>
+                                    <button type="button" class="icon-btn fmt-btn" data-fmt="italic" title="Italic" aria-label="Italic"><i class="ph ph-text-italic"></i></button>
+                                    <button type="button" class="icon-btn fmt-btn" data-fmt="strike" title="Strikethrough" aria-label="Strikethrough"><i class="ph ph-text-strikethrough"></i></button>
+                                    <button type="button" class="icon-btn fmt-btn" data-fmt="link" title="Link" aria-label="Link"><i class="ph ph-link"></i></button>
+                                    <button type="button" class="icon-btn fmt-btn" data-fmt="code" title="Code block" aria-label="Code block"><i class="ph ph-code"></i></button>
+                                    <button type="button" class="icon-btn fmt-btn" data-fmt="ol" title="Numbered list" aria-label="Numbered list"><i class="ph ph-list-numbers"></i></button>
+                                    <button type="button" class="icon-btn fmt-btn" data-fmt="ul" title="Bulleted list" aria-label="Bulleted list"><i class="ph ph-list"></i></button>
                                 </div>
                                 <div class="composer-tools-right">
-                                    <button type="submit" class="icon-btn send-btn" title="Send">
+                                    <button type="submit" class="icon-btn send-btn" title="Send" aria-label="Send">
                                         <i class="ph ph-paper-plane-right"></i>
                                     </button>
                                 </div>
@@ -370,7 +371,7 @@
             <section class="plexisuite-shell hidden" id="plexisuite-shell" aria-label="PlexiSuite" aria-hidden="true">
                 <header class="plexisuite-header">
                     <div class="plexisuite-brand">
-                        <div class="plexisuite-brand-mark" aria-hidden="true"><i class="ph ph-squares-four"></i></div>
+                        <div class="plexisuite-brand-mark" aria-hidden="true"><img src="/favicon.svg" alt="" class="plexisuite-brand-img"></div>
                         <div>
                             <p class="plexisuite-eyebrow">Plexichat core</p>
                             <h1 id="plexisuite-title">PlexiSuite</h1>
@@ -437,7 +438,7 @@
                             id="artifacts-new-btn"
                             type="button"
                             title="New artifact"
-                        >
+                         aria-label="New artifact">
                             <i class="ph ph-plus"></i>
                         </button>
                         <button
@@ -483,17 +484,17 @@
                     </div>
                 </div>
 
-                <div class="artifacts-list" id="artifacts-list"></div>
+                <div class="artifacts-list" id="artifacts-list" aria-live="polite"></div>
             </aside>
 
-            <aside class="members-sidebar hidden" id="members-sidebar">
+            <aside class="members-sidebar hidden" id="members-sidebar" aria-label="Members">
                 <div class="members-header">
                     <h3>Members</h3>
                     <span class="members-subtitle" id="members-sidebar-subtitle"
                         >Online now</span
                     >
                 </div>
-                <div class="members-list" id="members-list"></div>
+                <div class="members-list" id="members-list" role="list" aria-live="polite"></div>
             </aside>
         </div>
 
@@ -516,7 +517,7 @@
                     <span class="mobile-nav-label">Friends</span>
                 </button>
                 <button type="button" class="mobile-nav-item" id="nav-suite">
-                    <span class="mobile-nav-icon"><i class="ph ph-squares-four"></i></span>
+                    <span class="mobile-nav-icon"><img src="/favicon.svg" alt="" class="mobile-nav-logo" /></span>
                     <span class="mobile-nav-label">Suite</span>
                 </button>
                 <button type="button" class="mobile-nav-item" id="nav-settings">
@@ -538,7 +539,7 @@
             <div class="modal-overlay"></div>
             <div class="modal-content">
                 <div class="modal-header">
-                    <button class="close-btn" data-close><i class="ph ph-x"></i></button>
+                    <button class="close-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
                 <div class="profile-content">
                     <div class="profile-banner"></div>
@@ -583,7 +584,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2>Add a Server</h2>
-                    <button class="icon-btn" data-close><i class="ph ph-x"></i></button>
+                    <button class="icon-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
                 <div class="modal-body text-center">
                     <p class="modal-description">
@@ -610,7 +611,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2>Create Your Server</h2>
-                    <button class="icon-btn" data-close><i class="ph ph-x"></i></button>
+                    <button class="icon-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
                 <form id="create-server-form">
                     <div class="form-group">
@@ -719,7 +720,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2>Join a Server</h2>
-                    <button class="icon-btn" data-close><i class="ph ph-x"></i></button>
+                    <button class="icon-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
                 <form id="join-server-form">
                     <div class="form-group">
@@ -759,7 +760,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2 id="channel-modal-title">Create Channel</h2>
-                    <button class="icon-btn" data-close><i class="ph ph-x"></i></button>
+                    <button class="icon-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
                 <form id="create-channel-form">
                     <div class="form-group">
@@ -847,8 +848,15 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2>Add Friend</h2>
-                    <button class="icon-btn" data-close><i class="ph ph-x"></i></button>
+                    <button class="icon-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
+                <div class="friend-modal-tabs">
+                    <button type="button" class="friend-tab active" data-tab="search">Search</button>
+                    <button type="button" class="friend-tab" data-tab="scan">Scan QR</button>
+                    <button type="button" class="friend-tab" data-tab="qr">My QR Code</button>
+                </div>
+                <!-- Search tab -->
+                <div class="friend-tab-content active" id="friend-search-tab">
                 <form id="add-friend-form">
                     <div class="form-group">
                         <label for="friend-identifier"
@@ -888,6 +896,39 @@
                         </button>
                     </div>
                 </form>
+                </div>
+                <!-- Scan QR tab -->
+                <div class="friend-tab-content" id="friend-scan-tab">
+                    <p class="form-help">Scan a friend's QR code to add them.</p>
+                    <div class="qr-scanner-container">
+                        <div id="qr-scanner-preview" class="qr-scanner-preview">
+                            <video id="qr-scanner-video" autoplay playsinline muted></video>
+                            <div class="qr-scanner-overlay">
+                                <div class="qr-scanner-frame"></div>
+                            </div>
+                        </div>
+                        <div id="qr-scanner-status" class="qr-scanner-status">
+                            <span class="status-text">Click to start camera</span>
+                        </div>
+                        <div class="qr-scanner-actions">
+                            <button type="button" class="btn btn-primary" id="start-qr-scanner">
+                                <i class="ph ph-qr-code"></i> Start Scanner
+                            </button>
+                            <button type="button" class="btn btn-secondary hidden" id="stop-qr-scanner">
+                                Stop Scanner
+                            </button>
+                        </div>
+                        <div class="error-message" id="qr-scanner-error"></div>
+                    </div>
+                </div>
+                <!-- My QR Code tab -->
+                <div class="friend-tab-content" id="friend-qr-tab">
+                    <p class="form-help">Share your QR code to let others add you as a friend.</p>
+                    <div class="friend-qr-container">
+                        <div id="friend-qr-code" class="qr-code-display"></div>
+                        <p class="qr-username" id="qr-username"></p>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -897,7 +938,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2>Invite Friends</h2>
-                    <button class="icon-btn" data-close><i class="ph ph-x"></i></button>
+                    <button class="icon-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
                 <div class="modal-body">
                     <div class="form-group">
@@ -953,7 +994,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2>Message Read By</h2>
-                    <button class="icon-btn" data-close><i class="ph ph-x"></i></button>
+                    <button class="icon-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
                 <div class="modal-body">
                     <div id="readers-list-content" class="readers-list">
@@ -969,7 +1010,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2>Create Poll</h2>
-                    <button class="icon-btn" data-close><i class="ph ph-x"></i></button>
+                    <button class="icon-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
                 <form id="create-poll-form">
                     <div class="form-group">
@@ -1061,7 +1102,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2>Convert to artifact</h2>
-                    <button class="icon-btn" data-close><i class="ph ph-x"></i></button>
+                    <button class="icon-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
                 <div class="modal-body">
                     <p class="convert-to-edit-message">This file isn't an artifact yet. Convert it to an artifact to edit?</p>
@@ -1116,9 +1157,6 @@
 
         <!-- Artifact Code/Text Editor Modal (created dynamically by artifact-editor.js) -->
 
-        <!-- Third Party -->
-        <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
-
         <!-- Main App — Vite bundled -->
         <script type="module" src="/js/entry-main.js"></script>
         <script type="module" src="/js/app.js"></script>
@@ -1129,7 +1167,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2>Export Transcript</h2>
-                    <button class="icon-btn" data-close><i class="ph ph-x"></i></button>
+                    <button class="icon-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
                 <div class="modal-body">
                     <div class="form-group">
@@ -1176,7 +1214,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2>Authorize Application</h2>
-                    <button class="icon-btn" data-close><i class="ph ph-x"></i></button>
+                    <button class="icon-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
                 <div class="modal-body">
                     <div class="oauth-app-icon" id="oauth-app-icon"><i class="ph ph-robot"></i></div>
@@ -1203,7 +1241,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2>Artifact</h2>
-                    <button class="icon-btn" data-close><i class="ph ph-x"></i></button>
+                    <button class="icon-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
                 <div class="modal-body" id="artifact-detail-body"></div>
                 <div class="modal-actions">

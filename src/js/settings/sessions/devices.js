@@ -1,0 +1,139 @@
+/**
+ * Settings Module - Device management
+ * @module settings/sessions/devices
+ *
+ * Lists the devices the account has signed in from, and lets the user rename
+ * or forget one. Trust/untrust is not offered here: the trust routes take a
+ * device fingerprint, and `GET /auth/devices` does not return one, so a
+ * fingerprint is only available for the device that is signing in.
+ * See docs/a136-to-a217-gap-and-build-plan.md.
+ */
+
+import { formatDate, settingsEscapeHtml, settingsEscapeAttribute } from '../utils.js';
+import { PlexiAPI } from '../../api.js';
+// Windowed rendering for the server-controlled device list. Exposes
+// window.BoundedList so a hostile/oversized /auth/devices response cannot
+// mount one DOM node (and format one date) per device.
+import '../../ui/bounded-list.js';
+
+/**
+ * Loads the known devices into `#devices-list`.
+ * @async
+ * @function
+ * @export
+ * @name loadDevices
+ */
+export async function loadDevices() {
+    const container = document.getElementById('devices-list');
+    if (!container) return;
+
+    const result = await PlexiAPI.getDevices();
+
+    if (result && result.error) {
+        window.BoundedList.dispose(container);
+        container.innerHTML = '<p>Unable to load devices.</p>';
+        return;
+    }
+
+    const devices = Array.isArray(result) ? result : [];
+
+    if (devices.length === 0) {
+        window.BoundedList.dispose(container);
+        container.innerHTML = '<p class="text-muted">No devices recorded yet. They appear after your next sign-in.</p>';
+        return;
+    }
+
+    if (!container.dataset.deviceHandlerBound) {
+        container.addEventListener('click', (event) => {
+            const rename = event.target.closest('.rename-device-btn');
+            if (rename) {
+                renameDevice(rename.dataset.deviceId, rename.dataset.deviceName || '');
+                return;
+            }
+            const revoke = event.target.closest('.revoke-device-btn');
+            if (revoke) {
+                revokeDevice(revoke.dataset.deviceId);
+            }
+        });
+        container.dataset.deviceHandlerBound = 'true';
+    }
+
+    // Mount only a bounded window of device rows. The template below is byte
+    // for byte the old full render (same static escapers and date formatter),
+    // so escaping is unchanged; formatDate is now only called for mounted rows.
+    window.BoundedList.render(container, devices, {
+        getKey: (device, index) => `device:${index}:${String(device?.id ?? '')}`,
+        createItem: (device) => {
+            const name = device.name || device.device_type || 'Unknown device';
+            const trusted = device.trusted === true;
+            const template = document.createElement('template');
+            template.innerHTML = `
+                <div class="session-item device-item" data-device-id="${settingsEscapeAttribute(device.id)}">
+                    <div class="session-info">
+                        <div class="session-device">${settingsEscapeHtml(name)}${trusted ? ' <span class="device-trusted">(trusted)</span>' : ''}</div>
+                        <div class="session-details">
+                            <span>First seen: ${formatDate(device.first_seen_at)}</span>
+                            <span>Last seen: ${formatDate(device.last_seen_at)}</span>
+                        </div>
+                    </div>
+                    <div class="device-actions">
+                        <button class="btn btn-small rename-device-btn" type="button"
+                            data-device-id="${settingsEscapeAttribute(device.id)}"
+                            data-device-name="${settingsEscapeAttribute(device.name || '')}">Rename</button>
+                        <button class="btn btn-small btn-danger revoke-device-btn" type="button"
+                            data-device-id="${settingsEscapeAttribute(device.id)}">Forget</button>
+                    </div>
+                </div>
+            `;
+            return template.content.firstElementChild;
+        },
+    });
+}
+
+/**
+ * Renames a device after prompting for the new name.
+ * @async
+ * @function
+ * @export
+ * @name renameDevice
+ */
+export async function renameDevice(deviceId, currentName) {
+    const name = prompt('Device name:', currentName || '');
+    if (name === null) return;
+    const trimmed = name.trim();
+    if (!trimmed || trimmed === currentName) return;
+
+    const result = await PlexiAPI.renameDevice(deviceId, trimmed);
+    if (result && result.error) {
+        window.showToast('Failed to rename device: ' + result.error.message, 'error');
+        return;
+    }
+
+    window.showToast('Device renamed.', 'success');
+    await loadDevices();
+}
+
+/**
+ * Forgets a device after confirmation.
+ * @async
+ * @function
+ * @export
+ * @name revokeDevice
+ */
+export async function revokeDevice(deviceId) {
+    if (!confirm('Forget this device? Every session created from it is revoked and it stops skipping two-factor prompts.')) return;
+
+    const result = await PlexiAPI.revokeDevice(deviceId);
+    if (result && result.error) {
+        window.showToast('Failed to forget device: ' + result.error.message, 'error');
+        return;
+    }
+
+    window.showToast('Device forgotten.', 'success');
+    await loadDevices();
+}
+
+// Attach for backward compatibility with the other settings pages.
+window.loadDevices = loadDevices;
+window.renameDevice = renameDevice;
+window.revokeDevice = revokeDevice;

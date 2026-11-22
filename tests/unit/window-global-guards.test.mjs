@@ -57,7 +57,10 @@ function collectLocalNames(source) {
     for (const match of source.matchAll(/\b(?:function|const|let|var|class)\s+([A-Za-z_$][\w$]*)/g)) {
         names.add(match[1]);
     }
-    for (const match of source.matchAll(/\b(?:const|let|var)\s*[{[]([^}\]]*)[}\]]\s*=/g)) {
+    // Non-greedy body so destructuring defaults that themselves contain
+    // brackets (e.g. `fields = []`) don't cut the match short and hide later
+    // bindings such as `validate = null`.
+    for (const match of source.matchAll(/\b(?:const|let|var)\s*[{[]([\s\S]*?)[}\]]\s*=/g)) {
         for (const token of match[1].matchAll(/[A-Za-z_$][\w$]*/g)) names.add(token[0]);
     }
     for (const match of source.matchAll(/\bfunction\s*[\w$]*\s*\(([^)]*)\)/g)) {

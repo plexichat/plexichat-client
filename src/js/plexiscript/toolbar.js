@@ -2,6 +2,7 @@
 // by W3-RFB refactor. Behavior-preserving: cross-section references
 // resolve late through `ctx` so initialization order never matters.
 import { getContent as getContentModule, setLanguage as setLanguageModule, setFontSize as setFontSizeModule, setWordWrap as setWordWrapModule, setLineNumbers as setLineNumbersModule } from "../plexiscript/editor.js";
+import { openSafePrintWindow } from "../ui/safe-popup.js";
 
 export function createToolbar(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -15,16 +16,23 @@ export function createToolbar(ctx) {
   function toggleMinimap(...a) { return ctx.toggleMinimap(...a); }
   function toggleTerminal(...a) { return ctx.toggleTerminal(...a); }
   function clearTerminal(...a) { return ctx.clearTerminal(...a); }
+  function setTerminalFilter(...a) { return ctx.setTerminalFilter(...a); }
   function runCode(...a) { return ctx.runCode(...a); }
   function downloadFile(...a) { return ctx.downloadFile(...a); }
   function showCompletions(...a) { return ctx.showCompletions(...a); }
   function renderFileTabs(...a) { return ctx.renderFileTabs(...a); }
   function addNewFile(...a) { return ctx.addNewFile(...a); }
+  function openQuickOpen(...a) { return ctx.openQuickOpen(...a); }
+  function toggleSplitView(...a) { return ctx.toggleSplitView(...a); }
   function openFileFromDiskAction(...a) { return ctx.openFileFromDiskAction(...a); }
   function saveToStash(...a) { return ctx.saveToStash(...a); }
   function openFromStash(...a) { return ctx.openFromStash(...a); }
   function openCommitPanel(...a) { return ctx.openCommitPanel(...a); }
   function toggleBreakpointAtCursor(...a) { return ctx.toggleBreakpointAtCursor(...a); }
+  function stepIntoDebug(...a) { return ctx.stepIntoDebug(...a); }
+  function stepOverDebug(...a) { return ctx.stepOverDebug(...a); }
+  function stepOutDebug(...a) { return ctx.stepOutDebug(...a); }
+  function resumeDebug(...a) { return ctx.resumeDebug(...a); }
   function renderBreakpointMarks(...a) { return ctx.renderBreakpointMarks(...a); }
   function runDebug(...a) { return ctx.runDebug(...a); }
   function onTerminalInputKeydown(...a) { return ctx.onTerminalInputKeydown(...a); }
@@ -71,6 +79,7 @@ export function createToolbar(ctx) {
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-lines" title="Line Numbers"><i class="ph ph-number-square-eight"></i></button>' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-wrap" title="Word Wrap"><i class="ph ph-text-aa"></i></button>' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-minimap" title="Minimap"><i class="ph ph-map-trifold"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-split-view" title="Split editor"><i class="ph ph-columns"></i></button>' +
         '</div>' +
         '<div class="plexiscript-toolbar-group">' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-find" title="Find (Ctrl+F)"><i class="ph ph-magnifying-glass"></i></button>' +
@@ -84,6 +93,7 @@ export function createToolbar(ctx) {
         '</div>' +
         '<div class="plexiscript-toolbar-group">' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-new-file" title="New file"><i class="ph ph-file-plus"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-quick-open" title="Quick open (Ctrl+P)"><i class="ph ph-magnifying-glass"></i></button>' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-open-file" title="Open file from disk"><i class="ph ph-folder-open"></i></button>' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-open-stash" title="Open file from PlexiStash"><i class="ph ph-archive"></i></button>' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-save-stash" title="Save to PlexiStash"><i class="ph ph-cloud-arrow-up"></i></button>' +
@@ -127,7 +137,7 @@ export function createToolbar(ctx) {
     $(MODAL_ID + "-print").addEventListener("click", function () {
       if (!state.editor) return;
       var content = getContentModule();
-      var win = window.open("", "_blank");
+      var win = openSafePrintWindow();
       if (!win) return;
       win.document.write("<!DOCTYPE html><html><head><meta charset='utf-8'><title>" + escapeHtmlText(state.filename || "Code") + "</title>");
       // Coerce cloud-synced fontSize to a finite number before CSS interpolation (mirror plexiscribe JSON-stringify safety); reject style-breaking payloads.
@@ -179,6 +189,10 @@ export function createToolbar(ctx) {
     $(MODAL_ID + "-terminal-toggle").addEventListener("click", toggleTerminal);
     var clearTerminalBtn = $(MODAL_ID + "-terminal-clear");
     if (clearTerminalBtn) clearTerminalBtn.addEventListener("click", clearTerminal);
+    var filterLevel = $(MODAL_ID + "-terminal-filter-level");
+    if (filterLevel) filterLevel.addEventListener("change", function () { setTerminalFilter({ level: this.value }); });
+    var filterQuery = $(MODAL_ID + "-terminal-filter-query");
+    if (filterQuery) filterQuery.addEventListener("input", function () { setTerminalFilter({ query: this.value }); });
 
     $(MODAL_ID + "-font-minus").addEventListener("click", function () {
       state.fontSize = Math.max(8, state.fontSize - 1);
@@ -204,12 +218,19 @@ export function createToolbar(ctx) {
           e.preventDefault();
           toggleBreakpointAtCursor();
         }
+        if (e.key === "F5") { e.preventDefault(); resumeDebug(); }
+        if (e.key === "F10") { e.preventDefault(); stepOverDebug(); }
+        if (e.key === "F11") { e.preventDefault(); if (e.shiftKey) stepOutDebug(); else stepIntoDebug(); }
       });
     }
 
     // Multi-file project + local version control + debugger.
     var newFileBtn = $(MODAL_ID + "-new-file");
     if (newFileBtn) newFileBtn.addEventListener("click", addNewFile);
+    var quickOpenBtn = $(MODAL_ID + "-quick-open");
+    if (quickOpenBtn) quickOpenBtn.addEventListener("click", openQuickOpen);
+    var splitBtn = $(MODAL_ID + "-split-view");
+    if (splitBtn) splitBtn.addEventListener("click", toggleSplitView);
     var openFileBtn = $(MODAL_ID + "-open-file");
     if (openFileBtn) openFileBtn.addEventListener("click", openFileFromDiskAction);
     var openStashBtn = $(MODAL_ID + "-open-stash");

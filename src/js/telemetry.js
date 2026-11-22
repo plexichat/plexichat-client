@@ -18,7 +18,14 @@ var PlexiTelemetry = window.PlexiTelemetry || {
         // Opt-in: telemetry stays off until the user explicitly enables it in
         // settings. An unset preference must never imply consent, so no default
         // is written to storage here.
-        const storedSetting = localStorage.getItem('plexichat-telemetry-enabled');
+        let storedSetting = null;
+        try {
+            storedSetting = localStorage.getItem('plexichat-telemetry-enabled');
+        } catch {
+            // Storage can be blocked (private mode, embedded webview). Consent
+            // cannot be read, so stay opted out rather than throwing out of
+            // init() and leaving wrapApiRequest uninstalled.
+        }
         this.enabled = storedSetting === 'true';
 
         if (this.enabled) {
@@ -38,7 +45,11 @@ var PlexiTelemetry = window.PlexiTelemetry || {
      */
     setEnabled(enabled) {
         this.enabled = enabled;
-        localStorage.setItem('plexichat-telemetry-enabled', enabled ? 'true' : 'false');
+        try {
+            localStorage.setItem('plexichat-telemetry-enabled', enabled ? 'true' : 'false');
+        } catch {
+            // Blocked storage: the in-memory flag still governs this session.
+        }
 
         if (enabled) {
             this.startFlushTimer();
@@ -133,6 +144,13 @@ var PlexiTelemetry = window.PlexiTelemetry || {
                 this.flush();
             }
         } catch (error) {
+            // A rejected fetch (offline, DNS failure, aborted request) used to
+            // drop the spliced entries on the floor; put them back like the
+            // non-2xx path so a later flush can still deliver them.
+            const remaining = this.maxBufferSize - this.buffer.length;
+            if (remaining > 0) {
+                this.buffer.unshift(...entries.slice(0, remaining));
+            }
             // Silently fail - telemetry should not impact user experience
             console.debug('Telemetry flush failed:', error.message);
         }

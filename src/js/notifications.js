@@ -3,6 +3,54 @@
  * Handles browser notifications, in-app notifications, and sounds
  */
 
+// Notification ids, titles and previews are server/gateway-controlled and are
+// interpolated into innerHTML below. Use the statically imported escapers so a
+// replaced `window.escapeHtml` / `window.escapeAttribute` bridge cannot turn
+// that render into a stored-XSS sink.
+import { escapeHtml, escapeAttribute } from './ui/sanitize.js';
+
+// `renderNotifications()` is a hot path: every addNotification / markRead /
+// markAllRead / load rebuilds the whole dropdown. The stored feed is already
+// capped at 100 rows (`_pruneToNewest`), but mounting all 100 still formatted
+// 100 timestamps, rendered 100 avatars and bound 200 listeners on *every*
+// render. The dropdown can only show a handful of rows at once, so mount only
+// the newest window. The full feed stays in memory for unread counts/badge
+// parity; only the DOM is bounded.
+const MAX_RENDERED_NOTIFICATIONS = 30;
+
+// Pure values derived from notification fields are memoized across re-renders.
+// The cache is keyed by the primitive inputs, never by the notification object
+// (those are replaced by spread merges in addNotification /
+// addServerNotification), and namespaced per value kind so an id string can
+// never collide with a title, preview or timestamp. Bounded so a hostile feed
+// of unique values cannot grow it without limit.
+const DERIVED_CACHE_LIMIT = 256;
+const _derivedCache = new Map();
+function cachedDerived(kind, keyInput, compute) {
+    const key = `${kind}\u0000${keyInput}`;
+    if (_derivedCache.has(key)) return _derivedCache.get(key);
+    const value = compute();
+    if (_derivedCache.size >= DERIVED_CACHE_LIMIT) _derivedCache.clear();
+    _derivedCache.set(key, value);
+    return value;
+}
+function cachedEscapeAttribute(value) {
+    const raw = String(value ?? '');
+    return cachedDerived('attr', raw, () => escapeAttribute(raw));
+}
+function cachedEscapeHtml(value) {
+    const raw = String(value ?? '');
+    return cachedDerived('html', raw, () => escapeHtml(raw));
+}
+function cachedFormatTimestamp(createdAt) {
+    const tsKey = Number(createdAt) || 0;
+    // Relative formatters ("2m ago") depend on the wall clock as well as the
+    // timestamp. Bucketing the key by minute keeps the label fresh (never more
+    // than a minute stale) while still making bursts of re-renders cache hits.
+    const clockBucket = Math.floor(Date.now() / 60000);
+    return cachedDerived('time', `${tsKey}:${clockBucket}`, () => formatTimestamp(createdAt));
+}
+
 var NotificationManager = window.NotificationManager || {
     permission: 'default',
     soundEnabled: true,
@@ -13,6 +61,15 @@ var NotificationManager = window.NotificationManager || {
     _storageKey() {
         const userId = window.AppState?.currentUser?.id;
         return userId ? `${this._STORAGE_KEY}:${String(userId)}` : this._STORAGE_KEY;
+    },
+    // Muted-channel ids are per-user preferences. Persisting them under one
+    // global key leaked a shared browser profile's mute list across accounts:
+    // switching users silently inherited (and then overwrote) another user's
+    // mutes. Scope the key the same way the notification feed is scoped.
+    _MUTED_STORAGE_KEY: 'plexichat-muted-channels',
+    _mutedStorageKey() {
+        const userId = window.AppState?.currentUser?.id;
+        return userId ? `${this._MUTED_STORAGE_KEY}:${String(userId)}` : this._MUTED_STORAGE_KEY;
     },
     _initialized: false,
     _lastCount: 0,
@@ -40,9 +97,19 @@ var NotificationManager = window.NotificationManager || {
         if (this._initialized) return;
         this._initialized = true;
 
-        // Load settings from localStorage
-        this.soundEnabled = localStorage.getItem('plexichat-sound-enabled') !== 'false';
-        this.browserEnabled = localStorage.getItem('plexichat-browser-notif') !== 'false';
+        // Load settings from localStorage. A blocked storage area used to
+        // throw here, aborting init() before the UI handlers, the notification
+        // load and the sound setup ran; the documented defaults apply instead.
+        let soundPref;
+        let browserPref;
+        try {
+            soundPref = localStorage.getItem('plexichat-sound-enabled');
+            browserPref = localStorage.getItem('plexichat-browser-notif');
+        } catch {
+            // Both stay undefined, which reads as enabled below.
+        }
+        this.soundEnabled = soundPref !== 'false';
+        this.browserEnabled = browserPref !== 'false';
         
         // Load muted channels
         this.loadMutedChannels();
@@ -101,8 +168,9 @@ var NotificationManager = window.NotificationManager || {
         
         btn?.addEventListener('click', async (e) => {
             e.stopPropagation();
-            dropdown?.classList.toggle('hidden');
-            
+            const hidden = dropdown?.classList.toggle('hidden');
+            btn.setAttribute('aria-expanded', String(!hidden));
+
             // Request permission on first interaction if not yet decided
             if (this.browserEnabled && 'Notification' in window && Notification.permission === 'default') {
                 this.permission = await Notification.requestPermission();
@@ -113,6 +181,7 @@ var NotificationManager = window.NotificationManager || {
         document.addEventListener('click', (e) => {
             if (!e.target.closest('.notification-bell') && !e.target.closest('.notification-dropdown')) {
                 dropdown?.classList.add('hidden');
+                btn?.setAttribute('aria-expanded', 'false');
             }
         });
         
@@ -233,8 +302,13 @@ var NotificationManager = window.NotificationManager || {
 
     _messageFromLink(link) {
         if (!link) return null;
-        const m = link.match(/\/([^/]+)\/?$/);
-        return m ? m[1] : null;
+        // `/channels/{server}/{channel}/{message}` ends in the message id.
+        // The channel-less `/channels/{server}/{channel}` form ends in a
+        // *channel* id, and returning that as the message id scrolled to
+        // nothing (or to an unrelated message that happened to share the id).
+        const parts = String(link).split(/[?#]/)[0].split('/').filter(Boolean);
+        if (parts.length !== 4 || parts[0] !== 'channels') return null;
+        return parts[3];
     },
 
     addServerNotification(notif) {
@@ -277,19 +351,40 @@ var NotificationManager = window.NotificationManager || {
             return;
         }
         
-        list.innerHTML = this.notifications.map(notif => `
-            <div class="notification-item ${notif.read ? '' : 'unread'}" data-id="${notif.id}">
-                <div class="notification-avatar" id="notif-avatar-${notif.id}"></div>
+        // `notif.id`, `notif.title` and `notif.content_preview` come from the
+        // server/gateway and are interpolated into quoted HTML attributes and
+        // text nodes. A single `"` in an id used to break out of `data-id`/`id`
+        // and inject arbitrary markup + event handlers into the dropdown
+        // (stored XSS). These helpers used to be read from the mutable
+        // `window.escapeAttribute` / `window.escapeHtml` bridges at render
+        // time; any script on the page could replace those with identity
+        // functions and re-open the sink. The aliases below are thin memoizers
+        // that still call the statically imported escapers, so escaping cannot
+        // be weakened at runtime (the cache key is the raw input value).
+        // Only the newest window is mounted. `_pruneToNewest` keeps the feed
+        // sorted newest-first, so slicing the head is exactly what the previous
+        // full render showed first — the visible markup is byte-for-byte
+        // unchanged, only the tail that was never on screen is skipped.
+        const visible = this.notifications.slice(0, MAX_RENDERED_NOTIFICATIONS);
+
+        const escAttr = cachedEscapeAttribute;
+        const escText = cachedEscapeHtml;
+
+        list.innerHTML = visible.map(notif => {
+            const safeId = escAttr(notif.id);
+            return `
+            <div class="notification-item ${notif.read ? '' : 'unread'}" data-id="${safeId}" role="button" tabindex="0">
+                <div class="notification-avatar" id="notif-avatar-${safeId}"></div>
                 <div class="notification-content">
-                    <div class="notification-title">${window.escapeHtml(notif.title || 'New notification')}</div>
-                    <div class="notification-preview">${window.escapeHtml(notif.content_preview || '')}</div>
-                    <div class="notification-time">${formatTimestamp(notif.created_at)}</div>
+                    <div class="notification-title">${escText(notif.title || 'New notification')}</div>
+                    <div class="notification-preview">${escText(notif.content_preview || '')}</div>
+                    <div class="notification-time">${escText(cachedFormatTimestamp(notif.created_at))}</div>
                 </div>
             </div>
-        `).join('');
+        `; }).join('');
         
-        // Render avatars and add click handlers
-        this.notifications.forEach(notif => {
+        // Render avatars and add click handlers for the mounted window only.
+        visible.forEach(notif => {
             const avatarEl = document.getElementById(`notif-avatar-${notif.id}`);
             if (avatarEl && typeof renderAvatar === 'function') {
                 try {
@@ -301,7 +396,7 @@ var NotificationManager = window.NotificationManager || {
         });
 
         list.querySelectorAll('.notification-item').forEach(item => {
-            item.addEventListener('click', () => {
+            const open = () => {
                 const id = item.dataset.id;
                 const notif = this.notifications.find(
                     (n) => String(n.id) === String(id)
@@ -314,6 +409,12 @@ var NotificationManager = window.NotificationManager || {
                     if (dropdown) dropdown.classList.add('hidden');
                 }
                 this.markRead(id);
+            };
+            item.addEventListener('click', open);
+            item.addEventListener('keydown', (e) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                e.preventDefault();
+                open();
             });
         });
     },
@@ -398,7 +499,13 @@ var NotificationManager = window.NotificationManager || {
     // Show browser notification. ``target`` (optional) carries the source
     // { channel_id, message_id, link } so a click can navigate (F10).
     showBrowserNotification(title, body, icon = null, tag = null, target = null) {
-        if (!this.browserEnabled || Notification.permission !== 'granted') return;
+        // `Notification` is missing in some webviews and older iOS Safari, and
+        // in any page served over plain http off-localhost. Touching it
+        // unguarded threw a ReferenceError on every incoming message, which
+        // also aborted the caller before the in-app path ran.
+        if (!this.browserEnabled) return;
+        if (typeof window.Notification === 'undefined') return;
+        if (window.Notification.permission !== 'granted') return;
         if (document.hasFocus()) return; // Don't show if window is focused
         
         const options = {
@@ -476,19 +583,33 @@ var NotificationManager = window.NotificationManager || {
     mutedChannels: new Set(),
     
     loadMutedChannels() {
+        // Always start empty. Switch accounts to a user who has never muted a
+        // channel and there is nothing stored under their key -- without this
+        // reset the previous user's in-memory mutes carried straight over.
+        this.mutedChannels = new Set();
         try {
-            const stored = localStorage.getItem('plexichat-muted-channels');
+            const stored = localStorage.getItem(this._mutedStorageKey());
             if (stored) {
-                this.mutedChannels = new Set(JSON.parse(stored));
+                const parsed = JSON.parse(stored);
+                // Keep read/parse defensive: a tampered or corrupt entry must
+                // not grow an unbounded set of non-string ids.
+                this.mutedChannels = new Set(
+                    (Array.isArray(parsed) ? parsed : []).slice(-200).map(String)
+                );
             }
         } catch (e) {
             console.warn('Failed to load muted channels:', e);
         }
     },
-    
+
     saveMutedChannels() {
         try {
-            localStorage.setItem('plexichat-muted-channels', JSON.stringify([...this.mutedChannels]));
+            // Cap the persisted list: a long-lived profile that has visited
+            // many channels must not accumulate an unbounded mute map.
+            localStorage.setItem(
+                this._mutedStorageKey(),
+                JSON.stringify([...this.mutedChannels].slice(-200))
+            );
         } catch (e) {
             console.warn('Failed to save muted channels:', e);
         }
@@ -613,16 +734,28 @@ var NotificationManager = window.NotificationManager || {
     // Settings
     setSoundEnabled(enabled) {
         this.soundEnabled = enabled;
-        localStorage.setItem('plexichat-sound-enabled', enabled);
+        // Safari's private mode and a full quota both throw on write; the
+        // setting still applies to this session, it just will not persist.
+        try {
+            localStorage.setItem('plexichat-sound-enabled', enabled);
+        } catch (err) {
+            console.warn('Failed to persist sound setting:', err);
+        }
     },
     
     setBrowserEnabled(enabled) {
         this.browserEnabled = enabled;
-        localStorage.setItem('plexichat-browser-notif', enabled);
-        
-        if (enabled && this.permission === 'default') {
-            Notification.requestPermission().then(p => this.permission = p);
+        try {
+            localStorage.setItem('plexichat-browser-notif', enabled);
+        } catch (err) {
+            console.warn('Failed to persist notification setting:', err);
         }
+        if (!enabled) return;
+        if (typeof window.Notification === 'undefined') return;
+        if (this.permission !== 'default') return;
+        window.Notification.requestPermission()
+            .then((p) => { this.permission = p; })
+            .catch((err) => console.warn('Notification permission request failed:', err));
     }
 };
 window.NotificationManager = NotificationManager;

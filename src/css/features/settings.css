@@ -204,7 +204,7 @@
     margin-top: 8px;
     color: var(--text-muted);
     text-align: center;
-    font-size: 11px;
+    font-size: var(--text-2xs);
 }
 
 /* Artifact settings */
@@ -219,7 +219,7 @@
 #whiteboard-section .setting-field label {
   display: block;
   margin-bottom: 4px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: #9ca3af;
 }
 
@@ -231,7 +231,7 @@
   border-radius: 4px;
   background: #111827;
   color: #e6e6e6;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 /* ==================== 2FA Setup ==================== */
@@ -263,7 +263,7 @@
 
 .manual-entry {
     text-align: center;
-    font-size: 13px;
+    font-size: 0.8125rem;
     color: var(--text-muted);
     margin-bottom: 20px;
 }
@@ -292,7 +292,7 @@
 }
 
 .backup-codes-section p {
-    font-size: 13px;
+    font-size: 0.8125rem;
     margin-bottom: 12px;
 }
 
@@ -319,6 +319,13 @@
     margin-bottom: var(--space-md);
 }
 
+/* The device list is windowed: only a bounded number of rows are mounted.
+   Give it its own scroll viewport so the off-screen rows remain reachable. */
+#devices-list.sessions-list {
+    max-height: 60vh;
+    overflow-y: auto;
+}
+
 /* ==================== Feedback Form ==================== */
 .rating-stars {
     display: flex;
@@ -327,7 +334,7 @@
 }
 
 .rating-stars .star {
-    font-size: 24px;
+    font-size: var(--text-2xl);
     color: var(--text-muted);
     cursor: pointer;
     transition: var(--transition);
@@ -344,7 +351,7 @@
 
 .feedback-status {
     margin-bottom: 12px;
-    font-size: 13px;
+    font-size: 0.8125rem;
 }
 
 .feedback-status .status-ok {
@@ -732,15 +739,15 @@
     font-weight: 600;
 }
 
-.data-export-status.pending { background: rgb(255, 193, 7, 0.15); color: #ffc107; }
-.data-export-status.approved { background: rgb(0, 123, 255, 0.15); color: #4da3ff; }
-.data-export-status.generating { background: rgb(0, 123, 255, 0.18); color: #4da3ff; }
-.data-export-status.ready { background: rgb(40, 167, 69, 0.18); color: #5fdd7d; }
-.data-export-status.downloaded { background: rgb(40, 167, 69, 0.12); color: #8ee0a1; }
-.data-export-status.failed { background: rgb(220, 53, 69, 0.18); color: #ff7a85; }
-.data-export-status.cancelled { background: rgb(108, 117, 125, 0.18); color: #adb5bd; }
-.data-export-status.denied { background: rgb(220, 53, 69, 0.12); color: #ff7a85; }
-.data-export-status.expired { background: rgb(108, 117, 125, 0.12); color: #adb5bd; }
+.data-export-status.pending { background: var(--warning-soft, rgb(255, 193, 7, 0.15)); color: var(--warning); }
+.data-export-status.approved { background: var(--accent-soft, rgb(0, 123, 255, 0.15)); color: var(--accent); }
+.data-export-status.generating { background: var(--accent-soft, rgb(0, 123, 255, 0.18)); color: var(--accent); }
+.data-export-status.ready { background: var(--success-soft, rgb(40, 167, 69, 0.18)); color: var(--success); }
+.data-export-status.downloaded { background: var(--success-soft, rgb(40, 167, 69, 0.12)); color: var(--success); }
+.data-export-status.failed { background: var(--error-soft, rgb(220, 53, 69, 0.18)); color: var(--error); }
+.data-export-status.cancelled { background: var(--text-muted-soft, rgb(108, 117, 125, 0.18)); color: var(--text-muted); }
+.data-export-status.denied { background: var(--error-soft, rgb(220, 53, 69, 0.12)); color: var(--error); }
+.data-export-status.expired { background: var(--text-muted-soft, rgb(108, 117, 125, 0.12)); color: var(--text-muted); }
 
 .data-export-item-actions {
     display: flex;
@@ -774,7 +781,7 @@
     color: #fff;
     text-align: center;
     line-height: 18px;
-    font-size: 11px;
+    font-size: var(--text-2xs);
     cursor: help;
     margin-left: var(--space-xs);
     position: relative;
@@ -782,6 +789,10 @@
 
 .setting-tooltip:hover::after {
     content: attr(title);
+
+    /* Informational tooltip only: never let it intercept clicks meant for the
+       settings controls it floats over (matches the canonical .tooltip). */
+    pointer-events: none;
     position: absolute;
     bottom: 120%;
     left: 50%;
@@ -790,7 +801,7 @@
     color: #f9fafb;
     padding: 6px 10px;
     border-radius: 4px;
-    font-size: 12px;
+    font-size: var(--text-xs);
     max-width: 280px;
     white-space: normal;
     z-index: 100;

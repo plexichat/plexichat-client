@@ -26,7 +26,10 @@ test('disabling push answers a refused unregister before clearing the token', ()
   const body = handler('#disable-push-btn');
   const call = body.indexOf('PlexiAPI.unregisterPushToken(');
   const guard = body.indexOf('res.error');
-  const clear = body.indexOf("localStorage.removeItem('plexi_push_token')");
+  const clear = [
+    "localStorage.removeItem('plexi_push_token')",
+    "removeStorage('plexi_push_token')",
+  ].map((call) => body.indexOf(call)).find((at) => at !== -1) ?? -1;
   const success = body.indexOf("showToast('Push notifications disabled'");
   assert.ok(call !== -1, 'the unregister is called');
   assert.ok(guard !== -1, 'the {error} result is read');

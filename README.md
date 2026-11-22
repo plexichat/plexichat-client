@@ -65,7 +65,7 @@ Bookmarks, scheduled messages, and message forwarding are implemented in `src/js
    npm install
    ```
 
-The app version is `a.1.0-133`. See `plexichat-client/package.json:3`.
+The app version is `1.0.0a147`. See `plexichat-client/package.json:3`.
 
 ## Develop
 
@@ -239,19 +239,19 @@ plexichat-client/
 ## Releases
 
 A release is a tag, not a merge. Tag a commit on `dev` with the shared version
-scheme (`a.1.0-133`, `b.1.1-4`, …) and push the tag:
+scheme (`1.0.0a147`, `1.0.0b1`, …) and push the tag:
 
 ```bash
 git checkout dev && git pull
-git tag -a a.1.0-133 -m "a.1.0-133"
-git push origin a.1.0-133
+git tag -a 1.0.0a147 -m "1.0.0a147"
+git push origin 1.0.0a147
 ```
 
 That tag pipeline merges `dev` into `master` (`create_merge_request` requires the
 release tag and ignores a green `dev` pipeline without one), builds Vite, pushes
 the nginx bundle, and publishes `dist.zip` to GitLab Releases. `master` then cuts
 a build marker `<version>-build<pipeline id>` from `validate_master_and_tag`,
-with the prefix read from `package.json` (`a.1.0-build<pipeline id>` today); that
+with the prefix read from `package.json` (`1.0.0-build<pipeline id>` today); that
 marker starts no pipeline and does not match the release pattern.
 
 To install a published build:

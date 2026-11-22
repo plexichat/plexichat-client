@@ -8,9 +8,34 @@
  * module is loaded through the existing `import './websocket'` path.
  *
  * All helpers referenced below (handleNewMessage, showToast,
- * escapeHtml, LiveUpdate, NotificationManager, ...) are window
- * globals registered by their own modules.
+ * LiveUpdate, NotificationManager, ...) are window globals registered by
+ * their own modules. Escaping/CSS-selector helpers are imported statically
+ * from ui/sanitize.js instead: the `window.escapeHtml`,
+ * `window.escapeAttribute` and `window.escapeCssSelector` bridges are plain
+ * writable globals that any page script (or DOM clobbering of a named
+ * element) can replace with a no-op. Routing gateway-controlled payloads
+ * through those bridges turned the innerHTML sinks below into stored XSS.
  */
+import { escapeHtml, escapeAttribute, escapeCssSelector } from './ui/sanitize.js';
+
+// Payload fields below are interpolated into an HTML attribute. Escape with
+// the statically imported escaper, never a mutable window bridge. A hostile
+// `message_id` could otherwise break out of a `data-*` attribute and inject
+// markup (or, with a clobbered bridge, be emitted completely unescaped).
+function escapeGatewayAttr(value) {
+    return escapeAttribute(value == null ? '' : String(value));
+}
+
+// Gateway presence status (READY.user.presence.status and PRESENCE_UPDATE.status)
+// is server-controlled and is interpolated into the user-panel `className`
+// below. A crafted value such as "online hidden admin-badge" injected arbitrary
+// CSS classes (UI redressing / hiding security-relevant UI). Whitelist the
+// tokens the client actually styles; anything unknown degrades to "offline",
+// the same fallback members.js uses for server presence.
+const PRESENCE_CLASS_TOKENS = new Set(['online', 'idle', 'dnd', 'invisible', 'offline']);
+function safePresenceClass(status) {
+    return PRESENCE_CLASS_TOKENS.has(status) ? status : 'offline';
+}
 
 /**
  * Route a gateway DISPATCH event to its client-side handler.
@@ -19,31 +44,43 @@
  * @param {object} data - Event payload
  */
 export function handleGatewayDispatch(manager, eventType, data) {
+    // A malformed DISPATCH frame can omit `d` or carry a non-object payload.
+    // Without this guard the first `data.<field>` deref throws, and onMessage's
+    // catch silently aborts the rest of the frame (dropping the event).
+    if (!data || typeof data !== 'object' || Array.isArray(data)) data = {};
     switch (eventType) {
         case 'READY': {
-            // The dedup floor was already reset for this fresh session
-            // in the DISPATCH handler above (it must be cleared before
-            // the READY frame itself is evaluated, or READY would be
-            // swallowed by a stale sequence from the previous session).
-            // Pin the floor at READY's own sequence so nothing older
-            // can slip through.
-            if (manager.lastSequence) manager.lastAppliedSequence = manager.lastSequence;
+            // The dedup floor is owned by the ingress (websocket.js): it is
+            // cleared before READY is evaluated and pinned to *READY's own*
+            // frame sequence there. Do NOT re-adopt `manager.lastSequence`
+            // here. After a re-identify an unsequenced/malformed READY leaves
+            // the previous session's high-water mark in `lastSequence`;
+            // adopting it would pin the floor above every event of the fresh
+            // session and freeze the client until the old cursor is passed.
             manager.sessionId = data.session_id;
             if (data.user) {
                 AppState.currentUser = data.user;
                 updateUserPanel();
             }
             // Update the user panel status display based on server-provided data or local fallback
-            const status = data.user?.presence?.status || localStorage.getItem('plexichat-connected-status') || 'online';
+            // Storage can be refused (private mode, policy). A throw here aborted
+            // the rest of the READY dispatch, so read the fallback defensively.
+            let savedStatus = 'online';
+            try {
+                savedStatus = localStorage.getItem('plexichat-connected-status') || 'online';
+            } catch {
+                // Keep the online default.
+            }
+            const status = data.user?.presence?.status || savedStatus;
             const displayStatus = status === 'invisible' ? 'offline' : status;
 
             const statusDisplay = document.getElementById('status-display');
             const presenceDot = document.getElementById('user-presence-dot');
             if (statusDisplay) {
-                statusDisplay.textContent = typeof formatUserStatus !== 'undefined' ? formatUserStatus(displayStatus) : (displayStatus.charAt(0).toUpperCase() + displayStatus.slice(1));
+                statusDisplay.textContent = typeof window.formatUserStatus === 'function' ? window.formatUserStatus(displayStatus) : (displayStatus.charAt(0).toUpperCase() + displayStatus.slice(1));
             }
             if (presenceDot) {
-                presenceDot.className = `presence-dot ${displayStatus}`;
+                presenceDot.className = `presence-dot ${safePresenceClass(displayStatus)}`;
             }
 
             AppState.currentUserStatus = status;
@@ -196,19 +233,26 @@ export function handleGatewayDispatch(manager, eventType, data) {
                 if (list) {
                     const empty = list.querySelector('.feature-empty');
                     if (empty) empty.remove();
-                    const exists = list.querySelector(`[data-bookmark-id="${data.bookmark_id}"]`);
+                    // Compare dataset values directly instead of interpolating
+                    // a server-supplied id into a CSS selector, where quotes or
+                    // brackets could inject a second selector.
+                    const bookmarkId = data.bookmark_id == null ? '' : String(data.bookmark_id);
+                    const exists = Array.prototype.some.call(
+                        list.querySelectorAll('.feature-list-item'),
+                        (row) => row.dataset.bookmarkId === bookmarkId,
+                    );
                     if (!exists && data.message_id) {
                         const item = document.createElement('div');
                         item.className = 'feature-list-item';
-                        item.dataset.bookmarkId = data.bookmark_id || '';
+                        item.dataset.bookmarkId = bookmarkId;
                         item.innerHTML = `
                             <div class="feature-item-icon"><i class="ph ph-bookmark"></i></div>
                             <div class="feature-item-content">
-                                <div class="feature-item-title">${window.escapeHtml(data.label || (data.message_content || '').substring(0, 80) || 'Bookmarked message')}</div>
-                                <div class="feature-item-preview">${window.escapeHtml((data.message_content || '').substring(0, 120))}</div>
+                                <div class="feature-item-title">${escapeHtml(data.label || (data.message_content || '').substring(0, 80) || 'Bookmarked message')}</div>
+                                <div class="feature-item-preview">${escapeHtml((data.message_content || '').substring(0, 120))}</div>
                                 <div class="feature-item-meta">${typeof formatTimestamp === 'function' ? formatTimestamp(data.created_at) : ''}</div>
                             </div>
-                            <button class="icon-btn feature-item-remove" data-bookmark-msg-id="${data.message_id}" title="Remove bookmark">&times;</button>
+                            <button class="icon-btn feature-item-remove" data-bookmark-msg-id="${escapeGatewayAttr(data.message_id)}" title="Remove bookmark">&times;</button>
                         `;
                         const removeBtn = item.querySelector('.feature-item-remove');
                         if (removeBtn && typeof PlexiAPI !== 'undefined') {
@@ -320,7 +364,7 @@ export function handleGatewayDispatch(manager, eventType, data) {
                     statusDisplay.textContent = data.custom_status || statusText;
                 }
                 if (presenceDot) {
-                    presenceDot.className = `presence-dot ${data.status}`;
+                    presenceDot.className = `presence-dot ${safePresenceClass(data.status)}`;
                 }
             }
             // Update friend list presence indicators

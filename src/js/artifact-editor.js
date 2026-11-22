@@ -148,12 +148,18 @@ var ArtifactEditor = (function () {
         const myId = String(me.id != null ? me.id : me.user_id);
         // Author can always edit their own artifact.
         if (artifact && String(artifact.author_id) === myId) return true;
-        // Server permission `artifact.edit` overrides otherwise.
+        // Server permission `artifact.edit` overrides otherwise. Grant keys are
+        // read from OWN properties only: a polluted Object.prototype that
+        // supplies `artifact.edit` must not fabricate edit rights.
         const perms = me.permissions || me.server_permissions || {};
-        if (typeof perms === "object" && perms["artifact.edit"]) return true;
+        if (typeof perms === "object"
+            && Object.prototype.hasOwnProperty.call(perms, "artifact.edit")
+            && perms["artifact.edit"]) return true;
         if (window.AppState && window.AppState.currentServer) {
             const sp = window.AppState.currentServer.permissions;
-            if (sp && sp["artifact.edit"]) return true;
+            if (sp && typeof sp === "object"
+                && Object.prototype.hasOwnProperty.call(sp, "artifact.edit")
+                && sp["artifact.edit"]) return true;
         }
         return false;
     }
@@ -577,7 +583,7 @@ var ArtifactEditor = (function () {
         modal.className = "modal artifact-editor-modal hidden";
         modal.innerHTML = `
             <div class="modal-overlay" data-close></div>
-            <div class="modal-content artifact-editor-content">
+            <div class="modal-content artifact-editor-content" role="dialog" aria-modal="true" aria-labelledby="${MODAL_ID}-title">
                 <div class="modal-header artifact-editor-header">
                     <div class="artifact-editor-title-wrap">
                         <i class="ph ph-code"></i>
@@ -585,15 +591,15 @@ var ArtifactEditor = (function () {
                     </div>
                     <div class="artifact-editor-header-actions">
                         <span id="${MODAL_ID}-live" class="artifact-editor-live"></span>
-                        <button class="icon-btn" data-close title="Close"><i class="ph ph-x"></i></button>
+                        <button class="icon-btn" data-close title="Close" aria-label="Close"><i class="ph ph-x"></i></button>
                     </div>
                 </div>
-                <div class="artifact-editor-toolbar">
+                <div class="artifact-editor-toolbar" role="toolbar" aria-label="Editor tools">
                     <label class="artifact-editor-field">
                         <span>Language</span>
-                        <select id="${MODAL_ID}-language" class="form-input"></select>
+                        <select id="${MODAL_ID}-language" class="form-input" aria-label="Language"></select>
                     </label>
-                    <span id="${MODAL_ID}-status" class="artifact-editor-status"></span>
+                    <span id="${MODAL_ID}-status" class="artifact-editor-status" role="status" aria-live="polite"></span>
                     <div class="artifact-editor-toolbar-spacer"></div>
                     <button id="${MODAL_ID}-save" class="btn btn-primary" type="button">
                         <i class="ph ph-floppy-disk"></i> Save

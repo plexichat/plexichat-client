@@ -2,7 +2,7 @@
  * Arity-table audit.
  *
  * ``arity.js`` moves the fixed-arity check ahead of argument evaluation; the
- * server engine mirrors it as ``_ARITY`` in ``_formula_core.py``. The two
+ * server engine mirrors it as ``_ARITY`` in ``_formula_core/arity.py``. The two
  * tables have to stay in step, and every function that enforces an argument
  * count in its own body has to be covered by the table -- otherwise a
  * wrong-arity call with an error operand leaks the error instead of answering
@@ -80,7 +80,7 @@ test('every in-body arity guard is tabled or self-checking', () => {
         [],
         'these functions enforce an argument count in their body but are not in '
         + 'arity.js: add the bounds to the table (and the server mirror in '
-        + '_formula_core.py) or record the name as self-checking',
+        + '_formula_core/arity.py) or record the name as self-checking',
     );
 });
 
@@ -95,14 +95,14 @@ const CLIENT_ONLY = new Set([
     'WRAPCOLS', 'WRAPROWS',
 ]);
 
-const SERVER_CORE = join('src', 'core', 'suite', 'sum', '_formula_core.py');
+const SERVER_CORE = join('src', 'core', 'suite', 'sum', '_formula_core/arity.py');
 
 /** Parse the server's ``_ARITY`` literal into a name -> [min, max, step] map. */
 function parseServerArity(source) {
     const block = source.match(
         /_ARITY:\s*Dict\[str,\s*Tuple\[int,\s*Optional\[int\],\s*Optional\[int\]\]\]\s*=\s*\{([\s\S]*?)\n\}/,
     );
-    assert.ok(block, 'could not find the _ARITY table in _formula_core.py');
+    assert.ok(block, 'could not find the _ARITY table in _formula_core/arity.py');
     const table = new Map();
     for (const line of block[1].split('\n')) {
         const entry = line.match(

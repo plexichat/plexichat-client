@@ -42,8 +42,17 @@ var MobileManager = window.MobileManager || {
     },
 
     shouldUseMobileLayout() {
-        const forcedMobile = document.body?.dataset.layoutMode === 'mobile' ||
-            localStorage.getItem('plexichat-layout-mode') === 'mobile';
+        let forcedMobile = document.body?.dataset.layoutMode === 'mobile';
+        if (!forcedMobile) {
+            try {
+                forcedMobile = localStorage.getItem('plexichat-layout-mode') === 'mobile';
+            } catch {
+                // Storage can be blocked (private mode, embedded webview).
+                // Throwing here aborted init(), which left the keyboard and
+                // overlay handlers unattached, so fall back to the viewport.
+                forcedMobile = false;
+            }
+        }
         const touchViewport = window.innerWidth <= this.breakpoint ||
             ('ontouchstart' in window && window.innerWidth <= 1024);
         return forcedMobile || touchViewport;
@@ -338,11 +347,8 @@ var MobileManager = window.MobileManager || {
                     break;
                 case 'nav-suite':
                     this.closeAllSidebars();
-                    if (typeof window.openSuiteHome === 'function') {
-                        void window.openSuiteHome();
-                    } else {
-                        window.location.hash = 'app=plexichat';
-                    }
+                    // Open the standalone suite so the rail and ribbon persist.
+                    window.location.href = '/suite';
                     break;
                 case 'nav-settings':
                     window.location.href = '/settings';
@@ -858,7 +864,10 @@ var MobileManager = window.MobileManager || {
 
     setActiveNav(activeId = 'nav-home') {
         document.querySelectorAll('.mobile-nav-item').forEach(item => {
-            item.classList.toggle('active', item.id === activeId);
+            const active = item.id === activeId;
+            item.classList.toggle('active', active);
+            if (active) item.setAttribute('aria-current', 'page');
+            else item.removeAttribute('aria-current');
         });
     },
 

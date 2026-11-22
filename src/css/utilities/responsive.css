@@ -13,7 +13,13 @@
 @media (hover: none) and (pointer: coarse) {
     .icon-btn,
     .header-action-btn,
-    .mobile-nav-item {
+    .mobile-nav-item,
+    .message-actions button,
+    .reaction,
+    .reaction-pill,
+    .modal-close,
+    .toast-dismiss,
+    .feature-item-remove {
         min-width: 44px;
         min-height: 44px;
     }
@@ -66,7 +72,11 @@ body.mobile-layout .app-container {
     flex: 0 1 auto;
     height: 100dvh;
     padding-top: 0;
-    transition: height 0.2s ease;
+
+    /* No height transition here: the inline height mobile.js applies when the
+       on-screen keyboard opens is a real layout change. Tweening it used to
+       re-layout the whole shell every frame; the sidebars below still animate
+       with transform/opacity, which stay on the compositor. */
 }
 
 body.mobile-layout .server-sidebar,
@@ -183,7 +193,7 @@ body.mobile-layout .content-header-actions .icon-btn {
 /* Ensure the message input is tall enough for touch on mobile */
 body.mobile-layout #message-input {
     min-height: 44px;
-    font-size: 16px; /* Prevents iOS zoom on focus */
+    font-size: var(--text-base); /* Prevents iOS zoom on focus */
 }
 
 /* Make composer buttons touch-friendly */
@@ -288,12 +298,12 @@ body.mobile-layout .mobile-nav-item.active {
 }
 
 body.mobile-layout .mobile-nav-icon {
-    font-size: 18px;
+    font-size: var(--text-lg);
     line-height: 1;
 }
 
 body.mobile-layout .mobile-nav-label {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     font-weight: 600;
 }
 
@@ -417,7 +427,7 @@ body.mobile-layout .welcome-actions .btn {
 
 .mobile-server-name,
 .mobile-server-action span {
-    font-size: 12px;
+    font-size: var(--text-xs);
     font-weight: 600;
     text-align: center;
 }
@@ -480,7 +490,7 @@ body.settings-page.mobile-layout .settings-mobile-header .hamburger {
 
 body.settings-page.mobile-layout .settings-container {
     flex-direction: column;
-    height: 100vh;
+    height: 100dvh;
 }
 
 body.settings-page.mobile-layout .settings-sidebar {
@@ -496,6 +506,7 @@ body.settings-page.mobile-layout .settings-sidebar {
     background: var(--bg-secondary);
     box-shadow: 2px 0 8px rgb(0, 0, 0, 0.3);
     overflow-y: auto;
+    contain: layout paint;
 }
 
 body.settings-page.mobile-layout .settings-sidebar.open {
@@ -524,6 +535,7 @@ body.settings-page.mobile-layout .settings-main {
     padding: var(--space-md);
     overflow-y: auto;
     width: 100%;
+    contain: layout paint;
 }
 
 body.settings-page.mobile-layout .settings-section {

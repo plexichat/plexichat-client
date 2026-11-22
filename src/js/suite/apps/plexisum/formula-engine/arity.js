@@ -16,7 +16,7 @@
  *
  * The table is the client engine's own declared arity -- the constraints its
  * function bodies already enforce -- with the ``*IFS`` pair-count forms added
- * by hand. The server engine mirrors it (``_ARITY`` in ``_formula_core.py``),
+ * by hand. The server engine mirrors it (``_ARITY`` in ``_formula_core/arity.py``),
  * so the two must stay in step; the exhaustive sweep in
  * ``tests/unit/formula-sweep.test.mjs`` fails if they drift.
  */

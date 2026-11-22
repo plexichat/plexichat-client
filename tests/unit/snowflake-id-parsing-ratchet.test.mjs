@@ -45,7 +45,9 @@ function balancedArg(src, openIndex) {
 
 export function findIdCoercions(src, file = '<inline>') {
   const hits = [];
-  const call = /(Number|parseInt|parseFloat)\(/g;
+  // The lookbehind keeps `safeUserIdNumber(...)` (a name, not a coercion)
+  // from matching on its tail.
+  const call = /(?<![\w$])(Number|parseInt|parseFloat)\(/g;
   let match;
   while ((match = call.exec(src))) {
     const openIndex = match.index + match[0].length - 1;

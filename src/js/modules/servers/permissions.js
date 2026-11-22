@@ -3,6 +3,8 @@
  * Permission calculation helpers extracted from servers.js
  */
 
+const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+
 /**
  * Check if the current user has a permission in a server
  * @param {string} serverId - Server ID
@@ -12,28 +14,41 @@
 function hasPermission(serverId, permission) {
     if (!serverId) return false;
 
-    // Server owner always has all permissions
+    // Server owner always has all permissions. Require BOTH ids to be present:
+    // without this guard a server with no owner_id and a not-yet-loaded user
+    // make String(undefined) === String(undefined) and grant owner rights.
     const server = AppState.servers.find(s => String(s.id) === String(serverId));
-    if (server && String(server.owner_id) === String(AppState.currentUser?.id)) {
+    const ownerId = server?.owner_id;
+    const viewerId = AppState.currentUser?.id;
+    if (server && ownerId != null && viewerId != null && String(ownerId) === String(viewerId)) {
         return true;
     }
 
-    const perms = AppState.permissions?.[serverId];
-    if (!perms) return false;
+    // `serverId` can originate from a URL / invite / server payload, and the
+    // permissions map is populated with `AppState.permissions[serverId] = perms`.
+    // An inherited lookup (`__proto__`, `constructor`, or a polluted
+    // Object.prototype) must never be treated as a real grant: read only own
+    // properties, both for the per-server map and for each permission key.
+    const permissionsMap = AppState.permissions;
+    if (!permissionsMap || !hasOwn(permissionsMap, serverId)) return false;
+    const perms = permissionsMap[serverId];
+    if (!perms || typeof perms !== 'object') return false;
+
+    const grant = (key) => hasOwn(perms, key) && !!perms[key];
 
     // Administrator bypass
-    if (perms['administrator']) return true;
+    if (grant('administrator')) return true;
 
     // Direct match
-    if (perms[permission]) return true;
+    if (grant(permission)) return true;
 
     // Wildcard match
     const parts = permission.split('.');
     if (parts.length > 1) {
-        if (perms[`${parts[0]}.*`]) return true;
+        if (grant(`${parts[0]}.*`)) return true;
     }
 
-    return !!perms['*'];
+    return grant('*');
 }
 
 // Available permissions reference (used in role management).

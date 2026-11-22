@@ -2,8 +2,36 @@
  * Plexichat Server Member Management
  */
 
+// Windowed rendering for large rosters. Exposes window.BoundedList; the member
+// list uses it to cap mounted rows instead of building a node per member.
+import './ui/bounded-list.js';
+// Bounded LRU memoization of the pure per-row render derivations (presence
+// token, escaped initials/name, sanitized avatar colour). The guards still run
+// on every miss; see ui/member-render-safety.js for the full rationale.
+import {
+    normalizePresenceStatus,
+    safeMemberRow,
+} from './ui/member-render-safety.js';
+
 function getSafeRoleColor(color) {
     return typeof color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(color) ? color : '';
+}
+
+// Gateway member chunks are untrusted. Bound both the number of entries one
+// chunk may contribute and the size of the accumulated roster so a hostile or
+// malformed payload cannot grow memory without limit (or blank the sidebar by
+// poisoning the cached array with a non-array/non-object value).
+const MAX_MEMBERS_PER_CHUNK = 5000;
+const MAX_MEMBERS_PER_SERVER = 50000;
+
+// Web storage can be refused (private mode, policy). Reading the last chosen
+// status must not abort the member list that is being enriched.
+function readStoredStatus() {
+    try {
+        return localStorage.getItem('plexichat-connected-status');
+    } catch {
+        return null;
+    }
 }
 
 async function loadMembers(serverId) {
@@ -39,7 +67,7 @@ async function loadMembers(serverId) {
         // Check if this is the current user - use their known status
         if (memberId === String(AppState.currentUser?.id)) {
             const currentStatus = AppState.currentUserStatus || 
-                                  localStorage.getItem('plexichat-connected-status') || 
+                                  readStoredStatus() || 
                                   'online';
             member.presence = { status: currentStatus };
             return;
@@ -67,26 +95,37 @@ async function loadMembers(serverId) {
  * Handle batch of members received via WebSocket
  */
 function handleMembersChunk(data) {
-    const serverId = data.guild_id;
-    const members = data.members || [];
-    
+    const serverId = data?.guild_id;
     if (!serverId) return;
-    
-    // If it's the first chunk (index 0), reset the list
-    if (data.chunk_index === 0) {
-        AppState.members[serverId] = members;
-    } else {
-        // Otherwise append and deduplicate
-        const existing = AppState.members[serverId] || [];
-        members.forEach(m => {
-            const mId = String(m.user_id || m.id);
-            if (!existing.find(ex => String(ex.user_id || ex.id) === mId)) {
-                existing.push(m);
-            }
-        });
-        AppState.members[serverId] = existing;
+
+    // A non-array `members` value used to be stored wholesale on chunk 0;
+    // renderMembersList then called .filter() on it and threw, blanking the
+    // entire member sidebar. Keep only real member objects with a usable id
+    // and cap the per-chunk input before anything reaches the cache/DOM.
+    const members = Array.isArray(data?.members)
+        ? data.members
+            .filter(m => m && typeof m === 'object' && (m.user_id != null || m.id != null))
+            .slice(0, MAX_MEMBERS_PER_CHUNK)
+        : [];
+
+    // Reset on the first chunk, or when the cached value is not an array
+    // (e.g. poisoned by an earlier malformed payload or another caller).
+    if (data.chunk_index === 0 || !Array.isArray(AppState.members[serverId])) {
+        AppState.members[serverId] = [];
     }
-    
+
+    const existing = AppState.members[serverId];
+    // Use a Set keyed by value: an object keyed by the server-supplied id
+    // would inherit Object.prototype entries ("__proto__", "constructor", ...).
+    const seen = new Set(existing.map(m => String(m?.user_id || m?.id)));
+    for (const m of members) {
+        if (existing.length >= MAX_MEMBERS_PER_SERVER) break;
+        const mId = String(m.user_id || m.id);
+        if (seen.has(mId)) continue;
+        seen.add(mId);
+        existing.push(m);
+    }
+
     // Render if we're looking at this server
     if (String(AppState.currentServer?.id) === String(serverId)) {
         renderMembersList(serverId);
@@ -107,92 +146,110 @@ async function loadRolesForMembers(serverId) {
 function renderMembersList(serverId) {
     const list = document.getElementById('members-list');
     if (!list) return;
-    
+
     const members = AppState.members[serverId] || [];
     const serverRoles = AppState.roles?.[serverId] || [];
-    
+
     // Get hoisted roles sorted by position
     const hoistedRoles = serverRoles
         .filter(r => r.hoist && !r.is_default)
         .sort((a, b) => (b.position || 0) - (a.position || 0));
-    
+
     const online = members.filter(m => m.presence?.status === 'online' || m.presence?.status === 'idle' || m.presence?.status === 'dnd');
     const offline = members.filter(m => !m.presence || m.presence.status === 'offline' || m.presence.status === 'invisible');
-    
-    list.innerHTML = '';
-    
+
+    // Build a flat, keyed row model in exactly the old visual order (role
+    // groups, ungrouped online, offline) and let BoundedList mount only a
+    // window of it. Headers are rows too, so the mounted-node cap covers
+    // everything, not just the member items.
+    const rows = [];
+    const pushHeader = (label, color, key) => rows.push({ type: 'header', label, color, key });
+    const pushMembers = (bucket) => bucket.forEach((member) => {
+        rows.push({
+            type: 'member',
+            member,
+            key: `member:${member.user_id ?? member.id ?? rows.length}`,
+        });
+    });
+
     // Group online members by hoisted role
     if (hoistedRoles.length > 0 && online.length > 0) {
-        const grouped = {};
+        // Role ids arrive from the server and are untrusted. Keying a plain
+        // object with one let an id such as "__proto__" / "constructor" resolve
+        // to an inherited property, so `.push()` threw and blanked the whole
+        // member list — a remotely triggerable DoS. A Map keys by value with
+        // no prototype chain, so every id is safe.
+        const grouped = new Map();
         const ungrouped = [];
-        
+
         online.forEach(member => {
             const memberRoleIds = member.roles || [];
             let assigned = false;
-            
+
             for (const role of hoistedRoles) {
                 if (memberRoleIds.includes(role.id) || memberRoleIds.includes(String(role.id))) {
-                    if (!grouped[role.id]) grouped[role.id] = [];
-                    grouped[role.id].push(member);
+                    const key = String(role.id);
+                    let bucket = grouped.get(key);
+                    if (!bucket) {
+                        bucket = [];
+                        grouped.set(key, bucket);
+                    }
+                    bucket.push(member);
                     assigned = true;
                     break;
                 }
             }
-            
+
             if (!assigned) ungrouped.push(member);
         });
-        
-        // Render hoisted role groups
+
         hoistedRoles.forEach(role => {
-            const roleMembers = grouped[role.id] || [];
+            const roleMembers = grouped.get(String(role.id)) || [];
             if (roleMembers.length > 0) {
+                pushHeader(`${role.name} — ${roleMembers.length}`, getSafeRoleColor(role.color), `header:role:${role.id}`);
+                pushMembers(roleMembers);
+            }
+        });
+
+        if (ungrouped.length > 0) {
+            pushHeader(`Online — ${ungrouped.length}`, '', 'header:online');
+            pushMembers(ungrouped);
+        }
+    } else if (online.length > 0) {
+        pushHeader(`Online — ${online.length}`, '', 'header:online');
+        pushMembers(online);
+    }
+
+    if (offline.length > 0) {
+        pushHeader(`Offline — ${offline.length}`, '', 'header:offline');
+        pushMembers(offline);
+    }
+
+    const viewportContainer = list.closest('.members-sidebar') || list;
+    window.BoundedList.render(list, rows, {
+        viewportContainer,
+        // A member row is ~44px tall; buffer/estimate only drive spacers and
+        // the window slice, the hard MAX cap is what bounds mounted nodes.
+        estimate: 44,
+        buffer: 20,
+        maxMounted: window.BoundedList.MAX_MOUNTED_ROWS,
+        getKey: (row) => row.key,
+        createItem: (row) => {
+            if (row.type === 'header') {
                 const header = document.createElement('div');
                 header.className = 'members-header';
                 const title = document.createElement('h3');
-                const roleColor = getSafeRoleColor(role.color);
-                if (roleColor) {
-                    title.style.color = roleColor;
+                if (row.color) {
+                    title.style.color = row.color;
                 }
-                title.textContent = `${role.name} — ${roleMembers.length}`;
+                title.textContent = row.label;
                 header.replaceChildren(title);
-                list.appendChild(header);
-                
-                roleMembers.forEach(member => list.appendChild(createMemberItem(member)));
+                return header;
             }
-        });
-        
-        // Render ungrouped online members
-        if (ungrouped.length > 0) {
-            const header = document.createElement('div');
-            header.className = 'members-header';
-            const title = document.createElement('h3');
-            title.textContent = `Online — ${ungrouped.length}`;
-            header.replaceChildren(title);
-            list.appendChild(header);
-            
-            ungrouped.forEach(member => list.appendChild(createMemberItem(member)));
-        }
-    } else if (online.length > 0) {
-        const header = document.createElement('div');
-        header.className = 'members-header';
-        const title = document.createElement('h3');
-        title.textContent = `Online — ${online.length}`;
-        header.replaceChildren(title);
-        list.appendChild(header);
-        
-        online.forEach(member => list.appendChild(createMemberItem(member)));
-    }
-    
-    if (offline.length > 0) {
-        const header = document.createElement('div');
-        header.className = 'members-header';
-        const title = document.createElement('h3');
-        title.textContent = `Offline — ${offline.length}`;
-        header.replaceChildren(title);
-        list.appendChild(header);
-        
-        offline.forEach(member => list.appendChild(createMemberItem(member)));
-    }
+            // createMemberItem keeps every existing escaping/attribute guard.
+            return createMemberItem(row.member);
+        },
+    });
 
     // Update the sidebar header to a single, informative title (e.g. "Members — N")
     const total = members.length;
@@ -205,34 +262,38 @@ function renderMembersList(serverId) {
 function createMemberItem(member) {
     const item = document.createElement('div');
     item.className = 'member-item';
+    item.setAttribute('role', 'listitem');
     item.dataset.userId = member.user_id || member.id;
-    
-    const status = member.presence?.status || 'offline';
-    const presenceClass = status === 'online' ? 'online' : 
-                          status === 'idle' ? 'idle' : 
-                          status === 'dnd' ? 'dnd' : 'offline';
     
     // Get member's highest role color
     const roleColor = getMemberRoleColor(member);
     
-    // Build avatar
+    // Build avatar. The per-row derivations are bounded-LRU memoized in
+    // ui/member-render-safety.js: the presence whitelist, the initials filter,
+    // the HTML escaper and the CSS-colour allowlist all still run on every
+    // cache miss, so a memo hit can only ever return an already-validated row.
     const userId = member.user_id || member.id;
     const displayName = member.nickname || member.username || 'Unknown';
-    const initials = typeof getAvatarInitials === 'function' ? getAvatarInitials(displayName) : displayName.charAt(0).toUpperCase();
-    
+    const row = safeMemberRow(displayName, member.presence?.status, getAvatarColor(userId));
+
     item.innerHTML = `
-        <div class="member-avatar" style="background: ${getAvatarColor(userId)}">
-            <span class="avatar-initials">${window.escapeHtml(initials)}</span>
-            <span class="presence-dot ${presenceClass}"></span>
+        <div class="member-avatar" style="background: ${row.avatarColor}">
+            <span class="avatar-initials">${row.initials}</span>
+            <span class="presence-dot ${row.presenceClass}"></span>
         </div>
-        <span class="member-name">${window.escapeHtml(displayName)}</span>
     `;
 
+    // The server-supplied display name goes in as text, not markup: safeMemberRow
+    // has already escaped it for HTML, so interpolating the escaped copy into a
+    // template would show entities literally, and interpolating the raw value
+    // would be the injection the SEC audit exists to catch.
+    const nameEl = document.createElement('span');
+    nameEl.className = 'member-name';
+    nameEl.textContent = displayName;
+    item.appendChild(nameEl);
+
     if (roleColor) {
-        const nameEl = item.querySelector('.member-name');
-        if (nameEl) {
-            nameEl.style.color = roleColor;
-        }
+        nameEl.style.color = roleColor;
     }
     
     // Try to load avatar by user ID
@@ -380,9 +441,9 @@ async function openMemberRolesModal(member) {
             const roleColor = getSafeRoleColor(role.color);
             const colorStyle = roleColor ? `border-left: 4px solid ${roleColor}` : '';
             return `
-                <div class="role-selection-item ${hasRole ? 'active' : ''}" data-role-id="${role.id}" style="${colorStyle}">
+                <div class="role-selection-item ${hasRole ? 'active' : ''}" data-role-id="${window.escapeAttribute(String(role.id))}" style="${colorStyle}">
                     <span>${window.escapeHtml(role.name)}</span>
-                    <input type="checkbox" ${hasRole ? 'checked' : ''}>
+                    <input type="checkbox" aria-label="${window.escapeAttribute(role.name)}" ${hasRole ? 'checked' : ''}>
                 </div>
             `;
         }).join('');
@@ -502,7 +563,7 @@ async function showMemberProfile(member) {
     // Populate presence dot
     const presenceDot = modal.querySelector('#profile-presence-dot');
     if (presenceDot) {
-        const status = presenceData.status || 'offline';
+        const status = normalizePresenceStatus(presenceData.status);
         presenceDot.className = `profile-presence-dot ${status}`;
     }
     
@@ -521,7 +582,7 @@ async function showMemberProfile(member) {
     // Populate status
     const statusEl = modal.querySelector('#profile-status');
     if (statusEl) {
-        const status = presenceData.status || 'offline';
+        const status = normalizePresenceStatus(presenceData.status);
         const statusText = presenceData.custom_status || 
                           (status === 'online' ? 'Online' : 
                            status === 'idle' ? 'Away' : 
@@ -538,16 +599,25 @@ async function showMemberProfile(member) {
         // and coerce digit-only strings (new Date('1704067200000') is
         // Invalid Date while the numeric form is valid).
         let createdAt = userData.created_at;
-        if (typeof createdAt === 'string' && /^\d+$/.test(createdAt)) {
-            createdAt = Number(createdAt);
+        // ISO strings and epoch numbers both arrive here. A missing or
+        // unparsable created_at used to fall through `undefined < 1e10`
+        // (false) into new Date(undefined), and the profile sheet then showed
+        // "Invalid Date" as if it were a real join date.
+        if (typeof createdAt === 'string') {
+            createdAt = /^\d+$/.test(createdAt) ? Number(createdAt) : Date.parse(createdAt);
         }
-        const timestamp = createdAt < 10000000000 ? createdAt * 1000 : createdAt;
+        let timestamp = Number(createdAt);
+        if (Number.isFinite(timestamp) && timestamp > 0 && timestamp < 10000000000) {
+            timestamp *= 1000;
+        }
         const date = new Date(timestamp);
-        createdAtEl.textContent = date.toLocaleDateString(undefined, {
-            year: 'numeric',
-            month: 'long',
-            day: 'numeric'
-        });
+        createdAtEl.textContent = Number.isFinite(date.getTime())
+            ? date.toLocaleDateString(undefined, {
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric'
+            })
+            : 'Unknown';
     }
     
     // Populate badges with tier limits tooltip
@@ -798,10 +868,17 @@ function showTierLimitsTooltip(event, tierName, tierLimits) {
     };
     
     const formatValue = (key, value) => {
-        if (value === -1) return 'Unlimited';
-        if (key === 'max_file_size_mb') return `${value} MB`;
-        if (key.includes('minutes')) return `${value} min`;
-        return value.toLocaleString();
+        // tier_limits comes from the server (getUser/getMyFeatures). Coerce to
+        // a finite number first: a string such as `<img src=x onerror=...>`
+        // used to flow through value.toLocaleString() (a no-op on strings)
+        // straight into the innerHTML below as live markup. Non-numeric
+        // values now render as a harmless dash.
+        const n = Number(value);
+        if (!Number.isFinite(n)) return '—';
+        if (n === -1) return 'Unlimited';
+        if (key === 'max_file_size_mb') return `${n} MB`;
+        if (key.includes('minutes')) return `${n} min`;
+        return n.toLocaleString();
     };
     
     let limitsHtml = '';
@@ -812,7 +889,7 @@ function showTierLimitsTooltip(event, tierName, tierLimits) {
             limitsHtml += `
                 <div class="tier-limit-row ${isUnlimited ? 'unlimited' : ''}">
                     <span class="tier-limit-label">${label}</span>
-                    <span class="tier-limit-value">${value}</span>
+                    <span class="tier-limit-value">${window.escapeHtml(value)}</span>
                 </div>
             `;
         }
@@ -862,6 +939,7 @@ function hideTierLimitsTooltip() {
     }
 }
 
+window.normalizePresenceStatus = normalizePresenceStatus;
 window.loadMembers = loadMembers;
 window.renderMembersList = renderMembersList;
 window.showMemberProfile = showMemberProfile;

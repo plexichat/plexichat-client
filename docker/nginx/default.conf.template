@@ -1,6 +1,10 @@
 server {
     listen 80;
     server_name _;
+    # Repeated here as well as in the shipped nginx.conf: a location or a
+    # replacement http block must never reintroduce the nginx version in a
+    # redirect or an error page.
+    server_tokens off;
     return 301 https://$host$request_uri;
 }
 
@@ -18,13 +22,31 @@ server {
     listen 443 ssl;
     server_name _;
 
+    server_tokens off;
+
     ssl_certificate /etc/nginx/certs/fullchain.pem;
     ssl_certificate_key /etc/nginx/certs/privkey.pem;
+    # Match the reference deployment (nginx.conf.example): no TLS below 1.2,
+    # no stateless ticket keys that outlive a session.
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_tickets off;
 
     # Match the backend/API request body cap (10MB). nginx's built-in default
     # is 1MB, which 413-rejects avatar/attachment/voice uploads BEFORE they
     # reach the API.
     client_max_body_size 10m;
+
+    # Bound how long a client may dribble in the request line/headers and the
+    # request body before nginx drops the connection. The built-in defaults are
+    # 60s each: with `worker_connections 1024` and `worker_processes auto`, a
+    # slowloris client can hold a worker slot for a full minute while sending
+    # bytes a few at a time, and enough of them exhaust the accept queue. 10s
+    # is far above a legitimate request on this perimeter and ends that.
+    # These govern reading the *client request* only; the 3600s
+    # proxy_read_timeout/proxy_send_timeout in /gateway still protect long-lived
+    # WebSockets once the request has been handed to the backend.
+    client_header_timeout 10s;
+    client_body_timeout 10s;
 
     # ---------------------------------------------------------------------------
     # Security headers (mirror nginx.conf.example).
@@ -48,13 +70,19 @@ server {
     #     https://api.example.com) must widen it, or the browser blocks
     #     /capabilities and /auth/* with a connect-src violation.
     #   - style-src allows inline styles so bundled pages keep working.
+    #   - base-uri and form-action are spelled out even though default-src
+    #     looks like a catch-all: neither directive falls back to default-src,
+    #     so without them an injected <base> could retarget relative URLs and
+    #     an injected <form> could post credentials to any origin. Every form
+    #     in the bundle posts to this origin (OAuth is a top-level redirect),
+    #     so 'self' is sufficient.
     # ---------------------------------------------------------------------------
     add_header Strict-Transport-Security "max-age=15768000; includeSubDomains" always;
     add_header X-Frame-Options "SAMEORIGIN" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-    add_header Permissions-Policy "geolocation=(), microphone=(self), camera=()" always;
-    add_header Content-Security-Policy "default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src ${PLEXICHAT_CONNECT_SRC}; img-src 'self' data: blob:; media-src 'self' blob:; worker-src blob:; manifest-src 'self'; frame-ancestors 'none'" always;
+    add_header Permissions-Policy "geolocation=(), microphone=(self), camera=(self)" always;
+    add_header Content-Security-Policy "default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src ${PLEXICHAT_CONNECT_SRC}; img-src 'self' data: blob:; media-src 'self' blob:; worker-src blob:; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" always;
 
     # ---------------------------------------------------------------------------
     # Compression.
@@ -104,6 +132,21 @@ server {
         # to buffer the proxied stream to do it.
         gzip off;
         proxy_pass http://backend;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Liveness probe for the container and for the scaled backend behind it.
+    # Without an exact location this fell through to `location /` and was
+    # answered with index.html -- a 200 that said "healthy" while the API was
+    # down. It uses the same upstream as /api/, so every replica set is
+    # probed through the same load balancer (and the same ip_hash stickiness)
+    # the real traffic uses. The Dockerfile HEALTHCHECK calls this URL.
+    location = /health {
+        proxy_pass http://backend/health;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
@@ -161,8 +204,8 @@ server {
         add_header X-Frame-Options "SAMEORIGIN" always;
         add_header X-Content-Type-Options "nosniff" always;
         add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-        add_header Permissions-Policy "geolocation=(), microphone=(self), camera=()" always;
-        add_header Content-Security-Policy "default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src ${PLEXICHAT_CONNECT_SRC}; img-src 'self' data: blob:; media-src 'self' blob:; worker-src blob:; manifest-src 'self'; frame-ancestors 'none'" always;
+        add_header Permissions-Policy "geolocation=(), microphone=(self), camera=(self)" always;
+        add_header Content-Security-Policy "default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src ${PLEXICHAT_CONNECT_SRC}; img-src 'self' data: blob:; media-src 'self' blob:; worker-src blob:; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" always;
     }
 
     # Entry points must always be revalidated so a new build's versioned
@@ -201,8 +244,8 @@ server {
         add_header X-Frame-Options "SAMEORIGIN" always;
         add_header X-Content-Type-Options "nosniff" always;
         add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-        add_header Permissions-Policy "geolocation=(), microphone=(self), camera=()" always;
-        add_header Content-Security-Policy "default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src ${PLEXICHAT_CONNECT_SRC}; img-src 'self' data: blob:; media-src 'self' blob:; worker-src blob:; manifest-src 'self'; frame-ancestors 'none'" always;
+        add_header Permissions-Policy "geolocation=(), microphone=(self), camera=(self)" always;
+        add_header Content-Security-Policy "default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src ${PLEXICHAT_CONNECT_SRC}; img-src 'self' data: blob:; media-src 'self' blob:; worker-src blob:; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" always;
     }
 
     location ~* \.html$ {
@@ -211,8 +254,8 @@ server {
         add_header X-Frame-Options "SAMEORIGIN" always;
         add_header X-Content-Type-Options "nosniff" always;
         add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-        add_header Permissions-Policy "geolocation=(), microphone=(self), camera=()" always;
-        add_header Content-Security-Policy "default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src ${PLEXICHAT_CONNECT_SRC}; img-src 'self' data: blob:; media-src 'self' blob:; worker-src blob:; manifest-src 'self'; frame-ancestors 'none'" always;
+        add_header Permissions-Policy "geolocation=(), microphone=(self), camera=(self)" always;
+        add_header Content-Security-Policy "default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src ${PLEXICHAT_CONNECT_SRC}; img-src 'self' data: blob:; media-src 'self' blob:; worker-src blob:; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" always;
     }
 
     location = /app {
@@ -223,12 +266,75 @@ server {
         try_files /app.html =404;
     }
 
+    # Standalone PlexiSuite shell. Without this route `/suite` falls through to
+    # `location /` and is answered with index.html -- the login SPA -- which
+    # sends the browser on to /app.html, so a 200 response was the only thing
+    # that ever arrived and PlexiSuite could not be opened at all.
+    location = /suite {
+        try_files /suite.html =404;
+    }
+
+    location ^~ /suite/ {
+        try_files /suite.html =404;
+    }
+
     location = /settings {
         try_files /settings.html =404;
     }
 
     location ^~ /settings/ {
         try_files /settings.html =404;
+    }
+
+    # Register, password reset and the OAuth callback are separate vite inputs,
+    # so each needs its own route for the same reason /suite did: without one
+    # the request falls through to `location /` and is answered with index.html
+    # -- the login SPA -- instead of the form an email or an identity provider
+    # sent the browser to. nginx.conf.example has had these routes all along;
+    # the container template was the only deployment missing them.
+    location = /register {
+        try_files /register.html =404;
+    }
+
+    location ^~ /register/ {
+        try_files /register.html =404;
+    }
+
+    location = /forgot-password {
+        try_files /forgot-password.html =404;
+    }
+
+    location ^~ /forgot-password/ {
+        try_files /forgot-password.html =404;
+    }
+
+    location = /reset-password {
+        try_files /reset-password.html =404;
+    }
+
+    location ^~ /reset-password/ {
+        try_files /reset-password.html =404;
+    }
+
+    location = /oauth-callback {
+        try_files /oauth-callback.html =404;
+    }
+
+    location ^~ /oauth-callback/ {
+        try_files /oauth-callback.html =404;
+    }
+
+    # Invite links and friend QR codes are redirects, not entry files: the app
+    # reads the code or the user id out of the query string (see
+    # handleInitialRoute in src/js/app.js). Without these two, /invite/<code>
+    # and /add-friend/<id> fall to `location /` and are answered with
+    # index.html, so the link opens the login page and the invite is lost.
+    location ~ ^/invite/(.+)$ {
+        return 302 /app.html?invite=$1;
+    }
+
+    location ~ ^/add-friend/([0-9]+)/?$ {
+        return 302 /app.html?add_friend=$1;
     }
 
     location / {

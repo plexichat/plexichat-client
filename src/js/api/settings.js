@@ -31,6 +31,22 @@ const MESSAGING_BOOLEAN_KEYS = new Set([
 ]);
 
 /**
+ * Keys that must never be used as plain-object property names. A stored
+ * settings object (JSON.parse keeps `__proto__` as an own key) or a caller can
+ * otherwise change the prototype of the coalescing queue / split buckets via
+ * bracket assignment, silently dropping writes and inheriting attacker-chosen
+ * values on later lookups.
+ */
+const UNSAFE_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const MAX_SETTING_KEY_CHARS = 512;
+
+/** True only for a key safe to use as an own property of a coalescing map. */
+function isSafeCoalesceKey(key) {
+  return typeof key === 'string' && key.length > 0 &&
+    key.length <= MAX_SETTING_KEY_CHARS && !UNSAFE_OBJECT_KEYS.has(key);
+}
+
+/**
  * Whether a key is owned by the validated messaging-settings API.
  * @param {string} key
  * @returns {boolean}
@@ -46,9 +62,12 @@ function isMessagingSettingKey(key) {
  * @returns {{messaging: Object, kv: Object}}
  */
 function splitMessagingSettings(settings) {
-  const messaging = {};
-  const kv = {};
+  // Null-prototype buckets: even if an unsafe key slips through, assigning it
+  // cannot reparent the bucket or make later lookups inherit poisoned values.
+  const messaging = Object.create(null);
+  const kv = Object.create(null);
   for (const [key, value] of Object.entries(settings || {})) {
+    if (!isSafeCoalesceKey(key)) continue;
     (isMessagingSettingKey(key) ? messaging : kv)[key] = value;
   }
   return { messaging, kv };
@@ -153,7 +172,7 @@ async function setSettingsBulk(settings) {
  */
 const SETTING_DEBOUNCE_MS = 500;
 const SETTING_MAX_WAIT_MS = 2000;
-let _settingQueue = {};
+let _settingQueue = Object.create(null);
 let _settingTimeout = null;
 let _settingWaiters = [];
 let _settingFirstQueuedAt = 0;
@@ -165,7 +184,7 @@ function _flushSettingQueue() {
     _settingTimeout = null;
   }
   const batch = { ..._settingQueue };
-  _settingQueue = {};
+  _settingQueue = Object.create(null);
   _settingFirstQueuedAt = 0;
   const waiters = _settingWaiters;
   _settingWaiters = [];
@@ -218,12 +237,18 @@ async function setSetting(key, value, coalesce = true) {
     }
     return updateMessagingSettings({ [key]: value });
   }
+  // The coalescing path uses `key` as a plain-object property name. Reject
+  // prototype-pollution keys (and non-string/oversized keys) so a bad key can
+  // never reparent the queue or be inherited by later batches.
+  if (!isSafeCoalesceKey(key)) {
+    return Promise.reject(new Error('Unsafe setting key'));
+  }
   if (!coalesce) {
     // Ordering fix: flush any pending coalesced batch first so its older
     // values do not overwrite this direct write after it lands.
     if (Object.keys(_settingQueue).length > 0) {
       const pendingBatch = { ..._settingQueue };
-      _settingQueue = {};
+      _settingQueue = Object.create(null);
       const pendingWaiters = _settingWaiters;
       _settingWaiters = [];
       if (_settingTimeout) {
@@ -324,7 +349,7 @@ async function getPasswordRequirements() {
 function clearSettingQueue() {
   if (_settingTimeout) clearTimeout(_settingTimeout);
   _settingTimeout = null;
-  _settingQueue = {};
+  _settingQueue = Object.create(null);
   _settingFirstQueuedAt = 0;
   const waiters = _settingWaiters;
   _settingWaiters = [];
@@ -351,6 +376,7 @@ export {
   MESSAGING_SETTING_KEYS,
   MESSAGING_BOOLEAN_KEYS,
   isMessagingSettingKey,
+  isSafeCoalesceKey,
   splitMessagingSettings,
   normalizeMessagingData,
   getSettings,

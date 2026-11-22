@@ -21,7 +21,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 32px;
+    font-size: 2rem;
     color: var(--text-muted);
     background-size: cover;
     background-position: center;
@@ -135,7 +135,7 @@
 }
 
 .audit-details {
-    font-size: 13px;
+    font-size: 0.8125rem;
     color: var(--text-secondary);
 }
 
@@ -286,7 +286,7 @@
     border-color: var(--accent);
 }
 
-.form-select:focus {
+.form-select:focus-visible {
     outline: none;
     border-color: var(--accent);
     box-shadow: 0 0 0 2px rgb(var(--accent-rgb), 0.2);
@@ -321,7 +321,7 @@
     font-size: var(--text-sm);
 }
 
-.permissions-toolbar input:focus {
+.permissions-toolbar input:focus-visible {
     outline: none;
     border-color: var(--accent);
     box-shadow: 0 0 0 2px rgb(var(--accent-rgb), 0.2);

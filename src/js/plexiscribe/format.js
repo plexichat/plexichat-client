@@ -21,6 +21,8 @@
  * - insertHorizontalRule -> ``insertHorizontalRule``
  */
 
+import { stripUrlControlChars } from './url-href.js';
+
 var INLINE_TAGS = {
     bold: "b",
     italic: "i",
@@ -99,11 +101,14 @@ export function replaceSelectionHtml(html) {
 }
 
 /**
- * Wrap the selection in an anchor. When nothing is selected, insert the URL
- * as the visible text instead. Returns true on success.
+ * Wrap the selection in an anchor. When nothing is selected, insert `text`
+ * (or the URL when omitted) as the visible text instead. Returns true on success.
  */
-export function wrapSelectionInLink(url) {
-    var trimmed = String(url == null ? "" : url).trim();
+export function wrapSelectionInLink(url, text) {
+    // Strip control characters before validating: the browser URL parser
+    // removes TAB/LF/CR from hrefs, so `java\nscript:` would evade the scheme
+    // regex below and execute script when the resulting link is clicked.
+    var trimmed = stripUrlControlChars(String(url == null ? "" : url).trim());
     if (!trimmed) return false;
     // Reject scriptable schemes before they ever reach the DOM (stored XSS).
     if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !/^(https?|mailto):/i.test(trimmed)) return false;
@@ -122,7 +127,8 @@ export function wrapSelectionInLink(url) {
             anchor.appendChild(range.extractContents());
         } catch {}
     } else {
-        anchor.textContent = trimmed;
+        var label = String(text == null ? "" : text).trim();
+        anchor.textContent = label || trimmed;
     }
     range.insertNode(anchor);
     range.setStartAfter(anchor);

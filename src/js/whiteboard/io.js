@@ -2,6 +2,8 @@
 // by W3-RFB refactor. Behavior-preserving: cross-section references
 // resolve late through `ctx` so initialization order never matters.
 import { buildBoardSvg } from "../whiteboard/svg.js";
+import { safeDownloadFilename } from "../suite/shared/download-filename.js";
+import { openSafePrintWindow } from "../ui/safe-popup.js";
 
 export function createBoardIo(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -20,7 +22,11 @@ export function createBoardIo(ctx) {
     var a = document.createElement("a");
     a.href = dataURL;
     var title = state.artifact && state.artifact.title ? state.artifact.title.replace(/\s+/g, "-") : "whiteboard";
-    a.download = title + ".png";
+    // A shared artifact's title is app data, not a local path. Reduce it to a
+    // single bounded basename before it becomes the suggested download name,
+    // otherwise "../../x", NUL/control characters or an over-long title leak
+    // into the save dialog (the same sink PlexiSuite already guards).
+    a.download = safeDownloadFilename(title, "whiteboard") + ".png";
     a.click();
   }
 
@@ -30,16 +36,20 @@ export function createBoardIo(ctx) {
     var a = document.createElement("a");
     a.href = dataURL;
     var title = state.artifact && state.artifact.title ? state.artifact.title.replace(/\s+/g, "-") : "whiteboard";
-    a.download = title + ".jpg";
+    a.download = safeDownloadFilename(title, "whiteboard") + ".jpg";
     a.click();
   }
 
   function exportWhiteboardPDF() {
     if (!state.canvas) return;
     var dataURL = state.canvas.toDataURL("image/png");
+    // toDataURL always returns a base64 image, but the value is interpolated
+    // into an <img src> in a popup document. Refuse anything else so a future
+    // tainted-canvas fallback cannot smuggle markup into that attribute.
+    if (typeof dataURL !== "string" || dataURL.indexOf("data:image/") !== 0) return;
     var img = new Image();
     img.onload = function () {
-      var win = window.open("", "_blank");
+      var win = openSafePrintWindow();
       if (!win) return;
       var title = state.artifact && state.artifact.title ? state.artifact.title : "Whiteboard";
       win.document.write("<!DOCTYPE html><html><head><meta charset='utf-8'><title>" + escapeHtmlText(title) + "</title>");
@@ -76,7 +86,7 @@ export function createBoardIo(ctx) {
       state.artifact && state.artifact.title
         ? state.artifact.title.replace(/\s+/g, "-")
         : "whiteboard";
-    a.download = title + ".svg";
+    a.download = safeDownloadFilename(title, "whiteboard") + ".svg";
     a.click();
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }

@@ -163,46 +163,77 @@ function serverResults(list) {
     return results;
 }
 
-/** The sweep: every registered function at arities zero through four. */
-function sweep() {
-    const engine = createFormulaEngine();
-    const formulas = [];
+// Formulas per server round trip. Small enough that a batch and its answers are
+// short-lived, large enough that python's startup is not paid per formula.
+const CHUNK_SIZE = 4000;
+
+/**
+ * Run a formula stream past both engines in bounded slices.
+ *
+ * Returns how many formulas were compared and the divergences found. Only the
+ * current slice is alive at any moment, so an exhaustive sweep costs a few MB
+ * instead of holding every formula and every server answer at once.
+ */
+function compareWithServer(engine, formulas) {
+    const divergences = [];
+    let total = 0;
+    let chunk = [];
+
+    const flush = () => {
+        if (chunk.length === 0) return;
+        const theirs = serverResults(chunk);
+        chunk.forEach((formula, index) => {
+            let ours;
+            try {
+                ours = typed(engine.evaluate(formula, resolver));
+            } catch (error) {
+                ours = { kind: 'throw', value: String(error && error.message) };
+            }
+            const other = theirs[index];
+            if (same(ours, other)) return;
+            divergences.push(
+                `${formula}   client ${describe(ours)}   server ${describe(other)}`,
+            );
+        });
+        total += chunk.length;
+        chunk = [];
+    };
+
+    for (const formula of formulas) {
+        chunk.push(formula);
+        if (chunk.length >= CHUNK_SIZE) flush();
+    }
+    flush();
+    return { total, divergences };
+}
+
+/**
+ * The sweep: every registered function at arities zero through four.
+ *
+ * Yields instead of returning an array because the four-operand battery below
+ * is 625 formulas per function; materialising every grid at once was the
+ * second-largest per-file heap in the unit suite.
+ */
+function* sweepFormulas(engine) {
     for (const name of engine.functionRegistry.keys()) {
         if (EXCLUDED.has(name)) continue;
         for (let arity = 0; arity <= 4; arity += 1) {
             for (let index = 0; index < OPERANDS.length; index += 1) {
                 const operand = OPERANDS[(index + arity) % OPERANDS.length];
-                formulas.push(`${name}(${Array(arity).fill(operand).join(',')})`);
+                yield `${name}(${Array(arity).fill(operand).join(',')})`;
             }
         }
     }
-    return { engine, formulas };
 }
 
 test('every function agrees with the server', { skip: SERVER.probeSkip }, () => {
-    const { engine, formulas } = sweep();
-    const theirs = serverResults(formulas);
-
-    const divergences = [];
-
-    formulas.forEach((formula, index) => {
-        let ours;
-        try {
-            ours = typed(engine.evaluate(formula, resolver));
-        } catch (error) {
-            ours = { kind: 'throw', value: String(error && error.message) };
-        }
-        const other = theirs[index];
-        if (same(ours, other)) return;
-        divergences.push(
-            `${formula}   client ${describe(ours)}   server ${describe(other)}`,
-        );
-    });
+    const engine = createFormulaEngine();
+    const { total, divergences } = compareWithServer(engine, sweepFormulas(engine));
 
     assert.equal(
         divergences.length,
         0,
-        `${divergences.length} of ${formulas.length} formulas answered differently `
+        `${divergences.length} of ${total} formulas answered differently `
         + '(client vs server):\n  ' + divergences.slice(0, 25).join('\n  ')
         + '\nFix the engine that is wrong, or add the agreed answer to the shared case table.',
     );
@@ -221,47 +252,27 @@ test('every function agrees with the server', { skip: SERVER.probeSkip }, () => 
 const MIXED_OPERANDS = ['1', '"x"', '1/0', 'NA()', 'A1', 'A5', 'A1:A5', '-1', '-0.5'];
 
 /** Every covered function with two different operands, and a rotating triple. */
-function mixedSweep(engine) {
-    const formulas = [];
+function* mixedFormulas(engine) {
     for (const name of engine.functionRegistry.keys()) {
         if (EXCLUDED.has(name) || OPEN_MIXED.has(name)) continue;
         for (const a of MIXED_OPERANDS) {
-            for (const b of MIXED_OPERANDS) formulas.push(`${name}(${a},${b})`);
+            for (const b of MIXED_OPERANDS) yield `${name}(${a},${b})`;
         }
         for (let base = 0; base < MIXED_OPERANDS.length; base += 1) {
             const slots = [0, 1, 2].map(
                 (index) => MIXED_OPERANDS[(base + index) % MIXED_OPERANDS.length],
             );
-            formulas.push(`${name}(${slots.join(',')})`);
+            yield `${name}(${slots.join(',')})`;
         }
     }
-    return formulas;
-}
-
-test('every covered function agrees with the server on mixed operands', { skip: SERVER.probeSkip }, () => {
+}test('every covered function agrees with the server on mixed operands', { skip: SERVER.probeSkip }, () => {
     const engine = createFormulaEngine();
-    const formulas = mixedSweep(engine);
-    const theirs = serverResults(formulas);
-
-    const divergences = [];
-    formulas.forEach((formula, index) => {
-        let ours;
-        try {
-            ours = typed(engine.evaluate(formula, resolver));
-        } catch (error) {
-            ours = { kind: 'throw', value: String(error && error.message) };
-        }
-        const other = theirs[index];
-        if (same(ours, other)) return;
-        divergences.push(
-            `${formula}   client ${describe(ours)}   server ${describe(other)}`,
-        );
-    });
+    const { total, divergences } = compareWithServer(engine, mixedFormulas(engine));
 
     assert.equal(
         divergences.length,
         0,
-        `${divergences.length} of ${formulas.length} mixed-operand formulas `
+        `${divergences.length} of ${total} mixed-operand formulas `
         + 'answered differently (client vs server):\n  '
         + divergences.slice(0, 25).join('\n  ')
         + '\nA function outside OPEN_MIXED diverged, or a listed one needs its '
@@ -283,47 +294,27 @@ test('every covered function agrees with the server on mixed operands', { skip: 
 const MIXED4_OPERANDS = ['0', '-1', '0.5', 'A1:A3', '1/0'];
 
 /** Every covered function called with four different operands. */
-function quadSweep(engine) {
-    const formulas = [];
+function* quadFormulas(engine) {
     for (const name of engine.functionRegistry.keys()) {
         if (EXCLUDED.has(name) || OPEN_MIXED.has(name)) continue;
         for (const a of MIXED4_OPERANDS) {
             for (const b of MIXED4_OPERANDS) {
                 for (const c of MIXED4_OPERANDS) {
                     for (const d of MIXED4_OPERANDS) {
-                        formulas.push(`${name}(${a},${b},${c},${d})`);
+                        yield `${name}(${a},${b},${c},${d})`;
                     }
                 }
             }
         }
     }
-    return formulas;
-}
-
-test('every covered function agrees with the server on four mixed operands', { skip: SERVER.probeSkip }, () => {
+}test('every covered function agrees with the server on four mixed operands', { skip: SERVER.probeSkip }, () => {
     const engine = createFormulaEngine();
-    const formulas = quadSweep(engine);
-    const theirs = serverResults(formulas);
-
-    const divergences = [];
-    formulas.forEach((formula, index) => {
-        let ours;
-        try {
-            ours = typed(engine.evaluate(formula, resolver));
-        } catch (error) {
-            ours = { kind: 'throw', value: String(error && error.message) };
-        }
-        const other = theirs[index];
-        if (same(ours, other)) return;
-        divergences.push(
-            `${formula}   client ${describe(ours)}   server ${describe(other)}`,
-        );
-    });
+    const { total, divergences } = compareWithServer(engine, quadFormulas(engine));
 
     assert.equal(
         divergences.length,
         0,
-        `${divergences.length} of ${formulas.length} four-operand formulas `
+        `${divergences.length} of ${total} four-operand formulas `
         + 'answered differently (client vs server):\n  '
         + divergences.slice(0, 25).join('\n  ')
         + '\nFix the engine that is wrong, or add the agreed answer to the shared case table.',

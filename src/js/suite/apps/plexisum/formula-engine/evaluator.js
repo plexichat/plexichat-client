@@ -38,6 +38,50 @@ export const MAX_LOOP_ITERATIONS = 100000;
 // an allocation the engine cannot honour. Shared with the server engine.
 export const MAX_BLOCK_CELLS = 1_048_576;
 
+// Bounded per-evaluation memo table for repeated sub-expressions. A formula
+// can contain the same subtree more than once -- (A1+B1)*(A1+B1),
+// IF(A1>0, A1*B1, A1*B1), SUM(A1:A10)+SUM(A1:A10) -- and each occurrence
+// parses into a distinct AST node that was previously evaluated from scratch.
+// The table is scoped to ONE top-level evaluate() call (cleared whenever a
+// fresh seen-set starts) so a memoised result can never outlive the cell
+// values it was computed against. It is bounded: past the cap the oldest
+// entry is evicted, so a pathological formula cannot grow memory without limit.
+const DEFAULT_MEMO_LIMIT = 4096;
+
+// A formula's text is stable even when the cells it reads change, so its
+// parsed AST can be reused across evaluations while the result cache is
+// invalidated. Bounded for the same reason as the memo table: a workbook with
+// many distinct formula strings cannot grow the cache without limit.
+const DEFAULT_PARSE_CACHE_LIMIT = 1024;
+
+// A second, longer-lived memo complements the per-evaluation table above.
+// Within one recompute batch the client evaluates many DISTINCT formula
+// strings against the same cell values, and those strings frequently share a
+// pure subtree -- e.g. IF(1,SUM(A1:A20)*2,0)+i for i in 0..199 all contain
+// SUM(A1:A20)*2. The per-evaluation table is flushed on every evaluate(), so
+// it cannot reuse that work across the calls. This table survives the calls;
+// an entry is keyed by the AST signature AND a fingerprint of the cells the
+// subtree reads, so editing a dependency simply stops the key from matching
+// (no explicit flush is needed for correctness). It is bounded (FIFO) and a
+// subtree with dynamic references (INDIRECT/OFFSET), a formula-cell
+// dependency (whose computed value the fingerprint cannot see), or more than
+// MAX_PERSISTENT_DEPS cells is skipped rather than risking a stale answer.
+const DEFAULT_PERSISTENT_MEMO_LIMIT = 512;
+const MAX_PERSISTENT_DEPS = 128;
+const PERSISTENT_FP_SKIP = Symbol('persistent-fingerprint-skip');
+const DYNAMIC_REF_FUNCTIONS = new Set(['INDIRECT', 'OFFSET', 'ADDRESS']);
+
+// A subtree containing one of these is not reproducible from its text alone:
+// a second call returns a different value even when the arguments and the
+// cells are identical. RAND()+RAND() must still draw two independent numbers
+// within a single formula.
+const VOLATILE_FUNCTIONS = new Set(['RAND', 'RANDBETWEEN', 'RANDARRAY', 'NOW', 'TODAY']);
+
+// LET/LAMBDA/INVOKE bind names in a dynamic scope stack. Their result is a
+// function of the bindings as well as the subtree text, so they are excluded
+// from memoisation (as is everything evaluated while a scope is active).
+const SCOPE_FUNCTIONS = new Set(['LET', 'LAMBDA']);
+
 // A complete signed decimal, optionally in scientific notation. Excel reads a
 // text argument as a number only when the *whole* string does: parseFloat()
 // stops at the first character it cannot read, so "2abc" was silently treated
@@ -259,12 +303,54 @@ export class FormulaEvaluator {
         this.functionRegistry = new Map();
         this.cache = new Map();
         this.used = 0;
+        // Sub-expression memo table, scoped to a single top-level evaluation.
+        // `nodeInfo` caches each node's canonical signature in a WeakMap so the
+        // (potentially deep) signature walk is paid at most once per node.
+        this.memoLimit = Number.isFinite(options.memoLimit)
+            ? Math.max(0, Math.floor(options.memoLimit))
+            : DEFAULT_MEMO_LIMIT;
+        this.memo = new Map();
+        this.nodeInfo = new WeakMap();
+        this.memoHits = 0;
+        this.memoMisses = 0;
+        // Cross-evaluation memo keyed by AST signature + dependency values.
+        // `persistentInfo` caches each node's static reference list in a
+        // WeakMap (the AST is immutable), and `_fpCellCache` memoises resolver
+        // reads within one top-level evaluation so computing a fingerprint
+        // never reads the same cell twice during that evaluation.
+        this.persistentMemoLimit = Number.isFinite(options.persistentMemoLimit)
+            ? Math.max(0, Math.floor(options.persistentMemoLimit))
+            : DEFAULT_PERSISTENT_MEMO_LIMIT;
+        this.persistentMemo = new Map();
+        this.persistentInfo = new WeakMap();
+        this._fpCellCache = new Map();
+        this.persistentMemoHits = 0;
+        this.persistentMemoMisses = 0;
+        this.persistentMemoSkipped = 0;
         this.maxDependencies = options.maxDependencies || MAX_DEPENDENCIES;
         this.maxCallDepth = options.maxCallDepth || MAX_CALL_DEPTH;
         // When true, evaluate() skips the formula-string result cache. Used by
         // the benchmark harness so repeated evaluations measure the real cost
         // of parsing + evaluating instead of cache hits.
         this.disableCache = Boolean(options.disableCache);
+        // Parse cache: tokenize+parse a formula string only once, then reuse
+        // the immutable AST. This is deliberately separate from the result
+        // cache: cell values may change between evaluations (so results must
+        // be recomputed) while the formula text -- and therefore its AST --
+        // stays identical. parseFormula() does not consult namedRanges (they
+        // are resolved at evaluation time by parseCellRef), so a cached AST
+        // remains valid if the caller swaps the named-range map. Set
+        // disableParseCache to measure raw parse cost (e.g. in benchmarks).
+        this.parseCacheLimit = Number.isFinite(options.parseCacheLimit)
+            ? Math.max(0, Math.floor(options.parseCacheLimit))
+            : DEFAULT_PARSE_CACHE_LIMIT;
+        this.disableParseCache = Boolean(options.disableParseCache) || this.parseCacheLimit === 0;
+        this.parseCache = new Map();
+        this.parseCacheHits = 0;
+        this.parseCacheMisses = 0;
+        // Number of cells materialised into a row-major matrix by range refs.
+        // Instrumentation for the materialisation-bound regression tests.
+        this.materializedCells = 0;
         // Optional bulk range reader: (sheet, minRow, maxRow, minCol, maxCol)
         // => row-major flat array of raw cell objects (or null to fall back
         // to per-cell resolver calls). Lets a column-major / typed-array
@@ -276,6 +362,195 @@ export class FormulaEvaluator {
         // Each entry is a plain object mapping NAME -> value; lookup walks the
         // stack from innermost scope outwards.
         this.scopeStack = [{}];
+    }
+
+    /**
+     * Canonical signature of an AST subtree, memoised per node in a WeakMap.
+     *
+     * Two textually identical sub-expressions parse into distinct node objects,
+     * so identity cannot detect a repeat; a structural signature can. The
+     * `pure` flag is false when the subtree contains a volatile function or a
+     * scope-binding construct, whose result depends on more than the text.
+     *
+     * @param {ASTNode} node - Subtree root
+     * @returns {{key: string, pure: boolean}}
+     */
+    _nodeInfo(node) {
+        let info = this.nodeInfo.get(node);
+        if (info === undefined) {
+            info = this._buildNodeInfo(node);
+            this.nodeInfo.set(node, info);
+        }
+        return info;
+    }
+
+    _buildNodeInfo(node) {
+        // Length-prefixed flat keys keep the signature size linear in the
+        // number of nodes. Nesting JSON.stringify of a child key instead
+        // re-escapes every quote at each level, making a left-deep chain of
+        // ~40 binary ops produce megabyte keys (and a 60s evaluation).
+        const join = (tag, parts) => {
+            let out = tag + '(';
+            for (const part of parts) out += part.length + ':' + part;
+            return out + ')';
+        };
+        const pure = (info) => info.pure;
+        switch (node.type) {
+            case NodeType.NUMBER:
+                return { key: join('n', [String(node.value)]), pure: true };
+            case NodeType.STRING:
+                return { key: join('s', [String(node.value)]), pure: true };
+            case NodeType.BOOLEAN:
+                return { key: node.value ? 'T' : 'F', pure: true };
+            case NodeType.BLANK:
+                return { key: '_', pure: true };
+            case NodeType.CELL_REF:
+                return { key: join('c', [String(node.value).toUpperCase()]), pure: true };
+            case NodeType.RANGE_REF: {
+                const range = typeof node.value === 'string'
+                    ? node.value
+                    : (node.children || []).map(child => this._nodeInfo(child).key).join(',');
+                return { key: join('r', [String(range).toUpperCase()]), pure: true };
+            }
+            case NodeType.BINARY_OP: {
+                const left = this._nodeInfo(node.children[0]);
+                const right = this._nodeInfo(node.children[1]);
+                return {
+                    key: join('b', [String(node.value), left.key, right.key]),
+                    pure: left.pure && right.pure,
+                };
+            }
+            case NodeType.UNARY_OP: {
+                const operand = this._nodeInfo(node.children[0]);
+                return {
+                    key: join('u', [String(node.value), operand.key]),
+                    pure: operand.pure,
+                };
+            }
+            case NodeType.FUNCTION_CALL: {
+                const children = (node.children || []).map(child => this._nodeInfo(child));
+                return {
+                    key: join('f', [String(node.value), ...children.map(child => child.key)]),
+                    pure: !VOLATILE_FUNCTIONS.has(node.value)
+                        && !SCOPE_FUNCTIONS.has(node.value)
+                        && children.every(pure),
+                };
+            }
+            case NodeType.INVOKE: {
+                const children = (node.children || []).map(child => this._nodeInfo(child));
+                return {
+                    key: join('i', children.map(child => child.key)),
+                    pure: false,
+                };
+            }
+            default:
+                return { key: join('?', [String(node.type)]), pure: false };
+        }
+    }
+
+    /**
+     * Static reference list of a subtree, memoised per node. This is separate
+     * from `_nodeInfo` because the dependency fingerprint is only needed for
+     * the cross-evaluation memo and walking the subtree is not free.
+     *
+     * @returns {{refs: Array, dynamic: boolean}} refs holds `{kind:'cell'}`
+     *   and `{kind:'range'}` entries; dynamic is true when the subtree can
+     *   build a reference at run time (INDIRECT/OFFSET/ADDRESS), which a static
+     *   list cannot describe.
+     */
+    _persistentInfo(node) {
+        let info = this.persistentInfo.get(node);
+        if (info === undefined) {
+            info = this._buildPersistentInfo(node);
+            this.persistentInfo.set(node, info);
+        }
+        return info;
+    }
+
+    _buildPersistentInfo(node) {
+        const refs = [];
+        let dynamic = false;
+        // A dynamic reference anywhere in a subtree makes the whole subtree's
+        // fingerprint incomplete, so the flag is propagated up to every
+        // ancestor. Without that, INDIRECT("A1")+1 would look like a ref-free
+        // (and therefore constant) expression and could serve a stale value
+        // after A1 changed.
+        const walk = (n) => {
+            if (!n) return false;
+            let childDynamic = false;
+            switch (n.type) {
+                case NodeType.CELL_REF:
+                    refs.push({ kind: 'cell', ref: String(n.value) });
+                    break;
+                case NodeType.RANGE_REF:
+                    refs.push({ kind: 'range', node: n });
+                    break;
+                case NodeType.FUNCTION_CALL:
+                    if (DYNAMIC_REF_FUNCTIONS.has(n.value)) childDynamic = true;
+                    for (const c of n.children || []) childDynamic = walk(c) || childDynamic;
+                    break;
+                default:
+                    for (const c of n.children || []) childDynamic = walk(c) || childDynamic;
+            }
+            if (childDynamic) dynamic = true;
+            return childDynamic;
+        };
+        walk(node);
+        return { refs, dynamic };
+    }
+
+    /** Resolver read memoised for the lifetime of one top-level evaluation. */
+    _readFpCell(sheet, row, col, resolver) {
+        const key = `${sheet || ''}\u0000${row}\u0000${col}`;
+        if (this._fpCellCache.has(key)) return this._fpCellCache.get(key);
+        const cell = resolver(sheet, row, col);
+        this._fpCellCache.set(key, cell);
+        return cell;
+    }
+
+    /**
+     * Fingerprint of the cell values a subtree reads. Two evaluations of the
+     * same AST with the same fingerprint must produce the same value, so the
+     * pair is a safe cross-evaluation memo key. Returns PERSISTENT_FP_SKIP when
+     * the subtree cannot be described this way: a dynamic reference, a cell
+     * holding a formula (its computed value is not in the fingerprint), a name
+     * that does not resolve to a plain cell, or too many cells to hash cheaply.
+     */
+    _dependencyFingerprint(node, resolver) {
+        const info = this._persistentInfo(node);
+        if (info.dynamic) return PERSISTENT_FP_SKIP;
+        const parts = [];
+        let count = 0;
+        for (const dep of info.refs) {
+            if (dep.kind === 'cell') {
+                let coord;
+                try {
+                    coord = parseCellRef(dep.ref, this.namedRanges);
+                } catch {
+                    return PERSISTENT_FP_SKIP;
+                }
+                if (!coord || !Number.isInteger(coord.row) || !Number.isInteger(coord.col)) {
+                    return PERSISTENT_FP_SKIP;
+                }
+                const cell = this._readFpCell(coord.sheet, coord.row, coord.col, resolver);
+                if (cell && cell.formula) return PERSISTENT_FP_SKIP;
+                parts.push(`${coord.sheet || ''}:${coord.row}:${coord.col}=${cell ? String(cell.value) : '_'}`);
+                if (++count > MAX_PERSISTENT_DEPS) return PERSISTENT_FP_SKIP;
+            } else {
+                const bounds = this.rangeBounds(dep.node);
+                const span = (bounds.maxRow - bounds.minRow + 1) * (bounds.maxCol - bounds.minCol + 1);
+                if (span <= 0 || count + span > MAX_PERSISTENT_DEPS) return PERSISTENT_FP_SKIP;
+                for (let r = bounds.minRow; r <= bounds.maxRow; r++) {
+                    for (let c = bounds.minCol; c <= bounds.maxCol; c++) {
+                        const cell = this._readFpCell(bounds.sheet, r, c, resolver);
+                        if (cell && cell.formula) return PERSISTENT_FP_SKIP;
+                        parts.push(`${bounds.sheet || ''}:${r}:${c}=${cell ? String(cell.value) : '_'}`);
+                        count++;
+                    }
+                }
+            }
+        }
+        return parts.join('|');
     }
 
     /**
@@ -344,6 +619,34 @@ export class FormulaEvaluator {
     }
     
     /**
+     * Tokenize + parse a formula, reusing the cached AST when the text is
+     * unchanged. Every miss is exactly one parseFormula() call (and therefore
+     * one tokenization), so the counters are deterministic operation counts.
+     * Parse failures are not cached -- they are rare and the error is handled
+     * by the caller the same way every time.
+     *
+     * @param {string} formula - Formula text without a leading '='
+     * @returns {ASTNode} The parsed AST (shared, never mutated by evaluation)
+     */
+    _parseFormula(formula) {
+        const cached = this.disableParseCache ? undefined : this.parseCache.get(formula);
+        if (cached !== undefined) {
+            this.parseCacheHits++;
+            return cached;
+        }
+        this.parseCacheMisses++;
+        const ast = parseFormula(formula, this.namedRanges);
+        if (!this.disableParseCache) {
+            if (this.parseCache.size >= this.parseCacheLimit) {
+                // Map iterates in insertion order: evict the oldest entry.
+                this.parseCache.delete(this.parseCache.keys().next().value);
+            }
+            this.parseCache.set(formula, ast);
+        }
+        return ast;
+    }
+
+    /**
      * Evaluate a formula
      * @param {string} formula - The formula text
      * @param {Function} resolver - Cell resolver function
@@ -372,13 +675,23 @@ export class FormulaEvaluator {
         // #NUM!, including `SUM(1)`.
         if (options.seen === undefined) {
             this.used = 0;
+            // The sub-expression table is only valid for the cell values this
+            // evaluation sees. A fresh top-level call (including one for a
+            // different formula cell with no shared seen-set) starts clean.
+            this.memo.clear();
+            this.memoHits = 0;
+            this.memoMisses = 0;
+            // Resolver values are stable for one top-level evaluation; cache
+            // fingerprint reads so two subtrees over the same cells do not
+            // read them twice. A fresh evaluation may see changed cell values.
+            this._fpCellCache.clear();
         }
 
         try {
             // Parse and evaluate. Nested formula cells pass their "seen" set
             // and depth through so cycles that span multiple cells are
             // detected (A1 -> A2 -> A1) instead of recursing to the depth cap.
-            const ast = parseFormula(formula, this.namedRanges);
+            const ast = this._parseFormula(formula);
             const seen = options.seen || new Set();
             const depth = options.depth || 0;
             const result = this.evaluateNode(ast, resolver, seen, depth);
@@ -410,50 +723,122 @@ export class FormulaEvaluator {
         if (depth > this.maxCallDepth) {
             throw new Error(ErrorCodes.CYCLE);
         }
-        
-        // Check dependency limit
+
+        // Sub-expression memoisation. Only composite, pure nodes are worth
+        // caching -- leaves are cheap, and volatile/scope-bound subtrees are
+        // not reproducible from their text. The table is bounded and cleared
+        // at the start of every top-level evaluate(), so it can never serve a
+        // result computed against stale cell values.
+        let info = null;
+        let persistentKey = null;
+        const memoizable = this.memoLimit > 0
+            && this.scopeStack.length === 1
+            && (node.type === NodeType.BINARY_OP
+                || node.type === NodeType.UNARY_OP
+                || node.type === NodeType.FUNCTION_CALL);
+        if (memoizable) {
+            info = this._nodeInfo(node);
+            if (info.pure && this.memo.has(info.key)) {
+                this.memoHits++;
+                return this.memo.get(info.key);
+            }
+            if (info.pure) {
+                this.memoMisses++;
+                // Cross-evaluation reuse: a different formula string in the
+                // same batch may contain this very subtree. Its dependency
+                // fingerprint is part of the key, so a changed cell naturally
+                // misses rather than serving a stale result.
+                if (this.persistentMemoLimit > 0) {
+                    const fp = this._dependencyFingerprint(node, resolver);
+                    if (fp === PERSISTENT_FP_SKIP) {
+                        this.persistentMemoSkipped++;
+                    } else {
+                        persistentKey = info.key + '\u0000' + fp;
+                        const hit = this.persistentMemo.get(persistentKey);
+                        if (hit !== undefined) {
+                            this.persistentMemoHits++;
+                            return hit;
+                        }
+                        this.persistentMemoMisses++;
+                    }
+                }
+            }
+        }
+
+        // Check dependency limit (counts only nodes actually evaluated, so a
+        // memo hit is charged no dependency budget).
         this.used++;
         if (this.used > this.maxDependencies) {
             throw new Error(ErrorCodes.NUM);
         }
-        
+
+        let result;
         switch (node.type) {
             case NodeType.NUMBER:
-                return node.value;
-                
+                result = node.value;
+                break;
+
             case NodeType.STRING:
-                return node.value;
-                
+                result = node.value;
+                break;
+
             case NodeType.BOOLEAN:
-                return node.value;
+                result = node.value;
+                break;
 
             case NodeType.BLANK:
                 // An omitted argument is Excel's "missing" operand, which
                 // behaves exactly like a blank cell: 0 in arithmetic, '' as
                 // text, and skipped by the aggregates.
-                return null;
-                
+                result = null;
+                break;
+
             case NodeType.CELL_REF:
-                return this.evaluateCellRef(node.value, resolver, seen, depth);
-                
+                result = this.evaluateCellRef(node.value, resolver, seen, depth);
+                break;
+
             case NodeType.RANGE_REF:
-                return this.evaluateRangeRef(node, resolver, seen, depth);
-                
+                result = this.evaluateRangeRef(node, resolver, seen, depth);
+                break;
+
             case NodeType.BINARY_OP:
-                return this.evaluateBinaryOp(node, resolver, seen, depth);
-                
+                result = this.evaluateBinaryOp(node, resolver, seen, depth);
+                break;
+
             case NodeType.UNARY_OP:
-                return this.evaluateUnaryOp(node, resolver, seen, depth);
-                
+                result = this.evaluateUnaryOp(node, resolver, seen, depth);
+                break;
+
             case NodeType.FUNCTION_CALL:
-                return this.evaluateFunctionCall(node, resolver, seen, depth);
-                
+                result = this.evaluateFunctionCall(node, resolver, seen, depth);
+                break;
+
             case NodeType.INVOKE:
-                return this.evaluateInvoke(node, resolver, seen, depth);
-                
+                result = this.evaluateInvoke(node, resolver, seen, depth);
+                break;
+
             default:
                 throw new Error(ErrorCodes.VALUE);
         }
+
+        if (memoizable && info.pure && result !== undefined) {
+            if (this.memo.size >= this.memoLimit) {
+                // Map iterates in insertion order: evict the oldest entry.
+                this.memo.delete(this.memo.keys().next().value);
+            }
+            this.memo.set(info.key, result);
+            // Only scalar results are stored across evaluations: a matrix or
+            // closure would otherwise be a shared mutable object handed to two
+            // independent formula evaluations. The fingerprint is computed
+            // before evaluation, so the entry stays keyed to the state it saw.
+            if (persistentKey !== null && (result === null || typeof result !== 'object')) {
+                if (this.persistentMemo.size >= this.persistentMemoLimit) {
+                    this.persistentMemo.delete(this.persistentMemo.keys().next().value);
+                }
+                this.persistentMemo.set(persistentKey, result);
+            }
+        }
+        return result;
     }
 
     /**
@@ -570,6 +955,18 @@ export class FormulaEvaluator {
      */
     evaluateRangeRef(node, resolver, seen, depth) {
         const { sheet, minRow, maxRow, minCol, maxCol } = this.rangeBounds(node);
+        // A directly referenced range is materialised as a row-major matrix.
+        // Apply the same MAX_BLOCK_CELLS cap the dynamic-array and OFFSET
+        // paths use: a row/column count is an unrestricted number and an
+        // unbounded block here would allocate until the process dies. The
+        // flat aggregate and lookup streams never take this path -- their
+        // RANGE_REF arguments are deferred and walked cell by cell -- so a
+        // large SUM/COUNT/SUMIF range is unaffected by this cap.
+        const cells = (maxRow - minRow + 1) * (maxCol - minCol + 1);
+        if (cells > MAX_BLOCK_CELLS) {
+            throw new Error(ErrorCodes.NUM);
+        }
+        this.materializedCells += cells;
         // Bulk fast path: a column-major backing store serves the whole block
         // as a flat array in one call instead of N per-cell resolver lookups.
         if (this.rangeReader) {
@@ -979,6 +1376,23 @@ export class FormulaEvaluator {
      */
     clearCache() {
         this.cache.clear();
+        // A batch clear also invalidates sub-expression results: they may have
+        // been computed against the values this batch just replaced. The
+        // dependency-fingerprinted table self-invalidates on a value change,
+        // but clearing it here keeps a long-lived engine's table bounded to
+        // the current batch's working set.
+        this.memo.clear();
+        this.persistentMemo.clear();
+        this._fpCellCache.clear();
+        // The parse cache is intentionally NOT cleared: ASTs are immutable and
+        // independent of cell values, so unchanged formula text keeps its
+        // parsed tree across batches. Call clearParseCache() explicitly if a
+        // caller really needs to drop it.
+    }
+
+    /** Drop all cached ASTs (rare; mostly a test/maintenance hook). */
+    clearParseCache() {
+        this.parseCache.clear();
     }
     
     /**
