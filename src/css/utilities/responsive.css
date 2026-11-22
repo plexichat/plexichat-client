@@ -48,6 +48,20 @@
     }
 }
 
+/* ==================== Message action toolbar focus cue ====================
+   The default Next theme fades `.message-actions` in on `.message:hover` only
+   (opacity: 0 -> 1). Keyboard focus reaches the very same buttons through
+   `.message:focus-within`, which the base messages.css already treats as a
+   reveal trigger, but the theme override omits it: tabbing into the toolbar
+   leaves it (and its focus outlines) invisible. Restore the reveal here so it
+   applies after the theme layer, in every theme, and mark the focused toolbar
+   with the existing --accent border token as a clear, token-backed cue. */
+.message:focus-within .message-actions {
+    opacity: 1;
+    transform: translateY(0);
+    border-color: var(--accent);
+}
+
 /* ==================== Large Desktop ==================== */
 @media (width >= 1600px) {
     .members-sidebar {
