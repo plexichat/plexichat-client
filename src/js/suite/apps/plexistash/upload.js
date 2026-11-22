@@ -26,6 +26,15 @@ export { safeUploadFilename, safeUploadRelativePath } from './upload-path.js';
 /** How long a succeeded queue row lingers before auto-dismiss (ms). */
 const QUEUE_SUCCESS_LINGER_MS = 6000;
 
+/**
+ * Label shown once every byte has been sent (XHR progress reaches 100%) but
+ * the server has not returned the created item yet. Large files can spend
+ * noticeable time in this gap; freezing the last sub-100 percent next to a
+ * full bar makes a healthy upload look stuck. Keep the ellipsis convention
+ * used by the other in-flight label ('Uploading…').
+ */
+const UPLOAD_PROCESSING_LABEL = 'Processing…';
+
 let queuePanel = null;
 let queueList = null;
 let queueCountEl = null;
@@ -339,6 +348,12 @@ export function addQueueRow(filename, size) {
             if (value > 0 && value < 100) {
                 icon.className = 'ph ph-upload-simple';
                 state.textContent = `${value}%`;
+            } else if (value === 100) {
+                // Bytes are all on the wire, but the server is still decoding
+                // and storing the item. Keep the spinner up and say so instead
+                // of leaving a stale percent next to a full progress bar.
+                icon.className = 'ph ph-spinner';
+                state.textContent = UPLOAD_PROCESSING_LABEL;
             }
         },
         markDone(message = 'Done') {
