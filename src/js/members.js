@@ -552,7 +552,13 @@ async function openMemberRolesModal(member) {
                 item.innerHTML = origContent;
 
                 if (!result.error) {
-                    checkbox.checked = isAdding;
+                    // Restoring innerHTML rebuilt the checkbox: the reference
+                    // captured before the spinner is detached, so writing to it
+                    // never changes what the user sees. Re-query the live input
+                    // or the next click reads the stale state and repeats the
+                    // same operation instead of toggling back.
+                    const liveCheckbox = item.querySelector('input');
+                    if (liveCheckbox) liveCheckbox.checked = isAdding;
                     item.classList.toggle('active', isAdding);
                     // Update local member state
                     if (isAdding) {
@@ -562,6 +568,7 @@ async function openMemberRolesModal(member) {
                         member.roles = member.roles.filter(r => String(r) !== String(roleId));
                     }
                     renderMembersList(serverId);
+                    window.showToast(isAdding ? 'Role assigned' : 'Role removed', 'success');
                 } else {
                     window.showToast('Failed to update role: ' + result.error.message, 'error');
                 }
@@ -1032,6 +1039,7 @@ function hideTierLimitsTooltip() {
 }
 
 window.normalizePresenceStatus = normalizePresenceStatus;
+window.openMemberRolesModal = openMemberRolesModal;
 window.loadMembers = loadMembers;
 window.renderMembersList = renderMembersList;
 window.showMemberProfile = showMemberProfile;
