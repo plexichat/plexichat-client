@@ -47,7 +47,11 @@ function pasteHtmlOnly(element, data) {
 test('non-vacuous: the html fixture carries no visible text, the plain fixture does', () => {
   assert.equal(HTML_ONLY_UNSAFE.includes('<script'), true);
   assert.equal(HTML_ONLY_UNSAFE.includes('<iframe'), true);
-  assert.equal(HTML_ONLY_UNSAFE.replace(/<\/?(?:script|iframe)[^>]*>/gi, '').trim(), '');
+  const withoutActiveElements = HTML_ONLY_UNSAFE
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, '')
+    .trim();
+  assert.equal(withoutActiveElements, '', 'fixture is nothing but active elements');
   assert.equal(PLAIN_MULTILINE.includes('line one'), true);
   assert.equal(PLAIN_MULTILINE.includes('\n'), true);
 });
@@ -74,6 +78,22 @@ test('an html-only-unsafe paste keeps the clipboard plain text instead of droppi
   assert.equal(text.includes('line three'), true, 'third line preserved');
   // No active markup from the clipboard became live content.
   assert.equal(text.includes('alert(1)'), false, 'script body not inserted');
+});
+
+test('an empty sanitized paste is still intercepted so raw markup never falls through', () => {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const editor = createEditor(container, { blocks: [] });
+  toasts = [];
+
+  const ev = pasteHtmlOnly(editor.element, {
+    'text/plain': '',
+    'text/html': HTML_ONLY_UNSAFE,
+  });
+
+  assert.equal(ev.defaultPrevented, true, 'rich paste stays intercepted');
+  assert.equal((editor.element.textContent || '').includes('alert(1)'), false);
+  assert.equal(toasts.length, 0, 'no feedback toast when there is no content to insert');
 });
 
 test('the plain-text fallback tells the user formatting was not preserved', () => {

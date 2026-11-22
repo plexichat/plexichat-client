@@ -352,6 +352,10 @@ function createEditor(container, options) {
         var html;
         try { html = cd.getData("text/html"); } catch { return; }
         if (!html) return; // no HTML flavour -> leave native plain-text paste alone
+        // Intercept every rich paste up front: once we take responsibility for
+        // it, the raw clipboard HTML must never fall through to the browser's
+        // native contenteditable paste (which would reintroduce active markup).
+        e.preventDefault();
         var safeHtml = sanitizeExportedHtml(html);
 
         // A rich paste can carry a `text/html` flavour composed entirely of
@@ -364,8 +368,7 @@ function createEditor(container, options) {
         if (!safeHtml) {
             var plain;
             try { plain = cd.getData("text/plain") || ""; } catch { plain = ""; }
-            if (!plain) return;
-            e.preventDefault();
+            if (!plain) return; // nothing sanitizable and no plain text: insert nothing
             var sel0 = typeof window.getSelection === "function" ? window.getSelection() : null;
             var range0 = null;
             if (sel0 && sel0.rangeCount > 0) {
@@ -396,7 +399,6 @@ function createEditor(container, options) {
             return;
         }
 
-        e.preventDefault();
         var sel = typeof window.getSelection === "function" ? window.getSelection() : null;
         var range = null;
         if (sel && sel.rangeCount > 0) {

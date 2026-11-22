@@ -1742,7 +1742,10 @@ body.compact-mode .message-avatar {
 }
 
 .automod-audit-link:hover {
-  text-decoration: none;
+  /* Keep the underline (the only cue that this inline tombstone text is a
+     link) and brighten the accent instead; dropping the underline on hover
+     inverted the affordance used by every other link in the app. */
+  color: var(--accent-hover);
 }
 
 /* AutoMod audit modal details */
