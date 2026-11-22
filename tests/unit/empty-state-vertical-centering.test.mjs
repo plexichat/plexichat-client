@@ -50,3 +50,13 @@ test('state container has a height floor so justify-content:center is observable
         'state container needs min-height: 100% for vertical centering to take effect',
     );
 });
+
+test('the height floor uses a percentage, not a new hard-coded magic value', () => {
+    const body = stateRuleBody();
+    assert.match(body, /min-height:\s*100%\s*;/);
+    assert.doesNotMatch(
+        body,
+        /min-height:\s*(?:\d+px|[\d.]+rem|[\d.]+em)\s*;/i,
+        'height floor must stay relative (100%) rather than introduce a magic value',
+    );
+});
