@@ -151,15 +151,33 @@ export function setupComposerListeners() {
       e.preventDefault();
       const code = document.getElementById("invite-code").value.trim();
       const error = document.getElementById("join-server-error");
+      const submitBtn = e.target.querySelector('button[type="submit"]');
 
       if (!code) {
         error.textContent = "Invite code is required";
         return;
       }
 
-      const result = await window.joinServer(code);
-      if (result) {
-        window.closeModal("join-server-modal");
+      error.textContent = "";
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.dataset.originalText = "Join Server";
+        submitBtn.innerHTML = window.renderSpinner("sm") + " Joining...";
+      }
+
+      try {
+        const result = await window.joinServer(code);
+        if (result) {
+          window.closeModal("join-server-modal");
+        } else {
+          error.textContent =
+            "Could not join with this invite. It may be invalid, expired, revoked, or already fully used.";
+        }
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = submitBtn.dataset.originalText || "Join Server";
+        }
       }
     });
 
