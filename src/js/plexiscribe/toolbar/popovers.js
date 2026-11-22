@@ -15,8 +15,24 @@ var _ignoredWords = {};
 
 export function closePopover() {
     if (_popoverEl) {
-        if (_popoverEl._cleanup) _popoverEl._cleanup();
-        if (_popoverEl.parentNode) _popoverEl.parentNode.removeChild(_popoverEl);
+        var pop = _popoverEl;
+        // Remember the opener, then drop the reference so a closed popover
+        // keeps no stale state that could leak into a later (or other-account)
+        // session.
+        var previous = pop._previouslyFocused || null;
+        pop._previouslyFocused = null;
+        if (pop._cleanup) pop._cleanup();
+        if (pop.parentNode) pop.parentNode.removeChild(pop);
+        // Escape / outside-click dismissal used to leave focus on the removed
+        // popover node (i.e. <body>), so keyboard users lost their place. Put
+        // focus back on whichever control opened the popover, if it is still
+        // in the document.
+        var stillInDoc = typeof document.contains === "function"
+            ? document.contains(previous)
+            : true;
+        if (previous && typeof previous.focus === "function" && stillInDoc) {
+            previous.focus();
+        }
     }
     _popoverEl = null;
 }
@@ -27,6 +43,15 @@ export function showPopover(anchor, contentNode) {
     pop.className = "plexiscribe-popover";
     pop.setAttribute("role", "dialog");
     pop.appendChild(contentNode);
+    // Record the opener before the popover's own controls take focus (several
+    // open* helpers focus an input via a deferred timer). Fall back to the
+    // anchor when the opening click did not focus the trigger.
+    var opener = typeof document.activeElement !== "undefined" ? document.activeElement : null;
+    if (!opener || opener === document.body || opener === document.documentElement ||
+        typeof opener.focus !== "function") {
+        opener = anchor && typeof anchor.focus === "function" ? anchor : null;
+    }
+    pop._previouslyFocused = opener;
     document.body.appendChild(pop);
 
     var rect = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
