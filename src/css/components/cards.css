@@ -5,6 +5,7 @@
 /* ==================== Settings Card ==================== */
 .settings-card {
     background: var(--bg-secondary);
+    border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     padding: var(--space-lg);
     margin-bottom: 20px;
