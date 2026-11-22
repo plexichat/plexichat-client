@@ -152,6 +152,19 @@ test('clicking a sidebar section persists it for the signed-in account', () => {
   assert.equal(activeSectionId(), 'profile-section');
 });
 
+test('a section saved by a different owner is ignored even before the seam observes the switch', () => {
+  store.clear();
+  resetActives();
+  // Corrupt/foreign-owner payloads must not be able to steer the sidebar.
+  store.set(NAV_KEY, JSON.stringify({ owner: 'user-Z', section: 'security' }));
+  AppState.currentUser = { id: 'user-A' };
+
+  setup();
+
+  assert.equal(activeSectionId(), 'account-section');
+  assert.equal(store.has(NAV_KEY), false, 'foreign-owner state must be discarded');
+});
+
 test('an account switch clears the saved section before the next user loads settings', () => {
   store.clear();
   resetActives();
