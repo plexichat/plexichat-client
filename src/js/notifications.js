@@ -456,10 +456,25 @@ var NotificationManager = window.NotificationManager || {
         // that still call the statically imported escapers, so escaping cannot
         // be weakened at runtime (the cache key is the raw input value).
         // Only the newest window is mounted. `_pruneToNewest` keeps the feed
-        // sorted newest-first, so slicing the head is exactly what the previous
-        // full render showed first — the visible markup is byte-for-byte
-        // unchanged, only the tail that was never on screen is skipped.
+        // sorted newest-first, so slicing the head selects the same rows the
+        // full render used to show (the tail was never on screen). `slice`
+        // returns a fresh array, so the sort below is presentation-only.
         const visible = this.notifications.slice(0, MAX_RENDERED_NOTIFICATIONS);
+
+        // Group unread notifications ahead of read ones. The feed is strictly
+        // chronological, so with a mix of seen and unseen rows a new
+        // notification could be interleaved with old read ones and buried
+        // inside the 320px scroll viewport. Putting every unread row in one
+        // contiguous block at the top makes "what is new" scannable at a
+        // glance. Recency is preserved *within* each group, and the stored
+        // feed is untouched — unread counts, markRead and deep links still
+        // read the chronological array.
+        visible.sort((a, b) => {
+            const aUnread = a.read ? 0 : 1;
+            const bUnread = b.read ? 0 : 1;
+            if (aUnread !== bUnread) return bUnread - aUnread;
+            return (Number(b.created_at) || 0) - (Number(a.created_at) || 0);
+        });
 
         // addNotification / markRead / markAllRead / load (and duplicate gateway
         // packets) all call here, and most of them leave the mounted window
