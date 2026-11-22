@@ -10,7 +10,7 @@
     background: var(--error);
     color: white;
     font-size: var(--text-2xs);
-    font-weight: 600;
+    font-weight: var(--weight-bold);
     min-width: 16px;
     height: 16px;
     border-radius: 8px;
