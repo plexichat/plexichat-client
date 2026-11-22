@@ -30,14 +30,7 @@ You store the session token in memory as `state.token`. You do not persist it in
 
 ### API access token header
 
-You check `GET /capabilities` for `access_token_required`. When it is required, you send the API access token in the `X-API-Access-Token` header on every request. This is a separate credential from the bearer session token: the session token goes in `Authorization`, while the API access token goes in `X-API-Access-Token`. Do not put the session token in `X-API-Access-Token`.
-
-```
-Authorization: Bearer <session-token>
-X-API-Access-Token: <api-access-token>
-```
-
-An administrator creates API access tokens and their scopes with `POST /admin/security/access-tokens`; ask your server administrator for a token. The web client reads the token from `sessionStorage.plexichat_api_access_token` on boot and removes any legacy `localStorage` copy.
+You check `GET /capabilities` for `access_token_required`. When it is required, you set `sessionStorage.plexichat_api_access_token` and you remove any legacy `localStorage` copy on boot.
 
 ## Rate limits
 
