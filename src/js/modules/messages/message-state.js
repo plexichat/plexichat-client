@@ -1067,10 +1067,6 @@ window.MessageState = window.MessageState || (function() {
             if (channelTyping) {
                 Object.values(channelTyping).forEach(entry => { if (entry.timeoutId) clearTimeout(entry.timeoutId); });
                 delete AppState.typingUsers[channelId];
-                // The indicator is one shared DOM element. Dropping the state
-                // without refreshing leaves the previous channel's typists on
-                // screen until somebody in the new channel sends TYPING_START.
-                if (typeof window.updateTypingIndicator === 'function') window.updateTypingIndicator();
             }
         },
 
@@ -1078,9 +1074,6 @@ window.MessageState = window.MessageState || (function() {
             Object.keys(AppState.typingUsers).forEach(id => this.clearTypingStateForChannel(id));
             AppState.typingUsers = {};
             this.stopTypingIndicator();
-            // Account/server switches wipe every map; make sure no typing label
-            // belonging to the previous account is left painted in the DOM.
-            if (typeof window.updateTypingIndicator === 'function') window.updateTypingIndicator();
         },
 
         // Presence updates change a dot class, not the message itself. Apply

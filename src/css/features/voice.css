@@ -160,6 +160,13 @@
 /* --- Global Search Enhancements (core search bridge) --- */
 .search-modal-content .search-scope {
     display: flex;
+
+    /* Three scope chips exceed the modal's content box on a narrow viewport
+       (90vw minus the 24px gutters). Without wrapping, the nowrap row forces
+       the modal's computed overflow-x:auto into a horizontal scrollbar. Let
+       the chips wrap onto a second line instead — same pattern as the theme
+       and accent chip rows. */
+    flex-wrap: wrap;
     gap: 6px;
     margin-bottom: var(--space-sm);
 }
