@@ -11,8 +11,10 @@
  * bulk state changes (account switch, full unread refresh) an explicit way to
  * drop every entry at once.
  *
- * The emitted markup is byte-for-byte the same as the inline expression it
- * replaces; only the repeated normalization/formatting work is removed.
+ * The visible label keeps the original "99+" cap, but the markup also carries
+ * a title/aria-label naming the exact unread count so the cap is not a dead end
+ * for sighted or assistive-technology users. The label is derived from the same
+ * normalized numeric count, so it cannot become live markup.
  */
 
 import { normalizeUnreadCount } from './unread-badge.js';
@@ -40,15 +42,21 @@ export function invalidateUnreadBadgeMemo() {
 /**
  * Return the badge markup for a raw, server-supplied unread count.
  * Repeated renders with an unchanged count are cache hits.
+ *
+ * The visible label is capped at "99+", so the exact count is exposed in a
+ * `title` (hover tooltip) and `aria-label` (accessible name). Without it a
+ * "99+" badge gives no way to learn how many unread messages really exist.
  */
 export function getUnreadBadgeHtml(rawCount) {
     const version = normalizeUnreadCount(rawCount);
     if (_badgeMemo.has(version)) return _badgeMemo.get(version);
 
     _computations += 1;
-    const html = version > 0
-        ? `<span class="unread-count-badge">${version > 99 ? '99+' : version}</span>`
-        : '';
+    let html = '';
+    if (version > 0) {
+        const label = `${version} unread message${version === 1 ? '' : 's'}`;
+        html = `<span class="unread-count-badge" title="${label}" aria-label="${label}">${version > 99 ? '99+' : version}</span>`;
+    }
 
     if (_badgeMemo.size >= BADGE_MEMO_CAP) {
         _badgeMemo.delete(_badgeMemo.keys().next().value);

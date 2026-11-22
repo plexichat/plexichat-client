@@ -25,12 +25,13 @@ function reset() {
   resetUnreadBadgeMemoStats();
 }
 
-// Reference: the exact inline expression the memoized helper replaced.
+// Reference: the expected badge for a count. The visible label stays capped at
+// "99+", with the exact count exposed in title/aria-label (see the helper).
 function referenceHtml(rawCount) {
   const count = normalizeUnreadCount(rawCount);
-  return count > 0
-    ? `<span class="unread-count-badge">${count > 99 ? '99+' : count}</span>`
-    : '';
+  if (count <= 0) return '';
+  const label = `${count} unread message${count === 1 ? '' : 's'}`;
+  return `<span class="unread-count-badge" title="${label}" aria-label="${label}">${count > 99 ? '99+' : count}</span>`;
 }
 
 test('badge markup is byte-identical to the original inline expression', () => {
