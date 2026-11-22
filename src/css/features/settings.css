@@ -8,6 +8,16 @@
     display: none;
 }
 
+/* ==================== Section Header ====================
+   Applications is the only settings section whose heading carries a subtitle
+   inside a wrapper rather than a bare heading. Sibling sections get their
+   heading-to-card gap from the heading's large bottom margin, but the subtitle
+   class only declares a top margin, so the subtitle here sat flush against the
+   first card. Give the wrapper that same bottom gap via the existing token. */
+.settings-section-header {
+    margin-bottom: var(--space-lg);
+}
+
 /* ==================== Choice Cards (theme / accent / layout) ====================
    The native radio stays in the DOM and in the tab order; only its box is
    clipped. Hiding it with `display: none` made every appearance choice
