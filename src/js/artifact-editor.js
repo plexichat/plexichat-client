@@ -601,7 +601,7 @@ var ArtifactEditor = (function () {
                     </label>
                     <span id="${MODAL_ID}-status" class="artifact-editor-status" role="status" aria-live="polite"></span>
                     <div class="artifact-editor-toolbar-spacer"></div>
-                    <button id="${MODAL_ID}-save" class="btn btn-primary" type="button">
+                    <button id="${MODAL_ID}-save" class="btn btn-primary" type="button" aria-keyshortcuts="Control+S Meta+S">
                         <i class="ph ph-floppy-disk"></i> Save
                     </button>
                 </div>
