@@ -410,7 +410,7 @@
 }
 
 .suite-ribbon-btn.is-primary:hover {
-    background: var(--accent-strong, var(--accent));
+    background: var(--accent-hover);
     color: var(--color-primary-contrast);
 }
 
