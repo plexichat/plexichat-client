@@ -255,21 +255,6 @@ _showParticipantContextMenu(e, peerId) {
         }
     },
 
-_hideParticipantContextMenu() {
-        // Cancel a pending bind first, otherwise it attaches a listener after
-        // this cleanup has already run.
-        if (this._contextMenuBindTimer) {
-            clearTimeout(this._contextMenuBindTimer);
-            this._contextMenuBindTimer = null;
-        }
-        const menu = document.getElementById('voice-context-menu');
-        if (menu) menu.remove();
-        if (this._contextMenuDismissHandler) {
-            document.removeEventListener('click', this._contextMenuDismissHandler);
-            this._contextMenuDismissHandler = null;
-        }
-    },
-
 _setupVolumeBars() {
     },
 
