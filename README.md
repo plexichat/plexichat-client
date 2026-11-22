@@ -303,10 +303,11 @@ see `src/css/README.md` for the full guide.
    ```
 
 3. Run unit tests (Node's built-in runner, includes the renderer behavioral
-   suite):
+   suite). Use the npm script, which routes every `node --test` process through
+   the memory-capped wrapper — a bare `node --test` bypasses the cap:
 
    ```bash
-   node --test tests/unit/*.test.mjs
+   npm run test:unit
    ```
 
 The e2e UI-system spec (`tests/e2e/ui-system.spec.cjs`) asserts the design
