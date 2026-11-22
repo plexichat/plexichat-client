@@ -102,14 +102,20 @@ export const EmojiPicker = {
         if (hasServer) categories.push('Server');
         categories.push(...Object.keys(this.unicodeEmojis));
 
+        // Expose the category strip as an ARIA tab widget. The tabs are
+        // icon-only, so without role=tab / aria-selected / an accessible name
+        // a screen reader cannot tell which category a tab represents.
+        tabsContainer.setAttribute('role', 'tablist');
+
         // The tab list is a pure function of (hasServer, activeCategory): the
         // category keys are static and _getCategoryIcon() is a constant switch.
         // Memoize it so repeated renders don't rebuild the same short list.
         const key = `tabs:${hasServer ? 1 : 0}:${this.currentCategory}`;
         tabsContainer.innerHTML = memoPickerHtml(key, () =>
-            categories.map(cat =>
-                `<div class="emoji-tab${this.currentCategory === cat ? ' active' : ''}" data-category="${escapeAttribute(cat)}">${this._getCategoryIcon(cat)}</div>`
-            ).join('')
+            categories.map(cat => {
+                const active = this.currentCategory === cat;
+                return `<div class="emoji-tab${active ? ' active' : ''}" role="tab" aria-selected="${active ? 'true' : 'false'}" aria-label="${escapeAttribute(cat)}" data-category="${escapeAttribute(cat)}">${this._getCategoryIcon(cat)}</div>`;
+            }).join('')
         );
     },
 
@@ -466,6 +472,10 @@ export const StickerPicker = {
         const tabsContainer = document.getElementById('sticker-pack-tabs');
         if (!tabsContainer) return;
 
+        // Match the emoji picker: expose the pack strip as an ARIA tab widget
+        // and name each icon-only tab from its pack name.
+        tabsContainer.setAttribute('role', 'tablist');
+
         if (this.loadingServerStickers) {
             tabsContainer.innerHTML = '<div class="emoji-tab active">...</div>';
             return;
@@ -476,9 +486,10 @@ export const StickerPicker = {
             return;
         }
 
-        const html = this.serverPacks.map(pack =>
-            `<div class="emoji-tab${this.currentPackId === pack.id ? ' active' : ''}" data-pack-id="${escapeAttribute(pack.id)}" title="${escapeAttribute(pack.name)}"><i class="ph ph-package"></i></div>`
-        ).join('');
+        const html = this.serverPacks.map(pack => {
+            const active = this.currentPackId === pack.id;
+            return `<div class="emoji-tab${active ? ' active' : ''}" role="tab" aria-selected="${active ? 'true' : 'false'}" aria-label="${escapeAttribute(pack.name)}" data-pack-id="${escapeAttribute(pack.id)}" title="${escapeAttribute(pack.name)}"><i class="ph ph-package"></i></div>`;
+        }).join('');
 
         tabsContainer.innerHTML = html;
     },
