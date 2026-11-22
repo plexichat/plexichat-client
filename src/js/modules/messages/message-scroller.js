@@ -6,118 +6,236 @@
 window.MessageScroller = window.MessageScroller || (function() {
     return {
         VIRTUAL_SCROLL_ENABLED: true,
-    VIRTUAL_SCROLL_BUFFER: 20,
-    MESSAGE_HEIGHT_ESTIMATE: 80,
+        VIRTUAL_SCROLL_BUFFER: 20,
+        MESSAGE_HEIGHT_ESTIMATE: 80,
 
-    scrollToBottom(force = false) {
-        const list = document.getElementById("messages-list");
-        const container = list?.closest(".messages-container") || list?.parentElement;
-        if (!container) return;
+        scrollToBottom(force = false) {
+            const list = document.getElementById("messages-list");
+            const container = list?.closest(".messages-container") || list?.parentElement;
+            if (!container) return;
 
-        const doScroll = () => {
-            container.scrollTop = container.scrollHeight;
-        };
+            const doScroll = () => {
+                container.scrollTop = container.scrollHeight;
+            };
 
-        requestAnimationFrame(doScroll);
+            requestAnimationFrame(doScroll);
 
-        if (force) {
-            if (container._scrollResizeObserver) {
-                container._scrollResizeObserver.disconnect();
-            }
-
-            setTimeout(() => {
+            if (force) {
                 if (container._scrollResizeObserver) {
                     container._scrollResizeObserver.disconnect();
-                    container._scrollResizeObserver = null;
                 }
-            }, 5000);
 
-            container._scrollResizeObserver = new ResizeObserver(() => {
-                if (this.isNearBottom(container, 200)) {
-                    doScroll();
-                }
-            });
-            container._scrollResizeObserver.observe(list);
-            setTimeout(doScroll, 100);
-            setTimeout(doScroll, 500);
-        }
-    },
+                setTimeout(() => {
+                    if (container._scrollResizeObserver) {
+                        container._scrollResizeObserver.disconnect();
+                        container._scrollResizeObserver = null;
+                    }
+                }, 5000);
 
-    isNearBottom(container, threshold = 150) {
-        if (!container) return true;
-        return (container.scrollHeight - container.scrollTop <= container.clientHeight + threshold);
-    },
-
-    setupScrollListener(list, loadOlderCallback) {
-        const container = list?.closest(".messages-container") || list?.parentElement;
-        if (!container || container._scrollListenerSetup) return;
-        container._scrollListenerSetup = true;
-
-        let lastAckTime = 0;
-        let isLoadingOlder = false;
-        let scrollFrame = 0;
-
-        const handleScroll = async () => {
-            // If a large channel is being window-rendered, swap the visible
-            // slice before any layout reads below. updateFromList is a no-op
-            // when the slice has not moved, so ordinary scroll frames are cheap.
-            if (window.MessageVirtualList) {
-                window.MessageVirtualList.updateFromList(list);
+                container._scrollResizeObserver = new ResizeObserver(() => {
+                    if (this.isNearBottom(container, 200)) {
+                        doScroll();
+                    }
+                });
+                container._scrollResizeObserver.observe(list);
+                setTimeout(doScroll, 100);
+                setTimeout(doScroll, 500);
             }
+        },
 
-            const nearBottom = this.isNearBottom(container, 150);
-            
-            // nearTop: scrolled near the top of the content
-            // We use a small buffer like 100px
-            const nearTop = container.scrollTop < 100;
+        isNearBottom(container, threshold = 150) {
+            if (!container) return true;
+            return (container.scrollHeight - container.scrollTop <= container.clientHeight + threshold);
+        },
 
-            if (nearBottom) {
-                document.getElementById("scroll-to-bottom-btn")?.classList.add("hidden");
-                AppState.unreadBelowCount = 0;
+        // The two floating controls below have CSS rules in messages.css and are
+        // looked up by id across the message modules, but app.html only renders
+        // #messages-container / #messages-list. Without this they never exist, so
+        // the unread pill and the "jump to first unread" affordance are both dead.
+        // Build them lazily into the live container (not document.body) so a
+        // re-rendered container on account switch cannot keep a detached button.
+        ensureScrollAffordances(list, container) {
+            list = list || document.getElementById("messages-list");
+            container = container || (list && (list.closest(".messages-container") || list.parentElement));
+            if (!container) return null;
+
+            const make = (id, className, text, withCount) => {
+                let btn = document.getElementById(id);
+                if (!btn || btn.parentElement !== container) {
+                    btn = document.createElement("button");
+                    btn.type = "button";
+                    btn.id = id;
+                    btn.className = className;
+                    btn.textContent = text;
+                    btn.setAttribute("aria-label", text);
+                    if (withCount) {
+                        const count = document.createElement("span");
+                        count.className = "new-messages-count";
+                        btn.appendChild(count);
+                    }
+                    container.appendChild(btn);
+                }
+                return btn;
+            };
+
+            const bottom = make(
+                "scroll-to-bottom-btn",
+                "scroll-to-bottom-btn hidden",
+                "Scroll to bottom",
+                true,
+            );
+            const jump = make(
+                "jump-to-last-read-btn",
+                "jump-to-last-read-btn hidden",
+                "Jump to unread",
+                false,
+            );
+            if (!jump._wired) {
+                jump._wired = true;
+                jump.addEventListener("click", () => {
+                    const currentList = document.getElementById("messages-list");
+                    const currentContainer = currentList
+                        ? (currentList.closest(".messages-container") || currentList.parentElement)
+                        : null;
+                    const divider = currentList && currentList.querySelector(".last-read-divider");
+                    if (divider && currentContainer) {
+                        const top = Math.max(
+                            0,
+                            (Number(divider.offsetTop) || 0) - (Number(currentContainer.clientHeight) || 0) / 2,
+                        );
+                        currentContainer.scrollTop = top;
+                        if (top === 0 && typeof divider.scrollIntoView === "function") {
+                            divider.scrollIntoView({ block: "center" });
+                        }
+                    }
+                    // Acknowledge the batch the user just jumped to.
+                    const state = (typeof AppState !== "undefined" && AppState) || window.AppState;
+                    const channelId = state && state.currentChannel && state.currentChannel.id;
+                    if (channelId && typeof PlexiAPI !== "undefined" && PlexiAPI.acknowledgeMessages) {
+                        const messages = (state.messages || {})[channelId] || [];
+                        const last = messages[messages.length - 1];
+                        if (last) PlexiAPI.acknowledgeMessages(channelId, last.id).catch(() => {});
+                    }
+                });
+            }
+            return { bottom, jump };
+        },
+
+        // Pure derivation of the "first unread" anchor from live state. Nothing is
+        // cached on the module, so a same-tab account switch (which swaps
+        // AppState.currentUser/currentChannel and clears lastRead in lifecycle.js)
+        // can never surface a previous account's divider or message id.
+        computeUnreadJumpTarget(messages, lastRead, channelId) {
+            const list = Array.isArray(messages) ? messages : [];
+            const marker = lastRead && lastRead[String(channelId)];
+            const id = marker && marker.messageId;
+            if (id == null) return null;
+            const target = String(id);
+            for (let i = 0; i < list.length; i += 1) {
+                if (String(list[i] && list[i].id) === target) {
+                    if (i + 1 >= list.length) return null;
+                    return { anchorId: target, dividerIndex: i + 1, unreadCount: list.length - i - 1 };
+                }
+            }
+            return null;
+        },
+
+        syncJumpToLastRead(list, container) {
+            const affordances = this.ensureScrollAffordances(list, container);
+            if (!affordances) return false;
+            const state = (typeof AppState !== "undefined" && AppState) || window.AppState;
+            const channelId = state && state.currentChannel && state.currentChannel.id;
+            const target = channelId
+                ? this.computeUnreadJumpTarget(
+                    (state.messages || {})[channelId],
+                    state.lastRead || {},
+                    channelId,
+                )
+                : null;
+            if (target) {
+                affordances.jump.classList.remove("hidden");
+                return true;
+            }
+            affordances.jump.classList.add("hidden");
+            return false;
+        },
+
+        setupScrollListener(list, loadOlderCallback) {
+            const container = list?.closest(".messages-container") || list?.parentElement;
+            if (!container || container._scrollListenerSetup) return;
+            container._scrollListenerSetup = true;
+            this.ensureScrollAffordances(list, container);
+
+            let lastAckTime = 0;
+            let isLoadingOlder = false;
+            let scrollFrame = 0;
+
+            const handleScroll = async () => {
+                // If a large channel is being window-rendered, swap the visible
+                // slice before any layout reads below. updateFromList is a no-op
+                // when the slice has not moved, so ordinary scroll frames are cheap.
+                if (window.MessageVirtualList) {
+                    window.MessageVirtualList.updateFromList(list);
+                }
+
+                const nearBottom = this.isNearBottom(container, 150);
                 
-                const channelId = AppState.currentChannel?.id;
-                const messages = AppState.messages[channelId] || [];
-                if (channelId && messages.length > 0) {
-                    const lastMsg = messages[messages.length - 1];
-                    const now = Date.now();
-                    if (now - lastAckTime > 2000 && document.hasFocus()) {
-                        PlexiAPI.acknowledgeMessages(channelId, lastMsg.id).catch(() => {});
-                        lastAckTime = now;
+                // nearTop: scrolled near the top of the content
+                // We use a small buffer like 100px
+                const nearTop = container.scrollTop < 100;
+
+                if (nearBottom) {
+                    document.getElementById("scroll-to-bottom-btn")?.classList.add("hidden");
+                    AppState.unreadBelowCount = 0;
+                    
+                    const channelId = AppState.currentChannel?.id;
+                    const messages = AppState.messages[channelId] || [];
+                    if (channelId && messages.length > 0) {
+                        const lastMsg = messages[messages.length - 1];
+                        const now = Date.now();
+                        if (now - lastAckTime > 2000 && document.hasFocus()) {
+                            PlexiAPI.acknowledgeMessages(channelId, lastMsg.id).catch(() => {});
+                            lastAckTime = now;
+                        }
+                    }
+                } else {
+                    document.getElementById("scroll-to-bottom-btn")?.classList.remove("hidden");
+                }
+
+                // Keep the jump-to-unread control in step with the live read marker
+                // and the current account/channel. Re-derived on every frame so an
+                // account switch or a fresh lastRead payload updates it immediately.
+                this.syncJumpToLastRead(list, container);
+
+                if (nearTop && !isLoadingOlder && container.scrollHeight > container.clientHeight) {
+                    isLoadingOlder = true;
+                    // The reset has to be in `finally`. It used to sit after a bare
+                    // `await`, so any rejection from loadOlderCallback left the
+                    // latch stuck true for the lifetime of the container and
+                    // pagination silently stopped working after a single failed
+                    // page fetch -- with nothing in the console, because the scroll
+                    // handler's own rejection was unobserved.
+                    try {
+                        await loadOlderCallback(container);
+                    } catch (err) {
+                        console.error("Failed to load older messages:", err);
+                    } finally {
+                        // Longer debounce to prevent multiple triggers
+                        setTimeout(() => { isLoadingOlder = false; }, 2000);
                     }
                 }
-            } else {
-                document.getElementById("scroll-to-bottom-btn")?.classList.remove("hidden");
-            }
+            };
 
-            if (nearTop && !isLoadingOlder && container.scrollHeight > container.clientHeight) {
-                isLoadingOlder = true;
-                // The reset has to be in `finally`. It used to sit after a bare
-                // `await`, so any rejection from loadOlderCallback left the
-                // latch stuck true for the lifetime of the container and
-                // pagination silently stopped working after a single failed
-                // page fetch -- with nothing in the console, because the scroll
-                // handler's own rejection was unobserved.
-                try {
-                    await loadOlderCallback(container);
-                } catch (err) {
-                    console.error("Failed to load older messages:", err);
-                } finally {
-                    // Longer debounce to prevent multiple triggers
-                    setTimeout(() => { isLoadingOlder = false; }, 2000);
-                }
-            }
-        };
-
-        // Coalesce bursts of scroll events into one handler run per frame.
-        // Scroll fires far faster than the paint rate, and each run reads
-        // layout (isNearBottom) and can issue an acknowledge request.
-        container.addEventListener("scroll", () => {
-            if (scrollFrame) return;
-            scrollFrame = requestAnimationFrame(() => {
-                scrollFrame = 0;
-                void handleScroll();
+            // Coalesce bursts of scroll events into one handler run per frame.
+            // Scroll fires far faster than the paint rate, and each run reads
+            // layout (isNearBottom) and can issue an acknowledge request.
+            container.addEventListener("scroll", () => {
+                if (scrollFrame) return;
+                scrollFrame = requestAnimationFrame(() => {
+                    scrollFrame = 0;
+                    void handleScroll();
+                });
             });
-        });
-    }
-};
+        }
+    };
 })();
