@@ -68,7 +68,10 @@
    aria-describedby). Kept minimal: just make the message legible as an error. */
 .form-group .field-error {
     display: block;
-    margin-top: 4px;
+
+    /* Match the label's breathing room above the control so the label/input/
+       error rhythm is symmetric; 4px left the error cramped against the input. */
+    margin-top: var(--space-2xs);
     font-size: var(--text-xs);
     color: var(--error);
 }
