@@ -269,7 +269,7 @@ body.theme-next .message {
 }
 
 body.theme-next .message:hover {
-    background: var(--surface-hover);
+    background: var(--bg-hover);
 }
 
 body.theme-next .message .message-author {
