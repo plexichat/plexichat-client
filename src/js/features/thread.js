@@ -338,8 +338,19 @@ export async function openThread(threadId) {
         drawer.querySelector('#thread-back-btn').addEventListener('click', ()=>drawer.classList.remove('open'));
         drawer.querySelector('#thread-form').addEventListener('submit', async (e)=>{
             e.preventDefault();
+            const form = drawer.querySelector('#thread-form');
             const inp = drawer.querySelector('#thread-input');
+            const sendBtn = form.querySelector('button[type="submit"]');
+            // A disabled button does not stop a form submit triggered by Enter
+            // in the input, so use it as the in-flight guard too: a second
+            // submit while a reply is pending would post the draft twice.
+            if (sendBtn && sendBtn.disabled) return;
             const text = inp.value.trim(); if (!text) return;
+            // In-panel feedback for the whole round trip: disable Send and
+            // show a sending label, then restore the original label in the
+            // finally below on both success and failure.
+            const previousLabel = sendBtn ? sendBtn.textContent : null;
+            if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = 'Sending…'; }
             inp.value='';
             try {
                 const res = await PlexiAPI.sendThreadMessage(_activeThreadId, text);
@@ -353,6 +364,7 @@ export async function openThread(threadId) {
                 }
                 await refreshThreadMessages();
             } catch(err){ window.showToast('Send failed: '+err.message,'error'); inp.value = text; }
+            finally { if (sendBtn) { sendBtn.disabled = false; sendBtn.textContent = previousLabel; } }
         });
         drawer.querySelector('#thread-join-btn').addEventListener('click', async ()=>{ await runThreadAction(PlexiAPI.joinThread(_activeThreadId), 'Joined'); });
         drawer.querySelector('#thread-leave-btn').addEventListener('click', async ()=>{ if (await runThreadAction(PlexiAPI.leaveThread(_activeThreadId), 'Left', 'info')) drawer.classList.remove('open'); });
