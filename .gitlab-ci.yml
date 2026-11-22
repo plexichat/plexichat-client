@@ -1505,8 +1505,28 @@ create_merge_request:
         echo "FATAL: could not read the tags on ${CI_COMMIT_SHA}" >&2
         exit 1
       }
-      RELEASE_TAG=$(echo "$TAGS" | jq -r '.[].name' \
-        | grep -E '^\d+\.\d+\.\d+(?:(a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?(?:\+.+)?$' | head -n 1 || true)
+      # BusyBox grep rejects the non-capturing groups this pattern used to
+      # carry: it answered "Repetition not preceded by valid expression",
+      # RELEASE_TAG came out empty, and this job printed "Nothing to release"
+      # and exited 0 on every tag pipeline after it moved to alpine:latest -- so
+      # dev was never merged into master (629 commits behind at the time of
+      # writing). jq's regex engine takes the pattern as written, and jq is
+      # already a dependency here.
+      RELEASE_TAG=$(echo "$TAGS" | jq -r '
+        [.[].name]
+        | map(select(test("^[0-9]+\\.[0-9]+\\.[0-9]+([abrc][0-9]+)?((\\.post|\\.dev)[0-9]+)*(\\+.+)?$")))
+        | first // empty')
+      # The silent-skip arm below is what hid the broken filter for weeks. A tag
+      # that starts like a release, on a commit the filter then rejected, means
+      # the filter is broken again: fail by name instead of reporting a release
+      # that does not exist.
+      if [ -z "$RELEASE_TAG" ] \
+         && echo "$TAGS" | jq -r '.[].name' | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+'; then
+        echo "FATAL: ${CI_COMMIT_SHA} carries release-shaped tags but none matched" >&2
+        echo "the release pattern; the tag filter in this job is broken." >&2
+        echo "Tags on this commit: $(echo "$TAGS" | jq -r '[.[].name] | join(", ")')" >&2
+        exit 1
+      fi
       if [ -z "$RELEASE_TAG" ]; then
         echo "No release tag <stage>.<major>.<minor>-<build> on ${CI_COMMIT_SHA}."
         echo "Tags on this commit: $(echo "$TAGS" | jq -r '[.[].name] | join(", ")')"
