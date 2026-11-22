@@ -193,6 +193,14 @@
 
     /* Borders */
     --border: oklch(28% 0.005 240deg);
+
+    /* Divider/section-separator token. Component CSS uses
+       var(--border-subtle, <faint-white>) in ~9 places, but the token was
+       never defined, so every theme fell back to a 6-10% white hairline that
+       is effectively invisible on dark surfaces. Alias it to --border so
+       those separators resolve to a visible, theme-aware border while keeping
+       the subtle fallback harmless. */
+    --border-subtle: var(--border);
     --border-strong: oklch(38% 0.005 240deg);
 
     /* Ring / focus
