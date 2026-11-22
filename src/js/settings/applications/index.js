@@ -16,9 +16,30 @@ let tokenAppId = null;
 // A value stored on `dataset.token` is readable by any script on the page and
 // survives until explicitly deleted, so the masked display was only cosmetic.
 const MASKED_TOKEN_DISPLAY = '••••••••••••••••';
+
+// A bot token is handed to the client exactly once, when the bot is first
+// created. Tell the user that this is the only chance to copy it — the
+// webhook secret modal already does the same. Kept as a string constant so it
+// is set from one place and never stores the secret itself.
+const ONETIME_HINT_TEXT = 'This token is shown only once — copy it now with the Copy button. After you leave this panel it cannot be retrieved without regenerating.';
 let currentBotToken = null;
 let tokenRevealed = false;
 let tokenPanelCleanupBound = false;
+
+/**
+ * Shows or hides the one-time "copy it now" warning. Hidden by default and on
+ * every mask/clear so a stale warning never outlives the secret it refers to
+ * (panel hide, app switch, account switch).
+ * @param {boolean} visible
+ * @returns {boolean} whether the hint element was found and updated
+ */
+function setOneTimeHintVisible(visible) {
+    var hint = document.getElementById('bot-token-onetime-hint');
+    if (!hint) return false;
+    if (visible) hint.textContent = ONETIME_HINT_TEXT;
+    hint.classList.toggle('hidden', !visible);
+    return true;
+}
 
 /**
  * Resets the token display to its masked, attribute-free state. Also scrubs
@@ -32,6 +53,7 @@ function maskTokenDisplay() {
     delete tokenDisplay.dataset.revealed;
     tokenDisplay.textContent = MASKED_TOKEN_DISPLAY;
     tokenRevealed = false;
+    setOneTimeHintVisible(false);
 }
 
 /**
@@ -270,6 +292,10 @@ export async function showBotToken(appId) {
         if (result && !result.error && result.token) {
             currentBotToken = result.token;
             tokenDisplay.textContent = MASKED_TOKEN_DISPLAY;
+            // This is the one and only time the secret is available. Warn the
+            // user to copy it now, but keep it masked for the existing
+            // Reveal/Copy flow and the no-secret-in-DOM guarantee.
+            setOneTimeHintVisible(true);
         } else if (result?.error?.code === 400) {
             // Bot already exists: tokens are shown exactly once at creation
             // and cannot be retrieved again. Show state instead of failure.
@@ -388,6 +414,10 @@ export function setupApplicationHandlers() {
                 maskTokenDisplay();
                 if (!newSecret) {
                     document.getElementById('bot-token-value').textContent = 'Token regenerated';
+                } else {
+                    // A regenerated secret is also only returned once; give the
+                    // same copy-now warning as a freshly issued token.
+                    setOneTimeHintVisible(true);
                 }
                 window.showToast('Token regenerated', 'success');
             } else {

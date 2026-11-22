@@ -30,6 +30,7 @@ The `src/js/settings/applications/` module manages bot applications. Use it to c
 | `#app-form` | Submits `name`, `description`, `icon`, and `capabilities`. |
 | `#app-token-container` | Shows the token panel. |
 | `#bot-token-value` | Displays the token (masked by default). |
+| `#bot-token-onetime-hint` | One-time "copy it now" warning shown only while a freshly issued secret is available. |
 | `#copy-token-btn` | Copies the token to the clipboard. |
 | `#reveal-token-btn` | Toggles token visibility. |
 | `#regenerate-token-btn` | Regenerates the token. |
@@ -63,6 +64,7 @@ Send the payload to `POST /api/v1/applications` or `PATCH /api/v1/applications/{
 ## Token handling
 
 *   The UI masks the token after fetching it.
+*   A freshly issued token (or a regenerated secret) surfaces a one-time "copy it now" warning; the warning is hidden again on mask, panel hide and app/account switch.
 *   The raw token is stored in `dataset.token`.
 *   Deleting an application clears the stored token.
 *   If the token was already shown once, the UI displays a help message instead of the token. Regenerate the token to get a new one.
