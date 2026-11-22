@@ -26,13 +26,19 @@ The `src/js/settings/appearance/` module controls theme and layout. It persists 
 | Accent color | Radio `input[name="accent"]` | `localStorage` key `plexichat-accent` and `PUT /api/v1/users/@me/settings/accent_color` |
 | Font size | Range `#font-size` | `localStorage` key `plexichat-font-size` and `PUT /api/v1/users/@me/settings/font_size` |
 | Compact mode | Checkbox `#compact-mode` | `localStorage` key `plexichat-compact` and `PUT /api/v1/users/@me/settings/compact_mode` |
-| Desktop notifications | Checkbox `#desktop-notifications` | `localStorage` key `plexichat-browser-notif` |
-| Notification sounds | Checkbox `#notification-sounds` | `localStorage` key `plexichat-sound-enabled` |
-| Direct message notifications | Checkbox `#dm-notifications` | `localStorage` key `plexichat-dm-notif` |
-| Mention notifications | Checkbox `#mention-notifications` | `localStorage` key `plexichat-mention-notif` |
+| Desktop notifications | Checkbox `#desktop-notifications` | `localStorage` key `plexichat-browser-notif` (browser-wide preference) |
+| Notification sounds | Checkbox `#notification-sounds` | `localStorage` key `plexichat-sound-enabled` (browser-wide preference) |
+| Direct message notifications | Checkbox `#dm-notifications` | `localStorage` key `plexichat-dm-notif:<userId>` (per-user) |
+| Mention notifications | Checkbox `#mention-notifications` | `localStorage` key `plexichat-mention-notif:<userId>` (per-user) |
 | Always show timestamps | Checkbox `#always-show-timestamps` | `localStorage` key `plexichat-hide-timestamps` and `PUT /api/v1/users/@me/settings/always_show_timestamps` |
 | Collapsible sidebar | Checkbox `#collapsible-sidebar` | `localStorage` key `plexichat-collapsible-sidebar` and `PUT /api/v1/users/@me/settings/collapsible_sidebar` |
 | Layout mode | Radio `input[name="layout-mode"]` | `localStorage` key `plexichat-layout-mode` and `PUT /api/v1/users/@me/settings/layout_mode` |
+
+The DM and mention preferences are per-user (the server stores them on the
+signed-in account's notification settings), so their local keys are namespaced
+by user id via `notificationPreferenceKey()`. A same-browser account switch
+cannot carry one account's choice into another. The unsuffixed bare key is used
+only when no identity is available (anonymous / tests).
 
 ## Usage
 
