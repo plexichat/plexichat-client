@@ -106,6 +106,10 @@ window.MessageState = window.MessageState || (function() {
             this.messagesFetchedAt = {};
             this._inflight = {};
             this._isLoading = {};
+            // A different account must not inherit per-channel scroll offsets
+            // captured while the previous account was signed in.
+            this._scrollPositions = {};
+            this._activeChannelId = null;
             if (this._presenceMemo) this._presenceMemo.clear();
             return scope;
         },
@@ -169,6 +173,41 @@ window.MessageState = window.MessageState || (function() {
         // showing the wrong channel's content. Only the newest load may paint.
         _loadGeneration: 0,
 
+        // Per-account, per-channel scroll offsets. A channel switch repaints
+        // the single shared #messages-list, so the reader's place in the
+        // outgoing channel is captured before the swap and replayed when that
+        // channel is opened again. Keyed by account scope first and wiped on
+        // account switch (see _syncAccountScope) so one account can never
+        // inherit another account's offset for a channel id they both use.
+        _scrollPositions: {},
+        _activeChannelId: null,
+
+        _currentListContainer() {
+            const list = (typeof document !== 'undefined') && document.getElementById('messages-list');
+            return list ? (list.closest?.('.messages-container') || list.parentElement || null) : null;
+        },
+
+        // Remember the outgoing channel's scrollTop before a new channel
+        // repaints the shared list. No DOM read when there is nothing to save.
+        _captureActiveScroll(scope) {
+            const outgoing = this._activeChannelId;
+            if (!outgoing) return;
+            const container = this._currentListContainer();
+            if (!container) return;
+            const perAccount = this._scrollPositions[scope]
+                || (this._scrollPositions[scope] = Object.create(null));
+            perAccount[outgoing] = Math.max(0, Number(container.scrollTop) || 0);
+        },
+
+        // Saved offset for this channel in this account, or null when the
+        // channel has never been visited here (caller then pins to bottom).
+        _scrollTargetFor(scope, channelId) {
+            const perAccount = this._scrollPositions[scope];
+            if (!perAccount || !Object.prototype.hasOwnProperty.call(perAccount, channelId)) return null;
+            const value = Number(perAccount[channelId]);
+            return Number.isFinite(value) ? Math.max(0, value) : null;
+        },
+
         // Fetch messages from the network and store them in memory + IndexedDB.
         // Deduped per-channel so a hover prefetch and a click share one request
         // (returns the same promise instead of firing two API calls).
@@ -230,6 +269,20 @@ window.MessageState = window.MessageState || (function() {
                 generation === this._loadGeneration &&
                 currentMessageAccountScope() === scopeAtStart;
 
+            // Capture where the reader was in the channel currently painted in
+            // the shared list before this load replaces it, and remember the
+            // offset to replay for the channel being opened. This is the newest
+            // load (we just claimed its generation), so it is the one that
+            // will own the list; older loads never reach this point late.
+            this._captureActiveScroll(scopeAtStart);
+            const scrollTarget = this._scrollTargetFor(scopeAtStart, cid);
+            this._activeChannelId = cid;
+            const applyScroll = () => {
+                if (typeof scrollCallback === 'function') {
+                    scrollCallback(scrollTarget === null ? true : scrollTarget);
+                }
+            };
+
             // 1) Instant paint. Prefer the in-memory copy warmed by prefetch, then
             //    fall back to the IndexedDB cache. This makes channel switches feel
             //    instant even while the fresh network fetch is still in flight.
@@ -238,7 +291,7 @@ window.MessageState = window.MessageState || (function() {
                 if (isCurrent()) {
                     renderCallback(cid);
                     this._setupScrollBack(cid);
-                    if (typeof scrollCallback === 'function') scrollCallback(true);
+                    applyScroll();
                 }
                 painted = true;
             } else if (typeof getCachedMessages === 'function') {
@@ -248,7 +301,7 @@ window.MessageState = window.MessageState || (function() {
                     if (isCurrent()) {
                         renderCallback(cid);
                         this._setupScrollBack(cid);
-                        if (typeof scrollCallback === 'function') scrollCallback(true);
+                        applyScroll();
                     }
                     painted = true;
                 }
@@ -271,7 +324,7 @@ window.MessageState = window.MessageState || (function() {
             if (!isCurrent()) return;
 
             renderCallback(cid, true);
-            if (typeof scrollCallback === 'function') scrollCallback(true);
+            applyScroll();
             this._setupScrollBack(cid);
         },
 

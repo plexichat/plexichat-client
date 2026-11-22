@@ -14,6 +14,17 @@ window.MessageScroller = window.MessageScroller || (function() {
             const container = list?.closest(".messages-container") || list?.parentElement;
             if (!container) return;
 
+            // A finite number means "restore the reader's saved offset", not
+            // "pin to the bottom". A channel switch passes the offset captured
+            // when leaving that channel so returning does not lose the reader's
+            // place. No bottom-stick ResizeObserver in this path: restoring a
+            // position above the bottom must not be dragged back down.
+            if (typeof force === 'number' && Number.isFinite(force)) {
+                const target = Math.max(0, force);
+                requestAnimationFrame(() => { container.scrollTop = target; });
+                return;
+            }
+
             const doScroll = () => {
                 container.scrollTop = container.scrollHeight;
             };
