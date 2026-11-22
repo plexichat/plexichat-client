@@ -218,13 +218,17 @@ window.MessageState = window.MessageState || (function() {
         async loadMessages(channelId, renderCallback, scrollCallback) {
             // Reconcile before the instant-paint step below: a stale in-memory
             // copy from the previous account must never be rendered.
-            this._syncAccountScope();
+            const scopeAtStart = this._syncAccountScope();
             const cid = String(channelId);
             // Claim the newest load. A rapid channel switch supersedes any
             // earlier in-flight load; the older one must not paint once it
-            // settles, or the shared list ends up on the wrong channel.
+            // settles, or the shared list ends up on the wrong channel. Also
+            // pin the account scope so a same-tab account switch that lands
+            // without a fresh load cannot let an old response repaint.
             const generation = ++this._loadGeneration;
-            const isCurrent = () => generation === this._loadGeneration;
+            const isCurrent = () =>
+                generation === this._loadGeneration &&
+                currentMessageAccountScope() === scopeAtStart;
 
             // 1) Instant paint. Prefer the in-memory copy warmed by prefetch, then
             //    fall back to the IndexedDB cache. This makes channel switches feel
