@@ -417,13 +417,16 @@ input[type="range"]::-moz-range-thumb {
 
 .forgot-password-link {
     font-size: 0.8125rem;
-    color: var(--accent);
+
+    /* Link ink, not the fill accent: in the light theme --accent sits near
+       2.8:1 on the white form surface, while --accent-ink is deepened for AA. */
+    color: var(--accent-ink);
     text-decoration: none;
     transition: color 0.15s ease;
 }
 
 .forgot-password-link:hover {
-    color: var(--accent-hover);
+    color: var(--accent-ink-hover);
     text-decoration: underline;
 }
 
