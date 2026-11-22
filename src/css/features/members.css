@@ -137,6 +137,11 @@
 
 .member-list-item .member-info {
     flex: 1;
+
+    /* The name inside is nowrap; without this the flex child's automatic
+       minimum size keeps it as wide as the full name, pushing .member-actions
+       out of the row. Same shrink guard as .role-main / .role-info below. */
+    min-width: 0;
 }
 
 .member-list-item .member-name {
