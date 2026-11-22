@@ -326,6 +326,12 @@ function _dropStaleSettingSyncs(owner) {
         ...Object.keys(_pendingSyncResolvers),
     ]);
     for (const key of keys) {
+        // Only a write that is still waiting to be sent can be classified as
+        // stale. A key that is already in flight has had its queued value and
+        // owner cleared, so its response will settle the waiters with the real
+        // outcome; cancelling it here reverted a setting the user had just
+        // changed whenever they touched another control during the request.
+        if (!(key in _pendingSyncValues)) continue;
         const queuedOwner = _pendingSyncOwners[key];
         if (queuedOwner === owner) continue;
         if (queuedOwner === ANONYMOUS_SYNC_OWNER) {
