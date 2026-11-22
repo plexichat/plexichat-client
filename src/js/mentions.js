@@ -70,8 +70,12 @@ var MentionAutocomplete = window.MentionAutocomplete || {
         console.warn(`[MentionAutocomplete.show] Showing for ${matches.length} matches`);
         this.matches = matches;
         this.selectedIndex = 0;
-        this.isVisible = true;
-        
+        // With zero matches the dropdown is only informational feedback
+        // ("No users found"). There is nothing to select, so leave the
+        // suggestion list inactive: the composer's keydown handler must not
+        // swallow Enter / arrow keys while no row can be confirmed.
+        this.isVisible = matches.length > 0;
+
         let dropdown = document.getElementById('mention-autocomplete');
         if (!dropdown) {
             dropdown = document.createElement('div');
@@ -296,11 +300,11 @@ function handleMentionInput(input) {
         _mentionSearchTimer = null;
         MentionAutocomplete.mentionStart = atPos;
         const matches = MentionAutocomplete.search(query);
-        if (matches.length > 0) {
-            MentionAutocomplete.show(input, matches);
-        } else {
-            MentionAutocomplete.hide();
-        }
+        // Always show the dropdown, even with no matches: render() renders the
+        // "No users found" empty state so the user gets feedback instead of
+        // the popup silently vanishing. show() keeps isVisible false for an
+        // empty list, so Enter / arrows still behave normally.
+        MentionAutocomplete.show(input, matches);
     }, 60);
 }
 window.MentionAutocomplete = MentionAutocomplete;
