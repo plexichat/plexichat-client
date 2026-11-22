@@ -234,6 +234,18 @@
     border-left: none;
 }
 
+/* Channel names are rendered in an unclassed <span> (see createChannelItem):
+   without min-width:0 a long name refuses to shrink in the flex row and pushes
+   the unread badge out of the 240px sidebar. Truncate the name with an ellipsis
+   instead — the same pattern .member-name already uses. */
+.channel-item > span:not(.unread-count-badge) {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .channel-item:hover {
     background: var(--surface-hover);
     color: var(--text-primary);
