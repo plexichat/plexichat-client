@@ -109,6 +109,14 @@ async joinChannel(channelId) {
             await this.leaveChannel();
         }
 
+        // The rest of the join is asynchronous (ICE config fetch, then the
+        // microphone permission prompt). Show an immediate, clearly-labelled
+        // joining state so the click has visible feedback while we wait, without
+        // marking the channel as actually connected.
+        this._joinInProgress = true;
+        this._joiningChannelId = channelId;
+        this._updateVoiceUI();
+
         try {
             // Fetch ICE servers from server (includes TURN credentials). The
             // request is time-boxed: with the uplink down this fetch used to
@@ -141,6 +149,10 @@ async joinChannel(channelId) {
             });
 
             this.currentChannelId = channelId;
+            // The connection is now real; drop the transient joining label so
+            // the panel switches back to its normal "Connecting..." state.
+            this._joinInProgress = false;
+            this._joiningChannelId = null;
 
             // The join is signalled over the gateway socket; if that is not
             // open there is nothing to connect to, and waiting would just
@@ -182,6 +194,13 @@ async joinChannel(channelId) {
                 window.showToast('Failed to join voice channel: ' + err.message, 'error');
             }
             this._cleanup();
+        } finally {
+            // Any path out of the join must clear the transient label; the
+            // error path's _cleanup() resets other state but never touched
+            // these fields.
+            this._joinInProgress = false;
+            this._joiningChannelId = null;
+            this._updateVoiceUI();
         }
     },
 

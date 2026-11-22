@@ -14,6 +14,14 @@ screenStream: null,
 
 currentChannelId: null,
 
+// Transient UI state for the async portion of a join (ICE fetch + mic prompt).
+// Kept separate from currentChannelId so a join that has not been accepted yet
+// can show immediate feedback without making voice frames think we are in the
+// channel.
+_joinInProgress: false,
+
+_joiningChannelId: null,
+
 isMuted: false,
 
 isDeafened: false,

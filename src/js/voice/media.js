@@ -111,28 +111,48 @@ _updateVoiceUI() {
         const voicePanel = document.getElementById('voice-panel');
         if (!voicePanel) return;
 
-        if (this.currentChannelId) {
+        // A join in flight has not been accepted yet: show the panel with a
+        // "Joining..." label, but do not mark the channel as connected.
+        const joining = this._joinInProgress && !this.currentChannelId;
+        if (this.currentChannelId || this._joinInProgress) {
             voicePanel.classList.remove('hidden');
+
+            const statusEl = document.getElementById('voice-connection-status');
+            if (statusEl) {
+                if (joining) {
+                    statusEl.textContent = 'Joining...';
+                    statusEl.className = 'voice-status joining';
+                } else if (statusEl.classList.contains('joining')) {
+                    // The join was accepted; hand the status back to the normal
+                    // connection flow (server ack / watchdog) from "Connecting...".
+                    statusEl.textContent = 'Connecting...';
+                    statusEl.className = 'voice-status';
+                }
+            }
 
             // Update channel name
             const channelName = voicePanel.querySelector('.voice-channel-name');
-            const channel = AppState.channels[AppState.currentServer?.id]?.find(c => c.id === this.currentChannelId);
+            const lookupId = this.currentChannelId || this._joiningChannelId;
+            const channel = AppState.channels?.[AppState.currentServer?.id]?.find(c => c.id === lookupId);
             if (channelName && channel) {
                 channelName.textContent = channel.name;
             }
 
             // Update button states
-            document.getElementById('voice-mute-btn')?.classList.toggle('active', this.isMuted);
-            document.getElementById('voice-deafen-btn')?.classList.toggle('active', this.isDeafened);
-            document.getElementById('voice-video-btn')?.classList.toggle('active', this.isVideoEnabled);
-            document.getElementById('voice-screen-btn')?.classList.toggle('active', this.isScreenSharing);
+            if (this.currentChannelId) {
+                document.getElementById('voice-mute-btn')?.classList.toggle('active', this.isMuted);
+                document.getElementById('voice-deafen-btn')?.classList.toggle('active', this.isDeafened);
+                document.getElementById('voice-video-btn')?.classList.toggle('active', this.isVideoEnabled);
+                document.getElementById('voice-screen-btn')?.classList.toggle('active', this.isScreenSharing);
+            }
         } else {
             voicePanel.classList.add('hidden');
         }
 
-        // Update channel list to show connected state
+        // Update channel list to show connected / joining state
         document.querySelectorAll('.channel-item.voice-channel').forEach(el => {
-            el.classList.toggle('connected', el.dataset.channelId === this.currentChannelId);
+            el.classList.toggle('connected', !!this.currentChannelId && el.dataset.channelId === this.currentChannelId);
+            el.classList.toggle('joining', joining && el.dataset.channelId === this._joiningChannelId);
         });
     },
 
