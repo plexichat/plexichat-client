@@ -10,6 +10,14 @@
     list-style: none;
     max-height: 60vh;
     overflow-y: auto;
+
+    /* Reserve the global 6px scrollbar gutter up front. With zero horizontal
+       padding the row-end remove buttons sit at the content edge; without a
+       stable gutter the bar either paints over that right edge on overlay-
+       scrollbar platforms or pops in and shifts every right-aligned remove
+       button 6px on classic-scrollbar platforms. Gutter-only: desktop sizing
+       and the row layout are unchanged. */
+    scrollbar-gutter: stable;
 }
 
 #bookmarks-list .feature-list-item {
@@ -38,6 +46,7 @@
     justify-content: center;
     background: var(--accent);
     border-radius: var(--radius);
+
     /* White on the --accent fill is only ~1.86:1 (dark themes), below AA for
        both the 14px glyph's 4.5:1 text threshold and the 3:1 non-text floor.
        Use the design-system label-on-accent ink (~11.3:1, >=5.9:1 in every
