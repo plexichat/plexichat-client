@@ -4,6 +4,31 @@
 import { unionBounds } from "../whiteboard/arrange.js";
 import { sanitizeRemoteNote, REMOTE_LIMITS } from "./remote.js";
 
+/**
+ * Clamp a fixed-position overlay coordinate so its measured box stays inside
+ * the viewport. Pure scalar helper so the geometry is testable without a DOM.
+ *
+ * The note popup used to clamp only its lower edge (`Math.max(8, ...)`) on the
+ * vertical axis, so a comment anchored near the bottom of the board pushed the
+ * editor below the fold, and the horizontal axis assumed a hard-coded 280px
+ * width instead of the element's real measured size.
+ *
+ * @param {number} preferred - Desired viewport coordinate.
+ * @param {number} size - Measured element size along this axis.
+ * @param {number} viewport - Viewport extent along this axis.
+ * @param {number} [margin=8] - Minimum inset from each edge.
+ * @returns {number} Clamped coordinate.
+ */
+export function clampOverlayToViewport(preferred, size, viewport, margin = 8) {
+  const inset = Math.max(0, Number(margin) || 0);
+  const len = Math.max(0, Number(size) || 0);
+  const extent = Math.max(0, Number(viewport) || 0);
+  const coord = Number(preferred);
+  const maxCoord = Math.max(inset, extent - len - inset);
+  if (!Number.isFinite(coord)) return inset;
+  return Math.min(Math.max(coord, inset), maxCoord);
+}
+
 export function createMinimapNotes(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
   function replayStrokes(...a) { return ctx.replayStrokes(...a); }
@@ -219,8 +244,16 @@ export function createMinimapNotes(ctx) {
     var stage = state.canvas ? state.canvas.parentNode : null;
     if (stage) {
       var v = state.view || { zoom: 1, panX: 0, panY: 0 };
-      popup.style.left = Math.min(window.innerWidth - 280, Math.max(8, (note.x * v.zoom + v.panX) + 14)) + "px";
-      popup.style.top = Math.max(8, (note.y * v.zoom + v.panY) - 20) + "px";
+      popup.style.left = clampOverlayToViewport(
+        (note.x * v.zoom + v.panX) + 14,
+        popup.offsetWidth || 260,
+        window.innerWidth,
+      ) + "px";
+      popup.style.top = clampOverlayToViewport(
+        (note.y * v.zoom + v.panY) - 20,
+        popup.offsetHeight || 180,
+        window.innerHeight,
+      ) + "px";
     }
     textarea.focus();
     setTimeout(function () {
