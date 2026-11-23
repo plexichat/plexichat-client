@@ -266,8 +266,23 @@ var LiveUpdate = window.LiveUpdate || (function () {
         // Remove DOM nodes for the affected messages if we're viewing that channel.
         var activeChannelId = AppState.currentChannel && AppState.currentChannel.id;
         if (channelId && String(activeChannelId) === String(channelId) && typeof escapeCssSelector === 'function') {
+            // A bulk delete can carry an arbitrary number of ids. Running one
+            // full-document CSS-selector query per id made the DOM pass O(n)
+            // scans for a single event. Index the rendered rows with one query
+            // and resolve each id with an O(1) Map lookup instead. The index is
+            // built fresh from the CURRENT DOM on every event and never retained
+            // at module scope, so a channel/account switch can never leave a
+            // stale element from the previous view in the lookup. Keying on the
+            // raw attribute value preserves first-match semantics without
+            // interpolating untrusted ids into a selector at all.
+            var rowsById = new Map();
+            var rows = document.querySelectorAll('[data-message-id]');
+            for (var r = 0; r < rows.length; r++) {
+                var rowId = rows[r].getAttribute('data-message-id');
+                if (rowId !== null && !rowsById.has(rowId)) rowsById.set(rowId, rows[r]);
+            }
             for (var i = 0; i < ids.length; i++) {
-                var el = document.querySelector('[data-message-id="' + escapeCssSelector(ids[i]) + '"]');
+                var el = rowsById.get(String(ids[i]));
                 if (el) el.remove();
             }
         }
