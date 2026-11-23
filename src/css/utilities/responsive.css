@@ -658,4 +658,31 @@ body.settings-page.mobile-layout .backup-codes-grid {
     .server-templates {
         grid-template-columns: 1fr;
     }
+
+    /* ==================== Narrow emoji / sticker picker panels ====================
+       The fixed 320px .emoji-picker popover hosts a paint-contained panel
+       (#emoji-grid / .emoji-grid, layout/paint containment, overflow-y: auto).
+       That panel lays its .emoji-category children out in a fixed repeat(8, 1fr)
+       grid, and each category's .emoji-category-grid is a second repeat(8, 1fr)
+       of 36px .emoji-item tiles (2px gaps, 2px side padding). The sticker
+       picker reuses the panel and forces a repeat(3, 1fr) .sticker-grid-layout
+       with !important. At the 320px CSS width produced by 400% zoom the panel
+       content box is ~298px, but eight 36px tiles plus seven 2px gaps need
+       302px, and the nested 8-column grid gives each outer track a 302px
+       min-content contribution so the outer grid needs thousands of pixels.
+       Paint containment clips everything past the panel edge, so whole
+       categories and the last emoji in each row disappear. Stack both grids
+       into one column below the mobile breakpoint; the desktop grids are
+       untouched because every rule here is media-query scoped. */
+    .emoji-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .emoji-category-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .sticker-grid-layout {
+        grid-template-columns: 1fr !important;
+    }
 }
