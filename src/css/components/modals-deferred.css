@@ -304,6 +304,10 @@
     max-height: 150px;
     border-radius: var(--radius);
     border: 1px solid var(--border);
+
+    /* Token-backed placeholder fill so a slow/failed attachment preview
+       still shows a themed surface instead of an empty bordered box. */
+    background: var(--bg-tertiary);
 }
 
 /* Report form styling */

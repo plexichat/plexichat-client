@@ -652,7 +652,7 @@ window.MessageUI = window.MessageUI || (function () {
                 modal = document.createElement("div");
                 modal.id = "search-modal";
                 modal.className = "modal hidden";
-                modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content search-modal-content"><div class="modal-header"><h2>Search Messages</h2><span id="search-backend-badge" class="search-backend-badge" title="Search backend"></span><button class="close-btn" data-close>&times;</button></div><div class="search-container"><div class="search-scope"><button class="scope-btn active" data-scope="channel">This channel</button><button class="scope-btn" data-scope="server">This server</button><button class="scope-btn" data-scope="global">Everywhere</button></div><div class="form-group search-input-group"><input type="text" id="search-input" placeholder='Search messages... (try: from:alice has:image "exact phrase")' autocomplete="off"><div id="search-suggestions" class="search-suggestions hidden"></div></div><div class="search-hint">Filters: <code>from:user</code> <code>in:#channel</code> <code>has:image</code> <code>before:2024-01-01</code> <code>mentions:me</code></div><div id="search-health-note" class="search-health-note hidden"></div><div class="search-results" id="search-results"></div></div></div>`;
+                modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content search-modal-content"><div class="modal-header"><h2>Search Messages</h2><span id="search-backend-badge" class="search-backend-badge" title="Search backend"></span><button class="close-btn" data-close>&times;</button></div><div class="search-container"><div class="search-scope"><button class="scope-btn active" data-scope="channel">This channel</button><button class="scope-btn" data-scope="server">This server</button><button class="scope-btn" data-scope="global">Everywhere</button></div><div class="form-group search-input-group"><input type="text" id="search-input" placeholder='Search messages... (try: from:alice has:image "exact phrase")' autocomplete="off"><button type="button" id="search-clear" class="icon-btn search-clear" aria-label="Clear message search" title="Clear search" hidden>&times;</button><div id="search-suggestions" class="search-suggestions hidden"></div></div><div class="search-hint">Filters: <code>from:user</code> <code>in:#channel</code> <code>has:image</code> <code>before:2024-01-01</code> <code>mentions:me</code></div><div id="search-health-note" class="search-health-note hidden"></div><div class="search-results" id="search-results"></div></div></div>`;
                 document.body.appendChild(modal);
                 modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
                 modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => modal.classList.add("hidden")));
@@ -743,7 +743,31 @@ window.MessageUI = window.MessageUI || (function () {
                     }
                 };
                 const container = modal.querySelector("#search-results");
+                const clearBtn = modal.querySelector("#search-clear");
+                // One clear path for the X button and Escape: blank the input,
+                // cancel BOTH debounced gates and invalidate their queued
+                // callbacks, then bump the generation so a request that already
+                // left cannot repaint after the clear. The empty state is drawn
+                // synchronously so no stale rows can flash back. The active
+                // scope button and AppState account/channel/server are never
+                // touched -- clearing a query is not a scope change.
+                const clearSearch = () => {
+                    resultsGate.cancel();
+                    suggGate.cancel();
+                    resultsWaitSeq += 1;
+                    suggWaitSeq += 1;
+                    searchGeneration += 1;
+                    input.value = "";
+                    suggEl.classList.add("hidden");
+                    suggEl.innerHTML = "";
+                    if (clearBtn) clearBtn.hidden = true;
+                    hideElementLoading(container);
+                    container.removeAttribute("aria-busy");
+                    container.innerHTML = '<div class="empty-state"><p>Type at least 2 characters to search</p></div>';
+                    input.focus();
+                };
                 input.addEventListener("input", () => {
+                    if (clearBtn) clearBtn.hidden = !input.value;
                     const suggSeq = ++suggWaitSeq;
                     void suggGate.wait(150).then(() => {
                         if (suggSeq === suggWaitSeq) void updateSuggestions();
@@ -754,6 +778,15 @@ window.MessageUI = window.MessageUI || (function () {
                     });
                 });
                 input.addEventListener("keydown", (e) => {
+                    if (e.key === "Escape") {
+                        if (input.value) {
+                            e.preventDefault();
+                            clearSearch();
+                        } else {
+                            suggEl.classList.add("hidden");
+                        }
+                        return;
+                    }
                     if (e.key === "Enter") {
                         e.preventDefault();
                         // Invalidate any pending debounced waits, then run now.
@@ -764,13 +797,18 @@ window.MessageUI = window.MessageUI || (function () {
                         suggEl.classList.add("hidden");
                         void updateResults();
                     }
-                    if (e.key === "Escape") { suggEl.classList.add("hidden"); }
                 });
+                if (clearBtn) {
+                    clearBtn.addEventListener("click", clearSearch);
+                    clearBtn.hidden = !input.value;
+                }
                 input.addEventListener("blur", () => setTimeout(() => suggEl.classList.add("hidden"), 200));
             }
             const searchResultsEl = modal.querySelector("#search-results");
             const searchInputEl = modal.querySelector("#search-input");
             if (searchInputEl) searchInputEl.value = "";
+            const searchClearBtn = modal.querySelector("#search-clear");
+            if (searchClearBtn) searchClearBtn.hidden = true;
             const defaultScopeBtn = modal.querySelector('[data-scope="channel"]');
             modal.querySelectorAll(".scope-btn").forEach(b => b.classList.remove("active"));
             if (defaultScopeBtn) defaultScopeBtn.classList.add("active");
@@ -954,7 +992,7 @@ window.MessageUI = window.MessageUI || (function () {
                 modal = document.createElement("div");
                 modal.id = "report-content-modal";
                 modal.className = "modal";
-                modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content"><div class="modal-header"><h2>Report Content</h2><button class="close-btn" data-close>&times;</button></div><div class="modal-body"><p style="color: var(--text-muted); margin-bottom: 16px;">Report this content for violating community guidelines. Reports are reviewed by moderators.</p><div id="report-image-preview" style="margin-bottom: 16px; display: none;"><img id="report-preview-img" style="max-width: 200px; max-height: 150px; border-radius: 8px; border: 1px solid var(--border-color);"></div><div class="form-group"><label for="report-attachment">Attachment</label><select id="report-attachment" class="form-input"></select></div><div class="form-group"><label for="report-reason">Reason</label><select id="report-reason" class="form-input"><option value="inappropriate">Inappropriate Content</option><option value="harassment">Harassment</option><option value="spam">Spam</option><option value="illegal">Illegal Content</option><option value="malware">Malware/Virus</option><option value="csam">Child Safety Concern</option><option value="other">Other</option></select></div><div class="form-group"><label for="report-details">Additional Details (optional)</label><textarea id="report-details" class="form-input" rows="3" placeholder="Provide any additional context..."></textarea></div><div class="form-group" style="margin-top: 16px; padding: 12px; background: var(--bg-secondary); border-radius: 8px;"><label style="display: flex; align-items: center; gap: 8px; cursor: pointer;"><input type="checkbox" id="report-block-uploader" style="width: 18px; height: 18px;"><span>Request to block uploader from future uploads</span></label><p style="color: var(--text-muted); font-size: 12px; margin-top: 4px; margin-left: 26px;">Moderators will review this request. Use for repeat offenders.</p></div></div><div class="modal-actions"><button class="btn btn-secondary" data-close>Cancel</button><button class="btn btn-danger" id="submit-report-btn">Submit Report</button></div></div>`;
+                modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content"><div class="modal-header"><h2>Report Content</h2><button class="close-btn" data-close>&times;</button></div><div class="modal-body"><p style="color: var(--text-muted); margin-bottom: 16px;">Report this content for violating community guidelines. Reports are reviewed by moderators.</p><div id="report-image-preview" style="margin-bottom: 16px; display: none;"><img id="report-preview-img" alt="Selected attachment preview" style="max-width: 200px; max-height: 150px; border-radius: 8px; border: 1px solid var(--border-color);"></div><div class="form-group"><label for="report-attachment">Attachment</label><select id="report-attachment" class="form-input"></select></div><div class="form-group"><label for="report-reason">Reason</label><select id="report-reason" class="form-input"><option value="inappropriate">Inappropriate Content</option><option value="harassment">Harassment</option><option value="spam">Spam</option><option value="illegal">Illegal Content</option><option value="malware">Malware/Virus</option><option value="csam">Child Safety Concern</option><option value="other">Other</option></select></div><div class="form-group"><label for="report-details">Additional Details (optional)</label><textarea id="report-details" class="form-input" rows="3" placeholder="Provide any additional context..."></textarea></div><div class="form-group" style="margin-top: 16px; padding: 12px; background: var(--bg-secondary); border-radius: 8px;"><label style="display: flex; align-items: center; gap: 8px; cursor: pointer;"><input type="checkbox" id="report-block-uploader" style="width: 18px; height: 18px;"><span>Request to block uploader from future uploads</span></label><p style="color: var(--text-muted); font-size: 12px; margin-top: 4px; margin-left: 26px;">Moderators will review this request. Use for repeat offenders.</p></div></div><div class="modal-actions"><button class="btn btn-secondary" data-close>Cancel</button><button class="btn btn-danger" id="submit-report-btn">Submit Report</button></div></div>`;
                 document.body.appendChild(modal);
                 modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
                 modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => modal.classList.add("hidden")));
