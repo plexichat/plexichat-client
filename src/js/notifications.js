@@ -550,8 +550,24 @@ var NotificationManager = window.NotificationManager || {
 
         // Avatars are idempotent (the loader dedupes by url), so refreshing them
         // keeps a lazily-loaded avatar current without re-parsing the row markup.
+        // This runs on EVERY add/mark/load, so resolving each of up to 30 rows
+        // with its own full-document getElementById made a single render do N
+        // DOM scans. Index the current avatar elements once and resolve ids via
+        // O(1) Map lookups instead. The index is local to this call (never kept
+        // at module scope), so swapping the container or account cannot leave a
+        // stale element in the lookup. Keying on the raw id text also keeps the
+        // constant selector free of server-controlled input: an id like
+        // `x"],[id="..."` can no longer widen a query, and first-match semantics
+        // match getElementById when ids are duplicated.
+        const AVATAR_ID_PREFIX = 'notif-avatar-';
+        const avatarsById = new Map();
+        const avatarEls = document.querySelectorAll('[id^="notif-avatar-"]');
+        for (let i = 0; i < avatarEls.length; i++) {
+            const rawId = avatarEls[i].id.slice(AVATAR_ID_PREFIX.length);
+            if (!avatarsById.has(rawId)) avatarsById.set(rawId, avatarEls[i]);
+        }
         visible.forEach(notif => {
-            const avatarEl = document.getElementById(`notif-avatar-${notif.id}`);
+            const avatarEl = avatarsById.get(String(notif.id));
             if (avatarEl && typeof renderAvatar === 'function') {
                 try {
                     window.renderAvatar(avatarEl, { id: notif.sender_id, username: notif.title });
