@@ -15,6 +15,11 @@ const TOAST_TYPES = new Set(['info', 'success', 'error', 'warning']);
 // stalled. Keep only the newest few one-shot toasts, matching the caps the
 // promise-backed managers already enforce.
 const MAX_LIVE_TOASTS = 8;
+
+// Each tracked entry carries its key and timers alongside the node. The key is
+// the message string the caller supplied (no translation of our own), and the
+// set is only the toasts currently on screen, so dedupe holds no per-account
+// state that could survive a same-tab account switch.
 const liveToasts = [];
 
 // Error messages can carry tokens, ids or URLs, and are announced assertively.
@@ -23,8 +28,32 @@ const liveToasts = [];
 const DEFAULT_DURATION = 3000;
 const ERROR_DURATION = 8000;
 
+function scheduleDismiss(entry) {
+    if (entry.timer !== null) clearTimeout(entry.timer);
+    const lifetime = entry.type === 'error' ? ERROR_DURATION : DEFAULT_DURATION;
+    entry.timer = setTimeout(() => {
+        const idx = liveToasts.indexOf(entry);
+        if (idx !== -1) liveToasts.splice(idx, 1);
+        entry.element.style.opacity = '0';
+        entry.fadeTimer = setTimeout(() => entry.element.remove(), 300);
+    }, lifetime);
+}
+
 export function showToast(message, type = 'info') {
     const safeType = TOAST_TYPES.has(type) ? type : 'info';
+
+    // Retry loops and event bursts can surface the same failure many times in
+    // quick succession. Every call used to append another assertive node, so
+    // up to MAX_LIVE_TOASTS copies of one message stacked on screen and screen
+    // readers re-announced the identical error. Collapse a live duplicate and
+    // restart its timer so the message stays readable from the latest hit.
+    const duplicate = liveToasts.find(
+        (entry) => entry.message === message && entry.type === safeType,
+    );
+    if (duplicate) {
+        scheduleDismiss(duplicate);
+        return;
+    }
 
     let container = document.getElementById('toast-container');
     if (!container) {
@@ -38,7 +67,11 @@ export function showToast(message, type = 'info') {
     // here are tracked, so a coexisting manager's nodes are left untouched.
     while (liveToasts.length >= MAX_LIVE_TOASTS) {
         const oldest = liveToasts.shift();
-        if (oldest) oldest.remove();
+        if (oldest) {
+            if (oldest.timer !== null) clearTimeout(oldest.timer);
+            if (oldest.fadeTimer !== null) clearTimeout(oldest.fadeTimer);
+            oldest.element.remove();
+        }
     }
 
     const toast = document.createElement('div');
@@ -47,16 +80,10 @@ export function showToast(message, type = 'info') {
     toast.setAttribute('aria-live', safeType === 'error' ? 'assertive' : 'polite');
     // The message is always a text node; never route it through an HTML sink.
     toast.textContent = message;
-    liveToasts.push(toast);
+    const entry = { element: toast, message, type: safeType, timer: null, fadeTimer: null };
+    liveToasts.push(entry);
     container.appendChild(toast);
-
-    const lifetime = safeType === 'error' ? ERROR_DURATION : DEFAULT_DURATION;
-    setTimeout(() => {
-        const idx = liveToasts.indexOf(toast);
-        if (idx !== -1) liveToasts.splice(idx, 1);
-        toast.style.opacity = '0';
-        setTimeout(() => toast.remove(), 300);
-    }, lifetime);
+    scheduleDismiss(entry);
 }
 
 if (typeof window !== 'undefined') {
