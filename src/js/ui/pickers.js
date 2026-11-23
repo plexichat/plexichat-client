@@ -585,8 +585,8 @@ export const StickerPicker = {
         if (currentPack.stickers.length === 0) {
              html += '<div class="emoji-empty">Pack is empty</div>';
         } else {
-            html += currentPack.stickers.map(s =>
-                `<div class="sticker-item" data-sticker-id="${escapeAttribute(s.id)}" title="${escapeAttribute(s.name)}" style="width: 80px; height: 80px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 5px;">
+            html += currentPack.stickers.map((s, idx) =>
+                `<div class="sticker-item" role="button" tabindex="${idx === 0 ? '0' : '-1'}" data-sticker-id="${escapeAttribute(s.id)}" title="${escapeAttribute(s.name)}" style="width: 80px; height: 80px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 5px;">
                     <img src="${sanitizeUrl(getAuthenticatedMediaUrl(s.url))}" alt="${escapeAttribute(s.name)}" loading="lazy" style="max-width: 100%; max-height: 100%; object-fit: contain;">
                 </div>`
             ).join('');
@@ -614,6 +614,28 @@ export const StickerPicker = {
                 // (id/name/url), not the raw id string. Resolve it through the
                 // per-data-set index instead of rescanning every pack/sticker.
                 const sticker = this._stickerById(stickerId);
+                if (sticker) {
+                    this.callback(sticker);
+                    this.hide();
+                }
+            }
+        });
+
+        // Match the emoji picker: keyboard users reach the grid's single tab
+        // stop with Tab, move focus with the arrow keys / Home / End and select
+        // with Enter / Space. Ignore keys from the pack tabs so tab navigation
+        // is not hijacked. Selection resolves through _stickerById so the same
+        // per-data-set isolation as the click path is preserved.
+        this.element.addEventListener('keydown', (e) => {
+            const target = e.target;
+            if (target && target.closest && !target.closest('.sticker-item')) return;
+            const items = Array.from(this.element.querySelectorAll('.sticker-item'));
+            const result = handlePickerGridKeydown(items, e.key);
+            if (!result.handled) return;
+            e.preventDefault();
+            if (result.activateIndex >= 0 && this.callback) {
+                const item = items[result.activateIndex];
+                const sticker = this._stickerById(item.dataset.stickerId);
                 if (sticker) {
                     this.callback(sticker);
                     this.hide();
