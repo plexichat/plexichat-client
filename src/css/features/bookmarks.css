@@ -53,6 +53,11 @@
     color: var(--text-primary);
     line-height: 1.4;
     margin-bottom: 2px;
+
+    /* Bookmark labels/message excerpts can be one long unbreakable token
+       (a pasted URL or code string). Let it wrap inside the row instead of
+       overflowing the clamped content box at narrow widths. */
+    overflow-wrap: anywhere;
 }
 
 #bookmarks-list .feature-item-preview {
@@ -64,6 +69,10 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
     margin-bottom: 4px;
+
+    /* Let long unbreakable tokens break across lines so the two-line clamp
+       shows their content (and the tail is not clipped away) on small screens. */
+    overflow-wrap: anywhere;
 }
 
 #bookmarks-list .feature-item-meta {
