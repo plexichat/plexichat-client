@@ -55,6 +55,15 @@ export async function showThreadSlowmodeDialog(channelOrThreadId) {
 const _threadsCache = {}; // channelId -> threads[]
 let _activeThreadId = null;
 
+// Applied archived/active selection for the threads pane. Module-scoped (not
+// per-open, not element-local) so the toggle listener and the reopen reset read
+// and write the SAME value: the pane element and its listener are built only on
+// the first open and reused on every later one. showThreadsPane() always loads
+// the ACTIVE list, so leaving this set to "archived" across a close/reopen made
+// the button still read "Show active" while active rows were mounted — and the
+// next click hit the stale "back to active" branch instead of loading archived.
+let threadsShowArchived = false;
+
 // The thread list is private per-user content: thread names (including private
 // threads), ids, states and message counts. Both the module-level cache above
 // and its AppState.threads mirror are keyed ONLY by channel id, so an in-tab
@@ -200,8 +209,8 @@ export async function showThreadsPane() {
         pane.querySelector('#threads-create-btn').addEventListener('click', () => showCreateThreadModal());
         pane.querySelector('#threads-archived-toggle').addEventListener('click', async (e) => {
             const btn = e.currentTarget;
-            const showingArchived = btn.dataset.mode === 'archived';
-            if (showingArchived) { btn.dataset.mode=''; btn.textContent='Show archived'; renderThreadsList(getCachedThreads(channelId)); return; }
+            const showingArchived = threadsShowArchived;
+            if (showingArchived) { threadsShowArchived = false; btn.dataset.mode=''; btn.textContent='Show archived'; renderThreadsList(getCachedThreads(channelId)); return; }
             const res = await PlexiAPI.listArchivedThreads(channelId);
             // Read the failure from the result before flipping the button, so a
             // refused request leaves the toggle (and the list) where they were.
@@ -209,6 +218,7 @@ export async function showThreadsPane() {
                 window.showToast('Failed to load archived threads: ' + res.error.message, 'error');
                 return;
             }
+            threadsShowArchived = true;
             btn.dataset.mode='archived';
             btn.textContent='Show active';
             const list = Array.isArray(res) ? res : (res.results||[]);
@@ -216,6 +226,12 @@ export async function showThreadsPane() {
         });
     }
     pane.classList.add('open');
+    // The pane element and its toggle listener survive every open, but the list
+    // loaded below is always the ACTIVE list. Reset the applied selection and
+    // the visible toggle together so they cannot drift apart on reopen.
+    threadsShowArchived = false;
+    const archivedToggle = pane.querySelector('#threads-archived-toggle');
+    if (archivedToggle) { archivedToggle.dataset.mode=''; archivedToggle.textContent='Show archived'; }
     const listEl = pane.querySelector('#threads-list');
     listEl.innerHTML = '<div class="empty-state"><p>Loading threads…</p></div>';
     const threads = await fetchThreadsForChannel(channelId);
