@@ -53,6 +53,53 @@
     border-left: 4px solid var(--accent);
 }
 
+/* WCAG 1.4.1 - the toast type used to be carried by the left-border colour
+   alone: green / red / amber / accent were otherwise identical bars, so an
+   error and a success were indistinguishable in greyscale or for a
+   colour-blind user. Add a small shape marker before the message (disc,
+   square, triangle, diamond). Every colour token and the existing border are
+   left untouched - this only adds a non-colour cue. Scoped to the one-shot
+   `.toast.<type>` classes so the flex-column `.pcx-toast` toasts, which use
+   `pcx-toast--<type>` instead, do not pick up a stray marker row. */
+.toast.success::before,
+.toast.error::before,
+.toast.warning::before,
+.toast.info::before {
+    content: '';
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: var(--space-3xs);
+    vertical-align: middle;
+}
+
+/* Success: filled disc. */
+.toast.success::before {
+    border-radius: var(--radius-full);
+    background: var(--success);
+}
+
+/* Error: hard-edged square. */
+.toast.error::before {
+    background: var(--error);
+}
+
+/* Warning: upward triangle (border trick). */
+.toast.warning::before {
+    width: 0;
+    height: 0;
+    background: transparent;
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+    border-bottom: 9px solid var(--warning);
+}
+
+/* Info: rotated square / diamond. */
+.toast.info::before {
+    background: var(--accent);
+    transform: rotate(45deg);
+}
+
 @keyframes slideIn {
     from {
         transform: translateX(100%);
