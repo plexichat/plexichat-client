@@ -34,6 +34,27 @@ import {
 // audit-log, bot-directory and scheduled-message lists).
 import '../../../ui/bounded-list.js';
 
+// In-flight server moderation mutations (currently unban), keyed to the
+// signed-in account so a same-tab account switch cannot inherit another
+// account's guard. A rapid double-click on Unban must not fire the same
+// mutation twice; the key is released in `finally` so a refused unban can be
+// retried.
+let _serverMutationAccountScope = null;
+const _serverMutationsInFlight = new Set();
+
+function _serverMutationKey(action, serverId, userId) {
+    const state = globalThis.AppState || (globalThis.window && globalThis.window.AppState);
+    const id = state?.currentUser?.id ?? state?.currentUser?.user_id;
+    const scope = id == null ? '' : String(id);
+    if (scope !== _serverMutationAccountScope) {
+        // A different account owns the view now: drop every guard left by the
+        // previous one so a late release cannot suppress this account's action.
+        _serverMutationAccountScope = scope;
+        _serverMutationsInFlight.clear();
+    }
+    return `${scope}|${action}|${String(serverId)}|${String(userId)}`;
+}
+
 async function loadChannelSettings(serverId) {
     const defaultSelect = document.getElementById('default-channel-select');
     const systemSelect = document.getElementById('system-channel-select');
@@ -565,12 +586,19 @@ async function loadServerBans(serverId) {
             // rows that stay in the window.
             row.querySelector('.unban-btn').addEventListener('click', async () => {
                 const userId = row.dataset.userId;
-                const res = await PlexiAPI.unbanMember(serverId, userId);
-                if (res.error) {
-                    window.showToast('Failed to unban user', 'error');
-                } else {
-                    window.showToast('User unbanned', 'success');
-                    loadServerBans(serverId);
+                const key = _serverMutationKey('unban', serverId, userId);
+                if (_serverMutationsInFlight.has(key)) return;
+                _serverMutationsInFlight.add(key);
+                try {
+                    const res = await PlexiAPI.unbanMember(serverId, userId);
+                    if (res.error) {
+                        window.showToast('Failed to unban user', 'error');
+                    } else {
+                        window.showToast('User unbanned', 'success');
+                        loadServerBans(serverId);
+                    }
+                } finally {
+                    _serverMutationsInFlight.delete(key);
                 }
             });
             return row;
