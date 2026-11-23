@@ -155,7 +155,17 @@ const MessageActions = {
     /** Show pinned messages modal */
     async showPinnedMessages() {
         if (!AppState.currentChannel) { if (typeof showToast === 'function') window.showToast("Select a channel first", "error"); return; }
-        const result = await window.PlexiAPI?.getPinnedMessages(AppState.currentChannel.id);
+        const channelId = AppState.currentChannel.id;
+        // Monotonic token for the newest pinned request. A channel switch (or
+        // an account switch that reopens the modal) can leave several of these
+        // GETs in flight; only the newest may paint. This is a local request
+        // number, not cached user data, so it stays clean across accounts.
+        const generation = (this._pinnedLoadGeneration = (this._pinnedLoadGeneration || 0) + 1);
+        const result = await window.PlexiAPI?.getPinnedMessages(channelId);
+        // A late response for a channel the user has already left must not
+        // (re)open the shared pinned modal with stale rows. Require both the
+        // still-active channel and the newest request before painting.
+        if (generation !== this._pinnedLoadGeneration || channelId !== AppState.currentChannel?.id) return;
         if (result?.error) { if (typeof showToast === 'function') window.showToast("Failed to load pinned messages: " + result.error.message, "error"); return; }
         this.showPinnedMessagesModal(Array.isArray(result) ? result : []);
     },
