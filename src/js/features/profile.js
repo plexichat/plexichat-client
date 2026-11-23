@@ -87,8 +87,8 @@ export async function showEditProfileModal() {
             // newer profile. Ignore re-entrant submits until one settles.
             if (modal._saving) return;
             modal._saving = true;
+            const errorEl = modal.querySelector('#edit-profile-error');
             try {
-                const errorEl = modal.querySelector('#edit-profile-error');
                 errorEl.textContent = '';
 
                 const prefilled = modal._prefilled;
@@ -165,6 +165,13 @@ export async function showEditProfileModal() {
                     window.showToast('Profile updated!', 'success');
                     modal.classList.add('hidden');
                 }
+            } catch (err) {
+                // A fetch failure rejects instead of resolving to {error}.
+                // Without this catch the save silently fails: no inline error,
+                // no toast, and the saving guard just resets in finally.
+                const message = 'Failed to save profile: ' + (err?.message || 'network error');
+                errorEl.textContent = message;
+                window.showToast(message, 'error');
             } finally {
                 modal._saving = false;
             }
