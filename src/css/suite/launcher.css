@@ -1654,6 +1654,14 @@ mark.plexisuite-search-match {
     transform: translateY(-1px);
 }
 
+/* Quick-jump cards are real <button>s. The rule above strips the outline at
+   (0,2,0) - higher than the global :focus-visible (0,1,0) in base/reset.css -
+   and supplied only a border/background tint, so keyboard focus had no ring.
+   Restore the documented token-based indicator without restyling the card. */
+.plexisuite-jump-card:focus-visible {
+    box-shadow: var(--focus-ring);
+}
+
 .plexisuite-jump-icon {
     display: inline-flex;
     align-items: center;
