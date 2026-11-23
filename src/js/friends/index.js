@@ -227,6 +227,19 @@ function renderFriendsListNow() {
         blocked,
         createBlockedItem
     );
+
+    // An empty block list used to render no "Blocked" section at all, leaving
+    // that list blank with no explanation. Show a localizable empty-state
+    // message so "nobody blocked" is distinguishable from "still loading".
+    // It is built from this render's own `blocked` slice and appended after the
+    // full clear above, so an account/roster switch can never leave another
+    // list's message behind.
+    if (blocked.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-state';
+        empty.textContent = 'No blocked users. Blocked users will appear here.';
+        list.appendChild(empty);
+    }
 }
 
 /**
