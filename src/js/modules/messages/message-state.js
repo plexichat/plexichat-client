@@ -96,6 +96,14 @@ window.MessageState = window.MessageState || (function() {
         // same-tab account switch cannot inherit another account's guard.
         _deleting: new Set(),
 
+        // In-flight reaction-toggle keys (account scope + channel + message id
+        // + emoji). A rapid double-click on a reaction chip flips `me`
+        // optimistically between clicks, so without a guard the pair issues two
+        // opposite PUT/DELETE requests that race the server and desync the
+        // chip. Keys carry the account scope so a same-tab account switch
+        // cannot inherit another account's guard.
+        _reacting: new Set(),
+
         /**
          * Drop every channel-keyed in-memory cache when the signed-in account
          * changes. Called at the start of each public message-loading entry
@@ -119,6 +127,10 @@ window.MessageState = window.MessageState || (function() {
             // A pending delete guard belongs to the previous account; do not
             // let the new account inherit it under an identical message id.
             this._deleting.clear();
+            // Same for in-flight reaction toggles: a late release from the old
+            // account must not suppress the new account's toggle, nor vice
+            // versa.
+            this._reacting.clear();
             if (this._presenceMemo) this._presenceMemo.clear();
             return scope;
         },
@@ -515,89 +527,104 @@ window.MessageState = window.MessageState || (function() {
             const message = messages.find((m) => String(m.id) === String(messageId));
             if (!message) return;
 
-            const reaction = message.reactions?.find((r) => r.emoji === emoji);
-            const isRemoving = !!reaction?.me;
+            // Collapse repeat clicks on the same reaction while its PUT/DELETE
+            // is pending. The optimistic toggle flips `me` between two rapid
+            // clicks, so without this guard they issue opposite requests that
+            // race the server. The key includes the account scope so a same-tab
+            // account switch cannot suppress the new account's toggle under an
+            // identical message id + emoji.
+            const reactionKey = `${currentMessageAccountScope()}|${channelId}|${String(messageId)}|${emoji}`;
+            if (this._reacting.has(reactionKey)) return;
+            this._reacting.add(reactionKey);
+            try {
+                const reaction = message.reactions?.find((r) => r.emoji === emoji);
+                const isRemoving = !!reaction?.me;
 
-            // OPTIMISTIC UPDATE
-            if (!message.reactions) message.reactions = [];
-            const existing = message.reactions.find(r => r.emoji === emoji);
+                // OPTIMISTIC UPDATE
+                if (!message.reactions) message.reactions = [];
+                const existing = message.reactions.find(r => r.emoji === emoji);
 
-            if (isRemoving) {
-                if (existing) {
-                    existing.count--;
-                    existing.me = false;
-                    if (existing.count <= 0) message.reactions = message.reactions.filter(r => r.emoji !== emoji);
-                }
-            } else {
-                if (existing) {
-                    existing.count++;
-                    existing.me = true;
-                } else {
-                    message.reactions.push({ emoji: emoji, count: 1, me: true });
-                }
-            }
-            // The render signature is memoized; an in-place tally change must
-            // drop the cached entry before the optimistic repaint below.
-            invalidateReactionAggregate(messageId);
-
-            // Resolve callback: caller-provided explicit parameter wins,
-            // otherwise fall back to the bound instance property, then to
-            // the global `renderMessages` shim.  Without this fallback
-            // chain the optimistic update silently fails to repaint the
-            // message row (the bug report from the audit).
-            const callback =
-                (typeof renderCallback === 'function' && renderCallback) ||
-                (typeof this.renderCallback === 'function' && this.renderCallback) ||
-                null;
-            if (callback) {
-                callback(channelId);
-            } else if (typeof window.renderMessages === 'function') {
-                window.renderMessages(channelId);
-            }
-
-            // A reaction PUT/DELETE is idempotent, so a transient failure (a
-            // dropped connection, a 503) gets one quiet retry before the
-            // optimistic toggle is rolled back. retryWhenTransient also
-            // normalises a thrown call — a wrapper can reject before it reaches
-            // request(), e.g. encodeURIComponent on a malformed emoji — into
-            // the same {error} shape, so a rejection never leaves the toggle
-            // half-applied either.
-            const result = await retryWhenTransient(() =>
-                isRemoving
-                    ? PlexiAPI.removeReaction(channelId, messageId, emoji)
-                    : PlexiAPI.addReaction(channelId, messageId, emoji)
-            );
-
-            if (result && result.error) {
                 if (isRemoving) {
-                    const rollbackReaction = message.reactions.find((r) => r.emoji === emoji);
-                    if (rollbackReaction) {
-                        rollbackReaction.count++;
-                        rollbackReaction.me = true;
+                    if (existing) {
+                        existing.count--;
+                        existing.me = false;
+                        if (existing.count <= 0) message.reactions = message.reactions.filter(r => r.emoji !== emoji);
+                    }
+                } else {
+                    if (existing) {
+                        existing.count++;
+                        existing.me = true;
                     } else {
                         message.reactions.push({ emoji: emoji, count: 1, me: true });
                     }
-                } else {
-                    const rollbackReaction = message.reactions.find((r) => r.emoji === emoji);
-                    if (rollbackReaction) {
-                        rollbackReaction.count--;
-                        rollbackReaction.me = false;
-                        if (rollbackReaction.count <= 0) {
-                            message.reactions = message.reactions.filter((r) => r.emoji !== emoji);
-                        }
-                    }
                 }
+                // The render signature is memoized; an in-place tally change must
+                // drop the cached entry before the optimistic repaint below.
                 invalidateReactionAggregate(messageId);
 
+                // Resolve callback: caller-provided explicit parameter wins,
+                // otherwise fall back to the bound instance property, then to
+                // the global `renderMessages` shim.  Without this fallback
+                // chain the optimistic update silently fails to repaint the
+                // message row (the bug report from the audit).
+                const callback =
+                    (typeof renderCallback === 'function' && renderCallback) ||
+                    (typeof this.renderCallback === 'function' && this.renderCallback) ||
+                    null;
                 if (callback) {
                     callback(channelId);
                 } else if (typeof window.renderMessages === 'function') {
                     window.renderMessages(channelId);
                 }
 
-                if (typeof showToast === 'function') {
-                    window.showToast("Failed to update reaction: " + result.error.message, "error");
+                // A reaction PUT/DELETE is idempotent, so a transient failure (a
+                // dropped connection, a 503) gets one quiet retry before the
+                // optimistic toggle is rolled back. retryWhenTransient also
+                // normalises a thrown call — a wrapper can reject before it reaches
+                // request(), e.g. encodeURIComponent on a malformed emoji — into
+                // the same {error} shape, so a rejection never leaves the toggle
+                // half-applied either.
+                const result = await retryWhenTransient(() =>
+                    isRemoving
+                        ? PlexiAPI.removeReaction(channelId, messageId, emoji)
+                        : PlexiAPI.addReaction(channelId, messageId, emoji)
+                );
+
+                if (result && result.error) {
+                    if (isRemoving) {
+                        const rollbackReaction = message.reactions.find((r) => r.emoji === emoji);
+                        if (rollbackReaction) {
+                            rollbackReaction.count++;
+                            rollbackReaction.me = true;
+                        } else {
+                            message.reactions.push({ emoji: emoji, count: 1, me: true });
+                        }
+                    } else {
+                        const rollbackReaction = message.reactions.find((r) => r.emoji === emoji);
+                        if (rollbackReaction) {
+                            rollbackReaction.count--;
+                            rollbackReaction.me = false;
+                            if (rollbackReaction.count <= 0) {
+                                message.reactions = message.reactions.filter((r) => r.emoji !== emoji);
+                            }
+                        }
+                    }
+                    invalidateReactionAggregate(messageId);
+
+                    if (callback) {
+                        callback(channelId);
+                    } else if (typeof window.renderMessages === 'function') {
+                        window.renderMessages(channelId);
+                    }
+
+                    if (typeof showToast === 'function') {
+                        window.showToast("Failed to update reaction: " + result.error.message, "error");
+                    }
                 }
+            } finally {
+                // Release on success, refusal, or a thrown call so a later
+                // click can toggle again -- the guard must never get stuck.
+                this._reacting.delete(reactionKey);
             }
         },
 
