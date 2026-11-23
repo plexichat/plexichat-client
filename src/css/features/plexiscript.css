@@ -945,6 +945,14 @@
   outline: none;
 }
 
+/* The split-view secondary editor is a Tab-focusable textarea whose base rule
+   strips the outline and loads after base/reset.css, so at equal specificity
+   the global :focus-visible ring is suppressed and keyboard focus is invisible.
+   Restore a token-based indicator without restyling the editor. */
+.plexiscript-split-editor:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
 /* Inline restore confirmation (replaces window.confirm) */
 .plexiscript-restore-confirm {
   display: flex;
