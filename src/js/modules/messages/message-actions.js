@@ -4,7 +4,20 @@
  * Extracted from message-ui.js
  */
 
-import { escapeHtml, escapeCssSelector, setSafeInnerHtml } from './message-sanitize.js';
+import { escapeHtml, escapeAttribute, escapeCssSelector, setSafeInnerHtml } from './message-sanitize.js';
+
+/**
+ * Accessible name for the icon-only dismiss button of the Pinned Messages
+ * modal. The `&times;` glyph carries no reliable accessible name, so without
+ * a label assistive tech announces a bare "button". This helper is pure --
+ * derived only from a constant, with no module-level mutable state -- so the
+ * label cannot leak across account switches. The caller escapes it with
+ * `escapeAttribute`.
+ * @returns {string}
+ */
+function pinnedMessagesCloseLabel() {
+    return 'Close pinned messages';
+}
 
 /**
  * A channel can accumulate an unbounded number of pinned messages, and the
@@ -176,7 +189,7 @@ const MessageActions = {
             modal = document.createElement("div");
             modal.id = "pinned-messages-modal";
             modal.className = "modal hidden";
-            modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content"><div class="modal-header"><h2>Pinned Messages</h2><button class="close-btn" data-close>&times;</button></div><div class="pinned-messages-list" id="pinned-messages-list"></div></div>`;
+            modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content"><div class="modal-header"><h2>Pinned Messages</h2><button class="close-btn" data-close aria-label="${escapeAttribute(pinnedMessagesCloseLabel())}" title="${escapeAttribute(pinnedMessagesCloseLabel())}">&times;</button></div><div class="pinned-messages-list" id="pinned-messages-list"></div></div>`;
             document.body.appendChild(modal);
             modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
             modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => modal.classList.add("hidden")));
