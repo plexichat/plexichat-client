@@ -264,6 +264,13 @@ export function createUploadTaskRow(task, handlers = {}) {
             + (t.status === UPLOAD_STATUS.done ? 'check-circle'
                 : (t.status === UPLOAD_STATUS.failed || t.status === UPLOAD_STATUS.canceled) ? 'warning-circle'
                     : (t.status === UPLOAD_STATUS.paused ? 'pause-circle' : 'upload-simple'));
+        // A failed task renders its error text here. Errors interrupt
+        // (role=alert / assertive); routine states (queued/uploading/paused/
+        // done/canceled) stay polite/status. The caller-supplied error copy is
+        // written verbatim below - only the live-region urgency changes.
+        const failed = t.status === UPLOAD_STATUS.failed;
+        state.setAttribute('role', failed ? 'alert' : 'status');
+        state.setAttribute('aria-live', failed ? 'assertive' : 'polite');
         state.textContent = uploadStatusLabel(t);
         bar.style.width = `${clampPercent(t.progress)}%`;
 
