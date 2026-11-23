@@ -59,6 +59,13 @@ export function clearMarkdownCache() {
     markdownCache.clear();
 }
 
+/** True when the user asked the OS to minimise non-essential motion. */
+function prefersReducedMotion() {
+    return typeof window !== 'undefined'
+        && typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 /**
  * Scroll to a rendered message by id and flash-highlight it.
  * Reused by the pinned-messages "Jump to Message", search results,
@@ -76,7 +83,11 @@ export function scrollToMessage(messageId) {
         const el = document.querySelector(`[data-message-id="${safeId}"]`);
         if (!el) return false;
 
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        // CSS @media rules cannot override a JS scroll behavior option. Fall
+        // back to an instant jump so a reduced-motion user never gets the
+        // long animated scroll; normal-motion users keep the smooth one.
+        const behavior = prefersReducedMotion() ? 'auto' : 'smooth';
+        el.scrollIntoView({ behavior, block: "center" });
         // Remove then re-add so the CSS animation restarts on repeated clicks.
         el.classList.remove("highlight");
         void el.offsetWidth;
