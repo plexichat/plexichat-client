@@ -192,8 +192,13 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 18px;
-    height: 18px;
+
+    /* WCAG 2.5.8: this icon-only control used to be an 18x18 pointer target.
+       Grow the invisible hit box to 24x24 with the existing --space-6 token;
+       the transparent fill, borderless chrome and 14x14 glyph are unchanged,
+       so the resting appearance is identical. */
+    min-width: var(--space-6);
+    min-height: var(--space-6);
     background: transparent;
     border: none;
     color: var(--text-muted);
