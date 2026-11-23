@@ -43,6 +43,14 @@ const SEARCH_ERROR_MESSAGE = 'Search is unavailable. Please try again.';
 let searchGeneration = 0;
 
 /**
+ * Applied scope of the shared search modal. Module-scoped (not per-open) so the
+ * scope click handler, `updateResults()` and the reopen reset all read and
+ * write the SAME value even though the modal element is built only on the
+ * first open and its handlers survive every later open.
+ */
+let searchActiveScope = "channel";
+
+/**
  * Dedicated polite live region for typing status.
  *
  * The visible `.typing-indicator` is created and removed (and its text swapped)
@@ -668,11 +676,10 @@ window.MessageUI = window.MessageUI || (function () {
                 };
                 const input = modal.querySelector("#search-input");
                 const suggEl = modal.querySelector("#search-suggestions");
-                let activeScope = "channel";
                 modal.querySelectorAll(".scope-btn").forEach(btn => btn.addEventListener("click", () => {
                     modal.querySelectorAll(".scope-btn").forEach(b => b.classList.remove("active"));
                     btn.classList.add("active");
-                    activeScope = btn.dataset.scope;
+                    searchActiveScope = btn.dataset.scope;
                     if (input.value.trim().length >= 2) updateResults();
                 }));
                 const renderSuggestions = (items) => {
@@ -717,9 +724,9 @@ window.MessageUI = window.MessageUI || (function () {
                     container.setAttribute('aria-busy', 'true');
                     showElementLoading(container, 'Searching messages...');
                     const opts = {};
-                    if (activeScope === "channel" && window.AppState?.currentChannel?.id) opts.channelId = window.AppState.currentChannel.id;
-                    else if (activeScope === "server" && window.AppState?.currentServer?.id) opts.serverId = window.AppState.currentServer.id;
-                    else if (activeScope === "global") opts.global = true;
+                    if (searchActiveScope === "channel" && window.AppState?.currentChannel?.id) opts.channelId = window.AppState.currentChannel.id;
+                    else if (searchActiveScope === "server" && window.AppState?.currentServer?.id) opts.serverId = window.AppState.currentServer.id;
+                    else if (searchActiveScope === "global") opts.global = true;
                     try {
                         const results = await window.searchMessages(query, opts);
                         if (!isCurrent()) return;
@@ -767,6 +774,11 @@ window.MessageUI = window.MessageUI || (function () {
             const defaultScopeBtn = modal.querySelector('[data-scope="channel"]');
             modal.querySelectorAll(".scope-btn").forEach(b => b.classList.remove("active"));
             if (defaultScopeBtn) defaultScopeBtn.classList.add("active");
+            // The modal element (and its handlers) is reused across opens, so
+            // the visible reset above must also reset the applied scope.
+            // Otherwise the strip shows "This channel" while searches still
+            // run with the scope picked on the previous open (e.g. server-wide).
+            searchActiveScope = "channel";
             modal.querySelector("#search-suggestions")?.classList.add("hidden");
             const suggEl2 = modal.querySelector("#search-suggestions");
             if (suggEl2) suggEl2.innerHTML = "";
