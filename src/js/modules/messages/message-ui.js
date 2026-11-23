@@ -28,6 +28,44 @@ import { getReaderNames, getReaderSignature } from './reader-signature.js';
  */
 const MAX_SEARCH_RESULTS = 25;
 
+/**
+ * Dedicated polite live region for typing status.
+ *
+ * The visible `.typing-indicator` is created and removed (and its text swapped)
+ * silently, so assistive tech is never told that someone started or stopped
+ * typing. This persistent, visually hidden region mirrors the same localizable
+ * copy through one predictable channel. Keeping it empty whenever nobody is
+ * typing preserves account-switch isolation: a previous account's or channel's
+ * typist label can never be read out after a switch.
+ */
+const TYPING_LIVE_REGION_ID = 'typing-live-region';
+
+/** Localizable status copy for the visible indicator and the live region. */
+function typingStatusText(names) {
+    if (names.length === 1) return `${names[0]} is typing`;
+    if (names.length === 2) return `${names[0]} and ${names[1]} are typing`;
+    return `${names.length} people are typing`;
+}
+
+/** Find or create the single, persistent visually-hidden typing live region. */
+function ensureTypingLiveRegion() {
+    if (typeof document === 'undefined') return null;
+    let region = document.getElementById(TYPING_LIVE_REGION_ID);
+    if (region) return region;
+    const inputContainer = document.getElementById('message-input-container');
+    if (!inputContainer || !inputContainer.parentNode) return null;
+    region = document.createElement('div');
+    region.id = TYPING_LIVE_REGION_ID;
+    // Existing sr-only utility: visually hidden, no layout/style changes.
+    region.className = 'pcx-sr-only';
+    region.setAttribute('role', 'status');
+    region.setAttribute('aria-live', 'polite');
+    region.setAttribute('aria-atomic', 'true');
+    region.textContent = '';
+    inputContainer.parentNode.insertBefore(region, inputContainer);
+    return region;
+}
+
 window.MessageUI = window.MessageUI || (function () {
     return {
         MAX_SEARCH_RESULTS,
@@ -769,7 +807,14 @@ window.MessageUI = window.MessageUI || (function () {
             let indicator = document.querySelector(".typing-indicator");
             const channelId = AppState.currentChannel?.id;
             const typingUsers = channelId ? Object.values(AppState.typingUsers[channelId] || {}) : [];
-            if (typingUsers.length === 0) { indicator?.remove(); return; }
+            const liveRegion = ensureTypingLiveRegion();
+            if (typingUsers.length === 0) {
+                indicator?.remove();
+                // Clear the announcement too, so a prior account/channel's
+                // typist label is never read out after a switch.
+                if (liveRegion && liveRegion.textContent !== '') liveRegion.textContent = '';
+                return;
+            }
             const names = typingUsers.map(u => u.username);
             // Typing packets arrive on a timer for every active user. The label
             // only changes when the channel or the visible name list changes,
@@ -779,6 +824,10 @@ window.MessageUI = window.MessageUI || (function () {
             // lives on the element itself, so removing it when nobody is typing
             // cannot leave a stale key behind; the channel is in the key too.
             const renderKey = JSON.stringify([String(channelId ?? ''), names]);
+            const text = typingStatusText(names);
+            // Mirror into the persistent polite region; comparing textContent
+            // avoids re-announcing an unchanged typist list.
+            if (liveRegion && liveRegion.textContent !== text) liveRegion.textContent = text;
             if (indicator && indicator._typingRenderKey === renderKey) return;
             if (!indicator) {
                 indicator = document.createElement("div");
@@ -786,7 +835,6 @@ window.MessageUI = window.MessageUI || (function () {
                 const inputContainer = document.getElementById("message-input-container");
                 inputContainer?.parentNode?.insertBefore(indicator, inputContainer);
             }
-            const text = names.length === 1 ? `${names[0]} is typing` : names.length === 2 ? `${names[0]} and ${names[1]} are typing` : `${names.length} people are typing`;
             setSafeInnerHtml(indicator, `<div class="typing-dots"><span></span><span></span><span></span></div><span>${escapeHtml(text)}</span>`);
             indicator._typingRenderKey = renderKey;
         },
