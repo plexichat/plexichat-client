@@ -249,6 +249,12 @@ export function reconcileUserScopedCache(userId) {
   // user B a still-valid URL minted for user A. A window seam avoids an import
   // cycle; stash-home.js registers the hook when it loads.
   try { globalThis.window?.syncStashThumbnailOwner?.(); } catch { /* thumbnail cache unavailable */ }
+  // Observe the connection status live region's owner on EVERY reconcile (not
+  // only on a switch) so a later switch is detectable. The persistent polite
+  // region mirrors connection copy; without this a prior account's status
+  // could be read out after a same-tab switch. connection/live-status.js
+  // registers the hook when it loads.
+  try { globalThis.window?.syncConnectionStatusLiveOwner?.(); } catch { /* connection status unavailable */ }
   let switched = false;
   try {
     const key = "plexichat-active-user-id";
