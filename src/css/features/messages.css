@@ -752,6 +752,18 @@ body.compact-mode .message-avatar {
   background: rgb(var(--accent-rgb), 0.24);
 }
 
+/* WCAG 1.4.1 - "this is your reaction" was signalled only by the accent
+   tint/border/ink colour, so in greyscale a viewer could not pick out their own
+   chips. Add a small Phosphor check glyph as a non-colour cue. The existing
+   colours are untouched; only the own-reaction state gains the mark. */
+.reaction.me::after {
+  content: "\f33e";
+  font-family: Phosphor, sans-serif;
+  font-size: var(--text-2xs);
+  color: var(--accent-ink);
+  line-height: 1;
+}
+
 .reaction-emoji {
   display: inline-flex;
   align-items: center;
