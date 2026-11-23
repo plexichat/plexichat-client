@@ -409,6 +409,15 @@
     box-shadow: var(--focus-ring);
 }
 
+/* Recent-item cards are real <button>s sharing the combined rule above. Its
+   `:focus-within` selector also strips the outline at (0,2,0) - higher than
+   the global :focus-visible (0,1,0) - while supplying only --shadow-xs
+   elevation plus a border tint, and there was no scoped ring of its own.
+   Restore the documented token-based indicator on keyboard focus only. */
+.plexisuite-recent-card:focus-visible {
+    box-shadow: var(--focus-ring);
+}
+
 .plexisuite-app-icon {
     width: 42px;
     height: 42px;
