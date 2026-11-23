@@ -51,7 +51,11 @@
 .avatar-initials {
     font-size: var(--text-xs);
     font-weight: 600;
-    color: white;
+
+    /* White on the --accent fill is only ~1.9:1 (fails AA even for large
+       text). The design system's label-on-accent ink is black, which lands at
+       ~11.3:1 here — same token the unread-count badge uses for this job. */
+    color: var(--color-primary-contrast);
     text-transform: uppercase;
     line-height: 1;
     pointer-events: none;
