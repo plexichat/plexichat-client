@@ -51,6 +51,9 @@ export function trapFocus(panel, doc = globalThis.document) {
     const selector = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
     function onKeydown(event) {
         if (event.key !== 'Tab') return;
+        // Re-read the live DOM on every Tab: async loads and re-renders replace
+        // the dialog's controls, and a cached list would wrap focus to detached
+        // nodes that are no longer in the document.
         const items = Array.from(panel.querySelectorAll(selector)).filter((el) => !el.hidden);
         if (!items.length) {
             event.preventDefault();
@@ -58,17 +61,24 @@ export function trapFocus(panel, doc = globalThis.document) {
         }
         const first = items[0];
         const last = items[items.length - 1];
-        if (event.shiftKey && (doc.activeElement === first || !panel.contains(doc.activeElement))) {
+        const active = doc.activeElement;
+        const inside = Boolean(active && panel.contains(active));
+        if (event.shiftKey && (!inside || active === first)) {
             event.preventDefault();
             last.focus();
-        } else if (!event.shiftKey && doc.activeElement === last) {
+        } else if (!inside || active === last) {
+            // A detached row drops focus to <body>; pull it back into the live
+            // dialog instead of letting Tab wander into the page behind it.
             event.preventDefault();
             first.focus();
         }
     }
-    panel.addEventListener('keydown', onKeydown);
+    // Listen on the document, not just the panel: when a re-render detaches the
+    // focused control the browser moves focus to <body>, so the Tab keydown is
+    // dispatched there and would never reach a panel-scoped listener.
+    doc.addEventListener('keydown', onKeydown);
     return () => {
-        panel.removeEventListener('keydown', onKeydown);
+        doc.removeEventListener('keydown', onKeydown);
         if (previous && typeof previous.focus === 'function') previous.focus();
     };
 }
