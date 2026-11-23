@@ -9,6 +9,8 @@
  * @module settings/account/data-export
  */
 
+import { announceDataExportStatus, clearDataExportStatus, syncDataExportLiveOwner } from './data-export-live-status.js';
+
 // One poll loop at a time; re-entering the panel must not stack intervals.
 let dataExportPollTimer = null;
 
@@ -419,6 +421,12 @@ export async function setupDataExport() {
 
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
+        // Observe the export live region's owner at point of use; a same-tab
+        // account switch clears a prior account's outcome even when the shared
+        // reconciliation hook is unavailable. Reset any prior failure copy so
+        // a repeated failed attempt is announced again rather than deduped.
+        syncDataExportLiveOwner();
+        clearDataExportStatus();
         const password = document.getElementById('data-export-password')?.value;
         const format = document.getElementById('data-export-format')?.value || 'json';
         const submitBtn = form.querySelector('button[type="submit"]');
@@ -439,6 +447,10 @@ export async function setupDataExport() {
                     msg = 'Incorrect password. Please try again.';
                 }
                 if (error) error.textContent = msg;
+                // The visible error element has no live region; mirror the
+                // same localizable copy into the persistent polite region so
+                // assistive tech learns the request failed.
+                announceDataExportStatus(msg);
                 if (submitBtn) {
                     submitBtn.disabled = false;
                     submitBtn.textContent = 'Submit Request';
@@ -452,6 +464,7 @@ export async function setupDataExport() {
             await refreshList();
         } catch {
             if (error) error.textContent = 'Failed to submit request';
+            announceDataExportStatus('Failed to submit request');
             if (submitBtn) {
                 submitBtn.disabled = false;
                 submitBtn.textContent = 'Submit Request';
