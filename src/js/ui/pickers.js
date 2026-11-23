@@ -57,6 +57,58 @@ export function clearPickerHtmlCache() {
     pickerHtmlCache.clear();
 }
 
+/**
+ * Roving-tabindex keyboard navigation for a flat picker-item grid.
+ *
+ * The emoji items are plain <div>s (one per emoji), so they get a single tab
+ * stop (the first item carries tabindex=0) and arrow keys / Home / End move
+ * that stop and focus the target. Enter / Space report the focused index so
+ * the caller can run the item's selection callback. Pure and item-agnostic:
+ * callers pass the rendered elements and the key name, which keeps it
+ * testable without a DOM.
+ *
+ * @param {Array} items rendered item elements (getAttribute/setAttribute/focus)
+ * @param {string} key event.key
+ * @returns {{handled: boolean, activeIndex: number, activateIndex: number}}
+ */
+export function handlePickerGridKeydown(items, key) {
+    const list = Array.isArray(items) ? items : [];
+    if (list.length === 0) return { handled: false, activeIndex: -1, activateIndex: -1 };
+
+    let active = list.findIndex((item) => item?.getAttribute?.('tabindex') === '0');
+    if (active < 0) active = 0;
+
+    const moveTo = (index) => {
+        active = index;
+        list.forEach((item, i) => {
+            item?.setAttribute?.('tabindex', i === index ? '0' : '-1');
+        });
+        list[active]?.focus?.();
+    };
+
+    switch (key) {
+        case 'ArrowRight':
+        case 'ArrowDown':
+            moveTo((active + 1) % list.length);
+            return { handled: true, activeIndex: active, activateIndex: -1 };
+        case 'ArrowLeft':
+        case 'ArrowUp':
+            moveTo((active - 1 + list.length) % list.length);
+            return { handled: true, activeIndex: active, activateIndex: -1 };
+        case 'Home':
+            moveTo(0);
+            return { handled: true, activeIndex: active, activateIndex: -1 };
+        case 'End':
+            moveTo(list.length - 1);
+            return { handled: true, activeIndex: active, activateIndex: -1 };
+        case 'Enter':
+        case ' ':
+            return { handled: true, activeIndex: active, activateIndex: active };
+        default:
+            return { handled: false, activeIndex: active, activateIndex: -1 };
+    }
+}
+
 export const EmojiPicker = {
     element: null,
     callback: null,
@@ -148,8 +200,8 @@ export const EmojiPicker = {
             } else if (this.serverEmojis.length === 0) {
                 html += '<div class="emoji-empty">No server emojis available</div>';
             } else {
-                html += this.serverEmojis.map(e =>
-                    `<div class="emoji-item custom-emoji" data-emoji="${escapeAttribute(`<:${e.name}:${e.id}>`)}" data-custom="true" title=":${escapeAttribute(e.name)}:">
+                html += this.serverEmojis.map((e, idx) =>
+                    `<div class="emoji-item custom-emoji" role="button" tabindex="${idx === 0 ? '0' : '-1'}" data-emoji="${escapeAttribute(`<:${e.name}:${e.id}>`)}" data-custom="true" title=":${escapeAttribute(e.name)}:">
                         <img src="${sanitizeUrl(getAuthenticatedMediaUrl(e.url))}" alt=":${escapeAttribute(e.name)}:" loading="lazy">
                     </div>`
                 ).join('');
@@ -164,8 +216,8 @@ export const EmojiPicker = {
             // instead of re-escaping every emoji each time the picker opens.
             const gridHtml = memoPickerHtml(`unicode:${category}`, () => {
                 let inner = `<div class="emoji-category"><div class="emoji-category-title">${category}</div><div class="emoji-category-grid">`;
-                inner += emojis.map(e =>
-                    `<div class="emoji-item" data-emoji="${escapeAttribute(e)}">${escapeHtml(e)}</div>`
+                inner += emojis.map((e, idx) =>
+                    `<div class="emoji-item" role="button" tabindex="${idx === 0 ? '0' : '-1'}" data-emoji="${escapeAttribute(e)}">${escapeHtml(e)}</div>`
                 ).join('');
                 inner += '</div></div>';
                 return inner;
@@ -193,6 +245,24 @@ export const EmojiPicker = {
             // Handle emoji clicks
             const item = e.target.closest('.emoji-item');
             if (item && this.callback) {
+                this.callback(item.dataset.emoji);
+                this.hide();
+            }
+        });
+
+        // Keyboard users reach the grid's single tab stop with Tab, then move
+        // focus with the arrow keys / Home / End and select with Enter / Space.
+        // Ignore keys that originate from the category tabs so tab navigation
+        // is not hijacked.
+        this.element.addEventListener('keydown', (e) => {
+            const target = e.target;
+            if (target && target.closest && !target.closest('.emoji-item')) return;
+            const items = Array.from(this.element.querySelectorAll('.emoji-item'));
+            const result = handlePickerGridKeydown(items, e.key);
+            if (!result.handled) return;
+            e.preventDefault();
+            if (result.activateIndex >= 0 && this.callback) {
+                const item = items[result.activateIndex];
                 this.callback(item.dataset.emoji);
                 this.hide();
             }
