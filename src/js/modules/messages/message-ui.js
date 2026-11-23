@@ -7,6 +7,10 @@
 // (see src/js/suite/shared/search.js) — the message-search modal previously
 // re-implemented debouncing with ad-hoc setTimeout pairs.
 import { createDebounceGate } from '../../suite/shared/search.js';
+// Shared loading helper: its message goes through ui/loading.js (the
+// localizable loading-copy layer), so the spinner text stays i18n-consistent
+// with every other async surface instead of hardcoding markup here.
+import { showElementLoading, hideElementLoading } from '../../ui/dom-loading.js';
 // Canonical quote-safe escapers (ui/sanitize.js): used directly so markup
 // never depends on the window-global bridge installed at app runtime.
 import { escapeAttribute, escapeHtml, escapeCssSelector, sanitizeMessageHtml, sanitizePresenceClass, sanitizeUrl, setSafeInnerHtml } from './message-sanitize.js';
@@ -27,6 +31,16 @@ import { getReaderNames, getReaderSignature } from './reader-signature.js';
  * and never changes a normally-sized result page.
  */
 const MAX_SEARCH_RESULTS = 25;
+
+/** Localizable status copy for the message-search results surface. */
+const SEARCH_ERROR_MESSAGE = 'Search is unavailable. Please try again.';
+
+/**
+ * Monotonic claim counter for the shared search modal. Module-scoped so it
+ * survives closing/reopening the modal and same-tab account switches: every
+ * open invalidates searches still in flight from the previous open.
+ */
+let searchGeneration = 0;
 
 /**
  * Dedicated polite live region for typing status.
@@ -641,6 +655,17 @@ window.MessageUI = window.MessageUI || (function () {
                 const suggGate = createDebounceGate();
                 let resultsWaitSeq = 0;
                 let suggWaitSeq = 0;
+                // Debouncing collapses keystrokes, but it cannot stop a request
+                // that already left. Each submitted search claims a generation;
+                // a response that lands after a newer claim is dropped instead
+                // of repainting the result list with a stale query. The account
+                // id is part of the claim because this modal (and its closure)
+                // is reused across same-tab account switches: a response from
+                // the previous account must never paint into the new one.
+                const searchAccount = () => {
+                    const id = window.AppState?.currentUser?.id ?? window.AppState?.currentUser?.user_id;
+                    return id == null ? '' : String(id);
+                };
                 const input = modal.querySelector("#search-input");
                 const suggEl = modal.querySelector("#search-suggestions");
                 let activeScope = "channel";
@@ -678,18 +703,37 @@ window.MessageUI = window.MessageUI || (function () {
                 };
                 const updateResults = async () => {
                     const query = input.value.trim();
+                    const gen = ++searchGeneration;
+                    const account = searchAccount();
+                    const isCurrent = () => gen === searchGeneration && account === searchAccount();
                     if (query.length < 2) {
+                        hideElementLoading(container);
                         container.innerHTML = '<div class="empty-state"><p>Type at least 2 characters to search</p></div>';
                         return;
                     }
-                    container.innerHTML = '<div class="empty-state"><p>Searching...</p></div>';
+                    // Shared loader (localizable copy via ui/loading.js) replaces
+                    // the previous query's rows immediately, so stale results are
+                    // never left on screen while this request is in flight.
+                    container.setAttribute('aria-busy', 'true');
+                    showElementLoading(container, 'Searching messages...');
                     const opts = {};
                     if (activeScope === "channel" && window.AppState?.currentChannel?.id) opts.channelId = window.AppState.currentChannel.id;
                     else if (activeScope === "server" && window.AppState?.currentServer?.id) opts.serverId = window.AppState.currentServer.id;
                     else if (activeScope === "global") opts.global = true;
-                    const results = await window.searchMessages(query, opts);
-                    this.renderSearchResults(results);
-                    suggEl.classList.add("hidden");
+                    try {
+                        const results = await window.searchMessages(query, opts);
+                        if (!isCurrent()) return;
+                        hideElementLoading(container);
+                        container.setAttribute('aria-busy', 'false');
+                        this.renderSearchResults(results);
+                        suggEl.classList.add("hidden");
+                    } catch {
+                        if (!isCurrent()) return;
+                        hideElementLoading(container);
+                        container.setAttribute('aria-busy', 'false');
+                        setSafeInnerHtml(container, `<div class="empty-state"><p>${escapeHtml(SEARCH_ERROR_MESSAGE)}</p></div>`);
+                        suggEl.classList.add("hidden");
+                    }
                 };
                 const container = modal.querySelector("#search-results");
                 input.addEventListener("input", () => {
@@ -756,7 +800,15 @@ window.MessageUI = window.MessageUI || (function () {
                     }
                 } catch { badge.textContent = ""; }
             })();
-            if (searchResultsEl) searchResultsEl.innerHTML = '<div class="empty-state"><p>Type to search messages... Use filters for precise queries.</p></div>';
+            // A fresh open supersedes anything still in flight from a prior
+            // open (including a same-tab account switch). Drop a leftover
+            // overlay and its busy flag so the new session starts clean.
+            searchGeneration += 1;
+            if (searchResultsEl) {
+                hideElementLoading(searchResultsEl);
+                searchResultsEl.removeAttribute('aria-busy');
+                searchResultsEl.innerHTML = '<div class="empty-state"><p>Type to search messages... Use filters for precise queries.</p></div>';
+            }
             modal.classList.remove("hidden");
             modal.querySelector("#search-input").focus();
         },
