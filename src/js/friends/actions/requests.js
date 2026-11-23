@@ -4,8 +4,8 @@
 
 // In-flight friend-request mutations, keyed to the signed-in account so a
 // same-tab account switch cannot inherit another account's guard. A rapid
-// double-click on Decline must not fire the same mutation twice; the key is
-// released in `finally` so a refused mutation can be retried.
+// double-click on Decline/Cancel must not fire the same mutation twice; the
+// key is released in `finally` so a refused mutation can be retried.
 let _requestAccountScope = null;
 const _requestsInFlight = new Set();
 
@@ -119,15 +119,22 @@ export async function declineFriendRequest(userId) {
  * @returns {Promise<boolean|null>} true when cancelled, null when refused
  */
 export async function cancelFriendRequest(userId) {
-    const result = await PlexiAPI.removeRelationship(userId);
-    if (result.error) {
-        window.showToast('Failed to cancel friend request: ' + result.error.message, 'error');
-        return null;
-    }
+    const key = _requestKey('cancel', userId);
+    if (_requestsInFlight.has(key)) return null;
+    _requestsInFlight.add(key);
+    try {
+        const result = await PlexiAPI.removeRelationship(userId);
+        if (result.error) {
+            window.showToast('Failed to cancel friend request: ' + result.error.message, 'error');
+            return null;
+        }
 
-    window.showToast('Friend request cancelled', 'success');
-    await loadFriendsList();
-    return true;
+        window.showToast('Friend request cancelled', 'success');
+        await loadFriendsList();
+        return true;
+    } finally {
+        _requestsInFlight.delete(key);
+    }
 }
 
 // Import dependencies (external modules are exposed as window globals)
