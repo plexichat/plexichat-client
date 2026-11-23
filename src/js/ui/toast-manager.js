@@ -56,7 +56,11 @@ export function createToastManager(options = {}) {
             duration = defaultMs,
         } = options;
         const id = ++nextId;
-        const isUrgent = type === 'error' || type === 'warning';
+        // Only errors interrupt screen-reader users. Warnings are advisory and
+        // stay polite/status, matching ui/toast.js, settings/utils.js and
+        // toast-center.js; an assertive warning pre-empts whatever the user is
+        // currently hearing for a routine, non-blocking message.
+        const isUrgent = type === 'error';
 
         const element = document.createElement('div');
         element.className = `toast pcx-toast pcx-toast--${type}`;
