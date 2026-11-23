@@ -643,4 +643,19 @@ body.settings-page.mobile-layout .backup-codes-grid {
     .permissions-toolbar input {
         min-width: 0;
     }
+
+    /* ==================== Narrow create-server template picker ====================
+       The "Create Your Server" dialog is a .modal-content (90% width, 24px
+       padding, contain: layout paint). Its picker is a fixed three-column
+       .server-templates grid (repeat(3, 1fr), gap --space-sm) of .template-card
+       tiles with 16px padding. At the 320px CSS width produced by 400% zoom the
+       content box is ~240px: each 1fr track has an auto minimum of ~86px (32px
+       card padding plus an unbreakable word such as "Marketing"/"Business"), so
+       the three tracks plus two --space-sm gaps need ~280px and the grid pushes
+       past the modal's paint-containment edge, clipping the last card. Stack the
+       tiles into one column below the mobile breakpoint; the desktop three-column
+       row is untouched because the rule is media-query scoped. */
+    .server-templates {
+        grid-template-columns: 1fr;
+    }
 }
