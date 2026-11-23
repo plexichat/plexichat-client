@@ -7,6 +7,21 @@
  * allowlisted query parameters and is built from a safe origin.
  */
 
+import { copyToClipboard } from '../../../ui/clipboard.js';
+
+/**
+ * i18n-aware user-facing copy strings. A translation catalog may be installed
+ * at runtime; without one the English fallback keeps the original wording.
+ */
+function shareText(key, fallback) {
+    const translate = globalThis.window?.i18n?.t;
+    if (typeof translate === 'function') {
+        const value = translate(`plexistash.share.${key}`);
+        if (typeof value === 'string' && value) return value;
+    }
+    return fallback;
+}
+
 /** Capability rows and the subject tiers that can hold them. */
 export const PERMISSION_MATRIX = Object.freeze([
     { permission: 'view_metadata', label: 'View metadata', viewer: true, editor: true, owner: true },
@@ -225,14 +240,29 @@ export function renderShareLink(url, { onCopy } = {}) {
     const copy = document.createElement('button');
     copy.type = 'button';
     copy.className = 'btn btn-secondary btn-sm plexistash-share-copy';
-    copy.textContent = 'Copy link';
+    const idleLabel = shareText('copy', 'Copy link');
+    copy.textContent = idleLabel;
+    // Feedback state is scoped to this rendered link, not to the module, so a
+    // re-render (including an in-tab account switch) can never inherit a
+    // pending reset timer from another link or account.
+    let resetTimer = null;
     copy.addEventListener('click', () => {
         onCopy?.(url);
-        try {
-            void Promise.resolve(globalThis.navigator?.clipboard?.writeText?.(url)).catch(() => input.select?.());
-        } catch {
-            input.select?.();
-        }
+        // Route through the shared helper: it awaits the write and reports the
+        // real outcome instead of claiming success for a rejected copy.
+        void copyToClipboard(
+            url,
+            shareText('copied', 'Link copied to clipboard'),
+            shareText('copyFailed', 'Could not copy link - select it manually'),
+        ).then((copied) => {
+            if (!copied) return;
+            copy.textContent = shareText('copiedLabel', 'Copied!');
+            if (resetTimer) clearTimeout(resetTimer);
+            resetTimer = setTimeout(() => {
+                copy.textContent = idleLabel;
+                resetTimer = null;
+            }, 1200);
+        });
     });
     wrap.append(input, copy);
     return wrap;
