@@ -398,7 +398,14 @@
     margin-right: 0.4rem;
     border-radius: 3px;
     background: var(--danger, #c00);
-    color: #fff;
+
+    /* White on the dark-theme --danger fill is only ~3.43:1, below WCAG AA's
+       4.5:1 for the 0.8rem (12.8px) error code. Use the theme-aware page ink,
+       as .btn-danger / .owner-badge do: near-black on the light danger fill
+       of the dark themes and near-white on the darkened light-theme fill,
+       clearing AA everywhere without changing the fill. A constant black
+       fails the light theme (~3.19:1), so the themed token is required. */
+    color: var(--bg-primary);
     font-family: var(--font-mono, monospace);
     font-size: 0.8rem;
 }
