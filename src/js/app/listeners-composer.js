@@ -12,6 +12,7 @@ import {
   filterSlashCommands,
   getSlashPopupState,
 } from './slash-commands.js';
+import { wireInviteCopy } from './invite-copy.js';
 
 
 
@@ -898,11 +899,9 @@ export function setupComposerListeners() {
     });
   });
 
-  document.getElementById("copy-invite-btn")?.addEventListener("click", () => {
-    const input = document.getElementById("invite-link");
-    if (input) {
-      window.copyToClipboard(input.value, "Invite link copied!");
-    }
-  });
+  wireInviteCopy(
+    document.getElementById("copy-invite-btn"),
+    document.getElementById("invite-link"),
+  );
 
 }

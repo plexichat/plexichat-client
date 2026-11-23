@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 const SRC_ROOT = fileURLToPath(new URL('../../src/js', import.meta.url));
 
 const ROUTED_FILES = [
+  'app/listeners-composer.js',
   'members.js',
   'settings/applications/index.js',
   'settings/profile/status.js',
