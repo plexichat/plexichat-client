@@ -90,6 +90,22 @@
     box-shadow: var(--shadow-xs);
 }
 
+/* Windows High Contrast / `forced-colors: active`: the selected emoji/sticker
+   picker tab is marked only by an author background (`--bg-elevated`) and a
+   subtle `box-shadow` - there is no real border (the base rule has none).
+   forced-colors collapses author backgrounds to the system Canvas colour and
+   strips box-shadows, so the active tab becomes identical to its siblings and
+   the selected category disappears. Redraw it with the Highlight / HighlightText
+   system colours plus a CanvasText bottom edge so the state stays
+   distinguishable, leaving the normal theme untouched. */
+@media (forced-colors: active) {
+    .emoji-tab.active {
+        background: Highlight;
+        color: HighlightText;
+        border-bottom: 2px solid CanvasText;
+    }
+}
+
 /* ==================== Emoji Grid ==================== */
 #emoji-grid {
     max-height: 300px;
