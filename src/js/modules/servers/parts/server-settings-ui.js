@@ -618,6 +618,7 @@ function openServerSettings(server) {
                                             <div class="form-group">
                                                 <label for="automod-timeout-duration">Duration (seconds)</label>
                                                 <input type="number" id="automod-timeout-duration" class="form-input" value="300" min="60">
+                                                <div id="automod-timeout-error" class="error-message" aria-live="polite"></div>
                                                 <p class="settings-hint">Default: 5 minutes (300s)</p>
                                             </div>
                                             <div class="form-group">

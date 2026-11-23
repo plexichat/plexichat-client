@@ -15,6 +15,10 @@ import {
   escapeHtml,
   escapeAttribute,
 } from '../../../ui/sanitize.js';
+import {
+  validateAutomodTimeout,
+  AUTOMOD_TIMEOUT_DEFAULT,
+} from './validate-automod-timeout.js';
 
 // ==================== AutoMod Management ====================
 
@@ -151,6 +155,8 @@ function updateAutomodConfigVisibility(ruleType) {
 
 function resetAutomodEditor() {
     currentEditingRuleId = null;
+    const timeoutError = document.getElementById('automod-timeout-error');
+    if (timeoutError) timeoutError.textContent = '';
     const title = document.getElementById('automod-editor-title');
     if (title) title.textContent = 'Create Rule';
     
@@ -389,6 +395,12 @@ async function editAutomodRule(serverId, ruleId) {
 }
 
 async function saveAutomodRule(serverId) {
+    // Keep the inline error local to this save cycle so a stale message cannot
+    // survive an editor reset or an account switch (cloud settings are reloaded
+    // per account and the editor is rebuilt per modal open).
+    const timeoutError = document.getElementById('automod-timeout-error');
+    if (timeoutError) timeoutError.textContent = '';
+
     const name = document.getElementById('automod-rule-name').value.trim();
     const ruleType = document.getElementById('automod-rule-type').value;
     
@@ -537,6 +549,22 @@ async function saveAutomodRule(serverId) {
         config.severity = document.getElementById('automod-rule-severity').value;
     }
     
+    // The "Timeout User" action advertises a minimum of 60 seconds, but the
+    // old `parseInt(value) || 300` path sent sub-60 / negative / fractional /
+    // non-numeric values (or silently coerced them to 300) with no feedback.
+    // Validate once up front so a bad value stops the save with an inline error.
+    let timeoutDuration = AUTOMOD_TIMEOUT_DEFAULT;
+    if (document.querySelector('.automod-action-check[value="timeout_user"]')?.checked) {
+        const timeoutValidation = validateAutomodTimeout(
+            document.getElementById('automod-timeout-duration')?.value,
+        );
+        if (!timeoutValidation.ok) {
+            if (timeoutError) timeoutError.textContent = timeoutValidation.error;
+            return;
+        }
+        timeoutDuration = timeoutValidation.value;
+    }
+
     const actions = Array.from(document.querySelectorAll('.automod-action-check:checked')).map(cb => {
         const action = {
             action_type: cb.value,
@@ -544,9 +572,8 @@ async function saveAutomodRule(serverId) {
         };
         
         if (cb.value === 'timeout_user') {
-            const duration = parseInt(document.getElementById('automod-timeout-duration')?.value) || 300;
             const reason = document.getElementById('automod-timeout-reason')?.value || '';
-            action.duration_seconds = duration;
+            action.duration_seconds = timeoutDuration;
             action.reason = reason;
         }
         
