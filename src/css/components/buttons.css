@@ -381,12 +381,22 @@ body.theme-next .modal-header:has(.close-btn, .icon-btn, .modal-close) {
 
 .btn-accept {
     background: var(--success);
-    color: white;
+
+    /* White on the dark-theme --success fill is only ~2.15:1 — below both
+       WCAG AA's 4.5:1 for text and its 3:1 non-text floor, so even the
+       ph-check glyph here was unreadable. Use the theme-aware page ink: it
+       resolves near-black on the light semantic fills of the dark themes
+       and near-white on the darkened fill of the light theme, clearing AA
+       in every theme without changing the fill. */
+    color: var(--bg-primary);
 }
 
 .btn-decline {
     background: var(--error);
-    color: white;
+
+    /* White on the dark-theme --error fill is ~3.43:1, below AA's 4.5:1 for
+       the ph-x glyph. Same theme-aware ink as .btn-accept / .btn-danger. */
+    color: var(--bg-primary);
 }
 
 .btn-accept:hover,

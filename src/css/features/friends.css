@@ -75,7 +75,7 @@
 
 .friend-actions .btn-accept {
     background: var(--success);
-    color: white;
+    color: var(--bg-primary);
 }
 
 .friend-actions .btn-accept:hover {
@@ -89,7 +89,7 @@
 
 .friend-actions .btn-decline {
     background: var(--error);
-    color: white;
+    color: var(--bg-primary);
 }
 
 .friend-actions .btn-decline:hover {
