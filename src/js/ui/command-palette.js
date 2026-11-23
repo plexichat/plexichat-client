@@ -142,6 +142,21 @@ export function createCommandPalette(options = {}) {
         if (activeIndex < 0) activeIndex = 0;
         list.textContent = '';
 
+        // An unmatched query used to clear the listbox and render nothing at
+        // all, leaving the palette blank with no explanation. Show a localizable
+        // empty-state message so "no matches" is distinguishable from "still
+        // loading / broken". It is built from this render's own result slice
+        // and appended after the clear above, so a later query (or a different
+        // command set after an account switch) can never leave a stale message.
+        if (visible.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'empty-state';
+            empty.textContent = 'No matching commands. Try a different search.';
+            list.appendChild(empty);
+            renderActiveState();
+            return;
+        }
+
         const groups = new Map();
         visible.forEach((command) => {
             const group = command.group || 'Commands';
