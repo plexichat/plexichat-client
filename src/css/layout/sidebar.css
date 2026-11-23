@@ -283,6 +283,30 @@
     color: var(--accent-ink);
 }
 
+/* Windows High Contrast / `forced-colors: active`: the selected channel is
+   marked only by an author background (`--surface-selected`) plus a subtle
+   font-weight bump - there is no real border (the base rule sets
+   `border-left: none`). forced-colors collapses author backgrounds to the
+   system Canvas colour, so the active channel looks identical to every other
+   channel and the selection is lost. Redraw it with system colours so it
+   stays distinguishable, leaving the normal theme untouched. The icon gets
+   HighlightText too, otherwise forced-colors forces its `--accent-ink` colour
+   to CanvasText, which is unreadable on the Highlight background. */
+@media (forced-colors: active) {
+    .channel-item.active,
+    .channel-item[aria-current="page"] {
+        background: Highlight;
+        color: HighlightText;
+    }
+
+    .channel-item.active i,
+    .channel-item.active svg,
+    .channel-item[aria-current="page"] i,
+    .channel-item[aria-current="page"] svg {
+        color: HighlightText;
+    }
+}
+
 .channel-item svg {
     width: 20px;
     height: 20px;
