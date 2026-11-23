@@ -4,8 +4,8 @@
 
 // In-flight friend-request mutations, keyed to the signed-in account so a
 // same-tab account switch cannot inherit another account's guard. A rapid
-// double-click on Decline/Cancel must not fire the same mutation twice; the
-// key is released in `finally` so a refused mutation can be retried.
+// double-click on Send/Decline/Cancel must not fire the same mutation twice;
+// the key is released in `finally` so a refused mutation can be retried.
 let _requestAccountScope = null;
 const _requestsInFlight = new Set();
 
@@ -31,45 +31,56 @@ function _requestKey(action, userId) {
  */
 export async function sendFriendRequest(identifier, message = null) {
     const normalizedIdentifier = String(identifier || '').trim();
-    let userId = normalizedIdentifier;
+    // The Add Friend modal closes only after the awaited call, so a rapid
+    // double-click used to POST the same request twice. Reuse the account-
+    // scoped request guard; the key is released in `finally` so a refused
+    // send can be retried.
+    const key = _requestKey('send', normalizedIdentifier);
+    if (_requestsInFlight.has(key)) return null;
+    _requestsInFlight.add(key);
+    try {
+        let userId = normalizedIdentifier;
 
-    // Support both user ID and username lookup
-    if (!/^\d+$/.test(normalizedIdentifier)) {
-        // Resolve username -> user_id via the public search endpoint
-        const cleaned = normalizedIdentifier.replace(/^@/, '');
-        const lookup = await PlexiAPI.searchUserByUsername(cleaned);
-        if (lookup.error || !lookup.id) {
-            if (lookup.error && lookup.error.code === 404) {
-                window.showToast(`No user found with username "${cleaned}".`, 'error');
-            } else {
-                window.showToast('User not found.', 'error');
+        // Support both user ID and username lookup
+        if (!/^\d+$/.test(normalizedIdentifier)) {
+            // Resolve username -> user_id via the public search endpoint
+            const cleaned = normalizedIdentifier.replace(/^@/, '');
+            const lookup = await PlexiAPI.searchUserByUsername(cleaned);
+            if (lookup.error || !lookup.id) {
+                if (lookup.error && lookup.error.code === 404) {
+                    window.showToast(`No user found with username "${cleaned}".`, 'error');
+                } else {
+                    window.showToast('User not found.', 'error');
+                }
+                return null;
             }
+            userId = String(lookup.id);
+        }
+
+        userId = String(userId).trim();
+        if (!/^\d{1,20}$/.test(userId)) {
+            window.showToast('Invalid user ID.', 'error');
             return null;
         }
-        userId = String(lookup.id);
+
+        const result = await PlexiAPI.sendFriendRequest(userId, message);
+        if (result.error) {
+            let errorMsg = result.error.message;
+            if (result.error.code === 400) errorMsg = 'Cannot send friend request to yourself';
+            else if (result.error.code === 403) errorMsg = 'This user has blocked you';
+            else if (result.error.code === 404) errorMsg = 'User not found';
+            else if (result.error.code === 409) errorMsg = 'Friend request already sent or already friends';
+
+            window.showToast(errorMsg, 'error');
+            return null;
+        }
+
+        window.showToast('Friend request sent!', 'success');
+        await loadFriendsList();
+        return true;
+    } finally {
+        _requestsInFlight.delete(key);
     }
-
-    userId = String(userId).trim();
-    if (!/^\d{1,20}$/.test(userId)) {
-        window.showToast('Invalid user ID.', 'error');
-        return null;
-    }
-
-    const result = await PlexiAPI.sendFriendRequest(userId, message);
-    if (result.error) {
-        let errorMsg = result.error.message;
-        if (result.error.code === 400) errorMsg = 'Cannot send friend request to yourself';
-        else if (result.error.code === 403) errorMsg = 'This user has blocked you';
-        else if (result.error.code === 404) errorMsg = 'User not found';
-        else if (result.error.code === 409) errorMsg = 'Friend request already sent or already friends';
-
-        window.showToast(errorMsg, 'error');
-        return null;
-    }
-
-    window.showToast('Friend request sent!', 'success');
-    await loadFriendsList();
-    return true;
 }
 
 /**
