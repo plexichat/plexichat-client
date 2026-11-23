@@ -90,6 +90,12 @@ window.MessageState = window.MessageState || (function() {
         // Last account observed by this module. ``null`` means "not yet seen".
         _accountScope: null,
 
+        // In-flight DELETE keys (account scope + channel + message id). A
+        // repeated delete click while the first request is pending must not
+        // issue the same DELETE twice. Keys carry the account scope so a
+        // same-tab account switch cannot inherit another account's guard.
+        _deleting: new Set(),
+
         /**
          * Drop every channel-keyed in-memory cache when the signed-in account
          * changes. Called at the start of each public message-loading entry
@@ -110,6 +116,9 @@ window.MessageState = window.MessageState || (function() {
             // captured while the previous account was signed in.
             this._scrollPositions = {};
             this._activeChannelId = null;
+            // A pending delete guard belongs to the previous account; do not
+            // let the new account inherit it under an identical message id.
+            this._deleting.clear();
             if (this._presenceMemo) this._presenceMemo.clear();
             return scope;
         },
@@ -471,15 +480,28 @@ window.MessageState = window.MessageState || (function() {
 
         async deleteMessage(messageId, handlers) {
             if (!AppState.currentChannel) return;
-            if (!confirm("Delete this message?")) return;
             const msgIdStr = String(messageId);
-            const result = await PlexiAPI.deleteMessage(AppState.currentChannel.id, msgIdStr);
-            if (result.error) {
-                if (typeof showToast === 'function') window.showToast("Failed to delete message: " + result.error.message, "error");
-                return;
+            const channelId = AppState.currentChannel.id;
+            // Collapse repeat clicks on the same message while its DELETE is
+            // pending. The key includes the account scope so a same-tab account
+            // switch cannot suppress the new account's delete of the same id.
+            const deleteKey = `${currentMessageAccountScope()}|${channelId}|${msgIdStr}`;
+            if (this._deleting.has(deleteKey)) return;
+            if (!confirm("Delete this message?")) return;
+            this._deleting.add(deleteKey);
+            try {
+                const result = await PlexiAPI.deleteMessage(channelId, msgIdStr);
+                if (result.error) {
+                    if (typeof showToast === 'function') window.showToast("Failed to delete message: " + result.error.message, "error");
+                    return;
+                }
+                this.handleMessageDelete({ id: msgIdStr, channel_id: channelId }, handlers);
+                if (typeof showToast === 'function') window.showToast("Message deleted", "success");
+            } finally {
+                // Always release, including on a refused or thrown request, so
+                // a later click can delete again.
+                this._deleting.delete(deleteKey);
             }
-            this.handleMessageDelete({ id: msgIdStr, channel_id: AppState.currentChannel.id }, handlers);
-            if (typeof showToast === 'function') window.showToast("Message deleted", "success");
         },
 
         // Reaction add/remove live in modules/messages/message-reactions.js,
