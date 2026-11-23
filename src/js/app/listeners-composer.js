@@ -739,6 +739,27 @@ export function setupComposerListeners() {
     }
   });
 
+  // Dismiss both suggestion lists when the composer loses focus. Without this
+  // an autocomplete left open keeps isVisible=true, so returning to the input
+  // and pressing Enter/Tab confirms a stale suggestion instead of sending the
+  // message. The hide is deferred briefly because clicking a suggestion row
+  // blurs the textarea before the row's click handler runs; a refocus before
+  // the timer fires cancels the pending dismissal.
+  let suggestionBlurTimer = null;
+  messageInput?.addEventListener("blur", () => {
+    suggestionBlurTimer = setTimeout(() => {
+      SlashCommands.hide();
+      MentionAutocomplete.hide();
+      suggestionBlurTimer = null;
+    }, 150);
+  });
+  messageInput?.addEventListener("focus", () => {
+    if (suggestionBlurTimer !== null) {
+      clearTimeout(suggestionBlurTimer);
+      suggestionBlurTimer = null;
+    }
+  });
+
   // Handle paste events for attachments
   messageInput?.addEventListener("paste", (e) => {
     const items = (e.clipboardData || e.originalEvent.clipboardData).items;
