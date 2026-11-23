@@ -9,6 +9,8 @@
  * focus restoration and a navigable breadcrumb for subcommand levels.
  */
 
+import { isEditableTarget } from '../app/shortcut-guard.js';
+
 export const DEFAULT_GROUP = 'Other';
 const RECENCY_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -174,8 +176,15 @@ export function renderKeyboardHint(keys, doc = document) {
     return wrap;
 }
 
-/** Ctrl/Cmd+K with no other modifiers. */
+/**
+ * Ctrl/Cmd+K with no other modifiers.
+ *
+ * The palette wires this predicate to its document-level keydown listener.
+ * Reject editable targets so typing in a composer, search field or
+ * contenteditable editor never toggles the palette and discards text.
+ */
 export function isPaletteShortcut(event) {
+    if (isEditableTarget(event?.target)) return false;
     return Boolean(
         event
         && (event.ctrlKey || event.metaKey)
