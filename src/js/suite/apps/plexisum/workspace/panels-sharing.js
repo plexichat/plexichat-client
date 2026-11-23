@@ -3,6 +3,7 @@
 import { MAX_COLUMNS, MAX_ROWS, cellAddress, displayValue, parseCellAddress } from './helpers.js';
 import { listSumGrants, listSumRangePermissions, listSumSnapshots, restoreSumSnapshot, revokeSumGrant, grantSumWorkbook, setSumRangePermission, removeSumRangePermission } from '../../../../api/sum.js';
 import { isSheetProtected, isFullSheetProtection } from '../protection.js';
+import { createShareLinkCopyButton } from './share-copy.js';
 
 
 /** Actions shown in the permission matrix, in display order. */
@@ -528,14 +529,7 @@ export function installSharingPanels(ctx) {
         field.readOnly = true;
         field.value = linkUrl;
         field.setAttribute('aria-label', 'Shareable link');
-        const copy = document.createElement('button');
-        copy.type = 'button';
-        copy.className = 'btn btn-secondary btn-sm plexisum-link-action';
-        copy.textContent = 'Copy link';
-        copy.addEventListener('click', () => {
-            if (typeof window.copyToClipboard === 'function') window.copyToClipboard(linkUrl);
-            else if (navigator?.clipboard?.writeText) void navigator.clipboard.writeText(linkUrl);
-        });
+        const copy = createShareLinkCopyButton(linkUrl);
         const revoke = document.createElement('button');
         revoke.type = 'button';
         revoke.className = 'btn btn-danger btn-sm plexisum-link-action';

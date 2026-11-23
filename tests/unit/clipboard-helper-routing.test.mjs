@@ -24,6 +24,7 @@ const ROUTED_FILES = [
   'modules/servers/parts/server-settings-data.js',
   'artifact-editor.js',
   'suite/apps/plexisum/local-viewer.js',
+  'suite/apps/plexisum/workspace/panels-sharing.js',
 ];
 
 test('user-facing copy actions route through copyToClipboard', () => {
