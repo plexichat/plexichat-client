@@ -587,3 +587,38 @@ body.settings-page.mobile-layout .security-grid,
 body.settings-page.mobile-layout .backup-codes-grid {
     grid-template-columns: 1fr;
 }
+
+/* ==================== Narrow server settings modal ====================
+   The fullscreen server-settings modal is a two-column row: a 220px sidebar
+   plus a main pane with 40px/60px padding. At the 320px CSS width produced by
+   400% zoom those fixed tracks add up to ~340px, so the settings content was
+   pushed out of the modal and clipped. Stack the columns and switch to the
+   standard spacing token below the mobile breakpoint; the desktop row is
+   untouched because every rule here is media-query scoped. */
+@media (width <= 768px) {
+    .server-settings-layout {
+        flex-direction: column;
+        height: 100%;
+    }
+
+    .server-settings-sidebar {
+        flex: 0 0 auto;
+        width: 100%;
+        max-width: 100%;
+        max-height: 35vh;
+        overflow-y: auto;
+        padding: var(--space-md);
+    }
+
+    .server-settings-header {
+        padding: 0 0 var(--space-sm);
+        margin-bottom: var(--space-sm);
+    }
+
+    .server-settings-main {
+        flex: 1 1 auto;
+        min-width: 0;
+        width: 100%;
+        padding: var(--space-md);
+    }
+}
