@@ -2,6 +2,26 @@
  * Friend request actions
  */
 
+// In-flight friend-request mutations, keyed to the signed-in account so a
+// same-tab account switch cannot inherit another account's guard. A rapid
+// double-click on Decline must not fire the same mutation twice; the key is
+// released in `finally` so a refused mutation can be retried.
+let _requestAccountScope = null;
+const _requestsInFlight = new Set();
+
+function _requestKey(action, userId) {
+    const state = globalThis.AppState || (globalThis.window && globalThis.window.AppState);
+    const id = state?.currentUser?.id ?? state?.currentUser?.user_id;
+    const scope = id == null ? '' : String(id);
+    if (scope !== _requestAccountScope) {
+        // A different account owns the cache now: drop every guard left by the
+        // previous one so a late release cannot suppress this account's action.
+        _requestAccountScope = scope;
+        _requestsInFlight.clear();
+    }
+    return `${scope}|${action}|${String(userId)}`;
+}
+
 /**
  * Send a friend request
  * @param {string|number} identifier - User ID or username
@@ -75,15 +95,22 @@ export async function acceptFriendRequest(userId) {
  * @returns {Promise<boolean|null>} true when declined, null when refused
  */
 export async function declineFriendRequest(userId) {
-    const result = await PlexiAPI.removeRelationship(userId);
-    if (result.error) {
-        window.showToast('Failed to decline friend request: ' + result.error.message, 'error');
-        return null;
-    }
+    const key = _requestKey('decline', userId);
+    if (_requestsInFlight.has(key)) return null;
+    _requestsInFlight.add(key);
+    try {
+        const result = await PlexiAPI.removeRelationship(userId);
+        if (result.error) {
+            window.showToast('Failed to decline friend request: ' + result.error.message, 'error');
+            return null;
+        }
 
-    window.showToast('Friend request declined', 'success');
-    await loadFriendsList();
-    return true;
+        window.showToast('Friend request declined', 'success');
+        await loadFriendsList();
+        return true;
+    } finally {
+        _requestsInFlight.delete(key);
+    }
 }
 
 /**
