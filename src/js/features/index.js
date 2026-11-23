@@ -21,6 +21,7 @@ import {
     getRatchetFeatureCheckedAt,
     setRatchetFeatureCheckedAt,
 } from './state.js';
+import { isEditableTarget } from '../app/shortcut-guard.js';
 
 // Re-export all methods
 export {
@@ -221,8 +222,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 });
 
-// Add keyboard shortcuts for features
+// Add keyboard shortcuts for features. Skip events from editable targets:
+// opening a modal while the user types moved focus and dropped in-progress text.
 document.addEventListener('keydown', (e) => {
+    if (isEditableTarget(e.target)) return;
     if (!(e.ctrlKey || e.metaKey) || !e.shiftKey) return;
     switch (e.key) {
         case 'B':
