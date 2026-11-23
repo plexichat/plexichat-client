@@ -295,13 +295,20 @@
    stays permanently enlarged, and a morph spinner freezes mid-blob.
 
    The selectors below are the loops whose 100% frame is not visually equal
-   to their 0% frame, so freezing them is a visible bug rather than a
-   harmless static frame. Cancelling them (rather than clamping them) drops
-   each element back onto its own un-animated layout style, which is the
-   correct resting appearance.
+   to the element's own un-animated (resting) style, so freezing them is a
+   visible bug rather than a harmless static frame. Cancelling them (rather
+   than clamping them) drops each element back onto its own un-animated layout
+   style, which is the correct resting appearance.
+
+   Two PCX spinner loops belong here even though their 100% frame equals their
+   0% frame: `pcx-dot-bounce` ends at scale(0.5)/opacity(0.4) while its dots
+   rest at scale(1)/opacity(1), and `pcx-sweep-b` ends at a dash offset of -70
+   while `.pcx-sweep .trail-2` rests at -50. Clamping either one parks it in a
+   dimmed / mis-phased pose that is NOT its resting appearance.
 
    Loops that DO end where they start -- `spin-arc` and `pcx-orbit`, both full
-   360deg rotations -- are deliberately absent: clamping them to one iteration
+   360deg rotations, and `pcx-sweep-a` whose -100 offset is a whole dash period
+   from its base 0 -- are deliberately absent: clamping them to one iteration
    is indistinguishable from a static element, so they need no override. */
 @media (prefers-reduced-motion: reduce) {
     .ambient-bg::before,
@@ -310,7 +317,9 @@
     .voice-indicator-icon,
     .skeleton,
     .attachment-preview.loading,
-    .pcx-morph {
+    .pcx-morph,
+    .pcx-dots span,
+    .pcx-sweep .trail-2 {
         animation: none !important;
     }
 }
