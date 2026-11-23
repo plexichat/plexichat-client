@@ -79,7 +79,15 @@ function readStoredStatus() {
     }
 }
 
+// Monotonic token for the newest member load. A server switch (or an account
+// switch that clears the sidebar) can leave several getServerMembers requests
+// in flight; only the newest may paint into the shared #members-list. This is
+// a local request number, not cached user data, so it stays clean across
+// accounts.
+let membersLoadGeneration = 0;
+
 async function loadMembers(serverId) {
+    const generation = ++membersLoadGeneration;
     // Load roles first for proper member display
     await loadRolesForMembers(serverId);
     
@@ -147,6 +155,15 @@ async function loadMembers(serverId) {
         }
     });
     
+    // A late response for a server the user already left must neither cache
+    // stale roster data nor paint it into the shared member sidebar. Require
+    // both the still-active server and the newest request: a plain server-id
+    // check alone would still render the oldest response in an A -> B -> A
+    // switch, and writing after an account switch would leak the old account's
+    // data back into a freshly cleared AppState.
+    if (generation !== membersLoadGeneration ||
+        String(serverId) !== String(AppState.currentServer?.id)) return;
+
     AppState.members[serverId] = members;
     renderMembersList(serverId);
 
