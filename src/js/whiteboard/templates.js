@@ -4,6 +4,60 @@
 
 import { sanitizeRemoteTemplate, REMOTE_LIMITS } from "./remote.js";
 
+/**
+ * Edge-aware placement for the fixed template picker panel.
+ *
+ * `toggleTemplates()` used to write `top = rect.bottom + 8` and
+ * `left = Math.min(rect.left, innerWidth - 220)` unconditionally. The picker is
+ * a fixed, unbounded column of 17 buttons (~660px tall) with no max-height and
+ * no scroll, so a toolbar button anywhere but the very top of the viewport
+ * left most of the list below the fold and its lower templates unreachable.
+ * The hard-coded 220px horizontal guess also had no lower bound.
+ *
+ * Keep the "open below, left-aligned with the button" look when it fits, flip
+ * above the button when that has room, and otherwise clamp the panel fully
+ * inside the viewport. Plain numbers in / plain numbers out, so the boundary
+ * cases are testable without constructing a DOM.
+ *
+ * @param {{left:number, top:number, right:number, bottom:number}} anchor
+ * @param {{width:number, height:number}} panel
+ * @param {{width:number, height:number}} viewport
+ * @param {number} [gap=8] - Gap kept between the button and the panel.
+ * @param {number} [margin=8] - Minimum inset from a viewport edge.
+ * @returns {{left:number, top:number}}
+ */
+export function resolveTemplatePanelPosition(anchor, panel, viewport, gap = 8, margin = 8) {
+  const num = (v) => (Number.isFinite(v) ? v : 0);
+  const aLeft = num(anchor?.left);
+  const aTop = num(anchor?.top);
+  const aBottom = num(anchor?.bottom);
+  const pWidth = num(panel?.width);
+  const pHeight = num(panel?.height);
+  const vWidth = num(viewport?.width);
+  const vHeight = num(viewport?.height);
+  const g = num(gap);
+  const inset = Math.max(0, num(margin));
+
+  // Horizontal: left-align with the button (the old `Math.min(rect.left,
+  // innerWidth - 220)` rule), then clamp against the panel's real width. The
+  // old guess could push the panel past the right edge on a narrow viewport.
+  const maxLeft = Math.max(inset, vWidth - pWidth - inset);
+  const left = Math.min(Math.max(aLeft, inset), maxLeft);
+
+  // Vertical: prefer below the button, flip above when that has room, and
+  // clamp as a last resort so no template button is ever left off-screen.
+  const maxTop = Math.max(inset, vHeight - pHeight - inset);
+  const belowTop = aBottom + g;
+  if (Number.isFinite(belowTop) && belowTop + pHeight <= vHeight - inset) {
+    return { left, top: belowTop };
+  }
+  const aboveTop = aTop - pHeight - g;
+  if (Number.isFinite(aboveTop) && aboveTop >= inset) {
+    return { left, top: Math.min(aboveTop, maxTop) };
+  }
+  return { left, top: Math.min(Math.max(belowTop, inset), maxTop) };
+}
+
 export function createTemplatesUi(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
   function replayStrokes(...a) { return ctx.replayStrokes(...a); }
@@ -177,8 +231,13 @@ export function createTemplatesUi(ctx) {
     var anchor = $(MODAL_ID + "-templates-btn") || $(MODAL_ID + "-templates-btn-std");
     if (anchor) {
       var rect = anchor.getBoundingClientRect();
-      panel.style.top = (rect.bottom + 8) + "px";
-      panel.style.left = Math.min(rect.left, window.innerWidth - 220) + "px";
+      var pos = resolveTemplatePanelPosition(
+        { left: rect.left, top: rect.top, bottom: rect.bottom },
+        { width: panel.offsetWidth, height: panel.offsetHeight },
+        { width: window.innerWidth, height: window.innerHeight },
+      );
+      panel.style.top = pos.top + "px";
+      panel.style.left = pos.left + "px";
     }
     setTimeout(function () {
       document.addEventListener("click", onTemplatesOutsideClick, true);
