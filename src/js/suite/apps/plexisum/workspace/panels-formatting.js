@@ -604,7 +604,7 @@ export function installFormattingPanels(ctx) {
                             <textarea class="val-enum" rows="4" aria-label="Dropdown values" placeholder="Yes / No / Maybe"></textarea>
                         </label>
                         <label>Message <input class="val-message" type="text" placeholder="Error prompt (optional)"></label>
-                        <div class="plexisum-val-form-error" role="alert" aria-live="polite"></div>
+                        <div class="plexisum-val-form-error" role="alert" aria-live="assertive"></div>
                         <button type="button" class="btn btn-primary btn-sm val-add">Add rule</button>
                     </div>
                 </div>
