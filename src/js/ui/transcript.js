@@ -2,6 +2,8 @@
  * Plexichat UI Utilities - Transcript export modal
  */
 
+import { announceTranscriptStatus, syncTranscriptLiveOwner } from './transcript-live-status.js';
+
 /**
  * Show the transcript export modal for a channel.
  */
@@ -23,6 +25,11 @@ export function showTranscriptExportModal(channelId) {
     const newBtn = submitBtn.cloneNode(true);
     submitBtn.parentNode.replaceChild(newBtn, submitBtn);
     newBtn.addEventListener('click', async () => {
+        // Observe the export live region's owner at point of use; a same-tab
+        // account switch clears a prior account's outcome even when the shared
+        // reconciliation hook is unavailable.
+        syncTranscriptLiveOwner();
+
         const format = document.getElementById('export-format').value;
         const fromDate = document.getElementById('export-from-date').value || null;
         const toDate = document.getElementById('export-to-date').value || null;
@@ -31,6 +38,9 @@ export function showTranscriptExportModal(channelId) {
         document.getElementById('export-error').classList.add('hidden');
         document.getElementById('export-success').classList.add('hidden');
         document.getElementById('export-modal-actions').classList.add('hidden');
+        // The progress copy is only revealed via a class toggle; mirror it so
+        // assistive tech learns an export was requested at all.
+        announceTranscriptStatus('Generating export, please wait...');
 
         try {
             const params = { format };
@@ -39,10 +49,12 @@ export function showTranscriptExportModal(channelId) {
 
             const result = await PlexiAPI.requestTranscriptExport(channelId, params);
             if (result.error) {
-                document.getElementById('export-error').textContent = result.error.message || 'Export failed';
+                const message = result.error.message || 'Export failed';
+                document.getElementById('export-error').textContent = message;
                 document.getElementById('export-error').classList.remove('hidden');
                 document.getElementById('export-progress').classList.add('hidden');
                 document.getElementById('export-modal-actions').classList.remove('hidden');
+                announceTranscriptStatus(message);
                 return;
             }
 
@@ -52,6 +64,8 @@ export function showTranscriptExportModal(channelId) {
                 downloadLink.textContent = `Download (${result.message_count} messages)`;
                 document.getElementById('export-success').classList.remove('hidden');
                 document.getElementById('export-progress').classList.add('hidden');
+
+                let outcome = `Export ready! ${downloadLink.textContent}`;
 
                 // Surface a structured manifest of any artifact messages so the
                 // export includes their type/title/recorded/transcript metadata.
@@ -64,16 +78,20 @@ export function showTranscriptExportModal(channelId) {
                             manifestEl.classList.remove('hidden');
                             manifestEl.textContent =
                                 `${artifactEntries.length} artifact ${artifactEntries.length === 1 ? 'entry' : 'entries'} included (voice, whiteboard, upload, transcript).`;
+                            outcome += ` ${manifestEl.textContent}`;
                         } else {
                             manifestEl.classList.add('hidden');
                         }
                     }
                 }
+                announceTranscriptStatus(outcome);
             } else if (result.status === 'failed') {
-                document.getElementById('export-error').textContent = result.error || 'Export generation failed';
+                const message = result.error || 'Export generation failed';
+                document.getElementById('export-error').textContent = message;
                 document.getElementById('export-error').classList.remove('hidden');
                 document.getElementById('export-progress').classList.add('hidden');
                 document.getElementById('export-modal-actions').classList.remove('hidden');
+                announceTranscriptStatus(message);
             }
         } catch (err) {
             let message = err && err.message ? err.message : 'Export failed';
@@ -85,6 +103,7 @@ export function showTranscriptExportModal(channelId) {
             document.getElementById('export-error').classList.remove('hidden');
             document.getElementById('export-progress').classList.add('hidden');
             document.getElementById('export-modal-actions').classList.remove('hidden');
+            announceTranscriptStatus(message);
         }
     });
 
