@@ -175,6 +175,10 @@
     height: 100px;
     border-radius: 50%;
     border: 6px solid var(--background-primary);
+
+    /* Placeholder fill while the federated avatar loads (or if it fails).
+       Sits behind the image, so a successfully loaded avatar is unchanged. */
+    background: var(--bg-tertiary);
     overflow: hidden;
 }
 

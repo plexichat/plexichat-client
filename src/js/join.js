@@ -591,7 +591,7 @@ var PlexiJoin = window.PlexiJoin || {
                 <div class="modal-header">
                     <div class="user-banner Joined"></div>
                     <div class="user-avatar-large">
-                        <img alt="">
+                        <img alt="Remote user profile photo">
                         <div class="Join-badge-overlay" title="Joined User">
                             <i class="ph ph-sign-in"></i>
                         </div>
