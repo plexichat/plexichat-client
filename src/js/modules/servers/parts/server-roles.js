@@ -115,6 +115,19 @@ function openEditRoleModal(serverId, role) {
     modal.classList.remove('hidden');
 }
 
+/**
+ * Accessible name for the icon-only dismiss button of the Create/Edit Role
+ * settings modal. The `&times;` glyph carries no reliable accessible name, so
+ * without a label assistive tech announces a bare "button". This helper is
+ * pure -- derived only from a constant, with no module-level mutable state --
+ * so the label cannot leak across account switches. The caller escapes it with
+ * `escapeAttribute`.
+ * @returns {string}
+ */
+function roleModalCloseLabel() {
+    return 'Close role dialog';
+}
+
 function createRoleModal() {
     const modal = document.createElement('div');
     modal.id = 'role-modal';
@@ -138,7 +151,7 @@ function createRoleModal() {
         <div class="modal-content">
             <div class="modal-header">
                 <h2>Create Role</h2>
-                <button class="close-btn" data-close>&times;</button>
+                <button class="close-btn" data-close aria-label="${escapeAttribute(roleModalCloseLabel())}" title="${escapeAttribute(roleModalCloseLabel())}">&times;</button>
             </div>
             <form id="role-form">
                 <div class="form-group">
