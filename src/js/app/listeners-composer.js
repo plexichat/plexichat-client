@@ -5,6 +5,7 @@ import {
 import { openPollComposerGlobal } from './composer-poll.js';
 import { clearAttachmentPreviews } from './attachments.js';
 import { renderAttachmentPreviews, queueAttachmentError } from './attachments.js';
+import { validateSlowmode } from './slowmode-validate.js';
 import {
   SLASH_COMMANDS,
   SLASH_MODES,
@@ -195,9 +196,7 @@ export function setupComposerListeners() {
       const name = document.getElementById("channel-name").value.trim();
       const type = document.getElementById("channel-type").value;
       const topic = document.getElementById("channel-topic").value.trim();
-      const slowmode = parseInt(
-        document.getElementById("channel-slowmode")?.value || "0",
-      );
+      const rawSlowmode = document.getElementById("channel-slowmode")?.value;
       const receiptsEnabled =
         document.getElementById("channel-receipts")?.checked !== false;
       const error = document.getElementById("create-channel-error");
@@ -212,6 +211,13 @@ export function setupComposerListeners() {
         error.textContent = "No server selected";
         return;
       }
+
+      const slowmodeValidation = validateSlowmode(rawSlowmode);
+      if (!slowmodeValidation.ok) {
+        error.textContent = slowmodeValidation.error;
+        return;
+      }
+      const slowmode = slowmodeValidation.value;
 
       let result;
       if (editId) {
