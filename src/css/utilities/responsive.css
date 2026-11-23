@@ -621,4 +621,26 @@ body.settings-page.mobile-layout .backup-codes-grid {
         width: 100%;
         padding: var(--space-md);
     }
+
+    /* ==================== Narrow role-permissions dialog ====================
+       The create/edit role dialog is a .modal-content (90% width, 24px padded)
+       with a fixed two-column .permissions-list (1fr 1fr, gap --space-sm) and
+       a one-row filter toolbar. At the 320px CSS width produced by 400% zoom
+       the content box is ~240px, so each grid track is ~116px: labels such as
+       "Administrator (Full Access)" are wider than that, and the auto-sized
+       grid children push the list past the dialog's paint-containment edge and
+       clip it. Stack the checkboxes into one column and let the toolbar wrap
+       below the mobile breakpoint; the desktop two-column grid and single-row
+       toolbar are untouched because every rule here is media-query scoped. */
+    .permissions-list {
+        grid-template-columns: 1fr;
+    }
+
+    .permissions-toolbar {
+        flex-wrap: wrap;
+    }
+
+    .permissions-toolbar input {
+        min-width: 0;
+    }
 }
