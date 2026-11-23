@@ -492,3 +492,15 @@
     display: block;
     opacity: 1;
 }
+
+/* Windows High Contrast / `forced-colors: active`: the recording dot encodes
+   the "recording" state only with an author background (`var(--error)`), which
+   forced-colors collapses to the system Canvas colour, making the dot vanish.
+   Redraw it with a Highlight fill and a CanvasText edge so the indicator stays
+   visible; normal theming is untouched. */
+@media (forced-colors: active) {
+    .recording-dot {
+        background: Highlight;
+        border: 1px solid CanvasText;
+    }
+}
