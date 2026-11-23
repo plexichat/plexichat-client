@@ -1,3 +1,5 @@
+import { validatePlexiscribeAutoSave } from './validate-auto-save.js';
+
 function syncSetting(key, value) {
   const payload = {};
   payload[key] = value;
@@ -28,6 +30,11 @@ function applyPlexiscribeSetting(key, value) {
 }
 
 export async function initPlexiscribeSettings() {
+  // Keep the inline error local to this init cycle so a stale message cannot
+  // survive an account switch (cloud settings are reloaded per account).
+  const autoSaveError = document.getElementById('plexiscribe-auto-save-error');
+  if (autoSaveError) autoSaveError.textContent = '';
+
   try {
     if (window.PlexiAPI && window.PlexiAPI.getSettings) {
       const result = await window.PlexiAPI.getSettings();
@@ -63,5 +70,13 @@ export async function initPlexiscribeSettings() {
   const defaultZoom = document.getElementById('plexiscribe-default-zoom');
   defaultZoom?.addEventListener('change', () => syncSetting('plexiscribe_default_zoom', defaultZoom.value));
   const autoSave = document.getElementById('plexiscribe-auto-save');
-  autoSave?.addEventListener('change', () => syncSetting('plexiscribe_auto_save', autoSave.value));
+  autoSave?.addEventListener('change', () => {
+    const validation = validatePlexiscribeAutoSave(autoSave.value);
+    if (!validation.ok) {
+      if (autoSaveError) autoSaveError.textContent = validation.error;
+      return;
+    }
+    if (autoSaveError) autoSaveError.textContent = '';
+    syncSetting('plexiscribe_auto_save', validation.value);
+  });
 }
