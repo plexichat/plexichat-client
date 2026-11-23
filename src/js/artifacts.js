@@ -761,15 +761,40 @@ var ArtifactsPane = (function () {
 
     const search = $("artifacts-search");
     if (search) {
+      const clearBtn = $("artifacts-search-clear");
       // renderList() walks every loaded artifact and rebuilds the DOM. On a
       // large library that is far more work than a keystroke needs, so coalesce
       // bursts of input into one render.
       let searchTimer = null;
+      // One clear path for the X button and for Escape: reset BOTH the input
+      // and the module filter state, then render synchronously so a pending
+      // debounced keystroke can never repaint the stale filtered rows. Scope /
+      // account state (AppState.currentChannel/currentServer) is never touched.
+      const clearSearch = () => {
+        window.clearTimeout(searchTimer);
+        searchTimer = null;
+        search.value = "";
+        uiState.search = "";
+        if (clearBtn) clearBtn.hidden = true;
+        renderList();
+        search.focus();
+      };
       search.addEventListener("input", () => {
         uiState.search = search.value.trim();
+        if (clearBtn) clearBtn.hidden = !search.value;
         window.clearTimeout(searchTimer);
         searchTimer = window.setTimeout(() => renderList(), 150);
       });
+      search.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && search.value) {
+          event.preventDefault();
+          clearSearch();
+        }
+      });
+      if (clearBtn) {
+        clearBtn.addEventListener("click", clearSearch);
+        clearBtn.hidden = !search.value;
+      }
     }
 
     const sortSel = $("artifacts-sort");
