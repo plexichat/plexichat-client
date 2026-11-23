@@ -357,6 +357,10 @@ export function addQueueRow(filename, size) {
             }
         },
         markDone(message = 'Done') {
+            // A result that lands after the user cancelled must not repaint the
+            // row as a success. Keep the existing "Cancelled" label/state (no
+            // new UI string) and leave the cooperative queue state untouched.
+            if (cancelled) return;
             uploadQueue.complete(queueTask.id);
             pause.hidden = true;
             row.classList.remove('is-working', 'is-error', 'is-cancelled');
@@ -371,6 +375,9 @@ export function addQueueRow(filename, size) {
             scheduleQueueDismiss();
         },
         markFailed(message = 'Failed') {
+            // Same late-result guard as markDone: a cancelled row keeps its
+            // "Cancelled" preview instead of flipping to Failed + Retry.
+            if (cancelled) return;
             uploadQueue.fail(queueTask.id, message);
             pause.hidden = true;
             row.classList.remove('is-working', 'is-done', 'is-cancelled');
