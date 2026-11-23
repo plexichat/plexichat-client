@@ -40,6 +40,12 @@ test('ban user ids are attribute-escaped', async () => {
             return [{ user_id: PAYLOAD, user: { username: 'Evil' }, reason: 'x' }];
         },
     };
+    // The settings list is shared, so loadServerBans only paints a response for
+    // the still-active server/account. Mirror the app's active context here.
+    globalThis.AppState = window.AppState = {
+        currentUser: { id: 'user-a' },
+        currentServer: { id: 'srv-1' },
+    };
     document.body.innerHTML = '<div id="bans-list"></div>';
     await loadServerBans('srv-1');
 

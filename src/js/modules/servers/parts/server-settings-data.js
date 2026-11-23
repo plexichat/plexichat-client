@@ -253,10 +253,30 @@ async function loadServerInvites(serverId) {
     });
 }
 
+/**
+ * Monotonic claim counter for the shared webhook-settings list. Module-scoped so
+ * it survives reopening the settings modal and same-tab server / account
+ * switches. A local request number plus the captured server / account ids —
+ * never cached user data — so nothing leaks across accounts and no new UI
+ * string is added.
+ */
+let webhooksSettingsLoadGeneration = 0;
+
 async function loadServerWebhooks(serverId) {
     const list = document.getElementById('server-webhooks-list');
     const channelSelect = document.getElementById('webhook-channel-select');
     if (!list || !channelSelect) return;
+
+    const accountId = String(globalThis.AppState?.currentUser?.id ?? '');
+    const contextServerId = String(serverId ?? '');
+    const generation = (webhooksSettingsLoadGeneration += 1);
+    // A late response for a server/account the user has already left must not
+    // paint into the reused settings list. Require this to be the newest
+    // request and the still-active server and account before touching the DOM.
+    const isCurrent = () =>
+        generation === webhooksSettingsLoadGeneration
+        && contextServerId === String(globalThis.AppState?.currentServer?.id ?? '')
+        && accountId === String(globalThis.AppState?.currentUser?.id ?? '');
 
     showElementLoading(list, 'Loading webhooks...');
 
@@ -266,6 +286,7 @@ async function loadServerWebhooks(serverId) {
         textChannels.map(ch => `<option value="${escapeAttribute(String(ch.id))}">${escapeHtml(ch.name || 'unnamed')}</option>`).join('');
 
     const result = await PlexiAPI.getServerWebhooks(serverId);
+    if (!isCurrent()) return;
     if (result.error) {
         list.innerHTML = '<div class="error">Failed to load webhooks</div>';
         return;
@@ -546,9 +567,30 @@ export function banRowHtml(ban) {
     `;
 }
 
+/**
+ * Monotonic claim counter for the shared bans-settings list. Module-scoped so
+ * it survives reopening the settings modal and same-tab server / account
+ * switches. A local request number plus the captured server / account ids —
+ * never cached user data — so nothing leaks across accounts and no new UI
+ * string is added.
+ */
+let bansSettingsLoadGeneration = 0;
+
 async function loadServerBans(serverId) {
     const list = document.getElementById('bans-list');
     if (!list) return;
+
+    const accountId = String(globalThis.AppState?.currentUser?.id ?? '');
+    const contextServerId = String(serverId ?? '');
+    const generation = (bansSettingsLoadGeneration += 1);
+    // A late response for a server/account the user has already left must not
+    // paint into the reused settings list (or leave a stale window bound to
+    // the previous server's bans). Require this to be the newest request and
+    // the still-active server and account before touching the DOM.
+    const isCurrent = () =>
+        generation === bansSettingsLoadGeneration
+        && contextServerId === String(globalThis.AppState?.currentServer?.id ?? '')
+        && accountId === String(globalThis.AppState?.currentUser?.id ?? '');
 
     // Drop any scroll listener/bookkeeping left by a previous render (also on
     // the error/empty paths below) so switching servers cannot leave a stale
@@ -557,6 +599,7 @@ async function loadServerBans(serverId) {
     showElementLoading(list, 'Loading bans...');
 
     const result = await PlexiAPI.getBans(serverId);
+    if (!isCurrent()) return;
     if (result.error) {
         list.innerHTML = '<div class="error">Failed to load bans</div>';
         return;

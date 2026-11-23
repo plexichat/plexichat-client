@@ -81,7 +81,7 @@ export function renderAttachmentPreviews() {
         return `
                 <div class="attachment-preview-item" data-index="${index}">
                     <div class="preview-image-wrapper">
-                        <img src="${sanitizeUrl(url)}" alt="${escapeAttribute(file.name)}">
+                        <img src="${escapeAttribute(sanitizeUrl(url))}" alt="${escapeAttribute(file.name)}">
                     </div>
                     <div class="file-info">
                         <span class="file-name" title="${escapeAttribute(file.name)}">${escapeHtml(file.name)}</span>

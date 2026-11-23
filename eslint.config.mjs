@@ -39,6 +39,8 @@ export default [
         FormData: "readonly",
         Blob: "readonly",
         File: "readonly",
+        Response: "readonly",
+        DecompressionStream: "readonly",
         FileReader: "readonly",
         Image: "readonly",
         HTMLElement: "readonly",

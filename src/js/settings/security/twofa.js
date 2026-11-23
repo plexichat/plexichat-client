@@ -6,6 +6,11 @@
 import { currentUser } from '../state.js';
 import { settingsEscapeHtml, sanitizeUrl } from '../utils.js';
 import { PlexiAPI } from '../../api.js';
+import {
+    announceTwoFAStatus,
+    clearTwoFAStatus,
+    syncTwoFALiveOwner,
+} from './twofa-live-status.js';
 
 /**
  * Remove every one-time credential the setup flow renders into the DOM.
@@ -187,17 +192,24 @@ export function cancelDisable2FA() {
  */
 export async function handleDisable2FA(e) {
     e.preventDefault();
+    // Observe the 2FA live region's owner at point of use; a same-tab account
+    // switch clears a prior account's outcome even when the shared hook is
+    // unavailable. Reset any prior copy so a repeated failure is announced.
+    syncTwoFALiveOwner();
+    clearTwoFAStatus();
     const password = document.getElementById('disable-2fa-password').value;
     const code = document.getElementById('disable-2fa-code').value.trim();
     const error = document.getElementById('disable-2fa-error');
 
     if (!password) {
         error.textContent = 'Password is required';
+        announceTwoFAStatus('Password is required');
         return;
     }
 
     if (!code) {
         error.textContent = '2FA code is required';
+        announceTwoFAStatus('2FA code is required');
         return;
     }
 
@@ -208,6 +220,10 @@ export async function handleDisable2FA(e) {
         if (result.error.code === 401) errorMsg = 'Invalid password or 2FA code';
         else if (result.error.code === 400) errorMsg = 'Invalid request';
         error.textContent = errorMsg;
+        // The visible error element has no live region; mirror the same
+        // localizable copy into the persistent polite region so assistive tech
+        // learns the async disable failed.
+        announceTwoFAStatus(errorMsg);
         return;
     }
 
@@ -221,6 +237,7 @@ export async function handleDisable2FA(e) {
     document.getElementById('disable-2fa-password').value = '';
     document.getElementById('disable-2fa-code').value = '';
     error.textContent = '';
+    clearTwoFAStatus();
 
     if (currentUser) currentUser.totp_enabled = false;
     await load2FAStatus();
@@ -235,11 +252,16 @@ export async function handleDisable2FA(e) {
  */
 export async function handleConfirm2FA(e) {
     e.preventDefault();
+    // Same owner reset as the disable handler: no stale cross-account copy.
+    syncTwoFALiveOwner();
+    clearTwoFAStatus();
     const code = document.getElementById('2fa-confirm-code').value.trim();
     const error = document.getElementById('2fa-error');
 
     if (!code || code.length !== 6) {
-        error.textContent = 'Please enter a 6-digit code from your authenticator app';
+        const message = 'Please enter a 6-digit code from your authenticator app';
+        error.textContent = message;
+        announceTwoFAStatus(message);
         return;
     }
 
@@ -250,6 +272,7 @@ export async function handleConfirm2FA(e) {
         if (result.error.code === 401) errorMsg = 'Invalid code. Make sure you entered the code from your authenticator app.';
         else if (result.error.code === 400) errorMsg = 'Invalid code format';
         error.textContent = errorMsg;
+        announceTwoFAStatus(errorMsg);
         return;
     }
 
@@ -258,6 +281,7 @@ export async function handleConfirm2FA(e) {
     document.getElementById('2fa-actions').classList.remove('hidden');
     document.getElementById('2fa-confirm-code').value = '';
     error.textContent = '';
+    clearTwoFAStatus();
 
     // Setup is complete. Hiding the panel is not enough: the QR URL encodes
     // the TOTP secret and the secret + backup codes are still live, valid

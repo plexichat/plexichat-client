@@ -205,6 +205,25 @@
     position: relative;
 }
 
+/* Labelled clear affordance for the message-search input. The field is a
+   full-width .form-group input, so park the button at its right edge and
+   reserve room in the padding. .icon-btn sets display:inline-flex, which
+   outranks the UA [hidden] rule, so hide the button explicitly while empty. */
+.search-modal-content .search-input-group input {
+    padding-right: 40px;
+}
+
+.search-modal-content .search-clear {
+    position: absolute;
+    top: 50%;
+    right: 8px;
+    transform: translateY(-50%);
+}
+
+.search-modal-content .search-clear[hidden] {
+    display: none;
+}
+
 .search-modal-content .search-suggestions {
     position: absolute;
     top: 100%;

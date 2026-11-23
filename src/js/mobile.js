@@ -816,7 +816,9 @@ var MobileManager = window.MobileManager || {
             const safeServerId = escapeAttribute(String(server.id ?? ''));
             const initialRaw = server.name ? server.name.charAt(0).toUpperCase() : '?';
             const safeInitial = escapeHtml(initialRaw);
-            const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#4ade80';
+            const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
+                || (window.PlexiTheme && window.PlexiTheme.getDefaultAccent && window.PlexiTheme.getDefaultAccent())
+                || '#54a98c';
             const bgColor = typeof getAvatarColor === 'function' ? getAvatarColor(server.id) : accent;
 
             return `

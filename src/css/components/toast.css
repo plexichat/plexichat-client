@@ -22,9 +22,6 @@
     corner-shape: var(--corner-smoothing);
     box-shadow: var(--shadow-menu);
     animation: toast-in var(--dur-slow) var(--ease-spring);
-
-    /* Cap to the desktop width, but never exceed the viewport minus the
-       container's 20px (--space-5) right offset and an equal left gutter. */
     max-width: min(350px, calc(100vw - 2 * var(--space-5)));
 }
 

@@ -65,6 +65,12 @@ function makeBans(count, hostileFirst = false) {
 }
 
 function setupList() {
+    // The bans list is shared across servers, so loadServerBans only paints a
+    // response for the still-active server/account. Mirror the app context.
+    globalThis.AppState = window.AppState = {
+        currentUser: { id: 'user-a' },
+        currentServer: { id: 'srv' },
+    };
     document.body.innerHTML = '<div id="bans-list"></div>';
     const list = document.getElementById('bans-list');
     Object.defineProperty(list, 'clientHeight', { value: 600, configurable: true });
@@ -188,8 +194,10 @@ test('unban uses the server of the current render; a server switch drops stale r
     installApi({ s1, s2 }, calls);
     const list = setupList();
 
+    AppState.currentServer = { id: 's1' };
     await loadServerBans('s1');
     assert.equal(list.querySelector('.ban-item').dataset.userId, 's1-user');
+    AppState.currentServer = { id: 's2' };
     await loadServerBans('s2');
     assert.equal(list.querySelector('.ban-item').dataset.userId, 's2-user',
         'no stale ban data survives the server switch');
