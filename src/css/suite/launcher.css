@@ -213,6 +213,16 @@
     box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
+/* The search input is a real, labelled <input>. Its base rule strips the
+   outline at (0,1,1) - a class plus a type selector, higher than the global
+   :focus-visible (0,1,0) in base/reset.css - and launcher.css loads after
+   reset.css, so keyboard focus on the input itself had no token-based ring
+   (only a soft --accent-soft tint on the wrapper's :focus-within). Restore the
+   documented indicator without restyling the input's resting appearance. */
+.plexisuite-search input:focus-visible {
+    box-shadow: var(--focus-ring);
+}
+
 .plexisuite-section {
     margin-top: var(--space-xl);
 }
