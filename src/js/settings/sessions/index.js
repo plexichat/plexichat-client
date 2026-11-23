@@ -85,6 +85,11 @@ export async function revokeSession(sessionId) {
 
         window.showToast('Session revoked successfully.', 'success');
         await loadSessions();
+    } catch (err) {
+        // A fetch failure rejects instead of returning {error}; without this
+        // the spinner silently resets and the user never learns the revoke
+        // did not go through.
+        window.showToast('Failed to revoke session: ' + (err?.message || 'network error'), 'error');
     } finally {
         if (btn) { btn.disabled = false; btn.innerHTML = btn.dataset.originalText || 'Revoke'; }
     }
@@ -100,14 +105,20 @@ export async function revokeSession(sessionId) {
 export async function revokeAllSessions() {
     if (!confirm('Revoke all other sessions? All other devices will be logged out.')) return;
 
-    const result = await PlexiAPI.request('POST', '/auth/sessions/revoke-all', { except_current: true });
-    if (result.error) {
-        window.showToast('Failed to revoke sessions: ' + result.error.message, 'error');
-        return;
-    }
+    try {
+        const result = await PlexiAPI.request('POST', '/auth/sessions/revoke-all', { except_current: true });
+        if (result.error) {
+            window.showToast('Failed to revoke sessions: ' + result.error.message, 'error');
+            return;
+        }
 
-    window.showToast('All other sessions revoked.', 'success');
-    await loadSessions();
+        window.showToast('All other sessions revoked.', 'success');
+        await loadSessions();
+    } catch (err) {
+        // Fetch failures throw rather than resolving to {error}; surface them
+        // instead of leaving the revoke-all action silently unsuccessful.
+        window.showToast('Failed to revoke sessions: ' + (err?.message || 'network error'), 'error');
+    }
 }
 
 /**
