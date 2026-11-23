@@ -431,3 +431,21 @@
     gap: 6px;
     justify-content: flex-end;
 }
+
+/* Windows High Contrast / `forced-colors: active`: the active settings/server
+   tab is marked only with an author background (`--bg-tertiary` /
+   `--bg-secondary`) - the base rules set `border: none`, so there is no real
+   edge to survive forced-colors, which collapses author backgrounds to the
+   system Canvas colour. The active tab then looks identical to its siblings
+   and the selection disappears. Redraw it with the Highlight / HighlightText
+   system colours plus a CanvasText bottom edge so the state stays
+   distinguishable, leaving the normal theme untouched. */
+@media (forced-colors: active) {
+    .server-settings-tabs button.active,
+    .settings-tab.active,
+    .server-join-tab.active {
+        background: Highlight;
+        border-bottom: 2px solid CanvasText;
+        color: HighlightText;
+    }
+}
