@@ -853,6 +853,14 @@
   outline: none;
 }
 
+/* The inline rename field is auto-focused and keyboard-driven (Enter/Escape).
+   Its base rule strips the outline and this stylesheet loads after reset.css,
+   so at equal specificity the global :focus-visible ring is suppressed. Restore
+   a token-based indicator so keyboard focus stays visible. */
+.plexiscript-file-tab-input:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
 /* Quick Open (Ctrl+P) */
 .plexiscript-quick-open {
   top: 12vh; left: 50%; transform: translateX(-50%);
