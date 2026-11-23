@@ -7,6 +7,7 @@
 // jsdelivr, so scanning did nothing whenever that host was blocked or the
 // browser was offline.
 import jsQR from 'jsqr';
+import { escapeAttribute, sanitizeUrl } from '../ui/sanitize.js';
 
 /**
  * QR Code Scanner for adding friends
@@ -206,9 +207,17 @@ export async function generateFriendQRCode() {
     // Rendered by this deployment's own backend (src/api/routes/qr.py), which
     // encodes the PNG locally; the old build pointed at qrserver.com.
     const qrApiUrl = `${PlexiAPI.baseUrl}/qr?size=180x180&data=${encodeURIComponent(friendUrl)}`;
+    // `qrApiUrl` embeds the configured API base, which can carry a quote from
+    // deploy config / setServerAddress(). Interpolating it raw into this
+    // innerHTML template let a value like
+    //   https://host/qr?x=" onerror="globalThis.__pwned=1//
+    // break out of the attribute and install an inline handler. Gate the
+    // scheme through the static sanitizer (not the clobberable window bridge)
+    // and escape for the attribute context, matching the other QR renderers.
+    const safeQrUrl = escapeAttribute(sanitizeUrl(qrApiUrl));
 
     qrContainer.innerHTML = `
-        <img src="${qrApiUrl}" alt="Friend QR Code" class="qr-code-image" loading="lazy">
+        <img src="${safeQrUrl}" alt="Friend QR Code" class="qr-code-image" loading="lazy">
         <p class="qr-code-hint">Others can scan this to add you</p>
     `;
 
