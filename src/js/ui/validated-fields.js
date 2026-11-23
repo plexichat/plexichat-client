@@ -163,7 +163,11 @@ export function createValidatedField(options = {}) {
     errorEl.id = errorId;
     errorEl.className = 'pcx-vfield-error';
     errorEl.setAttribute('role', 'alert');
-    errorEl.setAttribute('aria-live', 'polite');
+    // role=alert is implicitly assertive; an explicit polite aria-live used to
+    // override that and downgrade genuine validation failures to a status
+    // message a screen-reader user could miss. Keep errors assertive (matching
+    // the toast policy) while leaving caller-supplied, localizable copy alone.
+    errorEl.setAttribute('aria-live', 'assertive');
 
     root.append(labelEl, control);
     if (hintEl) root.appendChild(hintEl);
