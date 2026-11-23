@@ -311,6 +311,12 @@
    `animation-fill-mode: both`, while the spans rest at scale(1)/opacity(1).
    Clamping parks them permanently shrunken and dimmed, so cancel the loop.
 
+   The alpha-tester badge icon (`pulse-glow`) is another dimmed-at-rest case.
+   `effects.css` is imported after `features/profile.css` and declares a second
+   `@keyframes pulse-glow` (opacity 0.6 -> 1 -> 0.6) that wins the name, so the
+   loop's 100% frame is opacity(0.6) while `.badge-icon` rests at opacity(1).
+   Clamping leaves the badge icon permanently dimmed; cancel the loop.
+
    Loops that DO end where they start -- `spin-arc` and `pcx-orbit`, both full
    360deg rotations, and `pcx-sweep-a` whose -100 offset is a whole dash period
    from its base 0 -- are deliberately absent: clamping them to one iteration
@@ -325,6 +331,7 @@
     .pcx-morph,
     .pcx-dots span,
     .typing-dots span,
+    .profile-badge[title*="Alpha"] .badge-icon,
     .pcx-sweep .trail-2 {
         animation: none !important;
     }
