@@ -19,6 +19,9 @@ import {
   validateAutomodTimeout,
   AUTOMOD_TIMEOUT_DEFAULT,
 } from './validate-automod-timeout.js';
+import {
+  validateAutomodPriority,
+} from './validate-automod-priority.js';
 
 // ==================== AutoMod Management ====================
 
@@ -157,6 +160,8 @@ function resetAutomodEditor() {
     currentEditingRuleId = null;
     const timeoutError = document.getElementById('automod-timeout-error');
     if (timeoutError) timeoutError.textContent = '';
+    const priorityError = document.getElementById('automod-priority-error');
+    if (priorityError) priorityError.textContent = '';
     const title = document.getElementById('automod-editor-title');
     if (title) title.textContent = 'Create Rule';
     
@@ -400,6 +405,8 @@ async function saveAutomodRule(serverId) {
     // per account and the editor is rebuilt per modal open).
     const timeoutError = document.getElementById('automod-timeout-error');
     if (timeoutError) timeoutError.textContent = '';
+    const priorityError = document.getElementById('automod-priority-error');
+    if (priorityError) priorityError.textContent = '';
 
     const name = document.getElementById('automod-rule-name').value.trim();
     const ruleType = document.getElementById('automod-rule-type').value;
@@ -581,14 +588,26 @@ async function saveAutomodRule(serverId) {
     });
 
     const appliedRoles = Array.from(document.querySelectorAll('.automod-role-check:checked')).map(cb => cb.value);
-    
+
+    // Priority used `parseInt(value) || 0`: fractional values were truncated,
+    // negatives / out-of-range values were sent unchanged and non-numeric input
+    // was silently coerced to 0 with no inline feedback. Validate it the same
+    // way as the other numeric fields so a bad value stops the save.
+    const priorityValidation = validateAutomodPriority(
+        document.getElementById('automod-rule-priority')?.value,
+    );
+    if (!priorityValidation.ok) {
+        if (priorityError) priorityError.textContent = priorityValidation.error;
+        return;
+    }
+
     const data = {
         name,
         rule_type: ruleType,
         config,
         actions,
         applied_roles: appliedRoles,
-        priority: parseInt(document.getElementById('automod-rule-priority').value) || 0,
+        priority: priorityValidation.value,
         enabled: document.getElementById('automod-rule-enabled').checked,
         check_all: document.getElementById('automod-rule-check-all').checked
     };

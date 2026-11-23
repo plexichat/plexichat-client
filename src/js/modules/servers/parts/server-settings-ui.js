@@ -363,7 +363,8 @@ function openServerSettings(server) {
                                         </div>
                                         <div class="form-group">
                                             <label for="automod-rule-priority">Priority</label>
-                                            <input type="number" id="automod-rule-priority" value="0" class="form-input">
+                                            <input type="number" id="automod-rule-priority" value="0" min="0" max="100" class="form-input">
+                                            <div id="automod-priority-error" class="error-message" aria-live="polite"></div>
                                         </div>
                                     </div>
                                     
