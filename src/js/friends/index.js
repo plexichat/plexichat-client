@@ -218,6 +218,20 @@ function renderFriendsListNow() {
         pendingOutgoing,
         createOutgoingRequestItem
     );
+
+    // An empty pending-request list used to render no Requests section at all,
+    // leaving that area blank with no explanation. Show a localizable
+    // empty-state message so "no pending requests" is distinguishable from
+    // "still loading". It is built from this render's own request slices and
+    // appended after the full clear above, so an account/roster switch can
+    // never leave another list's message (or stale request rows) behind.
+    if (pendingIncoming.length === 0 && pendingOutgoing.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-state';
+        empty.textContent = 'No pending friend requests. Requests will appear here.';
+        list.appendChild(empty);
+    }
+
     // Merge active DM conversations (may include non-friends) with friends.
     // Users with a blocked or pending relationship must never surface as
     // clickable DM entries (M4: blocked ids filtered before render).
