@@ -10,6 +10,7 @@ import { renderAttachmentPreviews, queueAttachmentError } from './attachments.js
 // clobbering gadget or a load-order race can replace it with an identity
 // function and turn a server-provided sticker URL into a stored XSS vector.
 import { sanitizeUrl } from '../ui/sanitize.js';
+import { isEditableTarget } from './shortcut-guard.js';
 
 // popstate replays history entries whose state may have been pushed by an
 // older build, a deep link, or any same-origin script. Treat those values as
@@ -116,8 +117,12 @@ export function setupShellListeners() {
       }
     });
 
-  // Keyboard shortcuts
+  // Keyboard shortcuts. A global chord must not fire while the user is typing
+  // in the composer, a search field or a contenteditable editor: opening a
+  // modal there moved focus and dropped in-progress text, and these chords
+  // also overrode the browser's own Ctrl/Cmd+K / Ctrl/Cmd+P defaults.
   document.addEventListener("keydown", (e) => {
+    if (isEditableTarget(e.target)) return;
     // Ctrl/Cmd + K for search
     if ((e.ctrlKey || e.metaKey) && e.key === "k") {
       e.preventDefault();
