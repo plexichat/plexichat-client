@@ -64,11 +64,13 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 /* Forced-colors mode (Windows High Contrast): shadows disappear, so use a
-   real outline that survives forced-colors. */
+   real outline that survives forced-colors. Component focus rules set
+   `outline: none` at higher specificity and fall back to `box-shadow`
+   (which forced-colors strips), so the outline must win with !important. */
 @media (forced-colors: active) {
     :focus-visible {
-        outline: 2px solid CanvasText;
-        outline-offset: 2px;
+        outline: 2px solid CanvasText !important;
+        outline-offset: 2px !important;
     }
 }
 
