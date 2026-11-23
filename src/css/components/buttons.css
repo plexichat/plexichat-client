@@ -83,7 +83,15 @@
 
 .btn-danger {
     background: var(--color-danger);
-    color: white;
+
+    /* White on the dark-theme --danger fill is only ~3.43:1, below WCAG AA's
+       4.5:1 for the 14px "Delete"/"Revoke" labels on this button. Use the
+       theme-aware page-ink token instead: it resolves to near-black on the
+       light danger fills of the dark themes (~5.96:1) and to near-white on
+       the darkened danger fill of the light theme (~6.04:1), clearing AA in
+       both directions without changing the fill. This is the same ink the
+       owner badge already uses on its semantic fill. */
+    color: var(--bg-primary);
 }
 
 .btn-danger:hover:not(:disabled) {
