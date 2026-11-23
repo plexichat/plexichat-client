@@ -138,14 +138,35 @@ function testRegex() {
     }
 }
 
+/**
+ * Monotonic claim counter for the shared sticker-settings list. Module-scoped so
+ * it survives reopening the settings modal and same-tab server / account
+ * switches. A local request number plus the captured server / account ids —
+ * never cached user data — so nothing leaks across accounts and no new UI
+ * string is added.
+ */
+let stickerSettingsLoadGeneration = 0;
+
 async function loadServerStickersForSettings(serverId) {
     const list = document.getElementById('server-sticker-list');
     const limitHint = document.getElementById('sticker-limit-hint');
     if (!list) return;
 
+    const accountId = String(globalThis.AppState?.currentUser?.id ?? '');
+    const contextServerId = String(serverId ?? '');
+    const generation = (stickerSettingsLoadGeneration += 1);
+    // A late response for a server/account the user has already left must not
+    // paint into the reused settings list. Require this to be the newest
+    // request and the still-active server and account before touching the DOM.
+    const isCurrent = () =>
+        generation === stickerSettingsLoadGeneration
+        && contextServerId === String(globalThis.AppState?.currentServer?.id ?? '')
+        && accountId === String(globalThis.AppState?.currentUser?.id ?? '');
+
     showElementLoading(list, 'Loading stickers...');
 
     const result = await PlexiAPI.getServerStickers(serverId);
+    if (!isCurrent()) return;
     if (result.error) {
         list.innerHTML = '<div class="error-message">Failed to load stickers</div>';
         return;
