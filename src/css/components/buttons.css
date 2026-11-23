@@ -426,12 +426,21 @@ body.theme-next .modal-header:has(.close-btn, .icon-btn, .modal-close) {
 
 .voice-btn.active {
     background: var(--error);
-    color: white;
+
+    /* White on the dark-theme --error fill is only ~3.43:1, below AA's 4.5:1
+       for the 18px Phosphor glyph (the project treats icon glyphs as text).
+       Use the theme-aware page ink, as .btn-danger / .btn-decline do: near
+       black on the light fills of the dark themes and near-white on the
+       darkened light-theme fill, clearing AA everywhere without a fill change. */
+    color: var(--bg-primary);
 }
 
 .voice-btn.danger {
     background: var(--error);
-    color: white;
+
+    /* The disconnect button's ph-phone-slash glyph needs the same themed ink
+       as .voice-btn.active — a constant black fails the light theme here. */
+    color: var(--bg-primary);
 }
 
 .voice-btn.danger:hover {
