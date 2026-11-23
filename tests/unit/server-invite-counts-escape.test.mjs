@@ -26,6 +26,13 @@ globalThis.PlexiAPI = {
     },
 };
 
+// The invites loader paints only for the still-active server/account (the
+// shared settings list is reused across switches). Reflect that real state.
+globalThis.AppState = {
+    currentUser: { id: 'user-a' },
+    currentServer: { id: 'srv-1' },
+};
+
 const { loadServerInvites } = await import(
     '../../src/js/modules/servers/parts/server-settings-data.js'
 );
