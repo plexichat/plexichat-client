@@ -57,8 +57,41 @@ export async function showEnhancedReportModal(message = null, userId = null) {
             </div>
         `;
         document.body.appendChild(modal);
-        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
-        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => modal.classList.add('hidden')));
+
+        // This dialog is shown/hidden directly (it is not routed through the
+        // shared openModal/closeModal stack), so it owns its focus handling.
+        // Remember the opener on each open, move focus into the dialog, and put
+        // it back when the dialog closes. The helpers live on the modal element
+        // so repeat opens -- including after an account switch -- reuse the
+        // same bound handlers instead of accumulating listeners.
+        const FOCUSABLE_SELECTOR = [
+            'a[href]',
+            'button:not([disabled])',
+            'input:not([disabled]):not([type="hidden"])',
+            'select:not([disabled])',
+            'textarea:not([disabled])',
+            '[tabindex]:not([tabindex="-1"])',
+        ].join(', ');
+        modal._focusFirst = () => {
+            const target = Array.from(modal.querySelectorAll(FOCUSABLE_SELECTOR)).find(
+                (el) => !el.disabled
+                    && el.getAttribute('aria-hidden') !== 'true'
+                    && !el.closest('[hidden]')
+                    && !el.closest('[aria-hidden="true"]'),
+            ) || modal;
+            if (typeof target.focus === 'function') target.focus();
+        };
+        const close = () => {
+            modal.classList.add('hidden');
+            const previous = modal._returnFocus;
+            modal._returnFocus = null;
+            if (previous && typeof previous.focus === 'function' && document.contains(previous)) {
+                previous.focus();
+            }
+        };
+        modal._close = close;
+        modal.querySelector('.modal-overlay').addEventListener('click', close);
+        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
 
         modal.querySelector('#enhanced-report-form').addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -92,7 +125,7 @@ export async function showEnhancedReportModal(message = null, userId = null) {
                 errorEl.textContent = result.error.message;
             } else {
                 showToast('Report submitted. Thank you!', 'success');
-                modal.classList.add('hidden');
+                modal._close();
             }
         });
     }
@@ -102,7 +135,9 @@ export async function showEnhancedReportModal(message = null, userId = null) {
     modal.querySelector('#report-reason').value = '';
     modal.querySelector('#report-evidence-urls').value = '';
 
+    modal._returnFocus = document.activeElement;
     modal.classList.remove('hidden');
+    modal._focusFirst();
 }
 
 export async function showUserAuditLogsModal(serverId = null) {
