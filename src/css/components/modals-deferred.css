@@ -80,6 +80,23 @@
     background: var(--bg-hover);
 }
 
+/* Windows High Contrast / `forced-colors: active`: the checked template radio
+   is marked only by an author border-color (`--accent`) and author background
+   (`--bg-hover`). The native radio is `display: none`, so there is no checked
+   glyph to fall back on, and the base card keeps a neutral `--border` edge.
+   forced-colors collapses both author colours to the system Canvas /
+   CanvasText, so the checked card becomes visually identical to its siblings
+   and the selection disappears. Redraw it with the Highlight / HighlightText
+   system colours plus a CanvasText edge so the state stays distinguishable,
+   leaving the normal theme untouched. */
+@media (forced-colors: active) {
+    .template-option input:checked + .template-card {
+        background: Highlight;
+        color: HighlightText;
+        border: 2px solid CanvasText;
+    }
+}
+
 .template-card:hover {
     border-color: var(--accent);
 }
