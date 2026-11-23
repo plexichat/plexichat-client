@@ -20,6 +20,19 @@ function pinnedMessagesCloseLabel() {
 }
 
 /**
+ * Accessible name for the icon-only dismiss button of the Report Message
+ * modal. The `&times;` glyph carries no reliable accessible name, so without
+ * a label assistive tech announces a bare "button". This helper is pure --
+ * derived only from a constant, with no module-level mutable state -- so the
+ * label cannot leak across account switches. The caller escapes it with
+ * `escapeAttribute`.
+ * @returns {string}
+ */
+function reportMessageCloseLabel() {
+    return 'Close report message dialog';
+}
+
+/**
  * A channel can accumulate an unbounded number of pinned messages, and the
  * modal used to turn every one of them into a row. Past a small threshold we
  * keep only the visible slice (plus a buffer) in the DOM, with two spacers
@@ -317,7 +330,7 @@ const MessageActions = {
             modal = document.createElement("div");
             modal.id = "report-message-modal";
             modal.className = "modal";
-            modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content"><div class="modal-header"><h2>Report Message</h2><button class="close-btn" data-close>&times;</button></div><div class="modal-body"><p style="color:var(--text-muted);margin-bottom:16px;">Report this message for violating community guidelines.</p><div class="report-message-preview"><div class="report-preview-author"></div><div class="report-preview-content"></div></div><div class="form-group"><label for="report-msg-category">Category</label><select id="report-msg-category" class="form-input"><option value="harassment">Harassment</option><option value="hate_speech">Hate Speech</option><option value="threats">Threats</option><option value="spam">Spam</option><option value="inappropriate">Inappropriate</option><option value="illegal">Illegal</option><option value="impersonation">Impersonation</option><option value="other">Other</option></select></div><div class="form-group"><label for="report-msg-reason">Reason</label><input type="text" id="report-msg-reason" class="form-input" maxlength="500"></div><div class="form-group"><label for="report-msg-details">Additional Details</label><textarea id="report-msg-details" class="form-input" rows="3"></textarea></div></div><div class="modal-actions"><button class="btn btn-secondary" data-close>Cancel</button><button class="btn btn-danger" id="submit-msg-report-btn">Submit Report</button></div></div>`;
+            modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content"><div class="modal-header"><h2>Report Message</h2><button class="close-btn" data-close aria-label="${escapeAttribute(reportMessageCloseLabel())}" title="${escapeAttribute(reportMessageCloseLabel())}">&times;</button></div><div class="modal-body"><p style="color:var(--text-muted);margin-bottom:16px;">Report this message for violating community guidelines.</p><div class="report-message-preview"><div class="report-preview-author"></div><div class="report-preview-content"></div></div><div class="form-group"><label for="report-msg-category">Category</label><select id="report-msg-category" class="form-input"><option value="harassment">Harassment</option><option value="hate_speech">Hate Speech</option><option value="threats">Threats</option><option value="spam">Spam</option><option value="inappropriate">Inappropriate</option><option value="illegal">Illegal</option><option value="impersonation">Impersonation</option><option value="other">Other</option></select></div><div class="form-group"><label for="report-msg-reason">Reason</label><input type="text" id="report-msg-reason" class="form-input" maxlength="500"></div><div class="form-group"><label for="report-msg-details">Additional Details</label><textarea id="report-msg-details" class="form-input" rows="3"></textarea></div></div><div class="modal-actions"><button class="btn btn-secondary" data-close>Cancel</button><button class="btn btn-danger" id="submit-msg-report-btn">Submit Report</button></div></div>`;
             document.body.appendChild(modal);
             modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
             modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => modal.classList.add("hidden")));
