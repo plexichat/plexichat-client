@@ -9,6 +9,15 @@
  * Plexichat Server Management
  */
 
+// The invite QR URL embeds the configured API base, which can carry a literal
+// quote from deploy config / setServerAddress(). Interpolating it raw into the
+// innerHTML template let a value like
+//   https://x"onmouseover="window.__pwned=1".example.com/api/v1
+// break out of the attribute and install an inline handler: sanitizeUrl gates
+// the scheme but the WHATWG URL parser leaves quotes in hosts untouched. Use
+// the canonical static escapers, never the clobberable window bridges.
+import { escapeAttribute, sanitizeUrl } from '../../../ui/sanitize.js';
+
 function escapeCssSelector(value) {
     const stringValue = String(value ?? '');
     if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
@@ -35,7 +44,7 @@ function generateInviteQRCode(inviteCode) {
     const qrApiUrl = `${PlexiAPI.baseUrl}/qr?size=150x150&data=${encodeURIComponent(inviteUrl)}`;
     
     qrContainer.innerHTML = `
-        <img src="${window.sanitizeUrl(qrApiUrl)}" alt="Invite QR Code" class="qr-code-image" loading="lazy">
+        <img src="${escapeAttribute(sanitizeUrl(qrApiUrl))}" alt="Invite QR Code" class="qr-code-image" loading="lazy">
         <p class="qr-code-hint">Scan with your phone to join</p>
     `;
 }
