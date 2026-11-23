@@ -10,6 +10,39 @@ import { ClientWAL } from '../../../shared/client-wal.js';
 import { extractRefs } from '../client-formulas.js';
 import { cellInReadOnlyRanges } from '../protection.js';
 
+/**
+ * Clamp a fixed-position context menu so its measured box stays inside the
+ * viewport. Pure scalar helper so the geometry is testable without a DOM.
+ *
+ * openContextMenu() used to guess the menu size (`innerWidth - 180` and
+ * `innerHeight - items.length * 34 - 12`), so wide menus (long labels or
+ * shortcuts) and tall menus (many items, larger fonts, wrapped labels) clipped
+ * at the right/bottom edges. Both axes are now clamped against the element's
+ * real measured size with an 8px inset; a cursor position that already fits is
+ * left untouched so the common-case placement is unchanged.
+ *
+ * @param {number} preferredX - Desired left coordinate (event.clientX).
+ * @param {number} preferredY - Desired top coordinate (event.clientY).
+ * @param {{width:number, height:number}} size - Measured menu size.
+ * @param {{width:number, height:number}} viewport - Available viewport size.
+ * @param {number} [margin=8] - Minimum inset from each viewport edge.
+ * @returns {{left:number, top:number}} Clamped viewport coordinates.
+ */
+export function clampContextMenuToViewport(preferredX, preferredY, size, viewport, margin = 8) {
+    const num = (value) => (Number.isFinite(value) ? value : 0);
+    const width = Math.max(0, num(size?.width));
+    const height = Math.max(0, num(size?.height));
+    const vWidth = num(viewport?.width);
+    const vHeight = num(viewport?.height);
+    const inset = Math.max(0, num(margin));
+    const maxLeft = Math.max(inset, vWidth - width - inset);
+    const maxTop = Math.max(inset, vHeight - height - inset);
+    return {
+        left: Math.min(Math.max(num(preferredX), inset), maxLeft),
+        top: Math.min(Math.max(num(preferredY), inset), maxTop),
+    };
+}
+
 export function installEditing(ctx) {
         const { state, root, undoBtn, redoBtn, boldBtn, italicBtn, underlineBtn, fontSize, textColor, fillColor, api, live, alignLeft, alignCenter, alignRight } = ctx;
 
@@ -48,8 +81,18 @@ function openContextMenu(event, items) {
         buttons.push(button);
     }
     document.body.appendChild(menu);
-    menu.style.left = `${Math.max(4, Math.min(event.clientX, window.innerWidth - 180))}px`;
-    menu.style.top = `${Math.max(4, Math.min(event.clientY, window.innerHeight - items.length * 34 - 12))}px`;
+    // Measure after attachment: the menu has no layout box until it is in the
+    // document. Clamp both axes against its real size so wide/tall menus never
+    // clip at the viewport edges, while a cursor position that already fits is
+    // preserved verbatim.
+    const position = clampContextMenuToViewport(
+        event.clientX,
+        event.clientY,
+        { width: menu.offsetWidth, height: menu.offsetHeight },
+        { width: window.innerWidth, height: window.innerHeight },
+    );
+    menu.style.left = `${position.left}px`;
+    menu.style.top = `${position.top}px`;
     const enabled = buttons.filter((button) => !button.disabled);
     const focusAt = (index) => {
         if (!enabled.length) return;
