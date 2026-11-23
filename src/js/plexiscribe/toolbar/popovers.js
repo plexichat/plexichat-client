@@ -13,6 +13,43 @@ import { parseCsv, parseJson, extractFields, mergeAll, missingFields } from '../
 var _popoverEl = null;
 var _ignoredWords = {};
 
+/**
+ * Edge-aware vertical placement for the fixed ribbon popovers.
+ *
+ * `showPopover` used to always position the popover at `anchor.bottom + gap`.
+ * When a ribbon button sat near the bottom of the viewport, that put most of
+ * the popover (capped at 60vh by CSS) below the fold, leaving its bottom
+ * controls unreachable. Keep the "open below" look when it fits, flip above
+ * the anchor when that has room, and otherwise clamp the box fully inside the
+ * viewport. Pure scalar helper so the geometry is testable without a DOM.
+ *
+ * @param {number} belowTop - Preferred top (anchor bottom + gap).
+ * @param {number} anchorTop - Anchor's top viewport coordinate.
+ * @param {number} height - Measured popover height.
+ * @param {number} viewportHeight - Available viewport height.
+ * @param {number} [gap=6] - Gap kept between anchor and popover when flipped.
+ * @param {number} [margin=8] - Minimum viewport inset.
+ * @returns {number} Flipped/clamped top coordinate.
+ */
+export function positionPopoverTop(belowTop, anchorTop, height, viewportHeight, gap = 6, margin = 8) {
+    const inset = Math.max(0, Number(margin) || 0);
+    const h = Math.max(0, Number(height) || 0);
+    const vh = Math.max(0, Number(viewportHeight) || 0);
+    const preferred = Number(belowTop);
+    const top = Number(anchorTop);
+    const maxTop = Math.max(inset, vh - h - inset);
+
+    // Prefer below the anchor; only flip when it does not fit and there is
+    // enough room above. Otherwise keep the design and clamp into view.
+    const fitsBelow = Number.isFinite(preferred) && preferred + h <= vh - inset;
+    if (!fitsBelow && Number.isFinite(top)) {
+        const aboveTop = top - h - Math.max(0, Number(gap) || 0);
+        if (aboveTop >= inset) return Math.min(aboveTop, maxTop);
+    }
+    if (!Number.isFinite(preferred)) return inset;
+    return Math.min(Math.max(preferred, inset), maxTop);
+}
+
 export function closePopover() {
     if (_popoverEl) {
         var pop = _popoverEl;
@@ -56,7 +93,11 @@ export function showPopover(anchor, contentNode) {
 
     var rect = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
     pop.style.position = "fixed";
-    pop.style.top = ((rect ? rect.bottom : 120) + 6) + "px";
+    var belowTop = (rect ? rect.bottom : 120) + 6;
+    var anchorTop = rect ? rect.top : 114;
+    pop.style.top = positionPopoverTop(
+        belowTop, anchorTop, pop.offsetHeight || 0, window.innerHeight || 0,
+    ) + "px";
     var left = rect ? rect.left : 120;
     pop.style.left = Math.max(8, Math.min(left, window.innerWidth - 340)) + "px";
 
