@@ -12,10 +12,27 @@ import '../ui/bounded-list.js';
 // clobbering them with identity functions allows attribute breakout from
 // data-scheduled-id and injection of arbitrary markup from the message body.
 
+/**
+ * Monotonic claim counter for the shared scheduled-messages modal. Module-scoped
+ * so it survives reopening the modal and same-tab channel / account switches.
+ * A local request number — never cached user data — so it stays clean across
+ * accounts and adds no new UI strings.
+ */
+let scheduledLoadGeneration = 0;
 
 export async function showScheduledMessagesModal() {
     const channelId = AppState.currentChannel?.id;
+    const accountId = String(AppState.currentUser?.id ?? '');
+    const generation = (scheduledLoadGeneration += 1);
+    // A late response for a channel/account the user has already left must not
+    // (re)open the shared modal with stale rows. Require the newest request and
+    // the still-active channel and account before painting.
+    const isCurrent = () =>
+        generation === scheduledLoadGeneration
+        && channelId === AppState.currentChannel?.id
+        && accountId === String(AppState.currentUser?.id ?? '');
     const result = await PlexiAPI.listScheduledMessages(channelId);
+    if (!isCurrent()) return;
     if (result.error) {
         window.showToast('Failed to load scheduled messages: ' + result.error.message, 'error');
         return;
