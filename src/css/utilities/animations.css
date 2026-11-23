@@ -317,6 +317,13 @@
    loop's 100% frame is opacity(0.6) while `.badge-icon` rests at opacity(1).
    Clamping leaves the badge icon permanently dimmed; cancel the loop.
 
+   The generic loading spinners `.loading::before` (layout/main-content.css)
+   and `.interaction-button.loading::after` (features/messages.css) borrow
+   `pcx-morph-spin` + `pcx-morph-shape` without the `.pcx-morph` class, so the
+   existing `.pcx-morph` entry does not match them. Their 100% frame is
+   `border-radius: 50%` while both rest as square two-tone rings (neither sets
+   `border-radius`); clamping parks them permanently rounded. Cancel the loop.
+
    Loops that DO end where they start -- `spin-arc` and `pcx-orbit`, both full
    360deg rotations, and `pcx-sweep-a` whose -100 offset is a whole dash period
    from its base 0 -- are deliberately absent: clamping them to one iteration
@@ -329,6 +336,8 @@
     .skeleton,
     .attachment-preview.loading,
     .pcx-morph,
+    .loading::before,
+    .interaction-button.loading::after,
     .pcx-dots span,
     .typing-dots span,
     .profile-badge[title*="Alpha"] .badge-icon,

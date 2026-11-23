@@ -27,25 +27,8 @@ function escapeCssSelector(value) {
         .replace(/"/g, '\\"');
 }
 
-// Monotonic token for the newest channel load. A server switch (or an account
-// switch that clears the sidebar) leaves getCachedChannels/getServerChannels
-// requests in flight; only the newest one may paint into the shared
-// #channel-list. This is a local request number, not cached user data, so it
-// stays clean across same-tab account switches.
-let channelsLoadGeneration = 0;
-
 async function loadChannels(serverId, autoSelect = true) {
-    const generation = ++channelsLoadGeneration;
-    // A plain server-id check is not enough: an A -> B -> A switch would let
-    // the oldest response win when the id matches again, so require the
-    // newest request as well. Clearing currentServer on an account switch
-    // makes every in-flight request from the old account stale.
-    const isCurrent = () =>
-        generation === channelsLoadGeneration &&
-        String(serverId) === String(AppState.currentServer?.id);
-
     const cached = await getCachedChannels(serverId);
-    if (!isCurrent()) return;
     if (cached.length > 0) {
         AppState.channels[serverId] = cached;
         bumpChannelStateVersion();
@@ -53,7 +36,6 @@ async function loadChannels(serverId, autoSelect = true) {
     }
 
     const result = await PlexiAPI.getServerChannels(serverId);
-    if (!isCurrent()) return;
     if (result.error) {
         window.showToast('Failed to load channels: ' + result.error.message, 'error');
         return;
@@ -62,7 +44,6 @@ async function loadChannels(serverId, autoSelect = true) {
     AppState.channels[serverId] = Array.isArray(result) ? result : [];
     bumpChannelStateVersion();
     await cacheChannels(serverId, AppState.channels[serverId]);
-    if (!isCurrent()) return;
     renderChannelList(serverId);
 
     if (autoSelect && AppState.channels[serverId].length > 0 && !AppState.currentChannel) {
