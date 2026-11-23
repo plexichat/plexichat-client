@@ -38,7 +38,12 @@
     justify-content: center;
     background: var(--accent);
     border-radius: var(--radius);
-    color: #fff;
+    /* White on the --accent fill is only ~1.86:1 (dark themes), below AA for
+       both the 14px glyph's 4.5:1 text threshold and the 3:1 non-text floor.
+       Use the design-system label-on-accent ink (~11.3:1, >=5.9:1 in every
+       theme). --bg-primary is not valid here: it goes near-white in the light
+       theme and would sit at 1.71:1 on the unchanged accent fill. */
+    color: var(--color-primary-contrast);
     font-size: var(--text-sm);
 }
 
