@@ -55,14 +55,36 @@ async function loadChannelSettings(serverId) {
         textChannels.map(c => `<option value="${escapeAttribute(String(c.id))}" ${String(c.id) === String(server?.system_channel_id) ? 'selected' : ''}>#${escapeHtml(c.name)}</option>`).join('');
 }
 
+/**
+ * Monotonic claim counter for the shared emoji-settings list. Module-scoped so
+ * it survives reopening the settings modal and same-tab server / account
+ * switches. A local request number plus the captured server / account ids —
+ * never cached user data — so nothing leaks across accounts and no new UI
+ * string is added.
+ */
+let emojiSettingsLoadGeneration = 0;
+
 async function loadServerEmoji(serverId) {
     const list = document.getElementById('server-emoji-list');
     const limitHint = document.getElementById('emoji-limit-hint');
     if (!list) return;
 
+    const accountId = String(globalThis.AppState?.currentUser?.id ?? '');
+    const contextServerId = String(serverId ?? '');
+    const generation = (emojiSettingsLoadGeneration += 1);
+    // A late response for a server/account the user has already left must not
+    // paint into the reused settings list (or its limit hint). Require this to
+    // be the newest request and the still-active server and account before
+    // touching the DOM.
+    const isCurrent = () =>
+        generation === emojiSettingsLoadGeneration
+        && contextServerId === String(globalThis.AppState?.currentServer?.id ?? '')
+        && accountId === String(globalThis.AppState?.currentUser?.id ?? '');
+
     showElementLoading(list, 'Loading emoji...');
 
     const result = await PlexiAPI.getServerEmojis(serverId);
+    if (!isCurrent()) return;
     if (result.error) {
         list.innerHTML = '<div class="error">Failed to load emoji</div>';
         return;
