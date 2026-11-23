@@ -44,6 +44,28 @@ import {
   openCreateRoleModal,
 } from './server-roles.js';
 
+const MAX_REACTIONS_MIN = 1;
+const MAX_REACTIONS_MAX = 100;
+const MAX_REACTIONS_DEFAULT = 20;
+const MAX_REACTIONS_ERROR = 'Max reactions must be a whole number between 1 and 100.';
+
+// The overview form advertises a 1-100 range for "Max Reactions per Message",
+// but the submit path used `parseInt(value) || 20`: out-of-range, fractional or
+// non-numeric input was silently replaced by the default (or passed through
+// unchanged) with no inline feedback. Keep parsing in one place so the form
+// can tell the user what is wrong instead of guessing what they meant.
+function validateMaxReactions(rawValue) {
+  const raw = String(rawValue ?? '').trim();
+  if (raw === '') return { ok: true, value: MAX_REACTIONS_DEFAULT, error: '' };
+
+  const value = Number(raw);
+  if (!/^\d+$/.test(raw) || !Number.isInteger(value) ||
+      value < MAX_REACTIONS_MIN || value > MAX_REACTIONS_MAX) {
+    return { ok: false, value: null, error: MAX_REACTIONS_ERROR };
+  }
+  return { ok: true, value, error: '' };
+}
+
 function openServerSettings(server) {
     // Create server settings modal if it doesn't exist
     let modal = document.getElementById('server-settings-modal');
@@ -718,13 +740,20 @@ function openServerSettings(server) {
             const description = document.getElementById('edit-server-description').value.trim();
             const verificationLevel = parseInt(document.getElementById('edit-server-verification').value);
             const defaultNotifications = parseInt(document.getElementById('edit-server-notifications').value);
-            const maxReactions = parseInt(document.getElementById('edit-server-max-reactions').value) || 20;
+            const rawMaxReactions = document.getElementById('edit-server-max-reactions').value;
             const error = document.getElementById('server-settings-error');
             
             if (!name) {
                 error.textContent = 'Server name is required';
                 return;
             }
+
+            const maxReactionsValidation = validateMaxReactions(rawMaxReactions);
+            if (!maxReactionsValidation.ok) {
+                error.textContent = maxReactionsValidation.error;
+                return;
+            }
+            const maxReactions = maxReactionsValidation.value;
             
             const result = await updateServer(serverId, { 
                 name, 
@@ -972,4 +1001,5 @@ function openServerSettings(server) {
 
 export {
   openServerSettings,
+  validateMaxReactions,
 };
