@@ -449,7 +449,12 @@ window.MessageUI = window.MessageUI || (function () {
                 };
             } else {
                 statusEl.disabled = true;
-                statusEl.removeAttribute('aria-label');
+                // Sent/delivered ticks are inert, but they still need an
+                // accessible name: removing it left screen-reader users with
+                // an unlabeled glyph and no way to tell delivery progress.
+                if (typeof MessageRenderer !== 'undefined' && typeof MessageRenderer.deliveryStatusLabel === 'function') {
+                    statusEl.setAttribute('aria-label', MessageRenderer.deliveryStatusLabel(state));
+                }
                 statusEl.onclick = null;
             }
         },
