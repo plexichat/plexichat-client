@@ -1,3 +1,5 @@
+import { validateWhiteboardAutoSave } from './validate-whiteboard-auto-save.js';
+
 function syncSetting(key, value) {
   const payload = {};
   payload[key] = value;
@@ -25,6 +27,11 @@ function applyWhiteboardSetting(key, value) {
 }
 
 export async function initWhiteboardSettings() {
+  // Keep the inline error local to this init cycle so a stale message cannot
+  // survive an account switch (cloud settings are reloaded per account).
+  const autoSaveError = document.getElementById('whiteboard-auto-save-error');
+  if (autoSaveError) autoSaveError.textContent = '';
+
   try {
     if (window.PlexiAPI && window.PlexiAPI.getSettings) {
       const result = await window.PlexiAPI.getSettings();
@@ -51,5 +58,13 @@ export async function initWhiteboardSettings() {
   const gridEnabled = document.getElementById('whiteboard-grid-enabled');
   gridEnabled?.addEventListener('change', () => syncSetting('whiteboard_grid_enabled', gridEnabled.checked));
   const autoSave = document.getElementById('whiteboard-auto-save');
-  autoSave?.addEventListener('change', () => syncSetting('whiteboard_auto_save', autoSave.value));
+  autoSave?.addEventListener('change', () => {
+    const validation = validateWhiteboardAutoSave(autoSave.value);
+    if (!validation.ok) {
+      if (autoSaveError) autoSaveError.textContent = validation.error;
+      return;
+    }
+    if (autoSaveError) autoSaveError.textContent = '';
+    syncSetting('whiteboard_auto_save', validation.value);
+  });
 }
