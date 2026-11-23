@@ -306,6 +306,11 @@
    while `.pcx-sweep .trail-2` rests at -50. Clamping either one parks it in a
    dimmed / mis-phased pose that is NOT its resting appearance.
 
+   The typing-indicator dots (`typingBounce`, features/messages.css) are the
+   same class of bug: their 100% frame is scale(0.6)/opacity(0.5) with
+   `animation-fill-mode: both`, while the spans rest at scale(1)/opacity(1).
+   Clamping parks them permanently shrunken and dimmed, so cancel the loop.
+
    Loops that DO end where they start -- `spin-arc` and `pcx-orbit`, both full
    360deg rotations, and `pcx-sweep-a` whose -100 offset is a whole dash period
    from its base 0 -- are deliberately absent: clamping them to one iteration
@@ -319,6 +324,7 @@
     .attachment-preview.loading,
     .pcx-morph,
     .pcx-dots span,
+    .typing-dots span,
     .pcx-sweep .trail-2 {
         animation: none !important;
     }
