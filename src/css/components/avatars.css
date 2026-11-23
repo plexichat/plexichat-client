@@ -300,3 +300,38 @@
 .presence-dot.dnd { background: var(--error); }
 .presence-dot.offline { background: var(--text-muted); }
 .presence-dot.invisible { background: var(--text-muted); }
+
+/* WCAG 1.4.1 - presence was signalled by colour alone (green/yellow/red/grey
+   circles). Overlay a small, surface-coloured glyph on the fill so the states
+   stay distinct without colour. --bg-secondary is the same token as the dot's
+   halo, so the cut-outs read as part of the surface; --text-muted draws the
+   offline ring. The colour tokens above are left untouched - this only adds a
+   shape cue. Keeping the cue in ::after lets it survive the per-surface
+   `background` shorthands in members.css / badges.css. */
+.presence-dot::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: transparent;
+}
+
+/* Idle: a crescent notch cut from the upper-left of the fill. */
+.presence-dot.idle::after {
+    inset: 1px 3px 3px 1px;
+    background: var(--bg-secondary);
+}
+
+/* Do not disturb: a horizontal bar, the universal "busy" mark. */
+.presence-dot.dnd::after {
+    inset: 3px 0;
+    border-radius: 0;
+    background: var(--bg-secondary);
+}
+
+/* Offline / invisible: a hollow ring instead of a solid disc. */
+.presence-dot.offline::after,
+.presence-dot.invisible::after {
+    background: var(--bg-secondary);
+    box-shadow: inset 0 0 0 2px var(--text-muted);
+}
