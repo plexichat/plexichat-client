@@ -332,13 +332,35 @@ function handleServerDelete(data) {
     }
 }
 
+/**
+ * Monotonic claim counter for the shared roles-settings list. Module-scoped so
+ * it survives reopening the settings modal and same-tab server / account
+ * switches. A local request number plus the captured server / account ids —
+ * never cached user data — so nothing leaks across accounts and no new UI
+ * string is added.
+ */
+let rolesSettingsLoadGeneration = 0;
+
 async function loadServerRoles(serverId) {
     const list = document.getElementById('roles-list');
     if (!list) return;
 
+    const accountId = String(globalThis.AppState?.currentUser?.id ?? '');
+    const contextServerId = String(serverId ?? '');
+    const generation = (rolesSettingsLoadGeneration += 1);
+    // A late response for a server/account the user has already left must not
+    // paint into the reused settings list (or AppState.roles). Require this to
+    // be the newest request and the still-active server and account before
+    // touching shared state or the DOM.
+    const isCurrent = () =>
+        generation === rolesSettingsLoadGeneration
+        && contextServerId === String(globalThis.AppState?.currentServer?.id ?? '')
+        && accountId === String(globalThis.AppState?.currentUser?.id ?? '');
+
     showElementLoading(list, 'Loading roles...');
 
     const result = await PlexiAPI.getRoles(serverId);
+    if (!isCurrent()) return;
     if (result.error) {
         list.innerHTML = '<div class="error">Failed to load roles</div>';
         return;
