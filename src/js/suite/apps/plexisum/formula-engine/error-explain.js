@@ -11,6 +11,58 @@
  * ``attachFormulaErrorTooltips`` are the only functions that touch the DOM.
  */
 
+/**
+ * Edge-aware placement for the fixed formula-error tooltip.
+ *
+ * show() used to write left = Math.min(cell.right, innerWidth - 340) and
+ * top = cell.bottom + 4 unconditionally. The top had no upper bound and no
+ * flip, so an error in a cell near the bottom of the viewport drew the whole
+ * explanation below the fold with its cause list and jump links unreachable.
+ * The horizontal clamp used a hard-coded 340px guess and had no lower bound.
+ *
+ * Keep the anchored right/below look when it fits, flip above the cell when
+ * that has room, and otherwise clamp the measured tooltip inside the
+ * viewport. Plain numbers in / plain numbers out so the edge cases are
+ * testable without constructing a DOM.
+ *
+ * @param {{right:number, top:number, bottom:number}} cell - Cell viewport rect.
+ * @param {{width:number, height:number}} tooltip - Measured tooltip size.
+ * @param {{width:number, height:number}} viewport - Available viewport size.
+ * @param {number} [gap=4] - Gap kept from the cell in the common case.
+ * @param {number} [margin=8] - Minimum inset from a viewport edge.
+ * @returns {{left:number, top:number}}
+ */
+export function resolveFormulaErrorTooltipPosition(cell, tooltip, viewport, gap = 4, margin = 8) {
+    const num = (value) => (Number.isFinite(value) ? value : 0);
+    const cRight = num(cell?.right);
+    const cTop = num(cell?.top);
+    const cBottom = num(cell?.bottom);
+    const tWidth = num(tooltip?.width);
+    const tHeight = num(tooltip?.height);
+    const vWidth = num(viewport?.width);
+    const vHeight = num(viewport?.height);
+    const g = num(gap);
+    const inset = Math.max(0, num(margin));
+
+    // Horizontal: keep the old left = cell.right placement when it fits, then
+    // clamp both edges against the tooltip's real width.
+    const maxLeft = Math.max(inset, vWidth - tWidth - inset);
+    const left = Math.min(Math.max(cRight, inset), maxLeft);
+
+    // Vertical: prefer below the cell, flip above when that has room, and
+    // clamp as a last resort so no part of the tooltip is clipped.
+    const maxTop = Math.max(inset, vHeight - tHeight - inset);
+    const belowTop = cBottom + g;
+    if (Number.isFinite(belowTop) && belowTop + tHeight <= vHeight - inset) {
+        return { left, top: belowTop };
+    }
+    const aboveTop = cTop - tHeight - g;
+    if (Number.isFinite(aboveTop) && aboveTop >= inset) {
+        return { left, top: Math.min(aboveTop, maxTop) };
+    }
+    return { left, top: Math.min(Math.max(belowTop, inset), maxTop) };
+}
+
 /** Error metadata shared by every surface (desktop, local viewer, tooltips). */
 export const FORMULA_ERRORS = {
     '#REF!': {
@@ -377,9 +429,14 @@ export function attachFormulaErrorTooltips(container, { cells, getCell, keyFor, 
         document.body.appendChild(tooltip);
         const rect = typeof td.getBoundingClientRect === 'function'
             ? td.getBoundingClientRect()
-            : { right: 0, bottom: 0 };
-        tooltip.style.left = `${Math.min(rect.right || 0, (globalThis.innerWidth || 1280) - 340)}px`;
-        tooltip.style.top = `${(rect.bottom || 0) + 4}px`;
+            : { right: 0, top: 0, bottom: 0 };
+        const pos = resolveFormulaErrorTooltipPosition(
+            { right: rect.right, top: rect.top, bottom: rect.bottom },
+            { width: tooltip.offsetWidth, height: tooltip.offsetHeight },
+            { width: globalThis.innerWidth || 0, height: globalThis.innerHeight || 0 },
+        );
+        tooltip.style.left = `${pos.left}px`;
+        tooltip.style.top = `${pos.top}px`;
     }
 
     function onOver(event) {
