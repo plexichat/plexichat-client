@@ -142,7 +142,11 @@ function setupInviteModalTabs(serverId) {
         tab.parentNode.replaceChild(newTab, tab);
         
         newTab.addEventListener('click', () => {
-            tabs.forEach(t => t.classList.remove('active'));
+            // `tabs` holds the ORIGINAL nodes, which were replaced by clones
+            // above. Clearing `active` on those detached nodes left the
+            // previously selected clone highlighted too. Re-query the live DOM
+            // so exactly one tab wins.
+            document.querySelectorAll('.invite-tab').forEach(t => t.classList.remove('active'));
             tabContents.forEach(c => c.classList.remove('active'));
             
             newTab.classList.add('active');
