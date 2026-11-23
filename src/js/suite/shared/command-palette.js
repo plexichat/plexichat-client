@@ -17,7 +17,6 @@
  */
 
 import { listSuiteActions } from './actions.js';
-import { isEditableTarget } from '../../app/shortcut-guard.js';
 
 /** Human-readable shortcut shown in the cheatsheet and the palette footer. */
 export const SUITE_PALETTE_SHORTCUT = 'Ctrl/Cmd+K';
@@ -94,17 +93,10 @@ export function filterPaletteCommands(commands, query) {
 /**
  * True for the global Ctrl+K / Cmd+K chord (without extra modifiers).
  *
- * A document-level chord must not fire while the user is typing in the
- * composer, a search field or a contenteditable editor: the shell's palette
- * listener toggles the palette for this chord, which moves focus and discards
- * in-progress text. Reuse the shared editable-target guard so every caller of
- * this predicate (including the global shell listener) skips those events.
- *
  * @param {KeyboardEvent} event
  */
 export function isPaletteShortcut(event) {
     if (!event || event.altKey || event.shiftKey) return false;
-    if (isEditableTarget(event.target)) return false;
     if (!(event.ctrlKey || event.metaKey)) return false;
     return String(event.key || '').toLowerCase() === 'k';
 }

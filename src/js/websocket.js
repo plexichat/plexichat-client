@@ -9,7 +9,7 @@ import { stringifySnowflakeIds } from './snowflakes.js';
 // never the plain writable `window.escapeHtml` / `window.sanitizeUrl` bridges
 // that any page script or DOM-clobbering gadget can replace with an identity
 // (or attacker) function.
-import { escapeHtml, sanitizeUrl } from './ui/sanitize.js';
+import { escapeAttribute, escapeHtml, sanitizeUrl } from './ui/sanitize.js';
 
 var WS_OPCODES = window.WS_OPCODES || {
     DISPATCH: 0,
@@ -782,7 +782,12 @@ var WebSocketManager = window.WebSocketManager || {
         let helpLinkHtml = '';
         if (typeof PlexiAPI !== 'undefined') {
             const apiBase = PlexiAPI.baseUrl.replace(/\/api\/v1$/, '');
-            const helpUrl = sanitizeUrl(`${apiBase}/docs/api/security-logout`);
+            // sanitizeUrl enforces the scheme allow-list but leaves literal
+            // quotes in a URL host untouched (the WHATWG parser does not
+            // percent-encode `"` there). A quote in the configured API base
+            // could otherwise break out of the `href="${...}"` attribute and
+            // install an inline handler. Escape for the attribute context too.
+            const helpUrl = escapeAttribute(sanitizeUrl(`${apiBase}/docs/api/security-logout`));
             if (helpUrl) {
                 helpLinkHtml = `
                     <div style="margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border-color); font-size: 0.9rem;">
@@ -1213,7 +1218,10 @@ var WebSocketManager = window.WebSocketManager || {
         const modal = document.createElement('div');
         modal.id = 'cert-warning-modal';
         modal.className = 'modal';
-        const docsUrl = sanitizeUrl(`${serverUrl}/docs`);
+        // Same attribute-context hardening as the security-logout help link:
+        // the server URL is gateway/config derived and can carry a quote that
+        // survives sanitizeUrl, so escape it before it enters href="...".
+        const docsUrl = escapeAttribute(sanitizeUrl(`${serverUrl}/docs`));
         modal.innerHTML = `
             <div class="modal-overlay"></div>
             <div class="modal-content modal-warning">
