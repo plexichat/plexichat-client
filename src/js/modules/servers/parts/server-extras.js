@@ -32,6 +32,19 @@ import {
   showServerHeaderMenu,
 } from './server-channels-menus.js';
 
+/**
+ * Accessible name for the icon-only dismiss button of the Regex Tester
+ * settings modal. The `&times;` glyph carries no reliable accessible name, so
+ * without a label assistive tech announces a bare "button". This helper is
+ * pure -- derived only from a constant, with no module-level mutable state --
+ * so the label cannot leak across account switches. The caller escapes it with
+ * `escapeAttribute`.
+ * @returns {string}
+ */
+function regexTesterCloseLabel() {
+  return 'Close regex tester';
+}
+
 // ==================== Regex Builder/Tester ====================
 
 function openRegexBuilder() {
@@ -45,7 +58,7 @@ function openRegexBuilder() {
             <div class="modal-content" style="max-width: 500px;">
                 <div class="modal-header">
                     <h2>Regex Tester (re2)</h2>
-                    <button class="close-btn" data-close>&times;</button>
+                    <button class="close-btn" data-close aria-label="${escapeAttribute(regexTesterCloseLabel())}" title="${escapeAttribute(regexTesterCloseLabel())}">&times;</button>
                 </div>
                 <div class="modal-body">
                     <div class="form-group">
