@@ -4,6 +4,7 @@ import { MAX_COLUMNS, MAX_ROWS, cellAddress, displayValue, parseCellAddress } fr
 import { listSumGrants, listSumRangePermissions, listSumSnapshots, restoreSumSnapshot, revokeSumGrant, grantSumWorkbook, setSumRangePermission, removeSumRangePermission } from '../../../../api/sum.js';
 import { isSheetProtected, isFullSheetProtection } from '../protection.js';
 import { createShareLinkCopyButton } from './share-copy.js';
+import { validateShareExpiryDays, SHARE_EXPIRY_MAX_DAYS } from './validate-share-expiry.js';
 
 
 /** Actions shown in the permission matrix, in display order. */
@@ -508,13 +509,20 @@ export function installSharingPanels(ctx) {
     const expiry = document.createElement('input');
     expiry.type = 'number';
     expiry.min = '1';
+    expiry.max = String(SHARE_EXPIRY_MAX_DAYS);
     expiry.value = '7';
     expiry.setAttribute('aria-label', 'Link expiry in days');
+    // The error lives only on this dialog instance, which is built fresh each
+    // time the panel opens, so a stale message cannot survive an account or
+    // workbook switch. aria-live announces it without moving focus.
+    const expiryError = document.createElement('div');
+    expiryError.className = 'error-message';
+    expiryError.setAttribute('aria-live', 'polite');
     const create = document.createElement('button');
     create.type = 'button';
     create.className = 'btn btn-primary btn-sm';
     create.textContent = 'Create link';
-    linkForm.append(perm, expiry, create);
+    linkForm.append(perm, expiry, expiryError, create);
     body.appendChild(linkForm);
 
     const linkResult = document.createElement('div');
@@ -552,7 +560,15 @@ export function installSharingPanels(ctx) {
     };
 
     create.addEventListener('click', () => {
-        const days = Math.max(1, Number(expiry.value) || 7);
+        // Clear any previous message first so a corrected re-submit cannot
+        // leave a stale inline error behind.
+        expiryError.textContent = '';
+        const validation = validateShareExpiryDays(expiry.value);
+        if (!validation.ok) {
+            expiryError.textContent = validation.error;
+            return;
+        }
+        const days = validation.value;
         const origin = window.location?.origin || '';
         linkPermissions = [perm.value];
         linkUrl = `${origin}/suite/sum/share/${encodeURIComponent(state.workbookId)}?p=${encodeURIComponent(perm.value)}&e=${days}`;
