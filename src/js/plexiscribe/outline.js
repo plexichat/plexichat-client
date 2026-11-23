@@ -44,6 +44,29 @@ function escapeSelector(value) {
     return String(value).replace(/["\\]/g, '\\$&');
 }
 
+/**
+ * Build an id -> element index from the CURRENT editor subtree in one pass.
+ *
+ * syncOutline() runs on every caret move / scroll and used to issue one full
+ * `editor.querySelector('[id="..."]')` per heading (N DOM scans per event on
+ * a long document). Resolving through this index makes the pass O(nodes +
+ * headings). The index is local to the calling event and never cached at
+ * module scope, so swapping the editor/document cannot leave a stale node in
+ * the lookup. Keys are the raw id text, so no heading id is interpolated into
+ * a selector at all, and the first node wins on duplicate ids — the same
+ * document-order result querySelector gave.
+ */
+function buildHeadingIndex(editor) {
+    const byId = new Map();
+    if (!editor || typeof editor.querySelectorAll !== 'function') return byId;
+    const nodes = editor.querySelectorAll('[id]');
+    for (let i = 0; i < nodes.length; i++) {
+        const id = nodes[i].id;
+        if (id && !byId.has(id)) byId.set(id, nodes[i]);
+    }
+    return byId;
+}
+
 function setActive(index, scroll) {
     const panel = document.getElementById(PANEL_ID);
     if (!panel) return;
@@ -90,9 +113,10 @@ export function syncOutline() {
         if (idx >= 0) { setActive(idx, false); return; }
     }
     const top = pageContainer() ? pageContainer().scrollTop : editor.scrollTop || 0;
+    const byId = buildHeadingIndex(editor);
     let best = 0;
     headings.forEach((h, i) => {
-        const el = editor.querySelector('[id="' + escapeSelector(h.id) + '"]');
+        const el = byId.get(String(h.id));
         if (el && el.offsetTop <= top + 32) best = i;
     });
     setActive(best, false);
