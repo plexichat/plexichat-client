@@ -14,6 +14,40 @@ export async function showForwardModal(message) {
         modal = document.createElement('div');
         modal.id = 'forward-modal';
         modal.className = 'modal';
+
+        // This dialog is shown/hidden directly (it is not routed through the
+        // shared openModal/closeModal stack), so it owns its focus handling.
+        // Remember the opener on each open, move focus into the dialog, and put
+        // it back when the dialog closes. The helpers live on the cached modal
+        // element so repeat opens -- including after an account switch -- reuse
+        // the same bound handlers instead of accumulating listeners.
+        const FOCUSABLE_SELECTOR = [
+            'a[href]',
+            'button:not([disabled])',
+            'input:not([disabled]):not([type="hidden"])',
+            'select:not([disabled])',
+            'textarea:not([disabled])',
+            '[tabindex]:not([tabindex="-1"])',
+        ].join(', ');
+        modal._focusFirst = () => {
+            const target = Array.from(modal.querySelectorAll(FOCUSABLE_SELECTOR)).find(
+                (el) => !el.disabled
+                    && el.getAttribute('aria-hidden') !== 'true'
+                    && !el.closest('[hidden]')
+                    && !el.closest('[aria-hidden="true"]'),
+            ) || modal;
+            if (typeof target.focus === 'function') target.focus();
+        };
+        const close = () => {
+            modal.classList.add('hidden');
+            const previous = modal._returnFocus;
+            modal._returnFocus = null;
+            if (previous && typeof previous.focus === 'function' && document.contains(previous)) {
+                previous.focus();
+            }
+        };
+        modal._close = close;
+
         modal.innerHTML = `
             <div class="modal-overlay"></div>
             <div class="modal-content" role="dialog" aria-modal="true">
@@ -38,8 +72,8 @@ export async function showForwardModal(message) {
             </div>
         `;
         document.body.appendChild(modal);
-        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
-        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => modal.classList.add('hidden')));
+        modal.querySelector('.modal-overlay').addEventListener('click', close);
+        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
     }
 
     const preview = modal.querySelector('#forward-preview');
@@ -86,7 +120,7 @@ export async function showForwardModal(message) {
                 modal.querySelector('#forward-error').textContent = result.error.message;
             } else {
                 window.showToast('Message forwarded!', 'success');
-                modal.classList.add('hidden');
+                modal._close();
             }
         } finally {
             // Always release, including on a refused or thrown request, so a
@@ -97,5 +131,7 @@ export async function showForwardModal(message) {
         }
     };
 
+    modal._returnFocus = document.activeElement;
     modal.classList.remove('hidden');
+    modal._focusFirst();
 }
