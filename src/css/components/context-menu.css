@@ -101,3 +101,14 @@
     background: var(--border);
     margin: 5px 8px;
 }
+
+/* Forced-colors mode (Windows High Contrast) overrides author backgrounds with
+   the system Canvas colour. The separator is a 1px background-only rule with no
+   border, so it collapses to the same colour as the menu panel and vanishes,
+   merging adjacent menu groups. Restore the line with a system colour; normal
+   theming is untouched. */
+@media (forced-colors: active) {
+    .context-menu-separator {
+        background: CanvasText;
+    }
+}
