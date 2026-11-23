@@ -185,6 +185,9 @@ function clearInMemoryUserState() {
   // activity dots can never leak into user B's session. Resolved via the window
   // seam (set by the servers module) to avoid an import cycle during boot.
   try { globalThis.window?.clearServerActivity?.(); } catch { /* activity map unavailable */ }
+  // A pending server switch is guarded per account, but a same-tab switch must
+  // still release any in-flight guard so the new account can navigate freely.
+  try { globalThis.window?.clearServerSwitchState?.(); } catch { /* switch guard unavailable */ }
   try {
     const state = globalThis.AppState || (globalThis.window && globalThis.window.AppState);
     if (!state) return;

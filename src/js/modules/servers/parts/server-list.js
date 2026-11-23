@@ -30,6 +30,64 @@ import {
   getCachedChannelGroups,
 } from '../channels-list-memo.js';
 
+import {
+  showElementLoading,
+  hideElementLoading,
+} from '../../../ui/dom-loading.js';
+
+// A server switch performs several parallel requests (permissions, channels,
+// members) before the default channel paints. The rail items stayed clickable
+// throughout, so a rapid second click fired a full duplicate round of requests
+// while the outgoing server's messages sat in the shared list with no loader.
+// Track the active switch per signed-in account so one account's in-flight
+// state can never block another's after a same-tab account switch.
+const SERVER_SWITCH_IN_FLIGHT = Object.create(null);
+
+function serverSwitchScope() {
+  const state = globalThis.AppState || (globalThis.window && globalThis.window.AppState);
+  const id = state?.currentUser?.id ?? state?.currentUser?.user_id;
+  return id == null ? '' : String(id);
+}
+
+/** Drop any pending switch guards (same-tab account switch seam). */
+function clearServerSwitchState() {
+  for (const scope of Object.keys(SERVER_SWITCH_IN_FLIGHT)) {
+    delete SERVER_SWITCH_IN_FLIGHT[scope];
+  }
+}
+window.clearServerSwitchState = clearServerSwitchState;
+
+/**
+ * In-flight feedback + repeat-click guard around the server selector.
+ * The underlying selector is left unchanged; this wrapper owns only the
+ * transient busy state, so it can never leak across account switches.
+ */
+async function selectServer(serverId, autoSelectDefault = true) {
+  const scope = serverSwitchScope();
+  if (SERVER_SWITCH_IN_FLIGHT[scope]) return;
+  SERVER_SWITCH_IN_FLIGHT[scope] = true;
+
+  const switchItem = document.querySelector(`[data-server-id="${escapeCssSelector(serverId)}"]`);
+  const switchItems = document.querySelectorAll('.server-item');
+  const messagesList = document.getElementById('messages-list');
+  const showLoader = serverId !== 'home' && !!messagesList;
+
+  switchItem?.setAttribute('aria-busy', 'true');
+  switchItems.forEach((el) => el.setAttribute('aria-disabled', 'true'));
+  // Shared loading helper keeps the message i18n-consistent and replaces the
+  // stale outgoing-server content until the new channel paints.
+  if (showLoader) showElementLoading(messagesList);
+
+  try {
+    return await _selectServer(serverId, autoSelectDefault);
+  } finally {
+    delete SERVER_SWITCH_IN_FLIGHT[scope];
+    switchItem?.removeAttribute('aria-busy');
+    switchItems.forEach((el) => el.removeAttribute('aria-disabled'));
+    if (showLoader) hideElementLoading(messagesList);
+  }
+}
+
 async function loadServers() {
     // Load from cache first for instant UI if not already populated
     if (AppState.servers.length === 0) {
@@ -230,7 +288,7 @@ function updateServerIcon(item, server) {
     }
 }
 
-async function selectServer(serverId, autoSelectDefault = true) {
+async function _selectServer(serverId, autoSelectDefault = true) {
     console.log('[selectServer] Selecting server:', serverId);
     document.querySelectorAll('.server-item').forEach(el => el.classList.remove('active'));
     
@@ -552,6 +610,7 @@ export {
   renderServerList,
   updateServerIcon,
   selectServer,
+  clearServerSwitchState,
   loadChannels,
   renderChannelList,
   createChannelItem,
