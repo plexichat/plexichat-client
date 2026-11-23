@@ -6,6 +6,19 @@
 import { currentUser } from '../state.js';
 import { PlexiAPI } from '../../api.js';
 import { refreshAvatarCache } from '../../ui.js';
+import { escapeAttribute } from '../../ui/sanitize.js';
+
+/**
+ * Accessible name for the icon-only dismiss button of the avatar preview
+ * modal. The `ph-x` glyph carries no text, so without a name assistive tech
+ * announces a bare "button". This helper is pure -- derived only from a
+ * constant, with no module-level mutable state -- so the label cannot leak
+ * across account switches. The caller escapes it with `escapeAttribute`.
+ * @returns {string}
+ */
+function avatarEditorCloseLabel() {
+    return 'Close avatar editor';
+}
 
 /**
  * Sets up the avatar functionality
@@ -55,7 +68,7 @@ export function showAvatarPreviewModal(file) {
             <div class="modal-content">
                 <div class="modal-header">
                     <h2>Edit Avatar</h2>
-                    <button class="close-btn" data-close><i class="ph ph-x"></i></button>
+                    <button class="close-btn" data-close aria-label="${escapeAttribute(avatarEditorCloseLabel())}" title="${escapeAttribute(avatarEditorCloseLabel())}"><i class="ph ph-x"></i></button>
                 </div>
                 <div class="avatar-editor">
                     <div class="avatar-preview-area">
