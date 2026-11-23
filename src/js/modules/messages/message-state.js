@@ -104,6 +104,15 @@ window.MessageState = window.MessageState || (function() {
         // cannot inherit another account's guard.
         _reacting: new Set(),
 
+        // In-flight poll-vote keys (account scope + message id + poll id +
+        // option ids). The UI guard in messages.js is a boolean local to one
+        // rendered row and is reset on every re-render, so two callers (e.g. a
+        // channel row and a thread row for the same message, or a click racing
+        // a POLL_UPDATE repaint) can still POST/PUT the same vote twice and
+        // leave the tally stale. Keys carry the account scope so a same-tab
+        // account switch cannot inherit another account's guard.
+        _voting: new Set(),
+
         /**
          * Drop every channel-keyed in-memory cache when the signed-in account
          * changes. Called at the start of each public message-loading entry
@@ -131,6 +140,9 @@ window.MessageState = window.MessageState || (function() {
             // account must not suppress the new account's toggle, nor vice
             // versa.
             this._reacting.clear();
+            // Pending poll votes belong to the previous account too; a late
+            // release must not suppress the new account's vote, nor vice versa.
+            this._voting.clear();
             if (this._presenceMemo) this._presenceMemo.clear();
             return scope;
         },
@@ -746,24 +758,51 @@ window.MessageState = window.MessageState || (function() {
             return Array.isArray(result) ? result : (result.results || []);
         },
 
+        // Guard key for a poll vote: scoped to the signed-in account, the
+        // message and poll, and the option(s) themselves (sorted so multi-select
+        // order does not matter). A repeat click on the same option while its
+        // POST/PUT is pending is collapsed; different options stay independent.
+        _pollVoteKey(messageId, pollId, optionIds) {
+            const options = Array.isArray(optionIds)
+                ? optionIds.map(String).sort().join(',')
+                : String(optionIds ?? '');
+            return `${currentMessageAccountScope()}|${String(messageId)}|${String(pollId)}|${options}`;
+        },
+
         async voteOnPoll(messageId, pollId, optionIds) {
-            const result = await PlexiAPI.voteOnPoll(pollId, optionIds);
-            if (result.error) {
-                if (typeof showToast === 'function') window.showToast("Failed to vote: " + result.error.message, "error");
-                return false;
+            const voteKey = this._pollVoteKey(messageId, pollId, optionIds);
+            if (this._voting.has(voteKey)) return;
+            this._voting.add(voteKey);
+            try {
+                const result = await PlexiAPI.voteOnPoll(pollId, optionIds);
+                if (result.error) {
+                    if (typeof showToast === 'function') window.showToast("Failed to vote: " + result.error.message, "error");
+                    return false;
+                }
+                this._applyPollResults(messageId, result);
+                return true;
+            } finally {
+                // Always release, including on a refused or thrown request, so
+                // a retry is never permanently blocked.
+                this._voting.delete(voteKey);
             }
-            this._applyPollResults(messageId, result);
-            return true;
         },
 
         async changePollVote(messageId, pollId, optionIds) {
-            const result = await PlexiAPI.changeVoteOnPoll(pollId, optionIds);
-            if (result.error) {
-                if (typeof showToast === 'function') window.showToast("Failed to change vote: " + result.error.message, "error");
-                return false;
+            const voteKey = this._pollVoteKey(messageId, pollId, optionIds);
+            if (this._voting.has(voteKey)) return;
+            this._voting.add(voteKey);
+            try {
+                const result = await PlexiAPI.changeVoteOnPoll(pollId, optionIds);
+                if (result.error) {
+                    if (typeof showToast === 'function') window.showToast("Failed to change vote: " + result.error.message, "error");
+                    return false;
+                }
+                this._applyPollResults(messageId, result);
+                return true;
+            } finally {
+                this._voting.delete(voteKey);
             }
-            this._applyPollResults(messageId, result);
-            return true;
         },
 
         _applyPollResults(messageId, result) {
