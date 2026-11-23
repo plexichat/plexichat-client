@@ -360,6 +360,12 @@
     padding: 8px 0;
     max-height: 300px;
     overflow-y: auto;
+
+    /* Reserve the 6px custom-scrollbar gutter up front. With zero horizontal
+       padding the bar would otherwise paint over right-edge row content on
+       overlay-scrollbar platforms, or pop in on first overflow and shift every
+       right-aligned limit value 6px on classic-scrollbar platforms. */
+    scrollbar-gutter: stable;
 }
 
 .tier-limit-row {
