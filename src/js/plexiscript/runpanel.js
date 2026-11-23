@@ -32,7 +32,22 @@ export function createRunPanel(ctx) {
     var out = terminalOut();
     if (!out) return;
     out.innerHTML = "";
-    var entries = filterOutput(state.terminalEntries || [], state.terminalFilter || { level: "all", query: "" });
+    var allEntries = state.terminalEntries || [];
+    var entries = filterOutput(allEntries, state.terminalFilter || { level: "all", query: "" });
+    // A cleared container used to stay empty when nothing survived the filter
+    // (or before anything was run), leaving a blank terminal indistinguishable
+    // from a broken panel. Build the message from this render's own slices so a
+    // later filter change or an account/file switch cannot leave a stale note.
+    if (!entries.length) {
+      var empty = document.createElement("div");
+      empty.className = "empty-state plexiscript-terminal-empty";
+      empty.setAttribute("role", "status");
+      empty.textContent = allEntries.length
+        ? "No output matches the current filter."
+        : "No output yet. Run your code to see results here.";
+      out.appendChild(empty);
+      return;
+    }
     entries.forEach(function (entry) {
       var line = document.createElement("div");
       line.className = "plexiscript-terminal-line" + (entry.kind ? " " + entry.kind : "");
