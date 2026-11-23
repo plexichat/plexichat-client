@@ -17,6 +17,12 @@ const TOAST_TYPES = new Set(['info', 'success', 'error', 'warning']);
 const MAX_LIVE_TOASTS = 8;
 const liveToasts = [];
 
+// Error messages can carry tokens, ids or URLs, and are announced assertively.
+// A blanket 3s lifetime removes them before screen-reader users finish hearing
+// them (WCAG 2.2.1 Timing Adjustable), so keep errors on screen much longer.
+const DEFAULT_DURATION = 3000;
+const ERROR_DURATION = 8000;
+
 export function showToast(message, type = 'info') {
     const safeType = TOAST_TYPES.has(type) ? type : 'info';
 
@@ -44,12 +50,13 @@ export function showToast(message, type = 'info') {
     liveToasts.push(toast);
     container.appendChild(toast);
 
+    const lifetime = safeType === 'error' ? ERROR_DURATION : DEFAULT_DURATION;
     setTimeout(() => {
         const idx = liveToasts.indexOf(toast);
         if (idx !== -1) liveToasts.splice(idx, 1);
         toast.style.opacity = '0';
         setTimeout(() => toast.remove(), 300);
-    }, 3000);
+    }, lifetime);
 }
 
 if (typeof window !== 'undefined') {
