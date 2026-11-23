@@ -313,31 +313,41 @@ function renderMembersList(serverId) {
         pushMembers(offline);
     }
 
-    const viewportContainer = list.closest('.members-sidebar') || list;
-    window.BoundedList.render(list, rows, {
-        viewportContainer,
-        // A member row is ~44px tall; buffer/estimate only drive spacers and
-        // the window slice, the hard MAX cap is what bounds mounted nodes.
-        estimate: 44,
-        buffer: 20,
-        maxMounted: window.BoundedList.MAX_MOUNTED_ROWS,
-        getKey: (row) => row.key,
-        createItem: (row) => {
-            if (row.type === 'header') {
-                const header = document.createElement('div');
-                header.className = 'members-header';
-                const title = document.createElement('h3');
-                if (row.color) {
-                    title.style.color = row.color;
+    // An empty roster used to fall through to BoundedList.render([], ...),
+    // which leaves a blank sidebar with no explanation. Show a localizable
+    // empty-state message instead. It is built from this render's own data and
+    // replaces the list contents on every call, so a server/account switch can
+    // never leave another roster's message behind.
+    if (rows.length === 0) {
+        window.BoundedList.dispose(list);
+        list.innerHTML = '<div class="empty-state">No members in this server yet.</div>';
+    } else {
+        const viewportContainer = list.closest('.members-sidebar') || list;
+        window.BoundedList.render(list, rows, {
+            viewportContainer,
+            // A member row is ~44px tall; buffer/estimate only drive spacers and
+            // the window slice, the hard MAX cap is what bounds mounted nodes.
+            estimate: 44,
+            buffer: 20,
+            maxMounted: window.BoundedList.MAX_MOUNTED_ROWS,
+            getKey: (row) => row.key,
+            createItem: (row) => {
+                if (row.type === 'header') {
+                    const header = document.createElement('div');
+                    header.className = 'members-header';
+                    const title = document.createElement('h3');
+                    if (row.color) {
+                        title.style.color = row.color;
+                    }
+                    title.textContent = row.label;
+                    header.replaceChildren(title);
+                    return header;
                 }
-                title.textContent = row.label;
-                header.replaceChildren(title);
-                return header;
-            }
-            // createMemberItem keeps every existing escaping/attribute guard.
-            return createMemberItem(row.member, roleColorIndex);
-        },
-    });
+                // createMemberItem keeps every existing escaping/attribute guard.
+                return createMemberItem(row.member, roleColorIndex);
+            },
+        });
+    }
 
     // Update the sidebar header to a single, informative title (e.g. "Members — N")
     const total = members.length;
