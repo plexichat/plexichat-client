@@ -326,6 +326,19 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
   overflow: visible;
 }
 
+/* Inline links in message / markdown content need a persistent, non-colour
+   cue so they stay distinguishable from surrounding text for colour-blind
+   readers (WCAG 1.4.1). The base `a` rule only underlines on :hover, which is
+   colour-and-interaction dependent; keep a hairline underline in the link's
+   own colour and lift it onto the existing 2px spacing token so nothing else
+   about the link's appearance changes. */
+.message-text a,
+.message-link {
+  text-decoration: underline;
+  text-decoration-color: currentColor;
+  text-underline-offset: var(--space-3xs);
+}
+
 /* ==================== Message Grouping (flat list, no boxes) ====================
    Consecutive messages from the same author collapse to tight rows; the row
    after a group break regains breathing room. */
