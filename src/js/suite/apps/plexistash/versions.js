@@ -66,6 +66,7 @@ export function renderVersionCompare({
 
     const table = document.createElement('table');
     table.className = 'plexistash-version-compare-table';
+    table.setAttribute('aria-label', 'Version comparison');
     const head = document.createElement('thead');
     const headRow = document.createElement('tr');
     for (const text of ['Field', beforeLabel, afterLabel]) {
