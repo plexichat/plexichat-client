@@ -52,7 +52,7 @@ export async function loadDevices() {
             }
             const revoke = event.target.closest('.revoke-device-btn');
             if (revoke) {
-                revokeDevice(revoke.dataset.deviceId);
+                revokeDevice(revoke.dataset.deviceId, revoke);
             }
         });
         container.dataset.deviceHandlerBound = 'true';
@@ -120,8 +120,20 @@ export async function renameDevice(deviceId, currentName) {
  * @export
  * @name revokeDevice
  */
-export async function revokeDevice(deviceId) {
+export async function revokeDevice(deviceId, sourceBtn = null) {
     if (!confirm('Forget this device? Every session created from it is revoked and it stops skipping two-factor prompts.')) return;
+
+    // The rebuild in loadDevices() detaches the clicked Forget button. If it
+    // held focus, remember its slot so focus can land on a live control
+    // afterwards instead of falling to <body>.
+    const btn = sourceBtn || Array.from(document.querySelectorAll('.revoke-device-btn'))
+        .find((b) => String(b.dataset.deviceId) === String(deviceId));
+    const hadFocus = btn ? document.activeElement === btn : false;
+    const row = btn?.closest('.device-item');
+    const list = document.getElementById('devices-list');
+    const slot = row && list
+        ? Array.prototype.indexOf.call(list.querySelectorAll('.device-item'), row)
+        : -1;
 
     const result = await PlexiAPI.revokeDevice(deviceId);
     if (result && result.error) {
@@ -131,6 +143,20 @@ export async function revokeDevice(deviceId) {
 
     window.showToast('Device forgotten.', 'success');
     await loadDevices();
+
+    if (hadFocus && list) {
+        const rows = list.querySelectorAll('.device-item');
+        const nextRow = rows[Math.min(Math.max(slot, 0), rows.length - 1)];
+        const nextBtn = nextRow && nextRow.querySelector('.revoke-device-btn');
+        if (nextBtn) {
+            nextBtn.focus();
+        } else {
+            // No rows left: keep a focus stop in the list so the keyboard
+            // user is not dumped on <body>.
+            if (!list.hasAttribute('tabindex')) list.setAttribute('tabindex', '-1');
+            list.focus();
+        }
+    }
 }
 
 // Attach for backward compatibility with the other settings pages.
