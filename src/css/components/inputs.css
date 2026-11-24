@@ -498,7 +498,7 @@ input[type="range"]::-moz-range-thumb {
     display: flex;
     flex-direction: column;
     background: var(--bg-secondary);
-    border: 1px solid var(--border);
+    border: 1px solid var(--text-muted);
     border-radius: var(--sq-xl);
     corner-shape: var(--corner-smoothing);
     overflow: hidden;
