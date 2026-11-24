@@ -21,6 +21,13 @@ function pageContainer() {
     return document.querySelector('.plexiscribe-page-container');
 }
 
+/** True when the user asked the OS to minimise non-essential motion. */
+function prefersReducedMotion() {
+    return typeof window !== 'undefined'
+        && typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 function headingNodes() {
     const editor = editorRoot();
     return editor ? Array.from(editor.querySelectorAll('h1,h2,h3,h4,h5,h6')) : [];
@@ -83,7 +90,11 @@ function setActive(index, scroll) {
     const target = editor.querySelector('[id="' + escapeSelector(headings[index].id) + '"]');
     if (!target) return;
     if (typeof target.scrollIntoView === 'function') {
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        // A CSS @media rule cannot override a JS scroll behavior option. Fall
+        // back to an instant jump for reduced-motion users; everyone else keeps
+        // the smooth scroll.
+        const behavior = prefersReducedMotion() ? 'auto' : 'smooth';
+        target.scrollIntoView({ behavior, block: 'start' });
     } else if (pageContainer()) {
         pageContainer().scrollTop = Math.max(0, target.offsetTop - 24);
     }
