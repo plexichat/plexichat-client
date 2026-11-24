@@ -80,7 +80,7 @@ export async function showPushSettingsModal() {
     if (!modal) {
         modal = document.createElement('div');
         modal.id = 'push-settings-modal';
-        modal.className = 'modal';
+        modal.className = 'modal hidden';
         modal.innerHTML = `
             <div class="modal-overlay"></div>
             <div class="modal-content" role="dialog" aria-modal="true">
@@ -95,11 +95,61 @@ export async function showPushSettingsModal() {
             </div>
         `;
         document.body.appendChild(modal);
-        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
-        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => modal.classList.add('hidden')));
+
+        // This dialog shows/hides itself (it is not in the shared
+        // openModal/closeModal stack), so it owns its focus handling. Remember
+        // the opener on each open, move focus into the dialog and restore the
+        // opener on close. The helpers live on the modal element so repeat
+        // opens reuse the same bound handlers instead of accumulating them.
+        const FOCUSABLE_SELECTOR = [
+            'a[href]',
+            'button:not([disabled])',
+            'input:not([disabled]):not([type="hidden"])',
+            'select:not([disabled])',
+            'textarea:not([disabled])',
+            '[tabindex]:not([tabindex="-1"])',
+        ].join(', ');
+        modal._focusFirst = () => {
+            const target = Array.from(modal.querySelectorAll(FOCUSABLE_SELECTOR)).find(
+                (el) => !el.disabled
+                    && el.getAttribute('aria-hidden') !== 'true'
+                    && !el.closest('[hidden]')
+                    && !el.closest('[aria-hidden="true"]'),
+            ) || modal;
+            if (typeof target.focus === 'function') target.focus();
+        };
+        const close = () => {
+            modal.classList.add('hidden');
+            const previous = modal._returnFocus;
+            modal._returnFocus = null;
+            if (previous && typeof previous.focus === 'function' && document.contains(previous)) {
+                previous.focus();
+            }
+        };
+        modal._close = close;
+
+        // Escape is the standard dismissal key for a role="dialog". The central
+        // handler never sees this dialog, so bind one document-level listener,
+        // once, that routes Escape through the same close path as the × /
+        // overlay controls (including focus restore). The hidden guard keeps it
+        // inert while the dialog is closed.
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape') return;
+            if (modal.classList.contains('hidden')) return;
+            e.preventDefault();
+            close();
+        });
+
+        modal.querySelector('.modal-overlay').addEventListener('click', close);
+        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
     }
 
+    // A same-dialog refresh (enable/disable/remove) re-enters this function
+    // while the dialog is still visible; do not replace the real opener with a
+    // control inside the dialog on that path.
+    if (modal.classList.contains('hidden')) modal._returnFocus = document.activeElement;
     modal.classList.remove('hidden');
+    modal._focusFirst();
     const loadingEl = modal.querySelector('#push-settings-loading');
     const contentEl = modal.querySelector('#push-settings-content');
     loadingEl.classList.remove('hidden');
