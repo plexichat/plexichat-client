@@ -13,6 +13,7 @@
         <script src="/js/suite-hash-capture.js"></script>
     </head>
     <body class="suite-page">
+        <a class="skip-link" href="#suite-main">Skip to main content</a>
         <!-- Single polite status region for the whole suite chrome. -->
         <div id="suite-live-status" class="suite-sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
         <!-- Ambient background effects for Next theme -->
@@ -73,7 +74,7 @@
             <!-- M365-style waffle: the Plexichat mark opens the app picker. -->
             <div class="suite-app-picker hidden" id="suite-app-picker" role="dialog" aria-label="PlexiSuite apps"></div>
 
-            <div class="suite-main">
+            <main class="suite-main" id="suite-main" tabindex="-1">
                 <!-- Top bar: current app name, global search, account -->
                 <header class="suite-topbar">
                     <div class="suite-topbar-brand">
@@ -231,7 +232,7 @@
                         </div>
                     </section>
                 </div>
-            </div>
+            </main>
         </div>
 
         <!-- Global command palette (Ctrl/Cmd+K), populated by suite/shell.js. -->
