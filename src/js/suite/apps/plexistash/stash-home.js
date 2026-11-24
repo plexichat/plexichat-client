@@ -841,11 +841,17 @@ export async function hydrateStashStorage(container) {
         head.append(title, value);
         card.appendChild(head);
         if (!status.unlimited && status.limit_bytes > 0) {
+            const percent = Math.min(100, Number(status.percent_used) || 0);
             const track = document.createElement('div');
             track.className = 'plexistash-storage-track';
+            track.setAttribute('role', 'progressbar');
+            track.setAttribute('aria-label', 'Storage used');
+            track.setAttribute('aria-valuemin', '0');
+            track.setAttribute('aria-valuemax', '100');
+            track.setAttribute('aria-valuenow', String(percent));
             const fill = document.createElement('div');
             fill.className = 'plexistash-storage-fill';
-            fill.style.width = `${Math.min(100, Number(status.percent_used) || 0)}%`;
+            fill.style.width = `${percent}%`;
             fill.classList.toggle('is-high', Number(status.percent_used) >= 85);
             track.appendChild(fill);
             card.appendChild(track);
