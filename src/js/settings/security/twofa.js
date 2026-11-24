@@ -213,7 +213,21 @@ export async function handleDisable2FA(e) {
         return;
     }
 
-    const result = await PlexiAPI.disable2FA(password, code);
+    let result;
+    try {
+        result = await PlexiAPI.disable2FA(password, code);
+    } catch (err) {
+        // PlexiAPI.request rejects on a network/fetch failure; it only resolves
+        // with `{error}` for HTTP responses. Without this catch the disable
+        // panel stays open with no message at all, so the user cannot tell the
+        // request never reached the server. Mirror the failure into the visible
+        // error, the polite live region and an error toast.
+        const message = 'Failed to disable 2FA: ' + (err?.message || 'network error');
+        error.textContent = message;
+        announceTwoFAStatus(message);
+        window.showToast(message, 'error');
+        return;
+    }
 
     if (result.error) {
         let errorMsg = result.error.message;
