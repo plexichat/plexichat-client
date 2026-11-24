@@ -526,6 +526,8 @@ export function installFeaturePanels(ctx) {
     const head = document.createElement('div');
     head.className = 'plexisum-panel-head';
     const label = document.createElement('strong');
+    label.setAttribute('role', 'heading');
+    label.setAttribute('aria-level', '2');
     label.textContent = title;
     const close = document.createElement('button');
     close.type = 'button';
