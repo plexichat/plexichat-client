@@ -29,6 +29,7 @@ function isFocusable(el) {
     if (el.getAttribute('aria-hidden') === 'true') return false;
     if (el.closest('[hidden]')) return false;
     if (el.closest('[aria-hidden="true"]')) return false;
+    if (el.closest('[inert]')) return false;
     return true;
 }
 
@@ -217,9 +218,19 @@ export function createDialog(options = {}) {
         if (closeButton) closeButton.removeEventListener('click', onCloseButtonClick);
         if (element.parentNode) element.parentNode.removeChild(element);
 
+        // Restore focus to the opener when it is still a live, focusable node.
+        // A nested dialog's opener often lives in the parent dialog's body, which
+        // may be re-rendered or disabled while this dialog is open. In that case
+        // fall back into the parent (now the topmost open dialog) so focus never
+        // lands on <body> behind a still-open dialog.
         const previous = handle.previouslyFocused;
-        if (previous && document.contains(previous) && typeof previous.focus === 'function') {
-            previous.focus();
+        let target = previous;
+        if (!target || !document.contains(target) || !isFocusable(target)) {
+            const parent = getActiveDialog();
+            target = parent ? (getFocusable(parent.element)[0] || parent.element) : null;
+        }
+        if (target && document.contains(target) && typeof target.focus === 'function') {
+            target.focus();
         }
         handle.previouslyFocused = null;
         resolveClosed(result);
