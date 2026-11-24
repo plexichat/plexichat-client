@@ -149,6 +149,16 @@ export async function showScheduledMessagesModal() {
                 const res = await PlexiAPI.cancelScheduledMessage(id);
                 if (!res.error) {
                     const state = list.__boundedList;
+                    const row = removeBtn.closest('.feature-list-item');
+                    // The rebuild below detaches the clicked button. If it held
+                    // focus, remember its slot so focus can land on a live
+                    // control afterwards instead of falling to <body>.
+                    const hadFocus = document.activeElement === removeBtn;
+                    const slot = row
+                        ? Array.prototype.indexOf.call(
+                            list.querySelectorAll('.feature-list-item'), row,
+                        )
+                        : -1;
                     if (state) {
                         const idx = state.items.findIndex(
                             (msg) => String(msg?.id) === String(id),
@@ -157,8 +167,21 @@ export async function showScheduledMessagesModal() {
                         // Rebuild from the trimmed model so the mounted window
                         // and the spacers stay consistent after a removal.
                         window.BoundedList.render(list, state.items, state.options);
-                    } else {
-                        removeBtn.closest('.feature-list-item')?.remove();
+                    } else if (row) {
+                        row.remove();
+                    }
+                    if (hadFocus) {
+                        const rows = list.querySelectorAll('.feature-list-item');
+                        const nextRow = rows[Math.min(Math.max(slot, 0), rows.length - 1)];
+                        const nextBtn = nextRow && nextRow.querySelector('.feature-item-remove');
+                        if (nextBtn) {
+                            nextBtn.focus();
+                        } else {
+                            // No rows left: keep a focus stop in the modal so
+                            // the keyboard user is not dumped on <body>.
+                            if (!list.hasAttribute('tabindex')) list.setAttribute('tabindex', '-1');
+                            list.focus();
+                        }
                     }
                     window.showToast('Scheduled message cancelled', 'success');
                 } else {
