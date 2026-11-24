@@ -23,12 +23,26 @@ export function setupFeedbackForm() {
     });
 
     stars.forEach(star => {
+        const starRating = parseInt(star.dataset.rating, 10);
+        // The stars are pointer-only <span>s: expose them as named, focusable
+        // buttons so keyboard and screen-reader users can set a rating too.
+        star.setAttribute('role', 'button');
+        star.setAttribute('tabindex', '0');
+        star.setAttribute('aria-label', `Rate ${starRating} out of 5`);
+
         star.addEventListener('click', () => {
             const rating = parseInt(star.dataset.rating);
             ratingInput.value = rating;
             stars.forEach(s => {
                 s.classList.toggle('active', parseInt(s.dataset.rating) <= rating);
             });
+        });
+
+        star.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar') {
+                event.preventDefault();
+                star.click();
+            }
         });
 
         star.addEventListener('mouseenter', () => {
