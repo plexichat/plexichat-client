@@ -93,9 +93,16 @@ test('remote user cache is bounded against a flood of federated messages', () =>
         PlexiJoin.remoteUsers.size <= MAX_REMOTE_USERS,
         `remoteUsers grew to ${PlexiJoin.remoteUsers.size} (cap ${MAX_REMOTE_USERS})`,
     );
-    const newest = `instance-${MAX_REMOTE_USERS + 24}:user-${MAX_REMOTE_USERS + 24}`;
+    // joinUserKey() JSON-encodes the [instanceId, userId] pair so the two
+    // components stay separable; the old `${instance}:${user}` concatenation
+    // is no longer the cache key shape.
+    const remoteKey = (instanceId, userId) => JSON.stringify([instanceId, userId]);
+    const newest = remoteKey(
+        `instance-${MAX_REMOTE_USERS + 24}`,
+        `user-${MAX_REMOTE_USERS + 24}`,
+    );
     assert.ok(PlexiJoin.remoteUsers.has(newest));
-    assert.ok(!PlexiJoin.remoteUsers.has('instance-0:user-0'));
+    assert.ok(!PlexiJoin.remoteUsers.has(remoteKey('instance-0', 'user-0')));
 });
 
 test('updating an existing cache key never evicts an unrelated entry', () => {
