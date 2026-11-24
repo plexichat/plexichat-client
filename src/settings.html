@@ -477,6 +477,7 @@
                         <label class="toggle">
                             <input
                                 type="checkbox"
+                                role="switch"
                                 id="extend-session-on-activity"
                                 checked
                             />
@@ -491,7 +492,7 @@
                     <div class="settings-card">
                         <h3>Trusted Devices</h3>
                         <label class="toggle">
-                            <input type="checkbox" id="remember-device" />
+                            <input type="checkbox" role="switch" id="remember-device" />
                             <span class="toggle-slider"></span>
                             Remember this device
                         </label>
@@ -928,7 +929,7 @@
                         </div>
 
                         <label class="toggle settings-stack-item">
-                            <input type="checkbox" id="compact-mode" />
+                            <input type="checkbox" role="switch" id="compact-mode" />
                             <span class="toggle-slider"></span>
                             Compact mode
                         </label>
@@ -939,6 +940,7 @@
                         <label class="toggle settings-stack-item">
                             <input
                                 type="checkbox"
+                                role="switch"
                                 id="always-show-timestamps"
                                 checked
                             />
@@ -950,7 +952,7 @@
                         </p>
 
                         <label class="toggle settings-stack-item">
-                            <input type="checkbox" id="collapsible-sidebar" />
+                            <input type="checkbox" role="switch" id="collapsible-sidebar" />
                             <span class="toggle-slider"></span>
                             Show sidebar toggle button
                         </label>
@@ -983,6 +985,7 @@
                         <label class="toggle settings-stack-item">
                             <input
                                 type="checkbox"
+                                role="switch"
                                 id="notification-sounds"
                                 checked
                             />
@@ -996,6 +999,7 @@
                         <label class="toggle settings-stack-item">
                             <input
                                 type="checkbox"
+                                role="switch"
                                 id="dm-notifications"
                                 checked
                             />
@@ -1009,6 +1013,7 @@
                         <label class="toggle settings-stack-item">
                             <input
                                 type="checkbox"
+                                role="switch"
                                 id="mention-notifications"
                                 checked
                             />
@@ -1029,7 +1034,7 @@
                     <div class="settings-card">
                         <h3>Messaging Privacy</h3>
                         <label class="toggle">
-                            <input type="checkbox" id="allow-dms" checked />
+                            <input type="checkbox" role="switch" id="allow-dms" checked />
                             <span class="toggle-slider"></span>
                             Allow DMs from server members
                         </label>
@@ -1038,7 +1043,7 @@
                         </p>
 
                         <label class="toggle settings-stack-item">
-                            <input type="checkbox" id="read-receipts" checked />
+                            <input type="checkbox" role="switch" id="read-receipts" checked />
                             <span class="toggle-slider"></span>
                             Send read receipts
                         </label>
@@ -1049,6 +1054,7 @@
                         <label class="toggle settings-stack-item">
                             <input
                                 type="checkbox"
+                                role="switch"
                                 id="typing-indicators"
                                 checked
                             />
@@ -1062,6 +1068,7 @@
                         <label class="toggle settings-stack-item">
                             <input
                                 type="checkbox"
+                                role="switch"
                                 id="compact-messages"
                                 checked
                             />
@@ -1115,6 +1122,7 @@
                         <label class="toggle settings-stack-item">
                             <input
                                 type="checkbox"
+                                role="switch"
                                 id="filter-message-requests"
                                 checked
                             />
@@ -1132,6 +1140,7 @@
                         <label class="toggle">
                             <input
                                 type="checkbox"
+                                role="switch"
                                 id="show-online-status"
                                 checked
                             />
@@ -1143,7 +1152,7 @@
                         </p>
 
                         <label class="toggle settings-stack-item">
-                            <input type="checkbox" id="show-activity" checked />
+                            <input type="checkbox" role="switch" id="show-activity" checked />
                             <span class="toggle-slider"></span>
                             Show activity status
                         </label>
@@ -1178,6 +1187,7 @@
                         <label class="toggle">
                             <input
                                 type="checkbox"
+                                role="switch"
                                 id="allow-friend-requests"
                                 checked
                             />
@@ -1212,7 +1222,7 @@
                     <div class="settings-card">
                         <h3>Data &amp; Telemetry</h3>
                         <label class="toggle">
-                            <input type="checkbox" id="send-telemetry" />
+                            <input type="checkbox" role="switch" id="send-telemetry" />
                             <span class="toggle-slider"></span>
                             Send anonymized telemetry
                         </label>
@@ -1449,11 +1459,11 @@
                         <option value="2">2</option><option value="4" selected>4</option><option value="8">8</option>
                       </select>
                     </div>
-                    <label class="toggle"><input type="checkbox" id="plexiscript-word-wrap"><span class="toggle-slider"></span> Word wrap</label>
-                    <label class="toggle"><input type="checkbox" id="plexiscript-minimap" checked><span class="toggle-slider"></span> Show minimap</label>
-                    <label class="toggle"><input type="checkbox" id="plexiscript-line-numbers" checked><span class="toggle-slider"></span> Show line numbers</label>
-                    <label class="toggle"><input type="checkbox" id="plexiscript-font-ligatures" checked><span class="toggle-slider"></span> Font ligatures</label>
-                    <label class="toggle"><input type="checkbox" id="plexiscript-auto-save" checked><span class="toggle-slider"></span> Auto-save</label>
+                    <label class="toggle"><input type="checkbox" role="switch" id="plexiscript-word-wrap"><span class="toggle-slider"></span> Word wrap</label>
+                    <label class="toggle"><input type="checkbox" role="switch" id="plexiscript-minimap" checked><span class="toggle-slider"></span> Show minimap</label>
+                    <label class="toggle"><input type="checkbox" role="switch" id="plexiscript-line-numbers" checked><span class="toggle-slider"></span> Show line numbers</label>
+                    <label class="toggle"><input type="checkbox" role="switch" id="plexiscript-font-ligatures" checked><span class="toggle-slider"></span> Font ligatures</label>
+                    <label class="toggle"><input type="checkbox" role="switch" id="plexiscript-auto-save" checked><span class="toggle-slider"></span> Auto-save</label>
                   </div>
                 </section>
 
@@ -1483,19 +1493,19 @@
                     <div class="settings-card">
                         <h3>Audio Processing</h3>
                         <label class="toggle">
-                            <input type="checkbox" id="voice-noise-suppression" checked />
+                            <input type="checkbox" role="switch" id="voice-noise-suppression" checked />
                             <span class="toggle-slider"></span>
                             Noise Suppression
                         </label>
                         <p class="setting-description">Reduce background noise from your microphone.</p>
                         <label class="toggle settings-stack-item">
-                            <input type="checkbox" id="voice-echo-cancellation" checked />
+                            <input type="checkbox" role="switch" id="voice-echo-cancellation" checked />
                             <span class="toggle-slider"></span>
                             Echo Cancellation
                         </label>
                         <p class="setting-description">Remove echo from your audio output.</p>
                         <label class="toggle settings-stack-item">
-                            <input type="checkbox" id="voice-acoustic-defense" />
+                            <input type="checkbox" role="switch" id="voice-acoustic-defense" />
                             <span class="toggle-slider"></span>
                             Acoustic Eavesdropping Defense
                         </label>
@@ -1511,15 +1521,15 @@
                     <h3>Document Editor Preferences</h3>
                     <p>Configure your Plexiscribe word processor defaults.</p>
                     <label class="toggle">
-                      <input type="checkbox" id="plexiscribe-dark-mode" checked>
+                      <input type="checkbox" role="switch" id="plexiscribe-dark-mode" checked>
                       <span class="toggle-slider"></span> Dark mode
                     </label>
                     <label class="toggle">
-                      <input type="checkbox" id="plexiscribe-show-ruler" checked>
+                      <input type="checkbox" role="switch" id="plexiscribe-show-ruler" checked>
                       <span class="toggle-slider"></span> Show ruler
                     </label>
                     <label class="toggle">
-                      <input type="checkbox" id="plexiscribe-spell-check" checked>
+                      <input type="checkbox" role="switch" id="plexiscribe-spell-check" checked>
                       <span class="toggle-slider"></span> Spell check
                     </label>
                     <div class="setting-field">
@@ -1576,7 +1586,7 @@
                         <option value="8">8</option><option value="12">12</option>
                       </select>
                     </div>
-                    <label class="toggle"><input type="checkbox" id="whiteboard-grid-enabled"><span class="toggle-slider"></span> Show grid</label>
+                    <label class="toggle"><input type="checkbox" role="switch" id="whiteboard-grid-enabled"><span class="toggle-slider"></span> Show grid</label>
                     <div class="setting-field">
                       <label for="whiteboard-auto-save">Auto-save interval (seconds)</label>
                       <input type="number" id="whiteboard-auto-save" value="10" min="3" max="120">
