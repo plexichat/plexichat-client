@@ -40,6 +40,7 @@ export function createQuickOpenPalette(ctx) {
     input.setAttribute('aria-label', 'Quick open file');
     input.setAttribute('role', 'combobox');
     input.setAttribute('aria-expanded', 'true');
+    input.setAttribute('aria-controls', 'plexiscript-quick-open-v2-list');
     input.addEventListener('input', function () { render(input.value); });
     var closeBtn = document.createElement('button');
     closeBtn.type = 'button';
@@ -52,6 +53,7 @@ export function createQuickOpenPalette(ctx) {
     panel.appendChild(head);
 
     var list = document.createElement('div');
+    list.id = 'plexiscript-quick-open-v2-list';
     list.className = 'plexiscript-quick-open-list';
     list.setAttribute('role', 'listbox');
     panel.appendChild(list);
