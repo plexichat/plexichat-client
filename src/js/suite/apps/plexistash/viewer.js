@@ -22,6 +22,12 @@ import {
     toggleFullscreen,
 } from './preview-controls.js';
 
+// Opening a second file preview while the first is still resolving leaves two
+// ticket round trips in flight. Track the newest load so a stale response can
+// never clear the busy flag owned by the preview the user is now looking at.
+let previewGeneration = 0;
+let activePreviewStage = null;
+
 function icon(name) {
     const node = document.createElement('i');
     const safe = String(name || 'file').replace(/^ph-/, '');
@@ -196,9 +202,26 @@ export function openStashViewer(item, {
     let transformer = null;
     let controls = null;
     let stage = null;
+    let clearBusy = () => {};
     if (isFile) {
+        const generation = ++previewGeneration;
+
         stage = document.createElement('div');
         stage.className = 'plexistash-viewer-stage';
+        // The preview is fetched over the network while the spinner is up.
+        // Mark the shared stage busy so assistive tech does not read the
+        // shimmer as settled content. A superseded stage is handed back to
+        // the user as soon as a newer preview takes over.
+        if (activePreviewStage && activePreviewStage !== stage && document.contains(activePreviewStage)) {
+            activePreviewStage.setAttribute('aria-busy', 'false');
+        }
+        activePreviewStage = stage;
+        stage.setAttribute('aria-busy', 'true');
+        clearBusy = () => {
+            // Only the load that still owns the stage may clear its flag.
+            if (generation === previewGeneration) stage.setAttribute('aria-busy', 'false');
+        };
+
         transformer = createPreviewTransformer(stage);
         const controlsWrap = document.createElement('div');
         controlsWrap.className = 'plexistash-viewer-controls-wrap';
@@ -232,6 +255,7 @@ export function openStashViewer(item, {
 
     function close() {
         document.removeEventListener('keydown', onKeydown, true);
+        if (stage && activePreviewStage === stage) activePreviewStage = null;
         if (document.fullscreenElement && body.contains(document.fullscreenElement)) {
             void document.exitFullscreen?.().catch?.(() => {});
         }
@@ -287,6 +311,7 @@ export function openStashViewer(item, {
         redeemTicket: redeemStashDownloadTicket,
     }).then((preview) => {
         if (!document.contains(overlay)) return;
+        clearBusy();
         stage.replaceChildren();
         if (preview) {
             stage.appendChild(preview);
@@ -305,6 +330,7 @@ export function openStashViewer(item, {
         stage.appendChild(fallback);
     }).catch(() => {
         if (!document.contains(overlay)) return;
+        clearBusy();
         stage.replaceChildren();
         const failed = document.createElement('div');
         failed.className = 'plexistash-viewer-fallback';
