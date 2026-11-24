@@ -408,6 +408,10 @@ export function renderDomainCard(item, appId) {
 
     if (appId === 'plexistash') {
         const itemId = String(item.id);
+        // Cards are options of the file manager's role=listbox. Expose the
+        // role so the selection state synced in updateStashSelectionUi is a
+        // valid, announceable aria-selected on an option.
+        card.setAttribute('role', 'option');
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
         checkbox.className = 'plexistash-select';

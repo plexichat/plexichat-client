@@ -420,8 +420,14 @@ export function updateStashSelectionUi() {
     if (bar) bar.hidden = count === 0;
     if (text) text.textContent = `${count} selected`;
     root.querySelectorAll('[data-stash-select]').forEach((checkbox) => {
-        checkbox.checked = state.stashSelection.has(String(checkbox.dataset.itemId || ''));
-        checkbox.closest('.plexistash-file-card')?.classList.toggle('is-selected', checkbox.checked);
+        const isSelected = state.stashSelection.has(String(checkbox.dataset.itemId || ''));
+        checkbox.checked = isSelected;
+        const card = checkbox.closest('.plexistash-file-card');
+        card?.classList.toggle('is-selected', isSelected);
+        // Keep the option's announced selection state in sync with the visual
+        // highlight and the checkbox: bulk select/clear and freshly rendered
+        // cards otherwise leave a stale or missing aria-selected.
+        card?.setAttribute('aria-selected', String(isSelected));
     });
 
     // Launcher-owned bulk bar: move / share / tag / export alongside the
