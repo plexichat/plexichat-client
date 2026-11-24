@@ -117,7 +117,22 @@ export async function doEnable2FA(password) {
     // Drop credentials from any earlier attempt before rendering new ones.
     clear2FASetupCredentials();
 
-    const result = await PlexiAPI.enable2FA(password);
+    let result;
+    try {
+        result = await PlexiAPI.enable2FA(password);
+    } catch (err) {
+        // PlexiAPI.request rejects on a network/fetch failure; it only resolves
+        // with `{error}` for HTTP responses. Without this catch the setup
+        // panel stays open with no message at all, so the user cannot tell the
+        // enable request never reached the server. Mirror the failure into the
+        // visible error, the polite live region and an error toast.
+        const message = 'Failed to enable 2FA: ' + (err?.message || 'network error');
+        const error = document.getElementById('2fa-error');
+        if (error) error.textContent = message;
+        announceTwoFAStatus(message);
+        window.showToast(message, 'error');
+        return;
+    }
 
     if (result.error) {
         let errorMsg = result.error.message;
