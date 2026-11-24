@@ -75,6 +75,13 @@ var MentionAutocomplete = window.MentionAutocomplete || {
         // suggestion list inactive: the composer's keydown handler must not
         // swallow Enter / arrow keys while no row can be confirmed.
         this.isVisible = matches.length > 0;
+        this.input = input;
+
+        // Focus stays in the composer while the list is open, so the input
+        // owns the combobox role and drives the associated listbox.
+        input.setAttribute('role', 'combobox');
+        input.setAttribute('aria-autocomplete', 'list');
+        input.setAttribute('aria-expanded', 'true');
 
         let dropdown = document.getElementById('mention-autocomplete');
         if (!dropdown) {
@@ -85,6 +92,7 @@ var MentionAutocomplete = window.MentionAutocomplete || {
             dropdown.setAttribute('aria-label', 'Mentions');
             document.body.appendChild(dropdown);
         }
+        input.setAttribute('aria-controls', dropdown.id);
         
         // Position near input
         const inputRect = input.getBoundingClientRect();
@@ -96,6 +104,7 @@ var MentionAutocomplete = window.MentionAutocomplete || {
         dropdown.style.display = 'block'; // Ensure it's not display: none
         
         this.render();
+        this.updateSelection();
         dropdown.classList.remove('hidden');
         
         // Ensure it's within viewport bounds
@@ -113,7 +122,13 @@ var MentionAutocomplete = window.MentionAutocomplete || {
         this.matches = [];
         this.selectedIndex = 0;
         this.mentionStart = -1;
-        
+
+        const input = this.input;
+        if (input) {
+            input.setAttribute('aria-expanded', 'false');
+            input.removeAttribute('aria-activedescendant');
+        }
+
         const dropdown = document.getElementById('mention-autocomplete');
         dropdown?.classList.add('hidden');
     },
@@ -144,6 +159,7 @@ var MentionAutocomplete = window.MentionAutocomplete || {
             
             return `
                 <div class="mention-item ${i === this.selectedIndex ? 'selected' : ''}" 
+                     id="mention-option-${i}"
                      role="option"
                      aria-selected="${i === this.selectedIndex ? 'true' : 'false'}"
                      data-index="${i}" data-user-id="${escAttr(String(user.id ?? ''))}" data-username="${escAttr(String(user.username ?? ''))}">
@@ -184,11 +200,22 @@ var MentionAutocomplete = window.MentionAutocomplete || {
     updateSelection() {
         const dropdown = document.getElementById('mention-autocomplete');
         if (!dropdown) return;
-        dropdown.querySelectorAll('.mention-item').forEach(item => {
+        const rows = [...dropdown.querySelectorAll('.mention-item')];
+        rows.forEach(item => {
             const isSelected = Number(item.dataset.index) === this.selectedIndex;
             item.classList.toggle('selected', isSelected);
             item.setAttribute('aria-selected', isSelected ? 'true' : 'false');
         });
+        // The combobox's active descendant must follow the highlight (hover or
+        // arrow key). With no selectable rows, announce no active option.
+        const input = this.input;
+        if (!input) return;
+        const active = rows.find(item => Number(item.dataset.index) === this.selectedIndex);
+        if (this.matches.length > 0 && active) {
+            input.setAttribute('aria-activedescendant', active.id);
+        } else {
+            input.removeAttribute('aria-activedescendant');
+        }
     },
     
     /**
