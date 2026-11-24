@@ -303,7 +303,19 @@ import { escapeHtml } from './ui/sanitize.js';
 
         element.querySelector(".clickable-author")?.addEventListener("click", openProfile);
         element.querySelector(".clickable-avatar")?.addEventListener("click", openProfile);
+        // The message row is the only trigger for its actions menu (Reply /
+        // React / Copy / Pin / Edit / Delete / Report ...). The renderer already
+        // makes it a focusable tab stop; add the standard Shift+F10 /
+        // ContextMenu-key invocation so keyboard and screen-reader users can
+        // reach those actions without a right-click. Focus into/out of the
+        // menu itself is handled by ContextMenu.show()/hide().
+        element.setAttribute('aria-haspopup', 'menu');
         element.addEventListener("contextmenu", (e) => window.showMessageContextMenu(e, message));
+        element.addEventListener("keydown", (e) => {
+            if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return;
+            e.preventDefault();
+            window.showMessageContextMenu(e, message);
+        });
     };
 
     window.setReplyTo = (message) => {

@@ -174,7 +174,9 @@ const MessageActions = {
         }
 
         if (typeof window.ContextMenu !== 'undefined') {
-            window.ContextMenu.show(e.clientX, e.clientY, items);
+            // `x`/`y` fall back to the focused row for keyboard invocations,
+            // where clientX/clientY are 0,0 (see above).
+            window.ContextMenu.show(x, y, items);
         }
     },
 
