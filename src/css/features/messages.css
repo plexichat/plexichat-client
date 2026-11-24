@@ -306,6 +306,7 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
 .reader-name {
     font-weight: 500;
     color: var(--text-primary);
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
