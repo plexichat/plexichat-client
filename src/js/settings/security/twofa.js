@@ -265,7 +265,21 @@ export async function handleConfirm2FA(e) {
         return;
     }
 
-    const result = await PlexiAPI.confirm2FA(code);
+    let result;
+    try {
+        result = await PlexiAPI.confirm2FA(code);
+    } catch (err) {
+        // PlexiAPI.request rejects on a network/fetch failure; it only resolves
+        // with `{error}` for HTTP responses. Without this catch the setup panel
+        // stays open with no message at all, so the user cannot tell the
+        // confirmation never reached the server. Mirror the failure into the
+        // visible error, the polite live region and an error toast.
+        const message = 'Failed to confirm 2FA: ' + (err?.message || 'network error');
+        error.textContent = message;
+        announceTwoFAStatus(message);
+        window.showToast(message, 'error');
+        return;
+    }
 
     if (result.error) {
         let errorMsg = result.error.message;
