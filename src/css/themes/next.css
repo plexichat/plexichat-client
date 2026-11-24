@@ -609,7 +609,7 @@ body.theme-next .input-wrapper {
     background: color-mix(in oklch, var(--bg-secondary) 85%, transparent);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
-    border: 1px solid var(--border);
+    border: 1px solid var(--text-muted);
     transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
