@@ -386,6 +386,7 @@ async function handleLoginSubmit() {
 
   if (!url) {
     showStatus("Please enter a server address");
+    serverInput?.focus();
     return;
   }
 
@@ -395,6 +396,7 @@ async function handleLoginSubmit() {
   const base = normalizeServerAddress(url);
   if (!base) {
     showStatus("Please enter a valid server address");
+    serverInput?.focus();
     return;
   }
 
@@ -407,6 +409,9 @@ async function handleLoginSubmit() {
 
   if (!username || !password) {
     showStatus("Username and password are required");
+    // Send focus to the first invalid credential so a keyboard or screen-reader
+    // user lands on the control they must correct instead of the submit button.
+    document.getElementById(username ? "password" : "username")?.focus();
     return;
   }
 
