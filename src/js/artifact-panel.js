@@ -567,7 +567,7 @@ var ArtifactPanel = (function () {
       '<div class="artifact-panel-header">' +
         '<div class="artifact-panel-drag-handle">' +
           '<i class="ph ' + escapeHtml(icon) + '"></i>' +
-          '<span class="artifact-panel-title" id="' + escapeHtml(config.modalId) + '-title">' + escapeHtml(title) + '</span>' +
+          '<span class="artifact-panel-title" role="heading" aria-level="2" id="' + escapeHtml(config.modalId) + '-title">' + escapeHtml(title) + '</span>' +
         '</div>' +
         '<div class="artifact-panel-controls">' +
           '<button class="artifact-panel-btn" data-action="minimize" title="Minimize" aria-label="Minimize"><i class="ph ph-minus"></i></button>' +
