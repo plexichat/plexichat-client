@@ -70,8 +70,36 @@ export async function showEditProfileModal() {
             </div>
         `;
         document.body.appendChild(modal);
-        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
-        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => modal.classList.add('hidden')));
+
+        // This dialog owns its show/hide (it is not routed through the shared
+        // openModal/closeModal stack), so it also owns its focus handling.
+        // Remember the opener on each open and put focus back on close. The
+        // helpers live on the cached modal element so repeat opens reuse the
+        // same bound handlers instead of stacking listeners.
+        const close = () => {
+            modal.classList.add('hidden');
+            const previous = modal._returnFocus;
+            modal._returnFocus = null;
+            if (previous && typeof previous.focus === 'function' && document.contains(previous)) {
+                previous.focus();
+            }
+        };
+        modal._close = close;
+
+        // Escape is the standard dismissal key for a role="dialog". The
+        // central Escape handler never sees this modal, so bind one
+        // document-level listener, once, that routes Escape through the same
+        // close path as the X / Cancel / overlay -- restoring the opener's
+        // focus -- and never leaks across repeat opens.
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape') return;
+            if (modal.classList.contains('hidden')) return;
+            e.preventDefault();
+            close();
+        });
+
+        modal.querySelector('.modal-overlay').addEventListener('click', close);
+        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
 
         // The submit listener is bound ONCE at modal creation, so it must not
         // close over per-open locals. Prefill state lives on the modal
@@ -163,7 +191,7 @@ export async function showEditProfileModal() {
                     errorEl.textContent = result.error.message;
                 } else {
                     window.showToast('Profile updated!', 'success');
-                    modal.classList.add('hidden');
+                    close();
                 }
             } catch (err) {
                 // A fetch failure rejects instead of resolving to {error}.
@@ -223,5 +251,6 @@ export async function showEditProfileModal() {
         modal._existingSocialLinks = [];
     }
 
+    modal._returnFocus = document.activeElement;
     modal.classList.remove('hidden');
 }
