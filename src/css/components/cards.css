@@ -79,8 +79,15 @@
     background: var(--bg-hover);
 }
 
+/* `.account-card` clips its contents, and the username / email / user id in
+   `.detail-row span` are user-controlled — a pasted token or long email can be
+   one unbroken word. Without `min-width: 0` these two flex children keep their
+   min-content width, so the row widened past the card and the value tail (and
+   action button) were clipped at ~320px (WCAG 1.4.10). Let them shrink so the
+   single-line ellipsis engages; short values are laid out exactly as before. */
 .account-details {
     flex: 1;
+    min-width: 0;
 }
 
 .detail-row {
@@ -103,6 +110,7 @@
 
 .detail-row span {
     flex: 1;
+    min-width: 0;
     color: var(--text-primary);
     overflow: hidden;
     text-overflow: ellipsis;
