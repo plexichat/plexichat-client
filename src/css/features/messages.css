@@ -961,6 +961,11 @@ body.compact-mode .message-avatar {
   overflow: hidden;
   text-overflow: ellipsis;
   flex: 1;
+  /* User-supplied filenames can be a single unbroken token. As a flex child
+     the automatic minimum size would keep that whole token, widening the row
+     past the clipped `.attachment` card. Let it shrink so the ellipsis engages
+     and the download sibling stays in view at ~320px (WCAG 1.4.10). */
+  min-width: 0;
 }
 
 
