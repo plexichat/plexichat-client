@@ -1149,7 +1149,7 @@ window.MessageUI = window.MessageUI || (function () {
                     `<span class="avatar-initials">${initials}</span>`;
 
                 return `
-                    <div class="reader-item" data-user-id="${uid}">
+                    <div class="reader-item" data-user-id="${uid}" role="button" tabindex="0" aria-label="View profile of ${escAttr(username)}">
                         <div class="reader-avatar" style="background: ${avatarColor}">
                             ${avatarHtml}
                         </div>
@@ -1170,6 +1170,12 @@ window.MessageUI = window.MessageUI || (function () {
                             username: reader.username,
                             avatar_url: reader.avatar_url
                         });
+                    }
+                });
+                item.addEventListener('keydown', (event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        item.click();
                     }
                 });
             });
