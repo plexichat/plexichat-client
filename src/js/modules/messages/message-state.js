@@ -340,21 +340,28 @@ window.MessageState = window.MessageState || (function() {
                 }
             }
 
+            const list = (typeof document !== 'undefined') && document.getElementById('messages-list');
             if (!painted && isCurrent()) {
-                // Nothing cached yet: show skeleton while we fetch.
-                const list = document.getElementById('messages-list');
-                if (list && typeof renderSkeletonMessages === 'function') {
-                    setSafeInnerHtml(list, renderSkeletonMessages(8));
+                // Nothing cached yet: show skeleton while we fetch. The
+                // shimmer is purely visual, so mark the shared list busy for
+                // assistive tech until the network fetch settles.
+                if (list) {
+                    list.setAttribute?.('aria-busy', 'true');
+                    if (typeof renderSkeletonMessages === 'function') {
+                        setSafeInnerHtml(list, renderSkeletonMessages(8));
+                    }
                 }
             }
 
             // 2) Always revalidate from the network (deduped with any in-flight
             //    prefetch). Cache stays on screen if the fetch fails.
             const messages = await this._fetchAndStore(cid);
-            if (messages === null) return;
             // A newer channel switch landed while this GET was in flight. Drop
-            // its result so the previous channel cannot overwrite the view.
+            // its result and leave the busy flag to the load that now owns the
+            // shared list.
             if (!isCurrent()) return;
+            if (list) list.setAttribute?.('aria-busy', 'false');
+            if (messages === null) return;
 
             renderCallback(cid, true);
             applyScroll();
