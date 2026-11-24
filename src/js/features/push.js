@@ -1,4 +1,3 @@
-
 import { retryWhenTransient } from '../api/retry.js';
 import { readStorage, writeStorage, removeStorage } from '../storage.js';
 import { escapeAttribute, escapeHtml } from '../ui/sanitize.js';
@@ -83,9 +82,9 @@ export async function showPushSettingsModal() {
         modal.className = 'modal hidden';
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content" role="dialog" aria-modal="true">
+            <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="push-settings-modal-title">
                 <div class="modal-header">
-                    <h2><i class="ph ph-bell"></i> Push Notifications</h2>
+                    <h2 id="push-settings-modal-title"><i class="ph ph-bell"></i> Push Notifications</h2>
                     <button class="icon-btn" data-close aria-label="Close">&times;</button>
                 </div>
                 <div class="modal-body">
