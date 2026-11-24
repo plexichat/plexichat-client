@@ -54,6 +54,7 @@ variables:
   # tree, so a script edited without a re-pin fails test:unit too.
   SCRIPT_CHECKSUMS: |
     396cf954737bc65c42c3b3fa70ad561949d1ec84ab73695c0d817092a87ddac8  scripts/apt-cache.sh
+    f5cb8196a00ddf6336d1ce8382300088a6e84fd84f6ea60f2a160824eb876a22  scripts/bench-session-list-memo.mjs
     7ec4b68ff180a3e3a06dca7a520e8b72a6db747109c1d9960c4e9de42e92a0cc  scripts/bench-sum.cjs
     574e433de998432f311eb7d32967236e3771efeb0e8df219ed0030be386d13bc  scripts/bench-univer.mjs
     840380170f4f47fe1d6b8998d1893e90c2fc361523b0414fadcce348d80c11f3  scripts/bench.cjs
