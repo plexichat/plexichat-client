@@ -481,10 +481,11 @@ function renderSheetTabs() {
         tab.type = 'button';
         tab.className = 'plexisum-sheet-tab';
         tab.draggable = true;
-        tab.title = 'Drag to reorder · double-click to rename · click the dot to change colour';
+        tab.setAttribute('data-sheet-id', String(sheet.id));
+        tab.title = 'Drag or Alt+Arrow to reorder · double-click to rename · click the dot to change colour';
         if (sheet.hidden) {
             tab.classList.add('is-hidden');
-            tab.title = 'Hidden sheet — click to show · Ctrl+D duplicate · Ctrl+H toggle hidden';
+            tab.title = 'Hidden sheet — click to show · Alt+Arrow reorder · Ctrl+D duplicate · Ctrl+H toggle hidden';
             tab.setAttribute('aria-label', `Show hidden sheet ${sheet.name || 'Sheet'}`);
         }
         const color = sheetColor(sheet);
@@ -541,6 +542,24 @@ function renderSheetTabs() {
                 keyEvent.preventDefault();
                 keyEvent.stopPropagation();
                 void toggleSheetHidden(sheet);
+            } else if (keyEvent.altKey && (
+                keyEvent.key === 'ArrowUp' || keyEvent.key === 'ArrowLeft'
+                || keyEvent.key === 'ArrowDown' || keyEvent.key === 'ArrowRight'
+            )) {
+                // Same reorder routine as the drop path, so keyboard and mouse
+                // moves persist the order identically.
+                const backwards = keyEvent.key === 'ArrowUp' || keyEvent.key === 'ArrowLeft';
+                const to = index + (backwards ? -1 : 1);
+                if (to < 0 || to >= state.sheets.length) return;
+                keyEvent.preventDefault();
+                keyEvent.stopPropagation();
+                if (reorderSheet(index, to)) {
+                    // renderSheetTabs replaces the focused tab; restore focus
+                    // to the moved sheet so repeated presses keep working.
+                    const moved = Array.from(sheetTabs.querySelectorAll('.plexisum-sheet-tab'))
+                        .find((candidate) => String(candidate.dataset.sheetId) === String(sheet.id));
+                    moved?.focus?.();
+                }
             } else if (keyEvent.key === 'Delete' || keyEvent.key === 'Backspace') {
                 keyEvent.preventDefault();
                 keyEvent.stopPropagation();
