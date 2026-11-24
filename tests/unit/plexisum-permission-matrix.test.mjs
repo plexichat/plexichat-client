@@ -13,6 +13,7 @@ globalThis.sessionStorage = window.sessionStorage;
 window.showToast = () => {};
 let copied = null;
 window.copyToClipboard = (value) => { copied = value; };
+globalThis.navigator.clipboard = { writeText: async (value) => { copied = value; } };
 globalThis.fetch = async () => ({
   status: 200,
   ok: true,
