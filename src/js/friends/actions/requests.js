@@ -124,6 +124,36 @@ export async function declineFriendRequest(userId) {
     }
 }
 
+// A successful cancellation rebuilds #channel-list via loadFriendsList(), which
+// detaches the focused "Cancel" button. Remember whether it held focus and the
+// slot it occupied among cancel buttons, then move focus to the button that
+// slides into that slot (or keep a focus stop on the list when none remain).
+// The rebuild itself is deferred by renderFriendsList() to a frame, so the
+// refocus is deferred to the following frame to run against the new DOM.
+function refocusCancelAction(list, hadFocus, slot) {
+    if (!hadFocus || !list) return;
+    const buttons = list.querySelectorAll('.cancel-btn');
+    const nextBtn = buttons[Math.min(Math.max(slot, 0), buttons.length - 1)];
+    if (nextBtn) {
+        nextBtn.focus();
+    } else {
+        // No row left to host focus: keep a stop in the list so a keyboard
+        // user is not dumped on <body>.
+        if (!list.hasAttribute('tabindex')) list.setAttribute('tabindex', '-1');
+        list.focus();
+    }
+}
+
+function captureCancelFocus() {
+    const active = globalThis.document && globalThis.document.activeElement;
+    const hadFocus = !!(active && active.classList && active.classList.contains('cancel-btn'));
+    const list = globalThis.document && globalThis.document.getElementById('channel-list');
+    const slot = (hadFocus && list)
+        ? Array.prototype.indexOf.call(list.querySelectorAll('.cancel-btn'), active)
+        : -1;
+    return { list, hadFocus, slot };
+}
+
 /**
  * Cancel a friend request
  * @param {string|number} userId - User ID
@@ -133,6 +163,7 @@ export async function cancelFriendRequest(userId) {
     const key = _requestKey('cancel', userId);
     if (_requestsInFlight.has(key)) return null;
     _requestsInFlight.add(key);
+    const focus = captureCancelFocus();
     try {
         const result = await PlexiAPI.removeRelationship(userId);
         if (result.error) {
@@ -142,6 +173,7 @@ export async function cancelFriendRequest(userId) {
 
         window.showToast('Friend request cancelled', 'success');
         await loadFriendsList();
+        requestAnimationFrame(() => refocusCancelAction(focus.list, focus.hadFocus, focus.slot));
         return true;
     } finally {
         _requestsInFlight.delete(key);
