@@ -136,14 +136,3 @@
     vertical-align: middle;
     line-height: 1;
 }
-
-/* Windows High Contrast / `forced-colors: active`: the unread-count badge is
-   separated from its channel row only by an author accent fill and a shadow.
-   forced-colors collapses the fill to the system Canvas colour and drops the
-   shadow, leaving the count with no visible pill boundary. Give the badge a
-   CanvasText edge so it stays distinct; normal theming is untouched. */
-@media (forced-colors: active) {
-    .unread-count-badge {
-        border: 1px solid CanvasText;
-    }
-}

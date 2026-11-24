@@ -30,7 +30,7 @@ function ruleFor(selector) {
     const pattern = /(^|\})\s*([^{}]+?)\s*\{/g;
     let match;
     while ((match = pattern.exec(css)) !== null) {
-        const prelude = match[2].trim();
+        const prelude = match[2].replace(/\/\*[\s\S]*?\*\//g, '').trim();
         if (prelude.startsWith('@')) continue;
         const items = prelude.split(',').map((item) => item.trim());
         if (!items.includes(selector)) continue;

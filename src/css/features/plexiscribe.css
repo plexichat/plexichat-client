@@ -1415,10 +1415,17 @@
   z-index: 2;
 }
 
-.plexiscribe-margin-handle:hover,
-.plexiscribe-margin-handle:focus-visible {
+.plexiscribe-margin-handle:hover {
   background: rgb(99 102 241 / 0.55);
   outline: none;
+}
+
+/* A stronger background tint alone is a colour cue identical to hover, so
+   keyboard focus needs a real ring. Draw it inset: the ruler clips overflow. */
+.plexiscribe-margin-handle:focus-visible {
+  background: rgb(99 102 241 / 0.55);
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
 }
 
 .plexiscribe-margin-handle::after {
