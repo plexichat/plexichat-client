@@ -38,11 +38,12 @@ export function createProjectFiles(ctx) {
     if (!tabs) return;
     tabs.innerHTML = "";
     for (var i = 0; i < state.files.length; i++) {
-      (function (file) {
+      (function (file, index) {
         var tab = document.createElement("div");
         tab.className = "plexiscript-file-tab" + (file.id === state.activeFileId ? " active" : "");
-        tab.title = file.name + " (double-click to rename)";
+        tab.title = file.name + " (Drag or Alt+Arrow to reorder · double-click to rename)";
         tab.draggable = true;
+        tab.tabIndex = 0;
         tab.setAttribute("data-file-id", file.id);
         var label = document.createElement("span");
         label.className = "plexiscript-file-tab-label";
@@ -76,6 +77,27 @@ export function createProjectFiles(ctx) {
           var fromId = e.dataTransfer.getData("text/plain");
           if (fromId && fromId !== file.id) reorderFiles(fromId, file.id);
         });
+        tab.addEventListener("keydown", function (keyEvent) {
+          if (keyEvent.altKey && (
+            keyEvent.key === "ArrowUp" || keyEvent.key === "ArrowLeft"
+            || keyEvent.key === "ArrowDown" || keyEvent.key === "ArrowRight"
+          )) {
+            // Same reorder routine as the drop path, so keyboard and mouse
+            // moves persist the order identically.
+            var backwards = keyEvent.key === "ArrowUp" || keyEvent.key === "ArrowLeft";
+            var to = index + (backwards ? -1 : 1);
+            if (to < 0 || to >= state.files.length) return;
+            keyEvent.preventDefault();
+            keyEvent.stopPropagation();
+            var targetFile = state.files[to];
+            if (!targetFile || targetFile.id === file.id) return;
+            reorderFiles(file.id, targetFile.id);
+            // renderFileTabs replaces the focused tab; restore focus to the
+            // moved file so repeated presses keep working.
+            var moved = tabs.querySelector('[data-file-id="' + file.id + '"]');
+            if (moved) moved.focus();
+          }
+        });
         var dirty = document.createElement("span");
         dirty.className = "plexiscript-file-tab-dirty" + (file.dirty ? " visible" : "");
         dirty.title = "Unsaved changes";
@@ -85,7 +107,7 @@ export function createProjectFiles(ctx) {
         tab.appendChild(dirty);
         tab.appendChild(close);
         tabs.appendChild(tab);
-      })(state.files[i]);
+      })(state.files[i], i);
     }
   }
 
