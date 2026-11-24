@@ -550,13 +550,13 @@ async function openMemberRolesModal(member) {
             <div class="modal-overlay"></div>
             <div class="modal-content">
                 <div class="modal-header">
-                    <h2>Manage Roles</h2>
+                    <h2 id="role-modal-title">Manage Roles</h2>
                     <button class="close-btn" data-close>&times;</button>
                 </div>
                 <div class="member-info-brief">
                     <span id="role-modal-username"></span>
                 </div>
-                <div class="roles-selection-list" id="member-roles-list">
+                <div class="roles-selection-list" id="member-roles-list" role="group" aria-labelledby="role-modal-title">
                     ${renderMenuLoading('Loading roles...')}
                 </div>
                 <div class="modal-actions">
