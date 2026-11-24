@@ -1218,6 +1218,24 @@ body.compact-mode .message-avatar {
   overflow-wrap: anywhere;
 }
 
+/* Link-preview and server-invite thumbnails are inserted with a bare <img
+   src>, so without a reserved frame each load grows the flex row and shifts
+   every message below it. Token-backed square frame: height is known before
+   the bytes arrive, and `contain` keeps the loaded image uncropped. */
+.message-embed .embed-thumbnail {
+  flex-shrink: 0;
+  width: var(--space-12);
+  aspect-ratio: 1;
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.message-embed .embed-thumbnail img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
 /* ==================== Typing Indicator ==================== */
 .typing-indicator {
   padding: 4px 16px;
