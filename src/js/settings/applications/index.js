@@ -115,11 +115,16 @@ function bindTokenPanelCleanup() {
 export async function loadApplications() {
     const list = document.getElementById('applications-list');
     if (!list) return;
+    // The list is replaced wholesale once the fetch settles. Mark it busy
+    // while the request is in flight so assistive tech does not read the
+    // loading placeholder (or stale rows) as settled content.
+    list.setAttribute('aria-busy', 'true');
     list.innerHTML = window.renderInlineLoading('Loading applications...');
 
     try {
         const result = await PlexiAPI.getMyApplications();
         if (result && !result.error) {
+            list.setAttribute('aria-busy', 'false');
             const apps = Array.isArray(result) ? result : [];
             if (apps.length === 0) {
                 list.innerHTML = '<div class="empty-state"><p>No applications yet. Create one to get started!</p></div>';
@@ -175,9 +180,11 @@ export async function loadApplications() {
                 });
             }
         } else {
+            list.setAttribute('aria-busy', 'false');
             list.innerHTML = '<div class="error">Failed to load applications</div>';
         }
     } catch (err) {
+        list.setAttribute('aria-busy', 'false');
         list.innerHTML = '<div class="error">Failed to load applications: ' + settingsEscapeHtml(err.message || 'Unknown error') + '</div>';
     }
 }
