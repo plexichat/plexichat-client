@@ -42,6 +42,11 @@ function blockEnd(text, open) {
     return text.length - 1;
 }
 
+/** Strip block comments so only declarations remain; prose cannot mimic one. */
+function withoutComments(css) {
+    return css.replace(/\/\*[\s\S]*?\*\//g, '');
+}
+
 /** Collect the declaration blocks for an exact selector prelude. */
 function rulesFor(css, selector) {
     const found = [];
@@ -91,7 +96,9 @@ for (const [file, selector] of CONTAINED) {
 
 test('every containment declaration uses the layout/paint pair', () => {
     for (const [key, css] of Object.entries(source)) {
-        for (const match of css.matchAll(/contain\s*:\s*([^;]+);/g)) {
+        // Comments may mention `contain: layout paint` in prose; only real
+        // declarations (bounded by `;` or `}`) count. See responsive.css.
+        for (const match of withoutComments(css).matchAll(/contain\s*:\s*([^;}]+)[;}]/g)) {
             assert.match(
                 match[1].trim(),
                 /^layout\s+paint$/,
