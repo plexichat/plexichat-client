@@ -32,6 +32,14 @@
 .btn:disabled {
     opacity: 0.6;
     cursor: not-allowed;
+
+    /* Opacity alone is not a non-colour cue: colour-blind / low-vision users
+       cannot distinguish a disabled action from an enabled one. A dashed
+       outline is a shape cue that survives without colour perception.
+       `outline` is layout-neutral (the base `.btn` has `border: none`) and
+       scoped to `:disabled`, so the enabled button is untouched. */
+    outline: 1px dashed var(--border-strong);
+    outline-offset: -1px;
 }
 
 
