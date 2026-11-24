@@ -48,6 +48,19 @@ export async function showForwardModal(message) {
         };
         modal._close = close;
 
+        // Escape is the standard dismissal key for a role="dialog". This modal
+        // owns its own show/hide (it is not in the shared openModal/closeModal
+        // stack), so the central Escape handler never sees it. Bind one
+        // document-level listener, once, that routes Escape through the same
+        // close path as the X / Cancel / overlay buttons -- restoring the
+        // opener's focus -- and never leaks across repeat opens.
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape') return;
+            if (modal.classList.contains('hidden')) return;
+            e.preventDefault();
+            close();
+        });
+
         modal.innerHTML = `
             <div class="modal-overlay"></div>
             <div class="modal-content" role="dialog" aria-modal="true">
