@@ -90,6 +90,7 @@ export function createQuickOpenPalette(ctx) {
       empty.className = 'plexiscript-quick-open-empty';
       empty.textContent = 'No matching files';
       list.appendChild(empty);
+      syncActiveDescendant();
       return;
     }
 
@@ -97,6 +98,7 @@ export function createQuickOpenPalette(ctx) {
       var row = document.createElement('button');
       row.type = 'button';
       row.className = 'plexiscript-quick-open-row' + (index === activeIndex ? ' active' : '');
+      row.id = 'plexiscript-quick-open-v2-option-' + index;
       row.setAttribute('data-index', String(index));
       row.setAttribute('role', 'option');
       row.setAttribute('aria-selected', index === activeIndex ? 'true' : 'false');
@@ -117,6 +119,21 @@ export function createQuickOpenPalette(ctx) {
       row.addEventListener('click', function () { select(index); });
       list.appendChild(row);
     });
+    syncActiveDescendant();
+  }
+
+  // Focus stays in the combobox while the list is open, so its
+  // aria-activedescendant must follow the highlighted option. With no
+  // selectable rows, announce no active option.
+  function syncActiveDescendant() {
+    if (!panel || !input) return;
+    var rows = panel.querySelectorAll('.plexiscript-quick-open-row');
+    var active = rows[activeIndex];
+    if (entries.length && active && active.id) {
+      input.setAttribute('aria-activedescendant', active.id);
+    } else {
+      input.removeAttribute('aria-activedescendant');
+    }
   }
 
   function setActive(next) {
@@ -129,6 +146,7 @@ export function createQuickOpenPalette(ctx) {
       row.classList.toggle('active', active);
       row.setAttribute('aria-selected', active ? 'true' : 'false');
     });
+    syncActiveDescendant();
     if (rows[activeIndex] && rows[activeIndex].scrollIntoView) {
       rows[activeIndex].scrollIntoView({ block: 'nearest' });
     }
