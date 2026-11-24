@@ -670,6 +670,13 @@
   color: var(--text-muted);
   max-height: 120px;
   overflow: auto;
+
+  /* Reserve the global 6px scrollbar gutter up front. Each breakpoint row is
+     a space-between flex row whose remove button sits at the right edge with
+     only 2px of padding; without a stable gutter the bar paints over that
+     button on overlay-scrollbar platforms or pops in and shifts it 6px on
+     classic-scrollbar platforms. Gutter-only: the 120px cap and rows stay intact. */
+  scrollbar-gutter: stable;
 }
 
 .plexiscript-debug-bp {
