@@ -135,35 +135,68 @@ async function createServerInvite(serverId) {
 function setupInviteModalTabs(serverId) {
     const tabs = document.querySelectorAll('.invite-tab');
     const tabContents = document.querySelectorAll('.invite-tab-content');
-    
+
+    // Shared activation path for clicks and arrow keys. Re-query the live DOM
+    // because the handlers below replace the original nodes with clones.
+    const activateTab = (tab) => {
+        document.querySelectorAll('.invite-tab').forEach(t => {
+            const active = t === tab;
+            t.classList.toggle('active', active);
+            t.setAttribute('aria-selected', active ? 'true' : 'false');
+            // Roving tabindex: only the selected tab is a document Tab stop.
+            t.setAttribute('tabindex', active ? '0' : '-1');
+        });
+        tabContents.forEach(c => c.classList.remove('active'));
+        const tabId = tab.dataset.tab;
+        document.getElementById(`invite-${tabId}-tab`)?.classList.add('active');
+        if (tabId === 'friends') {
+            loadFriendsForInvite(serverId);
+        }
+    };
+
     tabs.forEach(tab => {
         // Remove old listeners by cloning
         const newTab = tab.cloneNode(true);
         tab.parentNode.replaceChild(newTab, tab);
-        
-        newTab.addEventListener('click', () => {
-            // `tabs` holds the ORIGINAL nodes, which were replaced by clones
-            // above. Clearing `active` on those detached nodes left the
-            // previously selected clone highlighted too. Re-query the live DOM
-            // so exactly one tab wins.
-            document.querySelectorAll('.invite-tab').forEach(t => t.classList.remove('active'));
-            tabContents.forEach(c => c.classList.remove('active'));
-            
-            newTab.classList.add('active');
-            const tabId = newTab.dataset.tab;
-            document.getElementById(`invite-${tabId}-tab`)?.classList.add('active');
-            
-            if (tabId === 'friends') {
-                loadFriendsForInvite(serverId);
+
+        newTab.addEventListener('click', () => activateTab(newTab));
+    });
+
+    // Expose the modal tabs as an ARIA tab widget. The tablist is a single Tab
+    // stop: arrows move focus and activate with automatic activation, and
+    // Home/End jump to the first/last tab.
+    const liveTabs = Array.from(document.querySelectorAll('.invite-tab'));
+    const tablist = liveTabs[0]?.parentElement;
+    if (tablist) {
+        tablist.setAttribute('role', 'tablist');
+        tablist.setAttribute('aria-label', 'Invite options');
+    }
+    tabContents.forEach(panel => panel.setAttribute('role', 'tabpanel'));
+    liveTabs.forEach(tab => {
+        tab.setAttribute('role', 'tab');
+        tab.addEventListener('keydown', (event) => {
+            const keys = ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
+            if (!keys.includes(event.key)) return;
+            const index = liveTabs.indexOf(document.activeElement);
+            if (index === -1) return;
+            event.preventDefault();
+            let next;
+            if (event.key === 'Home') next = 0;
+            else if (event.key === 'End') next = liveTabs.length - 1;
+            else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+                next = (index + 1) % liveTabs.length;
+            } else {
+                next = (index - 1 + liveTabs.length) % liveTabs.length;
             }
+            const target = liveTabs[next];
+            activateTab(target);
+            target.focus();
         });
     });
-    
+
     // Reset to code tab
-    document.querySelector('.invite-tab[data-tab="code"]')?.classList.add('active');
-    document.getElementById('invite-code-tab')?.classList.add('active');
-    document.querySelector('.invite-tab[data-tab="friends"]')?.classList.remove('active');
-    document.getElementById('invite-friends-tab')?.classList.remove('active');
+    const codeTab = document.querySelector('.invite-tab[data-tab="code"]');
+    if (codeTab) activateTab(codeTab);
 }
 
 async function loadFriendsForInvite(serverId) {
