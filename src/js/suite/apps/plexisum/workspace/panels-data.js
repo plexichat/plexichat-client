@@ -138,7 +138,7 @@ export function buildPrintDocument({
     const sections = pages.map((page, index) => `
             <section class="print-page">
                 <header>${esc(header || title)}</header>
-                <table>${page.rows.map((row) => `<tr>${row.map((value) => `<td>${esc(value == null ? '' : value)}</td>`).join('')}</tr>`).join('')}</table>
+                <table aria-label="Print table">${page.rows.map((row) => `<tr>${row.map((value) => `<td>${esc(value == null ? '' : value)}</td>`).join('')}</tr>`).join('')}</table>
                 <footer>${esc(footerFor(index + 1))}</footer>
             </section>`).join('');
     return `<!doctype html>
