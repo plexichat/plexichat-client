@@ -231,15 +231,37 @@ async function loadServerStickersForSettings(serverId) {
  * Functions for managing bots in server settings.
  */
 
+/**
+ * Monotonic claim counter for the shared bot-settings lists. Module-scoped so
+ * it survives reopening the settings modal and same-tab server / account
+ * switches. A local request number plus the captured server / account ids —
+ * never cached user data — so nothing leaks across accounts and no new UI
+ * string is added.
+ */
+let botsSettingsLoadGeneration = 0;
+
 async function loadServerBots(serverId) {
     const list = document.getElementById("server-bots-list");
     const requestsList = document.getElementById("server-bot-requests-list");
     const appSelect = document.getElementById("bot-request-app-select");
     if (!list) return;
 
+    const accountId = String(globalThis.AppState?.currentUser?.id ?? '');
+    const contextServerId = String(serverId ?? '');
+    const generation = (botsSettingsLoadGeneration += 1);
+    // A late response for a server/account the user has already left must not
+    // paint into the reused settings lists. Require this to be the newest
+    // request and the still-active server and account before touching the DOM.
+    // Each await is fenced: the follow-up requests can land after a switch too.
+    const isCurrent = () =>
+        generation === botsSettingsLoadGeneration
+        && contextServerId === String(globalThis.AppState?.currentServer?.id ?? '')
+        && accountId === String(globalThis.AppState?.currentUser?.id ?? '');
+
     showElementLoading(list, 'Loading bots...');
 
     const result = await PlexiAPI.getApprovedBots(serverId);
+    if (!isCurrent()) return;
     if (result && !result.error) {
         renderServerBotsList(serverId, Array.isArray(result) ? result : []);
     } else {
@@ -248,6 +270,7 @@ async function loadServerBots(serverId) {
 
     if (requestsList) {
         const requestsResult = await PlexiAPI.getBotRequests(serverId);
+        if (!isCurrent()) return;
         if (requestsResult && !requestsResult.error) {
             renderBotRequestsList(serverId, Array.isArray(requestsResult) ? requestsResult : []);
         }
@@ -255,6 +278,7 @@ async function loadServerBots(serverId) {
 
     if (appSelect) {
         const dirResult = await PlexiAPI.getBotDirectory();
+        if (!isCurrent()) return;
         const botList = dirResult && !dirResult.error
             ? (dirResult.bot_list || dirResult.bots || [])
             : [];
