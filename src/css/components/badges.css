@@ -147,3 +147,13 @@
         border: 1px solid CanvasText;
     }
 }
+
+/* The global notification-count pill is separated from the icon/avatar it
+   overlays only by an author `--error` fill. forced-colors collapses that fill
+   to the system Canvas colour, removing the pill boundary entirely. Give it a
+   CanvasText edge so the count stays distinct; normal theming is untouched. */
+@media (forced-colors: active) {
+    .notification-badge {
+        border: 1px solid CanvasText;
+    }
+}
