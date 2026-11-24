@@ -35,7 +35,7 @@ test('vertical roving focus moves with up/down, Home and End and wraps', () => {
 
     roving.handleKeydown(new window.KeyboardEvent('keydown', { key: 'ArrowDown' }));
     assert.equal(roving.getActiveIndex(), 1);
-    assert.equal(window.document.activeElement, items[1]);
+    assert.ok(window.document.activeElement === items[1]);
 
     roving.handleKeydown(new window.KeyboardEvent('keydown', { key: 'End' }));
     assert.equal(roving.getActiveIndex(), 2);

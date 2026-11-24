@@ -69,7 +69,7 @@ test('items keep accessible names and focusFirstItem targets the grid', () => {
     assert.equal(items[0].getAttribute('aria-label'), 'a');
     assert.equal(items[1].getAttribute('aria-label'), 'Second');
     items[2].focus();
-    assert.equal(focusFirstItem(grid, 'button'), items[0]);
+    assert.ok(focusFirstItem(grid, 'button') === items[0]);
 });
 
 test('picker popovers wire the navigation helper into all three pickers', async () => {
