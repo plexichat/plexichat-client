@@ -130,6 +130,7 @@ export function renderPermissionMatrix(selected = ['preview']) {
     const wrap = document.createElement('div');
     wrap.className = 'plexistash-share-matrix';
     const table = document.createElement('table');
+    table.setAttribute('aria-label', shareText('permissionMatrix', 'Share permissions'));
     const head = document.createElement('thead');
     const headRow = document.createElement('tr');
     for (const text of ['Permission', ...SHARE_TIERS]) {
