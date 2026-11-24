@@ -51,8 +51,10 @@ test('message inline links have a default-state underline rule', () => {
 
 test('the underline adds no new colour (keeps the existing link ink)', () => {
     const { block } = linkRule();
-    assert.match(block, /text-decoration-color:\s*currentColor\s*;/,
-        'underline must inherit the link colour via currentColor');
+    // CSS keywords are ASCII case-insensitive: committed CSS spells it
+    // `currentcolor`, which is the same keyword as `currentColor`.
+    assert.match(block, /text-decoration-color:\s*currentcolor\s*;/i,
+        'underline must inherit the link colour via the currentcolor keyword');
     assert.doesNotMatch(block, /#[0-9a-f]{3,8}\b|oklch\(|\brgba?\(/i,
         'no hard-coded colour literal — the fix must not restyle the link');
 });
