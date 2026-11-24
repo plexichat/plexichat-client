@@ -10,6 +10,11 @@ export function createFriendItem(rel) {
     // The whole row opens the DM; make it keyboard-operable, not just clickable.
     item.setAttribute('role', 'button');
     item.setAttribute('tabindex', '0');
+    // The row is the only trigger for its actions menu (Message / View
+    // Profile / Remove Friend / Block / Report User). Advertise the popup and
+    // expose the standard Shift+F10 / ContextMenu-key invocation so keyboard
+    // and screen-reader users can reach those actions without a right-click.
+    item.setAttribute('aria-haspopup', 'menu');
 
     // Use the username from the relationship data (already enriched by server)
     const displayName = rel.username || 'User ' + String(rel.user_id).slice(-4);
@@ -63,6 +68,19 @@ export function createFriendItem(rel) {
         }
     });
 
+    // ContextMenu / Shift+F10 reports clientX/clientY as 0,0 on a keyboard
+    // invocation. Anchor the menu to the focused row instead of pinning it to
+    // the viewport corner, matching the member and message context menus.
+    item.addEventListener('keydown', (e) => {
+        if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return;
+        e.preventDefault();
+        const rect = typeof item.getBoundingClientRect === 'function'
+            ? item.getBoundingClientRect()
+            : null;
+        const x = rect ? rect.left + 16 : e.clientX;
+        const y = rect ? rect.top + Math.min(rect.height, 20) : e.clientY;
+        showFriendContextMenu({ clientX: x, clientY: y, preventDefault() {} }, rel);
+    });
     item.addEventListener('contextmenu', (e) => showFriendContextMenu(e, rel));
 
     // Only load additional user info if username is missing
