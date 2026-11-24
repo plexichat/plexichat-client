@@ -362,7 +362,7 @@ import { escapeHtml } from './ui/sanitize.js';
                 indicator.className = "edit-indicator";
                 document.getElementById("message-input-container")?.prepend(indicator);
             }
-            indicator.innerHTML = `<span>Editing message</span><button class="cancel-edit">&times;</button>`;
+            indicator.innerHTML = `<span>Editing message</span><button class="cancel-edit" aria-label="Cancel edit">&times;</button>`;
             indicator.querySelector(".cancel-edit").addEventListener("click", window.cancelEdit);
         }
     };
