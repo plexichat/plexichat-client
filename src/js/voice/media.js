@@ -235,12 +235,31 @@ _updateVoiceParticipants() {
             el.dataset.voiceUser = safePeerId;
             el.setAttribute('role', 'listitem');
             el.setAttribute('aria-label', 'User');
+            // The participant row is the only trigger for its actions menu
+            // (Mute / Adjust Volume / View Profile) -- there is no button. Make
+            // it a keyboard target and advertise the popup so the standard
+            // Shift+F10 / ContextMenu-key invocation reaches those actions.
+            el.setAttribute('tabindex', '0');
+            el.setAttribute('aria-haspopup', 'menu');
             el.innerHTML = `
                 <div class="voice-participant-avatar" aria-hidden="true" style="background: ${getAvatarColor(safePeerId)}"></div>
                 <span class="voice-participant-name">User</span>
                 <span class="voice-quality-dot" style="background:green"></span>
                 <div class="voice-volume-bar"><div class="voice-volume-fill" style="width:0%"></div></div>
             `;
+            // A keyboard invocation reports clientX/clientY as 0,0, which would
+            // pin the menu to the viewport corner. Anchor it to the focused row
+            // instead, matching the member and friend context menus.
+            el.addEventListener('keydown', (e) => {
+                if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return;
+                e.preventDefault();
+                const rect = typeof el.getBoundingClientRect === 'function'
+                    ? el.getBoundingClientRect()
+                    : null;
+                const x = rect ? rect.left + 16 : e.clientX;
+                const y = rect ? rect.top + Math.min(rect.height, 20) : e.clientY;
+                this._showParticipantContextMenu({ clientX: x, clientY: y, preventDefault() {} }, peerId);
+            });
             el.addEventListener('contextmenu', (e) => this._showParticipantContextMenu(e, peerId));
             container.appendChild(el);
         }
