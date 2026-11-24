@@ -563,6 +563,7 @@ export function setupComposerListeners() {
       if (state.mode === SLASH_MODES.HIDDEN) { this.hide(); return; }
 
       this.results = state.results;
+      this.input = inputEl;
 
       let menu = document.getElementById('slash-command-menu');
       if (!menu) {
@@ -571,6 +572,15 @@ export function setupComposerListeners() {
         menu.className = 'autocomplete-menu slash-command-menu';
         inputEl.parentElement.appendChild(menu);
       }
+      menu.setAttribute('role', 'listbox');
+      menu.setAttribute('aria-label', 'Slash commands');
+
+      // Focus stays in the composer while the list is open, so the input owns
+      // the combobox role and drives the associated listbox (same contract as
+      // the @mention autocomplete).
+      inputEl.setAttribute('role', 'combobox');
+      inputEl.setAttribute('aria-autocomplete', 'list');
+      inputEl.setAttribute('aria-controls', menu.id);
 
       // An unmatched query shows an informational row but no selectable rows,
       // so leave the suggestion list keyboard-inactive: Enter / arrow keys
@@ -579,13 +589,18 @@ export function setupComposerListeners() {
       const isEmpty = state.mode === SLASH_MODES.EMPTY;
       this.isVisible = !isEmpty;
       this.selectedIndex = isEmpty ? -1 : 0;
+      inputEl.setAttribute('aria-expanded', isEmpty ? 'false' : 'true');
 
       if (isEmpty) {
         menu.innerHTML = '<div class="slash-command-empty" role="status">' +
           window.escapeHtml('No commands found') + '</div>';
       } else {
         menu.innerHTML = this.results.map((cmd, i) =>
-          '<div class="autocomplete-item' + (i === 0 ? ' selected' : '') + '" data-index="' + i + '">' +
+          '<div class="autocomplete-item' + (i === 0 ? ' selected' : '') + '"' +
+            ' id="slash-command-option-' + i + '"' +
+            ' role="option"' +
+            ' aria-selected="' + (i === 0 ? 'true' : 'false') + '"' +
+            ' data-index="' + i + '">' +
             '<span class="slash-command-name">' + window.escapeHtml(cmd.name) + '</span>' +
             '<span class="slash-command-desc">' + window.escapeHtml(cmd.description) + '</span>' +
           '</div>'
@@ -607,12 +622,18 @@ export function setupComposerListeners() {
           });
         });
       }
+      this.updateSelection();
     },
 
     hide() {
       this.isVisible = false;
       this.selectedIndex = -1;
       this.results = [];
+      const input = this.input;
+      if (input) {
+        input.setAttribute('aria-expanded', 'false');
+        input.removeAttribute('aria-activedescendant');
+      }
       var menu = document.getElementById('slash-command-menu');
       if (menu) menu.classList.add('hidden');
     },
@@ -632,9 +653,22 @@ export function setupComposerListeners() {
     updateSelection() {
       var menu = document.getElementById('slash-command-menu');
       if (!menu) return;
-      menu.querySelectorAll('.autocomplete-item').forEach(function(item, i) {
-        item.classList.toggle('selected', i === SlashCommands.selectedIndex);
+      const rows = [...menu.querySelectorAll('.autocomplete-item')];
+      rows.forEach(function(item) {
+        const isSelected = Number(item.dataset.index) === SlashCommands.selectedIndex;
+        item.classList.toggle('selected', isSelected);
+        item.setAttribute('aria-selected', isSelected ? 'true' : 'false');
       });
+      // The combobox's active descendant follows the highlight (hover or arrow
+      // key). With no selectable rows, announce no active option.
+      const input = this.input;
+      if (!input) return;
+      const active = rows.find(item => Number(item.dataset.index) === this.selectedIndex);
+      if (this.results.length > 0 && active) {
+        input.setAttribute('aria-activedescendant', active.id);
+      } else {
+        input.removeAttribute('aria-activedescendant');
+      }
     },
 
     hasSelection() { return this.selectedIndex >= 0 && this.selectedIndex < this.results.length; },
