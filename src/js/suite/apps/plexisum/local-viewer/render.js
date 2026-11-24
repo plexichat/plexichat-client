@@ -78,7 +78,7 @@ export function installRender(ctx) {
 
     function buildGrid() {
         live.activeEdit = null;
-        let html = '<table class="plexisum-local-table"><thead><tr><th class="plexisum-local-corner" scope="col"></th>';
+        let html = '<table class="plexisum-local-table" aria-label="Local workbook grid"><thead><tr><th class="plexisum-local-corner" scope="col"></th>';
         for (let col = 0; col < MAX_COLUMNS; col += 1) {
             html += `<th scope="col">${columnLabel(col)}</th>`;
         }
