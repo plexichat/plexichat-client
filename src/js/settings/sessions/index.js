@@ -74,6 +74,17 @@ export async function revokeSession(sessionId) {
     if (!confirm('Revoke this session? The device will be logged out.')) return;
 
     const btn = document.querySelector(`.revoke-session-btn[data-session-id="${window.escapeCssSelector(sessionId)}"]`);
+
+    // The rebuild in loadSessions() detaches the clicked Revoke button. If it
+    // held focus, remember its slot so focus can land on a live control
+    // afterwards instead of falling to <body>.
+    const hadFocus = btn ? document.activeElement === btn : false;
+    const row = btn?.closest('.session-item');
+    const list = document.getElementById('sessions-list');
+    const slot = row && list
+        ? Array.prototype.indexOf.call(list.querySelectorAll('.session-item'), row)
+        : -1;
+
     if (btn) { btn.disabled = true; btn.innerHTML = window.renderSpinner('sm'); }
 
     try {
@@ -85,6 +96,20 @@ export async function revokeSession(sessionId) {
 
         window.showToast('Session revoked successfully.', 'success');
         await loadSessions();
+
+        if (hadFocus && list) {
+            const rows = list.querySelectorAll('.session-item');
+            const nextRow = rows[Math.min(Math.max(slot, 0), rows.length - 1)];
+            const nextBtn = nextRow && nextRow.querySelector('.revoke-session-btn');
+            if (nextBtn) {
+                nextBtn.focus();
+            } else {
+                // No rows left: keep a focus stop in the list so the keyboard
+                // user is not dumped on <body>.
+                if (!list.hasAttribute('tabindex')) list.setAttribute('tabindex', '-1');
+                list.focus();
+            }
+        }
     } catch (err) {
         // A fetch failure rejects instead of returning {error}; without this
         // the spinner silently resets and the user never learns the revoke
