@@ -46,8 +46,32 @@ export function attachDragReorder(container, { itemSelector, onReorder, after = 
     const cleanupFns = [];
     let dragging = null;
 
+    const idOf = (node) => String(node?.dataset?.itemId || node?.dataset?.collectionId || '');
+
+    // The single move routine shared by mouse drag and keyboard reorder. Both
+    // paths move the same DOM node and report the same (from, to, after) triple.
+    const applyMove = (draggedNode, fromId, targetNode, placeAfter) => {
+        if (!draggedNode || !targetNode || draggedNode === targetNode) return;
+        const toId = idOf(targetNode);
+        if (!fromId || fromId === toId) return;
+        if (placeAfter) targetNode.after(draggedNode);
+        else targetNode.before(draggedNode);
+        onReorder?.(fromId, toId, placeAfter);
+    };
+
+    // Nearest reorderable element sibling, skipping non-item children (sort
+    // bars, sentinels) that may share the container.
+    const nearestItemSibling = (start, direction) => {
+        let cursor = start;
+        while (cursor) {
+            cursor = direction < 0 ? cursor.previousElementSibling : cursor.nextElementSibling;
+            if (cursor && idOf(cursor)) return cursor;
+        }
+        return null;
+    };
+
     container.querySelectorAll(itemSelector).forEach((node) => {
-        const id = String(node.dataset?.itemId || node.dataset?.collectionId || '');
+        const id = idOf(node);
         if (!id) return;
         node.setAttribute('draggable', 'true');
         node.classList.add('plexisuite-draggable');
@@ -73,14 +97,26 @@ export function attachDragReorder(container, { itemSelector, onReorder, after = 
                 || dragging?.dataset?.itemId || dragging?.dataset?.collectionId || '',
             );
             if (!from || from === id || !dragging) return;
-            const placeAfter = after || Boolean(event.shiftKey);
-            if (placeAfter) node.after(dragging);
-            else node.before(dragging);
-            onReorder?.(from, id, placeAfter);
+            applyMove(dragging, from, node, after || Boolean(event.shiftKey));
         };
         const onDragEnd = () => {
             node.classList.remove('is-dragging', 'is-drop-target');
             dragging = null;
+        };
+        const onKeyDown = (event) => {
+            if (!event.altKey) return;
+            let sibling;
+            let placeAfter;
+            if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
+                sibling = nearestItemSibling(node, -1);
+                placeAfter = false;
+            } else if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
+                sibling = nearestItemSibling(node, 1);
+                placeAfter = true;
+            } else return;
+            if (!sibling) return;
+            event.preventDefault?.();
+            applyMove(node, id, sibling, placeAfter);
         };
 
         node.addEventListener('dragstart', onDragStart);
@@ -88,12 +124,14 @@ export function attachDragReorder(container, { itemSelector, onReorder, after = 
         node.addEventListener('dragleave', onDragLeave);
         node.addEventListener('drop', onDrop);
         node.addEventListener('dragend', onDragEnd);
+        node.addEventListener('keydown', onKeyDown);
         cleanupFns.push(() => {
             node.removeEventListener('dragstart', onDragStart);
             node.removeEventListener('dragover', onDragOver);
             node.removeEventListener('dragleave', onDragLeave);
             node.removeEventListener('drop', onDrop);
             node.removeEventListener('dragend', onDragEnd);
+            node.removeEventListener('keydown', onKeyDown);
             node.removeAttribute('draggable');
         });
     });
