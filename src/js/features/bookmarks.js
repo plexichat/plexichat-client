@@ -38,8 +38,36 @@ export async function showBookmarksModal(conversationId = null) {
             </div>
         `;
         document.body.appendChild(modal);
-        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
-        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => modal.classList.add('hidden')));
+
+        // This dialog owns its show/hide (it is not routed through the shared
+        // openModal/closeModal stack), so it also owns its focus handling.
+        // Remember the opener on each open and put focus back on close. The
+        // helpers live on the cached modal element, created once below, so
+        // repeat opens reuse the same bound handlers instead of stacking them.
+        const close = () => {
+            modal.classList.add('hidden');
+            const previous = modal._returnFocus;
+            modal._returnFocus = null;
+            if (previous && typeof previous.focus === 'function' && document.contains(previous)) {
+                previous.focus();
+            }
+        };
+        modal._close = close;
+
+        // Escape is the standard dismissal key for a role="dialog". The
+        // central Escape handler never sees this modal, so bind one
+        // document-level listener, once, that routes Escape through the same
+        // close path as the X / overlay -- restoring the opener's focus --
+        // and never leaks across repeat opens.
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape') return;
+            if (modal.classList.contains('hidden')) return;
+            e.preventDefault();
+            close();
+        });
+
+        modal.querySelector('.modal-overlay').addEventListener('click', close);
+        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
     }
 
     const list = modal.querySelector('#bookmarks-list');
@@ -143,7 +171,7 @@ export async function showBookmarksModal(conversationId = null) {
                 const msgId = row.dataset.bookmarkMsgId;
                 const convId = row.dataset.bookmarkConvId;
                 if (!msgId) return;
-                modal.classList.add('hidden');
+                modal._close();
                 const currentChannelId = AppState.currentChannel?.id;
                 if (convId && String(convId) !== String(currentChannelId)) {
                     try {
@@ -171,6 +199,7 @@ export async function showBookmarksModal(conversationId = null) {
         }
     }
 
+    modal._returnFocus = document.activeElement;
     modal.classList.remove('hidden');
 }
 
