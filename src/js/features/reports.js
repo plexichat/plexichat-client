@@ -90,6 +90,20 @@ export async function showEnhancedReportModal(message = null, userId = null) {
             }
         };
         modal._close = close;
+
+        // Escape is the standard dismissal key for a role="dialog". This dialog
+        // owns its own show/hide (it is not in the shared openModal/closeModal
+        // stack), so the central Escape handler never sees it. Bind one
+        // document-level listener, once, that routes Escape through the same
+        // close path as the X / Cancel / overlay buttons -- restoring the
+        // opener's focus -- and never leaks across repeat opens.
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape') return;
+            if (modal.classList.contains('hidden')) return;
+            e.preventDefault();
+            close();
+        });
+
         modal.querySelector('.modal-overlay').addEventListener('click', close);
         modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
 
