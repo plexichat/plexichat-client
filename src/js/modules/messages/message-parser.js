@@ -448,7 +448,10 @@ const MessageParser = {
             voteButton ? `<button class="btn btn-primary btn-sm poll-vote-submit" data-poll-id="${escapeHtml(String(pollId))}" data-message-id="${escapeHtml(String(message.id))}">Vote</button>` : ''
         ].filter(Boolean).join('');
         const hiddenNote = !showResults && !showResultsButton ? `<div class="poll-results-hidden">Results hidden</div>` : '';
-        return sanitizeMessageHtml(`<div class="message-poll" data-poll-id="${escapeHtml(String(pollId))}"><div class="poll-question">${escapeHtml(poll.question || "")}</div><div class="poll-meta">${escapeHtml(metaText)}</div><div class="poll-options">${optionsHtml}</div><div class="poll-footer">${hiddenNote}${footerButtons}</div></div>`);
+        // The question is already visible; give it a stable id so the options
+        // set can reference it as its accessible name (a11y group label).
+        const questionId = `poll-question-${String(pollId).replace(/[^A-Za-z0-9_-]/g, '_')}`;
+        return sanitizeMessageHtml(`<div class="message-poll" data-poll-id="${escapeHtml(String(pollId))}"><div class="poll-question" id="${questionId}">${escapeHtml(poll.question || "")}</div><div class="poll-meta">${escapeHtml(metaText)}</div><div class="poll-options" role="group" aria-labelledby="${questionId}">${optionsHtml}</div><div class="poll-footer">${hiddenNote}${footerButtons}</div></div>`);
     },
 
     renderEmbeds(embeds, isOwn = false) {
