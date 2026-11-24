@@ -97,6 +97,21 @@ function resolveServerAddress() {
         e.preventDefault();
         errorMessage.textContent = "";
 
+        // A mismatch is reported against this field, so start each attempt
+        // from a clean state and keep it clean when the values do agree.
+        var confirmField = document.getElementById("confirm-password");
+        if (confirmField) {
+            confirmField.removeAttribute("aria-invalid");
+            var priorDescribedBy = (confirmField.getAttribute("aria-describedby") || "")
+                .split(/\s+/)
+                .filter(function (id) { return id && id !== "error-message"; });
+            if (priorDescribedBy.length) {
+                confirmField.setAttribute("aria-describedby", priorDescribedBy.join(" "));
+            } else {
+                confirmField.removeAttribute("aria-describedby");
+            }
+        }
+
         var token = document.getElementById("token").value;
         var password = document.getElementById("password").value;
         var confirmPassword =
@@ -105,6 +120,21 @@ function resolveServerAddress() {
 
         if (password !== confirmPassword) {
             errorMessage.textContent = "Passwords do not match.";
+            // WCAG 3.3.1: a message alone leaves a keyboard/screen-reader user
+            // on the submit button with no idea which control to fix. Mark the
+            // offending field, tie it to the (assertive) message and move focus
+            // there so the failure is both identified and announced.
+            if (confirmField) {
+                confirmField.setAttribute("aria-invalid", "true");
+                var describedBy = (confirmField.getAttribute("aria-describedby") || "")
+                    .split(/\s+/)
+                    .filter(Boolean);
+                if (describedBy.indexOf("error-message") === -1) {
+                    describedBy.push("error-message");
+                }
+                confirmField.setAttribute("aria-describedby", describedBy.join(" "));
+                confirmField.focus();
+            }
             return;
         }
 
