@@ -5,6 +5,13 @@ import { insertTableRow, deleteTableRow, insertTableColumn, deleteTableColumn, d
 import { generateNoteId, buildNotesSectionHtml, NOTE_REF_CLASS } from "../plexiscribe/notes.js";
 import { createNoteSaveQueue } from "./note-save-queue.js";
 
+/** True when the user asked the OS to minimise non-essential motion. */
+function prefersReducedMotion() {
+  return typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 /**
  * Account that owns a pending note write. Mirrors the identity seam used by
  * the settings sync writer: a debounced write queued by user A must never fire
@@ -233,7 +240,10 @@ export function createNotesUi(ctx) {
     var section = $(MODAL_ID + "-notes");
     if (!section) return;
     var item = section.querySelector('.plexiscribe-note-item[data-note-id="' + id + '"]');
-    if (item) item.scrollIntoView({ block: "center", behavior: "smooth" });
+    // A CSS @media rule cannot override a JS scroll behavior option. Fall
+    // back to an instant jump for reduced-motion users.
+    var behavior = prefersReducedMotion() ? 'auto' : 'smooth';
+    if (item) item.scrollIntoView({ block: "center", behavior: behavior });
   }
 
   function jumpToReference(id) {
@@ -249,7 +259,8 @@ export function createNotesUi(ctx) {
       sel.removeAllRanges();
       sel.addRange(range);
     }
-    sup.scrollIntoView({ block: "center", behavior: "smooth" });
+    var behavior = prefersReducedMotion() ? 'auto' : 'smooth';
+    sup.scrollIntoView({ block: "center", behavior: behavior });
   }
 
   function renderNotes() {
@@ -308,7 +319,8 @@ export function createNotesUi(ctx) {
       return;
     }
     var section = $(MODAL_ID + "-notes");
-    if (section) section.scrollIntoView({ block: "start", behavior: "smooth" });
+    var behavior = prefersReducedMotion() ? 'auto' : 'smooth';
+    if (section) section.scrollIntoView({ block: "start", behavior: behavior });
   }
 
   function navigateNotes(direction) {
@@ -349,7 +361,8 @@ export function createNotesUi(ctx) {
       sel.removeAllRanges();
       sel.addRange(range);
     }
-    target.scrollIntoView({ block: "center", behavior: "smooth" });
+    var behavior = prefersReducedMotion() ? 'auto' : 'smooth';
+    target.scrollIntoView({ block: "center", behavior: behavior });
     jumpToNote(target.getAttribute("data-note-id"));
   }
 
