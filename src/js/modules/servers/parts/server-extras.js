@@ -306,6 +306,25 @@ function makeBoundedKeys(items, idOf) {
     });
 }
 
+// A successful bot-list mutation rebuilds the list via loadServerBots(), which
+// detaches the clicked action button. Remember whether it held focus and the
+// row slot it occupied, then move focus to the action button that slides into
+// that slot (or keep a focus stop on the list when there is no such row).
+function refocusBotAction(list, hadFocus, slot, rowSelector, buttonSelector) {
+    if (!hadFocus || !list) return;
+    const rows = list.querySelectorAll(rowSelector);
+    const nextRow = rows[Math.min(Math.max(slot, 0), rows.length - 1)];
+    const nextBtn = nextRow && nextRow.querySelector(buttonSelector);
+    if (nextBtn) {
+        nextBtn.focus();
+    } else {
+        // No row left to host focus: keep a stop in the list so a keyboard
+        // user is not dumped on <body>.
+        if (!list.hasAttribute('tabindex')) list.setAttribute('tabindex', '-1');
+        list.focus();
+    }
+}
+
 function renderServerBotsList(serverId, bots) {
     const list = document.getElementById("server-bots-list");
     if (!list) return;
@@ -338,14 +357,24 @@ function renderServerBotsList(serverId, bots) {
             '</div>';
             const item = template.content.firstElementChild;
             item.querySelector('.remove-bot-btn').addEventListener('click', async function() {
+                const btn = this;
                 const appId = item.dataset.appId;
                 if (confirm('Remove this bot from the server?')) {
+                    // loadServerBots() detaches this button; remember focus and
+                    // its slot so the rebuild can restore a live focus target.
+                    const hadFocus = document.activeElement === btn;
+                    const list = document.getElementById('server-bots-list');
+                    const row = btn.closest('.bot-item');
+                    const slot = row && list
+                        ? Array.prototype.indexOf.call(list.querySelectorAll('.bot-item'), row)
+                        : -1;
                     const result = await PlexiAPI.removeApprovedBot(serverId, appId);
                     if (result && result.error) {
                         window.showToast('Failed to remove bot', 'error');
                     } else {
                         window.showToast('Bot removed', 'success');
-                        loadServerBots(serverId);
+                        await loadServerBots(serverId);
+                        refocusBotAction(list, hadFocus, slot, '.bot-item', '.remove-bot-btn');
                     }
                 }
             });
@@ -385,23 +414,43 @@ function renderBotRequestsList(serverId, requests) {
             '</div>';
             const item = template.content.firstElementChild;
             item.querySelector('.approve-request-btn').addEventListener('click', async function() {
+                const btn = this;
                 const reqId = item.dataset.reqId;
+                const hadFocus = document.activeElement === btn;
+                const list = document.getElementById('server-bot-requests-list');
+                const row = btn.closest('.bot-request-item');
+                const slot = row && list
+                    ? Array.prototype.indexOf.call(list.querySelectorAll('.bot-request-item'), row)
+                    : -1;
+                const buttonSelector = btn.matches('.approve-request-btn')
+                    ? '.approve-request-btn' : '.deny-request-btn';
                 const result = await PlexiAPI.reviewBotRequest(serverId, reqId, true, '');
                 if (result && result.error) {
                     window.showToast('Failed to approve request', 'error');
                 } else {
                     window.showToast('Request approved', 'success');
-                    loadServerBots(serverId);
+                    await loadServerBots(serverId);
+                    refocusBotAction(list, hadFocus, slot, '.bot-request-item', buttonSelector);
                 }
             });
             item.querySelector('.deny-request-btn').addEventListener('click', async function() {
+                const btn = this;
                 const reqId = item.dataset.reqId;
+                const hadFocus = document.activeElement === btn;
+                const list = document.getElementById('server-bot-requests-list');
+                const row = btn.closest('.bot-request-item');
+                const slot = row && list
+                    ? Array.prototype.indexOf.call(list.querySelectorAll('.bot-request-item'), row)
+                    : -1;
+                const buttonSelector = btn.matches('.approve-request-btn')
+                    ? '.approve-request-btn' : '.deny-request-btn';
                 const result = await PlexiAPI.reviewBotRequest(serverId, reqId, false, 'Denied by admin');
                 if (result && result.error) {
                     window.showToast('Failed to deny request', 'error');
                 } else {
                     window.showToast('Request denied', 'success');
-                    loadServerBots(serverId);
+                    await loadServerBots(serverId);
+                    refocusBotAction(list, hadFocus, slot, '.bot-request-item', buttonSelector);
                 }
             });
             return item;
