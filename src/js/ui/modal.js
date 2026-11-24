@@ -209,7 +209,7 @@ export function showForceUsernameChangeModal() {
                     <p>Your username has been flagged for a change (likely due to policy violation). Please choose a new username to continue.</p>
                     <div class="form-group">
                         <label for="new-forced-username">New Username</label>
-                        <input type="text" id="new-forced-username" class="form-control" placeholder="Enter new username">
+                        <input type="text" id="new-forced-username" class="form-control" placeholder="Enter new username" autocomplete="username">
                         <div id="forced-username-error" class="error-message"></div>
                     </div>
                 </div>
