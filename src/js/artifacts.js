@@ -740,6 +740,7 @@ var ArtifactsPane = (function () {
 
     const all = document.createElement("button");
     all.className = "artifact-type-btn active";
+    all.setAttribute("aria-selected", "true");
     all.type = "button";
     all.dataset.type = "all";
     all.innerHTML = '<i class="ph ph-squares-four"></i>All';
@@ -750,6 +751,7 @@ var ArtifactsPane = (function () {
       if (!meta) return;
       const btn = document.createElement("button");
       btn.className = "artifact-type-btn";
+      btn.setAttribute("aria-selected", "false");
       btn.type = "button";
       btn.dataset.type = t;
       btn.innerHTML = `<i class="ph ${meta.icon}"></i>${escapeHtmlText(meta.label)}`;
@@ -759,8 +761,12 @@ var ArtifactsPane = (function () {
     typeSeg.querySelectorAll("[data-type]").forEach((btn) => {
       btn.addEventListener("click", () => {
         uiState.type = btn.dataset.type;
-        typeSeg.querySelectorAll("[data-type]").forEach((b) => b.classList.remove("active"));
+        typeSeg.querySelectorAll("[data-type]").forEach((b) => {
+          b.classList.remove("active");
+          b.setAttribute("aria-selected", "false");
+        });
         btn.classList.add("active");
+        btn.setAttribute("aria-selected", "true");
         renderList();
       });
     });
