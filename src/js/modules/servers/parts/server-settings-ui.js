@@ -89,19 +89,19 @@ function openServerSettings(server) {
                             <h3 id="settings-server-name">Server Settings</h3>
                         </div>
                         <nav class="server-settings-nav">
-                            <button class="settings-tab active" data-tab="overview" title="General server settings">Overview</button>
-                            <button class="settings-tab" data-tab="channels" title="Channel settings">Channels</button>
-                            <button class="settings-tab" data-tab="roles" title="Manage server roles">Roles</button>
-                            <button class="settings-tab" data-tab="emoji" title="Manage custom emoji">Emoji</button>
-                            <button class="settings-tab" data-tab="stickers" title="Manage stickers">Stickers</button>
-                            <button class="settings-tab" data-tab="invites" title="View and manage invites">Invites</button><button class="settings-tab" data-tab="webhooks" title="Manage incoming webhooks">Webhooks</button>
-<button class="settings-tab" data-tab="bots" title="Manage bots and applications">Bots</button>
-<button class="settings-tab" data-tab="automod" title="Automatic moderation">AutoMod</button>
-                            <button class="settings-tab" data-tab="moderation" title="Moderation settings">Moderation</button>
-                            <button class="settings-tab" data-tab="audit-log" title="View server audit log">Audit Log</button>
-                            <button class="settings-tab" data-tab="onboarding" title="Set up onboarding for new members">Onboarding</button>
+                            <button class="settings-tab active" data-tab="overview" title="General server settings" aria-selected="true">Overview</button>
+                            <button class="settings-tab" data-tab="channels" title="Channel settings" aria-selected="false">Channels</button>
+                            <button class="settings-tab" data-tab="roles" title="Manage server roles" aria-selected="false">Roles</button>
+                            <button class="settings-tab" data-tab="emoji" title="Manage custom emoji" aria-selected="false">Emoji</button>
+                            <button class="settings-tab" data-tab="stickers" title="Manage stickers" aria-selected="false">Stickers</button>
+                            <button class="settings-tab" data-tab="invites" title="View and manage invites" aria-selected="false">Invites</button><button class="settings-tab" data-tab="webhooks" title="Manage incoming webhooks" aria-selected="false">Webhooks</button>
+<button class="settings-tab" data-tab="bots" title="Manage bots and applications" aria-selected="false">Bots</button>
+<button class="settings-tab" data-tab="automod" title="Automatic moderation" aria-selected="false">AutoMod</button>
+                            <button class="settings-tab" data-tab="moderation" title="Moderation settings" aria-selected="false">Moderation</button>
+                            <button class="settings-tab" data-tab="audit-log" title="View server audit log" aria-selected="false">Audit Log</button>
+                            <button class="settings-tab" data-tab="onboarding" title="Set up onboarding for new members" aria-selected="false">Onboarding</button>
                             <div class="settings-divider"></div>
-                            <button class="settings-tab danger" data-tab="delete" title="Delete this server">Delete Server</button>
+                            <button class="settings-tab danger" data-tab="delete" title="Delete this server" aria-selected="false">Delete Server</button>
                         </nav>
                         <button class="close-settings-btn" data-close title="Close settings">
                             <i class="ph ph-x"></i>
@@ -710,9 +710,13 @@ function openServerSettings(server) {
         // Tab switching
         modal.querySelectorAll('.settings-tab').forEach(tab => {
             tab.addEventListener('click', () => {
-                modal.querySelectorAll('.settings-tab').forEach(t => t.classList.remove('active'));
+                modal.querySelectorAll('.settings-tab').forEach(t => {
+                    t.classList.remove('active');
+                    t.setAttribute('aria-selected', 'false');
+                });
                 modal.querySelectorAll('.settings-panel').forEach(p => p.classList.remove('active'));
                 tab.classList.add('active');
+                tab.setAttribute('aria-selected', 'true');
                 document.getElementById(`panel-${tab.dataset.tab}`).classList.add('active');
                 
                 const serverId = modal.dataset.serverId;
@@ -965,9 +969,14 @@ function openServerSettings(server) {
     }
     
     // Reset to overview tab
-    modal.querySelectorAll('.settings-tab').forEach(t => t.classList.remove('active'));
+    modal.querySelectorAll('.settings-tab').forEach(t => {
+        t.classList.remove('active');
+        t.setAttribute('aria-selected', 'false');
+    });
     modal.querySelectorAll('.settings-panel').forEach(p => p.classList.remove('active'));
-    modal.querySelector('[data-tab="overview"]').classList.add('active');
+    const overviewTab = modal.querySelector('[data-tab="overview"]');
+    overviewTab.classList.add('active');
+    overviewTab.setAttribute('aria-selected', 'true');
     document.getElementById('panel-overview').classList.add('active');
     
     // AutoMod event handlers — wire ONCE per modal lifetime. This function
