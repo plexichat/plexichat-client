@@ -144,6 +144,12 @@ function createChannelItem(channel) {
     item.setAttribute('role', 'button');
     item.tabIndex = 0;
     item.setAttribute('aria-label', `${channel.channel_type} channel ${channel.name}`);
+    // The row is the only focusable trigger for its actions menu (Edit
+    // Channel / Create Invite / Slowmode / Mark as Read / Export Transcript /
+    // Delete Channel). Advertise the popup and expose the standard Shift+F10 /
+    // ContextMenu-key invocation so keyboard and screen-reader users can reach
+    // those actions without a right-click.
+    item.setAttribute('aria-haspopup', 'menu');
 
     const isVoice = channel.channel_type === 'voice' || channel.channel_type === 'stage';
     const icon = isVoice
@@ -195,6 +201,19 @@ function createChannelItem(channel) {
         }
     });
 
+    // A keyboard invocation reports clientX/clientY as 0,0. Anchor the menu to
+    // the focused row instead of pinning it to the viewport corner, matching
+    // the member, message, friend and voice-participant context menus.
+    item.addEventListener('keydown', (e) => {
+        if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return;
+        e.preventDefault();
+        const rect = typeof item.getBoundingClientRect === 'function'
+            ? item.getBoundingClientRect()
+            : null;
+        const x = rect ? rect.left + 16 : e.clientX;
+        const y = rect ? rect.top + Math.min(rect.height, 20) : e.clientY;
+        showChannelContextMenu({ clientX: x, clientY: y, preventDefault() {} }, channel);
+    });
     item.addEventListener('contextmenu', (e) => {
         if (typeof showChannelContextMenu === 'function') {
             showChannelContextMenu(e, channel);
