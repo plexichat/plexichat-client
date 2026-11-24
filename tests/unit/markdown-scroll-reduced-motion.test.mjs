@@ -16,6 +16,8 @@ const el = {
     classList: { remove() {}, add() {} },
     get offsetWidth() { return 120; },
     scrollIntoView(options) { scrolls.push(options); },
+    setAttribute() {},
+    focus() {},
 };
 
 globalThis.window = {

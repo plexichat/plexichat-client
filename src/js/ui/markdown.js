@@ -88,6 +88,11 @@ export function scrollToMessage(messageId) {
         // long animated scroll; normal-motion users keep the smooth one.
         const behavior = prefersReducedMotion() ? 'auto' : 'smooth';
         el.scrollIntoView({ behavior, block: "center" });
+        // Make the jump target programmatically focusable and move focus to it:
+        // scrolling alone leaves focus on the jump link, so the next Tab starts
+        // from the link rather than from the message the user just navigated to.
+        el.setAttribute('tabindex', '-1');
+        el.focus({ preventScroll: true });
         // Remove then re-add so the CSS animation restarts on repeated clicks.
         el.classList.remove("highlight");
         void el.offsetWidth;
