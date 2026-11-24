@@ -119,6 +119,14 @@
 .whiteboard-tool-btn:disabled {
     opacity: 0.35;
     cursor: default;
+
+    /* Opacity alone left disabled tool buttons indistinguishable to
+       colour-blind / low-vision users. A token-backed dashed outline is a
+       shape cue that survives without colour perception; `outline` takes no
+       layout space, so the 30x30 button keeps its box. Scoped to :disabled,
+       so the enabled state is untouched (hover is already :not(:disabled)). */
+    outline: 1px dashed var(--border, var(--text-secondary));
+    outline-offset: -1px;
 }
 
 .whiteboard-tool-btn:focus-visible {
