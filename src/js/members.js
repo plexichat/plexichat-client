@@ -412,7 +412,20 @@ function createMemberItem(member, roleColorIndex) {
         loadAvatarByUserId(avatarEl, userId);
     }
     
+    // The member row is the trigger for the actions menu (Manage Roles / Kick /
+    // Ban / Report ...), which has no other UI path. Make the trigger a
+    // keyboard target and expose the standard Shift+F10 / ContextMenu-key
+    // invocation so keyboard and screen-reader users can reach those actions
+    // without a right-click. Focus into/out of the menu itself is handled by
+    // ContextMenu.show()/hide().
+    item.tabIndex = 0;
+    item.setAttribute('aria-haspopup', 'menu');
     item.addEventListener('contextmenu', (e) => showMemberContextMenu(e, member));
+    item.addEventListener('keydown', (e) => {
+        if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return;
+        e.preventDefault();
+        showMemberContextMenu(e, member);
+    });
     item.addEventListener('click', () => showMemberProfile(member));
     
     return item;
@@ -444,7 +457,24 @@ function getMemberRoleColor(member, colorIndex) {
 
 function showMemberContextMenu(e, member) {
     e.preventDefault();
-    
+
+    // A keyboard invocation (Shift+F10 / Menu key) reports clientX/clientY as
+    // 0,0. Anchor the menu to the focused row instead of pinning it to the
+    // viewport corner, matching the message context menu's behaviour.
+    let x = e.clientX;
+    let y = e.clientY;
+    if (!x && !y) {
+        const target = e.currentTarget
+            || (e.target && typeof e.target.closest === 'function' ? e.target.closest('.member-item') : null);
+        const rect = target && typeof target.getBoundingClientRect === 'function'
+            ? target.getBoundingClientRect()
+            : null;
+        if (rect) {
+            x = rect.left + 16;
+            y = rect.top + Math.min(rect.height, 20);
+        }
+    }
+
     const isOwner = String(AppState.currentServer?.owner_id) === String(AppState.currentUser?.id);
     const isSelf = String(member.user_id || member.id) === String(AppState.currentUser?.id);
     
@@ -492,7 +522,7 @@ function showMemberContextMenu(e, member) {
         }
     }
     
-    ContextMenu.show(e.clientX, e.clientY, items);
+    ContextMenu.show(x, y, items);
 }
 
 /**
