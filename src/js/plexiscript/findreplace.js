@@ -54,11 +54,11 @@ export function createFindReplace(ctx) {
       state.findBarEl.className = "plexiscript-findbar";
       state.findBarEl.id = MODAL_ID + "-findbar";
       var html =
-        '<input type="text" class="plexiscript-find-input" id="' + MODAL_ID + '-find-input" placeholder="Find..." />' +
+        '<input type="text" class="plexiscript-find-input" id="' + MODAL_ID + '-find-input" placeholder="Find..." aria-label="Find" />' +
         '<span class="find-count" id="' + MODAL_ID + '-find-count">0</span>' +
         '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-prev" title="Previous"><i class="ph ph-arrow-up"></i></button>' +
         '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-next" title="Next"><i class="ph ph-arrow-down"></i></button>' +
-        '<input type="text" class="plexiscript-find-input" id="' + MODAL_ID + '-replace-input" placeholder="Replace..." />' +
+        '<input type="text" class="plexiscript-find-input" id="' + MODAL_ID + '-replace-input" placeholder="Replace..." aria-label="Replace with" />' +
         '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-replace" title="Replace">R</button>' +
         '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-replace-all" title="Replace All">All</button>' +
         '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-close" title="Close"><i class="ph ph-x"></i></button>';
