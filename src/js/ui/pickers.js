@@ -58,6 +58,24 @@ export function clearPickerHtmlCache() {
 }
 
 /**
+ * Hard cap on the number of server-controlled rows a picker may mount in one
+ * render. Emoji/sticker metadata reaches the client from REST *and* from the
+ * `GUILD_EMOJIS_UPDATE` / `GUILD_STICKERS_UPDATE` gateway events; neither is a
+ * trusted bound. Without a client-side ceiling a hostile or misconfigured
+ * server can force synchronous construction and insertion of an arbitrarily
+ * large innerHTML string on every open, tab click and list update, freezing
+ * the UI and exhausting memory. The static unicode categories are fixed-size
+ * and already memoized, so only the server-fed lists need capping. The server's
+ * own limits (tens of emojis, ~100 stickers per pack) sit well under this.
+ */
+export const PICKER_MAX_ITEMS = 500;
+
+/** Return at most `PICKER_MAX_ITEMS` rows of a server-fed list. */
+export function capPickerItems(items) {
+    return Array.isArray(items) ? items.slice(0, PICKER_MAX_ITEMS) : [];
+}
+
+/**
  * Roving-tabindex keyboard navigation for a flat picker-item grid.
  *
  * The emoji items are plain <div>s (one per emoji), so they get a single tab
@@ -200,7 +218,7 @@ export const EmojiPicker = {
             } else if (this.serverEmojis.length === 0) {
                 html += '<div class="emoji-empty">No server emojis available</div>';
             } else {
-                html += this.serverEmojis.map((e, idx) =>
+                html += capPickerItems(this.serverEmojis).map((e, idx) =>
                     `<div class="emoji-item custom-emoji" role="button" tabindex="${idx === 0 ? '0' : '-1'}" data-emoji="${escapeAttribute(`<:${e.name}:${e.id}>`)}" data-custom="true" title=":${escapeAttribute(e.name)}:">
                         <img src="${sanitizeUrl(getAuthenticatedMediaUrl(e.url))}" alt=":${escapeAttribute(e.name)}:" loading="lazy">
                     </div>`
@@ -306,7 +324,7 @@ export const EmojiPicker = {
         try {
             const result = await PlexiAPI.getServerEmojis(serverId);
             if (result && !result.error && Array.isArray(result)) {
-                this.serverEmojis = result.filter(e => e.available && e.url);
+                this.serverEmojis = capPickerItems(result.filter(e => e.available && e.url));
                 if (this.serverEmojis.length > 0 && this.currentCategory === 'Smileys') {
                     this.currentCategory = 'Server';
                 }
@@ -324,9 +342,9 @@ export const EmojiPicker = {
     },
 
     updateServerEmojis(serverId, emojis = []) {
-        const normalized = Array.isArray(emojis)
-            ? emojis.filter(e => e?.available && e?.url)
-            : [];
+        const normalized = capPickerItems(
+            Array.isArray(emojis) ? emojis.filter(e => e?.available && e?.url) : []
+        );
 
         if (serverId && typeof PlexiAPI !== 'undefined') {
             PlexiAPI.warmCache?.(`/servers/${serverId}/emojis`, normalized);
@@ -500,7 +518,7 @@ export const StickerPicker = {
         try {
             const result = await PlexiAPI.getServerStickers(serverId);
             if (result && !result.error && Array.isArray(result)) {
-                this.serverPacks = result;
+                this.serverPacks = capPickerItems(result);
                 if (this.serverPacks.length > 0) {
                     this.currentPackId = this.serverPacks[0].id;
                 }
@@ -556,7 +574,7 @@ export const StickerPicker = {
             return;
         }
 
-        const html = this.serverPacks.map(pack => {
+        const html = capPickerItems(this.serverPacks).map(pack => {
             const active = this.currentPackId === pack.id;
             return `<div class="emoji-tab${active ? ' active' : ''}" role="tab" aria-selected="${active ? 'true' : 'false'}" aria-label="${escapeAttribute(pack.name)}" data-pack-id="${escapeAttribute(pack.id)}" title="${escapeAttribute(pack.name)}"><i class="ph ph-package"></i></div>`;
         }).join('');
@@ -579,13 +597,17 @@ export const StickerPicker = {
         }
 
         const currentPack = this.serverPacks.find(p => p.id === this.currentPackId) || this.serverPacks[0];
+        // Each pack's `stickers` array is server-controlled too. Cap it at the
+        // render choke point so one oversized pack cannot mount an unbounded
+        // row list, and so a non-array value cannot throw here.
+        const stickers = capPickerItems(currentPack.stickers);
 
         let html = `<div class="emoji-category"><div class="emoji-category-title">${escapeHtml(currentPack.name)}</div><div class="emoji-category-grid sticker-grid-layout">`;
 
-        if (currentPack.stickers.length === 0) {
+        if (stickers.length === 0) {
              html += '<div class="emoji-empty">Pack is empty</div>';
         } else {
-            html += currentPack.stickers.map((s, idx) =>
+            html += stickers.map((s, idx) =>
                 `<div class="sticker-item" role="button" tabindex="${idx === 0 ? '0' : '-1'}" data-sticker-id="${escapeAttribute(s.id)}" title="${escapeAttribute(s.name)}" style="width: 80px; height: 80px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 5px;">
                     <img src="${sanitizeUrl(getAuthenticatedMediaUrl(s.url))}" alt="${escapeAttribute(s.name)}" loading="lazy" style="max-width: 100%; max-height: 100%; object-fit: contain;">
                 </div>`
