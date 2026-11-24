@@ -56,6 +56,7 @@ export function createQuickOpenPalette(ctx) {
     list.id = 'plexiscript-quick-open-v2-list';
     list.className = 'plexiscript-quick-open-list';
     list.setAttribute('role', 'listbox');
+    list.setAttribute('aria-label', 'Quick open files');
     panel.appendChild(list);
 
     var hint = document.createElement('div');
