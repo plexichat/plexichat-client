@@ -337,7 +337,32 @@ function writeStored(key, value) {
 // aria-describedby, and moves focus there. Messages reuse the same wording as
 // the banner so the two never disagree.
 const FIELD_ERROR_CLASS = "field-error";
+const FIELD_ERROR_HANDLER = Symbol("pcxFieldErrorHandler");
 const fieldErrorId = (inputId) => `${inputId}-error`;
+
+function detachFieldErrorHandler(element) {
+  const handler = element && element[FIELD_ERROR_HANDLER];
+  if (!handler) return;
+  element.removeEventListener("input", handler);
+  delete element[FIELD_ERROR_HANDLER];
+}
+
+// Clear one field's inline message, aria-invalid flag and aria-describedby
+// link, and detach its correction listener. Shared by the on-edit handler and
+// the submit-time sweep so listeners cannot accumulate across attempts.
+function clearFieldError(input) {
+  if (!input || !input.id) return;
+  const id = fieldErrorId(input.id);
+  const error = document.getElementById(id);
+  if (error) error.remove();
+  input.removeAttribute("aria-invalid");
+  const describedBy = (input.getAttribute("aria-describedby") || "")
+    .split(/\s+/)
+    .filter((token) => token && token !== id);
+  if (describedBy.length) input.setAttribute("aria-describedby", describedBy.join(" "));
+  else input.removeAttribute("aria-describedby");
+  detachFieldErrorHandler(input);
+}
 
 function clearFieldErrors() {
   const errors = Array.from(document.querySelectorAll(`.${FIELD_ERROR_CLASS}`));
@@ -345,6 +370,11 @@ function clearFieldErrors() {
   errors.forEach((el) => el.remove());
   document.querySelectorAll("[aria-invalid='true']").forEach((el) => {
     el.removeAttribute("aria-invalid");
+    detachFieldErrorHandler(el);
+  });
+  ids.forEach((id) => {
+    const inputId = id.endsWith("-error") ? id.slice(0, -"-error".length) : id;
+    detachFieldErrorHandler(document.getElementById(inputId));
   });
   if (!ids.length) return;
   document.querySelectorAll("[aria-describedby]").forEach((el) => {
@@ -359,6 +389,8 @@ function clearFieldErrors() {
 function showFieldError(inputId, message) {
   const input = document.getElementById(inputId);
   if (!input) return;
+  // Drop any flag/listener left by an earlier attempt before re-flagging.
+  clearFieldError(input);
   const id = fieldErrorId(inputId);
   let error = document.getElementById(id);
   if (!error) {
@@ -377,6 +409,14 @@ function showFieldError(inputId, message) {
   if (!describedBy.includes(id)) describedBy.push(id);
   input.setAttribute("aria-describedby", describedBy.join(" "));
   input.focus();
+
+  // A corrected value must stop reading as invalid immediately; waiting for
+  // the next submit leaves a stale inline error and aria-invalid on screen.
+  const onCorrection = () => {
+    if (input.getAttribute("aria-invalid") === "true") clearFieldError(input);
+  };
+  input[FIELD_ERROR_HANDLER] = onCorrection;
+  input.addEventListener("input", onCorrection);
 }
 
 async function handleRegisterSubmit() {
