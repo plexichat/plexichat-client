@@ -54,7 +54,11 @@ export function createBoardIo(ctx) {
       var title = state.artifact && state.artifact.title ? state.artifact.title : "Whiteboard";
       win.document.write("<!DOCTYPE html><html><head><meta charset='utf-8'><title>" + escapeHtmlText(title) + "</title>");
       win.document.write("<style>@page{margin:1cm}body{margin:0;display:flex;justify-content:center;align-items:center;height:100vh;background:#fff}img{max-width:100%;max-height:100vh;object-fit:contain}</style>");
-      win.document.write("</head><body><img src='" + dataURL + "'></body></html>");
+      // The snapshot <img> is the entire content of the printed page, not a
+      // decorative flourish, so it needs an accessible name. escapeHtmlText
+      // is the canonical five-character escaper and is safe in the
+      // single-quoted alt attribute (a clobbered bridge cannot inject markup).
+      win.document.write("</head><body><img src='" + dataURL + "' alt='" + escapeHtmlText(title) + "'></body></html>");
       win.document.close();
       win.print();
     };
