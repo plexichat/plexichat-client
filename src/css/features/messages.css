@@ -335,7 +335,7 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
 .message-text a,
 .message-link {
   text-decoration: underline;
-  text-decoration-color: currentColor;
+  text-decoration-color: currentcolor;
   text-underline-offset: var(--space-3xs);
 }
 
@@ -1205,6 +1205,17 @@ body.compact-mode .message-avatar {
   display: flex;
   padding: 12px;
   gap: 12px;
+}
+
+/* `.embed-body` is a flex child that held its min-content width, so a single
+   unbroken token in user-controlled embed text (title, description, footer or
+   field value) widened `.embed-content` past the card and was clipped by
+   `.message-embed`'s `overflow: hidden` on a ~320px screen (WCAG 1.4.10).
+   Let it shrink and break long tokens; word-spaced text is laid out exactly
+   as before, and every descendant inherits the wrap rule. */
+.message-embed .embed-body {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* ==================== Typing Indicator ==================== */
