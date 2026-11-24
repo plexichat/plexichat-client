@@ -352,6 +352,14 @@
     overflow-y: auto;
     margin: 0.4rem 0;
     padding-left: 1.25rem;
+
+    /* Reserve the global 6px scrollbar gutter up front. The list has no right
+       padding and each row is a zero-horizontal-padding flex row whose detail
+       column uses `margin-right: auto`, pushing the Retry button to the very
+       content edge. Without the gutter the bar paints over that button on
+       overlay-scrollbar platforms or pops in and shifts it 6px on classic ones.
+       Gutter-only: the 140px cap, left inset and row layout stay intact. */
+    scrollbar-gutter: stable;
 }
 
 .poff-item {
