@@ -177,6 +177,7 @@ async function renderServerList() {
     if (!homeItem) {
         homeItem = document.createElement('div');
         homeItem.className = 'server-item home' + (AppState.currentServer === null ? ' active' : '');
+        if (AppState.currentServer === null) homeItem.setAttribute('aria-current', 'page');
         homeItem.dataset.server = 'home';
         homeItem.title = 'Home - Direct Messages & Friends';
         homeItem.innerHTML = '<i class="ph ph-house"></i>';
@@ -184,8 +185,13 @@ async function renderServerList() {
         list.prepend(homeItem);
     } else {
         // Update active state
-        if (AppState.currentServer === null) homeItem.classList.add('active');
-        else homeItem.classList.remove('active');
+        if (AppState.currentServer === null) {
+            homeItem.classList.add('active');
+            homeItem.setAttribute('aria-current', 'page');
+        } else {
+            homeItem.classList.remove('active');
+            homeItem.removeAttribute('aria-current');
+        }
     }
 
     // Ensure Divider exists
@@ -229,11 +235,13 @@ async function renderServerList() {
         
         if (AppState.currentServer && String(AppState.currentServer.id) === serverId) {
             item.classList.add('active');
+            item.setAttribute('aria-current', 'page');
             serverActivity.delete(serverId);
             item.classList.remove('has-activity');
             item.querySelector('.activity-dot')?.remove();
         } else {
             item.classList.remove('active');
+            item.removeAttribute('aria-current');
             if (serverActivity.has(serverId)) {
                 if (!item.classList.contains('has-activity')) {
                     item.classList.add('has-activity');
@@ -296,7 +304,10 @@ function updateServerIcon(item, server) {
 
 async function _selectServer(serverId, autoSelectDefault = true) {
     console.log('[selectServer] Selecting server:', serverId);
-    document.querySelectorAll('.server-item').forEach(el => el.classList.remove('active'));
+    document.querySelectorAll('.server-item').forEach(el => {
+        el.classList.remove('active');
+        el.removeAttribute('aria-current');
+    });
     
     // Hide server settings button by default
     const serverSettingsBtn = document.getElementById('server-settings-btn');
@@ -317,6 +328,7 @@ async function _selectServer(serverId, autoSelectDefault = true) {
         if (AppState.currentServer === null && !autoSelectDefault) {
             AppState.currentChannel = null;
             document.querySelector('.server-item.home')?.classList.add('active');
+            document.querySelector('.server-item.home')?.setAttribute('aria-current', 'page');
             document.getElementById('channel-header').querySelector('h2').textContent = 'Direct Messages';
             document.getElementById('members-sidebar')?.classList.add('hidden');
             mobileMembersBtn?.classList.add('hidden');
@@ -335,6 +347,7 @@ async function _selectServer(serverId, autoSelectDefault = true) {
         AppState.currentServer = null;
         AppState.currentChannel = null;
         document.querySelector('.server-item.home')?.classList.add('active');
+        document.querySelector('.server-item.home')?.setAttribute('aria-current', 'page');
         document.getElementById('channel-header').querySelector('h2').textContent = 'Direct Messages';
         document.getElementById('members-sidebar')?.classList.add('hidden');
         mobileMembersBtn?.classList.add('hidden');
@@ -385,7 +398,9 @@ async function _selectServer(serverId, autoSelectDefault = true) {
     AppState.currentServer = server;
     // Clear current channel when switching servers to avoid showing old DM
     AppState.currentChannel = null;
-    document.querySelector(`[data-server-id="${escapeCssSelector(serverId)}"]`)?.classList.add('active');
+    const activeServerItem = document.querySelector(`[data-server-id="${escapeCssSelector(serverId)}"]`);
+    activeServerItem?.classList.add('active');
+    activeServerItem?.setAttribute('aria-current', 'page');
     
     const header = document.getElementById('channel-header');
     if (header) {
