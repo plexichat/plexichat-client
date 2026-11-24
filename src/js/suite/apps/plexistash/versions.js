@@ -121,6 +121,8 @@ export function createRestoreDialog({
     dialog.setAttribute('aria-label', 'Restore version confirmation');
 
     const heading = document.createElement('strong');
+    heading.setAttribute('role', 'heading');
+    heading.setAttribute('aria-level', '2');
     heading.textContent = 'Restore this version?';
     const message = document.createElement('p');
     const stamp = displayValue('created_at', version.created_at);
