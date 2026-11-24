@@ -48,7 +48,7 @@ test('focus is trapped inside a share dialog with a permission matrix', () => {
     key(dialog, 'Tab');
     assert.ok(document.activeElement === close, 'Tab from last wraps to first');
     key(dialog, 'Tab', { shiftKey: true });
-    assert.equal(document.activeElement, focusables[focusables.length - 1], 'Shift+Tab wraps to last');
+    assert.ok(document.activeElement === focusables[focusables.length - 1], 'Shift+Tab wraps to last');
     key(dialog, 'Escape');
     assert.equal(escaped, 1);
     detach();

@@ -138,9 +138,9 @@ test('only the changed message is rebuilt on a repaint', () => {
     assert.equal(stats.reused, 3, 'other rows reused');
     assert.equal(createCalls, 1);
     const after = [...list.querySelectorAll('.message')];
-    assert.equal(after[0], before[0]);
-    assert.equal(after[1], before[1]);
-    assert.notEqual(after[2], before[2]);
-    assert.equal(after[3], before[3]);
+    assert.ok(after[0] === before[0]);
+    assert.ok(after[1] === before[1]);
+    assert.ok(after[2] !== before[2]);
+    assert.ok(after[3] === before[3]);
     assert.match(after[2].textContent, /edited body/);
 });

@@ -96,7 +96,7 @@ test('renderNotifications resolves all avatar rows with at most one DOM lookup',
     const mounted = [...list().querySelectorAll('.notification-avatar')];
     assert.equal(mounted.length, N);
     for (let i = 0; i < N; i++) {
-        assert.equal(avatarCalls[i].el, mounted[i], `row ${i} avatar is the mounted element`);
+        assert.ok(avatarCalls[i].el === mounted[i], `row ${i} avatar is the mounted element`);
         assert.equal(
             avatarCalls[i].info.id,
             manager.notifications[i].sender_id,
@@ -139,7 +139,7 @@ test('avatar index is rebuilt from the current DOM, so an account switch cannot 
     assert.equal(mounted.length, 4);
     assert.ok(!mounted.includes(stale), 'the stale row is not part of the current index');
     for (let i = 0; i < 4; i++) {
-        assert.equal(avatarCalls[i].el, mounted[i], 'no stale element from the previous account is touched');
+        assert.ok(avatarCalls[i].el === mounted[i], 'no stale element from the previous account is touched');
         assert.equal(avatarCalls[i].info.id, `acctB-sender-${i}`);
     }
 });
