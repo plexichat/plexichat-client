@@ -85,6 +85,15 @@
 .friend-actions .btn-accept:disabled {
     opacity: 0.6;
     cursor: not-allowed;
+
+    /* Opacity alone is not a non-colour cue: colour-blind / low-vision users
+       cannot tell a disabled action from an enabled one. A dashed outline is
+       a shape cue that survives without colour perception; `outline` is
+       layout-neutral (this button has `border: none`) and scoped to
+       `:disabled`, so the enabled button and its hover affordance are
+       untouched. */
+    outline: 1px dashed var(--border-strong);
+    outline-offset: -1px;
 }
 
 .friend-actions .btn-decline {
