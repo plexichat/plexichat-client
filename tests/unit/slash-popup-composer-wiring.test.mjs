@@ -46,7 +46,7 @@ function loadComposer() {
     'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout',
     'sendTypingIndicator', 'stopTypingIndicator',
     'openPollComposerGlobal', 'clearAttachmentPreviews',
-    'renderAttachmentPreviews', 'queueAttachmentError',
+    'renderAttachmentPreviews', 'queueAttachmentError', 'wireInviteCopy',
     'SLASH_COMMANDS', 'SLASH_MODES', 'filterSlashCommands', 'getSlashPopupState',
     composerSrc + '\nreturn { setupComposerListeners };',
   );
@@ -57,7 +57,7 @@ function loadComposer() {
     (fn) => { fn(); return 1; }, noop,
     (fn) => { fn(); return 1; }, noop,
     noop, noop,
-    noop, noop, noop, noop,
+    noop, noop, noop, noop, noop,
     SLASH_COMMANDS, SLASH_MODES, filterSlashCommands, getSlashPopupState,
   );
 
