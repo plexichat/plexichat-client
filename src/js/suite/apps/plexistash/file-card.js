@@ -106,6 +106,29 @@ export function createAccessibleFileCard({
 }
 
 /**
+ * Apply a sort state to an existing header row.
+ *
+ * `aria-sort` is what assistive tech announces for a sortable column, so it has
+ * to follow the sort state rather than only describe the initial render. Only
+ * the active column carries a direction; every sibling is reset to `none`.
+ *
+ * @param {HTMLElement} row
+ * @param {string} sort
+ * @param {'ascending'|'descending'} direction
+ */
+export function applySortState(row, sort, direction) {
+    for (const cell of row.querySelectorAll('[role="columnheader"]')) {
+        const key = cell.querySelector('[data-sort-key]')?.dataset.sortKey;
+        const active = key === sort;
+        cell.setAttribute('aria-sort', active ? direction : 'none');
+        const button = cell.querySelector('button');
+        button?.classList.toggle('is-active', active);
+        const arrow = button?.querySelector('.plexistash-sort-arrow');
+        if (arrow) arrow.textContent = active ? (direction === 'ascending' ? '↑' : '↓') : '';
+    }
+}
+
+/**
  * Render a sortable column header row for the Stash list view.
  *
  * @param {{columns?: Array<{key: string, label: string}>, sort?: string,
@@ -124,12 +147,13 @@ export function createSortableHeader({
     row.setAttribute('role', 'row');
     row.setAttribute('aria-label', 'Sort files by column');
 
+    let currentSort = sort;
+    let currentDirection = direction;
+
     for (const column of columns) {
         const cell = document.createElement('div');
         cell.className = 'plexistash-sort-header-cell';
         cell.setAttribute('role', 'columnheader');
-        const active = column.key === sort;
-        cell.setAttribute('aria-sort', active ? direction : 'none');
 
         const button = document.createElement('button');
         button.type = 'button';
@@ -137,18 +161,20 @@ export function createSortableHeader({
         button.dataset.sortKey = column.key;
         button.textContent = column.label;
         button.setAttribute('aria-label', `Sort by ${column.label}`);
-        if (active) button.classList.add('is-active');
         const arrow = document.createElement('span');
         arrow.className = 'plexistash-sort-arrow';
         arrow.setAttribute('aria-hidden', 'true');
-        arrow.textContent = active ? (direction === 'ascending' ? '↑' : '↓') : '';
         button.appendChild(arrow);
         button.addEventListener('click', () => {
-            const next = getNextSort(sort, direction, column.key);
+            const next = getNextSort(currentSort, currentDirection, column.key);
+            currentSort = next.key;
+            currentDirection = next.direction;
+            applySortState(row, currentSort, currentDirection);
             onSort?.(next.key, next.direction);
         });
         cell.appendChild(button);
         row.appendChild(cell);
     }
+    applySortState(row, currentSort, currentDirection);
     return row;
 }
