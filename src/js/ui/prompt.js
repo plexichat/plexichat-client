@@ -90,18 +90,29 @@ export function showPrompt(options = {}) {
         onClose: () => {
             form.removeEventListener('submit', onSubmit);
             cancelButton.removeEventListener('click', onCancel);
+            input.removeEventListener('input', onInput);
             input.removeEventListener('keydown', onInputKeydown);
         },
     });
     dialog.footer.append(cancelButton, submitButton);
+
+    function clearError() {
+        errorEl.textContent = '';
+        input.removeAttribute('aria-invalid');
+    }
+
+    // A rejected value stays flagged until the user edits it. Clearing on
+    // input (without re-validating) avoids a fresh error on every keystroke.
+    function onInput() {
+        if (input.getAttribute('aria-invalid') === 'true') clearError();
+    }
 
     async function onSubmit(event) {
         if (event) event.preventDefault();
         if (pending || !dialog.isOpen) return;
         pending = true;
         submitButton.disabled = true;
-        errorEl.textContent = '';
-        input.removeAttribute('aria-invalid');
+        clearError();
 
         let errorMessage = null;
         if (typeof validate === 'function') {
@@ -139,6 +150,7 @@ export function showPrompt(options = {}) {
 
     form.addEventListener('submit', onSubmit);
     cancelButton.addEventListener('click', onCancel);
+    input.addEventListener('input', onInput);
     input.addEventListener('keydown', onInputKeydown);
     dialog.open();
 
