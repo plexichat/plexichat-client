@@ -243,7 +243,12 @@ input[type="color"] {
     width: 60px;
     height: 36px;
     padding: 2px;
-    border: 1px solid var(--border);
+
+    /* SC 1.4.11: this 1px edge is the only thing that identifies the swatch
+       against --bg-primary. `var(--border)` sat at 1.09–1.40:1 here, and even
+       `var(--border-strong)` only reaches 2.27:1; --text-muted is the lowest
+       existing token that clears 3:1 in all nine themes (5.30–8.00:1). */
+    border: 1px solid var(--text-muted);
     border-radius: var(--radius);
     background: var(--bg-primary);
     cursor: pointer;
