@@ -89,11 +89,14 @@ export function wireRibbonActions() {
     if (!container) return;
     ensureAccessibleNames(document);
 
+    var tabs = Array.prototype.slice.call(container.querySelectorAll(".plexiscribe-ribbon-tab"));
     var tablist = container.querySelector(".plexiscribe-ribbon-tabs");
     if (tablist) tablist.setAttribute("role", "tablist");
-    container.querySelectorAll(".plexiscribe-ribbon-tab").forEach(function (t) {
+    tabs.forEach(function (t) {
+        var active = t.classList.contains("active");
         t.setAttribute("role", "tab");
-        t.setAttribute("aria-selected", t.classList.contains("active") ? "true" : "false");
+        t.setAttribute("aria-selected", active ? "true" : "false");
+        t.setAttribute("tabindex", active ? "0" : "-1");
     });
     container.querySelectorAll(".plexiscribe-ribbon-panel").forEach(function (p) {
         p.setAttribute("role", "tabpanel");
@@ -106,18 +109,45 @@ export function wireRibbonActions() {
 
     // Wire ribbon tab switching (Home / Insert / Layout / Review) so the
     // non-default tabs (including the Revision History action) are reachable.
-    container.querySelectorAll(".plexiscribe-ribbon-tab").forEach(function (tab) {
+    function selectRibbonTab(tab) {
+        var target = tab.getAttribute("data-tab");
+        tabs.forEach(function (t) {
+            var active = t === tab;
+            t.classList.toggle("active", active);
+            t.setAttribute("aria-selected", active ? "true" : "false");
+            t.setAttribute("tabindex", active ? "0" : "-1");
+        });
+        container.querySelectorAll(".plexiscribe-ribbon-panel").forEach(function (panel) {
+            panel.classList.toggle("active", panel.getAttribute("data-panel") === target);
+        });
+    }
+
+    tabs.forEach(function (tab) {
         tab.addEventListener("click", function () {
-            var target = tab.getAttribute("data-tab");
-            container.querySelectorAll(".plexiscribe-ribbon-tab").forEach(function (t) {
-                t.classList.toggle("active", t === tab);
-                t.setAttribute("aria-selected", t === tab ? "true" : "false");
-            });
-            container.querySelectorAll(".plexiscribe-ribbon-panel").forEach(function (panel) {
-                panel.classList.toggle("active", panel.getAttribute("data-panel") === target);
-            });
+            selectRibbonTab(tab);
         });
     });
+
+    // The tablist is a single Tab stop: arrows move focus between tabs (with
+    // automatic activation) and Home/End jump to the first/last tab.
+    if (tablist) {
+        tablist.addEventListener("keydown", function (event) {
+            var current = event.target.closest && event.target.closest(".plexiscribe-ribbon-tab");
+            if (!current || tabs.indexOf(current) < 0) return;
+            var index = tabs.indexOf(current);
+            var next;
+            switch (event.key) {
+                case "ArrowRight": next = (index + 1) % tabs.length; break;
+                case "ArrowLeft": next = (index - 1 + tabs.length) % tabs.length; break;
+                case "Home": next = 0; break;
+                case "End": next = tabs.length - 1; break;
+                default: return;
+            }
+            event.preventDefault();
+            selectRibbonTab(tabs[next]);
+            tabs[next].focus();
+        });
+    }
 
     container.querySelectorAll("[data-action]").forEach(function (el) {
         el.addEventListener("click", async function (_e) {
