@@ -37,7 +37,11 @@ globalThis.window = window;
 globalThis.document = window.document;
 
 const identity = (v) => String(v ?? '');
-window.sanitizeUrl = identity;
+// Use a distinct sentinel for the sanitizeUrl bridge, not `identity`: the
+// static sanitizer legitimately preserves this URL's quote (see the header),
+// so an identity bridge returns the *same* string and the non-delegation
+// guard below fails vacuously. A sentinel makes that guard meaningful.
+window.sanitizeUrl = () => 'CLOBBERED_BRIDGE';
 window.escapeHtml = identity;
 window.escapeAttribute = identity;
 
