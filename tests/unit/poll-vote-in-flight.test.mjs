@@ -74,6 +74,8 @@ function harness() {
             return [];
         },
         addEventListener() {},
+        setAttribute() {},
+        removeAttribute() {},
     };
     const message = { id: 'm1' };
     setup(element, message);
