@@ -1349,6 +1349,13 @@ body.compact-mode .message-avatar {
 .interaction-button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+
+  /* Opacity alone left disabled bot buttons indistinguishable to
+     colour-blind / low-vision users. Switch the solid border to a dashed one
+     as a shape cue that survives without colour perception; border-width and
+     the per-style border colour are untouched, and the hover lift is already
+     scoped to `:not(:disabled)`, so the enabled button is unchanged. */
+  border-style: dashed;
 }
 
 .interaction-button.loading {
