@@ -4,6 +4,10 @@
 
 import { announceTranscriptStatus, syncTranscriptLiveOwner } from './transcript-live-status.js';
 
+// One Enter-to-submit listener per modal body, replaced on every open so a
+// reopened dialog never accumulates duplicate handlers.
+const enterHandlers = new WeakMap();
+
 /**
  * Show the transcript export modal for a channel.
  */
@@ -24,7 +28,26 @@ export function showTranscriptExportModal(channelId) {
     const submitBtn = document.getElementById('export-submit-btn');
     const newBtn = submitBtn.cloneNode(true);
     submitBtn.parentNode.replaceChild(newBtn, submitBtn);
-    newBtn.addEventListener('click', async () => {
+    newBtn.addEventListener('click', submitExport);
+
+    // This dialog is not a <form>, so Enter on the format/date controls would
+    // otherwise do nothing. Route it to the same action as the Export button;
+    // native buttons and links keep their own activation.
+    const body = modal.querySelector('.modal-body');
+    if (body) {
+        const previous = enterHandlers.get(body);
+        if (previous) body.removeEventListener('keydown', previous);
+        const onEnter = (event) => {
+            if (event.key !== 'Enter') return;
+            if (event.target.closest('button, a[href]')) return;
+            event.preventDefault();
+            submitExport();
+        };
+        enterHandlers.set(body, onEnter);
+        body.addEventListener('keydown', onEnter);
+    }
+
+    async function submitExport() {
         // Observe the export live region's owner at point of use; a same-tab
         // account switch clears a prior account's outcome even when the shared
         // reconciliation hook is unavailable.
@@ -105,7 +128,7 @@ export function showTranscriptExportModal(channelId) {
             document.getElementById('export-modal-actions').classList.remove('hidden');
             announceTranscriptStatus(message);
         }
-    });
+    }
 
     window.openModal('export-transcript-modal');
 }
