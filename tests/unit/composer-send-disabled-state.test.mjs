@@ -46,6 +46,20 @@ test('disabled rule cancels the enabled hover lift/glow', () => {
     assert.match(rule, /box-shadow:\s*none/, 'must neutralise the :hover accent glow');
 });
 
+test('disabled send button carries a non-colour shape cue', () => {
+    const rule = composerSendDisabledRule(BUTTONS_CSS);
+    // The disabled fill/icon are muted through colour tokens alone, leaving
+    // colour-blind and low-vision users no way to tell the busy state from the
+    // enabled accent button. A dashed border is a shape cue that survives
+    // without colour perception; it is scoped to :disabled so the enabled
+    // button is untouched.
+    assert.match(
+        rule,
+        /border:\s*1px dashed var\(--border-strong\)/,
+        'disabled state must add a dashed border, not rely on muted colour alone',
+    );
+});
+
 test('disabled styling uses tokens/keywords, not hard-coded colour literals', () => {
     const rule = composerSendDisabledRule(BUTTONS_CSS);
     assert.doesNotMatch(
