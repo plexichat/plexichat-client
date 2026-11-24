@@ -24,7 +24,16 @@ export async function handleStatusSubmit(e) {
 
     writeLocalSetting('plexichat-connected-status', status);
 
-    const result = await PlexiAPI.updatePresence(status, customStatus || null, customEmoji || null);
+    let result;
+    try {
+        result = await PlexiAPI.updatePresence(status, customStatus || null, customEmoji || null);
+    } catch (err) {
+        // PlexiAPI.request throws on a network/fetch failure (it only resolves
+        // with `{error}` for HTTP responses). Without this catch a dropped
+        // connection left the user with no feedback at all.
+        window.showToast('Failed to update status: ' + (err?.message || String(err)), 'error');
+        return;
+    }
 
     if (result.error) {
         window.showToast('Failed to update status: ' + result.error.message, 'error');
@@ -54,7 +63,15 @@ export async function handlePresenceSubmit(e) {
 
     writeLocalSetting('plexichat-connected-status', status);
 
-    const result = await PlexiAPI.updatePresence(status);
+    let result;
+    try {
+        result = await PlexiAPI.updatePresence(status);
+    } catch (err) {
+        // Mirror handleStatusSubmit: a thrown network error must not vanish
+        // with an unhandled rejection and no visible feedback.
+        window.showToast('Failed to update presence: ' + (err?.message || String(err)), 'error');
+        return;
+    }
 
     if (result.error) {
         window.showToast('Failed to update presence: ' + result.error.message, 'error');
