@@ -139,6 +139,8 @@ export function createDeleteDialog({
     const headIcon = icon('trash');
     headIcon.classList.add('plexistash-dialog-head-icon');
     const heading = document.createElement('strong');
+    heading.setAttribute('role', 'heading');
+    heading.setAttribute('aria-level', '2');
     heading.textContent = `Move ${total === 1 ? 'this item' : plural} to trash?`;
     head.append(headIcon, heading);
 
