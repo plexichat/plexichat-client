@@ -58,8 +58,53 @@ export async function showScheduledMessagesModal() {
             </div>
         `;
         document.body.appendChild(modal);
-        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
-        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => modal.classList.add('hidden')));
+
+        // This dialog is shown/hidden directly (it is not routed through the
+        // shared openModal/closeModal stack), so it owns its focus handling.
+        // Remember the opener on each open, move focus into the dialog, and put
+        // it back on close. Helpers live on the cached modal element so repeat
+        // opens reuse the same bound handlers instead of stacking listeners.
+        const FOCUSABLE_SELECTOR = [
+            'a[href]',
+            'button:not([disabled])',
+            'input:not([disabled]):not([type="hidden"])',
+            'select:not([disabled])',
+            'textarea:not([disabled])',
+            '[tabindex]:not([tabindex="-1"])',
+        ].join(', ');
+        modal._focusFirst = () => {
+            const target = Array.from(modal.querySelectorAll(FOCUSABLE_SELECTOR)).find(
+                (el) => !el.disabled
+                    && el.getAttribute('aria-hidden') !== 'true'
+                    && !el.closest('[hidden]')
+                    && !el.closest('[aria-hidden="true"]'),
+            ) || modal;
+            if (typeof target.focus === 'function') target.focus();
+        };
+        const close = () => {
+            modal.classList.add('hidden');
+            const previous = modal._returnFocus;
+            modal._returnFocus = null;
+            if (previous && typeof previous.focus === 'function' && document.contains(previous)) {
+                previous.focus();
+            }
+        };
+        modal._close = close;
+
+        // Escape is the standard dismissal key for a role="dialog". This modal
+        // owns its own show/hide, so the central Escape handler never sees it.
+        // Bind one document-level listener, once, that routes Escape through
+        // the same close path as the X / overlay -- restoring the opener's
+        // focus -- and never leaks across repeat opens.
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape') return;
+            if (modal.classList.contains('hidden')) return;
+            e.preventDefault();
+            close();
+        });
+
+        modal.querySelector('.modal-overlay').addEventListener('click', close);
+        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
         modal.querySelector('#create-scheduled-msg-btn').addEventListener('click', () => {
             showCreateScheduledMessageForm();
         });
@@ -124,7 +169,9 @@ export async function showScheduledMessagesModal() {
         }
     }
 
+    modal._returnFocus = document.activeElement;
     modal.classList.remove('hidden');
+    modal._focusFirst();
 }
 
 export function showCreateScheduledMessageForm() {
