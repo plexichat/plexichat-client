@@ -17,6 +17,32 @@ export function setupFeedbackForm() {
     const charCount = document.getElementById('feedback-char-count');
     const stars = document.querySelectorAll('#feedback-rating-stars .star');
     const ratingInput = document.getElementById('feedback-rating');
+    const error = document.getElementById('feedback-error');
+
+    // The visible validation error lives in #feedback-error, outside the
+    // textarea's form group. Wire it to the field so assistive tech announces
+    // both that the control is invalid and what went wrong. Keep an existing
+    // aria-describedby list intact (e.g. a hint from the markup).
+    function showFeedbackError(message) {
+        if (error) error.textContent = message || '';
+        if (!content) return;
+        if (message) content.setAttribute('aria-invalid', 'true');
+        else content.removeAttribute('aria-invalid');
+    }
+
+    if (content && error) {
+        if (!error.id) error.id = 'feedback-error';
+        const describedBy = (content.getAttribute('aria-describedby') || '')
+            .split(/\s+/)
+            .filter(Boolean);
+        if (!describedBy.includes(error.id)) {
+            describedBy.push(error.id);
+            content.setAttribute('aria-describedby', describedBy.join(' '));
+        }
+        // Reset paths (form.reset() after a successful submit, or a caller
+        // reopening the form) must not leave a stale invalid state behind.
+        form?.addEventListener('reset', () => showFeedbackError(''));
+    }
 
     content?.addEventListener('input', () => {
         if (charCount) charCount.textContent = content.value.length;
@@ -61,21 +87,20 @@ export function setupFeedbackForm() {
         e.preventDefault();
 
         const submitBtn = document.getElementById('submit-feedback-btn');
-        const error = document.getElementById('feedback-error');
 
         const feedbackContent = content.value.trim();
         const category = document.getElementById('feedback-category').value;
         const rating = ratingInput.value ? parseInt(ratingInput.value) : null;
 
         if (feedbackContent.length < 10) {
-            error.textContent = 'Feedback must be at least 10 characters';
+            showFeedbackError('Feedback must be at least 10 characters');
             return;
         }
 
         submitBtn.disabled = true;
         submitBtn.dataset.originalText = 'Submit Feedback';
         submitBtn.innerHTML = window.renderSpinner('sm') + ' Submitting...';
-        error.textContent = '';
+        showFeedbackError('');
 
         try {
             const result = await PlexiAPI.request('POST', '/feedback', {
@@ -85,8 +110,9 @@ export function setupFeedbackForm() {
             });
 
             if (result.error) {
-                error.textContent = result.error.message || 'Failed to submit feedback';
+                showFeedbackError(result.error.message || 'Failed to submit feedback');
             } else {
+                showFeedbackError('');
                 window.showToast('Thank you for your feedback!', 'success');
                 form.reset();
                 if (charCount) charCount.textContent = '0';
@@ -96,7 +122,7 @@ export function setupFeedbackForm() {
                 loadFeedbackStatus();
             }
         } catch {
-            error.textContent = 'Failed to submit feedback. Please try again.';
+            showFeedbackError('Failed to submit feedback. Please try again.');
         } finally {
             submitBtn.disabled = false;
             submitBtn.textContent = 'Submit Feedback';
