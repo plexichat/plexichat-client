@@ -21,6 +21,13 @@ import { credentialFingerprint } from "./api/request-dedup.js";
 // artifact field reaches an `innerHTML` template through this escaper.
 import { escapeHtml as escapeHtmlText } from "./ui/sanitize.js";
 
+/** True when the user asked the OS to minimise non-essential motion. */
+function prefersReducedMotion() {
+  return typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 var ArtifactsPane = (function () {
   "use strict";
 
@@ -500,7 +507,10 @@ var ArtifactsPane = (function () {
       }
       return;
     }
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    // A CSS @media rule cannot override a JS scroll behavior option. Use an
+    // instant jump for reduced-motion users; everyone else keeps the smooth one.
+    const behavior = prefersReducedMotion() ? 'auto' : 'smooth';
+    el.scrollIntoView({ behavior, block: "center" });
     el.classList.add("artifact-message-highlight");
     setTimeout(() => el.classList.remove("artifact-message-highlight"), 2000);
   }

@@ -44,6 +44,13 @@ import {
   openCreateRoleModal,
 } from './server-roles.js';
 
+/** True when the user asked the OS to minimise non-essential motion. */
+function prefersReducedMotion() {
+  return typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 const MAX_REACTIONS_MIN = 1;
 const MAX_REACTIONS_MAX = 100;
 const MAX_REACTIONS_DEFAULT = 20;
@@ -972,7 +979,11 @@ function openServerSettings(server) {
         modal.querySelector('#create-automod-rule-btn')?.addEventListener('click', () => {
             resetAutomodEditor();
             document.getElementById('automod-editor-section').classList.remove('hidden');
-            document.getElementById('automod-editor-section').scrollIntoView({ behavior: 'smooth' });
+            // A CSS @media rule cannot override a JS scroll behavior option.
+            // Use an instant jump for reduced-motion users; everyone else
+            // keeps the smooth scroll.
+            const behavior = prefersReducedMotion() ? 'auto' : 'smooth';
+            document.getElementById('automod-editor-section').scrollIntoView({ behavior });
         });
 
         modal.querySelector('#automod-rule-type')?.addEventListener('change', (e) => {

@@ -7,6 +7,13 @@
 // attribute-breakout / stored-XSS sink.
 import { escapeHtml, escapeAttribute } from './ui/sanitize.js';
 
+/** True when the user asked the OS to minimise non-essential motion. */
+function prefersReducedMotion() {
+    return typeof window !== 'undefined'
+        && typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 /**
  * Plexichat Mobile Theme Handler
  * Auto-detects mobile devices and applies mobile-specific layout.
@@ -199,7 +206,10 @@ var MobileManager = window.MobileManager || {
         requestAnimationFrame(() => {
             setTimeout(() => {
                 if (inputContainer) {
-                    inputContainer.scrollIntoView({ block: 'end', behavior: 'smooth' });
+                    // A CSS @media rule cannot override a JS scroll behavior
+                    // option. Use an instant jump for reduced-motion users.
+                    const behavior = prefersReducedMotion() ? 'auto' : 'smooth';
+                    inputContainer.scrollIntoView({ block: 'end', behavior });
                 }
                 // Also scroll messages to bottom
                 const messagesContainer = document.getElementById('messages-container');
