@@ -77,6 +77,7 @@ function openCreateRoleModal(serverId) {
     modal.querySelectorAll('.perm-checkbox').forEach(cb => cb.checked = false);
     
     document.getElementById('role-error').textContent = '';
+    nameInput.removeAttribute('aria-invalid');
     modal.classList.remove('hidden');
 }
 
@@ -112,6 +113,7 @@ function openEditRoleModal(serverId, role) {
     });
     
     document.getElementById('role-error').textContent = '';
+    nameInput.removeAttribute('aria-invalid');
     modal.classList.remove('hidden');
 }
 
@@ -156,7 +158,7 @@ function createRoleModal() {
             <form id="role-form">
                 <div class="form-group">
                     <label for="role-name">Role Name</label>
-                    <input type="text" id="role-name" required minlength="1" maxlength="100" value="New Role">
+                    <input type="text" id="role-name" required minlength="1" maxlength="100" value="New Role" aria-describedby="role-error">
                     <div class="input-hint" id="role-name-hint"></div>
                 </div>
                 <div class="form-group">
@@ -210,6 +212,12 @@ function createRoleModal() {
         const serverId = modal.dataset.serverId;
         const roleId = modal.dataset.roleId;
         const error = document.getElementById('role-error');
+        const nameInput = document.getElementById('role-name');
+        function showRoleError(message) {
+            error.textContent = message || '';
+            if (message) nameInput.setAttribute('aria-invalid', 'true');
+            else nameInput.removeAttribute('aria-invalid');
+        }
         
         const perms = {};
         modal.querySelectorAll('.perm-checkbox').forEach(cb => {
@@ -225,7 +233,7 @@ function createRoleModal() {
         };
         
         if (!data.name) {
-            error.textContent = 'Role name is required';
+            showRoleError('Role name is required');
             return;
         }
         
@@ -237,7 +245,7 @@ function createRoleModal() {
         }
         
         if (result.error) {
-            error.textContent = result.error.message || 'Failed to save role';
+            showRoleError(result.error.message || 'Failed to save role');
             return;
         }
         
