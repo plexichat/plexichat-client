@@ -686,3 +686,13 @@ body.settings-page.mobile-layout .backup-codes-grid {
         grid-template-columns: 1fr !important;
     }
 }
+
+/* The mobile settings sidebar slides in over 250ms. That travel is decorative:
+   the .open end state carries the meaning, so reduced-motion users get the same
+   panel without the motion. Scoped to the sidebar only; normal-motion users
+   keep the original transform tween. */
+@media (prefers-reduced-motion: reduce) {
+    body.settings-page.mobile-layout .settings-sidebar {
+        transition-duration: 0.01ms !important;
+    }
+}
