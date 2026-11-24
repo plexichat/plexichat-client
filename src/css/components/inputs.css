@@ -26,7 +26,13 @@
     width: 100%;
     padding: 12px;
     background: var(--bg-primary);
-    border: 1px solid color-mix(in srgb, var(--border) 65%, var(--text-muted) 35%);
+
+    /* SC 1.4.11: this 1px edge is the only thing that identifies the field
+       against --bg-primary. The old `var(--border)` sat at ~1.4:1, and the
+       later 65/35 mix with --text-muted still landed below 3:1 in 8 of the
+       9 themes (midnight ~1.75:1). --text-muted is the existing contrast
+       token (also used for the scrollbar thumb), clearing 5.3:1+ everywhere. */
+    border: 1px solid var(--text-muted);
     border-radius: var(--radius);
     color: var(--text-primary);
     font-size: var(--text-sm);
