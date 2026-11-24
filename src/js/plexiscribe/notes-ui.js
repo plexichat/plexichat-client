@@ -261,6 +261,12 @@ export function createNotesUi(ctx) {
     }
     var behavior = prefersReducedMotion() ? 'auto' : 'smooth';
     sup.scrollIntoView({ block: "center", behavior: behavior });
+    // Scrolling alone leaves focus on the jump button in the notes panel, so
+    // the next Tab starts from the button rather than from the reference the
+    // user just navigated to. Make the anchor programmatically focusable and
+    // move focus to it without triggering a second scroll.
+    if (typeof sup.setAttribute === "function") sup.setAttribute("tabindex", "-1");
+    if (typeof sup.focus === "function") sup.focus({ preventScroll: true });
   }
 
   function renderNotes() {
