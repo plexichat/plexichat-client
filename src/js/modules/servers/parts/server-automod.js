@@ -25,6 +25,13 @@ import {
 
 // ==================== AutoMod Management ====================
 
+/** True when the user asked the OS to minimise non-essential motion. */
+function prefersReducedMotion() {
+    return typeof window !== 'undefined'
+        && typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 let currentEditingRuleId = null;
 
 async function loadServerAutomod(serverId) {
@@ -396,7 +403,11 @@ async function editAutomodRule(serverId, ruleId) {
     }
     
     document.getElementById('automod-editor-section').classList.remove('hidden');
-    document.getElementById('automod-editor-section').scrollIntoView({ behavior: 'smooth' });
+    // A CSS @media rule cannot override a JS scroll behavior option. Fall
+    // back to an instant jump for reduced-motion users; everyone else keeps
+    // the smooth scroll.
+    const behavior = prefersReducedMotion() ? 'auto' : 'smooth';
+    document.getElementById('automod-editor-section').scrollIntoView({ behavior });
 }
 
 async function saveAutomodRule(serverId) {
