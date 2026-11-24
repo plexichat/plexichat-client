@@ -20,26 +20,75 @@ export function initFriendModalTabs() {
     const tabs = document.querySelectorAll('.friend-tab');
     const tabContents = document.querySelectorAll('.friend-tab-content');
 
+    // Shared activation path for clicks and arrow keys. Re-query the live DOM
+    // because the handlers below replace the original nodes with clones.
+    const activateTab = (tab) => {
+        document.querySelectorAll('.friend-tab').forEach(t => {
+            const active = t === tab;
+            t.classList.toggle('active', active);
+            t.setAttribute('aria-selected', active ? 'true' : 'false');
+            // Roving tabindex: only the selected tab is a document Tab stop.
+            t.setAttribute('tabindex', active ? '0' : '-1');
+        });
+        tabContents.forEach(c => c.classList.remove('active'));
+        const tabId = tab.dataset.tab;
+
+        if (tabId === 'search') {
+            document.getElementById('friend-search-tab')?.classList.add('active');
+            QRScanner.stop();
+        } else if (tabId === 'scan') {
+            document.getElementById('friend-scan-tab')?.classList.add('active');
+        } else if (tabId === 'qr') {
+            document.getElementById('friend-qr-tab')?.classList.add('active');
+            generateFriendQRCode();
+            QRScanner.stop();
+        }
+    };
+
     tabs.forEach(tab => {
-        tab.addEventListener('click', () => {
-            tabs.forEach(t => t.classList.remove('active'));
-            tabContents.forEach(c => c.classList.remove('active'));
+        // Remove old listeners by cloning
+        const newTab = tab.cloneNode(true);
+        tab.parentNode.replaceChild(newTab, tab);
 
-            tab.classList.add('active');
-            const tabId = tab.dataset.tab;
+        newTab.addEventListener('click', () => activateTab(newTab));
+    });
 
-            if (tabId === 'search') {
-                document.getElementById('friend-search-tab')?.classList.add('active');
-                QRScanner.stop();
-            } else if (tabId === 'scan') {
-                document.getElementById('friend-scan-tab')?.classList.add('active');
-            } else if (tabId === 'qr') {
-                document.getElementById('friend-qr-tab')?.classList.add('active');
-                generateFriendQRCode();
-                QRScanner.stop();
+    // Expose the modal tabs as an ARIA tab widget. The tablist is a single Tab
+    // stop: arrows move focus and activate with automatic activation, and
+    // Home/End jump to the first/last tab.
+    const liveTabs = Array.from(document.querySelectorAll('.friend-tab'));
+    const tablist = liveTabs[0]?.parentElement;
+    if (tablist) {
+        tablist.setAttribute('role', 'tablist');
+        tablist.setAttribute('aria-label', 'Add friend options');
+    }
+    tabContents.forEach(panel => panel.setAttribute('role', 'tabpanel'));
+    liveTabs.forEach(tab => {
+        tab.setAttribute('role', 'tab');
+        tab.addEventListener('keydown', (event) => {
+            const keys = ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
+            if (!keys.includes(event.key)) return;
+            const index = liveTabs.indexOf(document.activeElement);
+            if (index === -1) return;
+            event.preventDefault();
+            let next;
+            if (event.key === 'Home') next = 0;
+            else if (event.key === 'End') next = liveTabs.length - 1;
+            else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+                next = (index + 1) % liveTabs.length;
+            } else {
+                next = (index - 1 + liveTabs.length) % liveTabs.length;
             }
+            const target = liveTabs[next];
+            activateTab(target);
+            target.focus();
         });
     });
+
+    // Establish the initial roving tabindex / aria-selected from the tab that
+    // is active in the markup (mirrors the invite modal tab widget).
+    const initialTab = document.querySelector('.friend-tab.active') || liveTabs[0];
+    if (initialTab) activateTab(initialTab);
 
     // Initialize QR scanner buttons
     document.getElementById('start-qr-scanner')?.addEventListener('click', () => QRScanner.start());
