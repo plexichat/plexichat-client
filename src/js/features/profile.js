@@ -8,9 +8,9 @@ export async function showEditProfileModal() {
         modal.className = 'modal';
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content modal-large" role="dialog" aria-modal="true">
+            <div class="modal-content modal-large" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
                 <div class="modal-header">
-                    <h2><i class="ph ph-user"></i> Edit Profile</h2>
+                    <h2 id="profile-modal-title"><i class="ph ph-user"></i> Edit Profile</h2>
                     <button class="icon-btn" data-close aria-label="Close">&times;</button>
                 </div>
                 <form id="edit-profile-form">
