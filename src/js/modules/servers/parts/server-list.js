@@ -43,6 +43,12 @@ import {
 // state can never block another's after a same-tab account switch.
 const SERVER_SWITCH_IN_FLIGHT = Object.create(null);
 
+// Monotonic token for the newest channel load. A rapid server switch leaves
+// getCachedChannels/getServerChannels requests in flight; only the newest one
+// may own the shared #channel-list busy flag and paint into it, so a stale
+// response cannot clear the busy state of the load that now owns the list.
+let channelLoadGeneration = 0;
+
 function serverSwitchScope() {
   const state = globalThis.AppState || (globalThis.window && globalThis.window.AppState);
   const id = state?.currentUser?.id ?? state?.currentUser?.user_id;
@@ -452,20 +458,35 @@ async function _selectServer(serverId, autoSelectDefault = true) {
 }
 
 async function loadChannels(serverId, autoSelect = true) {
+    // Claim the newest load. A rapid server switch supersedes any earlier
+    // in-flight load; only the current one may paint into the shared
+    // #channel-list or clear its busy flag.
+    const generation = ++channelLoadGeneration;
+    const isCurrent = () =>
+        generation === channelLoadGeneration &&
+        String(serverId) === String(AppState.currentServer?.id);
+
     const list = document.getElementById('channel-list');
     const cached = await getCachedChannels(serverId);
+    if (!isCurrent()) return;
     if (cached.length > 0) {
         AppState.channels[serverId] = cached;
         bumpChannelStateVersion();
         renderChannelList(serverId);
     } else {
-        // Show skeleton while loading
-        if (list && typeof renderSkeletonChannels === 'function') {
-            list.innerHTML = window.renderSkeletonChannels(5);
+        // Show skeleton while loading. The shimmer is purely visual, so mark
+        // the shared list busy for assistive tech until the fetch settles.
+        if (list) {
+            list.setAttribute('aria-busy', 'true');
+            if (typeof renderSkeletonChannels === 'function') {
+                list.innerHTML = window.renderSkeletonChannels(5);
+            }
         }
     }
     
     const result = await PlexiAPI.getServerChannels(serverId);
+    if (!isCurrent()) return;
+    if (list) list.setAttribute('aria-busy', 'false');
     if (result.error) {
         window.showToast('Failed to load channels: ' + result.error.message, 'error');
         if (list) {
@@ -477,6 +498,7 @@ async function loadChannels(serverId, autoSelect = true) {
     AppState.channels[serverId] = Array.isArray(result) ? result : [];
     bumpChannelStateVersion();
     await cacheChannels(serverId, AppState.channels[serverId]);
+    if (!isCurrent()) return;
     renderChannelList(serverId);
     
     if (autoSelect && AppState.channels[serverId].length > 0 && !AppState.currentChannel) {
