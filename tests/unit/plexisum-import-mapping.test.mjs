@@ -86,7 +86,7 @@ test('import mapping dialog returns the chosen mapping and restores focus', asyn
     ]);
     assert.equal(result.includeHeader, true);
     assert.equal(window.document.querySelector('.plexisum-import-dialog-overlay'), null);
-    assert.equal(window.document.activeElement, invoker, 'focus returns to the invoking control');
+    assert.ok(window.document.activeElement === invoker, 'focus returns to the invoking control');
 });
 
 test('import mapping dialog Escape cancels the import', async () => {

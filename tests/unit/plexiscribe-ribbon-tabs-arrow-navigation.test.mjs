@@ -62,13 +62,13 @@ test('ArrowRight/ArrowLeft move focus and activate adjacent ribbon tabs', () => 
 
     key(tabs[0], 'ArrowRight');
     assert.equal(activeTab(ribbon), 'insert', 'ArrowRight selects the next tab');
-    assert.equal(document.activeElement, tabs[1], 'ArrowRight moves focus to the next tab');
+    assert.ok(document.activeElement === tabs[1], 'ArrowRight moves focus to the next tab');
     assert.equal(tabs[1].getAttribute('tabindex'), '0', 'new active tab becomes the Tab stop');
     assert.equal(tabs[0].getAttribute('tabindex'), '-1', 'previous tab leaves the Tab order');
 
     key(tabs[1], 'ArrowLeft');
     assert.equal(activeTab(ribbon), 'home', 'ArrowLeft selects the previous tab');
-    assert.equal(document.activeElement, tabs[0], 'ArrowLeft moves focus back');
+    assert.ok(document.activeElement === tabs[0], 'ArrowLeft moves focus back');
 });
 
 test('ribbon tab arrows wrap around and Home/End jump to the ends', () => {
@@ -78,7 +78,7 @@ test('ribbon tab arrows wrap around and Home/End jump to the ends', () => {
 
     key(tabs[0], 'ArrowLeft');
     assert.equal(activeTab(ribbon), 'layout', 'ArrowLeft wraps from first to last');
-    assert.equal(document.activeElement, tabs[2], 'focus wraps to last tab');
+    assert.ok(document.activeElement === tabs[2], 'focus wraps to last tab');
 
     key(tabs[2], 'ArrowRight');
     assert.equal(activeTab(ribbon), 'home', 'ArrowRight wraps from last to first');

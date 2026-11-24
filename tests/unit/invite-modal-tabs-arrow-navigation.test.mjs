@@ -56,7 +56,7 @@ test('ArrowRight/ArrowLeft move focus and activate adjacent invite tabs', () => 
     key(tabs[0], 'ArrowRight');
     assert.equal(activeTab(), 'friends', 'ArrowRight activates the next tab');
     assert.equal(activePanel(), 'invite-friends-tab', 'the matching panel is shown');
-    assert.equal(document.activeElement, tabs[1], 'ArrowRight moves focus to the next tab');
+    assert.ok(document.activeElement === tabs[1], 'ArrowRight moves focus to the next tab');
     assert.equal(tabs[1].getAttribute('tabindex'), '0', 'new active tab becomes the Tab stop');
     assert.equal(tabs[1].getAttribute('aria-selected'), 'true', 'new active tab is selected');
     assert.equal(tabs[0].getAttribute('tabindex'), '-1', 'previous tab leaves the Tab order');
@@ -64,7 +64,7 @@ test('ArrowRight/ArrowLeft move focus and activate adjacent invite tabs', () => 
     key(tabs[1], 'ArrowLeft');
     assert.equal(activeTab(), 'code', 'ArrowLeft activates the previous tab');
     assert.equal(activePanel(), 'invite-code-tab', 'the matching panel is shown again');
-    assert.equal(document.activeElement, tabs[0], 'ArrowLeft moves focus back');
+    assert.ok(document.activeElement === tabs[0], 'ArrowLeft moves focus back');
 });
 
 test('invite tab arrows wrap and Home/End jump to the ends', () => {
@@ -75,7 +75,7 @@ test('invite tab arrows wrap and Home/End jump to the ends', () => {
 
     key(tabs[0], 'ArrowLeft');
     assert.equal(activeTab(), 'friends', 'ArrowLeft wraps from first to last');
-    assert.equal(document.activeElement, tabs[1], 'focus wraps to the last tab');
+    assert.ok(document.activeElement === tabs[1], 'focus wraps to the last tab');
 
     key(tabs[1], 'ArrowRight');
     assert.equal(activeTab(), 'code', 'ArrowRight wraps from last to first');
