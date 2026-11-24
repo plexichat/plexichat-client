@@ -702,6 +702,15 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
                     const entry = document.createElement('li');
                     entry.className = 'plexistash-share-result';
                     entry.setAttribute('role', 'option');
+                    // The chosen user is shown as a chip outside the listbox,
+                    // so mirror the picker's selection state onto each option
+                    // as aria-selected; otherwise the listbox announces no
+                    // selection state at all.
+                    entry.dataset.userId = String(user.id);
+                    entry.setAttribute('aria-selected', String(Boolean(
+                        pickerState.selected
+                        && String(pickerState.selected.id) === String(user.id)
+                    )));
                     entry.tabIndex = 0;
                     const avatarIcon = createIcon('user-circle');
                     const label = document.createElement('span');
