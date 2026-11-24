@@ -255,6 +255,11 @@ export function reconcileUserScopedCache(userId) {
   // could be read out after a same-tab switch. connection/live-status.js
   // registers the hook when it loads.
   try { globalThis.window?.syncConnectionStatusLiveOwner?.(); } catch { /* connection status unavailable */ }
+  // Observe the message-search result live region's owner on EVERY reconcile
+  // so a later switch is detectable. Its polite region mirrors the result
+  // count; without this a prior account's count could be read out after a
+  // same-tab switch. modules/messages/search-live-status.js registers the hook.
+  try { globalThis.window?.syncSearchResultsOwner?.(); } catch { /* message search status unavailable */ }
   let switched = false;
   try {
     const key = "plexichat-active-user-id";

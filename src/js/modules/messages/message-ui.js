@@ -18,6 +18,9 @@ import { normalizeTimestampMs } from '../../ui/format.js';
 import { readStorage } from '../../storage.js';
 import { getReactionSignature } from './reaction-aggregate.js';
 import { getReaderNames, getReaderSignature } from './reader-signature.js';
+// Search result counts land in a plain #search-results div from an async
+// handler with no toast; mirror them into one persistent polite live region.
+import { announceSearchResults, clearSearchResultsStatus, syncSearchResultsOwner } from './search-live-status.js';
 
 /**
  * Hard ceiling on how many search-result rows a single render may mount.
@@ -739,6 +742,9 @@ window.MessageUI = window.MessageUI || (function () {
                         hideElementLoading(container);
                         container.setAttribute('aria-busy', 'false');
                         setSafeInnerHtml(container, `<div class="empty-state"><p>${escapeHtml(SEARCH_ERROR_MESSAGE)}</p></div>`);
+                        // No result count to announce on failure; drop any
+                        // stale count so it is never read out with the error.
+                        clearSearchResultsStatus();
                         suggEl.classList.add("hidden");
                     }
                 };
@@ -764,6 +770,7 @@ window.MessageUI = window.MessageUI || (function () {
                     hideElementLoading(container);
                     container.removeAttribute("aria-busy");
                     container.innerHTML = '<div class="empty-state"><p>Type at least 2 characters to search</p></div>';
+                    clearSearchResultsStatus();
                     input.focus();
                 };
                 input.addEventListener("input", () => {
@@ -858,6 +865,7 @@ window.MessageUI = window.MessageUI || (function () {
                 hideElementLoading(searchResultsEl);
                 searchResultsEl.removeAttribute('aria-busy');
                 searchResultsEl.innerHTML = '<div class="empty-state"><p>Type to search messages... Use filters for precise queries.</p></div>';
+                clearSearchResultsStatus();
             }
             modal.classList.remove("hidden");
             modal.querySelector("#search-input").focus();
@@ -866,6 +874,11 @@ window.MessageUI = window.MessageUI || (function () {
         renderSearchResults(messages) {
             const container = document.getElementById("search-results");
             if (!container) return;
+            // Observe the owner at point of use so a same-tab account switch
+            // clears a prior account's count even without the shared hook, then
+            // mirror the count into the persistent polite live region.
+            syncSearchResultsOwner();
+            announceSearchResults(Array.isArray(messages) ? messages.length : 0);
             if (!messages || messages.length === 0) { container.innerHTML = '<div class="empty-state"><p>No messages found.</p></div>'; return; }
             // Bound the DOM this server-controlled response can create. The
             // escaping/sanitization of every surviving row is unchanged.
