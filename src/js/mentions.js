@@ -81,7 +81,11 @@ var MentionAutocomplete = window.MentionAutocomplete || {
         // owns the combobox role and drives the associated listbox.
         input.setAttribute('role', 'combobox');
         input.setAttribute('aria-autocomplete', 'list');
-        input.setAttribute('aria-expanded', 'true');
+        // With no matches the dropdown only renders the informational
+        // "No users found" status: isVisible stays false and no option can be
+        // confirmed. Keep aria-expanded in sync with that inactive suggestion
+        // list instead of announcing the combobox as open.
+        input.setAttribute('aria-expanded', matches.length > 0 ? 'true' : 'false');
 
         let dropdown = document.getElementById('mention-autocomplete');
         if (!dropdown) {

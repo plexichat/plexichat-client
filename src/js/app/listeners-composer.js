@@ -801,6 +801,11 @@ export function setupComposerListeners() {
       // "No commands found" row. Close that row here; hide() is idempotent and
       // the isVisible branch above already returned for the active list.
       SlashCommands.hide();
+      // The mention popup's "No users found" state keeps isVisible=false while
+      // its dropdown is displayed, so the active-list branch above already
+      // returned and cannot close it. Hide it here too; hide() is idempotent
+      // when the popup is already closed.
+      MentionAutocomplete.hide();
       if (AppState.editingMessage) {
         // Route through the single teardown path: it also drops the edit
         // indicator, removes the form's `editing` class and restores focus.
