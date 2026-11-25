@@ -109,6 +109,17 @@ export function createAggregatedStatusRegion({
     const assertive = doc ? ensureRegion(doc, assertiveId, 'assertive') : null;
     let sequence = 0;
 
+    // The visible chip is a mirror for sighted users only. The shell used to
+    // give it role=status/aria-live=polite, so every aggregate message was
+    // spoken twice (once by the chip, once by the polite region) and an
+    // escalation stayed audible in the chip after the polite region was
+    // cleared. Announcements belong exclusively to the regions above.
+    if (chip) {
+        chip.removeAttribute('role');
+        chip.removeAttribute('aria-live');
+        chip.removeAttribute('aria-atomic');
+    }
+
     const render = () => {
         const aggregate = aggregateStatuses(sources);
         // Announce each status through exactly one live region. An escalation
