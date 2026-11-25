@@ -8,52 +8,27 @@ import { PlexiAPI } from '../../api.js';
 import { loadUser } from '../account/index.js';
 import { doEnable2FA } from '../security/twofa.js';
 import { captureBaseline } from '../edit-modal-dirty.js';
+import { clearFieldError, flagFieldError } from '../../app/form-field-errors.js';
 
 // ─── field-level error association ─────────────────────────────────────────────
 // The visible validation error lives in #edit-error at the bottom of the form.
 // On its own it does not tell a keyboard or screen-reader user which control is
-// wrong. Wire it to the offending control with aria-invalid + aria-describedby
-// while keeping the same visible text, and clear both on correction so a stale
-// error is never replayed on the next open.
+// wrong. Route it through the shared helper so the message is also an assertive
+// alert (role=alert, aria-live=assertive), not visible-only text: the offending
+// control is flagged with aria-invalid, linked via aria-describedby, focused,
+// and cleared on the first correction. The visible copy is left untouched.
 const EDIT_ERROR_ID = 'edit-error';
-const EDIT_ERROR_HANDLER = Symbol('pcxEditErrorHandler');
 
 function clearEditError(input) {
-    const error = document.getElementById(EDIT_ERROR_ID);
-    if (error) error.textContent = '';
-    if (!input) return;
-    input.removeAttribute('aria-invalid');
-    const describedBy = (input.getAttribute('aria-describedby') || '')
-        .split(/\s+/)
-        .filter((id) => id && id !== EDIT_ERROR_ID);
-    if (describedBy.length) input.setAttribute('aria-describedby', describedBy.join(' '));
-    else input.removeAttribute('aria-describedby');
-    const handler = input[EDIT_ERROR_HANDLER];
-    if (handler) {
-        input.removeEventListener('input', handler);
-        delete input[EDIT_ERROR_HANDLER];
-    }
+    clearFieldError(input?.id, EDIT_ERROR_ID);
 }
 
 function showEditError(input, message) {
-    const error = document.getElementById(EDIT_ERROR_ID);
-    if (error) error.textContent = message || '';
-    if (!input || !message) return;
-    clearEditError(input);
-    if (error) error.textContent = message;
-    input.setAttribute('aria-invalid', 'true');
-    const describedBy = (input.getAttribute('aria-describedby') || '')
-        .split(/\s+/)
-        .filter(Boolean);
-    if (!describedBy.includes(EDIT_ERROR_ID)) describedBy.push(EDIT_ERROR_ID);
-    input.setAttribute('aria-describedby', describedBy.join(' '));
-    input.focus();
-
-    const onCorrection = () => {
-        if (input.getAttribute('aria-invalid') === 'true') clearEditError(input);
-    };
-    input[EDIT_ERROR_HANDLER] = onCorrection;
-    input.addEventListener('input', onCorrection);
+    if (!message) {
+        clearEditError(input);
+        return;
+    }
+    flagFieldError(input?.id, EDIT_ERROR_ID, message);
 }
 
 /**

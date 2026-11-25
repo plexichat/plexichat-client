@@ -83,6 +83,31 @@ function assertLinkedError(input, pattern, label) {
     `${label}: focus must move to the invalid control`);
 }
 
+test('the visible edit error is an assertive alert, not visible-only text', async () => {
+  const form = openForm('username');
+  const input = window.document.getElementById('edit-input');
+  input.value = '';
+
+  await submit(form);
+
+  const error = window.document.getElementById('edit-error');
+  assert.equal(error.getAttribute('role'), 'alert',
+    'the inline error must announce itself as an alert');
+  assert.equal(error.getAttribute('aria-live'), 'assertive',
+    'role=alert must not be downgraded to a polite status message');
+  assert.match(error.textContent, /enter a value/i,
+    'the visible message must still be shown');
+  assert.equal(input.getAttribute('aria-invalid') === 'true', true,
+    'the offending control stays flagged');
+  assert.equal(
+    (input.getAttribute('aria-describedby') || '').split(/\s+/).includes('edit-error'),
+    true,
+    'the control must still reference the alert',
+  );
+  assert.equal(window.document.activeElement === input, true,
+    'focus must move to the invalid control');
+});
+
 test('an empty value links a visible, actionable error to the edit input', async () => {
   const form = openForm('username');
   const input = window.document.getElementById('edit-input');
