@@ -255,6 +255,67 @@ export async function showScheduledMessagesModal() {
     modal._focusFirst();
 }
 
+// Field-level feedback for the scheduling form. Validation failures used to
+// surface only as toasts: the offending control was never identified in text,
+// was not flagged aria-invalid, had no linked message and focus stayed on the
+// Schedule button. Each failure now gets a visible inline error tied to its
+// field (WCAG 3.3.1 / 3.3.2 / 4.1.3) while the toast is kept for parity.
+const SCHED_FIELD_ERROR_CLASS = 'field-error';
+const schedFieldErrorId = (inputId) => `${inputId}-error`;
+const SCHED_FIELD_HANDLER = Symbol('pcxSchedFieldErrorHandler');
+const SCHED_FIELD_IDS = ['sched-msg-content', 'sched-msg-date', 'sched-msg-time'];
+
+function clearSchedFieldError(input) {
+    if (!input || !input.id) return;
+    const id = schedFieldErrorId(input.id);
+    document.getElementById(id)?.remove();
+    input.removeAttribute('aria-invalid');
+    const kept = (input.getAttribute('aria-describedby') || '')
+        .split(/\s+/)
+        .filter((token) => token && token !== id);
+    if (kept.length) input.setAttribute('aria-describedby', kept.join(' '));
+    else input.removeAttribute('aria-describedby');
+    const handler = input[SCHED_FIELD_HANDLER];
+    if (handler) {
+        input.removeEventListener('input', handler);
+        delete input[SCHED_FIELD_HANDLER];
+    }
+}
+
+function clearSchedFieldErrors() {
+    SCHED_FIELD_IDS.forEach((id) => clearSchedFieldError(document.getElementById(id)));
+}
+
+function showSchedFieldError(inputId, message, { focus = true } = {}) {
+    const input = document.getElementById(inputId);
+    if (!input) return;
+    clearSchedFieldError(input);
+    const id = schedFieldErrorId(inputId);
+    let error = document.getElementById(id);
+    if (!error) {
+        error = document.createElement('small');
+        error.id = id;
+        error.className = SCHED_FIELD_ERROR_CLASS;
+        error.setAttribute('role', 'alert');
+        const group = input.closest('.form-group') || input.parentElement;
+        if (group) group.appendChild(error);
+        else if (input.parentNode) input.parentNode.insertBefore(error, input.nextSibling);
+    }
+    error.textContent = message;
+    input.setAttribute('aria-invalid', 'true');
+    const describedBy = (input.getAttribute('aria-describedby') || '')
+        .split(/\s+/)
+        .filter(Boolean);
+    if (!describedBy.includes(id)) describedBy.push(id);
+    input.setAttribute('aria-describedby', describedBy.join(' '));
+    if (focus) input.focus();
+    const onCorrection = () => {
+        if (input.getAttribute('aria-invalid') === 'true') clearSchedFieldError(input);
+    };
+    input[SCHED_FIELD_HANDLER] = onCorrection;
+    input.addEventListener('input', onCorrection);
+}
+
 export function showCreateScheduledMessageForm() {
     let form = document.getElementById('create-scheduled-form');
     if (form) form.remove();
@@ -286,6 +347,10 @@ export function showCreateScheduledMessageForm() {
     const list = document.querySelector('#scheduled-messages-list');
     if (list) list.parentElement.insertBefore(form, list);
 
+    const contentInput = form.querySelector('#sched-msg-content');
+    const dateInput = form.querySelector('#sched-msg-date');
+    const timeInput = form.querySelector('#sched-msg-time');
+
     form.querySelector('#cancel-sched-btn').addEventListener('click', () => form.remove());
     form.querySelector('#submit-sched-btn').addEventListener('click', async (e) => {
         const submitBtn = e.currentTarget;
@@ -294,31 +359,50 @@ export function showCreateScheduledMessageForm() {
         // the request settles.
         if (submitBtn.disabled) return;
 
-        const content = form.querySelector('#sched-msg-content').value.trim();
-        const dateVal = form.querySelector('#sched-msg-date').value;
-        const timeVal = form.querySelector('#sched-msg-time').value;
+        clearSchedFieldErrors();
 
-        if (!content) { window.showToast('Please enter a message', 'error'); return; }
-        if (!dateVal || !timeVal) { window.showToast('Please select date and time', 'error'); return; }
+        const content = contentInput.value.trim();
+        const dateVal = dateInput.value;
+        const timeVal = timeInput.value;
 
-        // The route stores ``scheduled_at`` in epoch **milliseconds**
-        // (src/core/messaging/services/scheduled.py validates it against
-        // now + MIN_SCHEDULE_AHEAD_MS, where now is ms). Dividing by 1000 here
-        // sent seconds, so every schedule compared as 1970 and was rejected
-        // with "Scheduled time must be at least 1 minute in the future".
+        if (!content) {
+            showSchedFieldError('sched-msg-content', 'Please enter a message');
+            window.showToast('Please enter a message', 'error');
+            return;
+        }
+        if (!dateVal || !timeVal) {
+            const missing = [];
+            if (!dateVal) missing.push(['sched-msg-date', 'Please select a date']);
+            if (!timeVal) missing.push(['sched-msg-time', 'Please select a time']);
+            missing.forEach(([id, msg], index) =>
+                showSchedFieldError(id, msg, { focus: index === 0 }));
+            window.showToast('Please select date and time', 'error');
+            return;
+        }
+
+        // The route stores ``scheduled_at`` in epoch **milliseconds**; an
+        // unparsable date yields NaN, and `NaN <= Date.now()` is false.
         const scheduledAt = new Date(`${dateVal}T${timeVal}`).getTime();
-        // An unparsable date yields NaN, and `NaN <= Date.now()` is false, so
-        // the future check alone let it through and the request carried null.
-        if (!Number.isFinite(scheduledAt)) { window.showToast('Please pick a valid date and time', 'error'); return; }
-        // Match the server's window instead of accepting any future instant:
-        // otherwise a time 30 seconds out (or 8 days out) passes this check and
-        // fails at the API with an opaque "at least 1 minute in the future".
+        if (!Number.isFinite(scheduledAt)) {
+            showSchedFieldError('sched-msg-date', 'Please pick a valid date');
+            showSchedFieldError('sched-msg-time', 'Please pick a valid time', { focus: false });
+            window.showToast('Please pick a valid date and time', 'error');
+            return;
+        }
+        // Match the server's window so an out-of-range time is identified on
+        // the field instead of failing at the API with an opaque message.
         const now = Date.now();
         if (scheduledAt < now + MIN_SCHEDULE_AHEAD_MS) {
-            window.showToast('Please choose a time at least 1 minute from now', 'error'); return;
+            showSchedFieldError('sched-msg-date', 'Choose a time at least 1 minute from now');
+            showSchedFieldError('sched-msg-time', 'Choose a time at least 1 minute from now', { focus: false });
+            window.showToast('Please choose a time at least 1 minute from now', 'error');
+            return;
         }
         if (scheduledAt > now + MAX_SCHEDULE_AHEAD_MS) {
-            window.showToast('Scheduled messages can be set at most 7 days in advance', 'error'); return;
+            showSchedFieldError('sched-msg-date', 'Scheduled messages can be set at most 7 days in advance');
+            showSchedFieldError('sched-msg-time', 'Scheduled messages can be set at most 7 days in advance', { focus: false });
+            window.showToast('Scheduled messages can be set at most 7 days in advance', 'error');
+            return;
         }
 
         const channelId = AppState.currentChannel?.id;
