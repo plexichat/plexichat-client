@@ -191,6 +191,7 @@ export function createMinimapNotes(ctx) {
     var closeBtn = document.createElement("button");
     closeBtn.type = "button";
     closeBtn.className = "icon-btn";
+    closeBtn.setAttribute("aria-label", "Close note popup");
     closeBtn.innerHTML = '<i class="ph ph-x"></i>';
     closeBtn.addEventListener("click", closeNotePopup);
     head.appendChild(author);
