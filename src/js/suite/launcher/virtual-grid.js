@@ -7,9 +7,34 @@
 // brackets them with spacers that preserve the full scroll height, keeping the
 // mounted node count constant no matter how large the backing list grows.
 
+import { isNavigable } from '../shared/roving-tabindex.js';
+
 export const DEFAULT_MAX_NODES = 60;
 export const DEFAULT_OVERSCAN = 3;
 export const DEFAULT_ROW_HEIGHT = 132;
+
+/**
+ * Keep exactly one mounted option in the tab order across window swaps.
+ * `selected` is an absolute index: when its row is mounted and navigable it
+ * wins, otherwise the first navigable mounted option does. Focus is never
+ * moved here, so a combobox owner keeps focus in its input.
+ */
+function applyOptionTabStop(nodes, selected) {
+    const mounted = Array.from(nodes).filter(
+        (node) => node && node.getAttribute && node.getAttribute('role') === 'option',
+    );
+    if (!mounted.length) return -1;
+    const navigable = mounted.filter(isNavigable);
+    if (!navigable.length) {
+        mounted.forEach((node) => node.setAttribute('tabindex', '-1'));
+        return -1;
+    }
+    const target = navigable.find(
+        (node) => Number(node.dataset.virtualIndex) === selected,
+    ) || navigable[0];
+    mounted.forEach((node) => node.setAttribute('tabindex', node === target ? '0' : '-1'));
+    return Number(target.dataset.virtualIndex);
+}
 
 /**
  * Pure window math. Given the list size and the viewport geometry, return the
@@ -143,6 +168,11 @@ export function mountVirtualList(viewport, items, renderItem, options = {}) {
     });
 
     let lastKey = null;
+    const clampIndex = (index) => Math.max(0, Math.min(
+        list.length > 0 ? list.length - 1 : 0,
+        Math.floor(Number(index) || 0),
+    ));
+    let selectedIndex = clampIndex(options.selectedIndex);
     function render() {
         const win = computeWindow(geometry());
         const key = `${win.startIndex}:${win.endIndex}:${win.topPad}`;
@@ -152,16 +182,21 @@ export function mountVirtualList(viewport, items, renderItem, options = {}) {
         spacerBottom.style.height = `${win.bottomPad}px`;
         const frag = document.createDocumentFragment();
         for (let i = win.startIndex; i < win.endIndex; i += 1) {
-    const node = renderItem(list[i], i);
-    // Windowed options must announce their absolute position because only
-    // the visible slice is ever mounted.
-    if (node && node.getAttribute && node.getAttribute('role') === 'option') {
-        node.setAttribute('aria-setsize', String(list.length));
-        node.setAttribute('aria-posinset', String(i + 1));
-    }
-    frag.appendChild(node);
-}
+            const node = renderItem(list[i], i);
+            // Windowed options must announce their absolute position because
+            // only the visible slice is ever mounted.
+            if (node && node.getAttribute && node.getAttribute('role') === 'option') {
+                node.dataset.virtualIndex = String(i);
+                node.setAttribute('aria-setsize', String(list.length));
+                node.setAttribute('aria-posinset', String(i + 1));
+            }
+            frag.appendChild(node);
+        }
         content.replaceChildren(frag);
+        // Re-establish the single tab stop on every swap: newly mounted rows
+        // have no tab attributes, and a selected row scrolling into the window
+        // must remain the one keyboard-reachable option.
+        applyOptionTabStop(content.children, selectedIndex);
     }
 
     const target = scrollTarget || viewport;
@@ -189,7 +224,8 @@ export function mountVirtualList(viewport, items, renderItem, options = {}) {
          * owning input keeps focus throughout.
          */
         scrollIndexIntoView(index) {
-            const idx = Math.max(0, Math.min(list.length - 1, Math.floor(Number(index) || 0)));
+            const idx = clampIndex(index);
+            selectedIndex = idx;
             const win = computeWindow(geometry());
             if (idx >= win.startIndex && idx < win.endIndex) {
                 const mounted = content.children[idx - win.startIndex];
@@ -208,7 +244,32 @@ export function mountVirtualList(viewport, items, renderItem, options = {}) {
             if (typeof setScrollTop === 'function') setScrollTop(nextTop);
             else if (target) target.scrollTop = nextTop;
             render();
+            // `render()` may have short-circuited because the window did not
+            // change, so retarget the tab stop explicitly as well.
+            applyOptionTabStop(content.children, selectedIndex);
             return nextTop;
+        },
+        /** Retarget the tab stop and reveal a row without stealing focus. */
+        setSelectedIndex(index) {
+            this.scrollIndexIntoView(index);
+            return selectedIndex;
+        },
+        /** Move the selection on arrow/Home/End keys (does not call focus()). */
+        handleSelectionKey(key, keyOptions = {}) {
+            if (!list.length) return false;
+            const cols = Math.max(1, Math.floor(Number(keyOptions.columns) || columns));
+            let next;
+            switch (key) {
+                case 'ArrowDown': next = selectedIndex + cols; break;
+                case 'ArrowUp': next = selectedIndex - cols; break;
+                case 'ArrowRight': next = selectedIndex + 1; break;
+                case 'ArrowLeft': next = selectedIndex - 1; break;
+                case 'Home': next = 0; break;
+                case 'End': next = list.length - 1; break;
+                default: return false;
+            }
+            this.setSelectedIndex(clampIndex(next));
+            return true;
         },
         destroy() {
             target.removeEventListener('scroll', onScroll);
