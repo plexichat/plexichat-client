@@ -845,6 +845,8 @@ function markServerActivity(serverId, hasActivity) {
             if (!item.querySelector('.activity-dot')) {
                 const dot = document.createElement('div');
                 dot.className = 'activity-dot';
+                dot.setAttribute('role', 'img');
+                dot.setAttribute('aria-label', 'Unread messages');
                 item.appendChild(dot);
             }
         } else {

@@ -112,6 +112,8 @@ async function renderServerList() {
                     item.classList.add('has-activity');
                     const dot = document.createElement('div');
                     dot.className = 'activity-dot';
+                    dot.setAttribute('role', 'img');
+                    dot.setAttribute('aria-label', 'Unread messages');
                     item.appendChild(dot);
                 }
             } else {

@@ -130,6 +130,8 @@ function updateUnreadUI() {
             if (!homeItem.querySelector('.activity-dot')) {
                 const dot = document.createElement('div');
                 dot.className = 'activity-dot';
+                dot.setAttribute('role', 'img');
+                dot.setAttribute('aria-label', 'Unread direct message');
                 homeItem.appendChild(dot);
             }
         } else {
