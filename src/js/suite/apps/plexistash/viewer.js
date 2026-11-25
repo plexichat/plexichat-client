@@ -27,6 +27,7 @@ import {
 // never clear the busy flag owned by the preview the user is now looking at.
 let previewGeneration = 0;
 let activePreviewStage = null;
+let viewerTitleSeq = 0;
 
 function icon(name) {
     const node = document.createElement('i');
@@ -145,10 +146,12 @@ export function openStashViewer(item, {
     overlay.className = 'plexistash-viewer-overlay';
     overlay.setAttribute('role', 'presentation');
 
+    const titleId = `plexistash-viewer-title-${++viewerTitleSeq}`;
     const dialog = document.createElement('div');
     dialog.className = 'plexistash-viewer';
     dialog.setAttribute('role', 'dialog');
     dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-labelledby', titleId);
     dialog.setAttribute('aria-label', `Preview ${item.title || 'file'}`);
 
     const header = document.createElement('header');
@@ -158,6 +161,9 @@ export function openStashViewer(item, {
     const copy = document.createElement('div');
     copy.className = 'plexistash-viewer-copy';
     const title = document.createElement('strong');
+    title.id = titleId;
+    title.setAttribute('role', 'heading');
+    title.setAttribute('aria-level', '2');
     title.textContent = item.title || 'Untitled item';
     const meta = document.createElement('span');
     meta.textContent = metaFor(item);

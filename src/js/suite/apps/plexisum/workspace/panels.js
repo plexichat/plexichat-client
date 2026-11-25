@@ -30,6 +30,8 @@ const FOCUSABLE = [
     '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
 
+let dialogTitleSeq = 0;
+
 /** Keep Tab/Shift+Tab inside the dialog and let Escape route to its cancel hook. */
 export function trapFocus(dialog) {
     const focusables = () => Array.from(dialog.querySelectorAll(FOCUSABLE)).filter((el) => (
@@ -79,6 +81,10 @@ function createDialog(ctx, { title, label, className = '' }) {
     const head = document.createElement('div');
     head.className = 'plexisum-dialog-head';
     const heading = document.createElement('strong');
+    heading.setAttribute('role', 'heading');
+    heading.setAttribute('aria-level', '2');
+    heading.id = `plexisum-dialog-title-${++dialogTitleSeq}`;
+    dialog.setAttribute('aria-labelledby', heading.id);
     heading.textContent = title || '';
     const close = document.createElement('button');
     close.type = 'button';

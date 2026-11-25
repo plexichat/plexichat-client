@@ -421,10 +421,14 @@ export function installSharingPanels(ctx) {
     dialog.setAttribute('aria-modal', 'true');
     dialog.setAttribute('aria-label', 'Permission matrix and link sharing');
     dialog.setAttribute('tabindex', '-1');
+    dialog.setAttribute('aria-labelledby', 'plexisum-permission-matrix-title');
 
     const head = document.createElement('div');
     head.className = 'plexisum-dialog-head';
     const heading = document.createElement('strong');
+    heading.id = 'plexisum-permission-matrix-title';
+    heading.setAttribute('role', 'heading');
+    heading.setAttribute('aria-level', '2');
     heading.textContent = 'Permissions';
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';

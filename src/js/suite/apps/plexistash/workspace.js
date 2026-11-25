@@ -60,6 +60,8 @@ export function safeHttpUrl(value) {
     return safeMediaUrl(value);
 }
 
+let sharePanelTitleSeq = 0;
+
 export function mountStashWorkspace(container, item, { onBack } = {}) {
     if (!container || !item) return;
 
@@ -547,14 +549,16 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
     }
 
     async function openSharePanel() {
+        const shareTitleId = `plexistash-share-title-${++sharePanelTitleSeq}`;
         const panel = document.createElement('div');
         panel.className = 'plexistash-panel plexistash-share-panel';
         panel.setAttribute('role', 'dialog');
         panel.setAttribute('aria-modal', 'true');
         panel.setAttribute('aria-label', 'Share item');
+        panel.setAttribute('aria-labelledby', shareTitleId);
         panel.innerHTML = `
             <div class="plexistash-panel-head">
-                <strong>Share “${escapeHtmlText(state.item.title || 'item')}”</strong>
+                <strong id="${shareTitleId}" role="heading" aria-level="2">Share “${escapeHtmlText(state.item.title || 'item')}”</strong>
                 <button type="button" class="icon-btn plexistash-panel-close" aria-label="Close">×</button>
             </div>
             <div class="plexistash-panel-body"></div>
