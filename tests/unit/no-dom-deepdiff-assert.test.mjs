@@ -20,18 +20,27 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const TESTS_ROOT = path.join(REPO_ROOT, 'tests');
 const SELF = path.basename(fileURLToPath(import.meta.url));
 
+// Every equality API that compares operands and may inspect/diff them on
+// failure. The negated deep-equality variants are just as dangerous as their
+// positive counterparts: Node still builds the same operand message.
 const DANGEROUS = new Set([
     'equal', 'notEqual', 'strictEqual', 'notStrictEqual', 'deepEqual', 'deepStrictEqual',
+    'notDeepEqual', 'notDeepStrictEqual',
 ]);
 
 // Expressions that definitely resolve to a DOM node/element (no scalar terminal).
-const NODE_EXPR = /(querySelector\s*\([^)]*\)|querySelectorAll\s*\([^)]*\)|\.firstElementChild|\.lastElementChild|\.firstChild\b|\.lastChild\b|\.parentNode|\.parentElement|\.nextSibling|\.previousSibling|\.nextElementSibling|\.previousElementSibling|\bactiveElement\b|\.children\s*\[|\.childNodes\s*\[|\.viewportContainer\b|document\s*\.\s*getElementById\s*\(|document\s*\.\s*createElement\s*\(|document\s*\.\s*body\b|document\s*\.\s*documentElement\b)/i;
+// Node-returning methods (closest, cloneNode, getRootNode, live collections, …)
+// belong here, not in SCALAR_END: a method that returns a node is not a scalar.
+const NODE_EXPR = /(querySelector\s*\([^)]*\)|querySelectorAll\s*\([^)]*\)|\.getElementsByTagName\s*\([^)]*\)|\.getElementsByClassName\s*\([^)]*\)|\.closest\s*\([^)]*\)|\.cloneNode\s*\([^)]*\)|\.getRootNode\s*\([^)]*\)|\.importNode\s*\([^)]*\)|\.elementFromPoint\s*\([^)]*\)|\.item\s*\([^)]*\)|\.firstElementChild|\.lastElementChild|\.firstChild\b|\.lastChild\b|\.parentNode|\.parentElement|\.nextSibling|\.previousSibling|\.nextElementSibling|\.previousElementSibling|\bactiveElement\b|\.children\b(?!\s*\.\w)|\.childNodes\b(?!\s*\.\w)|\.attributes\b(?!\s*\.\w)|\.viewportContainer\b|document\s*\.\s*getElementById\s*\(|document\s*\.\s*createElement\s*\(|document\s*\.\s*body\b|document\s*\.\s*documentElement\b)/i;
 
 // Calls that return a node/handle in this test suite (provenance for bare vars).
 const NODE_CALL = /\b(indicator|findSurvivor|findByKey|ensureLiveRegion|getActiveDialog|menuButton)\s*\(/i;
 
 // Operand endings that make it a scalar (safe to deep-diff).
-const SCALAR_END = /(\.length|\.textContent|\.innerHTML|\.outerHTML|\.value|\.className|\.classList|\.id|\.tagName|\.nodeName|\.nodeType|\.disabled|\.checked|\.hidden|\.htmlFor|\.tabIndex|\.childElementCount|\.dataset(\.[\w-]+)?|\.style(\.[\w-]+|\.getPropertyValue\([^)]*\))?|\.getAttribute\([^)]*\)|\.hasAttribute\([^)]*\)|\.getPropertyValue\([^)]*\)|\.contains\([^)]*\)|\.matches\([^)]*\)|\.closest\([^)]*\)|\.getBoundingClientRect\(\)|\.map\(|\.filter\(|\.flatMap\(|\.join\(|\.split\(|\.toString\(|\.trim\(|\.includes\(|\.startsWith\(|\.endsWith\(|\.indexOf\(|\.getItem\()/;
+// `.closest(...)` is deliberately absent: it returns an Element, so it is a
+// node source. Attribute/property terminals stay here so legitimate
+// `assert.equal(el.getAttribute(...), 'x')` assertions remain allowed.
+const SCALAR_END = /(\.length|\.textContent|\.innerHTML|\.outerHTML|\.value|\.className|\.classList|\.id|\.tagName|\.nodeName|\.nodeType|\.disabled|\.checked|\.hidden|\.htmlFor|\.tabIndex|\.childElementCount|\.dataset(\.[\w-]+)?|\.style(\.[\w-]+|\.getPropertyValue\([^)]*\))?|\.getAttribute\([^)]*\)|\.hasAttribute\([^)]*\)|\.getPropertyValue\([^)]*\)|\.contains\([^)]*\)|\.matches\([^)]*\)|\.getBoundingClientRect\(\)|\.map\(|\.filter\(|\.flatMap\(|\.join\(|\.split\(|\.toString\(|\.trim\(|\.includes\(|\.startsWith\(|\.endsWith\(|\.indexOf\(|\.getItem\()/;
 
 function isScalarLiteral(a) {
     return /^['"`]/.test(a)
@@ -91,6 +100,36 @@ function splitTop(s) {
     return args.filter(Boolean);
 }
 
+// Array/object literals are not automatically safe: a deep diff of `[node]`
+// or `{ node }` serializes the contained nodes just like the bare node does.
+// Keep them in the operand set and inspect their members instead.
+function isContainerLiteral(a) {
+    return (a.startsWith('[') && a.endsWith(']')) || (a.startsWith('{') && a.endsWith('}'));
+}
+
+// True when an operand (or anything nested inside it) can resolve to a node.
+// Handles the whole-tree assertion shapes the old detector missed: wrapped
+// nodes, spreads/live collections and parenthesized operands.
+function containsNode(raw, vars) {
+    const a = raw.trim().replace(/\s+/g, ' ');
+    if (isContainerLiteral(a)) {
+        return splitTop(a.slice(1, -1)).some((member) => {
+            const colon = member.indexOf(':');
+            return containsNode(colon === -1 ? member : member.slice(colon + 1), vars);
+        });
+    }
+    if (a.startsWith('...')) return containsNode(a.slice(3), vars);
+    const from = a.match(/^Array\.from\s*\(([\s\S]*)\)$/);
+    if (from) return containsNode(from[1], vars);
+    if (a.startsWith('(') && a.endsWith(')')) return containsNode(a.slice(1, -1), vars);
+    // Indexing a collection proven to hold nodes yields a node.
+    const indexed = a.match(/^([A-Za-z_$][\w$]*)\s*\[[^\]]+\]$/);
+    if (indexed && vars.has(indexed[1])) return true;
+    if (isScalarLiteral(a)) return false;
+    if (SCALAR_END.test(a)) return false;
+    return isNodeExpr(a) || NODE_CALL.test(a) || (isBareVar(a) && vars.has(a));
+}
+
 // Pure detector: returns [{ line, method, text }] for dangerous assertions.
 function scanSource(src) {
     const vars = nodeVars(src);
@@ -107,13 +146,13 @@ function scanSource(src) {
             if (c === '(') depth += 1;
             else if (c === ')') depth -= 1;
         }
-        const args = splitTop(src.slice(m.index + m[0].length, i - 1)).map((a) => a.trim());
-        const operands = args.filter((a) => !isScalarLiteral(a));
+        // Scalar literals are irrelevant, but keep container literals so their
+        // contents can be inspected for nodes.
+        const args = splitTop(src.slice(m.index + m[0].length, i - 1));
+        const operands = args.filter((a) => !isScalarLiteral(a) || isContainerLiteral(a));
         if (operands.length < 2) continue;
         const a = operands[0], b = operands[1];
-        const strong = (x) => isNodeExpr(x)
-            || NODE_CALL.test(x)
-            || (isBareVar(x) && vars.has(x));
+        const strong = (x) => containsNode(x, vars);
         const aStrong = strong(a), bStrong = strong(b);
         if (!aStrong && !bStrong) continue;
         // Two proven nodes are always dangerous. Only when exactly one side is
@@ -159,14 +198,59 @@ test('self-test: detector passes known-good boolean and scalar assertions', () =
     const good = `
         import test from 'node:test';
         import { Window } from 'happy-dom';
+        const window = new Window();
         const first = window.document.querySelector('div');
         const second = window.document.firstElementChild;
         assert.ok(first !== second, 'different nodes');
         assert.ok(first === second, 'same node');
         assert.equal(first.textContent, 'hello');
         assert.equal(first.childElementCount, 2);
+        assert.equal(first.getAttribute('id'), second.getAttribute('id'));
+        assert.equal(first.closest('div').getAttribute('id'), 'x');
+        assert.equal(first.children.length, 0);
+        assert.deepEqual(first.dataset, second.dataset);
+        assert.deepEqual({ a: first.textContent }, { a: 'hello' });
+        assert.deepEqual([1, 2], [1, 2]);
+        assert.deepEqual([...ids].sort(), ['1']);
+        assert.notDeepEqual(scoresA, scoresB);
     `;
-    assert.deepEqual(scanSource(good), [], 'boolean/scalar assertions must not be flagged');
+    assert.deepEqual(scanSource(good), [], 'boolean/scalar/attribute assertions must not be flagged');
+});
+
+test('self-test: detector flags deep-diff/whole-tree blind-spot patterns', () => {
+    // Static snippets only: never create happy-dom nodes or run the assertion.
+    const bad = `
+        import test from 'node:test';
+        import { Window } from 'happy-dom';
+        const window = new Window();
+        const first = window.document.querySelector('div');
+        const second = window.document.firstElementChild;
+        const rows = window.document.querySelectorAll('tr');
+        const cells = window.document.querySelectorAll('td');
+        assert.notDeepEqual(first, second, 'negated deep equality');
+        assert.notDeepStrictEqual(first, second, 'negated strict deep equality');
+        assert.deepEqual([first], [second], 'array-wrapped nodes');
+        assert.deepStrictEqual({ node: first }, { node: second }, 'object-wrapped nodes');
+        assert.deepEqual([...first.children], [...second.children], 'spread node lists');
+        assert.deepEqual(Array.from(first.childNodes), Array.from(second.childNodes), 'Array.from lists');
+        assert.equal(first.closest('div'), second, 'closest returns a node');
+        assert.equal(first.cloneNode(true), second, 'cloneNode returns a node');
+        assert.deepEqual(first.children, second.children, 'bare child collections');
+        assert.equal(first.getElementsByTagName('span'), second.getElementsByTagName('span'), 'live collections');
+        assert.equal((first), (second), 'parenthesized operands');
+        assert.deepEqual(rows[0], cells[0], 'indexed node collections');
+    `;
+    const findings = scanSource(bad);
+    const want = [
+        'notDeepEqual', 'notDeepStrictEqual', 'deepEqual', 'deepStrictEqual',
+        'deepEqual', 'deepEqual', 'equal', 'equal', 'deepEqual', 'equal', 'equal',
+        'deepEqual',
+    ];
+    assert.deepEqual(
+        findings.map((f) => f.method),
+        want,
+        'every blind-spot assertion pattern must be flagged, in source order',
+    );
 });
 
 test('no client test source contains a DOM-node deep-diff assertion', () => {
