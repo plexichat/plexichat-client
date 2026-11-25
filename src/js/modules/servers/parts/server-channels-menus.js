@@ -20,6 +20,7 @@ import {
 } from './server-unread-create.js';
 import { readStorage, readJsonStorage, writeStorage, removeStorage } from '../../../storage.js';
 import { swapDraft } from '../../../app/composer-drafts.js';
+import { focusAfterChannelSwitch, isRailTrigger } from '../../../app/channel-switch-focus.js';
 
 const PREFETCH_QUEUE = [];
 let _prefetchRunning = false;
@@ -58,6 +59,10 @@ function _queuePrefetch(channelIds) {
 
 async function selectChannel(channelId) {
     window._lastSelectedChannel = channelId;
+    // Capture the activating control before the rail is re-rendered.
+    // Only an explicit rail click/key press hands focus to the
+    // composer; deep links, popstate and auto-select must not.
+    const fromChannelRail = isRailTrigger(document.activeElement);
     console.log('[selectChannel] Selecting channel:', channelId);
     document.querySelectorAll('.channel-item').forEach(el => el.classList.remove('active'));
     document.querySelector(`[data-channel-id="${escapeCssSelector(channelId)}"]`)?.classList.add('active');
@@ -264,6 +269,11 @@ async function selectChannel(channelId) {
             console.warn('Failed to acknowledge messages:', err);
         });
     }
+
+    // The rail row we came from is re-rendered on selection; leaving
+    // focus there drops it to <body>. Hand it to the composer (or the
+    // conversation heading) for explicit rail activations only.
+    focusAfterChannelSwitch(document, fromChannelRail);
 }
 
 function showServerContextMenu(e, server) {

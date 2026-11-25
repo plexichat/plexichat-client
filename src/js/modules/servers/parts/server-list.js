@@ -35,6 +35,11 @@ import {
   hideElementLoading,
 } from '../../../ui/dom-loading.js';
 
+import {
+  focusAfterChannelSwitch,
+  isRailTrigger,
+} from '../../../app/channel-switch-focus.js';
+
 // A server switch performs several parallel requests (permissions, channels,
 // members) before the default channel paints. The rail items stayed clickable
 // throughout, so a rapid second click fired a full duplicate round of requests
@@ -69,6 +74,7 @@ window.clearServerSwitchState = clearServerSwitchState;
  * transient busy state, so it can never leak across account switches.
  */
 async function selectServer(serverId, autoSelectDefault = true) {
+  const fromServerRail = isRailTrigger(document.activeElement);
   const scope = serverSwitchScope();
   if (SERVER_SWITCH_IN_FLIGHT[scope]) return;
   SERVER_SWITCH_IN_FLIGHT[scope] = true;
@@ -91,6 +97,10 @@ async function selectServer(serverId, autoSelectDefault = true) {
     switchItem?.removeAttribute('aria-busy');
     switchItems.forEach((el) => el.removeAttribute('aria-disabled'));
     if (showLoader) hideElementLoading(messagesList);
+    // Same hand-off as a channel switch: the server rail item can be
+    // re-rendered, so an explicit activation must not leave focus on
+    // <body>.
+    focusAfterChannelSwitch(document, fromServerRail);
   }
 }
 
