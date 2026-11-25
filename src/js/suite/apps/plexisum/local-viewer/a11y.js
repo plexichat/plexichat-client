@@ -29,7 +29,10 @@ export function createAnnouncer(doc = globalThis.document) {
     function announce(message, tone = 'info') {
         const text = String(message ?? '');
         if (!text) return;
-        const target = tone === 'error' || tone === 'warning' ? assertive : polite;
+        // Only errors interrupt the user. A warning is advisory and belongs in
+        // the polite region, matching the toast policy everywhere else (an
+        // assertive warning pre-empts whatever is currently being spoken).
+        const target = tone === 'error' ? assertive : polite;
         // Writing the same string twice is not announced by most screen
         // readers; alternate a trailing zero-width space to force a change.
         target.textContent = text === target.textContent ? `${text}\u200b` : text;

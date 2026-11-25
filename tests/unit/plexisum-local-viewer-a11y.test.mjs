@@ -32,6 +32,13 @@ test('announcer exposes polite and assertive live regions and dedupes repeats', 
     announcer.announce('Sync failed', 'error');
     assert.equal(assertive.textContent, 'Sync failed');
     assert.equal(polite.textContent.includes('Sync failed'), false);
+
+    // A warning is advisory: it stays in the polite region instead of
+    // pre-empting the user the way an assertive error does.
+    announcer.announce('Draft recovered with limits', 'warning');
+    assert.equal(polite.textContent, 'Draft recovered with limits');
+    assert.equal(polite.getAttribute('aria-live'), 'polite');
+    assert.equal(assertive.textContent.includes('Draft recovered'), false);
     announcer.clear();
     assert.equal(polite.textContent, '');
     assert.equal(assertive.textContent, '');

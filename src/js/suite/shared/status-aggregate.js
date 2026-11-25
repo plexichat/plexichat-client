@@ -5,7 +5,8 @@
  * module collapses those into one primary status so assistive technology
  * hears a single, priority-ordered announcement instead of a flood of
  * per-app updates. Polite changes go through one live region; escalations
- * (offline / error) are mirrored into an assertive region.
+ * (offline / error) go to the assertive region instead. A status is never
+ * written to both, which would make screen readers announce it twice.
  */
 
 /** Higher rank wins when several apps report at once. */
@@ -110,9 +111,14 @@ export function createAggregatedStatusRegion({
 
     const render = () => {
         const aggregate = aggregateStatuses(sources);
-        write(polite, aggregate.message);
-        if (aggregate.rank >= STATUS_RANK.offline) write(assertive, aggregate.message);
-        else write(assertive, '');
+        // Announce each status through exactly one live region. An escalation
+        // (offline / error) used to be written to the polite region *and* the
+        // assertive one, so assistive tech spoke the same failure twice: once
+        // as a queued polite update and once as an interrupting alert. Keep
+        // the polite region empty while the assertive one owns the message.
+        const escalated = aggregate.rank >= STATUS_RANK.offline;
+        write(polite, escalated ? '' : aggregate.message);
+        write(assertive, escalated ? aggregate.message : '');
         if (chip) {
             chip.textContent = aggregate.message;
             chip.dataset.status = aggregate.kind;

@@ -54,12 +54,15 @@ test('createAggregatedStatusRegion routes polite and assertive announcements', (
     assert.equal(window.document.getElementById('suite-status-assertive').textContent, '');
 
     region.set('stash', { kind: 'offline', message: 'Stash offline' });
-    assert.equal(window.document.getElementById('suite-status-polite').textContent, 'Stash offline');
+    // An escalation owns the assertive region alone; leaving the message in
+    // the polite region too made screen readers announce it twice.
+    assert.equal(window.document.getElementById('suite-status-polite').textContent, '');
     assert.equal(window.document.getElementById('suite-status-assertive').textContent, 'Stash offline');
 
     region.clear('scribe');
     region.set('stash', { kind: 'saved', message: 'Stash saved' });
     assert.equal(region.snapshot().kind, 'saved');
+    assert.equal(window.document.getElementById('suite-status-polite').textContent, 'Stash saved');
     assert.equal(window.document.getElementById('suite-status-assertive').textContent, '');
 
     region.clear('stash');
