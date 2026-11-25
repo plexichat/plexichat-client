@@ -112,6 +112,21 @@ function attachmentPreviewLabel(filename) {
 }
 
 /**
+ * Accessible name for a media element in a message attachment. Native controls
+ * are keyboard operable but expose no name of their own; without this a screen
+ * reader announces only "video"/"audio", with no clue which file it belongs to.
+ * Pure and derived only from this call's filename/kind (no shared state), so it
+ * stays correct across account switches.
+ * @param {string} filename
+ * @param {'video'|'audio'} kind
+ */
+function attachmentMediaLabel(filename, kind = "media") {
+    const name = String(filename || "").trim();
+    const noun = kind === "video" ? "Video" : kind === "audio" ? "Audio" : "Media";
+    return name ? `${noun}: ${name}` : `${noun} attachment`;
+}
+
+/**
  * Hover action bar for a message row. The buttons carry an explicit
  * aria-label because an icon glyph is not an accessible name, and
  * type="button" so a stray form association can never turn them into
@@ -700,10 +715,10 @@ const MessageRenderer = {
             </div>`);
         } else if (videoExts.includes(ext)) {
             setTimeout(() => { if (typeof this.loadSecureMedia === 'function') this.loadSecureMedia(uniqueId, resolvedUrl, 'video'); }, 0);
-            return sanitizeMessageHtml(`<div class="attachment attachment-video" data-attachment-hash="${attrHash}"><video id="${uniqueId}" controls preload="metadata" class="attachment-preview loading"></video><div class="attachment-footer"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a>${metaHtml}<a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download-btn" aria-label="${escapeAttribute(attachmentDownloadLabel(filename))}" title="Download"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div>`);
+            return sanitizeMessageHtml(`<div class="attachment attachment-video" data-attachment-hash="${attrHash}"><video id="${uniqueId}" controls preload="metadata" aria-label="${escapeAttribute(attachmentMediaLabel(filename, 'video'))}" class="attachment-preview loading"></video><div class="attachment-footer"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a>${metaHtml}<a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download-btn" aria-label="${escapeAttribute(attachmentDownloadLabel(filename))}" title="Download"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div>`);
         } else if (audioExts.includes(ext)) {
             setTimeout(() => { if (typeof this.loadSecureMedia === 'function') this.loadSecureMedia(uniqueId, resolvedUrl, 'audio'); }, 0);
-            return sanitizeMessageHtml(`<div class="attachment attachment-audio" data-attachment-hash="${attrHash}"><div class="audio-preview-container"><div class="audio-icon"><svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg></div><div class="audio-info"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a>${metaHtml}<audio id="${uniqueId}" controls preload="metadata" class="loading"></audio></div><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download-btn" aria-label="${escapeAttribute(attachmentDownloadLabel(filename))}" title="Download"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div>`);
+            return sanitizeMessageHtml(`<div class="attachment attachment-audio" data-attachment-hash="${attrHash}"><div class="audio-preview-container"><div class="audio-icon"><svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg></div><div class="audio-info"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a>${metaHtml}<audio id="${uniqueId}" controls preload="metadata" aria-label="${escapeAttribute(attachmentMediaLabel(filename, 'audio'))}" class="loading"></audio></div><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download-btn" aria-label="${escapeAttribute(attachmentDownloadLabel(filename))}" title="Download"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div>`);
         } else if (textExts.includes(ext)) {
             setTimeout(() => { if (typeof this.loadSecureMedia === 'function') this.loadSecureMedia(uniqueId, resolvedUrl, 'text'); }, 0);
             return sanitizeMessageHtml(`<div class="attachment attachment-text" data-attachment-hash="${attrHash}"><div class="text-preview-header"><svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a>${metaHtml}<a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="text-download-btn" aria-label="${escapeAttribute(attachmentDownloadLabel(filename))}" title="Download"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div><pre class="text-preview-content" id="${uniqueId}"><code>Loading...</code></pre></div>`);
