@@ -184,7 +184,7 @@ export const EmojiPicker = {
         tabsContainer.innerHTML = memoPickerHtml(key, () =>
             categories.map(cat => {
                 const active = this.currentCategory === cat;
-                return `<div class="emoji-tab${active ? ' active' : ''}" role="tab" aria-selected="${active ? 'true' : 'false'}" aria-label="${escapeAttribute(cat)}" data-category="${escapeAttribute(cat)}">${this._getCategoryIcon(cat)}</div>`;
+                return `<div class="emoji-tab${active ? ' active' : ''}" role="tab" tabindex="${active ? '0' : '-1'}" aria-selected="${active ? 'true' : 'false'}" aria-label="${escapeAttribute(cat)}" data-category="${escapeAttribute(cat)}">${this._getCategoryIcon(cat)}</div>`;
             }).join('')
         );
     },
@@ -268,13 +268,40 @@ export const EmojiPicker = {
             }
         });
 
-        // Keyboard users reach the grid's single tab stop with Tab, then move
-        // focus with the arrow keys / Home / End and select with Enter / Space.
-        // Ignore keys that originate from the category tabs so tab navigation
-        // is not hijacked.
+        // show() moves focus into the picker, so keys land here. The category
+        // tabs and the emoji grid each get one roving tab stop; arrows /
+        // Home / End move within the focused widget and Enter / Space select.
         this.element.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                this.hide();
+                return;
+            }
             const target = e.target;
-            if (target && target.closest && !target.closest('.emoji-item')) return;
+            const onTab = !!(target && target.closest && target.closest('.emoji-tab'));
+            if (!onTab && target && target.closest && !target.closest('.emoji-item')) return;
+
+            // Category tabs used to be click-only <div>s: no tabindex and no
+            // key handler, so keyboard/screen-reader users could not switch
+            // categories. They share the grid's roving-tabindex helper.
+            if (onTab) {
+                const tabs = Array.from(this.element.querySelectorAll('.emoji-tab'));
+                const result = handlePickerGridKeydown(tabs, e.key);
+                if (!result.handled) return;
+                e.preventDefault();
+                const index = result.activateIndex >= 0 ? result.activateIndex : result.activeIndex;
+                const category = tabs[index]?.dataset?.category;
+                if (category) {
+                    this.currentCategory = category;
+                    this._renderTabs();
+                    this._renderPicker();
+                    // The rebuild replaces the focused tab; keep focus inside
+                    // the picker so Tab still reaches the grid afterwards.
+                    this._focusActiveTab();
+                }
+                return;
+            }
+
             const items = Array.from(this.element.querySelectorAll('.emoji-item'));
             const result = handlePickerGridKeydown(items, e.key);
             if (!result.handled) return;
@@ -372,6 +399,10 @@ export const EmojiPicker = {
         if (!this.element) return;
 
         this.callback = callback;
+        // Remember the opener for Escape / post-selection focus restoration.
+        // Ignore a focus already inside the picker (a re-open while visible).
+        const active = typeof document !== 'undefined' ? document.activeElement : null;
+        this._returnFocus = active && (!this.element.contains || !this.element.contains(active)) ? active : null;
 
         // Load server emojis if server changed
         if (serverId) {
@@ -413,12 +444,36 @@ export const EmojiPicker = {
             this.element.style.left = `${left}px`;
             this.element.style.top = `${top}px`;
             this.element.classList.remove('hidden');
+            // The picker sits at the end of <body>, far from its trigger in DOM
+            // order: tabbing from the trigger used to skip the whole widget.
+            // Land on the active tab so keyboard users are inside it.
+            this._focusActiveTab();
         });
+    },
+
+    /** Keep keyboard focus in the picker after an innerHTML rebuild. */
+    _focusActiveTab() {
+        const tab = this.element?.querySelector?.('.emoji-tab[tabindex="0"]');
+        if (tab && typeof tab.focus === 'function') tab.focus();
+    },
+
+    /**
+     * Return focus to the control that opened the picker. Without this, a
+     * keyboard user who dismisses with Escape or after picking an emoji is
+     * dropped at the document body and has to tab all the way back.
+     */
+    _restoreFocus() {
+        const opener = this._returnFocus;
+        this._returnFocus = null;
+        if (opener && opener.isConnected !== false && typeof opener.focus === 'function') {
+            opener.focus();
+        }
     },
 
     hide() {
         if (this.element) this.element.classList.add('hidden');
         this.callback = null;
+        this._restoreFocus();
     },
 
     clearCache(serverId = null) {
@@ -576,7 +631,7 @@ export const StickerPicker = {
 
         const html = capPickerItems(this.serverPacks).map(pack => {
             const active = this.currentPackId === pack.id;
-            return `<div class="emoji-tab${active ? ' active' : ''}" role="tab" aria-selected="${active ? 'true' : 'false'}" aria-label="${escapeAttribute(pack.name)}" data-pack-id="${escapeAttribute(pack.id)}" title="${escapeAttribute(pack.name)}"><i class="ph ph-package"></i></div>`;
+            return `<div class="emoji-tab${active ? ' active' : ''}" role="tab" tabindex="${active ? '0' : '-1'}" aria-selected="${active ? 'true' : 'false'}" aria-label="${escapeAttribute(pack.name)}" data-pack-id="${escapeAttribute(pack.id)}" title="${escapeAttribute(pack.name)}"><i class="ph ph-package"></i></div>`;
         }).join('');
 
         tabsContainer.innerHTML = html;
@@ -643,14 +698,36 @@ export const StickerPicker = {
             }
         });
 
-        // Match the emoji picker: keyboard users reach the grid's single tab
-        // stop with Tab, move focus with the arrow keys / Home / End and select
-        // with Enter / Space. Ignore keys from the pack tabs so tab navigation
-        // is not hijacked. Selection resolves through _stickerById so the same
-        // per-data-set isolation as the click path is preserved.
+        // Match the emoji picker: focus starts on the pack tabs, arrows /
+        // Home / End move within the focused widget, and Tab reaches the
+        // sticker grid's single tab stop. Selection resolves through
+        // _stickerById so the same per-data-set isolation as the click path
+        // is preserved.
         this.element.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                this.hide();
+                return;
+            }
             const target = e.target;
-            if (target && target.closest && !target.closest('.sticker-item')) return;
+            const onTab = !!(target && target.closest && target.closest('.emoji-tab'));
+            if (!onTab && target && target.closest && !target.closest('.sticker-item')) return;
+
+            if (onTab) {
+                const tabs = Array.from(this.element.querySelectorAll('.emoji-tab'));
+                const result = handlePickerGridKeydown(tabs, e.key);
+                if (!result.handled) return;
+                e.preventDefault();
+                const index = result.activateIndex >= 0 ? result.activateIndex : result.activeIndex;
+                const packId = tabs[index]?.dataset?.packId;
+                if (packId != null) {
+                    this.currentPackId = packId;
+                    this._render();
+                    this._focusActiveTab();
+                }
+                return;
+            }
+
             const items = Array.from(this.element.querySelectorAll('.sticker-item'));
             const result = handlePickerGridKeydown(items, e.key);
             if (!result.handled) return;
@@ -681,6 +758,8 @@ export const StickerPicker = {
         if (!this.element) return;
 
         this.callback = callback;
+        const active = typeof document !== 'undefined' ? document.activeElement : null;
+        this._returnFocus = active && (!this.element.contains || !this.element.contains(active)) ? active : null;
 
         if (serverId) {
             this.loadServerStickers(serverId);
@@ -705,11 +784,27 @@ export const StickerPicker = {
             this.element.style.left = `${left}px`;
             this.element.style.top = `${top}px`;
             this.element.classList.remove('hidden');
+            this._focusActiveTab();
         });
+    },
+
+    /** Keep keyboard focus in the picker after an innerHTML rebuild. */
+    _focusActiveTab() {
+        const tab = this.element?.querySelector?.('.emoji-tab[tabindex="0"]');
+        if (tab && typeof tab.focus === 'function') tab.focus();
+    },
+
+    _restoreFocus() {
+        const opener = this._returnFocus;
+        this._returnFocus = null;
+        if (opener && opener.isConnected !== false && typeof opener.focus === 'function') {
+            opener.focus();
+        }
     },
 
     hide() {
         if (this.element) this.element.classList.add('hidden');
         this.callback = null;
+        this._restoreFocus();
     }
 };
