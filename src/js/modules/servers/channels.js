@@ -34,15 +34,26 @@ function escapeCssSelector(value) {
 // stays clean across same-tab account switches.
 let channelsLoadGeneration = 0;
 
+// A failed fetch is not an empty server. Failures are kept per server id so a
+// switch can never paint another server's error panel or reuse its Retry.
+const channelLoadFailed = new Set();
+
 async function loadChannels(serverId, autoSelect = true) {
     const generation = ++channelsLoadGeneration;
+    const key = String(serverId);
     // A plain server-id check is not enough: an A -> B -> A switch would let
     // the oldest response win when the id matches again, so require the
     // newest request as well. Clearing currentServer on an account switch
     // makes every in-flight request from the old account stale.
     const isCurrent = () =>
         generation === channelsLoadGeneration &&
-        String(serverId) === String(AppState.currentServer?.id);
+        key === String(AppState.currentServer?.id);
+
+    // Clear this server's stale failure before retrying and expose the
+    // in-flight request to assistive tech.
+    channelLoadFailed.delete(key);
+    const list = document.getElementById('channel-list');
+    list?.setAttribute?.('aria-busy', 'true');
 
     const cached = await getCachedChannels(serverId);
     if (!isCurrent()) return;
@@ -55,7 +66,13 @@ async function loadChannels(serverId, autoSelect = true) {
     const result = await PlexiAPI.getServerChannels(serverId);
     if (!isCurrent()) return;
     if (result.error) {
+        // A failed fetch must not be painted as an empty server: flag it and
+        // let renderChannelList offer a real recovery action.
+        channelLoadFailed.add(key);
+        bumpChannelStateVersion();
+        renderChannelList(serverId);
         window.showToast('Failed to load channels: ' + result.error.message, 'error');
+        list?.removeAttribute?.('aria-busy');
         return;
     }
 
@@ -63,6 +80,7 @@ async function loadChannels(serverId, autoSelect = true) {
     bumpChannelStateVersion();
     await cacheChannels(serverId, AppState.channels[serverId]);
     if (!isCurrent()) return;
+    list?.removeAttribute?.('aria-busy');
     renderChannelList(serverId);
 
     if (autoSelect && AppState.channels[serverId].length > 0 && !AppState.currentChannel) {
@@ -74,6 +92,21 @@ async function loadChannels(serverId, autoSelect = true) {
 function renderChannelList(serverId) {
     const list = document.getElementById('channel-list');
     if (!list) return;
+
+    const key = String(serverId);
+    const failed = channelLoadFailed.has(key);
+    // Include the failure flag in the render key: an error -> empty/retry
+    // transition must never be skipped the way an unchanged row list is.
+    const renderKey = JSON.stringify([failed, key]);
+    if (failed) {
+        if (list._channelErrorRenderKey !== renderKey) {
+            list.innerHTML = '<div class="channel-list-empty channel-list-error" role="alert"><p>Could not load channels.</p><button type="button" class="btn btn-secondary channel-list-retry" aria-label="Retry loading channels">Retry</button></div>';
+            list.querySelector('.channel-list-retry')?.addEventListener('click', () => { void loadChannels(key, false); });
+            list._channelErrorRenderKey = renderKey;
+        }
+        return;
+    }
+    list._channelErrorRenderKey = null;
 
     const channels = AppState.channels[serverId] || [];
     // Grouping is cached per (server, channel-state version); the old code

@@ -86,8 +86,20 @@ function readStoredStatus() {
 // accounts.
 let membersLoadGeneration = 0;
 
+// A failed REST load is not an empty roster. Failures are kept per server id so
+// a switch cannot show another server's error panel or reuse its Retry.
+const memberLoadFailed = new Set();
+
 async function loadMembers(serverId) {
     const generation = ++membersLoadGeneration;
+    const key = String(serverId);
+    const isCurrent = () =>
+        generation === membersLoadGeneration &&
+        key === String(AppState.currentServer?.id);
+    const list = document.getElementById('members-list');
+    memberLoadFailed.delete(key);
+    list?.setAttribute?.('aria-busy', 'true');
+
     // Load roles first for proper member display
     await loadRolesForMembers(serverId);
     
@@ -101,9 +113,16 @@ async function loadMembers(serverId) {
     }
     
     const result = await PlexiAPI.getServerMembers(serverId);
+    if (!isCurrent()) return;
+    if (list) list.removeAttribute('aria-busy');
     if (result.error) {
-        // If we already have members from WS, don't show error
-        if (!AppState.members[serverId]) {
+        // If we already have members from WS, don't show an error: that roster
+        // is real data. Otherwise flag the failure so renderMembersList offers
+        // a retry instead of the misleading "no members in this server" state.
+        const hasMembers = Array.isArray(AppState.members[serverId]) && AppState.members[serverId].length > 0;
+        if (!hasMembers) {
+            memberLoadFailed.add(key);
+            renderMembersList(serverId);
             window.showToast('Failed to load members', 'error');
         }
         return;
@@ -165,6 +184,8 @@ async function loadMembers(serverId) {
         String(serverId) !== String(AppState.currentServer?.id)) return;
 
     AppState.members[serverId] = members;
+    memberLoadFailed.delete(key);
+    list?.removeAttribute?.('aria-busy');
     renderMembersList(serverId);
 
     // If this is the current server, update input status (for timeouts)
@@ -181,6 +202,9 @@ async function loadMembers(serverId) {
 function handleMembersChunk(data) {
     const serverId = data?.guild_id;
     if (!serverId) return;
+    // Real roster data arrived; the earlier REST failure is no longer the
+    // state to present, so drop the flag before the render below.
+    memberLoadFailed.delete(String(serverId));
 
     // A non-array `members` value used to be stored wholesale on chunk 0;
     // renderMembersList then called .filter() on it and threw, blanking the
@@ -230,6 +254,23 @@ async function loadRolesForMembers(serverId) {
 function renderMembersList(serverId) {
     const list = document.getElementById('members-list');
     if (!list) return;
+
+    const key = String(serverId);
+    const failed = memberLoadFailed.has(key);
+    const hasMembers = Array.isArray(AppState.members[serverId]) && AppState.members[serverId].length > 0;
+    // Include the failure flag in the render key: an error -> roster/retry
+    // transition cannot be mistaken for an unchanged empty roster.
+    const renderKey = JSON.stringify([failed, key]);
+    if (failed && !hasMembers) {
+        if (list._memberErrorRenderKey !== renderKey) {
+            window.BoundedList.dispose(list);
+            list.innerHTML = '<div class="empty-state member-list-error" role="alert"><p>Could not load members.</p><button type="button" class="btn btn-secondary member-list-retry" aria-label="Retry loading members">Retry</button></div>';
+            list.querySelector('.member-list-retry')?.addEventListener('click', () => { void loadMembers(key); });
+            list._memberErrorRenderKey = renderKey;
+        }
+        return;
+    }
+    list._memberErrorRenderKey = null;
 
     const members = AppState.members[serverId] || [];
     const serverRoles = AppState.roles?.[serverId] || [];

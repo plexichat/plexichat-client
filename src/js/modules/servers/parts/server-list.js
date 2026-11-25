@@ -54,6 +54,10 @@ const SERVER_SWITCH_IN_FLIGHT = Object.create(null);
 // response cannot clear the busy state of the load that now owns the list.
 let channelLoadGeneration = 0;
 
+// A failed fetch is not an empty server. Failures are kept per server id so a
+// switch can never paint another server's error panel or reuse its Retry.
+const channelLoadFailed = new Set();
+
 function serverSwitchScope() {
   const state = globalThis.AppState || (globalThis.window && globalThis.window.AppState);
   const id = state?.currentUser?.id ?? state?.currentUser?.user_id;
@@ -489,11 +493,15 @@ async function loadChannels(serverId, autoSelect = true) {
     // in-flight load; only the current one may paint into the shared
     // #channel-list or clear its busy flag.
     const generation = ++channelLoadGeneration;
+    const key = String(serverId);
     const isCurrent = () =>
         generation === channelLoadGeneration &&
-        String(serverId) === String(AppState.currentServer?.id);
+        key === String(AppState.currentServer?.id);
 
     const list = document.getElementById('channel-list');
+    // Clear this server's stale failure before retrying, and expose the
+    // in-flight request to assistive tech (the skeleton is purely visual).
+    channelLoadFailed.delete(key);
     const cached = await getCachedChannels(serverId);
     if (!isCurrent()) return;
     if (cached.length > 0) {
@@ -515,10 +523,12 @@ async function loadChannels(serverId, autoSelect = true) {
     if (!isCurrent()) return;
     if (list) list.setAttribute('aria-busy', 'false');
     if (result.error) {
+        // A failed fetch must not be painted as a loading state or as an
+        // empty server. Flag it and render a retryable alert panel instead.
+        channelLoadFailed.add(key);
+        bumpChannelStateVersion();
+        renderChannelList(serverId);
         window.showToast('Failed to load channels: ' + result.error.message, 'error');
-        if (list) {
-            list.innerHTML = `<div class="loading">Failed to load channels</div>`;
-        }
         return;
     }
     
@@ -537,7 +547,22 @@ async function loadChannels(serverId, autoSelect = true) {
 function renderChannelList(serverId) {
     const list = document.getElementById('channel-list');
     if (!list) return;
-    
+
+    const key = String(serverId);
+    const failed = channelLoadFailed.has(key);
+    // Include the failure flag in the render key so an error -> empty/retry
+    // transition is never mistaken for an unchanged list.
+    const renderKey = JSON.stringify([failed, key]);
+    if (failed) {
+        if (list._channelErrorRenderKey !== renderKey) {
+            list.innerHTML = '<div class="channel-list-empty channel-list-error" role="alert"><p>Could not load channels.</p><button type="button" class="btn btn-secondary channel-list-retry" aria-label="Retry loading channels">Retry</button></div>';
+            list.querySelector('.channel-list-retry')?.addEventListener('click', () => { void loadChannels(key, false); });
+            list._channelErrorRenderKey = renderKey;
+        }
+        return;
+    }
+    list._channelErrorRenderKey = null;
+
     const channels = AppState.channels[serverId] || [];
     // Grouping is cached per (server, channel-state version); the old code
     // re-ran these filter passes on every single render.
