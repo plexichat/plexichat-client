@@ -26,6 +26,22 @@ test('isEditableTarget recognises text fields and contenteditable regions', () =
   }), true);
 });
 
+test('isEditableTarget treats contenteditable="plaintext-only" as editable', () => {
+  // DOM-free stub: there is no real isContentEditable to fall back on.
+  // Before the explicit match this returned false, so a global shortcut
+  // could steal focus from a plaintext-only editor and drop text.
+  const plaintextOnly = {
+    tagName: 'DIV',
+    getAttribute: (name) => (name === 'contenteditable' ? 'plaintext-only' : null),
+  };
+  assert.equal(isEditableTarget(plaintextOnly), true);
+  // Keep the inverse case honest: `false` must remain non-editable.
+  assert.equal(isEditableTarget({
+    tagName: 'DIV',
+    getAttribute: (name) => (name === 'contenteditable' ? 'false' : null),
+  }), false);
+});
+
 test('isEditableTarget leaves buttons and non-editable elements alone', () => {
   assert.equal(isEditableTarget({ tagName: 'BUTTON' }), false);
   assert.equal(isEditableTarget({ tagName: 'DIV' }), false);

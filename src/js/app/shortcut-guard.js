@@ -20,11 +20,12 @@ export function isEditableTarget(target) {
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
   if (target.isContentEditable === true) return true;
 
-  // `contenteditable=""` is spec-true as well; read the attribute directly so
-  // the guard also works on targets that do not expose isContentEditable.
+  // `contenteditable=""` and `contenteditable="plaintext-only"` are also
+  // spec-true; read the attribute directly so the guard works on targets that
+  // do not expose isContentEditable.
   if (typeof target.getAttribute !== 'function') return false;
   const raw = target.getAttribute('contenteditable');
   if (raw === null || raw === undefined) return false;
   const editable = String(raw).toLowerCase();
-  return editable === 'true' || editable === '';
+  return editable === 'true' || editable === '' || editable === 'plaintext-only';
 }
