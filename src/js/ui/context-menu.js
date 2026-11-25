@@ -115,6 +115,19 @@ const ContextMenu = {
                 this.hide();
                 return;
             }
+            if (e.key === 'Enter' || e.key === ' ') {
+                // Rows are <div role="menuitem"> elements: unlike native
+                // buttons they never synthesize a click from Enter/Space, so
+                // without this keyboard users could reach an action with the
+                // arrow keys but could not activate it. Activate only when one
+                // of OUR rows still holds focus, never a key typed elsewhere.
+                const row = this._getNavigableItems()[this._activeIndex];
+                if (!row || document.activeElement !== row) return;
+                e.preventDefault();
+                e.stopPropagation();
+                this._activateRow(row);
+                return;
+            }
             if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' &&
                 e.key !== 'Home' && e.key !== 'End') return;
             const focusable = this._getNavigableItems();
@@ -145,6 +158,20 @@ const ContextMenu = {
         return Array.from(
             this.element.querySelectorAll('.context-menu-item:not(.loading-item)'),
         );
+    },
+
+    /**
+     * Run a rendered row's handler and close the menu. Shared by pointer
+     * clicks and Enter/Space so both activation paths resolve the row index
+     * against the latest definition (a reused row may now belong to a
+     * different message/user than the one that built it).
+     * @param {HTMLElement} row
+     */
+    _activateRow(row) {
+        const itemIndex = Number.parseInt(row?.dataset?.itemIndex, 10);
+        const resolved = Number.isInteger(itemIndex) ? this._currentItems?.[itemIndex] : undefined;
+        if (resolved && resolved.handler) resolved.handler();
+        this.hide();
     },
 
     /**
@@ -251,15 +278,7 @@ const ContextMenu = {
             label.textContent = item.label == null ? '' : String(item.label);
             row.appendChild(label);
 
-            row.addEventListener('click', () => {
-                const itemIndex = Number.parseInt(row.dataset.itemIndex, 10);
-                // Resolve against the current definition, never the one that
-                // happened to build this node: a reused row may now belong to
-                // a different user/message with a different handler.
-                const resolved = Number.isInteger(itemIndex) ? this._currentItems?.[itemIndex] : undefined;
-                if (resolved && resolved.handler) resolved.handler();
-                this.hide();
-            });
+            row.addEventListener('click', () => this._activateRow(row));
 
             itemsContainer.appendChild(row);
         });
