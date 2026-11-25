@@ -9,6 +9,53 @@ import { loadUser } from '../account/index.js';
 import { doEnable2FA } from '../security/twofa.js';
 import { captureBaseline } from '../edit-modal-dirty.js';
 
+// ─── field-level error association ─────────────────────────────────────────────
+// The visible validation error lives in #edit-error at the bottom of the form.
+// On its own it does not tell a keyboard or screen-reader user which control is
+// wrong. Wire it to the offending control with aria-invalid + aria-describedby
+// while keeping the same visible text, and clear both on correction so a stale
+// error is never replayed on the next open.
+const EDIT_ERROR_ID = 'edit-error';
+const EDIT_ERROR_HANDLER = Symbol('pcxEditErrorHandler');
+
+function clearEditError(input) {
+    const error = document.getElementById(EDIT_ERROR_ID);
+    if (error) error.textContent = '';
+    if (!input) return;
+    input.removeAttribute('aria-invalid');
+    const describedBy = (input.getAttribute('aria-describedby') || '')
+        .split(/\s+/)
+        .filter((id) => id && id !== EDIT_ERROR_ID);
+    if (describedBy.length) input.setAttribute('aria-describedby', describedBy.join(' '));
+    else input.removeAttribute('aria-describedby');
+    const handler = input[EDIT_ERROR_HANDLER];
+    if (handler) {
+        input.removeEventListener('input', handler);
+        delete input[EDIT_ERROR_HANDLER];
+    }
+}
+
+function showEditError(input, message) {
+    const error = document.getElementById(EDIT_ERROR_ID);
+    if (error) error.textContent = message || '';
+    if (!input || !message) return;
+    clearEditError(input);
+    if (error) error.textContent = message;
+    input.setAttribute('aria-invalid', 'true');
+    const describedBy = (input.getAttribute('aria-describedby') || '')
+        .split(/\s+/)
+        .filter(Boolean);
+    if (!describedBy.includes(EDIT_ERROR_ID)) describedBy.push(EDIT_ERROR_ID);
+    input.setAttribute('aria-describedby', describedBy.join(' '));
+    input.focus();
+
+    const onCorrection = () => {
+        if (input.getAttribute('aria-invalid') === 'true') clearEditError(input);
+    };
+    input[EDIT_ERROR_HANDLER] = onCorrection;
+    input.addEventListener('input', onCorrection);
+}
+
 /**
  * Shows the edit modal for a specific field
  * @param {string} field - Field to edit (username, email, password, 2fa-password)
@@ -22,12 +69,14 @@ export function showEditModal(field) {
     const label = document.getElementById('edit-label');
     const input = document.getElementById('edit-input');
     const passwordGroup = document.getElementById('password-confirm-group');
-    const error = document.getElementById('edit-error');
 
     if (!modal || !input) return;
 
     input.dataset.field = field;
-    error.textContent = '';
+    // A previous attempt's error must not follow the user into a different
+    // field: clear the visible message and both controls' invalid state.
+    clearEditError(input);
+    clearEditError(document.getElementById('current-password'));
 
     switch (field) {
         case 'username':
@@ -92,9 +141,9 @@ export async function handleEditSubmit(e) {
     e.preventDefault();
 
     const input = document.getElementById('edit-input');
+    const currentPasswordInput = document.getElementById('current-password');
     const field = input?.dataset.field;
     const value = input?.value.trim();
-    const error = document.getElementById('edit-error');
 
     // Guard against a double submit: nothing here disabled the button or set
     // aria-busy, so a double-click issued two PATCH /users/@me requests. The
@@ -104,7 +153,7 @@ export async function handleEditSubmit(e) {
     if (submitBtn?.disabled) return;
 
     if (!value) {
-        error.textContent = 'This field is required.';
+        showEditError(input, 'Enter a value before saving.');
         return;
     }
 
@@ -112,15 +161,15 @@ export async function handleEditSubmit(e) {
 
     if (field === '2fa-password') {
         document.getElementById('edit-modal')?.classList.add('hidden');
-        error.textContent = '';
+        clearEditError(input);
         doEnable2FA(value);
         return;
     }
 
     if (field === 'password') {
-        const currentPassword = document.getElementById('current-password')?.value;
+        const currentPassword = currentPasswordInput?.value;
         if (!currentPassword) {
-            error.textContent = 'Current password is required.';
+            showEditError(currentPasswordInput, 'Enter your current password.');
             return;
         }
         data.password = value;
@@ -141,7 +190,7 @@ export async function handleEditSubmit(e) {
         result = await PlexiAPI.updateMe(data);
     } catch (err) {
         console.error('Failed to save settings:', err);
-        error.textContent = 'Failed to save. Please try again.';
+        showEditError(input, 'Could not save. Check your connection and try again.');
         return;
     } finally {
         // Always re-enable, so a failed save does not lock the form.
@@ -154,15 +203,25 @@ export async function handleEditSubmit(e) {
 
     if (result.error) {
         let errorMsg = result.error.message;
-        if (result.error.code === 401) errorMsg = 'Invalid current password';
-        else if (result.error.code === 409) errorMsg = 'Username or email already taken';
-        else if (result.error.code === 400) errorMsg = 'Invalid input';
-        error.textContent = errorMsg;
+        let invalidInput = field === 'password' ? currentPasswordInput : input;
+        if (result.error.code === 401) {
+            errorMsg = 'Incorrect current password. Check it and try again.';
+            invalidInput = currentPasswordInput;
+        } else if (result.error.code === 409) {
+            errorMsg = 'That username or email is already in use. Choose another.';
+        } else if (result.error.code === 400) {
+            // The server's bare "Invalid input" is not actionable; explain what
+            // the user can change instead of replaying the generic text.
+            errorMsg = (errorMsg && !/^\s*invalid input\s*$/i.test(errorMsg))
+                ? errorMsg
+                : `Please check the ${document.getElementById('edit-label')?.textContent?.trim() || 'value'} and try again.`;
+        }
+        showEditError(invalidInput, errorMsg || 'Could not save. Please try again.');
         return;
     }
 
     document.getElementById('edit-modal')?.classList.add('hidden');
-    error.textContent = '';
+    clearEditError(input);
     await loadUser();
     window.showToast('Settings updated!', 'success');
 }

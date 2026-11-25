@@ -379,14 +379,103 @@ async function startOAuth(provider) {
   }
 }
 
+// ─── field-level validation feedback ──────────────────────────────────────────
+// The form-level status banner alone does not tell a keyboard or screen-reader
+// user *which* control to correct. A client-side failure now also flags the
+// offending control (aria-invalid), shows a visible inline message tied to it
+// via aria-describedby, and moves focus there. Inline copy is deliberately more
+// specific than the banner while describing the same failure.
+const FIELD_ERROR_CLASS = "field-error";
+const FIELD_ERROR_HANDLER = Symbol("pcxLoginFieldErrorHandler");
+const fieldErrorId = (inputId) => `${inputId}-error`;
+
+function detachFieldErrorHandler(element) {
+  const handler = element && element[FIELD_ERROR_HANDLER];
+  if (!handler) return;
+  element.removeEventListener("input", handler);
+  delete element[FIELD_ERROR_HANDLER];
+}
+
+function clearFieldError(input) {
+  if (!input || !input.id) return;
+  const id = fieldErrorId(input.id);
+  document.getElementById(id)?.remove();
+  input.removeAttribute("aria-invalid");
+  const kept = (input.getAttribute("aria-describedby") || "")
+    .split(/\s+/)
+    .filter((token) => token && token !== id);
+  if (kept.length) input.setAttribute("aria-describedby", kept.join(" "));
+  else input.removeAttribute("aria-describedby");
+  detachFieldErrorHandler(input);
+}
+
+// Drop every inline error, invalid flag and correction listener from a previous
+// attempt so stale feedback cannot survive a retry or a section change.
+function clearFieldErrors() {
+  const errors = Array.from(document.querySelectorAll(`.${FIELD_ERROR_CLASS}`));
+  const ids = errors.map((el) => el.id).filter(Boolean);
+  errors.forEach((el) => el.remove());
+  document.querySelectorAll("[aria-invalid='true']").forEach((el) => {
+    el.removeAttribute("aria-invalid");
+    detachFieldErrorHandler(el);
+  });
+  ids.forEach((id) => {
+    const inputId = id.endsWith("-error") ? id.slice(0, -"-error".length) : id;
+    detachFieldErrorHandler(document.getElementById(inputId));
+  });
+  if (!ids.length) return;
+  document.querySelectorAll("[aria-describedby]").forEach((el) => {
+    const kept = (el.getAttribute("aria-describedby") || "")
+      .split(/\s+/)
+      .filter((id) => id && !ids.includes(id));
+    if (kept.length) el.setAttribute("aria-describedby", kept.join(" "));
+    else el.removeAttribute("aria-describedby");
+  });
+}
+
+function showFieldError(inputId, message, { focus = true } = {}) {
+  const input = document.getElementById(inputId);
+  if (!input) return;
+  // Re-flagging an already invalid field must not stack listeners or messages.
+  clearFieldError(input);
+  const id = fieldErrorId(inputId);
+  let error = document.getElementById(id);
+  if (!error) {
+    error = document.createElement("small");
+    error.id = id;
+    error.className = FIELD_ERROR_CLASS;
+    error.setAttribute("role", "alert");
+    const group = input.closest(".form-group") || input.parentElement;
+    if (group) group.appendChild(error);
+    else if (input.parentNode) input.parentNode.insertBefore(error, input.nextSibling);
+  }
+  error.textContent = message;
+  input.setAttribute("aria-invalid", "true");
+  const describedBy = (input.getAttribute("aria-describedby") || "")
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!describedBy.includes(id)) describedBy.push(id);
+  input.setAttribute("aria-describedby", describedBy.join(" "));
+  if (focus) input.focus();
+
+  // A corrected value stops reading as invalid immediately instead of waiting
+  // for the next submit to clear a stale inline error.
+  const onCorrection = () => {
+    if (input.getAttribute("aria-invalid") === "true") clearFieldError(input);
+  };
+  input[FIELD_ERROR_HANDLER] = onCorrection;
+  input.addEventListener("input", onCorrection);
+}
+
 // ─── login form ───────────────────────────────────────────────────────────────
 async function handleLoginSubmit() {
+  clearFieldErrors();
   const serverInput = document.getElementById("server-address");
   const url = (serverInput?.value || "").trim();
 
   if (!url) {
     showStatus("Please enter a server address");
-    serverInput?.focus();
+    showFieldError("server-address", "Please enter a server address");
     return;
   }
 
@@ -396,7 +485,10 @@ async function handleLoginSubmit() {
   const base = normalizeServerAddress(url);
   if (!base) {
     showStatus("Please enter a valid server address");
-    serverInput?.focus();
+    showFieldError(
+      "server-address",
+      "Enter a full http:// or https:// address (for example https://api.plexichat.com).",
+    );
     return;
   }
 
@@ -409,8 +501,10 @@ async function handleLoginSubmit() {
 
   if (!username || !password) {
     showStatus("Username and password are required");
-    // Send focus to the first invalid credential so a keyboard or screen-reader
-    // user lands on the control they must correct instead of the submit button.
+    // Flag both missing credentials so neither is left ambiguous, then send
+    // focus to the first invalid one instead of the submit button.
+    if (!username) showFieldError("username", "Enter your username", { focus: false });
+    if (!password) showFieldError("password", "Enter your password", { focus: false });
     document.getElementById(username ? "password" : "username")?.focus();
     return;
   }
@@ -466,9 +560,14 @@ async function handleLoginSubmit() {
 
 // ─── 2FA form ─────────────────────────────────────────────────────────────────
 async function handleTwoFaSubmit() {
+  clearFieldErrors();
   const code = document.getElementById("twofa-code")?.value?.trim();
   if (!code) {
     showStatus("Enter your 2FA code");
+    showFieldError(
+      "twofa-code",
+      "Enter the code from your authenticator app or a backup code.",
+    );
     return;
   }
 
@@ -515,6 +614,9 @@ function showStatus(message, type = "error") {
 }
 
 function showSection(id) {
+  // A failure in one step must not leave an inline error pointing at a control
+  // that is about to be hidden by the other step.
+  clearFieldErrors();
   ["login-section", "twofa-section"].forEach((s) => {
     const el = document.getElementById(s);
     if (el) el.classList.toggle("hidden", s !== id);
