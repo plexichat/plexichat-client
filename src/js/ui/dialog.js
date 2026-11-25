@@ -37,6 +37,27 @@ function getFocusable(root) {
     return Array.from(root.querySelectorAll(FOCUSABLE_SELECTOR)).filter(isFocusable);
 }
 
+// Mirror the modal service: mark exactly the body siblings we disable so we
+// can restore them on close without disturbing anything else. Stacked dialogs
+// are body children too, so only the top dialog stays interactive.
+const DIALOG_INERT_MARKER = 'data-dialog-inerted';
+
+function syncInertState() {
+    document.querySelectorAll(`[${DIALOG_INERT_MARKER}]`).forEach((el) => {
+        el.removeAttribute('inert');
+        el.removeAttribute('aria-hidden');
+        el.removeAttribute(DIALOG_INERT_MARKER);
+    });
+    const top = openDialogs[openDialogs.length - 1];
+    if (!top || top.element.parentElement !== document.body) return;
+    Array.from(document.body.children).forEach((el) => {
+        if (el === top.element) return;
+        el.setAttribute('inert', '');
+        el.setAttribute('aria-hidden', 'true');
+        el.setAttribute(DIALOG_INERT_MARKER, '');
+    });
+}
+
 /**
  * Create (but do not open) an accessible dialog.
  *
@@ -204,6 +225,7 @@ export function createDialog(options = {}) {
         backdrop.addEventListener('click', onBackdropClick);
         if (closeButton) closeButton.addEventListener('click', onCloseButtonClick);
         handle.isOpen = true;
+        syncInertState();
         focus();
         return handle;
     }
@@ -217,6 +239,7 @@ export function createDialog(options = {}) {
         backdrop.removeEventListener('click', onBackdropClick);
         if (closeButton) closeButton.removeEventListener('click', onCloseButtonClick);
         if (element.parentNode) element.parentNode.removeChild(element);
+        syncInertState();
 
         // Restore focus to the opener when it is still a live, focusable node.
         // A nested dialog's opener often lives in the parent dialog's body, which
