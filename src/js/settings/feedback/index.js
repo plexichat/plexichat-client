@@ -41,12 +41,28 @@ export function setupFeedbackForm() {
         }
         // Reset paths (form.reset() after a successful submit, or a caller
         // reopening the form) must not leave a stale invalid state behind.
-        form?.addEventListener('reset', () => showFeedbackError(''));
+        form?.addEventListener('reset', () => {
+            showFeedbackError('');
+            applyRating(0);
+        });
     }
 
     content?.addEventListener('input', () => {
         if (charCount) charCount.textContent = content.value.length;
     });
+
+    // Keep the visual `.active` state and the announced pressed state in sync
+    // so a screen reader hears which rating was chosen instead of five
+    // identical "Rate N out of 5" buttons. The colour-only cue is addressed in
+    // settings.css with a non-colour check glyph (WCAG 1.4.1).
+    function applyRating(rating) {
+        if (ratingInput) ratingInput.value = rating ? String(rating) : '';
+        stars.forEach(s => {
+            const selected = rating ? parseInt(s.dataset.rating, 10) <= rating : false;
+            s.classList.toggle('active', selected);
+            s.setAttribute('aria-pressed', selected ? 'true' : 'false');
+        });
+    }
 
     stars.forEach(star => {
         const starRating = parseInt(star.dataset.rating, 10);
@@ -55,13 +71,10 @@ export function setupFeedbackForm() {
         star.setAttribute('role', 'button');
         star.setAttribute('tabindex', '0');
         star.setAttribute('aria-label', `Rate ${starRating} out of 5`);
+        star.setAttribute('aria-pressed', 'false');
 
         star.addEventListener('click', () => {
-            const rating = parseInt(star.dataset.rating);
-            ratingInput.value = rating;
-            stars.forEach(s => {
-                s.classList.toggle('active', parseInt(s.dataset.rating) <= rating);
-            });
+            applyRating(parseInt(star.dataset.rating, 10));
         });
 
         star.addEventListener('keydown', (event) => {
@@ -116,8 +129,7 @@ export function setupFeedbackForm() {
                 window.showToast('Thank you for your feedback!', 'success');
                 form.reset();
                 if (charCount) charCount.textContent = '0';
-                stars.forEach(s => s.classList.remove('active'));
-                ratingInput.value = '';
+                applyRating(0);
 
                 loadFeedbackStatus();
             }

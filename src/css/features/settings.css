@@ -359,6 +359,18 @@
     color: var(--warning);
 }
 
+/* WCAG 1.4.1 - the selected rating was signalled only by the star colour, so
+   in greyscale a reader could not tell how many stars were chosen. Mirror the
+   reaction chips: add a small Phosphor check glyph on selected stars and leave
+   every original colour token untouched. */
+.rating-stars .star.active::after {
+    content: "\f33e";
+    font-family: Phosphor, sans-serif;
+    font-size: var(--text-2xs);
+    color: var(--text-primary);
+    line-height: 1;
+}
+
 .feedback-status {
     margin-bottom: 12px;
     font-size: 0.8125rem;
