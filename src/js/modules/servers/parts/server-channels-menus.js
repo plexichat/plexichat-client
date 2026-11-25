@@ -106,6 +106,9 @@ async function selectChannel(channelId) {
     if (composerEl) {
       composerEl.value = incomingDraft;
       delete composerEl.dataset.editId;
+      // Restoring a draft is a programmatic value change: no `input` event
+      // fires, so ask the composer to re-measure its height for the new text.
+      composerEl.dispatchEvent(new Event('composer:resize'));
     }
     AppState.editingMessage = null;
     document.querySelector('.edit-indicator')?.remove();

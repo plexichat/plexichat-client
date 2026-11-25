@@ -524,9 +524,12 @@ export function setupComposerListeners() {
     }
     } finally {
       // Runs on every exit path, including the early returns above, so the
-      // composer can never be left permanently locked.
+      // composer can never be left permanently locked. Re-measure here too:
+      // a successful send clears the textarea programmatically, with no
+      // `input` event to shrink it back from the 220px cap.
       composerSendInFlight = false;
       setComposerBusy(false);
+      resizeComposer();
     }
   });
 
@@ -534,19 +537,34 @@ export function setupComposerListeners() {
   // which forces a synchronous layout on every keystroke. Coalesce to one
   // measurement per animation frame.
   let composerResizeFrame = null;
+
+  // One measurement path for the composer height. Typed input is not the only
+  // way the value changes: a successful send clears the box, Escape cancels an
+  // edit, and channel navigation restores a saved draft. None of those emit an
+  // `input` event, so without this helper the inline height goes stale — an
+  // emptied composer stays pinned at the 220px cap and a restored multi-line
+  // draft stays collapsed behind its own scrollbar.
+  function resizeComposer() {
+    if (typeof messageInput?.style === "undefined") return;
+    if (composerResizeFrame !== null) cancelAnimationFrame(composerResizeFrame);
+    composerResizeFrame = requestAnimationFrame(() => {
+      composerResizeFrame = null;
+      messageInput.style.height = "auto";
+      messageInput.style.height = Math.min(messageInput.scrollHeight, 220) + "px";
+    });
+  }
+
+  // Other modules set the value programmatically (draft restore, toolbar
+  // inserts). Let them request a remeasure without synthesising an `input`
+  // event, which would also fire typing indicators and duplicate draft writes.
+  messageInput?.addEventListener("composer:resize", resizeComposer);
+
   messageInput?.addEventListener("input", (e) => {
     // Persist on every keystroke so a reload (not just a channel switch) can
     // restore the draft. Channel navigation is additionally covered by the
     // capture in selectChannel, which also sees programmatic value changes.
     persistCurrentDraft();
-    if (typeof messageInput.style !== "undefined") {
-      if (composerResizeFrame !== null) cancelAnimationFrame(composerResizeFrame);
-      composerResizeFrame = requestAnimationFrame(() => {
-        composerResizeFrame = null;
-        messageInput.style.height = "auto";
-        messageInput.style.height = Math.min(messageInput.scrollHeight, 220) + "px";
-      });
-    }
+    resizeComposer();
     // If input is empty, stop typing indicator
     if (!e.target.value.trim()) {
       if (typeof stopTypingIndicator === "function") {
@@ -821,6 +839,7 @@ this.resultTotal = 0;
           delete messageInput.dataset.editId;
           messageInput.value = "";
         }
+        resizeComposer();
       }
       if (AppState.replyingTo) {
         window.clearReplyTo();
