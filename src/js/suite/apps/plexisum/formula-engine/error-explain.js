@@ -380,8 +380,9 @@ export function renderErrorTooltip(explanation, { onJump } = {}) {
  * @param {(row:number,column:number)=>Object} [options.getCell]
  * @param {(row:number,column:number)=*> [options.keyFor]
  * @param {(cause:Object)=>void} [options.onJump]
+ * @param {()=*> [options.getSelectedCell] - selected cell key/element, used by showSelected()
  */
-export function attachFormulaErrorTooltips(container, { cells, getCell, keyFor, onJump } = {}) {
+export function attachFormulaErrorTooltips(container, { cells, getCell, keyFor, onJump, getSelectedCell } = {}) {
     if (!container) return () => {};
     const keyOf = typeof keyFor === 'function' ? keyFor : (row, column) => row * 16384 + column;
     const readCell = typeof getCell === 'function'
@@ -498,11 +499,31 @@ export function attachFormulaErrorTooltips(container, { cells, getCell, keyFor, 
     container.addEventListener('focusin', onOver);
     container.addEventListener('mouseout', onOut);
     container.addEventListener('focusout', onOut);
-    return () => {
+
+    /** Surface the explanation for the current selection (single-tab-stop grid). */
+    function showSelected() {
+        let target = null;
+        if (typeof getSelectedCell === 'function') {
+            const selected = getSelectedCell();
+            if (selected == null) { hide(); return; }
+            if (typeof selected === 'number' || typeof selected === 'string') {
+                target = container.querySelector(`[data-cell="${String(selected)}"]`);
+            } else if (selected.closest) {
+                target = selected.closest('[data-cell]');
+            }
+        } else {
+            target = container.querySelector('.is-selected[data-cell]')
+                || container.querySelector('[data-cell][aria-selected="true"]');
+        }
+        show(target);
+    }
+    const dispose = () => {
         container.removeEventListener('mouseover', onOver);
         container.removeEventListener('focusin', onOver);
         container.removeEventListener('mouseout', onOut);
         container.removeEventListener('focusout', onOut);
         hide();
     };
+    dispose.showSelected = showSelected;
+    return dispose;
 }

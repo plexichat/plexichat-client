@@ -798,7 +798,8 @@
     position: relative;
 }
 
-.setting-tooltip:hover::after {
+.setting-tooltip:hover::after,
+.setting-tooltip:focus-visible::after {
     content: attr(title);
 
     /* Informational tooltip only: never let it intercept clicks meant for the
@@ -817,6 +818,11 @@
     white-space: normal;
     z-index: 100;
     box-shadow: 0 4px 6px rgb(0,0,0,0.3);
+}
+
+.setting-tooltip:focus-visible {
+    outline: 2px solid var(--accent-ink, #60a5fa);
+    outline-offset: 2px;
 }
 
 /* ---- Data Export: intuitive guidance + lifecycle ---- */

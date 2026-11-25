@@ -65,6 +65,7 @@ export function mountLocalPlexisum(container, {
 
     const runtime = new ClientFormulaRuntime(state.cells);
     const cellEls = new Map(); // numeric key -> <td>
+    let disposeErrorTooltips = null;
 
     // ── draft auto-save (survive reload) ──────────────────────────────────
     const linkedToServer = isLinkedWorkbookId(handle.workbook.id);
@@ -283,6 +284,9 @@ export function mountLocalPlexisum(container, {
         } else if (key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
             event.preventDefault(); api.startEditing(row, column, key);
         }
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(key)) {
+            disposeErrorTooltips?.showSelected?.();
+        }
     });
 
     // Cell selection via event delegation (one listener, not 26k): mousedown
@@ -294,6 +298,7 @@ export function mountLocalPlexisum(container, {
         const position = api.cellFromEvent(event);
         if (!position) return;
         api.selectCell(position.row, position.col, { extend: event.shiftKey });
+        disposeErrorTooltips?.showSelected?.();
         live.dragState = { startX: event.clientX, startY: event.clientY, moved: false };
         root.focus();
     });
@@ -319,6 +324,7 @@ export function mountLocalPlexisum(container, {
         if (!td) return;
         const { row, col } = decodeCellKey(Number(td.dataset.cell));
         api.selectCell(row, col);
+        disposeErrorTooltips?.showSelected?.();
         root.focus();
     });
     gridWrap.addEventListener('dblclick', (event) => {
@@ -394,9 +400,10 @@ export function mountLocalPlexisum(container, {
 
     // Formula error tooltips: hovering (or focusing) a cell that evaluates to
     // #REF!/#VALUE!/#DIV/0! explains the error and offers jump-to-cause links.
-    const disposeErrorTooltips = attachFormulaErrorTooltips(gridWrap, {
+    disposeErrorTooltips = attachFormulaErrorTooltips(gridWrap, {
         cells: state.cells,
         keyFor: (row, column) => cellKey(row, column),
+        getSelectedCell: () => cellEls.get(cellKey(state.selected.row, state.selected.column)),
         onJump: (cause) => {
             if (cause.row == null || cause.column == null) return;
             api.selectCell(cause.row, cause.column);

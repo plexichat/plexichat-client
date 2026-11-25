@@ -769,6 +769,7 @@ async function showMemberProfile(member) {
     // Populate badges with tier limits tooltip
     const badgesEl = modal.querySelector('#profile-badges');
     if (badgesEl) {
+        const hasTierLimits = Boolean(userFeatures?.tier_limits);
         if (userFeatures && userFeatures.badges && userFeatures.badges.length > 0) {
             badgesEl.innerHTML = userFeatures.badges.map(badge => {
                 // Normalize badge to object with display info
@@ -791,8 +792,11 @@ async function showMemberProfile(member) {
                         ? '<i class="ph ph-tag"></i>'
                         : escapeHtml(badge.icon));
 
+                const tooltipAttrs = hasTierLimits
+                    ? ' tabindex="0" role="button" aria-describedby="tier-limits-tooltip"'
+                    : '';
                 return `
-                    <span class="profile-badge" 
+                    <span class="profile-badge"${tooltipAttrs}
                           data-badge-name="${escapeAttribute(name)}"
                           style="--badge-color: ${sanitizeCssColor(info.color)}">
                         <span class="badge-icon">${iconHtml}</span>
@@ -802,13 +806,14 @@ async function showMemberProfile(member) {
             }).join('');
             badgesEl.classList.remove('hidden');
             
-            // Add hover handlers for tier limits tooltip
-            if (userFeatures.tier_limits) {
+            // Hover AND keyboard handlers; Escape is handled on the document.
+            if (hasTierLimits) {
                 badgesEl.querySelectorAll('.profile-badge').forEach(badgeEl => {
-                    badgeEl.addEventListener('mouseenter', (e) => {
-                        showTierLimitsTooltip(e, userFeatures.tier, userFeatures.tier_limits);
-                    });
+                    const show = (e) => showTierLimitsTooltip(e, userFeatures.tier, userFeatures.tier_limits);
+                    badgeEl.addEventListener('mouseenter', show);
                     badgeEl.addEventListener('mouseleave', hideTierLimitsTooltip);
+                    badgeEl.addEventListener('focusin', show);
+                    badgeEl.addEventListener('focusout', hideTierLimitsTooltip);
                 });
             }
         } else {
@@ -999,6 +1004,11 @@ function handleMemberRemove(data) {
 
 // ==================== Tier Limits Tooltip ====================
 
+let tierTooltipEscapeAttached = false;
+function onTierTooltipDocumentKeydown(event) {
+    if (event.key === 'Escape') hideTierLimitsTooltip();
+}
+
 /**
  * Show tooltip with tier limits when hovering over a badge
  */
@@ -1064,6 +1074,11 @@ function showTierLimitsTooltip(event, tierName, tierLimits) {
     
     document.body.appendChild(tooltip);
     
+    if (!tierTooltipEscapeAttached) {
+        document.addEventListener('keydown', onTierTooltipDocumentKeydown);
+        tierTooltipEscapeAttached = true;
+    }
+    
     // Position the tooltip
     const rect = event.target.getBoundingClientRect();
     const tooltipRect = tooltip.getBoundingClientRect();
@@ -1092,6 +1107,10 @@ function hideTierLimitsTooltip() {
     const tooltip = document.getElementById('tier-limits-tooltip');
     if (tooltip) {
         tooltip.remove();
+    }
+    if (tierTooltipEscapeAttached) {
+        document.removeEventListener('keydown', onTierTooltipDocumentKeydown);
+        tierTooltipEscapeAttached = false;
     }
 }
 
