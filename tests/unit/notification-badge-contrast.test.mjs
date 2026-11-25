@@ -1,12 +1,16 @@
 /**
- * Notification badge contrast regression (dark theme).
+ * Notification badge contrast regression (dark and light themes).
  *
  * `.notification-badge` is an 11px bold count chip on a --error fill. It used
  * to paint that count with literal `white`. On the dark-theme --error fill
  * (oklch(66% 0.21 25deg)) white lands at ~3.43:1 — below WCAG AA's 4.5:1 for
- * small text. The design system's label-on-fill token (--color-primary-
- * contrast, black) clears AA at ~6.12:1 and is already what the sibling
- * unread-count badge uses for the same job.
+ * small text. Switching to the black label-on-fill token fixed the dark
+ * themes (~6.12:1) but the light theme deepens --error to oklch(50% 0.18
+ * 25deg), where black drops to ~3.19:1 — a fresh AA failure.
+ *
+ * The badge now uses --bg-primary, the theme-aware page ink: near-black on
+ * the light fills of the dark themes and near-white on the deepened light-
+ * theme fill, clearing AA in both directions.
  *
  * The ratios below are computed from the token values in variables.css, not
  * hard-coded, so a future token drift that breaks AA fails this test.
@@ -30,6 +34,15 @@ function token(name) {
     const m = variablesCss.match(new RegExp(`${name}:\\s*([^;]+);`));
     assert.ok(m, `missing token: ${name}`);
     return m[1].trim();
+}
+
+/** Read a token from a named theme block (falls back to :root for others). */
+function themeToken(theme, name) {
+    const block = variablesCss.match(new RegExp(`\\[data-theme="${theme}"\\]\\s*\\{([\\s\\S]*?)\\n\\}`));
+    assert.ok(block, `missing theme block: ${theme}`);
+    const m = block[1].match(new RegExp(`${name}:\\s*([^;]+);`));
+    if (m) return m[1].trim();
+    return token(name); // inherited from :root
 }
 
 /** OKLCH -> linear sRGB (Bjorn Ottosson's published matrices). */
@@ -59,8 +72,11 @@ function contrast(a, b) {
     return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
 
-const errorFill = parseOklch(token('--error'));
-const labelInk = parseOklch(token('--color-primary-contrast'));
+const darkErrorFill = parseOklch(token('--error'));
+const darkInk = parseOklch(token('--bg-primary'));
+const lightErrorFill = parseOklch(themeToken('light', '--error'));
+const lightInk = parseOklch(themeToken('light', '--bg-primary'));
+const black = parseOklch(token('--color-primary-contrast'));
 const white = { L: 1, C: 0, h: 0 }; // #fff / the `white` keyword
 
 /** Declaration block for the notification-badge selector (comments stripped). */
@@ -74,16 +90,26 @@ function badgeBlock() {
 }
 
 test('white-on-error count failed AA, so the badge no longer uses literal white', () => {
-    const before = contrast(white, errorFill);
+    const before = contrast(white, darkErrorFill);
     assert.ok(before < 4.5, `expected the old white count to fail AA, got ${before.toFixed(2)}:1`);
     assert.doesNotMatch(badgeBlock(), /color:\s*white\s*;/);
 });
 
-test('notification badge uses the design-system label-on-fill ink', () => {
-    assert.match(badgeBlock(), /color:\s*var\(--color-primary-contrast\)\s*;/);
+test('notification badge uses the theme-aware page ink, not a fixed black', () => {
+    assert.match(badgeBlock(), /color:\s*var\(--bg-primary\)\s*;/);
 });
 
-test('label-on-fill ink clears AA on the dark-theme error fill', () => {
-    const after = contrast(labelInk, errorFill);
-    assert.ok(after >= 4.5, `badge count contrast must meet AA, got ${after.toFixed(2)}:1`);
+test('page ink clears AA on the dark-theme error fill', () => {
+    const after = contrast(darkInk, darkErrorFill);
+    assert.ok(after >= 4.5, `badge count contrast must meet AA in dark themes, got ${after.toFixed(2)}:1`);
+});
+
+test('a fixed black label-on-fill ink fails AA on the light-theme error fill', () => {
+    const before = contrast(black, lightErrorFill);
+    assert.ok(before < 4.5, `expected the old black count to fail AA in light theme, got ${before.toFixed(2)}:1`);
+});
+
+test('page ink clears AA on the light-theme error fill', () => {
+    const after = contrast(lightInk, lightErrorFill);
+    assert.ok(after >= 4.5, `badge count contrast must meet AA in light theme, got ${after.toFixed(2)}:1`);
 });

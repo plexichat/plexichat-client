@@ -10,9 +10,11 @@
     background: var(--error);
 
     /* White on the dark-theme --error fill is only ~3.4:1 (fails AA for the
-       11px bold count). The design system's label-on-fill ink is black, which
-       lands at ~6.1:1 here — same token the unread-count badge already uses. */
-    color: var(--color-primary-contrast);
+       11px bold count), but the light theme deepens --error to a mid tone
+       where a fixed black ink drops to ~3.2:1. --bg-primary is the
+       theme-aware page ink: near-black on the dark fills (~6.1:1) and
+       near-white on the light fill (~6.0:1), clearing AA in both directions. */
+    color: var(--bg-primary);
     font-size: var(--text-2xs);
     font-weight: var(--weight-bold);
     min-width: 16px;
