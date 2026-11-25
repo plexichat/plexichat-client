@@ -83,7 +83,7 @@ const ALLOWED_TAGS = new Set([
  */
 const ALLOWED_ATTRS = new Set([
     'class', 'id', 'role', 'tabindex', 'title', 'aria-label', 'aria-labelledby',
-    'aria-hidden', 'aria-pressed', 'aria-roledescription', 'aria-live',
+    'aria-hidden', 'aria-pressed', 'aria-checked', 'aria-roledescription', 'aria-live',
     'aria-expanded', 'aria-controls', 'aria-describedby',
     // `name` is intentionally absent: named form controls are a DOM-clobbering
     // primitive and no message/embed/attachment renderer emits one.

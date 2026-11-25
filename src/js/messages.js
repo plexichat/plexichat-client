@@ -270,6 +270,24 @@ import { escapeHtml } from './ui/sanitize.js';
             const optionId = btn.dataset.optionId;
             submitPollVote(btn, pollId, [optionId]);
         }));
+            // Single-choice options expose role="radio" with a roving tabindex.
+            // Arrow/Home/End move focus between options without casting a vote;
+            // Enter/Space still activates the focused button via its native click.
+            const pollOptionButtons = Array.from(element.querySelectorAll(".poll-option-button"));
+            pollOptionButtons.forEach((btn, index) => btn.addEventListener("keydown", (e) => {
+                const forward = e.key === "ArrowRight" || e.key === "ArrowDown";
+                const backward = e.key === "ArrowLeft" || e.key === "ArrowUp";
+                if (!forward && !backward && e.key !== "Home" && e.key !== "End") return;
+                e.preventDefault();
+                let next;
+                if (e.key === "Home") next = 0;
+                else if (e.key === "End") next = pollOptionButtons.length - 1;
+                else next = (index + (forward ? 1 : -1) + pollOptionButtons.length) % pollOptionButtons.length;
+                pollOptionButtons.forEach(other => other.setAttribute?.("tabindex", "-1"));
+                const target = pollOptionButtons[next];
+                target.setAttribute?.("tabindex", "0");
+                target.focus?.();
+            }));
 
         element.querySelectorAll(".poll-results-btn").forEach(btn => btn.addEventListener("click", (e) => {
             e.stopPropagation();

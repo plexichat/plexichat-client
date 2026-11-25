@@ -428,11 +428,14 @@ const MessageParser = {
         };
         const totalVotes = toVoteCount(results?.total_votes ?? poll.total_votes ?? 0);
         const canVote = !poll.is_ended && (!userVoted || message._forceVoteMode);
+        // Single-choice options form a radiogroup; multi-choice stays a
+        // labelled group of native checkboxes.
+        const optionsRole = poll.allow_multiple_choice ? "group" : "radiogroup";
         const typeText = poll.allow_multiple_choice ? "Multiple choice" : "Single choice";
         const statusText = poll.is_ended ? "Closed" : (poll.ends_at ? `Ends ${formatTimestamp(poll.ends_at, false, true)}` : "No end");
         const votesText = `${totalVotes} vote${totalVotes === 1 ? "" : "s"}`;
         const metaText = `${typeText} · ${statusText} · ${votesText}`;
-        const optionsHtml = poll.options.map(opt => {
+        const optionsHtml = poll.options.map((opt, index) => {
             const optId = String(opt.id);
             const optText = escapeHtml(opt.text || "");
             const isSelected = userVotes.has(optId);
@@ -470,7 +473,13 @@ const MessageParser = {
 
             const disabled = canVote ? "" : "disabled";
             const selectedClass = isSelected ? " selected" : "";
-            return `<button class="poll-option-button${selectedClass}" data-option-id="${escapeHtml(optId)}" ${disabled}>${optText}${badgeHtml}</button>`;
+            // Single-choice options are a radiogroup: report the selected
+            // option with aria-checked instead of relying only on the
+            // "You voted" badge text. Keep one option in the tab order
+            // (roving tabindex) so arrow keys can move between options.
+            const checkedAttr = isSelected ? "true" : "false";
+            const tabIndex = isSelected || index === 0 ? "0" : "-1";
+            return `<button class="poll-option-button${selectedClass}" role="radio" aria-checked="${checkedAttr}" tabindex="${tabIndex}" data-option-id="${escapeHtml(optId)}" ${disabled}>${optText}${badgeHtml}</button>`;
         }).join('');
 
         const showResultsButton = !showResults && !message._forceVoteMode && (poll.results_visibility === "always" || poll.is_ended || userVoted);
@@ -486,7 +495,7 @@ const MessageParser = {
         // The question is already visible; give it a stable id so the options
         // set can reference it as its accessible name (a11y group label).
         const questionId = `poll-question-${String(pollId).replace(/[^A-Za-z0-9_-]/g, '_')}`;
-        return sanitizeMessageHtml(`<div class="message-poll" data-poll-id="${escapeHtml(String(pollId))}"><div class="poll-question" id="${questionId}">${escapeHtml(poll.question || "")}</div><div class="poll-meta">${escapeHtml(metaText)}</div><div class="poll-options" role="group" aria-labelledby="${questionId}">${optionsHtml}</div><div class="poll-footer">${hiddenNote}${footerButtons}</div></div>`);
+        return sanitizeMessageHtml(`<div class="message-poll" data-poll-id="${escapeHtml(String(pollId))}"><div class="poll-question" id="${questionId}">${escapeHtml(poll.question || "")}</div><div class="poll-meta">${escapeHtml(metaText)}</div><div class="poll-options" role="${optionsRole}" aria-labelledby="${questionId}">${optionsHtml}</div><div class="poll-footer">${hiddenNote}${footerButtons}</div></div>`);
     },
 
     renderEmbeds(embeds, isOwn = false) {
