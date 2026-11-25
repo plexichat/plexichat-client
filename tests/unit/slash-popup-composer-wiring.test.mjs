@@ -74,9 +74,12 @@ function loadComposer() {
     input.value = value;
     input.dispatchEvent(new window.Event('input', { bubbles: true }));
   };
+  const press = (key) => input.dispatchEvent(
+    new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+  );
   const menu = () => document.getElementById('slash-command-menu');
 
-  return { document, input, type, menu };
+  return { document, input, type, press, menu };
 }
 
 test('typing /xyz in the composer renders the "No commands found" popup', () => {
@@ -136,4 +139,21 @@ test('account-switch isolation: a fresh composer starts with no inherited popup'
   second.type('/sp');
   assert.equal(second.menu().textContent.includes('No commands found'), false,
     'the new account query is derived only from its own input');
+});
+
+test('Escape dismisses the "No commands found" empty state', () => {
+  const { input, type, press, menu } = loadComposer();
+
+  type('/xyz');
+  assert.equal(menu().classList.contains('hidden'), false,
+    'the informational row is visible before Escape');
+  assert.equal(input.getAttribute('aria-expanded'), 'false',
+    'the empty state leaves Enter/arrows with the composer');
+
+  press('Escape');
+
+  assert.equal(menu().classList.contains('hidden'), true,
+    'Escape closes the informational row');
+  assert.equal(input.getAttribute('aria-expanded'), 'false',
+    'aria-expanded stays false after dismissal');
 });
