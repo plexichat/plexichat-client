@@ -289,7 +289,7 @@
 .form-select:focus-visible {
     outline: none;
     border-color: var(--accent);
-    box-shadow: 0 0 0 2px rgb(var(--accent-rgb), 0.2);
+    box-shadow: var(--focus-ring);
 }
 
 /* ==================== Role Modal Permissions ==================== */
