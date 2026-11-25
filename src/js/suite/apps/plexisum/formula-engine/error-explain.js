@@ -11,6 +11,8 @@
  * ``attachFormulaErrorTooltips`` are the only functions that touch the DOM.
  */
 
+let nextFormulaTooltipId = 0;
+
 /**
  * Edge-aware placement for the fixed formula-error tooltip.
  *
@@ -302,6 +304,7 @@ export function explainFormulaError(value, context = {}) {
  */
 export function renderErrorTooltip(explanation, { onJump } = {}) {
     const tooltip = document.createElement('div');
+    tooltip.id = `pserr-tooltip-${++nextFormulaTooltipId}`;
     tooltip.className = 'plexisum-formula-error-tooltip';
     tooltip.setAttribute('role', 'tooltip');
 
@@ -385,8 +388,32 @@ export function attachFormulaErrorTooltips(container, { cells, getCell, keyFor, 
         ? getCell
         : (row, column) => cells?.get(keyOf(row, column));
     let tooltip = null;
+    let describedCell = null;
+    let describedId = null;
+    let docKeydownAttached = false;
+
+    /** Remove the aria-describedby link added for the current tooltip. */
+    function unlink() {
+        if (!describedCell || !describedId) return;
+        const remaining = (describedCell.getAttribute('aria-describedby') || '')
+            .split(/\s+/)
+            .filter((id) => id && id !== describedId);
+        if (remaining.length) describedCell.setAttribute('aria-describedby', remaining.join(' '));
+        else describedCell.removeAttribute('aria-describedby');
+        describedCell = null;
+        describedId = null;
+    }
+
+    function onDocumentKeydown(event) {
+        if (event.key === 'Escape' && tooltip) hide();
+    }
 
     function hide() {
+        if (docKeydownAttached) {
+            document.removeEventListener('keydown', onDocumentKeydown);
+            docKeydownAttached = false;
+        }
+        unlink();
         if (tooltip) {
             tooltip.remove();
             tooltip = null;
@@ -427,6 +454,26 @@ export function attachFormulaErrorTooltips(container, { cells, getCell, keyFor, 
             },
         });
         document.body.appendChild(tooltip);
+
+        // A screen reader focused on the error cell must hear the explanation,
+        // not just see it on hover. Link the role="tooltip" bubble with
+        // aria-describedby while preserving any descriptions the cell already
+        // had, and drop the link again on hide/dispose (WCAG 1.4.13).
+        const describedBy = (td.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+        if (!describedBy.includes(tooltip.id)) describedBy.push(tooltip.id);
+        td.setAttribute('aria-describedby', describedBy.join(' '));
+        describedCell = td;
+        describedId = tooltip.id;
+
+        // The grid is a single tab stop, so focus often stays on the container
+        // while a cell is selected; the trigger-level handler alone cannot see
+        // Escape. A document listener makes the tooltip dismissible without
+        // moving the pointer or focus, for both hover and focus surfaces.
+        if (!docKeydownAttached) {
+            document.addEventListener('keydown', onDocumentKeydown);
+            docKeydownAttached = true;
+        }
+
         const rect = typeof td.getBoundingClientRect === 'function'
             ? td.getBoundingClientRect()
             : { right: 0, top: 0, bottom: 0 };

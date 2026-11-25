@@ -120,6 +120,7 @@ export function attachTooltip(target, text, options = {}) {
 
     let timer = null;
     let visible = false;
+    let docKeydownAttached = false;
 
     function position() {
         if (typeof target.getBoundingClientRect !== 'function') return;
@@ -143,6 +144,15 @@ export function attachTooltip(target, text, options = {}) {
             visible = true;
             tooltip.hidden = false;
             position();
+            // A hover-triggered tooltip is announced while the pointer stays on
+            // the trigger, so focus is usually still on <body>. Listening only
+            // on `target` left those tooltips undismissable by Escape (WCAG
+            // 1.4.13). Attach a document-level listener for as long as the
+            // bubble is visible and remove it as soon as it hides.
+            if (!docKeydownAttached) {
+                document.addEventListener('keydown', onDocumentKeydown);
+                docKeydownAttached = true;
+            }
         }, Math.max(0, Number(delay) || 0));
     }
 
@@ -151,6 +161,10 @@ export function attachTooltip(target, text, options = {}) {
         if (!visible) return;
         visible = false;
         tooltip.hidden = true;
+        if (docKeydownAttached) {
+            document.removeEventListener('keydown', onDocumentKeydown);
+            docKeydownAttached = false;
+        }
     }
 
     function onKeydown(event) {
@@ -158,6 +172,10 @@ export function attachTooltip(target, text, options = {}) {
             event.preventDefault();
             hide();
         }
+    }
+
+    function onDocumentKeydown(event) {
+        if (event.key === 'Escape' && visible) hide();
     }
 
     target.addEventListener('mouseenter', show);
@@ -171,6 +189,10 @@ export function attachTooltip(target, text, options = {}) {
         if (cleaned) return;
         cleaned = true;
         if (timer !== null) clearTimeout(timer);
+        if (docKeydownAttached) {
+            document.removeEventListener('keydown', onDocumentKeydown);
+            docKeydownAttached = false;
+        }
         target.removeEventListener('mouseenter', show);
         target.removeEventListener('focus', show);
         target.removeEventListener('mouseleave', hide);
