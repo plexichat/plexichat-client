@@ -5,6 +5,56 @@ import { escapeHtml, showToast, formatTimestamp } from './utils.js';
 import '../ui/bounded-list.js';
 import { openModal, closeModal } from '../ui/modal.js';
 
+/**
+ * Field-level validation feedback for the report form.
+ *
+ * A failed client-side submit used to write only the form-level #report-error
+ * node: the offending control was not flagged, had no link to the message,
+ * kept focus on the submit button and stayed marked invalid after the user
+ * corrected it. Flag the control, announce the specific message, move focus
+ * there, and clear the state as soon as the value is corrected. Server-side
+ * errors keep writing to the same inline node and are deliberately untouched.
+ */
+const REPORT_FIELD_ERROR_HANDLER = Symbol('pcxReportFieldErrorHandler');
+
+function clearReportFieldError(fieldId, errorId) {
+    const field = document.getElementById?.(fieldId);
+    const error = document.getElementById?.(errorId);
+    if (field && field[REPORT_FIELD_ERROR_HANDLER]) {
+        field.removeEventListener('input', field[REPORT_FIELD_ERROR_HANDLER]);
+        delete field[REPORT_FIELD_ERROR_HANDLER];
+    }
+    if (field) {
+        field.removeAttribute('aria-invalid');
+        const kept = (field.getAttribute('aria-describedby') || '')
+            .split(/\s+/)
+            .filter((token) => token && token !== errorId);
+        if (kept.length) field.setAttribute('aria-describedby', kept.join(' '));
+        else field.removeAttribute('aria-describedby');
+    }
+    if (error) error.textContent = '';
+}
+
+function flagReportFieldError(fieldId, errorId, message) {
+    const field = document.getElementById?.(fieldId);
+    const error = document.getElementById?.(errorId);
+    if (!field || !error) return;
+    clearReportFieldError(fieldId, errorId);
+    error.textContent = message;
+    error.setAttribute('role', 'alert');
+    error.setAttribute('aria-live', 'assertive');
+    field.setAttribute('aria-invalid', 'true');
+    const describedBy = (field.getAttribute('aria-describedby') || '')
+        .split(/\s+/)
+        .filter((token) => token && token !== errorId);
+    describedBy.push(errorId);
+    field.setAttribute('aria-describedby', describedBy.join(' '));
+    field.focus();
+    const onCorrection = () => clearReportFieldError(fieldId, errorId);
+    field[REPORT_FIELD_ERROR_HANDLER] = onCorrection;
+    field.addEventListener('input', onCorrection);
+}
+
 export async function showEnhancedReportModal(message = null, userId = null) {
     let modal = document.getElementById('enhanced-report-modal');
     if (!modal) {
@@ -114,11 +164,14 @@ export async function showEnhancedReportModal(message = null, userId = null) {
             form?.setAttribute?.('aria-busy', 'true');
 
             const errorEl = modal.querySelector('#report-error');
-            errorEl.textContent = '';
+            clearReportFieldError('report-reason', 'report-error');
 
             try {
                 const reason = modal.querySelector('#report-reason').value.trim();
-                if (!reason) { errorEl.textContent = 'Reason is required'; return; }
+                if (!reason) {
+                    flagReportFieldError('report-reason', 'report-error', 'Reason is required');
+                    return;
+                }
 
                 const evidenceUrls = modal.querySelector('#report-evidence-urls').value.trim();
                 const msgId = modal.querySelector('#report-message-id').value;
@@ -163,6 +216,7 @@ export async function showEnhancedReportModal(message = null, userId = null) {
     modal.querySelector('#report-user-id').value = userId || message?.author_id || '';
     modal.querySelector('#report-reason').value = '';
     modal.querySelector('#report-evidence-urls').value = '';
+    clearReportFieldError('report-reason', 'report-error');
 
     openModal('enhanced-report-modal');
     modal._focusFirst();
