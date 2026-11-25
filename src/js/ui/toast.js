@@ -59,6 +59,16 @@ export function showToast(message, type = 'info') {
         (entry) => entry.message === message && entry.type === safeType,
     );
     if (duplicate) {
+        // A second action on the same copy button produces the same message.
+        // A live region speaks only when its text changes, so a bare timer
+        // restart is a silent no-op for screen readers. Toggle a zero-width
+        // space to force a fresh, polite re-announcement without stacking
+        // another node. Error floods stay deduped and silent (this dedupe was
+        // introduced to stop identical assertive errors repeating).
+        if (safeType !== 'error' && duplicate.messageEl) {
+            duplicate.announceFlip = !duplicate.announceFlip;
+            duplicate.messageEl.textContent = `${duplicate.message}${duplicate.announceFlip ? '\u200b' : ''}`;
+        }
         scheduleDismiss(duplicate);
         return;
     }
@@ -94,7 +104,7 @@ export function showToast(message, type = 'info') {
     messageEl.className = 'pcx-toast-message';
     messageEl.textContent = message;
     toast.appendChild(messageEl);
-    const entry = { element: toast, message, type: safeType, timer: null, fadeTimer: null };
+    const entry = { element: toast, messageEl, message, type: safeType, timer: null, fadeTimer: null };
     attachDismissControl(toast, () => dismissEntry(entry));
     liveToasts.push(entry);
     container.appendChild(toast);
