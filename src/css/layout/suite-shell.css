@@ -145,6 +145,21 @@
     color: var(--accent);
 }
 
+/* Windows High Contrast / `forced-colors: active`: the active rail item is
+   marked only with an author background and colour (the base rule sets
+   `border: none`), so forced-colors collapses it to the same Canvas as its
+   siblings and the selection disappears. Redraw it with the Highlight /
+   HighlightText system colours plus a CanvasText edge, leaving the normal
+   theme untouched. */
+@media (forced-colors: active) {
+    .suite-rail-item.active,
+    .suite-rail-item[aria-current="page"] {
+        background: Highlight;
+        border: 2px solid CanvasText;
+        color: HighlightText;
+    }
+}
+
 /* ----- Main column ----- */
 
 .suite-main {

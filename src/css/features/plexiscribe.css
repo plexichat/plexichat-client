@@ -1536,6 +1536,20 @@
   background: rgb(99 102 241 / 0.14);
 }
 
+/* Windows High Contrast / `forced-colors: active`: the pressed find option is
+   marked only with author colours (an accent colour/border plus a translucent
+   background). forced-colors collapses author colours to the system palette,
+   so the pressed option becomes visually identical to its siblings. Redraw it
+   with the Highlight / HighlightText system colours plus a CanvasText edge,
+   leaving the normal theme untouched. */
+@media (forced-colors: active) {
+  .plexiscribe-findbar .find-option[aria-pressed="true"] {
+    background: Highlight;
+    border: 2px solid CanvasText;
+    color: HighlightText;
+  }
+}
+
 .plexiscribe-editor mark.plexiscribe-find-highlight {
   background: rgb(250 204 21 / 0.35);
   outline: 1px solid rgb(250 204 21 / 0.6);
