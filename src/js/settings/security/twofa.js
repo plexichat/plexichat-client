@@ -205,10 +205,25 @@ export function cancelDisable2FA() {
  * @export
  * @name handleDisable2FA
  */
+/**
+ * Hand keyboard focus off to the revealed 2FA action after a success hides the
+ * panel that held the focused submit button. Disabling the button blurs it in
+ * most browsers; hiding the panel then strands focus on an invisible control.
+ * The now-visible action in #2fa-actions is the sensible target.
+ */
+function focusRevealed2FAAction(containerId, focusedBefore) {
+    const panel = document.getElementById?.(containerId);
+    if (!focusedBefore || !panel || typeof panel.contains !== 'function') return;
+    if (!panel.contains(focusedBefore)) return;
+    const next = document.getElementById?.('setup-2fa-btn');
+    if (next && typeof next.focus === 'function') next.focus();
+}
+
 export async function handleDisable2FA(e) {
     e.preventDefault();
     const form = e.target;
     const submitBtn = form?.querySelector?.('button[type="submit"]');
+    const focusedBefore = document.activeElement;
     if (submitBtn?.disabled) return;
     const originalLabel = submitBtn?.textContent;
     if (submitBtn) {
@@ -282,6 +297,7 @@ export async function handleDisable2FA(e) {
 
         if (currentUser) currentUser.totp_enabled = false;
         await load2FAStatus();
+        focusRevealed2FAAction('2fa-disable-container', focusedBefore);
     } finally {
         form?.removeAttribute?.('aria-busy');
         if (submitBtn) {
@@ -303,6 +319,7 @@ export async function handleConfirm2FA(e) {
     e.preventDefault();
     const form = e.target;
     const submitBtn = form?.querySelector?.('button[type="submit"]');
+    const focusedBefore = document.activeElement;
     if (submitBtn?.disabled) return;
     const originalLabel = submitBtn?.textContent;
     if (submitBtn) {
@@ -367,6 +384,7 @@ export async function handleConfirm2FA(e) {
 
         if (currentUser) currentUser.totp_enabled = true;
         await load2FAStatus();
+        focusRevealed2FAAction('2fa-setup-container', focusedBefore);
     } finally {
         form?.removeAttribute?.('aria-busy');
         if (submitBtn) {
