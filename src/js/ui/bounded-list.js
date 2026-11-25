@@ -112,6 +112,63 @@
             element.scrollTop = Math.max(0, Number(position) || 0);
         },
 
+        /**
+         * Pure, DOM-free scroll math for a selected absolute index (same row
+         * geometry as `computeWindow`). Implements `block: 'nearest'`: scroll
+         * only when the row is outside the viewport, by the smallest amount
+         * that brings it fully into view, so a keyboard selection never jumps
+         * the page. Kept scalar so selection regression tests can call it
+         * directly without deep-diffing DOM nodes.
+         */
+        computeScrollForIndex(index, viewport = {}, options = {}) {
+            const count = Math.max(0, Number(options.totalCount ?? options.count) || 0);
+            const idx = Math.max(0, Math.min(
+                count > 0 ? count - 1 : 0,
+                Math.floor(Number(index) || 0),
+            ));
+            const estimate = this._estimate(options);
+            const fallback = Number(options.fallbackViewportHeight)
+                || this.FALLBACK_VIEWPORT_HEIGHT;
+            const clientHeight = Math.max(0, Number(viewport.clientHeight) || 0);
+            const height = clientHeight > 0 ? clientHeight : fallback;
+            const current = Math.max(0, Number(viewport.scrollTop) || 0);
+            const rowTop = idx * estimate;
+            const rowBottom = rowTop + estimate;
+            if (rowTop < current) return rowTop;
+            if (rowBottom > current + height) return rowBottom - height;
+            return current;
+        },
+
+        /**
+         * Reveal the row at `index` for a hover/arrow-key selection. A mounted
+         * row uses the native `scrollIntoView({ block: 'nearest' })`; a row in
+         * the windowed (not-yet-mounted) range uses `computeScrollForIndex` so
+         * the next scroll swap brings it in. Focus stays in the owning input.
+         */
+        scrollIndexIntoView(container, index) {
+            const state = container && container.__boundedList;
+            if (!state) return false;
+            const idx = Math.max(0, Math.min(
+                state.items.length > 0 ? state.items.length - 1 : 0,
+                Math.floor(Number(index) || 0),
+            ));
+            if (state.windowed && state.window
+                && idx >= state.window.startIndex && idx < state.window.endIndex) {
+                const mounted = [...state.nodes.values()]
+                    .find((node) => Number(node.dataset.boundedIndex) === idx);
+                if (mounted && typeof mounted.scrollIntoView === 'function') {
+                    mounted.scrollIntoView({ block: 'nearest' });
+                }
+            }
+            const target = this.computeScrollForIndex(
+                idx,
+                this.measure(state.viewportContainer),
+                Object.assign({}, state.options, { totalCount: state.items.length }),
+            );
+            this.restoreScroll(state.viewportContainer, target);
+            return target;
+        },
+
         _spacer(position, height, estimate) {
             const spacer = document.createElement('div');
             spacer.className = `bounded-list-spacer bounded-list-spacer-${position}`;

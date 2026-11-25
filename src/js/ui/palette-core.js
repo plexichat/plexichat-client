@@ -354,7 +354,13 @@ export function createCommandPalette(options = {}) {
             entry.element.setAttribute('aria-selected', active ? 'true' : 'false');
         });
         if (visible[activeIndex]) {
-            input.setAttribute('aria-activedescendant', visible[activeIndex].element.id);
+            const activeElement = visible[activeIndex].element;
+            input.setAttribute('aria-activedescendant', activeElement.id);
+            // The input keeps focus (combobox + aria-activedescendant model);
+            // scroll just the list far enough to reveal the active option.
+            if (typeof activeElement.scrollIntoView === 'function') {
+                activeElement.scrollIntoView({ block: 'nearest' });
+            }
         } else {
             input.removeAttribute('aria-activedescendant');
         }

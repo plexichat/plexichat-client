@@ -717,6 +717,11 @@ this.resultTotal = 0;
       const active = rows.find(item => Number(item.dataset.index) === this.selectedIndex);
       if (this.results.length > 0 && active) {
         input.setAttribute('aria-activedescendant', active.id);
+        // Follow the highlight with the scroll position, but leave focus in
+        // the composer input. `nearest` avoids a page jump on arrow-repeat.
+        if (typeof active.scrollIntoView === 'function') {
+          active.scrollIntoView({ block: 'nearest' });
+        }
       } else {
         input.removeAttribute('aria-activedescendant');
       }

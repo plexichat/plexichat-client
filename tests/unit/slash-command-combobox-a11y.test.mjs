@@ -134,3 +134,29 @@ test('hiding the slash popup closes the combobox and clears the active option', 
     'no stale active option is announced when the popup is closed');
   assert.equal(menu().classList.contains('hidden'), true, 'the popup is hidden');
 });
+
+test('arrow-key selection scrolls the active slash option into view (block: nearest)', () => {
+  const { document: doc, input, type, press } = loadComposer();
+
+  type('/');
+  const options = [...doc.querySelectorAll('#slash-command-menu .autocomplete-item')];
+  assert.ok(options.length > 1, 'more than one selectable row is rendered');
+
+  const calls = [];
+  const proto = Object.getPrototypeOf(options[0]);
+  const original = proto.scrollIntoView;
+  proto.scrollIntoView = function (arg) { calls.push({ node: this, arg }); };
+  try {
+    input.focus();
+
+    press('ArrowDown');
+    assert.equal(calls.length, 1, 'one scroll-into-view call on selection change');
+    assert.deepEqual(calls[0].arg, { block: 'nearest' });
+    assert.equal(calls[0].node.id, options[1].id, 'the newly active option is scrolled');
+    assert.equal(calls[0].node.id, input.getAttribute('aria-activedescendant'),
+      'aria-activedescendant stays synced with the scrolled option');
+    assert.equal(doc.activeElement, input, 'focus stays in the composer input');
+  } finally {
+    proto.scrollIntoView = original;
+  }
+});

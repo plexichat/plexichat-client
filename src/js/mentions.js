@@ -224,6 +224,12 @@ aria-selected="${i === this.selectedIndex ? 'true' : 'false'}"
         const active = rows.find(item => Number(item.dataset.index) === this.selectedIndex);
         if (this.matches.length > 0 && active) {
             input.setAttribute('aria-activedescendant', active.id);
+            // Keep the highlighted option in view while focus/caret stays in
+            // the composer input. `nearest` scrolls only as far as needed and
+            // never jumps the page or moves focus out of the combobox.
+            if (typeof active.scrollIntoView === 'function') {
+                active.scrollIntoView({ block: 'nearest' });
+            }
         } else {
             input.removeAttribute('aria-activedescendant');
         }

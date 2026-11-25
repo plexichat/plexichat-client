@@ -89,6 +89,48 @@ test('arrow-key selection patches the existing rows instead of rebuilding them',
         'no markup was regenerated (only class/aria were patched)');
 });
 
+test('arrow-key selection scrolls the active mention row into view (block: nearest)', () => {
+    const input = document.createElement('textarea');
+    input.id = 'composer-input';
+    document.body.appendChild(input);
+    MentionAutocomplete.input = input;
+
+    const el = setup();
+    const calls = [];
+    const proto = window.Element.prototype;
+    const original = proto.scrollIntoView;
+    proto.scrollIntoView = function (arg) { calls.push({ node: this, arg }); };
+    try {
+        input.focus();
+
+        MentionAutocomplete.selectedIndex = 0;
+        MentionAutocomplete.updateSelection();
+        assert.equal(calls.length, 1, 'one scroll-into-view call on selection change');
+        assert.deepEqual(calls[0].arg, { block: 'nearest' });
+        assert.equal(calls[0].node.id, 'mention-option-0');
+        assert.equal(input.getAttribute('aria-activedescendant'), 'mention-option-0',
+            'active descendant stays synced');
+        assert.equal(document.activeElement, input, 'focus stays in the composer input');
+
+        calls.length = 0;
+        MentionAutocomplete.selectNext();
+        assert.equal(calls.length, 1);
+        assert.deepEqual(calls[0].arg, { block: 'nearest' });
+        assert.equal(calls[0].node.id, 'mention-option-1');
+        assert.equal(input.getAttribute('aria-activedescendant'), 'mention-option-1');
+        assert.equal(document.activeElement, input);
+
+        MentionAutocomplete.selectedIndex = -1;
+        MentionAutocomplete.updateSelection();
+        assert.equal(calls.length, 1, 'no scroll call when no option is selected');
+        assert.equal(input.hasAttribute('aria-activedescendant'), false);
+    } finally {
+        proto.scrollIntoView = original;
+        input.remove();
+        MentionAutocomplete.input = null;
+    }
+});
+
 test('mouseenter moves the highlight without rebuilding or re-binding rows', () => {
     const el = setup();
     const rows = [...el.querySelectorAll('.mention-item')];

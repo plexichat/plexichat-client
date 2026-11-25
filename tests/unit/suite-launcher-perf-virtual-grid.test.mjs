@@ -5,6 +5,7 @@ import { Window } from 'happy-dom';
 const {
     DEFAULT_MAX_NODES,
     computeWindow,
+    computeScrollForIndex,
     mountVirtualList,
 } = await import('../../src/js/suite/launcher/virtual-grid.js');
 
@@ -101,4 +102,54 @@ test('mountVirtualList swaps windows on scroll while capping nodes', async () =>
     assert.equal(nodes[nodes.length - 1].textContent, 'Item 1999', 'end of list is reachable');
     assert.ok(handle.window.topPad > 0);
     handle.destroy();
+});
+
+test('selection change scrolls the selected index into view (block: nearest)', () => {
+    const base = { itemCount: 2000, columns: 1, rowHeight: 100, viewportHeight: 400 };
+    // Pure scalar row math: no DOM deep-diff.
+    assert.equal(computeScrollForIndex({ ...base, index: 50, scrollTop: 0 }), 5100 - 400);
+    assert.equal(computeScrollForIndex({ ...base, index: 2, scrollTop: 0 }), 0);
+    assert.equal(computeScrollForIndex({ ...base, index: 1, scrollTop: 2000 }), 100);
+
+    const win = dom();
+    const viewport = document.createElement('div');
+    document.body.appendChild(viewport);
+    const items = Array.from({ length: 2000 }, (_, i) => `Item ${i}`);
+    let scrollTop = 0;
+    const setCalls = [];
+    const handle = mountVirtualList(viewport, items, (item) => {
+        const el = document.createElement('div');
+        el.textContent = item;
+        return el;
+    }, {
+        rowHeight: 100,
+        viewportHeight: 400,
+        maxNodes: 30,
+        overscan: 1,
+        getScrollTop: () => scrollTop,
+        setScrollTop: (v) => { setCalls.push(v); scrollTop = v; },
+        scrollTarget: viewport,
+    });
+
+    const nativeCalls = [];
+    const proto = Object.getPrototypeOf(viewport.querySelector('.plexisuite-virtual-content > div'));
+    const original = proto.scrollIntoView;
+    proto.scrollIntoView = function (arg) { nativeCalls.push({ node: this, arg }); };
+    try {
+        const mountedTop = handle.scrollIndexIntoView(1);
+        assert.equal(mountedTop, 0, 'an already-visible row needs no scroll');
+        assert.equal(nativeCalls.length, 1, 'mounted selected row uses native scroll-into-view');
+        assert.deepEqual(nativeCalls[0].arg, { block: 'nearest' });
+        assert.equal(nativeCalls[0].node.textContent, 'Item 1');
+
+        const windowedTop = handle.scrollIndexIntoView(50);
+        assert.equal(windowedTop, 5100 - 400, 'windowed row scroll is computed from its index');
+        assert.equal(setCalls[setCalls.length - 1], windowedTop,
+            'the scroll setter receives the computed nearest scroll');
+        assert.equal(scrollTop, windowedTop);
+    } finally {
+        proto.scrollIntoView = original;
+        handle.destroy();
+    }
+    assert.ok(win.document.body.contains(viewport));
 });

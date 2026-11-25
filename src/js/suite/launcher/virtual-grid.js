@@ -62,6 +62,34 @@ export function computeWindow({
 }
 
 /**
+ * Pure `block: 'nearest'` scroll math for a selected absolute item index.
+ * Works from row geometry alone so a selection whose row is not mounted yet
+ * can still be revealed on the next window swap. DOM-free and deterministic
+ * for scalar selection regression tests.
+ */
+export function computeScrollForIndex({
+    index = 0,
+    itemCount = 0,
+    columns = 1,
+    rowHeight = DEFAULT_ROW_HEIGHT,
+    viewportHeight = 800,
+    scrollTop = 0,
+} = {}) {
+    const col = Math.max(1, Math.floor(Number(columns) || 1));
+    const rowH = Math.max(1, Number(rowHeight) || DEFAULT_ROW_HEIGHT);
+    const count = Math.max(0, Math.floor(Number(itemCount) || 0));
+    const height = Math.max(1, Number(viewportHeight) || 800);
+    const current = Math.max(0, Number(scrollTop) || 0);
+    if (count === 0) return current;
+    const idx = Math.max(0, Math.min(count - 1, Math.floor(Number(index) || 0)));
+    const rowTop = Math.floor(idx / col) * rowH;
+    const rowBottom = rowTop + rowH;
+    if (rowTop < current) return rowTop;
+    if (rowBottom > current + height) return rowBottom - height;
+    return current;
+}
+
+/**
  * Mount a windowed list into `viewport`. Only the items in the current window
  * are built as real DOM nodes; top/bottom spacer elements hold the layout open.
  *
@@ -81,6 +109,7 @@ export function mountVirtualList(viewport, items, renderItem, options = {}) {
         maxNodes = DEFAULT_MAX_NODES,
         viewportHeight = null,
         getScrollTop = null,
+        setScrollTop = null,
         scrollTarget = null,
         renderOnMount = true,
     } = options;
@@ -153,6 +182,34 @@ export function mountVirtualList(viewport, items, renderItem, options = {}) {
         refresh: render,
         get mountedCount() { return content.childElementCount; },
         get window() { return computeWindow(geometry()); },
+        /**
+         * Reveal the selected absolute index. A mounted row uses the native
+         * `scrollIntoView({ block: 'nearest' })`; a row outside the current
+         * window uses pure row math scroll so the next render mounts it. The
+         * owning input keeps focus throughout.
+         */
+        scrollIndexIntoView(index) {
+            const idx = Math.max(0, Math.min(list.length - 1, Math.floor(Number(index) || 0)));
+            const win = computeWindow(geometry());
+            if (idx >= win.startIndex && idx < win.endIndex) {
+                const mounted = content.children[idx - win.startIndex];
+                if (mounted && typeof mounted.scrollIntoView === 'function') {
+                    mounted.scrollIntoView({ block: 'nearest' });
+                }
+            }
+            const nextTop = computeScrollForIndex({
+                index: idx,
+                itemCount: list.length,
+                columns,
+                rowHeight,
+                viewportHeight: readHeight(),
+                scrollTop: readScrollTop(),
+            });
+            if (typeof setScrollTop === 'function') setScrollTop(nextTop);
+            else if (target) target.scrollTop = nextTop;
+            render();
+            return nextTop;
+        },
         destroy() {
             target.removeEventListener('scroll', onScroll);
             content.replaceChildren();

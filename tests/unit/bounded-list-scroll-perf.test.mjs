@@ -208,3 +208,51 @@ test('update() reports changed:false for viewports that have not moved', () => {
     });
     assert.deepEqual(BoundedList.update(small), { changed: false });
 });
+
+test('selection change scrolls the selected index into view (block: nearest)', () => {
+    const counters = { getKey: 0, createItem: 0 };
+    const container = mount(5000, counters);
+    const EST = 44;
+    const VIEW = 600;
+    const geometry = { totalCount: 5000, estimate: EST, buffer: BUFFER, maxMounted: MAX };
+
+    // Pure scalar math (no DOM deep-diff): a row below the fold is revealed by
+    // the smallest scroll that puts its bottom at the viewport bottom.
+    assert.equal(
+        BoundedList.computeScrollForIndex(100, { scrollTop: 0, clientHeight: VIEW }, geometry),
+        (100 + 1) * EST - VIEW,
+        'row 100 is scrolled just into view',
+    );
+    assert.equal(
+        BoundedList.computeScrollForIndex(2, { scrollTop: 0, clientHeight: VIEW }, geometry),
+        0,
+        'an already-visible row needs no scroll',
+    );
+    assert.equal(
+        BoundedList.computeScrollForIndex(1, { scrollTop: 2000, clientHeight: VIEW }, geometry),
+        EST,
+        'a row above the viewport aligns its top',
+    );
+
+    const mountedProto = Object.getPrototypeOf(container.querySelector('.test-row'));
+    const original = mountedProto.scrollIntoView;
+    const calls = [];
+    mountedProto.scrollIntoView = function (arg) { calls.push({ node: this, arg }); };
+    try {
+        container.scrollTop = 0;
+        BoundedList.update(container);
+        calls.length = 0;
+        const appliedVisible = BoundedList.scrollIndexIntoView(container, 1);
+        assert.equal(calls.length, 1, 'mounted selected row gets a native scroll-into-view call');
+        assert.deepEqual(calls[0].arg, { block: 'nearest' });
+        assert.equal(Number(calls[0].node.dataset.boundedIndex), 1);
+        assert.equal(appliedVisible, 0, 'no scrollTop change while the row is visible');
+
+        const appliedWindowed = BoundedList.scrollIndexIntoView(container, 100);
+        assert.equal(appliedWindowed, (100 + 1) * EST - VIEW);
+        assert.equal(container.scrollTop, appliedWindowed,
+            'a windowed selection scrolls the container so the next swap mounts it');
+    } finally {
+        mountedProto.scrollIntoView = original;
+    }
+});
