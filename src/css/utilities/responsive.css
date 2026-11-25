@@ -685,6 +685,20 @@ body.settings-page.mobile-layout .backup-codes-grid {
     .sticker-grid-layout {
         grid-template-columns: 1fr !important;
     }
+
+    /* ==================== Narrow reply rows ====================
+       `.reply-author` is a flex child of both the composer's `.reply-indicator`
+       and the `.message-reply-ref` button. It keeps `white-space: nowrap` but
+       had no `min-width: 0`, so its automatic minimum size pinned it to the
+       full min-content width of a user-supplied display name. One long name
+       widened the row past the composer / message column and was clipped at
+       the 320px CSS width produced by 400% zoom (WCAG 1.4.10). Let it shrink
+       and ellipsize; the preview text and cancel button keep their positions. */
+    .reply-author {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
 }
 
 /* The mobile settings sidebar slides in over 250ms. That travel is decorative:

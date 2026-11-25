@@ -399,6 +399,14 @@
 .voice-video {
     width: 180px;
     height: 135px;
+
+    /* The screen-share tile below is 320px wide and this container is anchored
+       `right: 20px` with no left edge. At the 320px CSS width produced by 400%
+       zoom (or on a small phone in landscape) that tile extended 20px past the
+       left viewport edge and was clipped, with no way to scroll to it. Cap the
+       tile to the space left by the anchor so the whole frame stays on-screen.
+       Fullscreen mode re-caps it at 90vw with a higher-specificity rule. */
+    max-width: calc(100vw - 40px);
     border-radius: var(--radius);
     background: var(--bg-primary);
     object-fit: cover;
