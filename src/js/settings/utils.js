@@ -40,6 +40,13 @@ export const settingsEscapeAttribute = escapeAttribute;
 // an error invisible, or `danger` to spoof a warning) and desync aria-live.
 const TOAST_TYPES = new Set(['info', 'success', 'error', 'warning']);
 
+// Error text can carry tokens, ids or URLs and is announced assertively. The
+// old blanket 3s lifetime removed it before a screen-reader user finished
+// hearing it (WCAG 2.2.1 Timing Adjustable), so keep errors on screen much
+// longer, matching the canonical ui/toast.js helper.
+const DEFAULT_DURATION = 3000;
+const ERROR_DURATION = 8000;
+
 // A gateway event or a burst of API errors can route through this helper many
 // times at once. Without a cap the shared container grows unbounded (each node
 // survives ~3.3s), stalling the DOM until the browser becomes unresponsive.
@@ -47,6 +54,24 @@ const TOAST_TYPES = new Set(['info', 'success', 'error', 'warning']);
 // and keep only the newest few one-shot toasts (matching ui/toast.js).
 const MAX_LIVE_TOASTS = 8;
 const liveToasts = [];
+
+function scheduleDismiss(entry) {
+    // A token (not a timer id) invalidates a superseded callback. Fake timers
+    // reuse ids after reset(), so clearing a stale id can cancel a live timer.
+    const token = (entry.token || 0) + 1;
+    entry.token = token;
+    const lifetime = entry.type === 'error' ? ERROR_DURATION : DEFAULT_DURATION;
+    entry.timer = setTimeout(() => {
+        if (entry.token !== token) return; // superseded by a newer occurrence
+        const idx = liveToasts.indexOf(entry);
+        if (idx === -1) return; // already evicted
+        liveToasts.splice(idx, 1);
+        entry.element.style.opacity = '0';
+        entry.fadeTimer = setTimeout(() => {
+            if (entry.token === token) entry.element.remove();
+        }, 300);
+    }, lifetime);
+}
 
 /**
  * Shows a toast notification
@@ -58,6 +83,18 @@ const liveToasts = [];
  */
 export function showToast(message, type = 'info') {
     const safeType = TOAST_TYPES.has(type) ? type : 'info';
+
+    // A retry loop or an event burst can surface the same failure repeatedly.
+    // Every call used to append another assertive node, so screen readers
+    // re-announced the identical error. Collapse a live duplicate and restart
+    // its read window from the latest occurrence.
+    const duplicate = liveToasts.find(
+        (entry) => entry.message === message && entry.type === safeType,
+    );
+    if (duplicate) {
+        scheduleDismiss(duplicate);
+        return;
+    }
 
     let container = document.getElementById('toast-container');
     if (!container) {
@@ -71,7 +108,13 @@ export function showToast(message, type = 'info') {
     // created here are in `liveToasts`, so other surfaces' nodes are left alone.
     while (liveToasts.length >= MAX_LIVE_TOASTS) {
         const oldest = liveToasts.shift();
-        if (oldest) oldest.remove();
+        if (oldest) {
+            // Invalidate the pending timer by token rather than clearTimeout:
+            // a stale id can alias a live timer under fake timers. The old
+            // callback becomes a harmless no-op and the node goes now.
+            oldest.token = (oldest.token || 0) + 1;
+            oldest.element.remove();
+        }
     }
 
     const toast = document.createElement('div');
@@ -80,15 +123,10 @@ export function showToast(message, type = 'info') {
     toast.setAttribute('aria-live', safeType === 'error' ? 'assertive' : 'polite');
     // The message is always a text node; never route it through an HTML sink.
     toast.textContent = message;
-    liveToasts.push(toast);
+    const entry = { element: toast, message, type: safeType, token: 0, timer: null, fadeTimer: null };
+    liveToasts.push(entry);
     container.appendChild(toast);
-
-    setTimeout(() => {
-        const idx = liveToasts.indexOf(toast);
-        if (idx !== -1) liveToasts.splice(idx, 1);
-        toast.style.opacity = '0';
-        setTimeout(() => toast.remove(), 300);
-    }, 3000);
+    scheduleDismiss(entry);
 }
 
 /**
