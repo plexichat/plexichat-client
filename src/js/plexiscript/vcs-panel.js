@@ -39,6 +39,7 @@ export function createVcsPanel(ctx) {
     var closeBtn = document.createElement("button");
     closeBtn.type = "button";
     closeBtn.className = "icon-btn";
+    closeBtn.setAttribute("aria-label", "Close commit panel");
     closeBtn.textContent = "\u00d7";
     closeBtn.addEventListener("click", function () { panel.remove(); });
     head.appendChild(closeBtn);
@@ -95,6 +96,7 @@ export function createVcsPanel(ctx) {
     var closeBtn = document.createElement("button");
     closeBtn.type = "button";
     closeBtn.className = "icon-btn";
+    closeBtn.setAttribute("aria-label", "Close uncommitted changes");
     closeBtn.textContent = "\u00d7";
     closeBtn.addEventListener("click", function () { panel.remove(); });
     head.appendChild(closeBtn);
@@ -170,6 +172,7 @@ export function createVcsPanel(ctx) {
     var closeBtn = document.createElement("button");
     closeBtn.type = "button";
     closeBtn.className = "icon-btn";
+    closeBtn.setAttribute("aria-label", "Close file diff");
     closeBtn.textContent = "\u00d7";
     closeBtn.addEventListener("click", function () { panel.remove(); });
     head.appendChild(closeBtn);

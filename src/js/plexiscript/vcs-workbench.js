@@ -175,6 +175,7 @@ export function createVcsWorkbench(ctx) {
     var closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'icon-btn';
+    closeBtn.setAttribute('aria-label', 'Close diff panel');
     closeBtn.textContent = '\u00d7';
     closeBtn.addEventListener('click', closeDiff);
     head.appendChild(closeBtn);

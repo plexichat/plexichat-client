@@ -188,6 +188,7 @@ export async function init() {
     const removeBtn = document.createElement("button");
     removeBtn.type = "button";
     removeBtn.className = "icon-btn poll-option-remove";
+    removeBtn.setAttribute("aria-label", "Remove poll option");
     removeBtn.innerHTML = "&times;";
     removeBtn.addEventListener("click", () => {
       row.remove();
