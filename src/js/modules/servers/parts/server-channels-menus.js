@@ -19,6 +19,7 @@ import {
   updateUnreadUI,
 } from './server-unread-create.js';
 import { readStorage, readJsonStorage, writeStorage, removeStorage } from '../../../storage.js';
+import { swapDraft } from '../../../app/composer-drafts.js';
 
 const PREFETCH_QUEUE = [];
 let _prefetchRunning = false;
@@ -74,7 +75,14 @@ async function selectChannel(channelId) {
     }
     
     const oldChannelId = AppState.currentChannel?.id;
-    
+
+    // Capture the outgoing channel's composer text before the shared textarea
+    // is repainted, and fetch the incoming channel's own draft. This is the
+    // navigation seam: it also preserves programmatic value changes (formatting
+    // toolbar, emoji picker, slash commands) that never emit an `input` event.
+    const composerEl = document.getElementById('message-input');
+    const incomingDraft = swapDraft(oldChannelId, composerEl?.value ?? '', channelId);
+
     if (!channel) {
         const result = await PlexiAPI.getChannel(channelId);
         if (result.error) {
@@ -85,6 +93,18 @@ async function selectChannel(channelId) {
     } else {
         AppState.currentChannel = channel;
     }
+
+    // Restore this channel's draft into the single shared textarea. A channel
+    // with no saved draft gets an empty box, never the previous channel's text.
+    // Drop any edit marker from the outgoing channel: otherwise sending here
+    // could edit a message that belongs to the channel we just left.
+    if (composerEl) {
+      composerEl.value = incomingDraft;
+      delete composerEl.dataset.editId;
+    }
+    AppState.editingMessage = null;
+    document.querySelector('.edit-indicator')?.remove();
+    document.getElementById('message-form')?.classList.remove('editing');
 
     // Update message input status (check for timeout)
     updateMessageInputStatus();
