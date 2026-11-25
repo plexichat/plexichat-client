@@ -303,6 +303,9 @@ export function createCommandPalette({
         } else if (event.key === 'Escape') {
             event.preventDefault();
             close(true);
+        } else if (event.key === 'Tab') {
+            // Dismiss on Tab and let the browser move focus on normally.
+            close();
         }
     });
 

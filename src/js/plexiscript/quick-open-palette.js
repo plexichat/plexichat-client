@@ -72,7 +72,13 @@ export function createQuickOpenPalette(ctx) {
   }
 
   function close() {
-    if (panel) panel.remove();
+    if (panel) {
+      if (input) {
+        input.setAttribute('aria-expanded', 'false');
+        input.removeAttribute('aria-activedescendant');
+      }
+      panel.remove();
+    }
     panel = null;
     input = null;
     entries = [];
@@ -177,6 +183,10 @@ export function createQuickOpenPalette(ctx) {
     } else if (e.key === 'Enter') {
       e.preventDefault();
       select(activeIndex);
+    } else if (e.key === 'Tab') {
+      // Dismiss on Tab and let the browser move focus on normally. Closing
+      // keeps focus from escaping to background controls while still open.
+      close();
     }
   }
 

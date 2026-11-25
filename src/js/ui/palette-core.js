@@ -464,6 +464,9 @@ export function createCommandPalette(options = {}) {
             }
         } else if (event.key === 'Backspace' && !input.value) {
             if (goBack()) event.preventDefault();
+        } else if (event.key === 'Tab') {
+            // Dismiss on Tab and let the browser move focus on normally.
+            close();
         }
         // Escape is handled by the document-level listener only, so a single
         // press cannot both pop a breadcrumb and close the palette.

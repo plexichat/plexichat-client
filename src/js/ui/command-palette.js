@@ -67,7 +67,7 @@ export function createCommandPalette(options = {}) {
     search.placeholder = placeholder;
     search.setAttribute('role', 'combobox');
     search.setAttribute('aria-autocomplete', 'list');
-    search.setAttribute('aria-expanded', 'true');
+    search.setAttribute('aria-expanded', 'false');
     search.setAttribute('aria-controls', listId);
     search.setAttribute('aria-label', 'Search commands');
 
@@ -91,7 +91,10 @@ export function createCommandPalette(options = {}) {
         closeOnEscape: false,
         showCloseButton: false,
         initialFocus: search,
-        onClose: () => search.removeEventListener('keydown', onKeydown),
+        onClose: () => {
+            search.removeEventListener('keydown', onKeydown);
+            search.setAttribute('aria-expanded', 'false');
+        },
     });
 
     function filter(query) {
@@ -250,6 +253,14 @@ export function createCommandPalette(options = {}) {
         }
     }
 
+    // Tab dismisses the palette. Registered on the document in the capture
+    // phase at creation time so it runs before the dialog's own Tab focus
+    // trap; closing the dialog also removes that trap, letting the browser
+    // perform its normal Tab focus move.
+    function onDocumentTab(event) {
+        if (event.key === 'Tab' && dialog.isOpen) dialog.close(null);
+    }
+
     function setQuery(query) {
         search.value = query;
         render(filter(query));
@@ -257,6 +268,7 @@ export function createCommandPalette(options = {}) {
 
     search.addEventListener('input', () => setQuery(search.value));
     search.addEventListener('keydown', onKeydown);
+    document.addEventListener('keydown', onDocumentTab, true);
 
     const result = dialog.closed.then((value) => (value === undefined ? null : value));
 
@@ -268,13 +280,17 @@ export function createCommandPalette(options = {}) {
         dialog,
         open() {
             setQuery('');
+            search.setAttribute('aria-expanded', 'true');
             dialog.open();
             search.focus();
             return handle;
         },
         close(value = null) { dialog.close(value); },
         setQuery,
-        destroy() { dialog.close(null); },
+        destroy() {
+            document.removeEventListener('keydown', onDocumentTab, true);
+            dialog.close(null);
+        },
     };
     return handle;
 }
