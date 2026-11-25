@@ -179,7 +179,7 @@ function createRoleModal() {
                 </div>
                 
                 <div class="permissions-section">
-                    <h3>Permissions</h3>
+                    <h3 id="role-permissions-group-label">Permissions</h3>
                     <div class="permissions-toolbar">
                         <input type="text" id="role-perm-filter" placeholder="Filter permissions">
                         <div class="perm-actions">
@@ -187,7 +187,7 @@ function createRoleModal() {
                             <button type="button" class="btn btn-secondary btn-small" id="role-perm-clear">Clear</button>
                         </div>
                     </div>
-                    <div class="permissions-list">
+                    <div class="permissions-list" role="group" aria-labelledby="role-permissions-group-label">
                         ${permsHtml}
                     </div>
                 </div>

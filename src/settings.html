@@ -532,12 +532,12 @@
                 <section id="appearance-section" class="settings-section">
                     <h2>Appearance</h2>
                     <div class="settings-card">
-                        <h3>Layout Mode</h3>
+                        <h3 id="layout-mode-group-label">Layout Mode</h3>
                         <p class="setting-description">
                             Choose between a compact gaming-focused layout or a
                             spacious professional layout.
                         </p>
-                        <div class="layout-mode-options">
+                        <div class="layout-mode-options" role="radiogroup" aria-labelledby="layout-mode-group-label">
                             <label class="layout-mode-option">
                                 <input
                                     type="radio"
@@ -676,8 +676,8 @@
                         </div>
                     </div>
                     <div class="settings-card">
-                        <h3>Color Theme</h3>
-                        <div class="theme-options">
+                        <h3 id="theme-group-label">Color Theme</h3>
+                        <div class="theme-options" role="radiogroup" aria-labelledby="theme-group-label">
                             <label class="theme-option">
                                 <input
                                     type="radio"
@@ -742,8 +742,8 @@
                         </div>
                     </div>
                     <div class="settings-card">
-                        <h3>Accent Color</h3>
-                        <div class="accent-options">
+                        <h3 id="accent-group-label">Accent Color</h3>
+                        <div class="accent-options" role="radiogroup" aria-labelledby="accent-group-label">
                             <label class="accent-option">
                                 <input
                                     type="radio"
@@ -967,8 +967,8 @@
                 <!-- Notifications Section -->
                 <section id="notifications-section" class="settings-section">
                     <h2>Notifications</h2>
-                    <div class="settings-card">
-                        <h3>Notification Preferences</h3>
+                    <div class="settings-card" role="group" aria-labelledby="notification-preferences-group-label">
+                        <h3 id="notification-preferences-group-label">Notification Preferences</h3>
                         <label class="toggle">
                             <input
                                 type="checkbox"
@@ -1382,8 +1382,8 @@
                                     <input type="text" id="app-icon-emoji" class="form-input" maxlength="2" placeholder="🤖">
                                 </div>
                                 <div class="form-group">
-                                    <label>Bot Capabilities</label>
-                                    <div class="checkbox-group" id="app-capabilities">
+                                    <label id="app-capabilities-group-label">Bot Capabilities</label>
+                                    <div class="checkbox-group" id="app-capabilities" role="group" aria-labelledby="app-capabilities-group-label">
                                         <label class="checkbox-label">
                                             <input type="checkbox" id="cap-public-bot" checked>
                                             <span>Public Bot (any server can add this bot)</span>
