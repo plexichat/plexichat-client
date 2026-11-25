@@ -231,7 +231,7 @@ const MessageParser = {
             const resolvedUrl = this._normalizeMediaUrl(url);
             const uniqueId = "inline-" + Math.random().toString(36).substr(2, 9);
             setTimeout(() => this.loadSecureMedia(uniqueId, resolvedUrl, 'img'), 0);
-            return `<div class="attachment attachment-image inline-image"><a href="${escapeHtml(resolvedUrl)}" target="_blank" rel="noopener noreferrer"><img id="${escapeHtml(uniqueId)}" src="" alt="Image" loading="lazy" class="attachment-preview loading"></a></div>`;
+            return `<div class="attachment attachment-image inline-image"><a href="${escapeHtml(resolvedUrl)}" target="_blank" rel="noopener noreferrer"><img id="${escapeHtml(uniqueId)}" src="" alt="Open attached image in new tab" loading="lazy" class="attachment-preview loading"></a></div>`;
         });
 
         // General URLs
