@@ -109,8 +109,9 @@
 
 .error-title {
     font-size: 1.5rem;
+    font-weight: normal;
     color: var(--text-primary);
-    margin-bottom: 2rem;
+    margin: 0 0 2rem;
 }
 
 .error-description {
