@@ -289,6 +289,11 @@ var NotificationManager = window.NotificationManager || {
         // Never render the previous account's in-memory feed: reconcile the
         // owner before `_loadLocal()` below reads this account's scoped key.
         syncNotificationFeedOwner();
+        // Expose the round trip to assistive tech and clear any stale failure
+        // from the previous attempt before the fetch starts.
+        this._loadFailed = false;
+        const listEl = document.getElementById('notification-list');
+        listEl?.setAttribute?.('aria-busy', 'true');
         if (this._loading) {
             await this._loading;
         }
@@ -300,6 +305,7 @@ var NotificationManager = window.NotificationManager || {
                 try {
                     const result = await PlexiAPI.request('GET', '/users/@me/notifications?limit=50');
                     if (!result.error) feedResult = result;
+                    else this._loadFailed = true;
                     if (!result.error && Array.isArray(result.notifications)) {
                         const seen = new Set(this.notifications.map(n => n.id));
                         result.notifications.forEach(n => {
@@ -321,6 +327,11 @@ var NotificationManager = window.NotificationManager || {
                         });
                     }
                 } catch (err) {
+                    // A failed fetch must not be painted as "No notifications
+                    // yet": that claims the user is all caught up when the
+                    // request never completed. renderNotifications() shows a
+                    // retryable error state while this flag is set.
+                    this._loadFailed = true;
                     console.warn('Failed to load server notifications:', err);
                 }
             }
@@ -347,7 +358,9 @@ var NotificationManager = window.NotificationManager || {
                 this.playSound('mention');
             }
             this._lastCount = this.unreadCount;
-        })();
+        })().finally(() => {
+            if (listEl) listEl.removeAttribute?.('aria-busy');
+        });
         await this._loading;
         this._loading = null;
     },
@@ -501,14 +514,16 @@ var NotificationManager = window.NotificationManager || {
         // stale. The key lives on the element itself, so it cannot leak between
         // managers or survive an external `innerHTML = ''` (childElementCount
         // guards that case).
-        const renderKey = JSON.stringify(visible.map(notif => [
+        // Include the failure flag so error -> empty/retry transitions cannot
+        // be skipped by the row-key short circuit below.
+        const renderKey = JSON.stringify([Boolean(this._loadFailed), visible.map(notif => [
             String(notif.id ?? ''),
             notif.read === true,
             String(notif.title ?? ''),
             String(notif.content_preview ?? ''),
             String(notif.sender_id ?? ''),
             cachedFormatTimestamp(notif.created_at),
-        ]));
+        ])]);
         const rowsUnchanged = list._notificationRenderKey === renderKey && list.childElementCount > 0;
 
         if (!rowsUnchanged) {
@@ -517,7 +532,15 @@ var NotificationManager = window.NotificationManager || {
             // read re-render should not yank the feed back to the top.
             const previousScrollTop = Number(list.scrollTop) || 0;
             if (visible.length === 0) {
-                list.innerHTML = '<div class="notification-empty">No notifications yet</div>';
+                if (this._loadFailed) {
+                    // Error is not emptiness: offer a real recovery action
+                    // instead of a misleading "nothing here" message.
+                    list.innerHTML = '<div class="notification-empty notification-error" role="alert"><p>Could not load notifications.</p><button type="button" class="btn btn-secondary notification-retry" aria-label="Retry loading notifications">Retry</button></div>';
+                    const retry = list.querySelector('.notification-retry');
+                    retry?.addEventListener('click', () => { void this.loadNotifications(); });
+                } else {
+                    list.innerHTML = '<div class="notification-empty">No notifications yet</div>';
+                }
                 list._notificationRenderKey = renderKey;
                 list.scrollTop = previousScrollTop;
                 return;
