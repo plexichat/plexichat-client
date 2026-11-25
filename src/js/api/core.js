@@ -35,6 +35,7 @@ import {
 } from './cache.js';
 import { safeStorageRemove } from './storage.js';
 import { navigateTo, prepareFetch } from './url-safety.js';
+import { parseRetryAfterSeconds, cooldownMessage } from '../cooldown-feedback.js';
 import {
   BoundedRequestDedup,
   SingleWinnerDedup,
@@ -684,7 +685,30 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
         if (requestGeneration !== _sessionGeneration) {
           return { error: { code: 0, message: "Session ended" } };
         }
-        const retryAfter = _parseRetryAfter(response);
+        let retryAfter = _parseRetryAfter(response);
+        // The generic "Rate limited"/"You are being rate limited." strings
+        // tell the user nothing about *when* they can try again. The 429 body
+        // usually carries a specific message (e.g. "Slowmode is enabled.
+        // Try again in 4.2s") and retry_after, so read it before the body is
+        // abandoned. A malformed/absent body keeps the header-derived value.
+        let serverMessage = '';
+        let bodyRetryAfter = null;
+        try {
+          const body = await response.json();
+          if (body && typeof body === 'object') {
+            const nested = body.error && typeof body.error === 'object' ? body.error : null;
+            if (typeof nested?.message === 'string') serverMessage = nested.message;
+            else if (typeof body.message === 'string') serverMessage = body.message;
+            const rawBodyRetry = body.retry_after ?? nested?.retry_after;
+            bodyRetryAfter = parseRetryAfterSeconds(rawBodyRetry);
+          }
+        } catch {
+          // No JSON body (or an opaque response) — keep the header value.
+        }
+        const headerRetryAfter = parseRetryAfterSeconds(retryAfter);
+        if (bodyRetryAfter != null && (headerRetryAfter == null || headerRetryAfter <= 1)) {
+          retryAfter = bodyRetryAfter;
+        }
         _updateRateLimitInfo(endpoint, response);
         _notifyRateLimit(endpoint, response, retryAfter);
 
@@ -701,7 +725,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
         return {
           error: {
             code: 429,
-            message: "Rate limited",
+            message: cooldownMessage(retryAfter, serverMessage),
             retry_after: retryAfter,
           },
         };

@@ -1,4 +1,5 @@
 import { escapeCssSelector, escapeHtml } from './sanitize.js';
+import { parseRetryAfterSeconds, formatCountdown } from '../cooldown-feedback.js';
 
 // Elements that can receive keyboard focus, used by the Tab trap below.
 const FOCUSABLE_SELECTOR = [
@@ -268,6 +269,17 @@ export function showForceUsernameChangeModal() {
 }
 
 let _rateLimitModalLastShown = 0;
+let _rateLimitCountdownTimer = null;
+
+// One ticker at a time. The dialog can be dismissed via the shared modal
+// stack (Escape / closeModal) as well as its own buttons, so every tick also
+// checks visibility instead of relying on a single close path to stop us.
+function stopRateLimitCountdown() {
+    if (_rateLimitCountdownTimer !== null) {
+        clearInterval(_rateLimitCountdownTimer);
+        _rateLimitCountdownTimer = null;
+    }
+}
 
 /**
  * Show rate limit modal
@@ -292,11 +304,14 @@ export function showRateLimitModal(info = {}) {
     const reset = info.reset != null ? info.reset : null;
 
     let resetText = 'n/a';
+    let cooldownSeconds = parseRetryAfterSeconds(info.retryAfter);
     if (reset != null && !isNaN(parseInt(reset, 10))) {
         const resetTs = parseInt(reset, 10) * 1000;
         const diff = Math.max(0, Math.round((resetTs - Date.now()) / 1000));
         resetText = `${diff}s`;
+        if (cooldownSeconds == null) cooldownSeconds = parseRetryAfterSeconds(diff);
     }
+    if (cooldownSeconds == null) cooldownSeconds = 0;
 
     let modal = document.getElementById(modalId);
     if (!modal) {
@@ -315,6 +330,7 @@ export function showRateLimitModal(info = {}) {
             </div>
             <div class="modal-body">
                 <p>You're sending requests a little too quickly, so the server is rate limiting you. We'll automatically back off and retry shortly.</p>
+                <p class="rate-limit-countdown" id="rate-limit-countdown">Try again in ${escapeHtml(formatCountdown(cooldownSeconds))}</p>
                 <dl class="rate-limit-details">
                     <div><dt>Type</dt><dd>${escapeHtml(endpoint)}</dd></div>
                     <div><dt>Bucket</dt><dd>${escapeHtml(bucket)}</dd></div>
@@ -329,9 +345,33 @@ export function showRateLimitModal(info = {}) {
         </div>
     `;
 
-    const close = () => closeModal(modalId);
+    const close = () => {
+        stopRateLimitCountdown();
+        closeModal(modalId);
+    };
     modal.querySelector('.modal-overlay')?.addEventListener('click', close);
     modal.querySelectorAll('[data-close]').forEach((btn) => btn.addEventListener('click', close));
+
+    // Tick the cooldown label down so the user can see when it is safe to
+    // retry, instead of reading a frozen "Retry after 5s". The interval stops
+    // itself at zero and also whenever the dialog is no longer visible, which
+    // covers the Escape / closeModal path that never calls `close` above.
+    stopRateLimitCountdown();
+    let countdownLeft = cooldownSeconds;
+    const label = modal.querySelector('#rate-limit-countdown');
+    if (label && countdownLeft > 0) {
+        _rateLimitCountdownTimer = setInterval(() => {
+            if (!modal.isConnected || modal.classList.contains('hidden')) {
+                stopRateLimitCountdown();
+                return;
+            }
+            countdownLeft = Math.max(0, countdownLeft - 1);
+            label.textContent = countdownLeft === 0
+                ? 'You can try again now.'
+                : `Try again in ${formatCountdown(countdownLeft)}`;
+            if (countdownLeft === 0) stopRateLimitCountdown();
+        }, 1000);
+    }
 
     openModal(modalId);
 }
