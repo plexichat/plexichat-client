@@ -800,9 +800,14 @@ export function setupComposerListeners() {
       // the isVisible branch above already returned for the active list.
       SlashCommands.hide();
       if (AppState.editingMessage) {
-        AppState.editingMessage = null;
-        delete messageInput.dataset.editId;
-        messageInput.value = "";
+        // Route through the single teardown path: it also drops the edit
+        // indicator, removes the form's `editing` class and restores focus.
+        if (typeof window.cancelEdit === "function") window.cancelEdit();
+        else {
+          AppState.editingMessage = null;
+          delete messageInput.dataset.editId;
+          messageInput.value = "";
+        }
       }
       if (AppState.replyingTo) {
         window.clearReplyTo();

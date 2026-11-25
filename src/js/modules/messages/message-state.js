@@ -96,6 +96,12 @@ window.MessageState = window.MessageState || (function() {
         // same-tab account switch cannot inherit another account's guard.
         _deleting: new Set(),
 
+        // In-flight PATCH keys (account scope + channel + message id). The
+        // composer has a send guard, but a channel row, a thread row and a
+        // re-render can all reach editMessage directly; collapse them while
+        // one PATCH is pending so a retry cannot apply the same edit twice.
+        _editing: new Set(),
+
         // In-flight reaction-toggle keys (account scope + channel + message id
         // + emoji). A rapid double-click on a reaction chip flips `me`
         // optimistically between clicks, so without a guard the pair issues two
@@ -136,6 +142,8 @@ window.MessageState = window.MessageState || (function() {
             // A pending delete guard belongs to the previous account; do not
             // let the new account inherit it under an identical message id.
             this._deleting.clear();
+            // Pending edits belong to the previous account too.
+            this._editing.clear();
             // Same for in-flight reaction toggles: a late release from the old
             // account must not suppress the new account's toggle, nor vice
             // versa.
@@ -488,25 +496,53 @@ window.MessageState = window.MessageState || (function() {
 
         async editMessage(messageId, content) {
             if (!AppState.currentChannel) return null;
-            // Optimistic-concurrency token from the RENDERED message: the
-            // server rejects the edit (409 EDIT_CONFLICT) when someone else
-            // modified it since we last saw it.
-            const rendered = (AppState.messages[AppState.currentChannel.id] || [])
-                .find((m) => String(m.id) === String(messageId));
-            const expectedEditedAt = rendered
-                ? (rendered.edited_at ?? rendered.created_at ?? null)
-                : null;
-            const result = await PlexiAPI.editMessage(AppState.currentChannel.id, messageId, content, expectedEditedAt);
-            if (result.error) {
-                if (typeof showToast === 'function') window.showToast("Failed to edit message: " + result.error.message, "error");
-                return null;
+            const channelId = AppState.currentChannel.id;
+            const editKey = `${currentMessageAccountScope()}|${channelId}|${messageId}`;
+            // Collapse a second edit of the same message while the first PATCH
+            // is pending (two rendered rows or a submit racing a repaint).
+            if (this._editing.has(editKey)) return null;
+            this._editing.add(editKey);
+            try {
+                // Optimistic-concurrency token from the RENDERED message: the
+                // server rejects the edit (409 EDIT_CONFLICT) when someone else
+                // modified it since we last saw it.
+                const rendered = (AppState.messages[channelId] || [])
+                    .find((m) => String(m.id) === String(messageId));
+                const expectedEditedAt = rendered
+                    ? (rendered.edited_at ?? rendered.created_at ?? null)
+                    : null;
+                const result = await PlexiAPI.editMessage(channelId, messageId, content, expectedEditedAt);
+                if (result.error) {
+                    const err = (result.error && typeof result.error === 'object')
+                        ? result.error : { message: String(result.error) };
+                    const code = String(err.code ?? err.reason ?? '').toUpperCase();
+                    const detail = String(err.message ?? '');
+                    const status = Number(result.status ?? err.status ?? err.code ?? 0);
+                    let toastMessage;
+                    if (status === 409 || code.includes('EDIT_CONFLICT') ||
+                        /conflict|modified since|changed since|out of date|stale/i.test(detail)) {
+                        toastMessage = "This message changed while you were editing it. Copy your text, reload the message, and try again.";
+                    } else if (code.includes('EDIT_WINDOW') || code.includes('EDIT_EXPIRED') ||
+                        code.includes('TOO_LATE') ||
+                        /edit (window|time).*(expired|passed)|too late to edit|no longer be edited/i.test(detail)) {
+                        toastMessage = "This message can no longer be edited — the edit window has passed.";
+                    } else {
+                        toastMessage = "Failed to edit message: " + detail;
+                    }
+                    if (typeof showToast === 'function') window.showToast(toastMessage, "error");
+                    return null;
+                }
+                if (result && result.id) {
+                    if (typeof window.handleMessageUpdate === 'function') window.handleMessageUpdate(result);
+                }
+                // cancelEdit tears down state + indicator DOM + focus, so a
+                // successful save restores focus to the message row too.
+                if (typeof window.cancelEdit === 'function') window.cancelEdit();
+                if (typeof showToast === 'function') window.showToast("Message edited", "success");
+                return result;
+            } finally {
+                this._editing.delete(editKey);
             }
-            if (result && result.id) {
-                if (typeof window.handleMessageUpdate === 'function') window.handleMessageUpdate(result);
-            }
-            if (typeof window.cancelEdit === 'function') window.cancelEdit();
-            if (typeof showToast === 'function') window.showToast("Message edited", "success");
-            return result;
         },
 
         async deleteMessage(messageId, handlers) {

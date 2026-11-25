@@ -6,6 +6,11 @@
 import { escapeHtml } from './ui/sanitize.js';
 
 (function() {
+    // Focus target captured when an edit starts. Cancel (button, Escape or a
+    // successful save) hands focus back here instead of leaving keyboard users
+    // stranded in the now-empty composer.
+    let editReturnFocus = null;
+
     const findMessageElement = (messageId) => {
         if (messageId == null || messageId === '') return null;
         const target = String(messageId);
@@ -345,6 +350,10 @@ import { escapeHtml } from './ui/sanitize.js';
 
     window.startEditMessage = (message) => {
         AppState.editingMessage = message;
+        // Capture the control the user came from before focusing the composer.
+        const trigger = document.activeElement;
+        editReturnFocus = trigger && trigger !== document.body && trigger.isConnected
+            ? trigger : null;
         const input = document.getElementById("message-input");
         const form = document.getElementById("message-form");
         if (input) {
@@ -362,7 +371,9 @@ import { escapeHtml } from './ui/sanitize.js';
                 indicator.className = "edit-indicator";
                 document.getElementById("message-input-container")?.prepend(indicator);
             }
-            indicator.innerHTML = `<span>Editing message</span><button class="cancel-edit" aria-label="Cancel edit">&times;</button>`;
+            indicator.innerHTML = `<span>Editing message</span><span class="edit-hint">Enter to save &middot; Esc to cancel</span><button class="cancel-edit" aria-label="Cancel edit">&times;</button>`;
+            indicator.setAttribute("role", "status");
+            indicator.setAttribute("aria-live", "polite");
             indicator.querySelector(".cancel-edit").addEventListener("click", window.cancelEdit);
         }
     };
@@ -379,5 +390,12 @@ import { escapeHtml } from './ui/sanitize.js';
             form.classList.remove("editing");
         }
         document.querySelector(".edit-indicator")?.remove();
+        const target = editReturnFocus;
+        editReturnFocus = null;
+        if (target && target.isConnected && typeof target.focus === "function") {
+            target.focus();
+        } else {
+            input?.focus();
+        }
     };
 })();
