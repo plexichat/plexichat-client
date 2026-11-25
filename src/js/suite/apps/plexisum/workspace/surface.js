@@ -572,6 +572,12 @@ export function createWorkspaceSurface(container, deps) {
     input.type = 'text';
     input.className = 'plexisum-formula-input';
     input.setAttribute('aria-label', 'Formula bar');
+    // Autocomplete combobox: the suggestion listbox is rendered on demand and
+    // linked via aria-controls while open; editing.js keeps expanded/active in
+    // sync with the popup.
+    input.setAttribute('role', 'combobox');
+    input.setAttribute('aria-autocomplete', 'list');
+    input.setAttribute('aria-expanded', 'false');
     input.setAttribute('autocomplete', 'off');
     input.addEventListener('keydown', (event) => {
         if (event.key === 'Enter' || event.key === 'Tab') {

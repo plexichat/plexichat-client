@@ -637,7 +637,14 @@ async function redoLastEdit() {
         if (suggestState?.element?.remove) suggestState.element.remove();
         suggestState = null;
         const input = formulaInputEl();
-        if (input) input.removeAttribute('aria-activedescendant');
+        if (input) {
+            // The popup is removed on close, so collapse the combobox and drop
+            // both references into it; leaving aria-controls/activedescendant
+            // pointing at a detached listbox announces stale state.
+            input.setAttribute('aria-expanded', 'false');
+            input.removeAttribute('aria-controls');
+            input.removeAttribute('aria-activedescendant');
+        }
     }
 
     function renderFormulaSuggestions(result) {
@@ -647,6 +654,9 @@ async function redoLastEdit() {
         if (!bar) return;
         const list = document.createElement('div');
         list.className = 'plexisum-formula-suggest';
+        // A stable id gives the always-present formula-bar combobox a target
+        // for aria-controls while the popup is open.
+        list.id = 'plexisum-formula-suggest';
         list.setAttribute('role', 'listbox');
         list.setAttribute('aria-label', 'Formula suggestions');
         result.matches.forEach((match, index) => {
@@ -663,7 +673,15 @@ async function redoLastEdit() {
         bar.appendChild(list);
         suggestState = { ...result, active: 0, element: list };
         const input = formulaInputEl();
-        if (input) input.setAttribute('aria-activedescendant', 'plexisum-formula-suggest-0');
+        if (input) {
+            // Focus stays in the formula bar while suggestions are open, so it
+            // owns the combobox role and drives the listbox it just rendered.
+            input.setAttribute('role', 'combobox');
+            input.setAttribute('aria-autocomplete', 'list');
+            input.setAttribute('aria-expanded', 'true');
+            input.setAttribute('aria-controls', list.id);
+            input.setAttribute('aria-activedescendant', 'plexisum-formula-suggest-0');
+        }
     }
 
     function updateActiveSuggestion(next) {
@@ -722,6 +740,11 @@ async function redoLastEdit() {
         const input = formulaInputEl();
         if (!input || input.dataset?.autocompleteInstalled === '1') return;
         if (input.dataset) input.dataset.autocompleteInstalled = '1';
+        // The formula bar is an autocomplete combobox for its whole lifetime,
+        // not only while a suggestion popup is visible.
+        input.setAttribute('role', 'combobox');
+        input.setAttribute('aria-autocomplete', 'list');
+        input.setAttribute('aria-expanded', 'false');
         input.addEventListener('input', handleFormulaInput);
         const bar = root.querySelector('.plexisum-formula-bar');
         if (bar) {
