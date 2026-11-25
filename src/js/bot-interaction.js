@@ -199,7 +199,7 @@ var BotInteractionHandler = window.BotInteractionHandler || {
         var ph = escapeHtml(sel.placeholder || 'Select...');
         var disabled = sel.disabled ? ' disabled' : '';
         var opts = sel.options || [];
-        var html = '<select class="interaction-select" data-custom-id="' + cid + '"' + disabled + '><option value="">' + ph + '</option>';
+        var html = '<select class="interaction-select" data-custom-id="' + cid + '" aria-label="' + escapeAttribute(sel.placeholder || 'Select an option') + '"' + disabled + '><option value="">' + ph + '</option>';
         for (var i = 0; i < opts.length; i++) {
             var v = escapeAttribute(opts[i].value || '');
             var l = escapeHtml(opts[i].label || opts[i].value || '');
