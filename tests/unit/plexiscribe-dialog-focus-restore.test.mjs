@@ -5,6 +5,7 @@
 // dialog. Scalar/boolean assertions only -- no happy-dom DOM deep-diff.
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { Window } from 'happy-dom';
 
 const window = new Window();
@@ -45,6 +46,29 @@ function makeEditor() {
 afterEach(() => {
     document.getElementById('plexiscribe-dialog-overlay')?.remove();
     document.body.innerHTML = '';
+});
+
+test('PlexiScribe dialog overlay is named by its visible heading', () => {
+    makeTrigger('name-trigger');
+    makeEditor();
+    showFindReplace(document.querySelector('.plexiscribe-editor'));
+
+    const overlay = document.getElementById('plexiscribe-dialog-overlay');
+    assert.equal(overlay.getAttribute('role'), 'dialog');
+    assert.equal(overlay.getAttribute('aria-modal'), 'true');
+    assert.equal(overlay.getAttribute('aria-labelledby'), 'plexiscribe-dialog-title');
+    const heading = document.getElementById('plexiscribe-dialog-title');
+    assert.ok(heading, 'aria-labelledby target is rendered');
+    assert.equal(heading.tagName.toLowerCase(), 'h3');
+    assert.match(heading.textContent, /Find & Replace/);
+
+    // Every dialog rendered into this shared overlay exposes the same title id.
+    const src = readFileSync(
+        new URL('../../src/js/plexiscribe/dialogs.js', import.meta.url),
+        'utf8',
+    );
+    assert.equal((src.match(/<h3 id="plexiscribe-dialog-title">/g) || []).length, 5,
+        'all five dialog headings carry the stable title id');
 });
 
 test('Find & Replace Close button restores focus to the opener', () => {

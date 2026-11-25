@@ -73,6 +73,16 @@ afterEach(() => {
   document.querySelectorAll('button[type="button"]').forEach((b) => b.remove());
 });
 
+test('PDF preview dialog is named by its visible heading', () => {
+  opener();
+  const modal = openPdf();
+  assert.equal(modal.getAttribute('aria-labelledby'), 'pdf-preview-title');
+  const heading = document.getElementById('pdf-preview-title');
+  assert.ok(heading, 'aria-labelledby target is rendered');
+  assert.equal(heading.tagName.toLowerCase(), 'h2');
+  assert.equal(heading.textContent, 'report.pdf');
+});
+
 test('PDF preview is wired into the shared modal stack', () => {
   const src = readFileSync(
     new URL('../../src/js/modules/messages/message-ui.js', import.meta.url),

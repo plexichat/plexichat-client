@@ -1014,6 +1014,7 @@ window.MessageUI = window.MessageUI || (function () {
                 modal = document.createElement("div");
                 modal.id = "pdf-preview-modal";
                 modal.className = "modal";
+                modal.setAttribute("aria-labelledby", "pdf-preview-title");
                 modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content modal-large"><div class="modal-header"><h2 id="pdf-preview-title">PDF Preview</h2><button class="close-btn" data-close aria-label="Close PDF preview">&times;</button></div><div class="pdf-preview-body"><iframe id="pdf-preview-iframe" src="about:blank" title="PDF Preview" frameborder="0" sandbox=""></iframe></div><div class="modal-actions"><a id="pdf-download-btn" href="" download="" class="btn btn-primary"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>Download</a><button class="btn btn-secondary" data-close>Close</button></div></div>`;
                 document.body.appendChild(modal);
                 // Route through the shared modal stack so Escape, the Tab

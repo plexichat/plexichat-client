@@ -55,6 +55,7 @@ function createOverlay() {
     overlay.className = "plexiscribe-dialog-overlay";
     overlay.setAttribute("role", "dialog");
     overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-labelledby", "plexiscribe-dialog-title");
     overlay.innerHTML = '<div class="plexiscribe-dialog-modal" id="plexiscribe-dialog-content"></div>';
     document.body.appendChild(overlay);
 
@@ -99,7 +100,7 @@ export function showFindReplace(editor, _onFind, _onReplace) {
 
     modal.innerHTML =
         '<div class="plexiscribe-find-replace-dialog">' +
-        '<h3>Find &amp; Replace</h3>' +
+        '<h3 id="plexiscribe-dialog-title">Find &amp; Replace</h3>' +
         '<div class="find-replace-row">' +
         '<label for="plexiscribe-find-input">Find:</label>' +
         '<input type="text" id="plexiscribe-find-input" class="plexiscribe-dialog-input" />' +
@@ -319,7 +320,7 @@ export function showInsertTable(editor, rows, cols) {
 
     modal.innerHTML =
         '<div class="plexiscribe-insert-table-dialog">' +
-        '<h3>Insert Table</h3>' +
+        '<h3 id="plexiscribe-dialog-title">Insert Table</h3>' +
         '<div class="table-grid" role="grid" aria-label="Table size: choose rows and columns">' + gridHtml + '</div>' +
         '<div class="find-replace-actions">' +
         '<button id="plexiscribe-table-insert" class="ribbon-btn">Insert ' + rows + '&times;' + cols + '</button>' +
@@ -383,7 +384,7 @@ export function showInsertImage(editor, url, caption) {
 
     modal.innerHTML =
         '<div class="plexiscribe-insert-image-dialog">' +
-        '<h3>Insert Image</h3>' +
+        '<h3 id="plexiscribe-dialog-title">Insert Image</h3>' +
         '<div class="find-replace-row"><label>URL:</label>' +
         '<input type="text" id="plexiscribe-image-url" class="plexiscribe-dialog-input" value="' + escapeAttr(url) + '" /></div>' +
         '<div class="find-replace-row"><label>Caption:</label>' +
@@ -431,7 +432,7 @@ export function showInsertLink(editor, url, text) {
 
     modal.innerHTML =
         '<div class="plexiscribe-insert-link-dialog">' +
-        '<h3>Insert Link</h3>' +
+        '<h3 id="plexiscribe-dialog-title">Insert Link</h3>' +
         '<div class="find-replace-row"><label>URL:</label>' +
         '<input type="text" id="plexiscribe-link-url" class="plexiscribe-dialog-input" value="' + escapeAttr(url) + '" /></div>' +
         '<div class="find-replace-row"><label>Text:</label>' +
@@ -491,7 +492,7 @@ export function showTableProperties(editor, tableId) {
 
     modal.innerHTML =
         '<div class="plexiscribe-table-properties-dialog">' +
-        '<h3>Table Properties</h3>' +
+        '<h3 id="plexiscribe-dialog-title">Table Properties</h3>' +
         '<div class="find-replace-row"><label>Table ID:</label>' +
         '<input type="text" id="plexiscribe-table-id" class="plexiscribe-dialog-input" value="' + escapeAttr(tableId) + '" /></div>' +
         '<div class="find-replace-row"><label>Rows:</label>' +
