@@ -395,6 +395,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         }));
         root.appendChild(panel);
         restoreInert = inertDialogSiblings(panel);
+        focusFirst(panel);
     }
 
     async function restoreVersion(version) {

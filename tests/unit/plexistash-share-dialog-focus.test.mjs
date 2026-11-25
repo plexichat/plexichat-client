@@ -66,3 +66,18 @@ test('workspace share panel is modal, focus-trapped and restores focus', () => {
     assert.match(source, /previouslyFocused\.focus\?\.\(\)/);
     assert.match(source, /focusFirst\(panel\)/);
 });
+
+test('version compare dialog moves focus into itself on open', () => {
+    const source = fs.readFileSync(
+        new URL('../../src/js/suite/apps/plexistash/workspace.js', import.meta.url),
+        'utf8',
+    );
+    const start = source.indexOf('function showVersionCompare(');
+    const end = source.indexOf('async function restoreVersion(');
+    assert.ok(start !== -1 && end > start, 'showVersionCompare source located');
+    const body = source.slice(start, end);
+    assert.match(body, /panel\.setAttribute\('role', 'dialog'\)/);
+    assert.match(body, /panel\.setAttribute\('aria-modal', 'true'\)/);
+    assert.match(body, /attachFocusTrap\(panel\)/);
+    assert.match(body, /focusFirst\(panel\)/, 'focus moves into the compare dialog on open');
+});
