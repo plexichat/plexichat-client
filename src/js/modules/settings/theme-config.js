@@ -34,6 +34,21 @@ async function persistSetting(key, value, successMessage, errorMessage, onRevert
     return true;
 }
 
+/** Store a browser-wide notification preference and apply it immediately. */
+function persistBrowserNotification(key, enabled, input, label) {
+    if (!writeStorage(key, enabled)) {
+        input.checked = !enabled;
+        window.showToast(`${label} could not be saved in this browser`, 'error');
+        return false;
+    }
+    const manager = window.NotificationManager;
+    if (manager) {
+        if (key === 'plexichat-browser-notif') manager.browserEnabled = enabled;
+        else manager.soundEnabled = enabled;
+    }
+    return true;
+}
+
 function loadSavedTheme() {
     const theme = readStorage('plexichat-theme') || (window.PlexiTheme?.getDefaultTheme?.() || 'ocean');
     const accent = readStorage('plexichat-accent') || (window.PlexiTheme?.getDefaultAccent?.() || '#54a98c');
@@ -149,18 +164,47 @@ function setupTheme() {
         );
     });
 
-    // Notification settings
-    document.getElementById('desktop-notifications')?.addEventListener('change', (e) => {
-        writeStorage('plexichat-browser-notif', e.target.checked);
-        if (e.target.checked && 'Notification' in window && Notification.permission === 'default') {
-            Notification.requestPermission();
+    // Notification settings. These are browser-wide preferences; keep the
+    // live NotificationManager in step with them so the change takes effect
+    // without a reload, and never report "enabled" when the browser has
+    // blocked notifications (showBrowserNotification() will not show one).
+    document.getElementById('desktop-notifications')?.addEventListener('change', async (e) => {
+        const input = e.target;
+        const requested = input.checked;
+        if (requested && typeof window.Notification !== 'undefined') {
+            if (window.Notification.permission === 'denied') {
+                input.checked = false;
+                persistBrowserNotification('plexichat-browser-notif', false, input, 'Desktop notifications');
+                window.showToast(
+                    'Desktop notifications are blocked in this browser. Allow them in your browser settings first.',
+                    'error',
+                );
+                return;
+            }
+            if (window.Notification.permission === 'default') {
+                let permission;
+                try {
+                    permission = await window.Notification.requestPermission();
+                } catch {
+                    permission = 'denied';
+                }
+                if (permission !== 'granted') {
+                    input.checked = false;
+                    persistBrowserNotification('plexichat-browser-notif', false, input, 'Desktop notifications');
+                    window.showToast('Notification permission was not granted. Desktop notifications stay off.', 'error');
+                    return;
+                }
+            }
         }
-        window.showToast('Desktop notifications ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+        if (persistBrowserNotification('plexichat-browser-notif', requested, input, 'Desktop notifications')) {
+            window.showToast('Desktop notifications ' + (requested ? 'enabled' : 'disabled'), 'success');
+        }
     });
 
     document.getElementById('notification-sounds')?.addEventListener('change', (e) => {
-        writeStorage('plexichat-sound-enabled', e.target.checked);
-        window.showToast('Notification sounds ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+        if (persistBrowserNotification('plexichat-sound-enabled', e.target.checked, e.target, 'Notification sounds')) {
+            window.showToast('Notification sounds ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+        }
     });
 
     // Load notification settings

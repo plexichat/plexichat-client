@@ -4,6 +4,12 @@
 
 import { readStorage, writeStorage } from '../storage.js';
 import { normalizeFontSize } from '../settings/appearance/safe-style.js';
+import {
+    DM_NOTIFICATION_KEY,
+    MENTION_NOTIFICATION_KEY,
+    readNotificationPreference,
+    writeNotificationPreference,
+} from '../settings/notification-preferences.js';
 
 // F7: cloud settings arrive through the generic stringly-typed KV store,
 // but structured endpoints (and older clients) can deliver real booleans.
@@ -213,6 +219,22 @@ export async function loadCloudSettings() {
             // Apply cloud layout mode
             if (settings.layout_mode && settings.layout_mode !== readStorage('plexichat-layout-mode')) {
                 applyLayoutMode(settings.layout_mode);
+            }
+
+            // Mirror the account's notification preferences so the in-app
+            // Settings modal opens on the server's values, not a stale local
+            // copy (and never another account's local copy).
+            if (settings.dm_notifications !== undefined) {
+                const enabled = settingFlag(settings.dm_notifications);
+                if (enabled !== readNotificationPreference(DM_NOTIFICATION_KEY)) {
+                    writeNotificationPreference(DM_NOTIFICATION_KEY, enabled);
+                }
+            }
+            if (settings.mention_notifications !== undefined) {
+                const enabled = settingFlag(settings.mention_notifications);
+                if (enabled !== readNotificationPreference(MENTION_NOTIFICATION_KEY)) {
+                    writeNotificationPreference(MENTION_NOTIFICATION_KEY, enabled);
+                }
             }
 
             // Store any other settings for later use

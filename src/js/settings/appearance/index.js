@@ -6,38 +6,69 @@
 import { syncSettingToCloud, applyTheme, applyAccentColor, applyLayoutMode } from '../utils.js';
 import { readLocalSetting, writeLocalSetting } from '../storage.js';
 import { normalizeFontSize, findInputByValue } from './safe-style.js';
+import {
+    DM_NOTIFICATION_KEY,
+    MENTION_NOTIFICATION_KEY,
+    DM_NOTIFICATION_SETTING,
+    MENTION_NOTIFICATION_SETTING,
+    readNotificationPreference,
+    writeNotificationPreference,
+} from '../notification-preferences.js';
+
+// Stable export surface for callers that imported the helper from here before
+// it moved to the cycle-free shared module used by the cloud loaders too.
+export { notificationPreferenceKey } from '../notification-preferences.js';
 
 
 /**
- * Build the localStorage key for a local-only notification preference.
- *
- * `dm_notifications` / mention preferences are per-user on the server (they
- * live on the signed-in account's notification settings), so the local mirror
- * must be scoped to the same identity. Leaving them under one global key means
- * user A turning DM notifications off is inherited by user B in the same
- * browser - a cross-account preference leak. Resolve the identity at the point
- * of use (not once at boot) so a same-tab account switch cannot misdirect a
- * later toggle write. Fall back to the active-user marker and, failing that,
- * the bare key only when no identity is known (anonymous / node tests), where
- * there is no second account to leak to.
- * @param {string} baseKey
- * @param {string|number|null|undefined} [userId]
- * @returns {string}
+ * Persist a browser-wide notification switch locally and apply it to the live
+ * NotificationManager so a change made from a settings modal takes effect in
+ * the current session, not only after a reload. A refused write fails closed
+ * (writeLocalSetting removes the key), so the switch is reverted and the user
+ * is told instead of seeing a choice that cannot survive a reload.
  */
-export function notificationPreferenceKey(baseKey, userId) {
-    let id = userId;
-    if (id === undefined) {
-        try {
-            id = globalThis.window?.AppState?.currentUser?.id;
-            if (id === null || id === undefined || id === '') {
-                id = globalThis.localStorage?.getItem('plexichat-active-user-id');
-            }
-        } catch {
-            id = null;
-        }
+function persistBrowserPreference(key, enabled, input, label) {
+    if (!writeLocalSetting(key, enabled)) {
+        input.checked = !enabled;
+        window.showToast(`${label} could not be saved in this browser`, 'error');
+        return false;
     }
-    if (id === null || id === undefined || id === '') return baseKey;
-    return `${baseKey}:${encodeURIComponent(String(id))}`;
+    const manager = globalThis.window?.NotificationManager;
+    if (manager) {
+        if (key === 'plexichat-browser-notif') manager.browserEnabled = enabled;
+        else manager.soundEnabled = enabled;
+    }
+    return true;
+}
+
+
+/**
+ * Mirror an account notification preference locally, then write it through to
+ * the server. When no API is available (offline / node tests) the local mirror
+ * is the whole write and is confirmed immediately, like the browser-wide
+ * switches. With an API the confirmation waits for the real write outcome so a
+ * refused value is never reported as saved.
+ */
+async function persistNotificationPreference(input, baseKey, settingKey, label) {
+    const requested = input.checked;
+    const previous = readNotificationPreference(baseKey);
+    if (!writeNotificationPreference(baseKey, requested)) {
+        input.checked = previous;
+        window.showToast(`${label} could not be saved in this browser`, 'error');
+        return;
+    }
+    if (!globalThis.window?.PlexiAPI) {
+        window.showToast(`${label} ${requested ? 'enabled' : 'disabled'}`, 'success');
+        return;
+    }
+    const outcome = await syncSettingToCloud(settingKey, requested.toString());
+    if (outcome && outcome.ok === false) {
+        writeNotificationPreference(baseKey, previous);
+        input.checked = previous;
+        window.showToast(`Failed to update ${label.toLowerCase()}`, 'error');
+        return;
+    }
+    window.showToast(`${label} ${requested ? 'enabled' : 'disabled'}`, 'success');
 }
 
 
@@ -144,31 +175,69 @@ export function setupTheme() {
         window.showToast('Compact mode ' + (requested ? 'enabled' : 'disabled'), 'success');
     });
 
-    document.getElementById('desktop-notifications')?.addEventListener('change', (e) => {
-        writeLocalSetting('plexichat-browser-notif', e.target.checked);
-        if (e.target.checked && 'Notification' in window && Notification.permission === 'default') {
-            Notification.requestPermission();
+    document.getElementById('desktop-notifications')?.addEventListener('change', async (e) => {
+        const input = e.target;
+        const requested = input.checked;
+        if (!requested) {
+            if (persistBrowserPreference('plexichat-browser-notif', false, input, 'Desktop notifications')) {
+                window.showToast('Desktop notifications disabled', 'success');
+            }
+            return;
         }
-        window.showToast('Desktop notifications ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+        // A "success" toast while the browser has blocked notifications is a
+        // lie: showBrowserNotification() refuses to create an overlay unless
+        // permission is 'granted'. Ask (once) when it is still undecided, and
+        // keep the switch off when the user or the browser says no.
+        if (typeof window.Notification !== 'undefined') {
+            if (window.Notification.permission === 'denied') {
+                input.checked = false;
+                persistBrowserPreference('plexichat-browser-notif', false, input, 'Desktop notifications');
+                window.showToast(
+                    'Desktop notifications are blocked in this browser. Allow them in your browser settings first.',
+                    'error',
+                );
+                return;
+            }
+            if (window.Notification.permission === 'default') {
+                let permission;
+                try {
+                    permission = await window.Notification.requestPermission();
+                } catch {
+                    permission = 'denied';
+                }
+                if (permission !== 'granted') {
+                    input.checked = false;
+                    persistBrowserPreference('plexichat-browser-notif', false, input, 'Desktop notifications');
+                    window.showToast('Notification permission was not granted. Desktop notifications stay off.', 'error');
+                    return;
+                }
+            }
+        }
+        if (persistBrowserPreference('plexichat-browser-notif', true, input, 'Desktop notifications')) {
+            window.showToast('Desktop notifications enabled', 'success');
+        }
     });
 
     document.getElementById('notification-sounds')?.addEventListener('change', (e) => {
-        writeLocalSetting('plexichat-sound-enabled', e.target.checked);
-        window.showToast('Notification sounds ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+        if (persistBrowserPreference('plexichat-sound-enabled', e.target.checked, e.target, 'Notification sounds')) {
+            window.showToast('Notification sounds ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+        }
     });
 
-    // The DM and mention toggles are local-only preferences (like the two
-    // notification toggles above). They had no handler at all: flipping one
-    // silently did nothing and gave no confirmation. Persist the choice and
-    // report it so the control is not a dead switch.
+    // DM and mention preferences are account settings: mirror them locally for
+    // an instant toggle, then write through to the cloud. A refused cloud write
+    // (or a blocked localStorage) is reported and reverted instead of leaving
+    // a switch that looks saved but is not.
     document.getElementById('dm-notifications')?.addEventListener('change', (e) => {
-        writeLocalSetting(notificationPreferenceKey('plexichat-dm-notif'), e.target.checked);
-        window.showToast('Direct message notifications ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+        void persistNotificationPreference(
+            e.target, DM_NOTIFICATION_KEY, DM_NOTIFICATION_SETTING, 'Direct message notifications',
+        );
     });
 
     document.getElementById('mention-notifications')?.addEventListener('change', (e) => {
-        writeLocalSetting(notificationPreferenceKey('plexichat-mention-notif'), e.target.checked);
-        window.showToast('Mention notifications ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+        void persistNotificationPreference(
+            e.target, MENTION_NOTIFICATION_KEY, MENTION_NOTIFICATION_SETTING, 'Mention notifications',
+        );
     });
 
     const desktopNotif = document.getElementById('desktop-notifications');
@@ -177,8 +246,8 @@ export function setupTheme() {
     const mentionNotif = document.getElementById('mention-notifications');
     if (desktopNotif) desktopNotif.checked = readLocalSetting('plexichat-browser-notif') !== 'false';
     if (soundNotif) soundNotif.checked = readLocalSetting('plexichat-sound-enabled') !== 'false';
-    if (dmNotif) dmNotif.checked = readLocalSetting(notificationPreferenceKey('plexichat-dm-notif')) !== 'false';
-    if (mentionNotif) mentionNotif.checked = readLocalSetting(notificationPreferenceKey('plexichat-mention-notif')) !== 'false';
+    if (dmNotif) dmNotif.checked = readNotificationPreference(DM_NOTIFICATION_KEY);
+    if (mentionNotif) mentionNotif.checked = readNotificationPreference(MENTION_NOTIFICATION_KEY);
 
     document.getElementById('always-show-timestamps')?.addEventListener('change', async (e) => {
         const requested = e.target.checked;
