@@ -117,3 +117,36 @@ test('the fixes do not restyle the close controls or their glyphs', () => {
     assert.match(dialogRule, /font-size:\s*var\(--text-xl\)\s*;/, 'dialog glyph size unchanged');
     assert.match(dialogRule, /line-height:\s*1\s*;/, 'dialog line-height unchanged');
 });
+
+
+// Message reply/edit cancel controls (the other undersized icon-only close
+// buttons) live in messages.css; the later file wins over main-content.css.
+const messageCss = readFileSync(
+    new URL('../../src/css/features/messages.css', import.meta.url),
+    'utf8',
+);
+const cancelRule = ruleFor(messageCss, '.cancel-reply, .cancel-edit');
+
+test('message cancel close buttons meet the 24x24 target-size floor', () => {
+    const width = declaredPx(cancelRule, 'min-width');
+    const height = declaredPx(cancelRule, 'min-height');
+    assert.equal(width !== null && width >= 24, true,
+        `expected at least 24px min-width, got ${width}`);
+    assert.equal(height !== null && height >= 24, true,
+        `expected at least 24px min-height, got ${height}`);
+    assert.match(cancelRule, /min-width:\s*var\(--space-6\)\s*;/,
+        'min-width should reuse the existing --space-6 token');
+    assert.match(cancelRule, /min-height:\s*var\(--space-6\)\s*;/,
+        'min-height should reuse the existing --space-6 token');
+    assert.match(cancelRule, /display:\s*inline-flex\s*;/, 'glyph stays centred');
+    assert.match(cancelRule, /align-items:\s*center\s*;/, 'glyph stays centred');
+    assert.match(cancelRule, /justify-content:\s*center\s*;/, 'glyph stays centred');
+});
+
+test('the message cancel fixes do not restyle the buttons', () => {
+    assert.match(cancelRule, /padding:\s*0\s+4px\s*;/, 'padding unchanged');
+    assert.match(cancelRule, /background:\s*transparent\s*;/, 'fill unchanged');
+    assert.match(cancelRule, /border:\s*none\s*;/, 'borderless chrome unchanged');
+    assert.match(cancelRule, /color:\s*var\(--text-muted\)\s*;/, 'ink unchanged');
+    assert.match(cancelRule, /font-size:\s*var\(--text-lg\)\s*;/, 'glyph size unchanged');
+});

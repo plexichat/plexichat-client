@@ -521,6 +521,15 @@ body.compact-mode .message-avatar {
   font-size: var(--text-lg);
   cursor: pointer;
   padding: 0 4px;
+  /* WCAG 2.5.8: a bare 18px 'x' with zero vertical padding was an 18x18
+     pointer target. Grow the hit box to 24x24 with the existing --space-6
+     token and centre the glyph; the transparent fill, borderless chrome,
+     muted ink and 18px glyph are unchanged. */
+  min-width: var(--space-6);
+  min-height: var(--space-6);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   line-height: 1;
 }
 
