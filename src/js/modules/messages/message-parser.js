@@ -334,7 +334,7 @@ const MessageParser = {
         try {
             const result = await window.PlexiAPI.fetchMediaSecure(url);
             if (result.error) {
-                if (type === 'img') { if (el.parentElement) setSafeInnerHtml(el.parentElement, '<div class="attachment-error">Failed to load image</div>'); }
+                this._showMediaLoadError(el, type);
                 return;
             }
             if (type === 'img') { el.src = result.url; el.classList.remove('loading'); }
@@ -349,7 +349,42 @@ const MessageParser = {
             }
         } catch (err) {
             console.error(`Error loading secure media for ${id}:`, err);
+            this._showMediaLoadError(el, type);
         }
+    },
+
+    /**
+     * Surface a failed secure-media load to the user.
+     *
+     * The old path only replaced the image's parent with "Failed to load
+     * image"; video/audio/text failures (both a returned ``error`` and a
+     * thrown exception) were silent apart from a console log. Keep one
+     * mechanism for every type: an accessible ``role="alert"`` status next
+     * to the failed element, using the same ``attachment-error`` class the
+     * image path already used.
+     *
+     * The label comes only from element metadata written by the renderer
+     * (filename / alt text) — never from ``url``, which may carry signed
+     * query tokens or account-scoped paths. Assigning via ``textContent``
+     * (rather than an innerHTML sink) makes injection impossible.
+     */
+    _showMediaLoadError(el, type) {
+        if (!el) return;
+        const label = { img: 'image', video: 'video', audio: 'audio', text: 'text' }[type] || 'media';
+        const container = typeof el.closest === 'function' ? el.closest('.attachment') : null;
+        const filename = el.getAttribute('data-attachment-filename')
+            || (container && typeof container.querySelector === 'function'
+                ? container.querySelector('.attachment-name')?.textContent
+                : null)
+            || el.getAttribute('alt');
+        const message = `Could not load ${label}${filename ? ` — ${filename}` : ''}`;
+        const errorEl = document.createElement('div');
+        errorEl.className = 'attachment-error';
+        errorEl.setAttribute('role', 'alert');
+        errorEl.textContent = message;
+        el.classList.remove('loading');
+        const target = container || el.parentElement;
+        if (target && typeof target.appendChild === 'function') target.appendChild(errorEl);
     },
 
     /**
