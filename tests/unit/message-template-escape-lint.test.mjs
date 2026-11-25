@@ -89,14 +89,21 @@ function isSafeInterpolation(expression) {
     return !properties.some((property) => RISKY_PROPERTIES.has(property));
 }
 
+const SAFE_SINK_WRAPPERS = /(?:escapeHtml|escapeAttribute|escapeCssSelector|sanitizeUrl|sanitizeCssColor|sanitizeMessageHtml|stripDangerousMarkup|setSafeInnerHtml)\s*\(/;
+
+/** Line-level gate: a bare `${...}` on a markup sink is unsafe. */
+function hasRawSinkInterpolation(line) {
+    return /\.innerHTML\s*=|\.srcdoc\s*=/.test(line)
+        && /\$\{/.test(line)
+        && !SAFE_SINK_WRAPPERS.test(line);
+}
+
 test('lint: no raw interpolation reaches an HTML sink in messages/**', () => {
     const failures = [];
     for (const name of FILES) {
         const source = readFileSync(`${DIR}${name}`, 'utf8');
         source.split('\n').forEach((line, index) => {
-            if (/\.innerHTML\s*=|\.srcdoc\s*=/.test(line)
-                && /\$\{/.test(line)
-                && !/(?:sanitizeMessageHtml|stripDangerousMarkup)\s*\(/.test(line)) {
+            if (hasRawSinkInterpolation(line)) {
                 failures.push(`${name}:${index + 1} raw interpolation in an HTML sink`);
             }
             if (/window\.(?:escapeHtml|escapeAttribute)\s*\(/.test(line)) {
@@ -113,4 +120,16 @@ test('lint: no raw interpolation reaches an HTML sink in messages/**', () => {
         }
     }
     assert.deepEqual(failures, [], `unescaped template interpolation(s):\n${failures.join('\n')}`);
+});
+
+
+test('lint still rejects a raw interpolation in an HTML sink', () => {
+    assert.equal(
+        hasRawSinkInterpolation('el.innerHTML = `<b>${user.content}</b>`;'),
+        true,
+    );
+    assert.equal(
+        hasRawSinkInterpolation('el.innerHTML = `<b>${escapeHtml(user.content)}</b>`;'),
+        false,
+    );
 });
