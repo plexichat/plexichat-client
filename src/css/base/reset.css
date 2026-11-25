@@ -107,3 +107,21 @@ h1, h2, h3, h4, h5, h6 {
         scroll-behavior: auto !important;
     }
 }
+
+/* ----- Forced-colors focus for visually-hidden native controls ----------
+   Settings switches and the theme/accent/layout choice cards keep their
+   native checkbox/radio in the tab order but clip it to 1px, drawing the
+   keyboard ring on the visible sibling with `box-shadow: var(--focus-ring)`.
+   forced-colors strips box-shadows, and the global `:focus-visible` outline
+   lands on the clipped input, so these controls had no keyboard focus
+   indication at all. Outline the visible sibling with a system colour so the
+   ring survives forced-colors; normal themes keep the token-based ring. */
+@media (forced-colors: active) {
+    .toggle input:focus-visible + .toggle-slider,
+    .theme-option input:focus-visible + .theme-preview,
+    .accent-option input:focus-visible + span,
+    .layout-mode-option input:focus-visible + .layout-mode-card {
+        outline: 2px solid CanvasText;
+        outline-offset: 2px;
+    }
+}
