@@ -12,9 +12,9 @@ export async function showEnhancedReportModal(message = null, userId = null) {
         modal.className = 'modal';
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content" role="dialog" aria-modal="true">
+            <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="report-modal-title">
                 <div class="modal-header">
-                    <h2><i class="ph ph-flag"></i> Report Content</h2>
+                    <h2 id="report-modal-title"><i class="ph ph-flag"></i> Report Content</h2>
                     <button class="icon-btn" data-close aria-label="Close">&times;</button>
                 </div>
                 <form id="enhanced-report-form">
@@ -169,9 +169,9 @@ export async function showUserAuditLogsModal(serverId = null) {
         modal.className = 'modal';
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content modal-large" role="dialog" aria-modal="true">
+            <div class="modal-content modal-large" role="dialog" aria-modal="true" aria-labelledby="audit-logs-modal-title">
                 <div class="modal-header">
-                    <h2><i class="ph ph-clipboard"></i> Your Audit Logs</h2>
+                    <h2 id="audit-logs-modal-title"><i class="ph ph-clipboard"></i> Your Audit Logs</h2>
                     <button class="icon-btn" data-close aria-label="Close">&times;</button>
                 </div>
                 <div class="modal-body">
