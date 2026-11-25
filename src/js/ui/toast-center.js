@@ -57,6 +57,7 @@ export function createToastManager(options = {}) {
     const toasts = new Map();
 
     function announce(message, assertive = false) {
+        announcer.setAttribute('role', assertive ? 'alert' : 'status');
         announcer.setAttribute('aria-live', assertive ? 'assertive' : 'polite');
         // Alternating a zero-width space forces assistive tech to re-announce
         // identical consecutive messages.
@@ -117,14 +118,12 @@ export function createToastManager(options = {}) {
     function setType(toast, type) {
         toast.type = type;
         toast.element.className = `toast pcx-toast pcx-toast--${type}`;
-        if (type === 'error') {
-            toast.element.setAttribute('role', 'alert');
-            toast.element.setAttribute('aria-live', 'assertive');
-        } else {
-            toast.element.setAttribute('role', 'status');
-            toast.element.setAttribute('aria-live', 'polite');
-        }
-        toast.element.setAttribute('aria-atomic', 'true');
+        // The visual node is deliberately not a live region: #toast-announcer
+        // is the single announcement path. A role=status/alert or aria-live
+        // here would make assistive tech announce every message twice.
+        toast.element.removeAttribute('role');
+        toast.element.removeAttribute('aria-live');
+        toast.element.removeAttribute('aria-atomic');
     }
 
     function show(message, options = {}) {
