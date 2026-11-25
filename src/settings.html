@@ -308,7 +308,7 @@
                                         >
                                         <input
                                             type="text"
-                                            id="2fa-confirm-code"
+                                            id="2fa-confirm-code" autocomplete="one-time-code"
                                             maxlength="6"
                                             placeholder="000000"
                                             pattern="[0-9]{6}"
@@ -343,7 +343,7 @@
                                     >
                                     <input
                                         type="password"
-                                        id="disable-2fa-password"
+                                        id="disable-2fa-password" autocomplete="current-password"
                                         required
                                     />
                                 </div>
@@ -353,7 +353,7 @@
                                     >
                                     <input
                                         type="text"
-                                        id="disable-2fa-code"
+                                        id="disable-2fa-code" autocomplete="one-time-code"
                                         maxlength="6"
                                         placeholder="000000"
                                         required
@@ -1642,7 +1642,7 @@
                                 <label for="server-address">Server URL</label>
                                 <input
                                     type="url"
-                                    id="server-address"
+                                    id="server-address" autocomplete="url"
                                     placeholder="http://localhost:8000"
                                 />
                             </div>
@@ -1723,7 +1723,7 @@
                             >
                             <input
                                 type="text"
-                                id="delete-2fa-code"
+                                id="delete-2fa-code" autocomplete="one-time-code"
                                 maxlength="8"
                                 placeholder="000000"
                             />
