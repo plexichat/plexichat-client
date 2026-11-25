@@ -68,6 +68,12 @@ const SERVER_IDS = new Set([
 ]);
 const ESCAPER = /escapeHtml|escapeHTML|escapeAttribute|escapeHtmlAttr|settingsEscapeHtml|settingsEscapeAttribute|sanitize|escapeCssSelector/i;
 const RAW_DECODER = /^(?:decodeURIComponent|decodeURI|atob|unescape)$/;
+// Curated renderers first derive a frozen row of already-escaped/validated
+// values (safeMemberRow, auditEntryRow, ...), then interpolate that row into
+// markup. A field name on its own (e.g. `row.name`, `row.icon`) is not
+// evidence of a leak: the escaper ran when the row was built. Only bindings
+// created by one of these canonical builders - or by an escaper - are trusted.
+const SAFE_ROW_BUILDER = /^(?:safeMemberRow|auditEntryRow)$/i;
 const HTML_TAG = /<\/?[A-Za-z][^>]*>/;
 
 function dotted(node) {
@@ -120,8 +126,29 @@ function bareName(node) {
   return name.includes(".") ? name.slice(name.lastIndexOf(".") + 1) : name;
 }
 
+/** Identifiers bound to an escaper call or to a pre-escaped row builder. */
+function safeBindings(ast) {
+  const safe = new Set();
+  const unsafe = new Set();
+  for (const node of allNodes(ast)) {
+    if (node.type !== "VariableDeclarator" || node.id.type !== "Identifier") continue;
+    const init = node.init;
+    const callee = init && init.type === "CallExpression" ? bareName(init.callee) : "";
+    // Object.freeze/seal wrap an already-validated literal: transparent here.
+    if (callee === "freeze" || callee === "seal") continue;
+    if (init && init.type === "CallExpression"
+        && (ESCAPER.test(callee) || SAFE_ROW_BUILDER.test(callee))) {
+      safe.add(node.id.name);
+    } else {
+      unsafe.add(node.id.name);
+    }
+  }
+  for (const name of unsafe) safe.delete(name);
+  return safe;
+}
+
 /** True when a leaf exposes unescaped server-controlled data. */
-function leaks(leaf) {
+function leaks(leaf, safe) {
   if (leaf.type === "CallExpression") {
     const name = dotted(leaf.callee);
     if (ESCAPER.test(name)) return false;
@@ -129,13 +156,17 @@ function leaks(leaf) {
     return false; // every other call is an HTML builder, safe by construction
   }
   if (leaf.type === "ConditionalExpression") {
-    return leaks(leaf.consequent) || leaks(leaf.alternate);
+    return leaks(leaf.consequent, safe) || leaks(leaf.alternate, safe);
   }
   if (leaf.type === "LogicalExpression") {
-    return leaks(leaf.left) || leaks(leaf.right);
+    return leaks(leaf.left, safe) || leaks(leaf.right, safe);
   }
   if (leaf.type === "MemberExpression" && !leaf.computed
       && leaf.property.type === "Identifier" && SERVER_PROPS.has(leaf.property.name)) {
+    // A field read from a binding produced by a canonical escaper or a safe
+    // row builder was validated at construction time - the bare property name
+    // is not a leak. Every other server-named field still is.
+    if (leaf.object.type === "Identifier" && safe.has(leaf.object.name)) return false;
     return true;
   }
   if (leaf.type === "Identifier" && SERVER_IDS.has(leaf.name)) return true;
@@ -148,6 +179,7 @@ function leaks(leaf) {
  */
 export function analyzeMarkupEscaping(source) {
   const ast = parse(source, OPTS);
+  const safe = safeBindings(ast);
   const found = [];
   let escapedInterpolations = 0;
   // `+` chains contain smaller `+` sub-expressions that also look like markup;
@@ -161,9 +193,11 @@ export function analyzeMarkupEscaping(source) {
       const key = `${leaf.start}:${leaf.end}`;
       if (visited.has(key)) continue;
       visited.add(key);
-      if (leaks(leaf)) {
+      if (leaks(leaf, safe)) {
         found.push({ line: node.loc.start.line, expr: source.slice(leaf.start, leaf.end) });
-      } else if (leaf.type === "CallExpression" && ESCAPER.test(dotted(leaf.callee))) {
+      } else if ((leaf.type === "CallExpression" && ESCAPER.test(dotted(leaf.callee)))
+                 || (leaf.type === "MemberExpression" && leaf.object.type === "Identifier"
+                     && safe.has(leaf.object.name))) {
         escapedInterpolations += 1;
       }
     }
@@ -221,4 +255,20 @@ test("self-test: escaped fields, HTML builders and static markup are accepted", 
 test("self-test: a payload mentioned in a comment is not an expression", () => {
   const source = "// el.innerHTML = `<img src=x>${app.name}`;\nconst safe = 1;\n";
   assert.deepEqual(analyzeMarkupEscaping(source).leaks, []);
+});
+
+test("self-test: safe row builder fields accepted; bare server fields still caught", () => {
+  const source = [
+    "const row = safeMemberRow(user.username);",
+    "el.innerHTML = `<span>${row.name}</span>`;",
+    "const entry = auditEntryRow(item);",
+    "el.innerHTML = `<span>${entry.icon}</span>`;",
+    "el.innerHTML = `<span>${user.content}</span>`;",
+    "el.innerHTML = `<span>${user.name}</span>`;",
+    "",
+  ].join("\n");
+  const report = analyzeMarkupEscaping(source);
+  // Builder-derived rows are pre-escaped; bare server fields still leak.
+  assert.deepEqual(report.leaks.map((l) => l.line), [5, 6]);
+  assert.equal(report.escapedInterpolations, 2);
 });
