@@ -471,6 +471,10 @@ export function installSharingPanels(ctx) {
         const model = permissionMatrixModel(state.grants || [], state.ranges || [], linkPermissions);
         const table = document.createElement('table');
         table.className = 'plexisum-permission-table';
+        // The table needs its own accessible name so assistive tech can
+        // identify it independently of the surrounding dialog (mirrors the
+        // PlexiStash permission matrix).
+        table.setAttribute('aria-label', 'Permission matrix');
         const headRow = document.createElement('tr');
         const corner = document.createElement('th');
         corner.scope = 'col';
