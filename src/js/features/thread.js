@@ -175,6 +175,49 @@ function setThreadMembership(drawer, joined) {
     }
 }
 
+// The Join/Leave pair is one async toggle. Both controls are disabled and
+// marked aria-busy for the whole request so the round trip is visible, and a
+// single in-flight flag rejects a second click (a fast double-click otherwise
+// posted the same join/leave twice). followToggleEnd re-applies
+// setThreadMembership on BOTH outcomes: a refusal restores the pre-request
+// control (and its focus), while a success flips the pair and moves focus to
+// the now-visible opposite control so it is never stranded on a hidden button.
+function followToggleBegin(drawer) {
+    if (!drawer || drawer._followTogglePending) return null;
+    const join = drawer.querySelector('button#thread-join-btn');
+    const leave = drawer.querySelector('button#thread-leave-btn');
+    if (!join || !leave) return null;
+    drawer._followTogglePending = true;
+    const busy = {
+        join,
+        leave,
+        joinedBefore: !leave.hidden,
+        focused: document.activeElement,
+    };
+    for (const btn of [join, leave]) {
+        btn.disabled = true;
+        btn.setAttribute('aria-busy', 'true');
+    }
+    return busy;
+}
+
+function followToggleEnd(drawer, busy, ok, joined) {
+    drawer._followTogglePending = false;
+    // setThreadMembership owns hidden/disabled/aria-pressed. Reapplying it here
+    // restores the correct per-role state on refusal and completes the flip on
+    // success, instead of blindly re-enabling both buttons.
+    setThreadMembership(drawer, ok ? joined : busy.joinedBefore);
+    for (const btn of [busy.join, busy.leave]) btn.removeAttribute('aria-busy');
+    if (ok) {
+        const next = joined ? busy.leave : busy.join;
+        if (!next.hidden && !next.disabled && typeof next.focus === 'function') next.focus();
+    } else if (busy.focused === busy.join || busy.focused === busy.leave) {
+        // Disabling the focused control can blur it; keep focus on the control
+        // the user clicked when the server refused the action.
+        busy.focused.focus();
+    }
+}
+
 /**
  * Normalize a thread message timestamp to a Date.
  *
@@ -486,12 +529,26 @@ export async function openThread(threadId) {
             }
         });
         drawer.querySelector('#thread-join-btn').addEventListener('click', async ()=>{
-            if (await runThreadAction(PlexiAPI.joinThread(_activeThreadId), 'Joined')) setThreadMembership(drawer, true);
+            const busy = followToggleBegin(drawer);
+            if (!busy) return;
+            let ok = false;
+            try {
+                ok = await runThreadAction(PlexiAPI.joinThread(_activeThreadId), 'Joined');
+            } finally {
+                followToggleEnd(drawer, busy, ok, true);
+            }
         });
         drawer.querySelector('#thread-leave-btn').addEventListener('click', async ()=>{
-            if (!await runThreadAction(PlexiAPI.leaveThread(_activeThreadId), 'Left', 'info')) return;
-            setThreadMembership(drawer, false);
-            closeThreadDrawer(drawer);
+            const busy = followToggleBegin(drawer);
+            if (!busy) return;
+            let ok = false;
+            try {
+                ok = await runThreadAction(PlexiAPI.leaveThread(_activeThreadId), 'Left', 'info');
+            } finally {
+                // Keep the drawer open on a successful Leave: Join becomes the
+                // visible control and receives focus, just like the Join path.
+                followToggleEnd(drawer, busy, ok, false);
+            }
         });
         drawer.querySelector('#thread-archive-btn').addEventListener('click', async ()=>{ if (!await runThreadAction(PlexiAPI.archiveThread(_activeThreadId), 'Archived')) return; await fetchThreadsForChannel(AppState.currentChannel?.id); renderThreadsList(getCachedThreads(AppState.currentChannel?.id)); });
         drawer.querySelector('#thread-lock-btn').addEventListener('click', async ()=>{ await runThreadAction(PlexiAPI.lockThread(_activeThreadId), 'Locked'); });
