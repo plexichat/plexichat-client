@@ -6,6 +6,52 @@
 import { PlexiAPI } from '../../api.js';
 
 /**
+ * Field-level validation feedback for the feedback form.
+ *
+ * A failed client-side submit used to write only the form-level #feedback-error
+ * node: the offending textarea was not flagged, had no link to the message,
+ * kept focus on the submit button and stayed marked invalid after the user
+ * corrected it. Flag the control, announce the specific message, move focus
+ * there, and clear the state as soon as the value is corrected. Server-side
+ * errors keep writing to the same inline node and are deliberately untouched.
+ */
+const FEEDBACK_FIELD_ERROR_HANDLER = Symbol('pcxFeedbackFieldErrorHandler');
+
+function clearFeedbackFieldError(field, error) {
+    if (field?.[FEEDBACK_FIELD_ERROR_HANDLER]) {
+        field.removeEventListener('input', field[FEEDBACK_FIELD_ERROR_HANDLER]);
+        delete field[FEEDBACK_FIELD_ERROR_HANDLER];
+    }
+    if (field) {
+        field.removeAttribute('aria-invalid');
+        const kept = (field.getAttribute('aria-describedby') || '')
+            .split(/\s+/)
+            .filter((token) => token && token !== 'feedback-error');
+        if (kept.length) field.setAttribute('aria-describedby', kept.join(' '));
+        else field.removeAttribute('aria-describedby');
+    }
+    if (error) error.textContent = '';
+}
+
+function flagFeedbackFieldError(field, error, message) {
+    if (!field || !error) return;
+    clearFeedbackFieldError(field, error);
+    error.textContent = message;
+    error.setAttribute('role', 'alert');
+    error.setAttribute('aria-live', 'assertive');
+    field.setAttribute('aria-invalid', 'true');
+    const describedBy = (field.getAttribute('aria-describedby') || '')
+        .split(/\s+/)
+        .filter((token) => token && token !== 'feedback-error');
+    describedBy.push('feedback-error');
+    field.setAttribute('aria-describedby', describedBy.join(' '));
+    field.focus();
+    const onCorrection = () => clearFeedbackFieldError(field, error);
+    field[FEEDBACK_FIELD_ERROR_HANDLER] = onCorrection;
+    field.addEventListener('input', onCorrection);
+}
+
+/**
  * Sets up the feedback form
  * @function
  * @export
@@ -19,30 +65,23 @@ export function setupFeedbackForm() {
     const ratingInput = document.getElementById('feedback-rating');
     const error = document.getElementById('feedback-error');
 
-    // The visible validation error lives in #feedback-error, outside the
-    // textarea's form group. Wire it to the field so assistive tech announces
-    // both that the control is invalid and what went wrong. Keep an existing
-    // aria-describedby list intact (e.g. a hint from the markup).
+    // Server/network failures stay form-level: #feedback-error is already an
+    // assertive live region in the markup, so writing there announces them.
+    // Client-side validation goes through flagFeedbackFieldError instead, which
+    // also links, announces and focuses the offending control.
     function showFeedbackError(message) {
-        if (error) error.textContent = message || '';
-        if (!content) return;
-        if (message) content.setAttribute('aria-invalid', 'true');
-        else content.removeAttribute('aria-invalid');
+        if (error) {
+            error.textContent = message || '';
+            if (message) error.setAttribute('role', 'alert');
+        }
     }
 
     if (content && error) {
         if (!error.id) error.id = 'feedback-error';
-        const describedBy = (content.getAttribute('aria-describedby') || '')
-            .split(/\s+/)
-            .filter(Boolean);
-        if (!describedBy.includes(error.id)) {
-            describedBy.push(error.id);
-            content.setAttribute('aria-describedby', describedBy.join(' '));
-        }
         // Reset paths (form.reset() after a successful submit, or a caller
         // reopening the form) must not leave a stale invalid state behind.
         form?.addEventListener('reset', () => {
-            showFeedbackError('');
+            clearFeedbackFieldError(content, error);
             applyRating(0);
         });
     }
@@ -106,7 +145,7 @@ export function setupFeedbackForm() {
         const rating = ratingInput.value ? parseInt(ratingInput.value) : null;
 
         if (feedbackContent.length < 10) {
-            showFeedbackError('Feedback must be at least 10 characters');
+            flagFeedbackFieldError(content, error, 'Feedback must be at least 10 characters');
             return;
         }
 
@@ -114,7 +153,7 @@ export function setupFeedbackForm() {
         submitBtn.dataset.originalText = 'Submit Feedback';
         submitBtn.innerHTML = window.renderSpinner('sm') + ' Submitting...';
         form?.setAttribute?.('aria-busy', 'true');
-        showFeedbackError('');
+        clearFeedbackFieldError(content, error);
 
         try {
             const result = await PlexiAPI.request('POST', '/feedback', {
@@ -126,7 +165,7 @@ export function setupFeedbackForm() {
             if (result.error) {
                 showFeedbackError(result.error.message || 'Failed to submit feedback');
             } else {
-                showFeedbackError('');
+                clearFeedbackFieldError(content, error);
                 window.showToast('Thank you for your feedback!', 'success');
                 form.reset();
                 if (charCount) charCount.textContent = '0';
