@@ -361,6 +361,15 @@
   border-color: var(--ring, #10b981);
 }
 
+/* The page-sized contenteditable is Tab-focusable. Its base rule strips the
+   outline, and the border-colour change above is a colour-only cue shared by
+   mouse focus. Draw a real inset ring for keyboard focus; inset keeps it
+   inside the page box and does not replace the paper's elevation shadow. */
+.plexiscribe-editor:focus-visible {
+  outline: 2px solid var(--ring, #10b981);
+  outline-offset: -2px;
+}
+
 .plexiscribe-editor h1 {
   font-family: 'Playfair Display', Georgia, serif;
   font-size: 2rem;

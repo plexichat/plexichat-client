@@ -63,7 +63,12 @@ function createSecondaryEditor(container, options) {
       color: '#888',
       borderRight: '1px solid #313244',
     },
-    '&.cm-focused': { outline: 'none' },
+    // Match the primary editor: keep a visible, theme-aware keyboard focus
+    // ring on the CodeMirror host (the .cm-content focus target is outline:none).
+    '&.cm-focused': {
+      outline: '2px solid var(--ring, var(--accent, #6366f1))',
+      outlineOffset: '-2px',
+    },
   });
 
   var view = new EditorView({

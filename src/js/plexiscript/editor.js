@@ -198,7 +198,14 @@ var _plexiscriptTheme = EditorView.theme({
   '.cm-activeLineGutter': {
     backgroundColor: 'color-mix(in srgb, var(--plexiscript-accent, #6366f1) 10%, transparent)',
   },
-  '&.cm-focused': { outline: 'none' },
+  // CodeMirror's base theme draws a 1px dotted focus outline on .cm-editor,
+  // but .cm-content (the actual focus target) is outline:none, so removing it
+  // here leaves keyboard focus invisible. Draw a theme-aware inset ring that
+  // stays inside the overflow-hidden editor shell.
+  '&.cm-focused': {
+    outline: '2px solid var(--ring, var(--accent, #6366f1))',
+    outlineOffset: '-2px',
+  },
   '.cm-cursor': { borderLeftColor: 'var(--plexiscript-accent, #6366f1)' },
 });
 
