@@ -24,6 +24,10 @@ import { announceSearchResults, clearSearchResultsStatus, syncSearchResultsOwner
 // Search results form a composite widget: one tab stop, arrow keys to move
 // between rows. Reuse the suite chrome's shared roving-focus helper.
 import { createRovingFocus } from '../../suite/shared/roving-tabindex.js';
+// The PDF preview dialog belongs to the shared modal stack like the other
+// feature dialogs: openModal/closeModal own focus restore, topmost-only
+// Escape, the Tab trap and background inert state.
+import { openModal, closeModal } from '../../ui/modal.js';
 
 /**
  * Hard ceiling on how many search-result rows a single render may mount.
@@ -1010,16 +1014,46 @@ window.MessageUI = window.MessageUI || (function () {
                 modal = document.createElement("div");
                 modal.id = "pdf-preview-modal";
                 modal.className = "modal";
-                modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content modal-large"><div class="modal-header"><h2 id="pdf-preview-title">PDF Preview</h2><button class="close-btn" data-close>&times;</button></div><div class="pdf-preview-body"><iframe id="pdf-preview-iframe" src="about:blank" title="PDF Preview" frameborder="0" sandbox=""></iframe></div><div class="modal-actions"><a id="pdf-download-btn" href="" download="" class="btn btn-primary"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>Download</a><button class="btn btn-secondary" data-close>Close</button></div></div>`;
+                modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content modal-large"><div class="modal-header"><h2 id="pdf-preview-title">PDF Preview</h2><button class="close-btn" data-close aria-label="Close PDF preview">&times;</button></div><div class="pdf-preview-body"><iframe id="pdf-preview-iframe" src="about:blank" title="PDF Preview" frameborder="0" sandbox=""></iframe></div><div class="modal-actions"><a id="pdf-download-btn" href="" download="" class="btn btn-primary"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>Download</a><button class="btn btn-secondary" data-close>Close</button></div></div>`;
                 document.body.appendChild(modal);
-                const closeModal = () => { modal.classList.add("hidden"); const iframe = document.getElementById("pdf-preview-iframe");
-            // WCAG 4.1.2: name the frame after the document it presents.
-            iframe.title = "PDF preview: " + (filename || "document.pdf"); if (iframe._oldUrl) URL.revokeObjectURL(iframe._oldUrl); iframe._oldUrl = null; iframe.src = "about:blank"; };
-                modal.querySelector(".modal-overlay").addEventListener("click", closeModal);
-                modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", closeModal));
+                // Route through the shared modal stack so Escape, the Tab
+                // trap and background inert are identical to every other
+                // dialog. Local teardown still releases the blob URL and
+                // resets the frame before the shared closeModal hides it.
+                const closePdfPreview = () => {
+                    const iframe = document.getElementById("pdf-preview-iframe");
+                    if (iframe) {
+                        // WCAG 4.1.2: name the frame after the document it presents.
+                        iframe.title = "PDF preview: " + (filename || "document.pdf");
+                        if (iframe._oldUrl) URL.revokeObjectURL(iframe._oldUrl);
+                        iframe._oldUrl = null;
+                        iframe.src = "about:blank";
+                    }
+                    closeModal("pdf-preview-modal");
+                };
+                modal.querySelector(".modal-overlay").addEventListener("click", closePdfPreview);
+                modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", closePdfPreview));
+                // Escape belongs to the central topmost-modal handler once the
+                // app has bound it. Keep a local fallback for hosts/tests that
+                // open this dialog directly, deferred exactly like the eight
+                // feature dialogs routed in f18015af.
+                document.addEventListener("keydown", (e) => {
+                    if (document.documentElement.dataset.modalCloseHandlersBound === "true") return;
+                    if (e.key !== "Escape") return;
+                    if (modal.classList.contains("hidden")) return;
+                    e.preventDefault();
+                    closePdfPreview();
+                });
             }
             document.getElementById("pdf-preview-title").textContent = filename || "PDF Preview";
             const iframe = document.getElementById("pdf-preview-iframe");
+            // Central Escape closes through the shared stack, bypassing the
+            // local teardown; release the previous blob URL here too so a new
+            // preview never accumulates stale object URLs.
+            if (iframe._oldUrl && typeof URL.revokeObjectURL === "function") {
+                URL.revokeObjectURL(iframe._oldUrl);
+                iframe._oldUrl = null;
+            }
             iframe.src = "about:blank";
             let resolvedUrl = url;
             const apiBase = (window.PLEXICHAT_API_URL || "").replace(/\/api\/v1\/?$/, "");
@@ -1048,7 +1082,7 @@ window.MessageUI = window.MessageUI || (function () {
                     try { iframe.setAttribute('sandbox', ''); } catch {}
                     const btn = document.getElementById("pdf-download-btn"); btn.href = dl; btn.download = filename || "document.pdf";
                 });
-            modal.classList.remove("hidden");
+            openModal("pdf-preview-modal");
         },
 
         showReportContentModal(message, preselectedAttachmentIndex = null) {
