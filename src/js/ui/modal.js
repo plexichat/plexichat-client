@@ -509,12 +509,14 @@ export async function showAutoModAuditModal(violationId) {
     }
 }
 
-window.openModal = openModal;
-window.closeModal = closeModal;
-window.closeAllModals = closeAllModals;
-window.setupModalCloseHandlers = setupModalCloseHandlers;
-window.escapeCssSelector = escapeCssSelector;
-window.showForceUsernameChangeModal = showForceUsernameChangeModal;
-window.showRateLimitModal = showRateLimitModal;
-window.showAccountSuspendedModal = showAccountSuspendedModal;
-window.showAutoModAuditModal = showAutoModAuditModal;
+if (typeof window !== 'undefined') {
+    window.openModal = openModal;
+    window.closeModal = closeModal;
+    window.closeAllModals = closeAllModals;
+    window.setupModalCloseHandlers = setupModalCloseHandlers;
+    window.escapeCssSelector = escapeCssSelector;
+    window.showForceUsernameChangeModal = showForceUsernameChangeModal;
+    window.showRateLimitModal = showRateLimitModal;
+    window.showAccountSuspendedModal = showAccountSuspendedModal;
+    window.showAutoModAuditModal = showAutoModAuditModal;
+}
