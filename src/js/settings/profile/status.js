@@ -18,33 +18,49 @@ import { PlexiAPI } from '../../api.js';
 export async function handleStatusSubmit(e) {
     e.preventDefault();
 
+    const form = e.target;
+    const submitBtn = form?.querySelector?.('button[type="submit"]');
+    if (submitBtn?.disabled) return;
+    const originalLabel = submitBtn?.textContent;
+    if (submitBtn) {
+        // Keep the same node so focus is never moved or lost mid-request.
+        submitBtn.disabled = true;
+        submitBtn.setAttribute('aria-busy', 'true');
+        submitBtn.textContent = 'Saving…';
+    }
+    form?.setAttribute?.('aria-busy', 'true');
+
     const customStatus = document.getElementById('custom-status')?.value.trim();
     const customEmoji = document.getElementById('custom-emoji')?.value.trim();
     const status = document.getElementById('presence-status')?.value || 'online';
 
     writeLocalSetting('plexichat-connected-status', status);
 
-    let result;
     try {
-        result = await PlexiAPI.updatePresence(status, customStatus || null, customEmoji || null);
+        const result = await PlexiAPI.updatePresence(status, customStatus || null, customEmoji || null);
+        if (result.error) {
+            window.showToast('Failed to update status: ' + result.error.message, 'error');
+            return;
+        }
+
+        if (typeof WebSocketManager !== 'undefined' && WebSocketManager.isConnected?.()) {
+            WebSocketManager.updatePresence(status, customStatus || null, customEmoji || null);
+        }
+
+        window.showToast('Status updated!', 'success');
     } catch (err) {
         // PlexiAPI.request throws on a network/fetch failure (it only resolves
         // with `{error}` for HTTP responses). Without this catch a dropped
         // connection left the user with no feedback at all.
         window.showToast('Failed to update status: ' + (err?.message || String(err)), 'error');
-        return;
+    } finally {
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.removeAttribute('aria-busy');
+            if (originalLabel !== undefined) submitBtn.textContent = originalLabel;
+        }
+        form?.removeAttribute?.('aria-busy');
     }
-
-    if (result.error) {
-        window.showToast('Failed to update status: ' + result.error.message, 'error');
-        return;
-    }
-
-    if (typeof WebSocketManager !== 'undefined' && WebSocketManager.isConnected?.()) {
-        WebSocketManager.updatePresence(status, customStatus || null, customEmoji || null);
-    }
-
-    window.showToast('Status updated!', 'success');
 }
 
 /**
@@ -61,28 +77,43 @@ export async function handlePresenceSubmit(e) {
     const status = document.getElementById('presence-status')?.value;
     if (!status) return;
 
+    const form = e.target;
+    const submitBtn = form?.querySelector?.('button[type="submit"]');
+    if (submitBtn?.disabled) return;
+    const originalLabel = submitBtn?.textContent;
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.setAttribute('aria-busy', 'true');
+        submitBtn.textContent = 'Saving…';
+    }
+    form?.setAttribute?.('aria-busy', 'true');
+
     writeLocalSetting('plexichat-connected-status', status);
 
-    let result;
     try {
-        result = await PlexiAPI.updatePresence(status);
+        const result = await PlexiAPI.updatePresence(status);
+        if (result.error) {
+            window.showToast('Failed to update presence: ' + result.error.message, 'error');
+            return;
+        }
+
+        if (typeof WebSocketManager !== 'undefined' && WebSocketManager.isConnected?.()) {
+            WebSocketManager.updatePresence(status);
+        }
+
+        window.showToast('Presence updated! This will be your default status when connected.', 'success');
     } catch (err) {
         // Mirror handleStatusSubmit: a thrown network error must not vanish
         // with an unhandled rejection and no visible feedback.
         window.showToast('Failed to update presence: ' + (err?.message || String(err)), 'error');
-        return;
+    } finally {
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.removeAttribute('aria-busy');
+            if (originalLabel !== undefined) submitBtn.textContent = originalLabel;
+        }
+        form?.removeAttribute?.('aria-busy');
     }
-
-    if (result.error) {
-        window.showToast('Failed to update presence: ' + result.error.message, 'error');
-        return;
-    }
-
-    if (typeof WebSocketManager !== 'undefined' && WebSocketManager.isConnected?.()) {
-        WebSocketManager.updatePresence(status);
-    }
-
-    window.showToast('Presence updated! This will be your default status when connected.', 'success');
 }
 
 /**

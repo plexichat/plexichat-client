@@ -102,37 +102,59 @@ export async function showEnhancedReportModal(message = null, userId = null) {
 
         modal.querySelector('#enhanced-report-form').addEventListener('submit', async (e) => {
             e.preventDefault();
+            const form = e.currentTarget;
+            const submitBtn = form?.querySelector?.('button[type="submit"]');
+            if (submitBtn?.disabled) return;
+            const originalLabel = submitBtn?.textContent;
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.setAttribute('aria-busy', 'true');
+                submitBtn.textContent = 'Sending…';
+            }
+            form?.setAttribute?.('aria-busy', 'true');
+
             const errorEl = modal.querySelector('#report-error');
             errorEl.textContent = '';
 
-            const reason = modal.querySelector('#report-reason').value.trim();
-            if (!reason) { errorEl.textContent = 'Reason is required'; return; }
+            try {
+                const reason = modal.querySelector('#report-reason').value.trim();
+                if (!reason) { errorEl.textContent = 'Reason is required'; return; }
 
-            const evidenceUrls = modal.querySelector('#report-evidence-urls').value.trim();
-            const msgId = modal.querySelector('#report-message-id').value;
-            const userId = modal.querySelector('#report-user-id').value;
+                const evidenceUrls = modal.querySelector('#report-evidence-urls').value.trim();
+                const msgId = modal.querySelector('#report-message-id').value;
+                const userId = modal.querySelector('#report-user-id').value;
 
-            const data = {
-                target_type: msgId ? 'message' : 'user',
-                target_id: msgId || userId,
-                category: modal.querySelector('#report-category').value,
-                priority: modal.querySelector('#report-priority').value,
-                reason,
-                evidence_urls: evidenceUrls
-                    ? evidenceUrls.split(/\r?\n/).map(url => url.trim()).filter(Boolean)
-                    : null,
-            };
+                const data = {
+                    target_type: msgId ? 'message' : 'user',
+                    target_id: msgId || userId,
+                    category: modal.querySelector('#report-category').value,
+                    priority: modal.querySelector('#report-priority').value,
+                    reason,
+                    evidence_urls: evidenceUrls
+                        ? evidenceUrls.split(/\r?\n/).map(url => url.trim()).filter(Boolean)
+                        : null,
+                };
 
-            if (msgId) {
-                data.channel_id = String(AppState.currentChannel?.id || '');
-            }
+                if (msgId) {
+                    data.channel_id = String(AppState.currentChannel?.id || '');
+                }
 
-            const result = await PlexiAPI.submitEnhancedReport(data);
-            if (result.error) {
-                errorEl.textContent = result.error.message;
-            } else {
-                showToast('Report submitted. Thank you!', 'success');
-                modal._close();
+                const result = await PlexiAPI.submitEnhancedReport(data);
+                if (result.error) {
+                    errorEl.textContent = result.error.message;
+                } else {
+                    showToast('Report submitted. Thank you!', 'success');
+                    modal._close();
+                }
+            } catch (err) {
+                errorEl.textContent = err?.message || 'Failed to submit report';
+            } finally {
+                form?.removeAttribute?.('aria-busy');
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.removeAttribute('aria-busy');
+                    if (originalLabel !== undefined) submitBtn.textContent = originalLabel;
+                }
             }
         });
     }
