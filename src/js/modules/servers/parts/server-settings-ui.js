@@ -167,6 +167,7 @@ function openServerSettings(server) {
                                 <h3>Default Channel</h3>
                                 <p class="settings-hint">The channel new members see when they join.</p>
                                 <div class="form-group">
+                                    <label for="default-channel-select">Default Channel</label>
                                     <select id="default-channel-select" class="form-select">
                                         <option value="">Loading channels...</option>
                                     </select>
@@ -176,6 +177,7 @@ function openServerSettings(server) {
                                 <h3>System Messages Channel</h3>
                                 <p class="settings-hint">Where system messages like welcome messages are sent.</p>
                                 <div class="form-group">
+                                    <label for="system-channel-select">System Messages Channel</label>
                                     <select id="system-channel-select" class="form-select">
                                         <option value="">None</option>
                                     </select>
