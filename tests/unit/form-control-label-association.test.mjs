@@ -51,3 +51,16 @@ test('the edit-modal label names its input and keeps the id used by JS', () => {
         'the visible "Value" label must be associated with #edit-input');
     assert.ok(controlTag(SETTINGS, 'edit-input'), 'the input must keep its id');
 });
+
+
+test('the Find/Replace dialog labels name their inputs via for/id', () => {
+    const SRC = readFileSync(new URL('../../src/js/plexiscribe/dialogs.js', import.meta.url), 'utf8');
+    const findLabel = SRC.match(/<label\b[^>]*>\s*Find:\s*<\/label>/i);
+    const replaceLabel = SRC.match(/<label\b[^>]*>\s*Replace:\s*<\/label>/i);
+    assert.ok(findLabel, 'expected the Find label in dialogs.js');
+    assert.ok(replaceLabel, 'expected the Replace label in dialogs.js');
+    assert.match(findLabel[0], /\bfor="plexiscribe-find-input"/,
+        'the Find label must be associated with #plexiscribe-find-input');
+    assert.match(replaceLabel[0], /\bfor="plexiscribe-replace-input"/,
+        'the Replace label must be associated with #plexiscribe-replace-input');
+});

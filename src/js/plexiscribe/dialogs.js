@@ -88,11 +88,11 @@ export function showFindReplace(editor, _onFind, _onReplace) {
         '<div class="plexiscribe-find-replace-dialog">' +
         '<h3>Find &amp; Replace</h3>' +
         '<div class="find-replace-row">' +
-        '<label>Find:</label>' +
+        '<label for="plexiscribe-find-input">Find:</label>' +
         '<input type="text" id="plexiscribe-find-input" class="plexiscribe-dialog-input" />' +
         '</div>' +
         '<div class="find-replace-row">' +
-        '<label>Replace:</label>' +
+        '<label for="plexiscribe-replace-input">Replace:</label>' +
         '<input type="text" id="plexiscribe-replace-input" class="plexiscribe-dialog-input" />' +
         '</div>' +
         '<div class="find-replace-actions">' +
