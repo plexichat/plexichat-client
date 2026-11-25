@@ -11,6 +11,8 @@ import { getUnreadView, invalidateUnreadView } from '../../../unread-view.js';
 
 import { buildChannelItemIndex } from '../../../channel-item-index.js';
 
+import { normalizeUnreadCount } from '../../../unread-badge.js';
+
 import {
   markServerActivity,
 } from './server-settings-data.js';
@@ -66,13 +68,20 @@ function updateUnreadUI() {
         const item = channelItems.get(String(channelId));
         if (item) {
             let badge = item.querySelector('.unread-count-badge');
-            if (count > 0) {
+            const version = normalizeUnreadCount(count);
+            if (version > 0) {
                 if (!badge) {
                     badge = document.createElement('span');
                     badge.className = 'unread-count-badge';
                     item.appendChild(badge);
                 }
-                badge.textContent = count > 99 ? '99+' : count;
+                // The visible count is capped at 99+, so expose the exact count
+                // as a hover title and accessible name (same as the canonical
+                // getUnreadBadgeHtml badge) for screen-reader users.
+                const label = `${version} unread message${version === 1 ? '' : 's'}`;
+                badge.textContent = version > 99 ? '99+' : version;
+                badge.title = label;
+                badge.setAttribute('aria-label', label);
             } else if (badge) {
                 badge.remove();
             }
