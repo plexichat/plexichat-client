@@ -243,13 +243,13 @@ const MessageParser = {
                     setTimeout(() => this.autoRenderInviteEmbed(placeholderId, inviteCode), 0);
                     const safeId = escapeHtml(placeholderId);
                     const safeUrl = escapeHtml(url);
-                    return `<div id="${safeId}" class="invite-embed-placeholder"><a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="message-link">${safeUrl}</a></div>`;
+                    return `<div id="${safeId}" class="invite-embed-placeholder"><a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="message-link" aria-label="${safeUrl} (opens in a new tab)">${safeUrl}</a></div>`;
                 }
             }
             const resolvedUrl = this._normalizeMediaUrl(url);
             if (!resolvedUrl) return escapeHtml(url);
             const safeResolvedUrl = escapeHtml(resolvedUrl);
-            return `<a href="${safeResolvedUrl}" target="_blank" rel="noopener noreferrer" class="message-link">${safeResolvedUrl}</a>`;
+            return `<a href="${safeResolvedUrl}" target="_blank" rel="noopener noreferrer" class="message-link" aria-label="${safeResolvedUrl} (opens in a new tab)">${safeResolvedUrl}</a>`;
         });
 
         if (typeof renderMentions === "function") html = renderMentions(html);
@@ -560,10 +560,10 @@ const MessageParser = {
             const safeLink = escapeHtml(linkUrl);
             const safePoster = escapeHtml(poster);
             const mediaBody = poster
-                ? `<div class="embed-video-poster">${safeLink ? `<a href="${safeLink}" target="_blank" rel="noopener noreferrer">` : ''}<img src="${safePoster}" alt="${title || 'Video preview'}" loading="lazy">${safeLink ? '</a>' : ''}<span class="embed-video-badge"><i class="ph ph-play"></i></span></div>`
+                ? `<div class="embed-video-poster">${safeLink ? `<a href="${safeLink}" target="_blank" rel="noopener noreferrer" aria-label="Open video preview in a new tab">` : ''}<img src="${safePoster}" alt="${title || 'Video preview'}" loading="lazy">${safeLink ? '</a>' : ''}<span class="embed-video-badge"><i class="ph ph-play"></i></span></div>`
                 : '';
             const titleHtml = title
-                ? `<div class="embed-header"><span class="embed-title">${safeLink ? `<a href="${safeLink}" target="_blank" rel="noopener noreferrer" class="message-link">${title}</a>` : title}</span></div>`
+                ? `<div class="embed-header"><span class="embed-title">${safeLink ? `<a href="${safeLink}" target="_blank" rel="noopener noreferrer" class="message-link" aria-label="${title} (opens in a new tab)">${title}</a>` : title}</span></div>`
                 : '';
             return sanitizeMessageHtml(`<div class="message-embed embed-video-card" style="border-left-color:${color}"><div class="embed-content">${mediaBody}<div class="embed-body">${titleHtml}${description ? `<div class="embed-description">${description}</div>` : ''}${footerText ? `<div class="embed-footer">${footerText}</div>` : ''}</div></div></div>`);
         }

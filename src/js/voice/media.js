@@ -343,7 +343,7 @@ async _attemptReconnect() {
                     </ol>
                 </div>
                 <div class="modal-actions">
-                    ${safeServerUrl ? `<a href="${safeServerUrl}/docs" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Open Server</a>` : ''}
+                    ${safeServerUrl ? `<a href="${safeServerUrl}/docs" target="_blank" rel="noopener noreferrer" class="btn btn-primary" aria-label="Open Server (opens in a new tab)">Open Server</a>` : ''}
                     <button class="btn btn-secondary" data-close>Close</button>
                 </div>
             </div>

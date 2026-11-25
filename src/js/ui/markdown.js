@@ -274,7 +274,7 @@ function renderMarkdownUncached(text) {
     html = html.replace(new RegExp(`${NS}L(\\d+)${NS}`, 'g'), (m, i) => {
         const link = links[+i];
         if (!link) return '';
-        return `<a href="${escapeAttribute(link.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.label)}</a>`;
+        return `<a href="${escapeAttribute(link.url)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(link.label)} (opens in a new tab)">${escapeHtml(link.label)}</a>`;
     });
     return html;
 }

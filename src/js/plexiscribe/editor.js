@@ -208,7 +208,7 @@ function wrapInMarks(text, markSet) {
             case "suggestion": wrapped = '<span class="plexiscribe-suggestion">' + wrapped + "</span>"; break;
             case "superscript": wrapped = "<sup>" + wrapped + "</sup>"; break;
             case "subscript": wrapped = "<sub>" + wrapped + "</sub>"; break;
-            case "link": wrapped = '<a href="' + escapeHtmlAttr(sanitizeLinkHref(value)) + '" target="_blank" rel="noopener noreferrer">' + wrapped + "</a>"; break;
+            case "link": wrapped = '<a href="' + escapeHtmlAttr(sanitizeLinkHref(value)) + '" target="_blank" rel="noopener noreferrer">' + wrapped + '<span class="pcx-sr-only"> (opens in a new tab)</span>' + "</a>"; break;
             case "color": wrapped = '<span style="color:' + safeCss(value) + '">' + wrapped + "</span>"; break;
             case "highlight": wrapped = '<span style="background-color:' + safeCss(value) + '">' + wrapped + "</span>"; break;
             case "font": wrapped = '<span style="font-family:' + safeCss(value) + '">' + wrapped + "</span>"; break;
