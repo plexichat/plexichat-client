@@ -8,12 +8,12 @@ const CASES = [
   {
     "file": "src/js/app/attachments.js",
     "line": 90,
-    "needle": "title=\"Remove attachment\" aria-label=\"Remove attachment\""
+    "needle": "title=\"Remove attachment\" aria-label=\"${escapeAttribute(removeAttachmentLabel(file.name, file.size))}\""
   },
   {
     "file": "src/js/app/attachments.js",
     "line": 103,
-    "needle": "title=\"Remove attachment\" aria-label=\"Remove attachment\""
+    "needle": "title=\"Remove attachment\" aria-label=\"${escapeAttribute(removeAttachmentLabel(file.name, file.size))}\""
   },
   {
     "file": "src/js/friends/lists/requests.js",
@@ -489,6 +489,21 @@ const CASES = [
     "file": "src/js/whiteboard/lifecycle.js",
     "line": 161,
     "needle": "title=\"Reset view\" aria-label=\"Reset view\""
+  },
+  {
+    "file": "src/js/plexiscribe/notes.js",
+    "line": 377,
+    "needle": "title=\"Go to reference\" aria-label=\"Go to reference\""
+  },
+  {
+    "file": "src/js/plexiscribe/notes.js",
+    "line": 378,
+    "needle": "title=\"Delete note\" aria-label=\"Delete note\""
+  },
+  {
+    "file": "src/js/modules/servers/parts/server-settings-ui.js",
+    "line": 106,
+    "needle": "title=\"Close settings\" aria-label=\"Close settings\""
   }
 ];
 test('every previously title-only interactive control has aria-label and keeps title', () => {

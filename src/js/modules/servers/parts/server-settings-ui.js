@@ -103,7 +103,7 @@ function openServerSettings(server) {
                             <div class="settings-divider"></div>
                             <button class="settings-tab danger" data-tab="delete" title="Delete this server" aria-selected="false">Delete Server</button>
                         </nav>
-                        <button class="close-settings-btn" data-close title="Close settings">
+                        <button class="close-settings-btn" data-close title="Close settings" aria-label="Close settings">
                             <i class="ph ph-x"></i>
                             ESC
                         </button>
