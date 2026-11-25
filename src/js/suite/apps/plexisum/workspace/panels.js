@@ -211,12 +211,16 @@ export function showConfirm(ctx, options = {}) {
             resolve(result);
         };
         view.setCancel(() => finish(false));
-        addActions(view, {
+        const { cancel } = addActions(view, {
             confirmLabel, cancelLabel, danger,
             onConfirm: () => finish(true),
             onCancel: () => finish(false),
         });
-        view.actions.querySelector('.btn-primary')?.focus?.();
+        // Keep the safe action focused on open. A danger confirm button uses
+        // .btn-danger (not .btn-primary), so querying for .btn-primary left
+        // focus outside the dialog; Enter must never accept a destructive
+        // dialog by accident.
+        cancel.focus();
     });
 }
 
