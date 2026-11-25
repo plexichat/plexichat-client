@@ -667,6 +667,23 @@ export async function collectDroppedFiles(dataTransfer) {
 }
 
 /**
+ * A drag only counts as a file drop when the transfer advertises files. Text
+ * drags (launcher tiles, selection, tab reorder) must keep their native
+ * behaviour, but a file drag must never be allowed to fall through to the
+ * browser: dropping a file on a page with no drop target navigates away from
+ * the app and loses the composer draft and all in-memory state.
+ */
+function isFileDrag(event) {
+    const transfer = event.dataTransfer;
+    if (!transfer) return false;
+    if (transfer.types && Array.from(transfer.types).includes('Files')) return true;
+    if (transfer.files && transfer.files.length) return true;
+    return Boolean(transfer.items && Array.from(transfer.items).some(
+        (item) => item && item.kind === 'file',
+    ));
+}
+
+/**
  * Install document-level drag-and-drop handlers that activate whenever the
  * Stash app home is on screen. Idempotent — safe to call repeatedly.
  */
@@ -675,14 +692,17 @@ export function ensureStashDropzone() {
     dropzoneInstalled = true;
 
     document.addEventListener('dragenter', (event) => {
-        if (!stashHomeVisible()) return;
+        if (!isFileDrag(event) || !stashHomeVisible()) return;
         event.preventDefault();
         dragDepth += 1;
         showDropOverlay();
     });
     document.addEventListener('dragover', (event) => {
-        if (!stashHomeVisible()) return;
+        if (!isFileDrag(event)) return;
+        // Suppress navigation even when Stash is not on screen: this is the
+        // only handler standing between a stray file drop and a full reload.
         event.preventDefault();
+        if (!stashHomeVisible()) return;
         if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
     });
     document.addEventListener('dragleave', () => {
@@ -691,13 +711,20 @@ export function ensureStashDropzone() {
         if (dragDepth === 0) hideDropOverlay();
     });
     document.addEventListener('drop', (event) => {
-        if (!stashHomeVisible()) return;
+        if (!isFileDrag(event)) return;
+        // Keep the user in the app regardless of where the file was dropped.
         event.preventDefault();
+        if (!stashHomeVisible()) {
+            window.showToast?.('Open Stash to upload dropped files', 'info');
+            return;
+        }
         hideDropOverlay();
         const transfer = event.dataTransfer;
-        void collectDroppedFiles(transfer).then((files) => {
-            if (files && files.length) void uploadStashFiles(files);
-        });
+        void collectDroppedFiles(transfer)
+            .then((files) => {
+                if (files && files.length) void uploadStashFiles(files);
+            })
+            .catch(() => window.showToast?.('Could not read dropped files', 'error'));
     });
 }
 
