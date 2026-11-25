@@ -21,6 +21,9 @@ import { getReaderNames, getReaderSignature } from './reader-signature.js';
 // Search result counts land in a plain #search-results div from an async
 // handler with no toast; mirror them into one persistent polite live region.
 import { announceSearchResults, clearSearchResultsStatus, syncSearchResultsOwner } from './search-live-status.js';
+// Search results form a composite widget: one tab stop, arrow keys to move
+// between rows. Reuse the suite chrome's shared roving-focus helper.
+import { createRovingFocus } from '../../suite/shared/roving-tabindex.js';
 
 /**
  * Hard ceiling on how many search-result rows a single render may mount.
@@ -887,7 +890,12 @@ window.MessageUI = window.MessageUI || (function () {
             // mirror the count into the persistent polite live region.
             syncSearchResultsOwner();
             announceSearchResults(Array.isArray(messages) ? messages.length : 0);
-            if (!messages || messages.length === 0) { container.innerHTML = '<div class="empty-state"><p>No messages found.</p></div>'; return; }
+            if (!messages || messages.length === 0) {
+                container.removeAttribute("role");
+                container.removeAttribute("aria-label");
+                container.innerHTML = '<div class="empty-state"><p>No messages found.</p></div>';
+                return;
+            }
             // Bound the DOM this server-controlled response can create. The
             // escaping/sanitization of every surviving row is unchanged.
             const visible = Array.isArray(messages) ? messages.slice(0, MAX_SEARCH_RESULTS) : [];
@@ -913,7 +921,10 @@ window.MessageUI = window.MessageUI || (function () {
                 }
                 return `<div class="search-result" data-message-id="${escapeAttribute(String(msg.id ?? ''))}" data-channel-id="${escapeAttribute(String(msg.channel_id ?? ''))}"><div class="search-result-header"><span class="search-author">${escapeHtml(msg.author_username || msg.author_name || "Unknown")}</span><span class="search-meta">${channelLabel} ${serverLabel}</span><span class="search-time">${escapeHtml(formatTimestamp(msg.created_at || msg.timestamp))}</span></div><div class="search-content">${snippetHtml}</div>${msg.score !== undefined ? `<div class="search-score">relevance ${Number(msg.score).toFixed(2)}</div>` : ''}</div>`;
             }).join(""));
-            container.querySelectorAll(".search-result").forEach(el => el.addEventListener("click", async () => {
+            // One activation path shared by mouse and keyboard. The jump must
+            // behave identically for a click and for Enter/Space on a row.
+            const openResult = async (el) => {
+                if (!el) return;
                 const chanId = el.dataset.channelId;
                 const msgId = el.dataset.messageId;
                 document.getElementById("search-modal").classList.add("hidden");
@@ -923,7 +934,38 @@ window.MessageUI = window.MessageUI || (function () {
                     }
                 }
                 setTimeout(() => window.scrollToMessage(msgId), 250);
-            }));
+            };
+            // Composite-widget keyboard model: the list is one tab stop; Up/Down
+            // move between rows, Home/End jump, Enter/Space opens. createRovingFocus
+            // writes tabindex, so the first row is reachable by Tab from the input
+            // and the remaining rows are skipped.
+            const rows = [...container.querySelectorAll(".search-result")];
+            container.setAttribute("role", "listbox");
+            container.setAttribute("aria-label", "Search results");
+            const roving = createRovingFocus(rows, {
+                orientation: "vertical",
+                wrap: true,
+                onActivate: (el) => { void openResult(el); },
+            });
+            rows.forEach((el) => {
+                el.setAttribute("role", "option");
+                el.addEventListener("click", () => { void openResult(el); });
+                el.addEventListener("keydown", (event) => {
+                    if (!event) return;
+                    if (event.key === "Escape") {
+                        // Return focus to the search input and dismiss the
+                        // suggestion strip instead of trapping focus here.
+                        event.preventDefault();
+                        event.stopPropagation();
+                        document.getElementById("search-input")?.focus();
+                        document.getElementById("search-suggestions")?.classList.add("hidden");
+                        return;
+                    }
+                    // Tab keeps native behaviour so users can leave the list.
+                    if (event.key === "Tab") return;
+                    roving.handleKeydown(event);
+                });
+            });
         },
 
         updateTypingIndicator() {
