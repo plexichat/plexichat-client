@@ -4,6 +4,8 @@
  * Extracted from servers.js
  */
 
+import { describeInviteError, setLastJoinError } from './invite-error.js';
+
 /** Server template definitions */
 const SERVER_TEMPLATES = {
     blank: {
@@ -153,10 +155,12 @@ async function joinServer(inviteCode) {
 
     const result = await PlexiAPI.joinServer(code);
     if (result.error) {
-        window.showToast('Failed to join server: ' + result.error.message, 'error');
+        setLastJoinError(result.error);
+        window.showToast('Failed to join server: ' + describeInviteError(result.error), 'error');
         return null;
     }
 
+    setLastJoinError(null);
     window.showToast('Joined server!', 'success');
     await window.loadServers();
     if (result.server_id) window.selectServer(result.server_id);
@@ -172,10 +176,7 @@ async function handleInviteCode(code) {
         const invite = await PlexiAPI.getInvite(inviteCode);
 
         if (invite.error) {
-            let msg = 'Invalid or expired invite code';
-            if (invite.error.message && invite.error.message.includes('expired')) msg = 'This invite has expired';
-
-            window.showToast(msg, 'error');
+            window.showToast(describeInviteError(invite.error), 'error');
             return;
         }
 

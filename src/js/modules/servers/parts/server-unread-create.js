@@ -32,6 +32,8 @@ import {
   joinServer,
 } from './server-membership.js';
 
+import { describeInviteError } from '../invite-error.js';
+
 async function refreshUnreadCounts() {
     const result = await PlexiAPI.getAllUnreadCounts();
     if (!result.error && result.unread_counts) {
@@ -306,9 +308,7 @@ async function handleInviteCode(code) {
     try {
         const invite = await PlexiAPI.getInvite(inviteCode);
         if (invite.error) {
-            let msg = 'Invalid or expired invite code';
-            if (invite.error.message && invite.error.message.includes('expired')) msg = 'This invite has expired';
-            window.showToast(msg, 'error');
+            window.showToast(describeInviteError(invite.error), 'error');
             return;
         }
         const isJoined = invite.server_id && AppState.servers.some(s => String(s.id) === String(invite.server_id));

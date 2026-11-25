@@ -174,6 +174,17 @@ async function loadServerEmoji(serverId) {
  */
 let invitesSettingsLoadGeneration = 0;
 
+/** Expiry as epoch-ms: accepts epoch seconds, epoch ms, ISO strings and Date. */
+function inviteExpiryMs(value) {
+    if (!value) return 0;
+    const numeric = Number(value);
+    if (Number.isFinite(numeric) && numeric > 0) {
+        return numeric < 1e12 ? numeric * 1000 : numeric; // seconds -> ms
+    }
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+}
+
 async function loadServerInvites(serverId) {
     const list = document.getElementById('server-invites-list');
     if (!list) return;
@@ -213,12 +224,22 @@ async function loadServerInvites(serverId) {
         const uses = toCount(invite.uses);
         const maxUses = invite.max_uses ? toCount(invite.max_uses) : 0;
         const usesText = `${uses}${maxUses ? '/' + maxUses : ''} uses`;
+        const expiryMs = inviteExpiryMs(invite.expires_at);
+        const isExpired = expiryMs > 0 && expiryMs <= Date.now();
+        // Support the boolean flag, the timestamp form and the legacy alias.
+        const isRevoked = Boolean(invite.revoked ?? invite.revoked_at ?? invite.is_revoked);
+        const expiryText = expiryMs
+            ? `Expires: ${new Date(expiryMs).toLocaleString()}`
+            : 'No expiry';
+        const stateLabel = isRevoked ? 'Revoked' : (isExpired ? 'Expired' : '');
         return `
-        <div class="invite-item" data-code="${escapeAttribute(encodeURIComponent(invite.code))}">
+        <div class="invite-item ${isRevoked || isExpired ? 'is-inactive' : ''}" data-code="${escapeAttribute(encodeURIComponent(invite.code))}" data-revoked="${isRevoked ? 'true' : 'false'}">
             <div class="invite-info">
                 <span class="invite-code">${escapeHtml(invite.code)}</span>
                 <span class="invite-uses">${escapeHtml(usesText)}</span>
                 <span class="invite-creator">by ${escapeHtml(invite.inviter?.username || 'Unknown')}</span>
+                <span class="invite-expiry">${escapeHtml(expiryText)}</span>
+                ${stateLabel ? `<span class="invite-state ${isRevoked ? 'is-revoked' : 'is-expired'}">${stateLabel}</span>` : ''}
             </div>
             <button class="btn btn-small btn-danger delete-invite-btn" title="Delete this invite">Delete</button>
         </div>
@@ -229,20 +250,34 @@ async function loadServerInvites(serverId) {
         btn.addEventListener('click', async () => {
             const inviteItem = btn.closest('.invite-item');
             const code = decodeURIComponent(inviteItem.dataset.code || '');
+
+            // A revoke/delete is destructive and irreversible: require an
+            // explicit confirmation before touching the invite at all.
+            if (!window.confirm('Delete this invite? The link will stop working immediately.')) return;
             
             // Disable button and show loading state
             btn.disabled = true;
-            btn.dataset.originalText = 'Delete';
             btn.innerHTML = window.renderSpinner('xs') + ' Deleting...';
             
             const result = await PlexiAPI.deleteInvite(code);
             if (result.error) {
-                window.showToast('Failed to delete invite', 'error');
+                const reason = result.error.message ? ': ' + result.error.message : '';
+                window.showToast('Failed to delete invite' + reason, 'error');
                 btn.disabled = false;
                 btn.textContent = 'Delete';
             } else {
-                window.showToast('Invite deleted', 'success');
-                // Remove the item from DOM immediately
+                // Reflect the new state immediately: mark it revoked before
+                // dropping the row so no stale "active" state survives.
+                inviteItem.classList.add('is-inactive');
+                inviteItem.dataset.revoked = 'true';
+                const stateEl = inviteItem.querySelector('.invite-state');
+                if (stateEl) {
+                    stateEl.textContent = 'Revoked';
+                    stateEl.className = 'invite-state is-revoked';
+                }
+                btn.disabled = true;
+                btn.textContent = 'Revoked';
+                window.showToast('Invite revoked and deleted', 'success');
                 inviteItem.remove();
                 // Check if list is now empty
                 if (list.querySelectorAll('.invite-item').length === 0) {

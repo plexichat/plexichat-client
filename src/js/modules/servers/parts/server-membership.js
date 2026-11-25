@@ -15,6 +15,8 @@ import {
   generateInviteQRCode,
 } from './server-join-ui.js';
 
+import { describeInviteError, setLastJoinError } from '../invite-error.js';
+
 function openServerProfile() {
     const currentUserId = AppState.currentUser?.id;
     if (!currentUserId) {
@@ -339,10 +341,12 @@ async function joinServer(inviteCode) {
     
     const result = await PlexiAPI.joinServer(code);
     if (result.error) {
-        window.showToast('Failed to join server: ' + result.error.message, 'error');
+        setLastJoinError(result.error);
+        window.showToast('Failed to join server: ' + describeInviteError(result.error), 'error');
         return null;
     }
     
+    setLastJoinError(null);
     window.showToast('Joined server!', 'success');
     await window.loadServers();
     if (result.server_id) window.selectServer(result.server_id);

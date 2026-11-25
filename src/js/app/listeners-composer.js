@@ -14,6 +14,7 @@ import {
 } from './slash-commands.js';
 import { wireInviteCopy } from './invite-copy.js';
 import { saveDraft, clearDraft } from './composer-drafts.js';
+import { describeInviteError, takeJoinError } from '../modules/servers/invite-error.js';
 
 
 
@@ -179,8 +180,9 @@ export function setupComposerListeners() {
         if (result) {
           window.closeModal("join-server-modal");
         } else {
-          error.textContent =
-            "Could not join with this invite. It may be invalid, expired, revoked, or already fully used.";
+          // The join implementation records the precise API failure; show it
+          // instead of one catch-all message for four different outcomes.
+          error.textContent = describeInviteError(takeJoinError());
         }
       } finally {
         if (submitBtn) {
