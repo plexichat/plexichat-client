@@ -718,7 +718,15 @@ window.MessageUI = window.MessageUI || (function () {
                     const isCurrent = () => gen === searchGeneration && account === searchAccount();
                     if (query.length < 2) {
                         hideElementLoading(container);
+                        // The longer query may have left both a result count in
+                        // the polite live region and aria-busy on the container.
+                        // Its response is fenced by `gen`, so it will never
+                        // reach the success/error branches that clear them --
+                        // clear both here or assistive tech keeps announcing a
+                        // count / busy state for a query that is no longer run.
+                        container.removeAttribute('aria-busy');
                         container.innerHTML = '<div class="empty-state"><p>Type at least 2 characters to search</p></div>';
+                        clearSearchResultsStatus();
                         return;
                     }
                     // Shared loader (localizable copy via ui/loading.js) replaces
