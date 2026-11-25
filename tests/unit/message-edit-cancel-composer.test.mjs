@@ -59,6 +59,7 @@ function loadComposer() {
     'sendTypingIndicator', 'stopTypingIndicator',
     'openPollComposerGlobal', 'clearAttachmentPreviews',
     'renderAttachmentPreviews', 'queueAttachmentError', 'wireInviteCopy',
+    'flagFieldError', 'clearFieldError',
     'saveDraft', 'clearDraft', 'validateSlowmode',
     'SLASH_COMMANDS', 'SLASH_MODES', 'filterSlashCommands', 'getSlashPopupState',
     'MentionAutocomplete',
@@ -71,6 +72,7 @@ function loadComposer() {
     (fn) => { fn(); return 1; }, noop,
     (fn) => { fn(); return 1; }, noop,
     noop, noop, noop, noop, noop, noop, noop, noop, noop, noop,
+    noop, noop,
     SLASH_COMMANDS, SLASH_MODES, filterSlashCommands, getSlashPopupState,
     mention,
   ).setupComposerListeners();
