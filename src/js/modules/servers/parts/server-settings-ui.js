@@ -226,7 +226,7 @@ function openServerSettings(server) {
                         <div class="settings-panel" id="panel-invites">
                             <h2>Invites</h2>
                             <p class="settings-description">Manage active invites to your server.</p>
-                            <div class="invites-list" id="server-invites-list">
+                            <div class="invites-list" id="server-invites-list" aria-live="polite">
                                 ${renderMenuLoading('Loading invites...')}
                             </div>
                         </div>
