@@ -431,14 +431,28 @@ var NotificationManager = window.NotificationManager || {
         syncNotificationFeedOwner();
         if (!notif || !notif.id) return;
         const idx = this.notifications.findIndex(n => n.id === notif.id);
+        const before = idx >= 0 ? this.notifications[idx] : null;
+        const wasUnread = before ? !before.read : false;
         if (idx >= 0) {
-            this.notifications[idx] = { ...this.notifications[idx], ...notif };
+            this.notifications[idx] = { ...before, ...notif };
         } else {
             this.notifications.push(notif);
         }
+        // The badge is server-authoritative: loadNotifications() prefers the
+        // feed's `total_unread` because the locally kept page (100 rows) and the
+        // fetched page (50 rows) can both omit older unread rows. Recounting the
+        // cached page here dropped the badge to that page-local count on every
+        // live NOTIFICATION_CREATE. Adjust the running count by the row's
+        // unread delta instead, so a new unread row adds one, a read update
+        // removes one, a gateway replay of a known id adds nothing, and an
+        // evicted (but still server-unread) row keeps contributing to the total.
+        const after = idx >= 0 ? this.notifications[idx] : notif;
+        const isUnread = !after.read;
+        if (isUnread !== wasUnread) {
+            this.unreadCount = Math.max(0, this.unreadCount + (isUnread ? 1 : -1));
+        }
         this._pruneToNewest();
         this._saveLocal();
-        this.unreadCount = this.notifications.filter(n => !n.read).length;
         this.renderNotifications();
         this.updateBadge();
     },
