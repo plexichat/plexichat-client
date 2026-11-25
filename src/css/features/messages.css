@@ -971,6 +971,29 @@ body.compact-mode .message-avatar {
 
 
 
+/* Media attachments open the existing conversation transcript export through
+   a labelled icon control, scoped to video/audio attachments only. */
+.attachment-transcript-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.attachment-transcript-btn:hover,
+.attachment-transcript-btn:focus-visible {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
 .poll-option-choice {
   display: flex;
   align-items: center;

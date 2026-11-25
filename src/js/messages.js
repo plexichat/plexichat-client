@@ -4,6 +4,7 @@
  */
 
 import { escapeHtml } from './ui/sanitize.js';
+import { bindMediaTranscriptButtons } from './ui/media-transcript.js';
 
 (function() {
     // Focus target captured when an edit starts. Cancel (button, Escape or a
@@ -208,6 +209,11 @@ import { escapeHtml } from './ui/sanitize.js';
             const reportMsg = { ...message, attachments: Array.from(all).map((att, i) => ({ url: att.dataset.attachmentUrl, filename: att.dataset.attachmentFilename, hash: att.dataset.attachmentHash || message.attachments?.[i]?.hash || null })) };
             window.showReportImageModal(reportMsg, idx >= 0 ? idx : 0);
         }));
+
+        // Video/audio attachments expose the existing conversation transcript
+        // export instead of a placeholder caption toggle. Resolve the channel
+        // at click time so a switch never leaves a stale id bound.
+        bindMediaTranscriptButtons(element, () => message.channel_id || window.AppState?.currentChannel?.id);
 
         element.querySelectorAll(".join-server-btn").forEach(btn => btn.addEventListener("click", async (e) => {
             e.stopPropagation();
