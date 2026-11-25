@@ -12,7 +12,17 @@ globalThis.localStorage = window.localStorage;
 globalThis.sessionStorage = window.sessionStorage;
 window.showToast = () => {};
 let copied = null;
-window.copyToClipboard = (value) => { copied = value; };
+// share-copy.js statically imports the shared copyToClipboard helper, so stub
+// its clipboard backend (the pattern used by both share-copy feedback suites)
+// instead of a window bridge the copy button never calls.
+Object.defineProperty(globalThis, 'navigator', {
+  configurable: true,
+  value: {
+    clipboard: {
+      writeText: async (value) => { copied = String(value); },
+    },
+  },
+});
 globalThis.navigator.clipboard = { writeText: async (value) => { copied = value; } };
 globalThis.fetch = async () => ({
   status: 200,
