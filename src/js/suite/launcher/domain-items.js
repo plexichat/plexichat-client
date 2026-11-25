@@ -341,7 +341,14 @@ export function renderDomainItems(appId, items, hasMore = false, page = 0) {
     // Bound how many cards a single render mounts. Page controls and an
     // IntersectionObserver sentinel expose the remaining items incrementally.
     const paged = paginate(sorted, page);
-    for (const item of paged.items) host.appendChild(renderDomainCard(item, appId));
+    paged.items.forEach((item, offset) => {
+const card = renderDomainCard(item, appId);
+if (card.getAttribute && card.getAttribute('role') === 'option') {
+card.setAttribute('aria-setsize', String(paged.total));
+card.setAttribute('aria-posinset', String(paged.start + offset + 1));
+}
+host.appendChild(card);
+});
     if (paged.pageCount > 1) {
         host.appendChild(renderPagination({
             page: paged.page,

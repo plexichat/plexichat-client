@@ -620,17 +620,15 @@ async function redoLastEdit() {
         if (!token || !token.prefix) return { matches: [], token: null };
         const prefix = token.prefix.toUpperCase();
         const { functions, ranges } = formulaNames();
-        const matches = [
-            ...functions
-                .filter((name) => name.startsWith(prefix) && name !== prefix)
-                .slice(0, 8)
-                .map((name) => ({ name, kind: 'function' })),
-            ...ranges
-                .filter((name) => name.startsWith(prefix) && name !== prefix)
-                .slice(0, 4)
-                .map((name) => ({ name, kind: 'range' })),
-        ];
-        return { matches, token };
+        const functionNames = functions
+.filter((name) => name.startsWith(prefix) && name !== prefix);
+const rangeNames = ranges
+.filter((name) => name.startsWith(prefix) && name !== prefix);
+const matches = [
+...functionNames.slice(0, 8).map((name) => ({ name, kind: 'function' })),
+...rangeNames.slice(0, 4).map((name) => ({ name, kind: 'range' })),
+];
+return { matches, token, total: functionNames.length + rangeNames.length };
     }
 
     function closeFormulaSuggestions() {
@@ -659,10 +657,13 @@ async function redoLastEdit() {
         list.id = 'plexisum-formula-suggest';
         list.setAttribute('role', 'listbox');
         list.setAttribute('aria-label', 'Formula suggestions');
-        result.matches.forEach((match, index) => {
-            const option = document.createElement('div');
-            option.className = 'plexisum-formula-suggest-item';
-            option.setAttribute('role', 'option');
+        const totalMatches = Number(result.total) || result.matches.length;
+result.matches.forEach((match, index) => {
+const option = document.createElement('div');
+option.className = 'plexisum-formula-suggest-item';
+option.setAttribute('role', 'option');
+option.setAttribute('aria-setsize', String(totalMatches));
+option.setAttribute('aria-posinset', String(index + 1));
             option.id = `plexisum-formula-suggest-${index}`;
             option.setAttribute('aria-selected', index === 0 ? 'true' : 'false');
             option.textContent = match.kind === 'function' ? `${match.name}()` : match.name;

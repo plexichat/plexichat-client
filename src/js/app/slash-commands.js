@@ -27,12 +27,12 @@ export const SLASH_MODES = Object.freeze({
 });
 
 /** Commands whose name starts with the query, capped at SLASH_RESULT_LIMIT. */
-export function filterSlashCommands(input, commands = SLASH_COMMANDS) {
+export function filterSlashCommands(input, commands = SLASH_COMMANDS, limit = SLASH_RESULT_LIMIT) {
   if (typeof input !== 'string' || !input.startsWith('/')) return [];
   const query = input.slice(1).toLowerCase();
   return (commands || [])
     .filter((cmd) => cmd.name.slice(1).startsWith(query))
-    .slice(0, SLASH_RESULT_LIMIT);
+    .slice(0, Math.max(1, Number(limit) || SLASH_RESULT_LIMIT));
 }
 
 /**

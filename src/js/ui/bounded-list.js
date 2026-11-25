@@ -152,10 +152,14 @@
                 // render path would, just stamped with its stable key.
                 const fragment = document.createDocumentFragment();
                 all.forEach((item, index) => {
-                    const node = this._toNode(createItem(item, index));
-                    node.dataset.boundedKey = String(getKey(item, index));
-                    fragment.appendChild(node);
-                });
+    const node = this._toNode(createItem(item, index));
+    node.dataset.boundedKey = String(getKey(item, index));
+    if (node.getAttribute && node.getAttribute('role') === 'option') {
+        node.setAttribute('aria-setsize', String(all.length));
+        node.setAttribute('aria-posinset', String(index + 1));
+    }
+    fragment.appendChild(node);
+});
                 container.replaceChildren(fragment);
                 container.__boundedList = {
                     container,
@@ -237,7 +241,13 @@
                     node.dataset.boundedKey = key;
                 }
                 node.dataset.boundedIndex = String(index);
-                nextNodes.set(key, node);
+// Only a window of rows is mounted: announce the absolute position in
+// the full list, refreshed on every scroll swap.
+if (node.getAttribute && node.getAttribute('role') === 'option') {
+    node.setAttribute('aria-setsize', String(items.length));
+    node.setAttribute('aria-posinset', String(index + 1));
+}
+nextNodes.set(key, node);
                 fragment.appendChild(node);
             }
 

@@ -122,7 +122,16 @@ export function mountVirtualList(viewport, items, renderItem, options = {}) {
         spacerTop.style.height = `${win.topPad}px`;
         spacerBottom.style.height = `${win.bottomPad}px`;
         const frag = document.createDocumentFragment();
-        for (let i = win.startIndex; i < win.endIndex; i += 1) frag.appendChild(renderItem(list[i], i));
+        for (let i = win.startIndex; i < win.endIndex; i += 1) {
+    const node = renderItem(list[i], i);
+    // Windowed options must announce their absolute position because only
+    // the visible slice is ever mounted.
+    if (node && node.getAttribute && node.getAttribute('role') === 'option') {
+        node.setAttribute('aria-setsize', String(list.length));
+        node.setAttribute('aria-posinset', String(i + 1));
+    }
+    frag.appendChild(node);
+}
         content.replaceChildren(frag);
     }
 

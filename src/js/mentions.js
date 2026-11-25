@@ -58,9 +58,13 @@ var MentionAutocomplete = window.MentionAutocomplete || {
         const users = this.getMentionableUsers();
         const q = query.toLowerCase();
         
-        return users.filter(u => 
-            u.username?.toLowerCase().includes(q)
-        ).slice(0, 8); // Limit to 8 results
+        const all = users.filter(u =>
+u.username?.toLowerCase().includes(q)
+);
+// The popup renders only the first 8 matches; keep the true count so its
+// options can announce the full result set.
+this.matchTotal = all.length;
+return all.slice(0, 8); // Limit to 8 results
     },
     
     /**
@@ -123,9 +127,10 @@ var MentionAutocomplete = window.MentionAutocomplete || {
      */
     hide() {
         this.isVisible = false;
-        this.matches = [];
-        this.selectedIndex = 0;
-        this.mentionStart = -1;
+this.matches = [];
+this.selectedIndex = 0;
+this.mentionStart = -1;
+this.matchTotal = 0;
 
         const input = this.input;
         if (input) {
@@ -165,7 +170,9 @@ var MentionAutocomplete = window.MentionAutocomplete || {
                 <div class="mention-item ${i === this.selectedIndex ? 'selected' : ''}" 
                      id="mention-option-${i}"
                      role="option"
-                     aria-selected="${i === this.selectedIndex ? 'true' : 'false'}"
+aria-setsize="${Number(this.matchTotal) || this.matches.length}"
+aria-posinset="${i + 1}"
+aria-selected="${i === this.selectedIndex ? 'true' : 'false'}"
                      data-index="${i}" data-user-id="${escAttr(String(user.id ?? ''))}" data-username="${escAttr(String(user.username ?? ''))}">
                     <div class="mention-avatar" style="${escAttr(avatarStyle)}"></div>
                     <span class="mention-username">${escHtml(user.username)}</span>

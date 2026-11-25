@@ -90,7 +90,8 @@ export function createQuickOpenPalette(ctx) {
     var list = panel.querySelector('.plexiscript-quick-open-list');
     if (!list) return;
     entries = rankQuickOpen(query || '', state.files || [], recent(), { limit: 50 });
-    activeIndex = 0;
+var totalMatches = Number(entries.totalMatches) || entries.length;
+activeIndex = 0;
     list.innerHTML = '';
 
     if (!entries.length) {
@@ -109,7 +110,9 @@ export function createQuickOpenPalette(ctx) {
       row.id = 'plexiscript-quick-open-v2-option-' + index;
       row.setAttribute('data-index', String(index));
       row.setAttribute('role', 'option');
-      row.setAttribute('aria-selected', index === activeIndex ? 'true' : 'false');
+row.setAttribute('aria-setsize', String(totalMatches));
+row.setAttribute('aria-posinset', String(index + 1));
+row.setAttribute('aria-selected', index === activeIndex ? 'true' : 'false');
 
       var name = document.createElement('span');
       name.className = 'qo-name';

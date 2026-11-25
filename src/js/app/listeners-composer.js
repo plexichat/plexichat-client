@@ -590,7 +590,10 @@ export function setupComposerListeners() {
       if (state.mode === SLASH_MODES.HIDDEN) { this.hide(); return; }
 
       this.results = state.results;
-      this.input = inputEl;
+// The filter caps mounted rows; keep the real match count so each option
+// can announce its position in the full result set.
+this.resultTotal = filterSlashCommands(input, this.commands, Infinity).length;
+this.input = inputEl;
 
       let menu = document.getElementById('slash-command-menu');
       if (!menu) {
@@ -626,7 +629,9 @@ export function setupComposerListeners() {
           '<div class="autocomplete-item' + (i === 0 ? ' selected' : '') + '"' +
             ' id="slash-command-option-' + i + '"' +
             ' role="option"' +
-            ' aria-selected="' + (i === 0 ? 'true' : 'false') + '"' +
+' aria-setsize="' + (Number(SlashCommands.resultTotal) || SlashCommands.results.length) + '"' +
+' aria-posinset="' + (i + 1) + '"' +
+' aria-selected="' + (i === 0 ? 'true' : 'false') + '"' +
             ' data-index="' + i + '">' +
             '<span class="slash-command-name">' + window.escapeHtml(cmd.name) + '</span>' +
             '<span class="slash-command-desc">' + window.escapeHtml(cmd.description) + '</span>' +
@@ -654,8 +659,9 @@ export function setupComposerListeners() {
 
     hide() {
       this.isVisible = false;
-      this.selectedIndex = -1;
-      this.results = [];
+this.selectedIndex = -1;
+this.results = [];
+this.resultTotal = 0;
       const input = this.input;
       if (input) {
         input.setAttribute('aria-expanded', 'false');

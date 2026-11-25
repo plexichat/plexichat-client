@@ -691,6 +691,9 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             try {
                 const result = await searchUsersGlobal(query, { limit: 8 });
                 const users = extractSearchUsers(result);
+// The server caps this search; report the full result count when it is
+// supplied, otherwise the mounted rows are the whole set.
+const total = Number(result?.total ?? result?.count ?? result?.pagination?.total) || users.length;
                 resultsEl.innerHTML = '';
                 if (!users.length) {
                     const none = document.createElement('li');
@@ -706,6 +709,8 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
                     const entry = document.createElement('li');
                     entry.className = 'plexistash-share-result';
                     entry.setAttribute('role', 'option');
+entry.setAttribute('aria-setsize', String(total));
+entry.setAttribute('aria-posinset', String(users.indexOf(user) + 1));
                     // The chosen user is shown as a chip outside the listbox,
                     // so mirror the picker's selection state onto each option
                     // as aria-selected; otherwise the listbox announces no
@@ -715,7 +720,8 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
                         pickerState.selected
                         && String(pickerState.selected.id) === String(user.id)
                     )));
-                    entry.tabIndex = 0;
+                    // Roving tabindex: exactly one option stays in the tab order.
+entry.tabIndex = users.indexOf(user) === 0 ? 0 : -1;
                     const avatarIcon = createIcon('user-circle');
                     const label = document.createElement('span');
                     label.textContent = user.display_name && user.display_name !== user.username
@@ -731,7 +737,16 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
                     };
                     entry.addEventListener('click', pick);
                     entry.addEventListener('keydown', (event) => {
-                        if (event.key === 'Enter' || event.key === ' ') {
+if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+event.preventDefault();
+const siblings = [...resultsEl.querySelectorAll('.plexistash-share-result')];
+const at = siblings.indexOf(entry);
+const next = siblings[(at + (event.key === 'ArrowDown' ? 1 : -1) + siblings.length) % siblings.length];
+siblings.forEach((node) => { node.tabIndex = node === next ? 0 : -1; });
+next?.focus?.();
+return;
+}
+if (event.key === 'Enter' || event.key === ' ') {
                             event.preventDefault();
                             pick();
                         }

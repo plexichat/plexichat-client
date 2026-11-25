@@ -106,7 +106,11 @@ export function createCommandPalette(options = {}) {
             if (score >= 0) scored.push({ command, score: Math.max(score, labelScore) });
         });
         scored.sort((a, b) => b.score - a.score);
-        return scored.slice(0, Math.max(1, Number(maxResults) || 50)).map((entry) => entry.command);
+        const capped = scored.slice(0, Math.max(1, Number(maxResults) || 50)).map((entry) => entry.command);
+// The mounted options can be a subset; keep the full match count as
+// non-enumerable metadata so callers still see a plain array.
+Object.defineProperty(capped, 'totalMatches', { value: scored.length, enumerable: false });
+return capped;
     }
 
     function isSelectable(command) {
@@ -141,7 +145,8 @@ export function createCommandPalette(options = {}) {
 
     function render(optionsList) {
         visible = optionsList;
-        activeIndex = visible.findIndex(isSelectable);
+var totalMatches = Number(visible.totalMatches) || visible.length;
+activeIndex = visible.findIndex(isSelectable);
         if (activeIndex < 0) activeIndex = 0;
         list.textContent = '';
 
@@ -179,7 +184,9 @@ export function createCommandPalette(options = {}) {
                 option.id = `pcx-command-option-${++optionCounter}`;
                 option.className = 'pcx-command-option';
                 option.setAttribute('role', 'option');
-                option.setAttribute('aria-selected', 'false');
+option.setAttribute('aria-setsize', String(totalMatches));
+option.setAttribute('aria-posinset', String(visible.indexOf(command) + 1));
+option.setAttribute('aria-selected', 'false');
                 if (command.disabled) option.setAttribute('aria-disabled', 'true');
 
                 const label = document.createElement('span');
