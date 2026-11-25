@@ -877,7 +877,7 @@ async function showMemberProfile(member) {
             if (!isFriend) {
                 actionsHtml += '<button class="btn btn-secondary" id="profile-add-friend-btn">Add Friend</button>';
             }
-            actionsHtml += '<button class="btn btn-secondary" id="profile-copy-id-btn">Copy ID</button>';
+            actionsHtml += '<button class="btn btn-secondary" id="profile-copy-id-btn">Copy user ID</button>';
         }
         actionsEl.innerHTML = actionsHtml;
         if (!isSelf) {
