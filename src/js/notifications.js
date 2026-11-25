@@ -512,9 +512,14 @@ var NotificationManager = window.NotificationManager || {
         const rowsUnchanged = list._notificationRenderKey === renderKey && list.childElementCount > 0;
 
         if (!rowsUnchanged) {
+            // Replacing innerHTML drops the container's scroll offset in real
+            // browsers. Keep the reader's place: a new notification or a mark
+            // read re-render should not yank the feed back to the top.
+            const previousScrollTop = Number(list.scrollTop) || 0;
             if (visible.length === 0) {
                 list.innerHTML = '<div class="notification-empty">No notifications yet</div>';
                 list._notificationRenderKey = renderKey;
+                list.scrollTop = previousScrollTop;
                 return;
             }
 
@@ -534,6 +539,7 @@ var NotificationManager = window.NotificationManager || {
             </div>
         `; }).join('');
             list._notificationRenderKey = renderKey;
+            list.scrollTop = previousScrollTop;
 
             // Bind handlers only on freshly built rows. On a skipped render the
             // old nodes (and their listeners) are still mounted, so rebinding
