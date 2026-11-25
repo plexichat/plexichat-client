@@ -344,7 +344,7 @@
 #report-content-modal .form-input:focus-visible {
     outline: none;
     border-color: var(--accent);
-    box-shadow: 0 0 0 2px rgb(var(--accent-rgb), 0.12);
+    box-shadow: var(--focus-ring);
 }
 
 #report-message-modal textarea.form-input,
