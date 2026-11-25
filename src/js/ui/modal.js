@@ -68,6 +68,19 @@ export function openModal(modalId) {
         modal.classList.remove('hidden');
         if (!modal.hasAttribute('role')) modal.setAttribute('role', 'dialog');
         modal.setAttribute('aria-modal', 'true');
+        // A modal is a dialog and must expose a non-empty accessible name.
+        // Static modals and the persistent dialogs built below carry only a
+        // visible heading, so link that heading up (or fall back to a label
+        // derived from the id) rather than announcing an unnamed dialog.
+        if (!modal.hasAttribute('aria-label') && !modal.hasAttribute('aria-labelledby')) {
+            const heading = modal.querySelector('h1, h2, h3, h4, h5, h6, [role="heading"]');
+            if (heading) {
+                if (!heading.id) heading.id = `${modalId}-title`;
+                modal.setAttribute('aria-labelledby', heading.id);
+            } else {
+                modal.setAttribute('aria-label', modalId.replace(/[-_]/g, ' ').trim() || 'Dialog');
+            }
+        }
         if (!modal.hasAttribute('tabindex')) modal.setAttribute('tabindex', '-1');
         syncInertState();
         // Prefer the first genuinely focusable control. The old code looked
