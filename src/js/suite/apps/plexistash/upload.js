@@ -42,6 +42,7 @@ let queueHideTimer = null;
 let dropzoneInstalled = false;
 let dragDepth = 0;
 let dropOverlay = null;
+let dropAnnouncer = null;
 
 // Mirrors each visible row so pause/cancel/retry and partial-failure
 // reporting are decided by one controller instead of ad-hoc flags.
@@ -563,8 +564,26 @@ function stashHomeVisible() {
     return Boolean(document.querySelector('.plexisuite-stash-home'));
 }
 
+/**
+ * Screen-reader counterpart to the visual drop overlay. The overlay is
+ * pointer-events:none decoration and aria-hidden to avoid duplicate output;
+ * a persistent live region announces the drop state instead of colour/blur.
+ */
+function ensureDropAnnouncer() {
+    if (dropAnnouncer?.isConnected) return dropAnnouncer;
+    dropAnnouncer = document.createElement('div');
+    dropAnnouncer.className = 'plexistash-dropzone-live';
+    dropAnnouncer.setAttribute('role', 'status');
+    dropAnnouncer.setAttribute('aria-live', 'polite');
+    dropAnnouncer.setAttribute('aria-atomic', 'true');
+    dropAnnouncer.textContent = '';
+    document.body.appendChild(dropAnnouncer);
+    return dropAnnouncer;
+}
+
 function showDropOverlay() {
     if (!stashHomeVisible()) return;
+    ensureDropAnnouncer().textContent = 'Drop files or folders to upload to Stash';
     const home = document.querySelector('.plexisuite-stash-home');
     if (!home) return;
     if (dropOverlay && dropOverlay.isConnected) return;
@@ -587,6 +606,7 @@ function hideDropOverlay() {
     dropOverlay?.remove();
     dropOverlay = null;
     dragDepth = 0;
+    if (dropAnnouncer) dropAnnouncer.textContent = '';
 }
 
 // ---- Dropped folder traversal --------------------------------------------
@@ -690,6 +710,7 @@ function isFileDrag(event) {
 export function ensureStashDropzone() {
     if (dropzoneInstalled || typeof document === 'undefined') return;
     dropzoneInstalled = true;
+    ensureDropAnnouncer();
 
     document.addEventListener('dragenter', (event) => {
         if (!isFileDrag(event) || !stashHomeVisible()) return;
