@@ -73,7 +73,7 @@ export function createToolbar(ctx) {
         '<div class="plexiscript-toolbar-group">' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-save" title="Save (Ctrl+S)" aria-label="Save (Ctrl+S)"><i class="ph ph-floppy-disk"></i></button>' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-download" title="Download" aria-label="Download"><i class="ph ph-download-simple"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-print" title="Print (Ctrl+P)" aria-label="Print (Ctrl+P)"><i class="ph ph-printer"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-print" title="Print" aria-label="Print"><i class="ph ph-printer"></i></button>' +
         '</div>' +
         '<div class="plexiscript-toolbar-group">' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-lines" title="Line Numbers" aria-label="Line Numbers"><i class="ph ph-number-square-eight"></i></button>' +
