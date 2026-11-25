@@ -199,13 +199,6 @@ export function cancelDisable2FA() {
 }
 
 /**
- * Handles the disable 2FA form submission
- * @async
- * @function
- * @export
- * @name handleDisable2FA
- */
-/**
  * Hand keyboard focus off to the revealed 2FA action after a success hides the
  * panel that held the focused submit button. Disabling the button blurs it in
  * most browsers; hiding the panel then strands focus on an invisible control.
@@ -219,6 +212,13 @@ function focusRevealed2FAAction(containerId, focusedBefore) {
     if (next && typeof next.focus === 'function') next.focus();
 }
 
+/**
+ * Handles the disable 2FA form submission
+ * @async
+ * @function
+ * @export
+ * @name handleDisable2FA
+ */
 export async function handleDisable2FA(e) {
     e.preventDefault();
     const form = e.target;
