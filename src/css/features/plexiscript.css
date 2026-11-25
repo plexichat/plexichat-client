@@ -111,7 +111,7 @@
 
 .plexiscript-tb-btn:hover {
   background: var(--bg-tertiary);
-  color: var(--color-primary-contrast, #fff);
+  color: var(--text-primary);
 }
 
 .plexiscript-tb-btn:active {
@@ -411,7 +411,7 @@
 .plexiscript-completion-item:hover,
 .plexiscript-completion-item.active {
   background: rgb(99 102 241 / 0.2);
-  color: var(--color-primary-contrast, #fff);
+  color: var(--text-primary);
 }
 
 /* ==================== Multi-file tabs ==================== */
