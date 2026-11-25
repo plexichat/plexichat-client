@@ -32,6 +32,10 @@ test('storage quota bar exposes progressbar role and min/max/now semantics', () 
         /track\.setAttribute\('aria-label', 'Storage used'\)/.test(source),
         'the progressbar must have an accessible name',
     );
+    assert.ok(
+        source.includes("track.setAttribute('aria-valuetext', `${percent}%`);"),
+        'the raw percent needs a human-readable aria-valuetext',
+    );
 });
 
 test('quota aria-valuenow tracks the visual width from the same percent value', () => {

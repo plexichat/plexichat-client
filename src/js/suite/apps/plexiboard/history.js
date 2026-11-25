@@ -135,6 +135,7 @@ export function renderConnectionProgress({ connection = 'offline', snapshot = 10
     bar.setAttribute('aria-valuemin', '0');
     bar.setAttribute('aria-valuemax', '100');
     bar.setAttribute('aria-valuenow', String(model.percent));
+    bar.setAttribute('aria-valuetext', `${model.percent}%`);
     const fill = el('div', 'plexiboard-sync-fill');
     fill.style.width = `${model.percent}%`;
     bar.appendChild(fill);
@@ -154,6 +155,7 @@ export function updateConnectionProgress(root, connection, progress = {}) {
     const bar = root.querySelector('.plexiboard-sync-progress');
     if (bar) {
         bar.setAttribute('aria-valuenow', String(model.percent));
+        bar.setAttribute('aria-valuetext', `${model.percent}%`);
         const fill = bar.querySelector('.plexiboard-sync-fill');
         if (fill) fill.style.width = `${model.percent}%`;
     }

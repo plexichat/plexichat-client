@@ -265,6 +265,7 @@ export function createToastManager(options = {}) {
         const toast = toasts.get(active.id);
         toast.progressWrap.hidden = false;
         toast.progressBar.setAttribute('role', 'progressbar');
+        toast.progressBar.setAttribute('aria-label', 'Progress');
         toast.progressBar.setAttribute('aria-valuemin', '0');
         toast.progressBar.setAttribute('aria-valuemax', '100');
 
@@ -273,6 +274,7 @@ export function createToastManager(options = {}) {
             const pct = Math.max(0, Math.min(100, Number(value) || 0));
             toast.progressBar.style.width = `${pct}%`;
             toast.progressBar.setAttribute('aria-valuenow', String(pct));
+            toast.progressBar.setAttribute('aria-valuetext', `${pct}%`);
             if (message !== undefined) base.update(message);
             return base;
         }

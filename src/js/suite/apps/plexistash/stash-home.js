@@ -849,6 +849,7 @@ export async function hydrateStashStorage(container) {
             track.setAttribute('aria-valuemin', '0');
             track.setAttribute('aria-valuemax', '100');
             track.setAttribute('aria-valuenow', String(percent));
+            track.setAttribute('aria-valuetext', `${percent}%`);
             const fill = document.createElement('div');
             fill.className = 'plexistash-storage-fill';
             fill.style.width = `${percent}%`;

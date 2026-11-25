@@ -101,6 +101,8 @@ test('progress toast exposes a progressbar and finish/fail settle it', () => {
     const progress = manager.progress({ message: 'Uploading', value: 10 });
     const bar = progress.element.querySelector('[role="progressbar"]');
     assert.ok(bar);
+    assert.equal(bar.getAttribute('aria-label'), 'Progress');
+    assert.equal(bar.getAttribute('aria-valuetext'), '10%');
     assert.equal(bar.getAttribute('aria-valuenow'), '10');
     assert.equal(bar.getAttribute('aria-valuemin'), '0');
     assert.equal(bar.getAttribute('aria-valuemax'), '100');
@@ -109,6 +111,7 @@ test('progress toast exposes a progressbar and finish/fail settle it', () => {
     assert.equal(bar.getAttribute('aria-valuenow'), '100', 'progress is clamped');
     progress.setProgress(50, 'Halfway');
     assert.equal(bar.getAttribute('aria-valuenow'), '50');
+    assert.equal(bar.getAttribute('aria-valuetext'), '50%');
     assert.equal(progress.message, 'Halfway');
 
     progress.finish('Uploaded');

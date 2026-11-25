@@ -220,6 +220,7 @@ export function renderSnapshotProgress(progress = createSnapshotProgress()) {
     bar.setAttribute('aria-valuemin', '0');
     bar.setAttribute('aria-valuemax', '100');
     bar.setAttribute('aria-valuenow', String(model.percent));
+    bar.setAttribute('aria-valuetext', `${model.percent}%`);
     const fill = el('div', 'plexiboard-snapshot-fill');
     fill.style.width = `${model.percent}%`;
     bar.appendChild(fill);
@@ -249,6 +250,7 @@ export function updateSnapshotProgress(root, progress) {
     const bar = root.querySelector('.plexiboard-snapshot-bar');
     if (bar) {
         bar.setAttribute('aria-valuenow', String(model.percent));
+        bar.setAttribute('aria-valuetext', `${model.percent}%`);
         const fill = bar.querySelector('.plexiboard-snapshot-fill');
         if (fill) fill.style.width = `${model.percent}%`;
     }
