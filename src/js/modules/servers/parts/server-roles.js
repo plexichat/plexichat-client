@@ -409,10 +409,10 @@ function renderRolesList(serverId, roles) {
                     <span class="role-count">${permCount} permissions</span>
                 </div>
                 <div class="role-actions">
-                    <button class="icon-btn edit-role-btn" title="Edit role" data-role-id="${escapeAttribute(String(role.id))}">
+                    <button class="icon-btn edit-role-btn" title="Edit role" aria-label="Edit role" data-role-id="${escapeAttribute(String(role.id))}">
                         <i class="ph ph-pencil-simple"></i>
                     </button>
-                    <button class="icon-btn delete-role-btn danger" title="Delete role" data-role-id="${escapeAttribute(String(role.id))}" data-role-name="${escapeAttribute(role.name)}">
+                    <button class="icon-btn delete-role-btn danger" title="Delete role" aria-label="Delete role" data-role-id="${escapeAttribute(String(role.id))}" data-role-name="${escapeAttribute(role.name)}">
                         <i class="ph ph-trash"></i>
                     </button>
                 </div>

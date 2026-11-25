@@ -131,10 +131,10 @@ async function loadServerEmoji(serverId) {
                 <span class="emoji-uploader">by ${escapeHtml(e.uploader_username || 'Unknown')}</span>
             </div>
             <div class="emoji-actions">
-                <button class="icon-btn copy-emoji-btn" title="Copy emoji code" data-code=":${escapeAttribute(e.name)}:">
+                <button class="icon-btn copy-emoji-btn" title="Copy emoji code" aria-label="Copy emoji code" data-code=":${escapeAttribute(e.name)}:">
                     <i class="ph ph-copy-simple"></i>
                 </button>
-                <button class="icon-btn delete-emoji-btn" title="Delete emoji" data-emoji-id="${escapeAttribute(e.id)}" data-emoji-name="${escapeAttribute(e.name)}">
+                <button class="icon-btn delete-emoji-btn" title="Delete emoji" aria-label="Delete emoji" data-emoji-id="${escapeAttribute(e.id)}" data-emoji-name="${escapeAttribute(e.name)}">
                     <i class="ph ph-trash"></i>
                 </button>
             </div>

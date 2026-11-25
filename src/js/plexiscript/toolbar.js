@@ -63,46 +63,46 @@ export function createToolbar(ctx) {
     return (
       '<div class="plexiscript-toolbar" id="' + MODAL_ID + '-toolbar">' +
         '<div class="plexiscript-toolbar-group">' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-undo" title="Undo (Ctrl+Z)"><i class="ph ph-arrow-counter-clockwise"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-redo" title="Redo (Ctrl+Shift+Z)"><i class="ph ph-arrow-clockwise"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-undo" title="Undo (Ctrl+Z)" aria-label="Undo (Ctrl+Z)"><i class="ph ph-arrow-counter-clockwise"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo (Ctrl+Shift+Z)"><i class="ph ph-arrow-clockwise"></i></button>' +
         '</div>' +
         '<div class="plexiscript-toolbar-group">' +
-          '<select class="plexiscript-tb-select" id="' + MODAL_ID + '-language" title="Language">' + langOptions.join("") + '</select>' +
-          '<select class="plexiscript-tb-select" id="' + MODAL_ID + '-theme" title="Theme">' + themeOptions.join("") + '</select>' +
+          '<select class="plexiscript-tb-select" id="' + MODAL_ID + '-language" title="Language" aria-label="Language">' + langOptions.join("") + '</select>' +
+          '<select class="plexiscript-tb-select" id="' + MODAL_ID + '-theme" title="Theme" aria-label="Theme">' + themeOptions.join("") + '</select>' +
         '</div>' +
         '<div class="plexiscript-toolbar-group">' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-save" title="Save (Ctrl+S)"><i class="ph ph-floppy-disk"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-download" title="Download"><i class="ph ph-download-simple"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-print" title="Print (Ctrl+P)"><i class="ph ph-printer"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-save" title="Save (Ctrl+S)" aria-label="Save (Ctrl+S)"><i class="ph ph-floppy-disk"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-download" title="Download" aria-label="Download"><i class="ph ph-download-simple"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-print" title="Print (Ctrl+P)" aria-label="Print (Ctrl+P)"><i class="ph ph-printer"></i></button>' +
         '</div>' +
         '<div class="plexiscript-toolbar-group">' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-lines" title="Line Numbers"><i class="ph ph-number-square-eight"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-wrap" title="Word Wrap"><i class="ph ph-text-aa"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-minimap" title="Minimap"><i class="ph ph-map-trifold"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-split-view" title="Split editor"><i class="ph ph-columns"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-lines" title="Line Numbers" aria-label="Line Numbers"><i class="ph ph-number-square-eight"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-wrap" title="Word Wrap" aria-label="Word Wrap"><i class="ph ph-text-aa"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-minimap" title="Minimap" aria-label="Minimap"><i class="ph ph-map-trifold"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-split-view" title="Split editor" aria-label="Split editor"><i class="ph ph-columns"></i></button>' +
         '</div>' +
         '<div class="plexiscript-toolbar-group">' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-find" title="Find (Ctrl+F)"><i class="ph ph-magnifying-glass"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-replace" title="Replace (Ctrl+H)"><i class="ph ph-arrows-left-right"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-find" title="Find (Ctrl+F)" aria-label="Find (Ctrl+F)"><i class="ph ph-magnifying-glass"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-replace" title="Replace (Ctrl+H)" aria-label="Replace (Ctrl+H)"><i class="ph ph-arrows-left-right"></i></button>' +
         '</div>' +
         '<div class="plexiscript-toolbar-group">' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-run" title="Run (sandboxed)"><i class="ph ph-play"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-debug" title="Debug with breakpoints"><i class="ph ph-bug"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-breakpoint" title="Toggle breakpoint (F9)"><i class="ph ph-circle-dashed"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-terminal-toggle" title="Toggle terminal"><i class="ph ph-terminal"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-run" title="Run (sandboxed)" aria-label="Run (sandboxed)"><i class="ph ph-play"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-debug" title="Debug with breakpoints" aria-label="Debug with breakpoints"><i class="ph ph-bug"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-breakpoint" title="Toggle breakpoint (F9)" aria-label="Toggle breakpoint (F9)"><i class="ph ph-circle-dashed"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-terminal-toggle" title="Toggle terminal" aria-label="Toggle terminal"><i class="ph ph-terminal"></i></button>' +
         '</div>' +
         '<div class="plexiscript-toolbar-group">' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-new-file" title="New file"><i class="ph ph-file-plus"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-quick-open" title="Quick open (Ctrl+P)"><i class="ph ph-magnifying-glass"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-open-file" title="Open file from disk"><i class="ph ph-folder-open"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-open-stash" title="Open file from PlexiStash"><i class="ph ph-archive"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-save-stash" title="Save to PlexiStash"><i class="ph ph-cloud-arrow-up"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-commit" title="Commit (local version control)"><i class="ph ph-git-commit"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-new-file" title="New file" aria-label="New file"><i class="ph ph-file-plus"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-quick-open" title="Quick open (Ctrl+P)" aria-label="Quick open (Ctrl+P)"><i class="ph ph-magnifying-glass"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-open-file" title="Open file from disk" aria-label="Open file from disk"><i class="ph ph-folder-open"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-open-stash" title="Open file from PlexiStash" aria-label="Open file from PlexiStash"><i class="ph ph-archive"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-save-stash" title="Save to PlexiStash" aria-label="Save to PlexiStash"><i class="ph ph-cloud-arrow-up"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-commit" title="Commit (local version control)" aria-label="Commit (local version control)"><i class="ph ph-git-commit"></i></button>' +
         '</div>' +
         '<div class="plexiscript-toolbar-group">' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-font-minus" title="Decrease font size"><i class="ph ph-minus"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-font-minus" title="Decrease font size" aria-label="Decrease font size"><i class="ph ph-minus"></i></button>' +
           '<span class="plexiscript-tb-label" id="' + MODAL_ID + '-font-label">' + state.fontSize + '</span>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-font-plus" title="Increase font size"><i class="ph ph-plus"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-font-plus" title="Increase font size" aria-label="Increase font size"><i class="ph ph-plus"></i></button>' +
         '</div>' +
       '</div>'
     );

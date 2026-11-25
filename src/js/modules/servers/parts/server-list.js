@@ -537,7 +537,7 @@ function renderChannelList(serverId) {
     addChannelBtn.className = 'channel-category';
     addChannelBtn.innerHTML = `
         <span>Channels</span>
-        <button class="add-channel-btn" title="Create Channel">
+        <button class="add-channel-btn" title="Create Channel" aria-label="Create Channel">
             <i class="ph ph-plus"></i>
         </button>
     `;

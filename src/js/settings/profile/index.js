@@ -83,10 +83,10 @@ export function showAvatarPreviewModal(file) {
                             <input type="range" id="avatar-zoom" aria-label="Avatar zoom" min="1" max="3" step="0.1" value="1">
                         </div>
                         <div class="avatar-position-controls">
-                            <button type="button" class="avatar-position-btn" data-dir="up" title="Move up"><i class="ph ph-arrow-up"></i></button>
-                            <button type="button" class="avatar-position-btn" data-dir="left" title="Move left"><i class="ph ph-arrow-left"></i></button>
-                            <button type="button" class="avatar-position-btn" data-dir="right" title="Move right"><i class="ph ph-arrow-right"></i></button>
-                            <button type="button" class="avatar-position-btn" data-dir="down" title="Move down"><i class="ph ph-arrow-down"></i></button>
+                            <button type="button" class="avatar-position-btn" data-dir="up" title="Move up" aria-label="Move up"><i class="ph ph-arrow-up"></i></button>
+                            <button type="button" class="avatar-position-btn" data-dir="left" title="Move left" aria-label="Move left"><i class="ph ph-arrow-left"></i></button>
+                            <button type="button" class="avatar-position-btn" data-dir="right" title="Move right" aria-label="Move right"><i class="ph ph-arrow-right"></i></button>
+                            <button type="button" class="avatar-position-btn" data-dir="down" title="Move down" aria-label="Move down"><i class="ph ph-arrow-down"></i></button>
                         </div>
                         <p class="avatar-position-hint">
                             Drag the image or use arrows to position

@@ -213,8 +213,8 @@ export function createModalUi(ctx) {
             "</div>" +
             '<div class="plexiscribe-header-actions">' +
               '<span id="' + MODAL_ID + '-live" class="artifact-editor-live"></span>' +
-              '<button class="icon-btn" id="' + MODAL_ID + '-print" title="Print"><i class="ph ph-printer"></i></button>' +
-              '<button class="icon-btn" data-close title="Close"><i class="ph ph-x"></i></button>' +
+              '<button class="icon-btn" id="' + MODAL_ID + '-print" title="Print" aria-label="Print"><i class="ph ph-printer"></i></button>' +
+              '<button class="icon-btn" data-close title="Close" aria-label="Close"><i class="ph ph-x"></i></button>' +
             "</div>" +
           "</div>" +
           contentHtml +

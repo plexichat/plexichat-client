@@ -66,50 +66,50 @@ export function createLifecycle(ctx) {
            '<label for="' + MODAL_ID + '-width"><i class="ph ph-circle"></i></label>' +
            '<input type="range" id="' + MODAL_ID + '-width" min="1" max="20" value="3">' +
          '</div>' +
-         '<button id="' + MODAL_ID + '-tool-pen" class="whiteboard-tool-btn active" title="Pen"><i class="ph ph-pencil-simple"></i></button>' +
-         '<button id="' + MODAL_ID + '-tool-select" class="whiteboard-tool-btn" title="Select / move / resize"><i class="ph ph-cursor"></i></button>' +
-         '<button id="' + MODAL_ID + '-tool-connector" class="whiteboard-tool-btn" title="Connector"><i class="ph ph-arrows-left-right"></i></button>' +
-         '<button id="' + MODAL_ID + '-tool-frame" class="whiteboard-tool-btn" title="Frame / section"><i class="ph ph-frame-corners"></i></button>' +
-         '<button id="' + MODAL_ID + '-undo" class="whiteboard-tool-btn" title="Undo"><i class="ph ph-arrow-counter-clockwise"></i></button>' +
-         '<button id="' + MODAL_ID + '-redo" class="whiteboard-tool-btn" title="Redo"><i class="ph ph-arrow-clockwise"></i></button>' +
-         '<button id="' + MODAL_ID + '-clear" class="whiteboard-tool-btn" title="Clear"><i class="ph ph-trash"></i></button>' +
-          '<button id="' + MODAL_ID + '-save" class="whiteboard-tool-btn" title="Save snapshot"><i class="ph ph-floppy-disk"></i></button>' +
-          '<button id="' + MODAL_ID + '-export-png" class="whiteboard-tool-btn" title="Export PNG"><i class="ph ph-image"></i></button>' +
-          '<button id="' + MODAL_ID + '-export-jpeg" class="whiteboard-tool-btn" title="Export JPEG"><i class="ph ph-file-jpg"></i></button>' +
-          '<button id="' + MODAL_ID + '-export-svg" class="whiteboard-tool-btn" title="Export SVG"><i class="ph ph-bezier-curve"></i></button>' +
-          '<button id="' + MODAL_ID + '-print" class="whiteboard-tool-btn" title="Print"><i class="ph ph-printer"></i></button>' +
+         '<button id="' + MODAL_ID + '-tool-pen" class="whiteboard-tool-btn active" title="Pen" aria-label="Pen"><i class="ph ph-pencil-simple"></i></button>' +
+         '<button id="' + MODAL_ID + '-tool-select" class="whiteboard-tool-btn" title="Select / move / resize" aria-label="Select / move / resize"><i class="ph ph-cursor"></i></button>' +
+         '<button id="' + MODAL_ID + '-tool-connector" class="whiteboard-tool-btn" title="Connector" aria-label="Connector"><i class="ph ph-arrows-left-right"></i></button>' +
+         '<button id="' + MODAL_ID + '-tool-frame" class="whiteboard-tool-btn" title="Frame / section" aria-label="Frame / section"><i class="ph ph-frame-corners"></i></button>' +
+         '<button id="' + MODAL_ID + '-undo" class="whiteboard-tool-btn" title="Undo" aria-label="Undo"><i class="ph ph-arrow-counter-clockwise"></i></button>' +
+         '<button id="' + MODAL_ID + '-redo" class="whiteboard-tool-btn" title="Redo" aria-label="Redo"><i class="ph ph-arrow-clockwise"></i></button>' +
+         '<button id="' + MODAL_ID + '-clear" class="whiteboard-tool-btn" title="Clear" aria-label="Clear"><i class="ph ph-trash"></i></button>' +
+          '<button id="' + MODAL_ID + '-save" class="whiteboard-tool-btn" title="Save snapshot" aria-label="Save snapshot"><i class="ph ph-floppy-disk"></i></button>' +
+          '<button id="' + MODAL_ID + '-export-png" class="whiteboard-tool-btn" title="Export PNG" aria-label="Export PNG"><i class="ph ph-image"></i></button>' +
+          '<button id="' + MODAL_ID + '-export-jpeg" class="whiteboard-tool-btn" title="Export JPEG" aria-label="Export JPEG"><i class="ph ph-file-jpg"></i></button>' +
+          '<button id="' + MODAL_ID + '-export-svg" class="whiteboard-tool-btn" title="Export SVG" aria-label="Export SVG"><i class="ph ph-bezier-curve"></i></button>' +
+          '<button id="' + MODAL_ID + '-print" class="whiteboard-tool-btn" title="Print" aria-label="Print"><i class="ph ph-printer"></i></button>' +
           '<input type="file" id="' + MODAL_ID + '-import-file" accept=".plexiboard" style="display:none">' +
-          '<button id="' + MODAL_ID + '-import" class="whiteboard-tool-btn" title="Import .plexiboard"><i class="ph ph-folder-open"></i></button>' +
-          '<button id="' + MODAL_ID + '-templates-btn" class="whiteboard-tool-btn" title="Templates"><i class="ph ph-shapes"></i></button>' +
-          '<button id="' + MODAL_ID + '-zoom-out" class="whiteboard-tool-btn" title="Zoom out"><i class="ph ph-minus"></i></button>' +
+          '<button id="' + MODAL_ID + '-import" class="whiteboard-tool-btn" title="Import .plexiboard" aria-label="Import .plexiboard"><i class="ph ph-folder-open"></i></button>' +
+          '<button id="' + MODAL_ID + '-templates-btn" class="whiteboard-tool-btn" title="Templates" aria-label="Templates"><i class="ph ph-shapes"></i></button>' +
+          '<button id="' + MODAL_ID + '-zoom-out" class="whiteboard-tool-btn" title="Zoom out" aria-label="Zoom out"><i class="ph ph-minus"></i></button>' +
           '<span class="whiteboard-zoom-level" id="' + MODAL_ID + '-zoom-level">100%</span>' +
-          '<button id="' + MODAL_ID + '-zoom-in" class="whiteboard-tool-btn" title="Zoom in"><i class="ph ph-plus"></i></button>' +
-          '<button id="' + MODAL_ID + '-zoom-reset" class="whiteboard-tool-btn" title="Reset view"><i class="ph ph-crosshair"></i></button>' +
+          '<button id="' + MODAL_ID + '-zoom-in" class="whiteboard-tool-btn" title="Zoom in" aria-label="Zoom in"><i class="ph ph-plus"></i></button>' +
+          '<button id="' + MODAL_ID + '-zoom-reset" class="whiteboard-tool-btn" title="Reset view" aria-label="Reset view"><i class="ph ph-crosshair"></i></button>' +
           '<span class="whiteboard-status" id="' + MODAL_ID + '-status">Connected</span>' +
           '<span class="whiteboard-participants" id="' + MODAL_ID + '-participants"></span>' +
          '<span class="whiteboard-readonly-badge hidden" id="' + MODAL_ID + '-readonly"><i class="ph ph-lock"></i> Read-only</span>' +
        '</div>' +
        '<div class="whiteboard-toolbar whiteboard-toolbar-arrange">' +
-         '<button id="' + MODAL_ID + '-group" class="whiteboard-tool-btn" title="Group selection"><i class="ph ph-copy-simple"></i></button>' +
-         '<button id="' + MODAL_ID + '-ungroup" class="whiteboard-tool-btn" title="Ungroup"><i class="ph ph-scissors"></i></button>' +
+         '<button id="' + MODAL_ID + '-group" class="whiteboard-tool-btn" title="Group selection" aria-label="Group selection"><i class="ph ph-copy-simple"></i></button>' +
+         '<button id="' + MODAL_ID + '-ungroup" class="whiteboard-tool-btn" title="Ungroup" aria-label="Ungroup"><i class="ph ph-scissors"></i></button>' +
          '<span class="whiteboard-toolbar-sep"></span>' +
-         '<button id="' + MODAL_ID + '-align-left" class="whiteboard-tool-btn" title="Align left"><i class="ph ph-text-align-left"></i></button>' +
-         '<button id="' + MODAL_ID + '-align-center" class="whiteboard-tool-btn" title="Align center"><i class="ph ph-text-align-center"></i></button>' +
-         '<button id="' + MODAL_ID + '-align-right" class="whiteboard-tool-btn" title="Align right"><i class="ph ph-text-align-right"></i></button>' +
-         '<button id="' + MODAL_ID + '-align-top" class="whiteboard-tool-btn" title="Align top"><i class="ph ph-text-align-justify"></i></button>' +
-         '<button id="' + MODAL_ID + '-align-middle" class="whiteboard-tool-btn" title="Align middle"><i class="ph ph-rows"></i></button>' +
-         '<button id="' + MODAL_ID + '-align-bottom" class="whiteboard-tool-btn" title="Align bottom"><i class="ph ph-text-align-bottom"></i></button>' +
+         '<button id="' + MODAL_ID + '-align-left" class="whiteboard-tool-btn" title="Align left" aria-label="Align left"><i class="ph ph-text-align-left"></i></button>' +
+         '<button id="' + MODAL_ID + '-align-center" class="whiteboard-tool-btn" title="Align center" aria-label="Align center"><i class="ph ph-text-align-center"></i></button>' +
+         '<button id="' + MODAL_ID + '-align-right" class="whiteboard-tool-btn" title="Align right" aria-label="Align right"><i class="ph ph-text-align-right"></i></button>' +
+         '<button id="' + MODAL_ID + '-align-top" class="whiteboard-tool-btn" title="Align top" aria-label="Align top"><i class="ph ph-text-align-justify"></i></button>' +
+         '<button id="' + MODAL_ID + '-align-middle" class="whiteboard-tool-btn" title="Align middle" aria-label="Align middle"><i class="ph ph-rows"></i></button>' +
+         '<button id="' + MODAL_ID + '-align-bottom" class="whiteboard-tool-btn" title="Align bottom" aria-label="Align bottom"><i class="ph ph-text-align-bottom"></i></button>' +
          '<span class="whiteboard-toolbar-sep"></span>' +
-         '<button id="' + MODAL_ID + '-distribute-h" class="whiteboard-tool-btn" title="Distribute horizontally"><i class="ph ph-columns"></i></button>' +
-         '<button id="' + MODAL_ID + '-distribute-v" class="whiteboard-tool-btn" title="Distribute vertically"><i class="ph ph-rows"></i></button>' +
+         '<button id="' + MODAL_ID + '-distribute-h" class="whiteboard-tool-btn" title="Distribute horizontally" aria-label="Distribute horizontally"><i class="ph ph-columns"></i></button>' +
+         '<button id="' + MODAL_ID + '-distribute-v" class="whiteboard-tool-btn" title="Distribute vertically" aria-label="Distribute vertically"><i class="ph ph-rows"></i></button>' +
          '<span class="whiteboard-toolbar-sep"></span>' +
-         '<button id="' + MODAL_ID + '-duplicate" class="whiteboard-tool-btn" title="Duplicate (Ctrl+D)"><i class="ph ph-copy"></i></button>' +
-         '<button id="' + MODAL_ID + '-front" class="whiteboard-tool-btn" title="Bring to front"><i class="ph ph-arrow-elbow-down-right"></i></button>' +
-         '<button id="' + MODAL_ID + '-back" class="whiteboard-tool-btn" title="Send to back"><i class="ph ph-arrow-elbow-up-left"></i></button>' +
+         '<button id="' + MODAL_ID + '-duplicate" class="whiteboard-tool-btn" title="Duplicate (Ctrl+D)" aria-label="Duplicate (Ctrl+D)"><i class="ph ph-copy"></i></button>' +
+         '<button id="' + MODAL_ID + '-front" class="whiteboard-tool-btn" title="Bring to front" aria-label="Bring to front"><i class="ph ph-arrow-elbow-down-right"></i></button>' +
+         '<button id="' + MODAL_ID + '-back" class="whiteboard-tool-btn" title="Send to back" aria-label="Send to back"><i class="ph ph-arrow-elbow-up-left"></i></button>' +
          '<span class="whiteboard-toolbar-sep"></span>' +
          '<input type="file" id="' + MODAL_ID + '-image-file" accept="image/*" style="display:none">' +
-         '<button id="' + MODAL_ID + '-image" class="whiteboard-tool-btn" title="Embed image"><i class="ph ph-image"></i></button>' +
-         '<button id="' + MODAL_ID + '-minimap-btn" class="whiteboard-tool-btn active" title="Toggle minimap"><i class="ph ph-map-trifold"></i></button>' +
+         '<button id="' + MODAL_ID + '-image" class="whiteboard-tool-btn" title="Embed image" aria-label="Embed image"><i class="ph ph-image"></i></button>' +
+         '<button id="' + MODAL_ID + '-minimap-btn" class="whiteboard-tool-btn active" title="Toggle minimap" aria-label="Toggle minimap"><i class="ph ph-map-trifold"></i></button>' +
          '<span class="whiteboard-hint">Shift+click / drag: multi-select</span>' +
        '</div>' +
        '<div class="whiteboard-stage">' +
@@ -144,21 +144,21 @@ export function createLifecycle(ctx) {
          '<div class="whiteboard-toolbar" style="padding:8px 12px;display:flex;align-items:center;gap:8px;border-bottom:1px solid #2a2a36;flex-shrink:0;">' +
            '<div class="whiteboard-field"><label for="' + MODAL_ID + '-color"><i class="ph ph-palette"></i></label><input type="color" id="' + MODAL_ID + '-color" value="#e6e6e6"></div>' +
            '<div class="whiteboard-field"><label for="' + MODAL_ID + '-width"><i class="ph ph-circle"></i></label><input type="range" id="' + MODAL_ID + '-width" min="1" max="20" value="3"></div>' +
-           '<button id="' + MODAL_ID + '-undo" class="whiteboard-tool-btn" title="Undo"><i class="ph ph-arrow-counter-clockwise"></i></button>' +
-           '<button id="' + MODAL_ID + '-redo" class="whiteboard-tool-btn" title="Redo"><i class="ph ph-arrow-clockwise"></i></button>' +
-           '<button id="' + MODAL_ID + '-clear" class="whiteboard-tool-btn" title="Clear"><i class="ph ph-trash"></i></button>' +
-            '<button id="' + MODAL_ID + '-save" class="whiteboard-tool-btn" title="Save snapshot"><i class="ph ph-floppy-disk"></i></button>' +
-            '<button id="' + MODAL_ID + '-export-png" class="whiteboard-tool-btn" title="Export PNG"><i class="ph ph-image"></i></button>' +
-            '<button id="' + MODAL_ID + '-export-jpeg" class="whiteboard-tool-btn" title="Export JPEG"><i class="ph ph-file-jpg"></i></button>' +
-          '<button id="' + MODAL_ID + '-export-svg" class="whiteboard-tool-btn" title="Export SVG"><i class="ph ph-bezier-curve"></i></button>' +
-            '<button id="' + MODAL_ID + '-print" class="whiteboard-tool-btn" title="Print"><i class="ph ph-printer"></i></button>' +
+           '<button id="' + MODAL_ID + '-undo" class="whiteboard-tool-btn" title="Undo" aria-label="Undo"><i class="ph ph-arrow-counter-clockwise"></i></button>' +
+           '<button id="' + MODAL_ID + '-redo" class="whiteboard-tool-btn" title="Redo" aria-label="Redo"><i class="ph ph-arrow-clockwise"></i></button>' +
+           '<button id="' + MODAL_ID + '-clear" class="whiteboard-tool-btn" title="Clear" aria-label="Clear"><i class="ph ph-trash"></i></button>' +
+            '<button id="' + MODAL_ID + '-save" class="whiteboard-tool-btn" title="Save snapshot" aria-label="Save snapshot"><i class="ph ph-floppy-disk"></i></button>' +
+            '<button id="' + MODAL_ID + '-export-png" class="whiteboard-tool-btn" title="Export PNG" aria-label="Export PNG"><i class="ph ph-image"></i></button>' +
+            '<button id="' + MODAL_ID + '-export-jpeg" class="whiteboard-tool-btn" title="Export JPEG" aria-label="Export JPEG"><i class="ph ph-file-jpg"></i></button>' +
+          '<button id="' + MODAL_ID + '-export-svg" class="whiteboard-tool-btn" title="Export SVG" aria-label="Export SVG"><i class="ph ph-bezier-curve"></i></button>' +
+            '<button id="' + MODAL_ID + '-print" class="whiteboard-tool-btn" title="Print" aria-label="Print"><i class="ph ph-printer"></i></button>' +
             '<input type="file" id="' + MODAL_ID + '-import-file" accept=".plexiboard" style="display:none">' +
-            '<button id="' + MODAL_ID + '-import" class="whiteboard-tool-btn" title="Import .plexiboard"><i class="ph ph-folder-open"></i></button>' +
-            '<button id="' + MODAL_ID + '-templates-btn" class="whiteboard-tool-btn" title="Templates"><i class="ph ph-shapes"></i></button>' +
-            '<button id="' + MODAL_ID + '-zoom-out" class="whiteboard-tool-btn" title="Zoom out"><i class="ph ph-minus"></i></button>' +
+            '<button id="' + MODAL_ID + '-import" class="whiteboard-tool-btn" title="Import .plexiboard" aria-label="Import .plexiboard"><i class="ph ph-folder-open"></i></button>' +
+            '<button id="' + MODAL_ID + '-templates-btn" class="whiteboard-tool-btn" title="Templates" aria-label="Templates"><i class="ph ph-shapes"></i></button>' +
+            '<button id="' + MODAL_ID + '-zoom-out" class="whiteboard-tool-btn" title="Zoom out" aria-label="Zoom out"><i class="ph ph-minus"></i></button>' +
             '<span class="whiteboard-zoom-level" id="' + MODAL_ID + '-zoom-level">100%</span>' +
-            '<button id="' + MODAL_ID + '-zoom-in" class="whiteboard-tool-btn" title="Zoom in"><i class="ph ph-plus"></i></button>' +
-            '<button id="' + MODAL_ID + '-zoom-reset" class="whiteboard-tool-btn" title="Reset view"><i class="ph ph-crosshair"></i></button>' +
+            '<button id="' + MODAL_ID + '-zoom-in" class="whiteboard-tool-btn" title="Zoom in" aria-label="Zoom in"><i class="ph ph-plus"></i></button>' +
+            '<button id="' + MODAL_ID + '-zoom-reset" class="whiteboard-tool-btn" title="Reset view" aria-label="Reset view"><i class="ph ph-crosshair"></i></button>' +
             '<span class="whiteboard-status" id="' + MODAL_ID + '-status">Connected</span>' +
             '<span class="whiteboard-participants" id="' + MODAL_ID + '-participants"></span>' +
            '<span class="whiteboard-readonly-badge hidden" id="' + MODAL_ID + '-readonly"><i class="ph ph-lock"></i> Read-only</span>' +

@@ -67,10 +67,10 @@ _setupVoiceUI() {
                     <button class="voice-btn" id="voice-screen-btn" title="Share Screen" aria-label="Share Screen" aria-pressed="false">
                         <i class="ph ph-monitor"></i>
                     </button>
-                    <button class="voice-btn" id="voice-fullscreen-btn" title="Fullscreen Video">
+                    <button class="voice-btn" id="voice-fullscreen-btn" title="Fullscreen Video" aria-label="Fullscreen Video">
                         <i class="ph ph-arrows-out"></i>
                     </button>
-                    <button class="voice-btn danger" id="voice-disconnect-btn" title="Disconnect">
+                    <button class="voice-btn danger" id="voice-disconnect-btn" title="Disconnect" aria-label="Disconnect">
                         <i class="ph ph-phone-slash"></i>
                     </button>
                 </div>

@@ -22,8 +22,8 @@ export function createFriendRequestItem(rel) {
             ${messageHtml}
         </div>
         <div class="friend-actions">
-            <button class="btn-accept" title="Accept"><i class="ph ph-check"></i></button>
-            <button class="btn-decline" title="Decline"><i class="ph ph-x"></i></button>
+            <button class="btn-accept" title="Accept" aria-label="Accept"><i class="ph ph-check"></i></button>
+            <button class="btn-decline" title="Decline" aria-label="Decline"><i class="ph ph-x"></i></button>
         </div>
     `;
 

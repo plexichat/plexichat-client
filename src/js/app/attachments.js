@@ -87,7 +87,7 @@ export function renderAttachmentPreviews() {
                         <span class="file-name" title="${escapeAttribute(file.name)}">${escapeHtml(file.name)}</span>
                         <span class="file-size">${fileSize}</span>
                     </div>
-                    <button class="remove-attachment" type="button" data-remove-index="${index}" title="Remove attachment">&times;</button>
+                    <button class="remove-attachment" type="button" data-remove-index="${index}" title="Remove attachment" aria-label="Remove attachment">&times;</button>
                 </div>
             `;
       } else {
@@ -100,7 +100,7 @@ export function renderAttachmentPreviews() {
                         <span class="file-name" title="${escapeAttribute(file.name)}">${escapeHtml(file.name)}</span>
                         <span class="file-size">${fileSize}</span>
                     </div>
-                    <button class="remove-attachment" type="button" data-remove-index="${index}" title="Remove attachment">&times;</button>
+                    <button class="remove-attachment" type="button" data-remove-index="${index}" title="Remove attachment" aria-label="Remove attachment">&times;</button>
                 </div>
             `;
       }

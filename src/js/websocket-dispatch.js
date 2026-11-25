@@ -253,7 +253,7 @@ export function handleGatewayDispatch(manager, eventType, data) {
                                 <div class="feature-item-preview">${escapeHtml((data.message_content || '').substring(0, 120))}</div>
                                 <div class="feature-item-meta">${typeof formatTimestamp === 'function' ? formatTimestamp(data.created_at) : ''}</div>
                             </div>
-                            <button class="icon-btn feature-item-remove" data-bookmark-msg-id="${escapeGatewayAttr(data.message_id)}" title="Remove bookmark">&times;</button>
+                            <button class="icon-btn feature-item-remove" data-bookmark-msg-id="${escapeGatewayAttr(data.message_id)}" title="Remove bookmark" aria-label="Remove bookmark">&times;</button>
                         `;
                         const removeBtn = item.querySelector('.feature-item-remove');
                         if (removeBtn && typeof PlexiAPI !== 'undefined') {
