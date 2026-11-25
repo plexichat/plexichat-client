@@ -605,16 +605,16 @@ function openServerSettings(server) {
                                     </div>
 
                                     <div class="form-group">
-                                        <label for="automod-applied-roles">Applied Roles</label>
-                                        <div id="automod-applied-roles-list" class="checkbox-group role-selector-list">
+                                        <label id="automod-applied-roles-label">Applied Roles</label>
+                                        <div id="automod-applied-roles-list" class="checkbox-group role-selector-list" role="group" aria-labelledby="automod-applied-roles-label">
                                             <!-- Dynamically populated -->
                                         </div>
                                         <p class="settings-hint">Select which roles this rule applies to. If none selected, applies to everyone (including owners/admins unless exempt).</p>
                                     </div>
 
                                     <div class="form-group">
-                                        <label>Actions</label>
-                                        <div class="checkbox-group">
+                                        <label id="automod-actions-label">Actions</label>
+                                        <div class="checkbox-group" role="group" aria-labelledby="automod-actions-label">
                                             <label class="checkbox-label"><input type="checkbox" class="automod-action-check" value="delete_message" checked> Delete Message</label>
                                             <label class="checkbox-label"><input type="checkbox" class="automod-action-check" value="alert_moderators" checked> Alert Moderators</label>
                                             <label class="checkbox-label"><input type="checkbox" class="automod-action-check" value="timeout_user" id="automod-action-timeout-check"> Timeout User</label>

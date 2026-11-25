@@ -1,7 +1,7 @@
-// A11y regression: the Channel Settings panel of the server settings modal
-// rendered two <select> controls with only a surrounding heading and hint -- no
-// <label for>, aria-label or aria-labelledby -- so assistive tech announced an
-// unnamed combobox. Each select now has a visible, distinct <label for>.
+// A11y regression: the Channel Settings panel rendered two <select> controls
+// with only a heading and hint (no <label for>/aria-label/aria-labelledby), and
+// the AutoMod "Applied Roles" / "Actions" checkbox sets sat in unlabelled
+// containers. Every grouped control now exposes a programmatic name.
 // Scalar/attribute source assertions only; no DOM deep-diff (see
 // scripts/run-node-test.mjs for why deep diffs are unsafe here).
 import test from 'node:test';
@@ -42,4 +42,24 @@ test('the two channel-setting selects have distinct label text', () => {
     });
     assert.ok(labels.every((text) => text.length > 0), 'both labels carry visible text');
     assert.notEqual(labels[0], labels[1], 'repeated control groups have distinct labels');
+});
+
+for (const [labelId, labelText, groupId, groupClass] of [
+    ['automod-applied-roles-label', 'Applied Roles', 'automod-applied-roles-list', 'role-selector-list'],
+    ['automod-actions-label', 'Actions', null, 'checkbox-group'],
+]) {
+    test(`AutoMod "${labelText}" checkbox set is a labelled group`, () => {
+        const labelRe = new RegExp(`<label\\b[^>]*\\bid="${labelId}"[^>]*>\\s*${labelText}\\s*<\\/label\\s*>`, 'i');
+        assert.match(SRC, labelRe, `visible label id="${labelId}" carries "${labelText}"`);
+        const groupRe = groupId
+            ? new RegExp(`<div\\b[^>]*\\bid="${groupId}"[^>]*role="group"[^>]*aria-labelledby="${labelId}"[^>]*>`, 'i')
+            : new RegExp(`<div\\b[^>]*class="${groupClass}"[^>]*role="group"[^>]*aria-labelledby="${labelId}"[^>]*>`, 'i');
+        assert.match(SRC, groupRe, `the ${labelText} checkbox container exposes role="group" and names its label`);
+    });
+}
+
+test('AutoMod group label ids are unique and resolvable', () => {
+    for (const id of ['automod-applied-roles-label', 'automod-actions-label']) {
+        assert.equal((SRC.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} is unique`);
+    }
 });
