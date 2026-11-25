@@ -48,6 +48,7 @@ function loadComposer() {
     'openPollComposerGlobal', 'clearAttachmentPreviews',
     'renderAttachmentPreviews', 'queueAttachmentError', 'wireInviteCopy',
     'SLASH_COMMANDS', 'SLASH_MODES', 'filterSlashCommands', 'getSlashPopupState',
+    'MentionAutocomplete',
     composerSrc + '\nreturn { setupComposerListeners };',
   );
   const api = run(
@@ -59,6 +60,7 @@ function loadComposer() {
     noop, noop,
     noop, noop, noop, noop, noop,
     SLASH_COMMANDS, SLASH_MODES, filterSlashCommands, getSlashPopupState,
+    { isVisible: false, hide() {}, hasSelection() { return false; }, selectNext() {}, selectPrev() {}, confirmSelection() {} },
   );
 
   document.body.innerHTML =
