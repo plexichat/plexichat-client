@@ -151,9 +151,16 @@ test('scheduled.js posts epoch milliseconds, matching the route validation', () 
         'the selected date is posted as epoch milliseconds',
     );
     assert.doesNotMatch(source, /getTime\(\)\s*\/\s*1000/, 'no seconds conversion survives');
+    // Client-side bounds mirror the server's MIN/MAX_SCHEDULE_AHEAD_MS, so a
+    // time that cannot be accepted never reaches the API (and vice versa).
     assert.match(
         source,
-        /if \(scheduledAt <= Date\.now\(\)\)/,
-        'the future-only guard compares milliseconds with milliseconds',
+        /if \(scheduledAt < now \+ MIN_SCHEDULE_AHEAD_MS\)/,
+        'the minimum-ahead guard compares milliseconds with milliseconds',
+    );
+    assert.match(
+        source,
+        /if \(scheduledAt > now \+ MAX_SCHEDULE_AHEAD_MS\)/,
+        'the maximum-ahead guard compares milliseconds with milliseconds',
     );
 });

@@ -20,6 +20,47 @@ import '../ui/bounded-list.js';
  */
 let scheduledLoadGeneration = 0;
 
+/**
+ * Server-side bounds from ScheduledMessageService (MIN/MAX_SCHEDULE_AHEAD_MS).
+ * Kept in sync here so the form rejects bad times with a clear message instead
+ * of letting the request fail with a generic server error.
+ */
+export const MIN_SCHEDULE_AHEAD_MS = 60_000; // 1 minute
+export const MAX_SCHEDULE_AHEAD_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+
+/**
+ * The `min` on a date input must be the LOCAL calendar date. `toISOString()`
+ * returns the UTC date, which is "tomorrow" for users west of UTC in the
+ * evening (and "yesterday" for users east of UTC early in the morning), so
+ * using it let users pick a past local day or blocked a still-valid one.
+ */
+export function localDateInputValue(date = new Date()) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
+/** Human-readable name of the browser's local zone for the scheduling hint. */
+export function localTimeZoneLabel() {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return zone && typeof zone === 'string'
+        ? zone.replace(/_/g, ' ')
+        : 'your device time zone';
+}
+
+/** Visible label for a non-cancellable row's stored status. */
+export function scheduledStatusLabel(status) {
+    const known = {
+        sent: 'Sent',
+        dispatched: 'Sent',
+        cancelled: 'Cancelled',
+        failed: 'Failed',
+        scheduled: 'Scheduled',
+    };
+    return known[status] || status.charAt(0).toUpperCase() + status.slice(1);
+}
+
 export async function showScheduledMessagesModal() {
     const channelId = AppState.currentChannel?.id;
     const accountId = String(AppState.currentUser?.id ?? '');
@@ -53,6 +94,7 @@ export async function showScheduledMessagesModal() {
                 </div>
                 <div class="modal-body">
                     <button class="btn btn-primary btn-sm" id="create-scheduled-msg-btn" style="margin-bottom:12px;">+ Schedule a Message</button>
+                    <div class="scheduled-timezone-hint" style="margin:-4px 0 12px;color:var(--text-muted);font-size:var(--text-xs);">Times are entered and shown in your local time zone (${escapeHtml(localTimeZoneLabel())}).</div>
                     <div id="scheduled-messages-list" class="feature-list" aria-live="polite"></div>
                 </div>
             </div>
@@ -122,6 +164,15 @@ export async function showScheduledMessagesModal() {
         window.BoundedList.render(list, messages, {
             getKey: (msg, index) => `scheduled:${index}:${String(msg?.id ?? '')}`,
             createItem: (msg) => {
+                // The server only cancels rows still in `pending`. Showing a
+                // cancel button on a sent/cancelled/failed row produced a
+                // guaranteed "Failed to cancel" toast. Treat a missing status
+                // as pending for older servers, and render a plain status
+                // label instead of an action for everything else.
+                const status = String(msg.status || 'pending').toLowerCase();
+                const action = status === 'pending'
+                    ? `<button class="icon-btn feature-item-remove" data-scheduled-id="${escapeAttribute(msg.id)}" title="Cancel scheduled message" aria-label="Cancel scheduled message">&times;</button>`
+                    : `<span class="feature-item-status" title="Cannot cancel a ${escapeAttribute(status)} message">${escapeHtml(scheduledStatusLabel(status))}</span>`;
                 const template = document.createElement('template');
                 template.innerHTML = `
             <div class="feature-list-item" data-scheduled-id="${escapeAttribute(msg.id)}">
@@ -130,7 +181,7 @@ export async function showScheduledMessagesModal() {
                     <div class="feature-item-title">${escapeHtml((msg.content || '').substring(0, 80))}</div>
                     <div class="feature-item-meta">Scheduled for: ${formatTimestamp(msg.scheduled_at)}</div>
                 </div>
-                <button class="icon-btn feature-item-remove" data-scheduled-id="${escapeAttribute(msg.id)}" title="Cancel scheduled message" aria-label="Cancel scheduled message">&times;</button>
+                ${action}
             </div>
         `;
                 return template.content.firstElementChild;
@@ -212,7 +263,7 @@ export function showCreateScheduledMessageForm() {
         <div class="form-row">
             <div class="form-group col">
                 <label>Date</label>
-                <input type="date" id="sched-msg-date" class="form-input" aria-label="Scheduled date" min="${new Date().toISOString().split('T')[0]}">
+                <input type="date" id="sched-msg-date" class="form-input" aria-label="Scheduled date" min="${localDateInputValue()}">
             </div>
             <div class="form-group col">
                 <label>Time</label>
@@ -246,7 +297,16 @@ export function showCreateScheduledMessageForm() {
         // An unparsable date yields NaN, and `NaN <= Date.now()` is false, so
         // the future check alone let it through and the request carried null.
         if (!Number.isFinite(scheduledAt)) { window.showToast('Please pick a valid date and time', 'error'); return; }
-        if (scheduledAt <= Date.now()) { window.showToast('Must be in the future', 'error'); return; }
+        // Match the server's window instead of accepting any future instant:
+        // otherwise a time 30 seconds out (or 8 days out) passes this check and
+        // fails at the API with an opaque "at least 1 minute in the future".
+        const now = Date.now();
+        if (scheduledAt < now + MIN_SCHEDULE_AHEAD_MS) {
+            window.showToast('Please choose a time at least 1 minute from now', 'error'); return;
+        }
+        if (scheduledAt > now + MAX_SCHEDULE_AHEAD_MS) {
+            window.showToast('Scheduled messages can be set at most 7 days in advance', 'error'); return;
+        }
 
         const channelId = AppState.currentChannel?.id;
         if (!channelId) { window.showToast('No channel selected', 'error'); return; }
