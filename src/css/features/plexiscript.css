@@ -437,6 +437,7 @@
   font-size: var(--text-xs);
   color: var(--text-muted);
   white-space: nowrap;
+  cursor: grab;
 }
 
 .plexiscript-file-tab.active {
@@ -450,6 +451,7 @@
 
 .plexiscript-file-tab.dragging {
   opacity: 0.5;
+  cursor: grabbing;
 }
 
 .plexiscript-file-tab-close {
