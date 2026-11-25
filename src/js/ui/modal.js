@@ -261,7 +261,10 @@ export function showForceUsernameChangeModal() {
         });
     }
 
-    modal.classList.remove('hidden');
+    // This is a persistent, forced dialog, so Escape must not dismiss it.
+    // Routing it through openModal still moves focus into the dialog and traps
+    // Tab inside it: a keyboard user cannot be stranded behind the overlay.
+    openModal(modalId);
 }
 
 let _rateLimitModalLastShown = 0;
@@ -371,7 +374,10 @@ export function showAccountSuspendedModal(reason = 'Your account has been suspen
 
     document.getElementById('suspension-reason').textContent = reason;
 
-    modal.classList.remove('hidden');
+    // As with the forced-username dialog this is a hard stop: Escape is
+    // refused by setupModalCloseHandlers because of data-persistent, but the
+    // shared stack still traps Tab and moves focus to the Logout control.
+    openModal(modalId);
 }
 
 /**
@@ -413,10 +419,13 @@ export async function showAutoModAuditModal(violationId) {
         </div>
     `;
 
-    const close = () => modal.classList.add('hidden');
+    // Use the shared modal stack so this dialog is Escape-dismissible and
+    // traps/restores focus like the other non-persistent modals. It used to
+    // toggle `.hidden` directly, leaving focus wherever it was when opened.
+    const close = () => closeModal(modalId);
     modal.querySelector('.modal-overlay')?.addEventListener('click', close);
     modal.querySelectorAll('[data-close]').forEach((btn) => btn.addEventListener('click', close));
-    modal.classList.remove('hidden');
+    openModal(modalId);
 
     const loading = modal.querySelector('#automod-audit-loading');
     const details = modal.querySelector('#automod-audit-details');
