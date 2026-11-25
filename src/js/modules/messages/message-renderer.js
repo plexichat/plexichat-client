@@ -101,6 +101,17 @@ function attachmentDownloadLabel(filename) {
 }
 
 /**
+ * Accessible name for the image preview link. The <img> alt keeps the filename
+ * as the image's own text alternative; the link itself used to have no name at
+ * all, so assistive tech announced only "link" with no hint that activation
+ * opens a preview in a new tab. Pure and derived from this call's filename.
+ */
+function attachmentPreviewLabel(filename) {
+    const name = String(filename || "").trim();
+    return name ? `Preview ${name} in a new tab` : "Preview attachment in a new tab";
+}
+
+/**
  * Hover action bar for a message row. The buttons carry an explicit
  * aria-label because an icon glyph is not an accessible name, and
  * type="button" so a stray form association can never turn them into
@@ -683,7 +694,7 @@ const MessageRenderer = {
         if (imageExts.includes(ext)) {
             setTimeout(() => { if (typeof this.loadSecureMedia === 'function') this.loadSecureMedia(uniqueId, resolvedUrl, 'img'); }, 0);
             return sanitizeMessageHtml(`<div class="attachment attachment-image" data-attachment-url="${escapeAttribute(attrUrl)}" data-attachment-filename="${safeFilename}" data-attachment-hash="${attrHash}">
-                <a href="${escapeAttribute(attrUrl)}" target="_blank" rel="noopener noreferrer" class="attachment-preview-link"><img id="${uniqueId}" src="" alt="${safeFilename}" loading="lazy" class="attachment-preview loading"></a>
+                <a href="${escapeAttribute(attrUrl)}" target="_blank" rel="noopener noreferrer" class="attachment-preview-link" aria-label="${escapeAttribute(attachmentPreviewLabel(filename))}"><img id="${uniqueId}" src="" alt="${safeFilename}" loading="lazy" class="attachment-preview loading"></a>
                 <div class="attachment-actions-overlay"><button class="attachment-report-btn" title="Report Image" aria-label="Report Image" data-url="${escapeAttribute(attrUrl)}"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M14.4 6L14 4H5v17h2v-7h5.6l.4 2h7V6h-5.6z"/></svg></button></div>
                 <div class="attachment-footer"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name" title="Download ${safeFilename}">${safeFilename}</a>${metaHtml}<a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download-btn" title="Download" aria-label="Download"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div>
             </div>`);

@@ -87,7 +87,7 @@ export function renderAttachmentPreviews() {
                         <span class="file-name" title="${escapeAttribute(file.name)}">${escapeHtml(file.name)}</span>
                         <span class="file-size">${fileSize}</span>
                     </div>
-                    <button class="remove-attachment" type="button" data-remove-index="${index}" title="Remove attachment" aria-label="Remove attachment">&times;</button>
+                    <button class="remove-attachment" type="button" data-remove-index="${index}" title="Remove attachment" aria-label="${escapeAttribute(removeAttachmentLabel(file.name, file.size))}">&times;</button>
                 </div>
             `;
       } else {
@@ -100,7 +100,7 @@ export function renderAttachmentPreviews() {
                         <span class="file-name" title="${escapeAttribute(file.name)}">${escapeHtml(file.name)}</span>
                         <span class="file-size">${fileSize}</span>
                     </div>
-                    <button class="remove-attachment" type="button" data-remove-index="${index}" title="Remove attachment" aria-label="Remove attachment">&times;</button>
+                    <button class="remove-attachment" type="button" data-remove-index="${index}" title="Remove attachment" aria-label="${escapeAttribute(removeAttachmentLabel(file.name, file.size))}">&times;</button>
                 </div>
             `;
       }
@@ -132,6 +132,18 @@ export function formatFileSize(bytes) {
   if (bytes < 1024) return bytes + " B";
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
   return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+}
+
+/**
+ * Accessible name for a pending chip's remove button. `title="Remove
+ * attachment"` read identically on every chip, so a screen-reader user could
+ * not tell which queued file a button would drop. Derived only from this
+ * call's arguments, so no account-scoped state can leak between renders.
+ */
+export function removeAttachmentLabel(filename, size) {
+    const name = String(filename || "").trim() || "attachment";
+    const weight = size === null || size === undefined ? "" : ` (${formatFileSize(size)})`;
+    return `Remove ${name}${weight}`;
 }
 
 window.removeAttachment = removeAttachment;
