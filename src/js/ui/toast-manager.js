@@ -5,6 +5,7 @@
  * cleared on manual dismiss, on action click and on manager destruction, so no
  * timer outlives its toast. Newest toasts appear last; the stack is capped.
  */
+import { attachDismissControl, unregisterDismissibleToast } from './toast-dismiss.js';
 
 /**
  * @param {object} [options]
@@ -41,6 +42,7 @@ export function createToastManager(options = {}) {
         const entry = toasts.get(id);
         if (!entry) return false;
         toasts.delete(id);
+        unregisterDismissibleToast(entry.element);
         if (entry.timer !== null) clearTimeout(entry.timer);
         if (entry.cleanup) entry.cleanup();
         if (entry.element.parentNode) entry.element.parentNode.removeChild(entry.element);
@@ -86,6 +88,8 @@ export function createToastManager(options = {}) {
             cleanup = () => action.removeEventListener('click', onClick);
             element.appendChild(action);
         }
+
+        attachDismissControl(element, () => dismiss(id));
 
         ensureRoot().appendChild(element);
 

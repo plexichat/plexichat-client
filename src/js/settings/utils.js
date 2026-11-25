@@ -13,6 +13,7 @@ import { writeLocalSetting } from './storage.js';
 // is immutable and independent of load order, so these helpers are now safe
 // no matter what happens to the global bridge.
 import { escapeHtml, escapeAttribute } from '../ui/sanitize.js';
+import { attachDismissControl, unregisterDismissibleToast } from '../ui/toast-dismiss.js';
 
 /**
  * Escapes HTML special characters in a string
@@ -55,6 +56,19 @@ const ERROR_DURATION = 8000;
 const MAX_LIVE_TOASTS = 8;
 const liveToasts = [];
 
+function dismissEntry(entry) {
+    // Bump the token so a pending auto-dismiss callback cannot act again.
+    entry.token = (entry.token || 0) + 1;
+    const idx = liveToasts.indexOf(entry);
+    if (idx === -1) return false;
+    liveToasts.splice(idx, 1);
+    if (entry.fadeTimer !== null) clearTimeout(entry.fadeTimer);
+    unregisterDismissibleToast(entry.element);
+    entry.element.style.opacity = '0';
+    entry.fadeTimer = setTimeout(() => entry.element.remove(), 300);
+    return true;
+}
+
 function scheduleDismiss(entry) {
     // A token (not a timer id) invalidates a superseded callback. Fake timers
     // reuse ids after reset(), so clearing a stale id can cancel a live timer.
@@ -63,13 +77,7 @@ function scheduleDismiss(entry) {
     const lifetime = entry.type === 'error' ? ERROR_DURATION : DEFAULT_DURATION;
     entry.timer = setTimeout(() => {
         if (entry.token !== token) return; // superseded by a newer occurrence
-        const idx = liveToasts.indexOf(entry);
-        if (idx === -1) return; // already evicted
-        liveToasts.splice(idx, 1);
-        entry.element.style.opacity = '0';
-        entry.fadeTimer = setTimeout(() => {
-            if (entry.token === token) entry.element.remove();
-        }, 300);
+        dismissEntry(entry);
     }, lifetime);
 }
 
@@ -113,6 +121,7 @@ export function showToast(message, type = 'info') {
             // a stale id can alias a live timer under fake timers. The old
             // callback becomes a harmless no-op and the node goes now.
             oldest.token = (oldest.token || 0) + 1;
+            unregisterDismissibleToast(oldest.element);
             oldest.element.remove();
         }
     }
@@ -122,8 +131,13 @@ export function showToast(message, type = 'info') {
     toast.setAttribute('role', 'status');
     toast.setAttribute('aria-live', safeType === 'error' ? 'assertive' : 'polite');
     // The message is always a text node; never route it through an HTML sink.
-    toast.textContent = message;
+    // The empty close button keeps textContent equal to the announced message.
+    const messageEl = document.createElement('span');
+    messageEl.className = 'pcx-toast-message';
+    messageEl.textContent = message;
+    toast.appendChild(messageEl);
     const entry = { element: toast, message, type: safeType, token: 0, timer: null, fadeTimer: null };
+    attachDismissControl(toast, () => dismissEntry(entry));
     liveToasts.push(entry);
     container.appendChild(toast);
     scheduleDismiss(entry);

@@ -131,3 +131,49 @@ test('dismiss resolves the done promise and clear empties the manager', async ()
     manager.clear();
     assert.deepEqual(manager.getToasts(), []);
 });
+
+
+// --- Manual dismissal (WCAG 2.1.1 keyboard + 2.2.1 timing) ---
+function escapeKey() {
+    const event = new window.Event('keydown', { bubbles: true });
+    Object.defineProperty(event, 'key', { value: 'Escape' });
+    return event;
+}
+
+test('close button and Escape dismiss toasts without changing roles or the announcer', () => {
+    const manager = makeManager();
+    const a = manager.show('first', { type: 'info', duration: 0 });
+    const b = manager.show('second', { type: 'error', duration: 0 });
+    const closeA = a.element.querySelector('button[aria-label="Dismiss notification"]');
+    const closeB = b.element.querySelector('button[aria-label="Dismiss notification"]');
+    assert.ok(closeA && closeB);
+    assert.equal(closeB.type, 'button');
+    assert.equal(b.element.getAttribute('role'), 'alert');
+    assert.equal(b.element.getAttribute('aria-live'), 'assertive');
+    assert.equal(b.element.querySelector('.pcx-toast-message').textContent, 'second');
+    assert.ok(manager.announcer.textContent.includes('second'));
+
+    document.dispatchEvent(escapeKey());
+    assert.deepEqual(manager.getToasts(), [a.id], 'newest toast dismissed by Escape');
+    closeA.click();
+    assert.deepEqual(manager.getToasts(), [], 'close button dismisses the remaining toast');
+    manager.clear();
+});
+
+test('dedupe by id is preserved and Escape defers to an open modal', () => {
+    const manager = makeManager();
+    const first = manager.show('same', { id: 'job', duration: 0 });
+    manager.show('same', { id: 'job', duration: 0 });
+    assert.deepEqual(manager.getToasts(), ['job'], 'dedupe by id still holds');
+    assert.equal(first.element.querySelectorAll('button[aria-label="Dismiss notification"]').length, 1);
+
+    const modal = document.createElement('div');
+    modal.className = 'modal';
+    document.body.appendChild(modal);
+    document.dispatchEvent(escapeKey());
+    assert.deepEqual(manager.getToasts(), ['job'], 'modal owns Escape');
+    modal.remove();
+    document.dispatchEvent(escapeKey());
+    assert.deepEqual(manager.getToasts(), []);
+    manager.clear();
+});

@@ -8,6 +8,7 @@
  * lowest-priority (then oldest) toast is dismissed to make room. A dedicated
  * live region announces messages without relying on the visual toast nodes.
  */
+import { attachDismissControl, unregisterDismissibleToast } from './toast-dismiss.js';
 
 export const TOAST_PRIORITY = Object.freeze({ low: 0, normal: 1, high: 2, critical: 3 });
 const DEFAULT_MAX_VISIBLE = 4;
@@ -83,6 +84,7 @@ export function createToastManager(options = {}) {
         const toast = toasts.get(id);
         if (!toast || toast.dismissing) return false;
         toast.dismissing = true;
+        unregisterDismissibleToast(toast.element);
         if (toast.timer) clearTimeout(toast.timer);
         toast.element.classList.add('is-leaving');
         toast.element.setAttribute('aria-hidden', 'true');
@@ -169,6 +171,11 @@ export function createToastManager(options = {}) {
         element.addEventListener('mouseleave', () => makeTimer(toast, options.duration ?? DEFAULT_DURATION));
         element.addEventListener('focusin', () => toast.timer && clearTimeout(toast.timer));
         element.addEventListener('focusout', () => makeTimer(toast, options.duration ?? DEFAULT_DURATION));
+
+        // Keyboard-reachable close button plus the shared Escape handler.
+        // Role/aria-live, the announcer and the auto-dismiss timer are unchanged
+        // by this control; dismiss() above clears the timer as it always has.
+        attachDismissControl(element, () => dismiss(id));
 
         toast.done = new Promise((resolve) => { toast.resolveDone = resolve; });
         toasts.set(id, toast);

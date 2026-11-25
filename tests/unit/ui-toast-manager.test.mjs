@@ -100,3 +100,46 @@ test('shared showActionToast works and dismissAllToasts clears it', () => {
     dismissAllToasts();
     assert.equal(toast.element.parentNode, null);
 });
+
+
+// --- Manual dismissal (WCAG 2.1.1 keyboard + 2.2.1 timing) ---
+function escapeKey() {
+    const event = new window.Event('keydown', { bubbles: true });
+    Object.defineProperty(event, 'key', { value: 'Escape' });
+    return event;
+}
+
+test('close button and Escape dismiss toasts without changing roles or timers', () => {
+    const manager = makeManager({ defaultDuration: 0 });
+    const a = manager.show({ message: 'a' });
+    const b = manager.show({ message: 'b', type: 'error' });
+    const closeA = a.element.querySelector('button[aria-label="Dismiss notification"]');
+    const closeB = b.element.querySelector('button[aria-label="Dismiss notification"]');
+    assert.ok(closeA && closeB);
+    assert.equal(closeB.type, 'button');
+    assert.equal(b.element.getAttribute('role'), 'alert');
+    assert.equal(b.element.getAttribute('aria-live'), 'assertive');
+    assert.equal(b.element.querySelector('.pcx-toast-message').textContent, 'b');
+    const before = document.activeElement;
+    document.dispatchEvent(escapeKey());
+    assert.equal(manager.size, 1, 'newest toast dismissed');
+    assert.notEqual(a.element.parentNode, null);
+    assert.equal(document.activeElement, before, 'focus was not moved or trapped');
+    closeA.click();
+    assert.equal(manager.size, 0);
+    tick(50);
+    assert.equal(manager.size, 0, 'a late auto-dismiss cannot double-remove');
+});
+
+test('modal Escape takes precedence over toast dismissal', () => {
+    const manager = makeManager({ defaultDuration: 0 });
+    manager.show({ message: 'behind modal' });
+    const modal = document.createElement('div');
+    modal.className = 'modal';
+    document.body.appendChild(modal);
+    document.dispatchEvent(escapeKey());
+    assert.equal(manager.size, 1, 'modal owns Escape');
+    modal.remove();
+    document.dispatchEvent(escapeKey());
+    assert.equal(manager.size, 0);
+});

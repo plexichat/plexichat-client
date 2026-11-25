@@ -3,6 +3,7 @@
  * @param {string} message - Message to display
  * @param {string} [type='info'] - Toast type: 'info', 'success', 'error', 'warning'
  */
+import { attachDismissControl, unregisterDismissibleToast } from './toast-dismiss.js';
 
 // `type` is interpolated into the toast's class list, so it must come from a
 // fixed allowlist. An untrusted value containing spaces could otherwise tack
@@ -28,15 +29,22 @@ const liveToasts = [];
 const DEFAULT_DURATION = 3000;
 const ERROR_DURATION = 8000;
 
+function dismissEntry(entry) {
+    const idx = liveToasts.indexOf(entry);
+    if (idx === -1) return false;
+    liveToasts.splice(idx, 1);
+    if (entry.timer !== null) clearTimeout(entry.timer);
+    if (entry.fadeTimer !== null) clearTimeout(entry.fadeTimer);
+    unregisterDismissibleToast(entry.element);
+    entry.element.style.opacity = '0';
+    entry.fadeTimer = setTimeout(() => entry.element.remove(), 300);
+    return true;
+}
+
 function scheduleDismiss(entry) {
     if (entry.timer !== null) clearTimeout(entry.timer);
     const lifetime = entry.type === 'error' ? ERROR_DURATION : DEFAULT_DURATION;
-    entry.timer = setTimeout(() => {
-        const idx = liveToasts.indexOf(entry);
-        if (idx !== -1) liveToasts.splice(idx, 1);
-        entry.element.style.opacity = '0';
-        entry.fadeTimer = setTimeout(() => entry.element.remove(), 300);
-    }, lifetime);
+    entry.timer = setTimeout(() => dismissEntry(entry), lifetime);
 }
 
 export function showToast(message, type = 'info') {
@@ -70,6 +78,7 @@ export function showToast(message, type = 'info') {
         if (oldest) {
             if (oldest.timer !== null) clearTimeout(oldest.timer);
             if (oldest.fadeTimer !== null) clearTimeout(oldest.fadeTimer);
+            unregisterDismissibleToast(oldest.element);
             oldest.element.remove();
         }
     }
@@ -79,8 +88,14 @@ export function showToast(message, type = 'info') {
     toast.setAttribute('role', 'status');
     toast.setAttribute('aria-live', safeType === 'error' ? 'assertive' : 'polite');
     // The message is always a text node; never route it through an HTML sink.
-    toast.textContent = message;
+    // The close button is empty (its glyph is CSS-only), so the toast's
+    // textContent stays exactly the message that was announced.
+    const messageEl = document.createElement('span');
+    messageEl.className = 'pcx-toast-message';
+    messageEl.textContent = message;
+    toast.appendChild(messageEl);
     const entry = { element: toast, message, type: safeType, timer: null, fadeTimer: null };
+    attachDismissControl(toast, () => dismissEntry(entry));
     liveToasts.push(entry);
     container.appendChild(toast);
     scheduleDismiss(entry);

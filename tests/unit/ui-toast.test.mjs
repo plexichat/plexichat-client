@@ -87,3 +87,53 @@ test('the window.showToast bridge cannot be clobbered by page scripts', () => {
     assert.equal(lastToast().textContent, 'secret status');
     assert.equal(replacement.length, 0);
 });
+
+
+// --- Manual dismissal (WCAG 2.1.1 keyboard + 2.2.1 timing) ---
+function escapeKey() {
+    const event = new window.Event('keydown', { bubbles: true });
+    Object.defineProperty(event, 'key', { value: 'Escape' });
+    return event;
+}
+
+test('close button is labelled and dismisses without changing the announcement', () => {
+    showToast('dismiss me', 'error');
+    const toast = lastToast();
+    const close = toast.querySelector('button[aria-label="Dismiss notification"]');
+    assert.ok(close, 'close button is present');
+    assert.equal(close.type, 'button');
+    assert.equal(close.textContent, '', 'glyph is CSS-only, so the message is unchanged');
+    assert.equal(toast.textContent, 'dismiss me');
+    assert.equal(toast.getAttribute('role'), 'status');
+    assert.equal(toast.getAttribute('aria-live'), 'assertive');
+    close.click();
+    // Scalar check: dismissal starts the existing fade-out. No fake-timer tick
+    // is needed (this suite never ticks, so a reset() can leave tick inert).
+    assert.equal(toast.style.opacity, '0', 'manual dismiss entered the fade-out');
+});
+
+test('Escape dismisses only the newest toast and does not move focus', () => {
+    showToast('older');
+    showToast('newer', 'error');
+    const container = document.getElementById('toast-container');
+    const older = container.firstElementChild;
+    const newer = container.lastElementChild;
+    const before = document.activeElement;
+    document.dispatchEvent(escapeKey());
+    assert.equal(newer.style.opacity, '0', 'newest toast dismissed');
+    assert.equal(older.style.opacity, '', 'older toast left alone');
+    assert.equal(document.activeElement, before, 'focus was not moved or trapped');
+});
+
+test('Escape defers to an open modal, then dismisses the toast', () => {
+    showToast('behind modal');
+    const toast = lastToast();
+    const modal = document.createElement('div');
+    modal.className = 'modal';
+    document.body.appendChild(modal);
+    document.dispatchEvent(escapeKey());
+    assert.equal(toast.style.opacity, '', 'modal owns Escape');
+    modal.remove();
+    document.dispatchEvent(escapeKey());
+    assert.equal(toast.style.opacity, '0', 'toast dismissed once the modal is gone');
+});
