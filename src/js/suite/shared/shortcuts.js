@@ -28,7 +28,9 @@ export function isHelpShortcut(event) {
 /** True when a key event originated in an editable control. */
 export function isTypingTarget(target) {
     if (!target || typeof target.closest !== 'function') return false;
-    return Boolean(target.closest('input, textarea, select, [contenteditable="true"]'));
+    if (target.closest('input, textarea, select')) return true;
+    const editable = target.closest('[contenteditable]');
+    return Boolean(editable) && editable.getAttribute('contenteditable') !== 'false';
 }
 
 /** @returns {{group: string, items: object[]}[]} preserving catalogue order */

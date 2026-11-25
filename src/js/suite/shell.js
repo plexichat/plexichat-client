@@ -388,7 +388,6 @@ function registerSuiteCommands() {
         id: 'suite.home',
         label: 'Go to Suite home',
         group: 'Navigate',
-        hint: 'H',
         keywords: ['home', 'launcher', 'apps'],
         run: () => {
             if (typeof window.openSuiteHome === 'function') void window.openSuiteHome();
@@ -408,7 +407,6 @@ function registerSuiteCommands() {
         id: 'suite.search',
         label: 'Search PlexiSuite',
         group: 'Find',
-        hint: '/',
         keywords: ['find', 'filter', 'lookup'],
         run: () => document.getElementById('suite-global-search')?.focus(),
     });
