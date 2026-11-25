@@ -126,8 +126,12 @@
     position: absolute;
     top: 6px;
     right: 6px;
-    width: 22px;
-    height: 22px;
+    /* WCAG 2.5.8: this CSS-only close glyph was a 22x22 pointer target.
+       Grow the invisible hit box to 24x24 with the existing --space-6 token;
+       the transparent fill, borderless chrome, inherited ink and CSS '*'
+       glyph are unchanged, so the toast looks identical. */
+    min-width: var(--space-6);
+    min-height: var(--space-6);
     padding: 0;
     border: 0;
     border-radius: var(--radius-sm, 4px);

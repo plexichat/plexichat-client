@@ -158,6 +158,12 @@
 
 .pcx-dialog-close {
     flex: 0 0 auto;
+
+    /* WCAG 2.5.8: a bare 20px glyph with no padding was a ~20x20 pointer
+       target. Grow the hit box to 24x24 with the existing --space-6 token;
+       the transparent fill, borderless chrome and muted ink are unchanged. */
+    min-width: var(--space-6);
+    min-height: var(--space-6);
     border: 0;
     background: transparent;
     color: var(--text-muted);
