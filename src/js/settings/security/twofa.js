@@ -13,6 +13,55 @@ import {
 } from './twofa-live-status.js';
 
 /**
+ * Field-level validation feedback for the two 2FA settings forms.
+ *
+ * A failed submit used to write only a form-level .error-message node: the
+ * offending control was not flagged, had no link to the message, kept focus on
+ * the submit button, and stayed marked invalid after the user fixed it. Flag
+ * the control, announce the specific message, move focus there, and clear the
+ * state as soon as the value is corrected.
+ */
+const TWOFA_FIELD_ERROR_HANDLER = Symbol('pcxTwofaFieldErrorHandler');
+
+function clearTwoFAFieldError(fieldId, errorId) {
+    const field = document.getElementById?.(fieldId);
+    const error = document.getElementById?.(errorId);
+    if (field && field[TWOFA_FIELD_ERROR_HANDLER]) {
+        field.removeEventListener('input', field[TWOFA_FIELD_ERROR_HANDLER]);
+        delete field[TWOFA_FIELD_ERROR_HANDLER];
+    }
+    if (field) {
+        field.removeAttribute('aria-invalid');
+        const kept = (field.getAttribute('aria-describedby') || '')
+            .split(/\s+/)
+            .filter((token) => token && token !== errorId);
+        if (kept.length) field.setAttribute('aria-describedby', kept.join(' '));
+        else field.removeAttribute('aria-describedby');
+    }
+    if (error) error.textContent = '';
+}
+
+function flagTwoFAFieldError(fieldId, errorId, message) {
+    const field = document.getElementById?.(fieldId);
+    const error = document.getElementById?.(errorId);
+    if (!field || !error) return;
+    clearTwoFAFieldError(fieldId, errorId);
+    error.textContent = message;
+    error.setAttribute('role', 'alert');
+    error.setAttribute('aria-live', 'assertive');
+    field.setAttribute('aria-invalid', 'true');
+    const describedBy = (field.getAttribute('aria-describedby') || '')
+        .split(/\s+/)
+        .filter((token) => token && token !== errorId);
+    describedBy.push(errorId);
+    field.setAttribute('aria-describedby', describedBy.join(' '));
+    field.focus();
+    const onCorrection = () => clearTwoFAFieldError(fieldId, errorId);
+    field[TWOFA_FIELD_ERROR_HANDLER] = onCorrection;
+    field.addEventListener('input', onCorrection);
+}
+
+/**
  * Remove every one-time credential the setup flow renders into the DOM.
  *
  * The QR image encodes the TOTP secret in its `/qr?...&data=` URL, and the
@@ -195,7 +244,8 @@ export function cancelDisable2FA() {
     document.getElementById('2fa-actions').classList.remove('hidden');
     document.getElementById('disable-2fa-password').value = '';
     document.getElementById('disable-2fa-code').value = '';
-    document.getElementById('disable-2fa-error').textContent = '';
+    clearTwoFAFieldError('disable-2fa-password', 'disable-2fa-error');
+    clearTwoFAFieldError('disable-2fa-code', 'disable-2fa-error');
 }
 
 /**
@@ -239,18 +289,20 @@ export async function handleDisable2FA(e) {
     // unavailable. Reset any prior copy so a repeated failure is announced.
     syncTwoFALiveOwner();
     clearTwoFAStatus();
+    clearTwoFAFieldError('disable-2fa-password', 'disable-2fa-error');
+    clearTwoFAFieldError('disable-2fa-code', 'disable-2fa-error');
     const password = document.getElementById('disable-2fa-password').value;
     const code = document.getElementById('disable-2fa-code').value.trim();
     const error = document.getElementById('disable-2fa-error');
 
     if (!password) {
-        error.textContent = 'Password is required';
+        flagTwoFAFieldError('disable-2fa-password', 'disable-2fa-error', 'Password is required');
         announceTwoFAStatus('Password is required');
         return;
     }
 
     if (!code) {
-        error.textContent = '2FA code is required';
+        flagTwoFAFieldError('disable-2fa-code', 'disable-2fa-error', '2FA code is required');
         announceTwoFAStatus('2FA code is required');
         return;
     }
@@ -292,7 +344,8 @@ export async function handleDisable2FA(e) {
     document.getElementById('2fa-actions').classList.remove('hidden');
     document.getElementById('disable-2fa-password').value = '';
     document.getElementById('disable-2fa-code').value = '';
-    error.textContent = '';
+    clearTwoFAFieldError('disable-2fa-password', 'disable-2fa-error');
+    clearTwoFAFieldError('disable-2fa-code', 'disable-2fa-error');
     clearTwoFAStatus();
 
         if (currentUser) currentUser.totp_enabled = false;
@@ -333,12 +386,13 @@ export async function handleConfirm2FA(e) {
         // Same owner reset as the disable handler: no stale cross-account copy.
     syncTwoFALiveOwner();
     clearTwoFAStatus();
+    clearTwoFAFieldError('2fa-confirm-code', '2fa-error');
     const code = document.getElementById('2fa-confirm-code').value.trim();
     const error = document.getElementById('2fa-error');
 
     if (!code || code.length !== 6) {
         const message = 'Please enter a 6-digit code from your authenticator app';
-        error.textContent = message;
+        flagTwoFAFieldError('2fa-confirm-code', '2fa-error', message);
         announceTwoFAStatus(message);
         return;
     }
@@ -372,7 +426,7 @@ export async function handleConfirm2FA(e) {
     document.getElementById('2fa-setup-container').classList.add('hidden');
     document.getElementById('2fa-actions').classList.remove('hidden');
     document.getElementById('2fa-confirm-code').value = '';
-    error.textContent = '';
+    clearTwoFAFieldError('2fa-confirm-code', '2fa-error');
     clearTwoFAStatus();
 
     // Setup is complete. Hiding the panel is not enough: the QR URL encodes
@@ -409,7 +463,7 @@ export function handleCancel2FA() {
     document.getElementById('2fa-setup-container').classList.add('hidden');
     document.getElementById('2fa-actions').classList.remove('hidden');
     document.getElementById('2fa-confirm-code').value = '';
-    document.getElementById('2fa-error').textContent = '';
+    clearTwoFAFieldError('2fa-confirm-code', '2fa-error');
 }
 
 /**
