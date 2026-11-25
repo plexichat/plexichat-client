@@ -6,6 +6,8 @@
 // The DOM helpers render an accessible conflict dialog and wire collection drop
 // targets. No network or storage access lives here.
 
+import { inertDialogSiblings } from '../../ui/dialog-inert.js';
+
 export const MOVE_LIMIT = 25;
 
 /**
@@ -162,6 +164,16 @@ export function renderConflictDialog({
     add('Replace', onReplace, 'btn btn-danger btn-sm');
     add('Move anyway', onMoveAnyway);
     dialog.appendChild(actions);
+    // The caller inserts the dialog into the page. Inert its surroundings as
+    // soon as it is attached, and expose close() to restore them on dismissal.
+    let restoreInert = () => {};
+    queueMicrotask(() => {
+        if (dialog.parentElement) restoreInert = inertDialogSiblings(dialog);
+    });
+    dialog.close = () => {
+        restoreInert();
+        if (dialog.parentNode) dialog.parentNode.removeChild(dialog);
+    };
     return dialog;
 }
 

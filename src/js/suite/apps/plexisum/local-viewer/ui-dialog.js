@@ -7,6 +7,8 @@
  * The helper is DOM-only so unit tests can drive it with happy-dom.
  */
 
+import { inertDialogSiblings } from '../../../../ui/dialog-inert.js';
+
 let dialogSeq = 0;
 
 const FOCUSABLE = [
@@ -62,6 +64,7 @@ export function createDialog({
 
     let previousFocus = null;
     let opened = false;
+    let restoreInert = () => {};
 
     function focusable() {
         return Array.from(panel.querySelectorAll(FOCUSABLE))
@@ -110,12 +113,15 @@ export function createDialog({
         // overlay-scoped listener.
         docRef.addEventListener('keydown', onKeydown);
         opened = true;
+        restoreInert = inertDialogSiblings(overlay);
         focusFirst();
     }
 
     function close() {
         if (!opened) return;
         docRef.removeEventListener('keydown', onKeydown);
+        restoreInert();
+        restoreInert = () => {};
         overlay.remove();
         opened = false;
         if (previousFocus && typeof previousFocus.focus === 'function' && previousFocus.isConnected !== false) {

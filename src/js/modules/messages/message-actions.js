@@ -5,6 +5,16 @@
  */
 
 import { escapeHtml, escapeAttribute, escapeCssSelector, setSafeInnerHtml } from './message-sanitize.js';
+import { inertDialogSiblings } from '../../ui/dialog-inert.js';
+
+let convertModalRestoreInert = () => {};
+
+function hideConvertModal() {
+    convertModalRestoreInert();
+    convertModalRestoreInert = () => {};
+    const modal = document.getElementById("convert-to-edit-modal");
+    if (modal) modal.classList.add("hidden");
+}
 
 /**
  * Accessible name for the icon-only dismiss button of the Pinned Messages
@@ -520,8 +530,8 @@ const MessageActions = {
                     </div>
                 </div>`;
             document.body.appendChild(modal);
-            modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
-            modal.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => modal.classList.add("hidden")));
+            modal.querySelector(".modal-overlay").addEventListener("click", () => hideConvertModal());
+            modal.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => hideConvertModal()));
         }
         const nameEl = modal.querySelector("#convert-to-edit-filename");
         if (nameEl) nameEl.textContent = attachment.filename || "";
@@ -530,10 +540,11 @@ const MessageActions = {
         modal.dataset.attachmentFilename = attachment.filename || "";
         const btn = modal.querySelector("#convert-and-edit-btn");
         btn.onclick = () => {
-            modal.classList.add("hidden");
+            hideConvertModal();
             this.convertAndEdit(message, attachment, attachmentId);
         };
         modal.classList.remove("hidden");
+        convertModalRestoreInert = inertDialogSiblings(modal);
     },
 
     /** Convert the attachment, then open the editor (or fall back to detail). */

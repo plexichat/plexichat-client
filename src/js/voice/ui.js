@@ -1,6 +1,7 @@
 // Voice state and the method groups merged onto VoiceManager by voice.js.
 // Voice UI, recording and participant menus.
 import { normalizeIceServers } from './ids.js';
+import { inertDialogSiblings } from '../ui/dialog-inert.js';
 
 export function createUiMethods() {
     return {
@@ -32,6 +33,8 @@ _showRecordingConsentModal() {
             </div>
         `;
         document.body.appendChild(modal);
+        const restoreInert = inertDialogSiblings(modal);
+        const dismiss = () => { restoreInert(); modal.remove(); };
 
         modal.querySelector('#recording-consent-yes').addEventListener('click', () => {
             this._consented = true;
@@ -39,7 +42,7 @@ _showRecordingConsentModal() {
                 channel_id: this.currentChannelId,
                 consented: true
             });
-            modal.remove();
+            dismiss();
         });
 
         modal.querySelector('#recording-consent-no').addEventListener('click', () => {
@@ -53,15 +56,15 @@ _showRecordingConsentModal() {
                 consented: false
             });
             window.showToast('You did not consent to being recorded.', 'warning');
-            modal.remove();
+            dismiss();
         });
 
         modal.querySelector('#recording-consent-leave').addEventListener('click', () => {
             this.leaveChannel();
-            modal.remove();
+            dismiss();
         });
 
-        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.remove());
+        modal.querySelector('.modal-overlay').addEventListener('click', () => dismiss());
     },
 
 togglePttMode() {

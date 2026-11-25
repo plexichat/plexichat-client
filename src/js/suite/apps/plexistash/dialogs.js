@@ -8,6 +8,7 @@
  */
 
 import { attachFocusTrap, focusFirst } from './focus-trap.js';
+import { inertDialogSiblings } from '../../../ui/dialog-inert.js';
 
 function icon(name) {
     const node = document.createElement('i');
@@ -168,12 +169,14 @@ export function createDeleteDialog({
     overlay.appendChild(dialog);
 
     let detachTrap = () => {};
+    let restoreInert = () => {};
     let closed = false;
 
     function close() {
         if (closed) return;
         closed = true;
         detachTrap();
+        restoreInert();
         overlay.remove();
     }
     function cancelFlow() {
@@ -192,7 +195,13 @@ export function createDeleteDialog({
     });
     detachTrap = attachFocusTrap(dialog, { onEscape: cancelFlow });
 
-    return { element: overlay, close, confirm: confirmFlow, focus: () => focusFirst(dialog) };
+    return {
+        element: overlay,
+        close,
+        confirm: confirmFlow,
+        focus: () => focusFirst(dialog),
+        activateInert: () => { restoreInert = inertDialogSiblings(overlay); },
+    };
 }
 
 /**
@@ -206,5 +215,6 @@ export function openDeleteDialog(options = {}, container = null) {
     const host = container || (typeof document !== 'undefined' ? document.body : null);
     host?.appendChild(handle.element);
     handle.focus();
+    handle.activateInert();
     return handle;
 }

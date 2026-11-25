@@ -20,6 +20,7 @@ import { installViewPanels } from './panels-views.js';
 import { installFeaturePanels } from './panels-features.js';
 import { installDataPanels } from './panels-data.js';
 import { installSharingPanels } from './panels-sharing.js';
+import { inertDialogSiblings } from '../../../../ui/dialog-inert.js';
 
 const FOCUSABLE = [
     'a[href]',
@@ -102,11 +103,13 @@ function createDialog(ctx, { title, label, className = '' }) {
     (ctx.root || document.body).appendChild(backdrop);
 
     const releaseTrap = trapFocus(dialog);
+    const restoreInert = inertDialogSiblings(backdrop);
     let closed = false;
     const closeDialog = () => {
         if (closed) return;
         closed = true;
         releaseTrap();
+        restoreInert();
         if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
         if (opener && typeof opener.focus === 'function' && document.contains(opener)) opener.focus();
     };

@@ -21,6 +21,8 @@ import {
     resolvePreviewShortcut,
     toggleFullscreen,
 } from './preview-controls.js';
+import { attachFocusTrap } from './focus-trap.js';
+import { inertDialogSiblings } from '../../../ui/dialog-inert.js';
 
 // Opening a second file preview while the first is still resolving leaves two
 // ticket round trips in flight. Track the newest load so a stale response can
@@ -258,8 +260,12 @@ export function openStashViewer(item, {
     dialog.append(header, body);
     overlay.appendChild(dialog);
     document.body.appendChild(overlay);
+    const releaseTrap = attachFocusTrap(dialog);
+    const restoreInert = inertDialogSiblings(overlay);
 
     function close() {
+        releaseTrap();
+        restoreInert();
         document.removeEventListener('keydown', onKeydown, true);
         if (stage && activePreviewStage === stage) activePreviewStage = null;
         if (document.fullscreenElement && body.contains(document.fullscreenElement)) {

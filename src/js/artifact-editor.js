@@ -32,6 +32,7 @@ import { markdown } from "@codemirror/lang-markdown";
 import { html } from "@codemirror/lang-html";
 import { css } from "@codemirror/lang-css";
 import { oneDark } from "@codemirror/theme-one-dark";
+import { inertDialogSiblings } from "./ui/dialog-inert.js";
 
 var ArtifactEditor = (function () {
     "use strict";
@@ -576,6 +577,8 @@ var ArtifactEditor = (function () {
 
     // ---- Modal lifecycle ---------------------------------------------------
 
+    let restoreInert = () => {};
+
     function ensureModal() {
         if ($(MODAL_ID)) return;
         const modal = document.createElement("div");
@@ -699,6 +702,7 @@ var ArtifactEditor = (function () {
         }
 
         modal.classList.remove("hidden");
+        restoreInert = inertDialogSiblings(modal);
 
         // Subscribe to live ops for this artifact.
         if (typeof window.WebSocketManager !== "undefined" &&
@@ -746,6 +750,8 @@ var ArtifactEditor = (function () {
             modal.classList.add("hidden");
             modal.setAttribute("aria-hidden", "true");
         }
+        restoreInert();
+        restoreInert = () => {};
         document.removeEventListener("keydown", onKeydown);
     }
 

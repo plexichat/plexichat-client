@@ -36,6 +36,7 @@ import { safeMediaUrl } from './media-url.js';
 import { createInlineRename, openDeleteDialog } from './dialogs.js';
 import { renderStashEmptyState } from './empty-states.js';
 import { attachFocusTrap, focusFirst } from './focus-trap.js';
+import { inertDialogSiblings } from '../../../ui/dialog-inert.js';
 import { createVersionHistory, renderVersionCompare } from './versions.js';
 import {
     createShareLink,
@@ -370,6 +371,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         const panel = document.createElement('div');
         panel.className = 'plexistash-panel plexistash-compare-panel';
         panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-modal', 'true');
         panel.setAttribute('aria-label', 'Compare versions');
         panel.innerHTML = `
             <div class="plexistash-panel-head">
@@ -378,7 +380,13 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             </div>
             <div class="plexistash-panel-body"></div>
         `;
-        panel.querySelector('.plexistash-panel-close').addEventListener('click', () => panel.remove());
+        const releaseTrap = attachFocusTrap(panel);
+        let restoreInert = () => {};
+        panel.querySelector('.plexistash-panel-close').addEventListener('click', () => {
+            releaseTrap();
+            restoreInert();
+            panel.remove();
+        });
         panel.querySelector('.plexistash-panel-body').appendChild(renderVersionCompare({
             before: a,
             after: b,
@@ -386,6 +394,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             afterLabel: `Version ${b.id}`,
         }));
         root.appendChild(panel);
+        restoreInert = inertDialogSiblings(panel);
     }
 
     async function restoreVersion(version) {
@@ -564,8 +573,10 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             <div class="plexistash-panel-body"></div>
         `;
         const previouslyFocused = document.activeElement;
+        let restoreInert = () => {};
         function closeSharePanel() {
             detachTrap();
+            restoreInert();
             panel.remove();
             if (previouslyFocused && document.contains(previouslyFocused)) {
                 previouslyFocused.focus?.();
@@ -577,6 +588,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         // focus cannot wander into the workspace behind the dialog.
         const detachTrap = attachFocusTrap(panel, { onEscape: closeSharePanel });
         root.appendChild(panel);
+        restoreInert = inertDialogSiblings(panel);
         focusFirst(panel);
         const body = panel.querySelector('.plexistash-panel-body');
         void renderShareBody(body);

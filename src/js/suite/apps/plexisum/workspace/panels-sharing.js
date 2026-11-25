@@ -5,6 +5,7 @@ import { listSumGrants, listSumRangePermissions, listSumSnapshots, restoreSumSna
 import { isSheetProtected, isFullSheetProtection } from '../protection.js';
 import { createShareLinkCopyButton } from './share-copy.js';
 import { validateShareExpiryDays, SHARE_EXPIRY_MAX_DAYS } from './validate-share-expiry.js';
+import { inertDialogSiblings } from '../../../../ui/dialog-inert.js';
 
 
 /** Actions shown in the permission matrix, in display order. */
@@ -447,10 +448,12 @@ export function installSharingPanels(ctx) {
 
     let closed = false;
     const releaseTrap = api.trapFocus(dialog);
+    const restoreInert = inertDialogSiblings(backdrop);
     const close = () => {
         if (closed) return;
         closed = true;
         releaseTrap();
+        restoreInert();
         if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
         if (opener && typeof opener.focus === 'function' && document.contains(opener)) opener.focus();
     };

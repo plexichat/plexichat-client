@@ -1,3 +1,5 @@
+import { inertDialogSiblings } from "../ui/dialog-inert.js";
+
 var FIND_MATCHES = [];
 var FIND_CURRENT_INDEX = -1;
 var DIALOG_OVERLAY = null;
@@ -8,6 +10,7 @@ var DIALOG_OVERLAY = null;
 // closed (otherwise it steals focus back to a now-hidden node).
 var DIALOG_OPENER = null;
 var DIALOG_FOCUS_TIMER = null;
+var DIALOG_RESTORE_INERT = null;
 
 function rememberOpener() {
     var active = typeof document.activeElement !== "undefined" ? document.activeElement : null;
@@ -36,6 +39,12 @@ import { replaceSelectionText, replaceSelectionHtml, wrapSelectionInLink } from 
 // bridge (page script / DOM clobbering) would turn the image caption below into
 // live markup when the fragment is parsed into the editor.
 import { escapeHtml } from '../ui/sanitize.js';
+
+function openDialogOverlay(overlay) {
+    overlay.classList.remove('hidden');
+    if (DIALOG_RESTORE_INERT) DIALOG_RESTORE_INERT();
+    DIALOG_RESTORE_INERT = inertDialogSiblings(overlay);
+}
 
 function createOverlay() {
     var existing = document.getElementById("plexiscribe-dialog-overlay");
@@ -68,6 +77,10 @@ function closeDialog() {
     }
     if (DIALOG_OVERLAY) {
         DIALOG_OVERLAY.classList.add("hidden");
+    }
+    if (DIALOG_RESTORE_INERT) {
+        DIALOG_RESTORE_INERT();
+        DIALOG_RESTORE_INERT = null;
     }
     var opener = DIALOG_OPENER;
     DIALOG_OPENER = null;
@@ -108,7 +121,7 @@ export function showFindReplace(editor, _onFind, _onReplace) {
         '</div>';
 
     rememberOpener();
-    overlay.classList.remove("hidden");
+    openDialogOverlay(overlay);
 
     var findInput = document.getElementById("plexiscribe-find-input");
     var replaceInput = document.getElementById("plexiscribe-replace-input");
@@ -315,7 +328,7 @@ export function showInsertTable(editor, rows, cols) {
         '</div>';
 
     rememberOpener();
-    overlay.classList.remove("hidden");
+    openDialogOverlay(overlay);
 
     modal.querySelectorAll(".table-grid-cell").forEach(function (cell) {
         cell.addEventListener("click", function () {
@@ -382,7 +395,7 @@ export function showInsertImage(editor, url, caption) {
         '</div>';
 
     rememberOpener();
-    overlay.classList.remove("hidden");
+    openDialogOverlay(overlay);
 
     var urlInput = document.getElementById("plexiscribe-image-url");
     var captionInput = document.getElementById("plexiscribe-image-caption");
@@ -430,7 +443,7 @@ export function showInsertLink(editor, url, text) {
         '</div>';
 
     rememberOpener();
-    overlay.classList.remove("hidden");
+    openDialogOverlay(overlay);
 
     var urlInput = document.getElementById("plexiscribe-link-url");
     var textInput = document.getElementById("plexiscribe-link-text");
@@ -496,7 +509,7 @@ export function showTableProperties(editor, tableId) {
         '</div>';
 
     rememberOpener();
-    overlay.classList.remove("hidden");
+    openDialogOverlay(overlay);
 
     var applyBtn = document.getElementById("plexiscribe-table-apply");
     var closeBtn = document.getElementById("plexiscribe-dialog-close");
