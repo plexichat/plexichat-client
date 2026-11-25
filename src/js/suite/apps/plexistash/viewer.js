@@ -121,6 +121,7 @@ function linkNode(item) {
         anchor.target = '_blank';
         anchor.rel = 'noopener noreferrer';
         anchor.textContent = href;
+        anchor.setAttribute('aria-label', `${href} (opens in a new tab)`);
         wrap.appendChild(anchor);
     } else {
         const missing = document.createElement('span');

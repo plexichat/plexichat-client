@@ -327,6 +327,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             const linkEl = $('.plexistash-link-value');
             linkEl.href = safeHttpUrl(url) || '#';
             linkEl.textContent = url || 'No URL';
+            linkEl.setAttribute('aria-label', `${url || 'No URL'} (opens in a new tab)`);
         }
         if (isFile) {
             const size = Number(metadata.size || current.metadata?.size || 0);
