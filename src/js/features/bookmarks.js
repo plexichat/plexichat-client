@@ -1,4 +1,5 @@
 import { formatTimestamp } from './utils.js';
+import { openModal, closeModal } from '../ui/modal.js';
 import { escapeAttribute, escapeHtml } from '../ui/sanitize.js';
 // Windowed rendering for the server-controlled bookmark list. A channel can
 // accumulate an arbitrary number of bookmarks; mounting one row (and two
@@ -27,9 +28,9 @@ export async function showBookmarksModal(conversationId = null) {
         modal.className = 'modal';
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content modal-large" role="dialog" aria-modal="true" aria-labelledby="bookmarks-modal-title">
+            <div class="modal-content modal-large" role="dialog" aria-modal="true">
                 <div class="modal-header">
-                    <h2 id="bookmarks-modal-title"><i class="ph ph-bookmark"></i> Bookmarks</h2>
+                    <h2><i class="ph ph-bookmark"></i> Bookmarks</h2>
                     <button class="icon-btn" data-close aria-label="Close">&times;</button>
                 </div>
                 <div class="modal-body">
@@ -38,36 +39,11 @@ export async function showBookmarksModal(conversationId = null) {
             </div>
         `;
         document.body.appendChild(modal);
-
-        // This dialog owns its show/hide (it is not routed through the shared
-        // openModal/closeModal stack), so it also owns its focus handling.
-        // Remember the opener on each open and put focus back on close. The
-        // helpers live on the cached modal element, created once below, so
-        // repeat opens reuse the same bound handlers instead of stacking them.
-        const close = () => {
-            modal.classList.add('hidden');
-            const previous = modal._returnFocus;
-            modal._returnFocus = null;
-            if (previous && typeof previous.focus === 'function' && document.contains(previous)) {
-                previous.focus();
-            }
-        };
-        modal._close = close;
-
-        // Escape is the standard dismissal key for a role="dialog". The
-        // central Escape handler never sees this modal, so bind one
-        // document-level listener, once, that routes Escape through the same
-        // close path as the X / overlay -- restoring the opener's focus --
-        // and never leaks across repeat opens.
-        document.addEventListener('keydown', (e) => {
-            if (e.key !== 'Escape') return;
-            if (modal.classList.contains('hidden')) return;
-            e.preventDefault();
-            close();
-        });
-
-        modal.querySelector('.modal-overlay').addEventListener('click', close);
-        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
+        // Route every dismissal path through closeModal so the dialog leaves
+        // the shared stack and focus returns to the opener, just like modals
+        // opened through window.openModal elsewhere in the app.
+        modal.querySelector('.modal-overlay').addEventListener('click', () => closeModal('bookmarks-modal'));
+        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => closeModal('bookmarks-modal')));
     }
 
     const list = modal.querySelector('#bookmarks-list');
@@ -171,7 +147,7 @@ export async function showBookmarksModal(conversationId = null) {
                 const msgId = row.dataset.bookmarkMsgId;
                 const convId = row.dataset.bookmarkConvId;
                 if (!msgId) return;
-                modal._close();
+                closeModal('bookmarks-modal');
                 const currentChannelId = AppState.currentChannel?.id;
                 if (convId && String(convId) !== String(currentChannelId)) {
                     try {
@@ -199,8 +175,7 @@ export async function showBookmarksModal(conversationId = null) {
         }
     }
 
-    modal._returnFocus = document.activeElement;
-    modal.classList.remove('hidden');
+    openModal('bookmarks-modal');
 }
 
 export async function addBookmarkFromMessage(message) {

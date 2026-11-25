@@ -2,6 +2,7 @@
 import { retryWhenTransient } from '../api/retry.js';
 import { readStorage, writeStorage, removeStorage } from '../storage.js';
 import { escapeAttribute, escapeHtml } from '../ui/sanitize.js';
+import { openModal, closeModal } from '../ui/modal.js';
 
 // Push token rows are built from server-controlled fields (platform,
 // token_hint, device_id, id) interpolated into an innerHTML template. Use the
@@ -83,9 +84,9 @@ export async function showPushSettingsModal() {
         modal.className = 'modal hidden';
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="push-settings-modal-title">
+            <div class="modal-content" role="dialog" aria-modal="true">
                 <div class="modal-header">
-                    <h2 id="push-settings-modal-title"><i class="ph ph-bell"></i> Push Notifications</h2>
+                    <h2><i class="ph ph-bell"></i> Push Notifications</h2>
                     <button class="icon-btn" data-close aria-label="Close">&times;</button>
                 </div>
                 <div class="modal-body">
@@ -96,11 +97,10 @@ export async function showPushSettingsModal() {
         `;
         document.body.appendChild(modal);
 
-        // This dialog shows/hides itself (it is not in the shared
-        // openModal/closeModal stack), so it owns its focus handling. Remember
-        // the opener on each open, move focus into the dialog and restore the
-        // opener on close. The helpers live on the modal element so repeat
-        // opens reuse the same bound handlers instead of accumulating them.
+        // The dialog is routed through the shared openModal/closeModal stack,
+        // which captures/restores the opener and owns Escape and Tab
+        // containment. `_focusFirst` stays as a small local helper so focus
+        // lands on a real control (not the modal wrapper) on every open.
         const FOCUSABLE_SELECTOR = [
             'a[href]',
             'button:not([disabled])',
@@ -118,22 +118,16 @@ export async function showPushSettingsModal() {
             ) || modal;
             if (typeof target.focus === 'function') target.focus();
         };
-        const close = () => {
-            modal.classList.add('hidden');
-            const previous = modal._returnFocus;
-            modal._returnFocus = null;
-            if (previous && typeof previous.focus === 'function' && document.contains(previous)) {
-                previous.focus();
-            }
-        };
+        const close = () => closeModal('push-settings-modal');
         modal._close = close;
 
-        // Escape is the standard dismissal key for a role="dialog". The central
-        // handler never sees this dialog, so bind one document-level listener,
-        // once, that routes Escape through the same close path as the × /
-        // overlay controls (including focus restore). The hidden guard keeps it
-        // inert while the dialog is closed.
+        // Escape is the standard dismissal key for a role="dialog". Once
+        // setupModalCloseHandlers() has run (the normal app path), the central
+        // listener owns Escape for the topmost stacked dialog, so defer to it.
+        // This local listener remains active only for hosts/tests that open the
+        // dialog without the central handlers, keeping Escape dismissal there.
         document.addEventListener('keydown', (e) => {
+            if (document.documentElement.dataset.modalCloseHandlersBound === 'true') return;
             if (e.key !== 'Escape') return;
             if (modal.classList.contains('hidden')) return;
             e.preventDefault();
@@ -147,8 +141,9 @@ export async function showPushSettingsModal() {
     // A same-dialog refresh (enable/disable/remove) re-enters this function
     // while the dialog is still visible; do not replace the real opener with a
     // control inside the dialog on that path.
-    if (modal.classList.contains('hidden')) modal._returnFocus = document.activeElement;
-    modal.classList.remove('hidden');
+    // Same-dialog refresh re-enters while the dialog is still stacked;
+    // openModal keeps the opener captured on the first open in that case.
+    openModal('push-settings-modal');
     modal._focusFirst();
     const loadingEl = modal.querySelector('#push-settings-loading');
     const contentEl = modal.querySelector('#push-settings-content');

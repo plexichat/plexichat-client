@@ -1,5 +1,6 @@
 
 import { escapeAttribute, escapeHtml } from '../ui/sanitize.js';
+import { openModal, closeModal } from '../ui/modal.js';
 // Windowed rendering for the server-controlled thread list. A channel can
 // accumulate an arbitrary number of threads; mounting one row (and two
 // listeners) per entry made opening the threads pane a DOM/CPU DoS. Exposes
@@ -367,29 +368,20 @@ export async function showCreateThreadModal(parentMessageId=null) {
         modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="create-thread-modal-title"><div class="modal-header"><h2 id="create-thread-modal-title">New Thread</h2><button class="close-btn" data-close aria-label="Close">&times;</button></div><div class="modal-body"><div class="form-group"><label for="thread-name-input">Thread name</label><input id="thread-name-input" class="form-input" maxlength="100" placeholder="Discussion topic"></div><div class="form-group"><label for="thread-type-select">Type</label><select id="thread-type-select" class="form-input"><option value="public">Public (everyone in channel)</option><option value="private">Private (invite only)</option></select></div></div><div class="modal-actions"><button class="btn btn-secondary" data-close aria-label="Close">Cancel</button><button id="thread-create-confirm" class="btn btn-primary">Create</button></div></div>`;
         document.body.appendChild(modal);
 
-        // This dialog owns its show/hide (it is not routed through the shared
-        // openModal/closeModal stack), so it also owns its focus handling.
-        // Remember the opener on each open and put focus back on close. The
-        // helper lives on the cached modal element so repeat opens reuse the
-        // same close path instead of stacking listeners.
-        const close = () => {
-            modal.classList.add('hidden');
-            const previous = modal._returnFocus;
-            modal._returnFocus = null;
-            if (previous && typeof previous.focus === 'function' && document.contains(previous)) {
-                previous.focus();
-            }
-        };
+        // The dialog is routed through the shared openModal/closeModal stack,
+        // which captures/restores the opener and owns Escape and the Tab trap.
+        // Keep one close alias on the cached element so the x / Cancel / overlay
+        // and a successful create all take the same close path.
+        const close = () => closeModal('create-thread-modal');
         modal._close = close;
 
-        // Escape is the standard dismissal key for a role="dialog". This
-        // modal owns its own show/hide, so the central Escape handler never
-        // sees it (the only keydown in this module is row Enter/Space, which
-        // never reaches the dialog). Bind one document-level listener, once,
-        // that routes Escape through the same close path as the x / Cancel /
-        // overlay -- restoring the opener's focus -- and never leaks across
-        // repeat opens.
+        // Escape is the standard dismissal key for a role="dialog". Once
+        // setupModalCloseHandlers() has run (the normal app path), the central
+        // listener owns Escape for the topmost stacked dialog, so defer to it.
+        // This local listener remains active only for hosts/tests that open the
+        // dialog without the central handlers, keeping Escape dismissal there.
         document.addEventListener('keydown', (e) => {
+            if (document.documentElement.dataset.modalCloseHandlersBound === 'true') return;
             if (e.key !== 'Escape') return;
             if (modal.classList.contains('hidden')) return;
             e.preventDefault();
@@ -400,8 +392,9 @@ export async function showCreateThreadModal(parentMessageId=null) {
         modal.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click', close));
     }
     modal.querySelector('#thread-name-input').value = '';
-    modal._returnFocus = document.activeElement;
-    modal.classList.remove('hidden');
+    openModal('create-thread-modal');
+    // openModal focuses the first focusable control (the X button). The name
+    // input is this dialog's primary control, so focus it explicitly.
     modal.querySelector('#thread-name-input').focus();
     const confirm = modal.querySelector('#thread-create-confirm');
     const handler = async () => {

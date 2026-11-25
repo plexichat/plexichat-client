@@ -1,5 +1,6 @@
 
 import { escapeAttribute, escapeHtml } from '../ui/sanitize.js';
+import { openModal, closeModal } from '../ui/modal.js';
 
 // Preset keys, names and descriptions are server-controlled and are rendered
 // into the innerHTML template below. Use the statically imported escapers,
@@ -35,12 +36,10 @@ export async function showOnboardingPresets(serverId) {
         `;
         document.body.appendChild(modal);
 
-        // This dialog is shown/hidden directly (it is not routed through the
-        // shared openModal/closeModal stack), so it owns its focus handling.
-        // Remember the opener on each open, move focus into the dialog, and put
-        // it back when the dialog closes. The helpers live on the modal element
-        // so repeat opens reuse the same bound handlers instead of accumulating
-        // listeners.
+        // The dialog is routed through the shared openModal/closeModal stack,
+        // which captures/restores the opener and owns Escape and Tab
+        // containment. `_focusFirst` stays as a small local helper so focus
+        // lands on a real control (not the modal wrapper) on every open.
         const FOCUSABLE_SELECTOR = [
             'a[href]',
             'button:not([disabled])',
@@ -58,22 +57,16 @@ export async function showOnboardingPresets(serverId) {
             ) || modal;
             if (typeof target.focus === 'function') target.focus();
         };
-        const close = () => {
-            modal.classList.add('hidden');
-            const previous = modal._returnFocus;
-            modal._returnFocus = null;
-            if (previous && typeof previous.focus === 'function' && document.contains(previous)) {
-                previous.focus();
-            }
-        };
+        const close = () => closeModal('onboarding-presets-modal');
         modal._close = close;
 
-        // Escape is the standard dismissal key for a role="dialog". This dialog
-        // owns its own show/hide (it is not in the shared openModal/closeModal
-        // stack), so the central Escape handler never sees it. Bind one
-        // document-level listener, once, that routes Escape through the same
-        // close path as the × / overlay buttons -- restoring the opener's focus.
+        // Escape is the standard dismissal key for a role="dialog". Once
+        // setupModalCloseHandlers() has run (the normal app path), the central
+        // listener owns Escape for the topmost stacked dialog, so defer to it.
+        // This local listener remains active only for hosts/tests that open the
+        // dialog without the central handlers, keeping Escape dismissal there.
         document.addEventListener('keydown', (e) => {
+            if (document.documentElement.dataset.modalCloseHandlersBound === 'true') return;
             if (e.key !== 'Escape') return;
             if (modal.classList.contains('hidden')) return;
             e.preventDefault();
@@ -125,7 +118,6 @@ export async function showOnboardingPresets(serverId) {
         });
     });
 
-    modal._returnFocus = document.activeElement;
-    modal.classList.remove('hidden');
+    openModal('onboarding-presets-modal');
     modal._focusFirst();
 }

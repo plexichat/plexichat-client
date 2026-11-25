@@ -1,6 +1,7 @@
 
 import { escapeHtml } from '../ui/sanitize.js';
 import { buildForwardTargetOptions } from './forward-options.js';
+import { openModal, closeModal } from '../ui/modal.js';
 
 // Server-controlled author names, message bodies and channel/recipient names
 // land in the innerHTML templates below. Use the statically imported escaper,
@@ -15,12 +16,11 @@ export async function showForwardModal(message) {
         modal.id = 'forward-modal';
         modal.className = 'modal';
 
-        // This dialog is shown/hidden directly (it is not routed through the
-        // shared openModal/closeModal stack), so it owns its focus handling.
-        // Remember the opener on each open, move focus into the dialog, and put
-        // it back when the dialog closes. The helpers live on the cached modal
-        // element so repeat opens -- including after an account switch -- reuse
-        // the same bound handlers instead of accumulating listeners.
+        // The dialog is routed through the shared openModal/closeModal stack,
+        // which captures/restores the opener and owns Escape and Tab
+        // containment. `_focusFirst` stays as a small local helper so focus
+        // lands on a real control (not the modal wrapper) on every open,
+        // including repeat opens after an account switch.
         const FOCUSABLE_SELECTOR = [
             'a[href]',
             'button:not([disabled])',
@@ -38,23 +38,16 @@ export async function showForwardModal(message) {
             ) || modal;
             if (typeof target.focus === 'function') target.focus();
         };
-        const close = () => {
-            modal.classList.add('hidden');
-            const previous = modal._returnFocus;
-            modal._returnFocus = null;
-            if (previous && typeof previous.focus === 'function' && document.contains(previous)) {
-                previous.focus();
-            }
-        };
+        const close = () => closeModal('forward-modal');
         modal._close = close;
 
-        // Escape is the standard dismissal key for a role="dialog". This modal
-        // owns its own show/hide (it is not in the shared openModal/closeModal
-        // stack), so the central Escape handler never sees it. Bind one
-        // document-level listener, once, that routes Escape through the same
-        // close path as the X / Cancel / overlay buttons -- restoring the
-        // opener's focus -- and never leaks across repeat opens.
+        // Escape is the standard dismissal key for a role="dialog". Once
+        // setupModalCloseHandlers() has run (the normal app path), the central
+        // listener owns Escape for the topmost stacked dialog, so defer to it.
+        // This local listener remains active only for hosts/tests that open the
+        // dialog without the central handlers, keeping Escape dismissal there.
         document.addEventListener('keydown', (e) => {
+            if (document.documentElement.dataset.modalCloseHandlersBound === 'true') return;
             if (e.key !== 'Escape') return;
             if (modal.classList.contains('hidden')) return;
             e.preventDefault();
@@ -144,7 +137,6 @@ export async function showForwardModal(message) {
         }
     };
 
-    modal._returnFocus = document.activeElement;
-    modal.classList.remove('hidden');
+    openModal('forward-modal');
     modal._focusFirst();
 }

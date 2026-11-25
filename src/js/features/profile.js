@@ -1,5 +1,7 @@
 
 
+import { openModal, closeModal } from '../ui/modal.js';
+
 export async function showEditProfileModal() {
     let modal = document.getElementById('edit-profile-modal');
     if (!modal) {
@@ -71,27 +73,20 @@ export async function showEditProfileModal() {
         `;
         document.body.appendChild(modal);
 
-        // This dialog owns its show/hide (it is not routed through the shared
-        // openModal/closeModal stack), so it also owns its focus handling.
-        // Remember the opener on each open and put focus back on close. The
-        // helpers live on the cached modal element so repeat opens reuse the
-        // same bound handlers instead of stacking listeners.
-        const close = () => {
-            modal.classList.add('hidden');
-            const previous = modal._returnFocus;
-            modal._returnFocus = null;
-            if (previous && typeof previous.focus === 'function' && document.contains(previous)) {
-                previous.focus();
-            }
-        };
+        // The dialog is routed through the shared openModal/closeModal stack,
+        // which captures/restores the opener and owns Escape and the Tab trap.
+        // Keep a single close alias on the cached element so the overlay, the
+        // buttons and a successful save all use the same close path.
+        const close = () => closeModal('edit-profile-modal');
         modal._close = close;
 
-        // Escape is the standard dismissal key for a role="dialog". The
-        // central Escape handler never sees this modal, so bind one
-        // document-level listener, once, that routes Escape through the same
-        // close path as the X / Cancel / overlay -- restoring the opener's
-        // focus -- and never leaks across repeat opens.
+        // Escape is the standard dismissal key for a role="dialog". Once
+        // setupModalCloseHandlers() has run (the normal app path), the central
+        // listener owns Escape for the topmost stacked dialog, so defer to it.
+        // This local listener remains active only for hosts/tests that open the
+        // dialog without the central handlers, keeping Escape dismissal there.
         document.addEventListener('keydown', (e) => {
+            if (document.documentElement.dataset.modalCloseHandlersBound === 'true') return;
             if (e.key !== 'Escape') return;
             if (modal.classList.contains('hidden')) return;
             e.preventDefault();
@@ -251,6 +246,8 @@ export async function showEditProfileModal() {
         modal._existingSocialLinks = [];
     }
 
-    modal._returnFocus = document.activeElement;
-    modal.classList.remove('hidden');
+    openModal('edit-profile-modal');
+    // openModal lands focus on the first focusable control (the X button).
+    // The bio field is this dialog's primary control, so focus it explicitly.
+    modal.querySelector('#profile-bio').focus();
 }

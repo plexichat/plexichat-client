@@ -1,5 +1,6 @@
 import { formatTimestamp } from './utils.js';
 import { escapeAttribute, escapeHtml } from '../ui/sanitize.js';
+import { openModal, closeModal } from '../ui/modal.js';
 // Windowed rendering for the server-controlled scheduled-message list. A
 // channel can accumulate an arbitrary number of scheduled messages; mounting
 // one row (and one listener) per entry made opening the modal a DOM/CPU DoS.
@@ -101,11 +102,10 @@ export async function showScheduledMessagesModal() {
         `;
         document.body.appendChild(modal);
 
-        // This dialog is shown/hidden directly (it is not routed through the
-        // shared openModal/closeModal stack), so it owns its focus handling.
-        // Remember the opener on each open, move focus into the dialog, and put
-        // it back on close. Helpers live on the cached modal element so repeat
-        // opens reuse the same bound handlers instead of stacking listeners.
+        // The dialog is routed through the shared openModal/closeModal stack,
+        // which captures/restores the opener and owns Escape and Tab
+        // containment. `_focusFirst` stays as a small local helper so focus
+        // lands on a real control (not the modal wrapper) on every open.
         const FOCUSABLE_SELECTOR = [
             'a[href]',
             'button:not([disabled])',
@@ -123,22 +123,16 @@ export async function showScheduledMessagesModal() {
             ) || modal;
             if (typeof target.focus === 'function') target.focus();
         };
-        const close = () => {
-            modal.classList.add('hidden');
-            const previous = modal._returnFocus;
-            modal._returnFocus = null;
-            if (previous && typeof previous.focus === 'function' && document.contains(previous)) {
-                previous.focus();
-            }
-        };
+        const close = () => closeModal('scheduled-messages-modal');
         modal._close = close;
 
-        // Escape is the standard dismissal key for a role="dialog". This modal
-        // owns its own show/hide, so the central Escape handler never sees it.
-        // Bind one document-level listener, once, that routes Escape through
-        // the same close path as the X / overlay -- restoring the opener's
-        // focus -- and never leaks across repeat opens.
+        // Escape is the standard dismissal key for a role="dialog". Once
+        // setupModalCloseHandlers() has run (the normal app path), the central
+        // listener owns Escape for the topmost stacked dialog, so defer to it.
+        // This local listener remains active only for hosts/tests that open the
+        // dialog without the central handlers, keeping Escape dismissal there.
         document.addEventListener('keydown', (e) => {
+            if (document.documentElement.dataset.modalCloseHandlersBound === 'true') return;
             if (e.key !== 'Escape') return;
             if (modal.classList.contains('hidden')) return;
             e.preventDefault();
@@ -195,56 +189,69 @@ export async function showScheduledMessagesModal() {
             list.addEventListener('click', async (e) => {
                 const removeBtn = e.target.closest('.feature-item-remove');
                 if (!removeBtn) return;
+                // Cancelling is an async round-trip. Collapse repeat clicks on
+                // the same row while its DELETE is in flight, and expose a busy
+                // state so the user gets feedback instead of a silent wait.
+                if (removeBtn.disabled) return;
                 e.stopPropagation();
                 const id = removeBtn.dataset.scheduledId;
-                const res = await PlexiAPI.cancelScheduledMessage(id);
-                if (!res.error) {
-                    const state = list.__boundedList;
-                    const row = removeBtn.closest('.feature-list-item');
-                    // The rebuild below detaches the clicked button. If it held
-                    // focus, remember its slot so focus can land on a live
-                    // control afterwards instead of falling to <body>.
-                    const hadFocus = document.activeElement === removeBtn;
-                    const slot = row
-                        ? Array.prototype.indexOf.call(
-                            list.querySelectorAll('.feature-list-item'), row,
-                        )
-                        : -1;
-                    if (state) {
-                        const idx = state.items.findIndex(
-                            (msg) => String(msg?.id) === String(id),
-                        );
-                        if (idx !== -1) state.items.splice(idx, 1);
-                        // Rebuild from the trimmed model so the mounted window
-                        // and the spacers stay consistent after a removal.
-                        window.BoundedList.render(list, state.items, state.options);
-                    } else if (row) {
-                        row.remove();
-                    }
-                    if (hadFocus) {
-                        const rows = list.querySelectorAll('.feature-list-item');
-                        const nextRow = rows[Math.min(Math.max(slot, 0), rows.length - 1)];
-                        const nextBtn = nextRow && nextRow.querySelector('.feature-item-remove');
-                        if (nextBtn) {
-                            nextBtn.focus();
-                        } else {
-                            // No rows left: keep a focus stop in the modal so
-                            // the keyboard user is not dumped on <body>.
-                            if (!list.hasAttribute('tabindex')) list.setAttribute('tabindex', '-1');
-                            list.focus();
+                removeBtn.disabled = true;
+                removeBtn.setAttribute('aria-busy', 'true');
+                try {
+                    const res = await PlexiAPI.cancelScheduledMessage(id);
+                    if (!res.error) {
+                        const state = list.__boundedList;
+                        const row = removeBtn.closest('.feature-list-item');
+                        // The rebuild below detaches the clicked button. If it held
+                        // focus, remember its slot so focus can land on a live
+                        // control afterwards instead of falling to <body>.
+                        const hadFocus = document.activeElement === removeBtn;
+                        const slot = row
+                            ? Array.prototype.indexOf.call(
+                                list.querySelectorAll('.feature-list-item'), row,
+                            )
+                            : -1;
+                        if (state) {
+                            const idx = state.items.findIndex(
+                                (msg) => String(msg?.id) === String(id),
+                            );
+                            if (idx !== -1) state.items.splice(idx, 1);
+                            // Rebuild from the trimmed model so the mounted window
+                            // and the spacers stay consistent after a removal.
+                            window.BoundedList.render(list, state.items, state.options);
+                        } else if (row) {
+                            row.remove();
                         }
+                        if (hadFocus) {
+                            const rows = list.querySelectorAll('.feature-list-item');
+                            const nextRow = rows[Math.min(Math.max(slot, 0), rows.length - 1)];
+                            const nextBtn = nextRow && nextRow.querySelector('.feature-item-remove');
+                            if (nextBtn) {
+                                nextBtn.focus();
+                            } else {
+                                // No rows left: keep a focus stop in the modal so
+                                // the keyboard user is not dumped on <body>.
+                                if (!list.hasAttribute('tabindex')) list.setAttribute('tabindex', '-1');
+                                list.focus();
+                            }
+                        }
+                        window.showToast('Scheduled message cancelled', 'success');
+                    } else {
+                        window.showToast('Failed to cancel', 'error');
                     }
-                    window.showToast('Scheduled message cancelled', 'success');
-                } else {
-                    window.showToast('Failed to cancel', 'error');
+                } finally {
+                    // A refused or throwing request must not leave the control
+                    // permanently disabled. On success the row is already gone,
+                    // so this only affects the detached node.
+                    removeBtn.disabled = false;
+                    removeBtn.removeAttribute('aria-busy');
                 }
             });
             list.dataset.scheduledHandlerBound = 'true';
         }
     }
 
-    modal._returnFocus = document.activeElement;
-    modal.classList.remove('hidden');
+    openModal('scheduled-messages-modal');
     modal._focusFirst();
 }
 
@@ -280,7 +287,13 @@ export function showCreateScheduledMessageForm() {
     if (list) list.parentElement.insertBefore(form, list);
 
     form.querySelector('#cancel-sched-btn').addEventListener('click', () => form.remove());
-    form.querySelector('#submit-sched-btn').addEventListener('click', async () => {
+    form.querySelector('#submit-sched-btn').addEventListener('click', async (e) => {
+        const submitBtn = e.currentTarget;
+        // Scheduling is an async round-trip. A rapid double-click used to POST
+        // the message twice; fence repeat clicks and expose a busy state until
+        // the request settles.
+        if (submitBtn.disabled) return;
+
         const content = form.querySelector('#sched-msg-content').value.trim();
         const dateVal = form.querySelector('#sched-msg-date').value;
         const timeVal = form.querySelector('#sched-msg-time').value;
@@ -311,13 +324,22 @@ export function showCreateScheduledMessageForm() {
         const channelId = AppState.currentChannel?.id;
         if (!channelId) { window.showToast('No channel selected', 'error'); return; }
 
-        const result = await PlexiAPI.createScheduledMessage(channelId, content, scheduledAt);
-        if (result.error) {
-            window.showToast('Failed: ' + result.error.message, 'error');
-        } else {
-            window.showToast('Message scheduled!', 'success');
-            form.remove();
-            showScheduledMessagesModal();
+        submitBtn.disabled = true;
+        submitBtn.setAttribute('aria-busy', 'true');
+        try {
+            const result = await PlexiAPI.createScheduledMessage(channelId, content, scheduledAt);
+            if (result.error) {
+                window.showToast('Failed: ' + result.error.message, 'error');
+            } else {
+                window.showToast('Message scheduled!', 'success');
+                form.remove();
+                showScheduledMessagesModal();
+            }
+        } finally {
+            // A failure must leave the form usable; on success the form is
+            // already detached, so this only touches the stale node.
+            submitBtn.disabled = false;
+            submitBtn.removeAttribute('aria-busy');
         }
     });
 }

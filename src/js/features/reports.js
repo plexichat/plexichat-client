@@ -3,6 +3,7 @@ import { escapeHtml, showToast, formatTimestamp } from './utils.js';
 // oversized API response must not mount one DOM node per entry. Installing
 // window.BoundedList here is a side effect (same pattern as bookmarks/bots).
 import '../ui/bounded-list.js';
+import { openModal, closeModal } from '../ui/modal.js';
 
 export async function showEnhancedReportModal(message = null, userId = null) {
     let modal = document.getElementById('enhanced-report-modal');
@@ -58,12 +59,11 @@ export async function showEnhancedReportModal(message = null, userId = null) {
         `;
         document.body.appendChild(modal);
 
-        // This dialog is shown/hidden directly (it is not routed through the
-        // shared openModal/closeModal stack), so it owns its focus handling.
-        // Remember the opener on each open, move focus into the dialog, and put
-        // it back when the dialog closes. The helpers live on the modal element
-        // so repeat opens -- including after an account switch -- reuse the
-        // same bound handlers instead of accumulating listeners.
+        // The dialog is routed through the shared openModal/closeModal stack,
+        // which captures/restores the opener and owns Escape and Tab
+        // containment. `_focusFirst` stays as a small local helper so focus
+        // lands on a real control (not the modal wrapper) on every open,
+        // including repeat opens after an account switch.
         const FOCUSABLE_SELECTOR = [
             'a[href]',
             'button:not([disabled])',
@@ -81,23 +81,16 @@ export async function showEnhancedReportModal(message = null, userId = null) {
             ) || modal;
             if (typeof target.focus === 'function') target.focus();
         };
-        const close = () => {
-            modal.classList.add('hidden');
-            const previous = modal._returnFocus;
-            modal._returnFocus = null;
-            if (previous && typeof previous.focus === 'function' && document.contains(previous)) {
-                previous.focus();
-            }
-        };
+        const close = () => closeModal('enhanced-report-modal');
         modal._close = close;
 
-        // Escape is the standard dismissal key for a role="dialog". This dialog
-        // owns its own show/hide (it is not in the shared openModal/closeModal
-        // stack), so the central Escape handler never sees it. Bind one
-        // document-level listener, once, that routes Escape through the same
-        // close path as the X / Cancel / overlay buttons -- restoring the
-        // opener's focus -- and never leaks across repeat opens.
+        // Escape is the standard dismissal key for a role="dialog". Once
+        // setupModalCloseHandlers() has run (the normal app path), the central
+        // listener owns Escape for the topmost stacked dialog, so defer to it.
+        // This local listener remains active only for hosts/tests that open the
+        // dialog without the central handlers, keeping Escape dismissal there.
         document.addEventListener('keydown', (e) => {
+            if (document.documentElement.dataset.modalCloseHandlersBound === 'true') return;
             if (e.key !== 'Escape') return;
             if (modal.classList.contains('hidden')) return;
             e.preventDefault();
@@ -149,8 +142,7 @@ export async function showEnhancedReportModal(message = null, userId = null) {
     modal.querySelector('#report-reason').value = '';
     modal.querySelector('#report-evidence-urls').value = '';
 
-    modal._returnFocus = document.activeElement;
-    modal.classList.remove('hidden');
+    openModal('enhanced-report-modal');
     modal._focusFirst();
 }
 
@@ -185,55 +177,8 @@ export async function showUserAuditLogsModal(serverId = null) {
             </div>
         `;
         document.body.appendChild(modal);
-
-        // This dialog is shown/hidden directly (it is not routed through the
-        // shared openModal/closeModal stack), so it owns its focus handling.
-        // Remember the opener on each open, move focus into the dialog, and put
-        // it back when the dialog closes. The helpers live on the modal element
-        // so repeat opens -- including after an account switch -- reuse the
-        // same bound handlers instead of accumulating listeners.
-        const FOCUSABLE_SELECTOR = [
-            'a[href]',
-            'button:not([disabled])',
-            'input:not([disabled]):not([type="hidden"])',
-            'select:not([disabled])',
-            'textarea:not([disabled])',
-            '[tabindex]:not([tabindex="-1"])',
-        ].join(', ');
-        modal._focusFirst = () => {
-            const target = Array.from(modal.querySelectorAll(FOCUSABLE_SELECTOR)).find(
-                (el) => !el.disabled
-                    && el.getAttribute('aria-hidden') !== 'true'
-                    && !el.closest('[hidden]')
-                    && !el.closest('[aria-hidden="true"]'),
-            ) || modal;
-            if (typeof target.focus === 'function') target.focus();
-        };
-        const close = () => {
-            modal.classList.add('hidden');
-            const previous = modal._returnFocus;
-            modal._returnFocus = null;
-            if (previous && typeof previous.focus === 'function' && document.contains(previous)) {
-                previous.focus();
-            }
-        };
-        modal._close = close;
-
-        // Escape is the standard dismissal key for a role="dialog". This dialog
-        // owns its own show/hide (it is not in the shared openModal/closeModal
-        // stack), so the central Escape handler never sees it. Bind one
-        // document-level listener, once, that routes Escape through the same
-        // close path as the X / Cancel / overlay buttons -- restoring the
-        // opener's focus -- and never leaks across repeat opens.
-        document.addEventListener('keydown', (e) => {
-            if (e.key !== 'Escape') return;
-            if (modal.classList.contains('hidden')) return;
-            e.preventDefault();
-            close();
-        });
-
-        modal.querySelector('.modal-overlay').addEventListener('click', close);
-        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
+        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
+        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => modal.classList.add('hidden')));
 
         const filter = modal.querySelector('#audit-log-server-filter');
         // Build the option list in one parse instead of re-parsing the whole
@@ -266,9 +211,7 @@ export async function showUserAuditLogsModal(serverId = null) {
 
     const list = modal.querySelector('#user-audit-logs-list');
     _renderAuditLogEntries(list, entries, modal.querySelector('.modal-content'));
-    modal._returnFocus = document.activeElement;
     modal.classList.remove('hidden');
-    modal._focusFirst();
 }
 
 const actionIcons = {
