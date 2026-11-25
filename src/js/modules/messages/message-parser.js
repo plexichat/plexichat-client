@@ -580,7 +580,7 @@ const MessageParser = {
         // safety granted to ``renderStickerEmbed`` and is only
         // computed inside the truthy branch so empty URLs don't pay
         // the escape cost.
-        return sanitizeMessageHtml(`<div class="message-embed" style="border-left-color:${color}"><div class="embed-content">${thumbnailUrl ? `<div class="embed-thumbnail"><img src="${escapeHtml(thumbnailUrl)}" alt=""></div>` : ''}<div class="embed-body">${title ? `<div class="embed-header"><span class="embed-title">${title}</span></div>` : ''}${description ? `<div class="embed-description">${description}</div>` : ''}${fieldsHtml}${imageUrl ? `<div class="embed-image"><img src="${escapeHtml(imageUrl)}" alt=""></div>` : ''}${footerText ? `<div class="embed-footer">${footerText}</div>` : ''}</div></div></div>`);
+        return sanitizeMessageHtml(`<div class="message-embed" style="border-left-color:${color}"><div class="embed-content">${thumbnailUrl ? `<div class="embed-thumbnail"><img src="${escapeHtml(thumbnailUrl)}" alt="${title ? title + ' thumbnail' : ''}"></div>` : ''}<div class="embed-body">${title ? `<div class="embed-header"><span class="embed-title">${title}</span></div>` : ''}${description ? `<div class="embed-description">${description}</div>` : ''}${fieldsHtml}${imageUrl ? `<div class="embed-image"><img src="${escapeHtml(imageUrl)}" alt="${title || 'Embedded image'}"></div>` : ''}${footerText ? `<div class="embed-footer">${footerText}</div>` : ''}</div></div></div>`);
     }
 };
 
