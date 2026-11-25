@@ -130,6 +130,12 @@ export function wrapSelectionInLink(url, text) {
         var label = String(text == null ? "" : text).trim();
         anchor.textContent = label || trimmed;
     }
+    // The link opens in a new tab; give it the same visible-to-AT hint as the
+    // marks-based link path in editor.js so screen readers announce that fact.
+    var newTabHint = document.createElement("span");
+    newTabHint.className = "pcx-sr-only";
+    newTabHint.textContent = " (opens in a new tab)";
+    anchor.appendChild(newTabHint);
     range.insertNode(anchor);
     range.setStartAfter(anchor);
     range.collapse(true);
