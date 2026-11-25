@@ -11,6 +11,14 @@ export function isNavigable(item) {
     if (item.getAttribute?.('aria-hidden') === 'true') return false;
     if (item.getAttribute?.('aria-disabled') === 'true') return false;
     if (item.classList?.contains('hidden')) return false;
+    // A control inside a collapsed subtree (e.g. the suite settings menu
+    // while it is closed) is invisible to keyboard users as well. Skip it so
+    // arrow keys can never park focus on a hidden link.
+    for (let parent = item.parentElement; parent; parent = parent.parentElement) {
+        if (parent.hidden
+            || parent.getAttribute?.('aria-hidden') === 'true'
+            || parent.classList?.contains('hidden')) return false;
+    }
     return true;
 }
 

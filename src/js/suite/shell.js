@@ -11,7 +11,7 @@
 import { parseSuiteHash } from './shared/navigation.js';
 import { registerSuiteAction } from './shared/actions.js';
 import { getRecentApps, recordRecentApp } from './shared/recents.js';
-import { createRovingFocus } from './shared/roving-tabindex.js';
+import { createRovingFocus, isNavigable } from './shared/roving-tabindex.js';
 import { announceSuiteStatus, ensureLiveRegion } from './shared/status.js';
 import { wireSearchAnnouncements } from './shared/search-a11y.js';
 import { createPickerNavigation } from './shared/picker-navigation.js';
@@ -51,6 +51,10 @@ let lastAnnouncedAppId = undefined;
 // retarget a widget's single Tab stop without stealing focus.
 let railRoving = null;
 const ribbonRovings = [];
+// Controller for the Account ribbon row, which owns the settings menu
+// trigger. The settings menu reuses it so arrow keys keep wrapping and the
+// row keeps a single Tab stop while the menu is open.
+let settingsRowRoving = null;
 function suiteStatus(message, options) {
     return announceSuiteStatus(message, options);
 }
@@ -333,11 +337,15 @@ function wireRovingFocus() {
         rail.addEventListener('keydown', (event) => railRoving.handleKeydown(event));
     }
     ribbonRovings.length = 0;
+    settingsRowRoving = null;
     for (const row of document.querySelectorAll('.suite-ribbon-row')) {
         const items = [...row.querySelectorAll('button, a')];
         if (!items.length) continue;
         const roving = createRovingFocus(items, { orientation: 'horizontal' });
         ribbonRovings.push(roving);
+        if (row.contains(document.getElementById('suite-settings-menu'))) {
+            settingsRowRoving = roving;
+        }
         row.addEventListener('keydown', (event) => roving.handleKeydown(event));
     }
 }
@@ -479,6 +487,14 @@ function wireCommandPalette() {
     });
 }
 
+// Only menuitems that are actually visible are keyboard-reachable. The shared
+// navigability filter excludes links under the menu's hidden ancestor.
+function settingsMenuItems() {
+    const menu = document.getElementById('suite-settings-menu');
+    if (!menu) return [];
+    return [...menu.querySelectorAll('[role="menuitem"]')].filter(isNavigable);
+}
+
 function wireSettingsMenu() {
     const button = document.getElementById('suite-settings-btn');
     const menu = document.getElementById('suite-settings-menu');
@@ -486,13 +502,28 @@ function wireSettingsMenu() {
 
     setDisclosure(button, menu, false, { role: 'menu' });
     const close = (restoreFocus = false) => {
+        const focusInside = menu.contains(document.activeElement);
         menu.classList.add('hidden');
         setDisclosure(button, menu, false, { role: 'menu' });
-        if (restoreFocus) button.focus();
+        if (settingsRowRoving) {
+            const index = settingsRowRoving.getItems().indexOf(button);
+            if (index >= 0) settingsRowRoving.setActive(index);
+        }
+        if (restoreFocus || focusInside) button.focus();
     };
     const open = () => {
         menu.classList.remove('hidden');
         setDisclosure(button, menu, true, { role: 'menu' });
+        const first = settingsMenuItems()[0];
+        if (!first) return;
+        if (settingsRowRoving) {
+            const index = settingsRowRoving.getItems().indexOf(first);
+            if (index >= 0) {
+                settingsRowRoving.focusAt(index);
+                return;
+            }
+        }
+        first.focus();
     };
 
     button.addEventListener('click', (event) => {
