@@ -1,0 +1,53 @@
+/**
+ * A11y regression (WCAG 1.3.1 / 3.3.2 / 4.1.2): several visible form controls
+ * in the static shell had no programmatic accessible name. The "Invite Link"
+ * and edit-modal labels sat next to their inputs but were never associated,
+ * and the message composer relied on its placeholder alone.
+ *
+ * Scalar/boolean source-attribute assertions only -- no DOM instantiation and
+ * no deep diffs (see scripts/run-node-test.mjs for why that is unsafe here).
+ * These fail on the unfixed source.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const APP = readFileSync(new URL('../../src/app.html', import.meta.url), 'utf8');
+const SETTINGS = readFileSync(new URL('../../src/settings.html', import.meta.url), 'utf8');
+
+/** Source text of the first input/select/textarea carrying the given id. */
+function controlTag(source, id) {
+    const pattern = `<(input|select|textarea)\\b[^>]*\\bid="${id}"[^>]*>`;
+    const match = source.match(new RegExp(pattern, 'i'));
+    return match ? match[0] : '';
+}
+
+test('the Invite Link label names its readonly input via for/id', () => {
+    const group = APP.match(
+        /<label\b[^>]*>\s*Invite Link\s*<\/label>[\s\S]*?<input\b[^>]*\bid="invite-link"[^>]*>/i,
+    );
+    assert.ok(group, 'expected the Invite Link label and input in src/app.html');
+    const label = group[0].match(/<label\b[^>]*>/i)[0];
+    assert.match(label, /\bfor="invite-link"/,
+        'the visible label must be associated with the readonly input');
+    assert.ok(controlTag(APP, 'invite-link'), 'the input must keep its id');
+});
+
+test('the message composer has a real accessible name, not just a placeholder', () => {
+    const tag = controlTag(APP, 'message-input');
+    assert.ok(tag, 'expected #message-input in src/app.html');
+    assert.match(tag, /\baria-label\s*=\s*"[^"]*\S[^"]*"/i,
+        'the composer textarea must expose a non-empty aria-label');
+    assert.match(tag, /\bplaceholder=/i, 'the placeholder may remain as a hint');
+});
+
+test('the edit-modal label names its input and keeps the id used by JS', () => {
+    const group = SETTINGS.match(
+        /<label\b[^>]*\bid="edit-label"[^>]*>\s*Value\s*<\/label>[\s\S]*?<input\b[^>]*\bid="edit-input"[^>]*>/i,
+    );
+    assert.ok(group, 'expected the edit-modal label and input in src/settings.html');
+    const label = group[0].match(/<label\b[^>]*>/i)[0];
+    assert.match(label, /\bfor="edit-input"/,
+        'the visible "Value" label must be associated with #edit-input');
+    assert.ok(controlTag(SETTINGS, 'edit-input'), 'the input must keep its id');
+});
