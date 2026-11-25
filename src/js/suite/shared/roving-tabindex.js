@@ -66,6 +66,18 @@ export function createRovingFocus(items, {
         list[activeIndex]?.focus?.();
     };
 
+    /** Retarget the Tab stop without moving focus (route / state changes). */
+    const setActive = (index) => {
+        activeIndex = setRovingTabindex(list, index);
+        return activeIndex;
+    };
+
+    /** Revalidate the Tab stop after items become disabled or hidden. */
+    const refresh = () => {
+        activeIndex = setRovingTabindex(list, activeIndex);
+        return activeIndex;
+    };
+
     const step = (direction) => {
         const navigable = navigableIndices();
         if (!navigable.length) return;
@@ -122,6 +134,9 @@ export function createRovingFocus(items, {
     return {
         handleKeydown,
         focusAt,
+        setActive,
+        refresh,
+        getItems: () => list.slice(),
         first: () => jump('first'),
         last: () => jump('last'),
         next: () => step(1),

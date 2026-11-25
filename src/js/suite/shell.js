@@ -47,6 +47,10 @@ import {
 
 // Every shell-originated status change goes through one live region.
 let lastAnnouncedAppId = undefined;
+// Composite controllers for the suite chrome. Kept so route/state changes can
+// retarget a widget's single Tab stop without stealing focus.
+let railRoving = null;
+const ribbonRovings = [];
 function suiteStatus(message, options) {
     return announceSuiteStatus(message, options);
 }
@@ -76,6 +80,16 @@ function syncRailActiveState() {
         if (isActive) item.setAttribute('aria-current', 'page');
         else item.removeAttribute('aria-current');
     }
+    // The rail group is built before the first route sync. Keep its single Tab
+    // stop on the item that now carries aria-current, without moving focus.
+    if (railRoving) {
+        const activeIndex = railRoving.getItems()
+            .findIndex((item) => item.classList.contains('active'));
+        if (activeIndex >= 0) railRoving.setActive(activeIndex);
+    }
+    // New/Browse are enabled and disabled with the active app. Revalidate each
+    // ribbon row so a disabled command cannot retain the row's Tab stop.
+    for (const roving of ribbonRovings) roving.refresh();
     const label = suiteTopbarTitleFor(activeAppId);
     const title = document.getElementById('suite-topbar-title');
     if (title) title.textContent = label;
@@ -310,17 +324,20 @@ function wireRail() {
 // arrow keys move inside them. Buttons keep their native Enter/Space activation.
 function wireRovingFocus() {
     const rail = document.querySelector('.suite-rail');
+    railRoving = null;
     if (rail) {
         const items = [...rail.querySelectorAll('button, a')];
         const activeIndex = items.findIndex((item) => item.classList.contains('active'));
-        const roving = createRovingFocus(items, { orientation: 'vertical' });
-        if (activeIndex >= 0) roving.focusAt(activeIndex);
-        rail.addEventListener('keydown', (event) => roving.handleKeydown(event));
+        railRoving = createRovingFocus(items, { orientation: 'vertical' });
+        if (activeIndex >= 0) railRoving.focusAt(activeIndex);
+        rail.addEventListener('keydown', (event) => railRoving.handleKeydown(event));
     }
+    ribbonRovings.length = 0;
     for (const row of document.querySelectorAll('.suite-ribbon-row')) {
         const items = [...row.querySelectorAll('button, a')];
         if (!items.length) continue;
         const roving = createRovingFocus(items, { orientation: 'horizontal' });
+        ribbonRovings.push(roving);
         row.addEventListener('keydown', (event) => roving.handleKeydown(event));
     }
 }
