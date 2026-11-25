@@ -75,3 +75,21 @@ test('Escape keeps working on a repeat open (listener bound once, not stacked)',
     assert.equal(modal.classList.contains('hidden'), true, 'Escape closes the reopened dialog');
     assert.equal(document.activeElement === trigger, true, 'focus returns to the new opener');
 });
+
+test('Audit Logs dialog is stack-managed with a guarded local Escape listener', async () => {
+    // Scalar source assertions only: the dialog must use the shared modal
+    // stack and a guarded local Escape listener, with no direct hidden toggle.
+    // No happy-dom DOM object is deep-diffed.
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(new URL('../../src/js/features/reports.js', import.meta.url), 'utf8');
+    assert.match(
+        src,
+        /import \{ openModal, closeModal \} from ['"]\.\.\/ui\/modal\.js['"]/,
+        'imports the shared modal helpers',
+    );
+    const fn = src.slice(src.indexOf('export async function showUserAuditLogsModal'));
+    assert.match(fn, /openModal\(['"]user-audit-logs-modal['"]\)/, 'opens via openModal');
+    assert.match(fn, /closeModal\(['"]user-audit-logs-modal['"]\)/, 'closes via closeModal');
+    assert.match(fn, /dataset\.modalCloseHandlersBound === 'true'/, 'guards the local Escape listener');
+    assert.doesNotMatch(fn, /classList\.add\(['"]hidden['"]\)/, 'no direct hidden toggle');
+});

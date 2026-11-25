@@ -100,3 +100,13 @@ test('Escape dismissal stays single-wired and shares the close-button focus rest
     assert.equal(modal.classList.contains('hidden'), true, 'Escape still closes on a repeat open');
     assert.equal(document.activeElement === trigger, true, 'focus restored on the repeat open');
 });
+
+test('Local Escape listener defers to the central handler once it is bound', async () => {
+    // The normal app path binds setupModalCloseHandlers(); the dialog's own
+    // Escape listener must stand down so the central, stack-aware handler owns
+    // Escape. Scalar source assertion only -- no happy-dom DOM deep-diff.
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(new URL('../../src/js/features/bookmarks.js', import.meta.url), 'utf8');
+    assert.match(src, /dataset\.modalCloseHandlersBound === 'true'/, 'guards the local Escape listener');
+    assert.match(src, /closeModal\(['"]bookmarks-modal['"]\)/, 'dismisses through closeModal');
+});

@@ -199,8 +199,25 @@ export async function showUserAuditLogsModal(serverId = null) {
             </div>
         `;
         document.body.appendChild(modal);
-        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
-        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => modal.classList.add('hidden')));
+
+        const close = () => closeModal('user-audit-logs-modal');
+        modal._close = close;
+
+        // Escape is the standard dismissal key for a role="dialog". Once
+        // setupModalCloseHandlers() has run (the normal app path), the central
+        // listener owns Escape for the topmost stacked dialog, so defer to it.
+        // This local listener remains active only for hosts/tests that open the
+        // dialog without the central handlers, keeping Escape dismissal there.
+        document.addEventListener('keydown', (e) => {
+            if (document.documentElement.dataset.modalCloseHandlersBound === 'true') return;
+            if (e.key !== 'Escape') return;
+            if (modal.classList.contains('hidden')) return;
+            e.preventDefault();
+            close();
+        });
+
+        modal.querySelector('.modal-overlay').addEventListener('click', close);
+        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
 
         const filter = modal.querySelector('#audit-log-server-filter');
         // Build the option list in one parse instead of re-parsing the whole
@@ -233,7 +250,7 @@ export async function showUserAuditLogsModal(serverId = null) {
 
     const list = modal.querySelector('#user-audit-logs-list');
     _renderAuditLogEntries(list, entries, modal.querySelector('.modal-content'));
-    modal.classList.remove('hidden');
+    openModal('user-audit-logs-modal');
 }
 
 const actionIcons = {

@@ -44,6 +44,19 @@ export async function showBookmarksModal(conversationId = null) {
         // opened through window.openModal elsewhere in the app.
         modal.querySelector('.modal-overlay').addEventListener('click', () => closeModal('bookmarks-modal'));
         modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => closeModal('bookmarks-modal')));
+
+        // Escape is the standard dismissal key for a role="dialog". Once
+        // setupModalCloseHandlers() has run (the normal app path), the central
+        // listener owns Escape for the topmost stacked dialog, so defer to it.
+        // This local listener remains active only for hosts/tests that open the
+        // dialog without the central handlers, keeping Escape dismissal there.
+        document.addEventListener('keydown', (e) => {
+            if (document.documentElement.dataset.modalCloseHandlersBound === 'true') return;
+            if (e.key !== 'Escape') return;
+            if (modal.classList.contains('hidden')) return;
+            e.preventDefault();
+            closeModal('bookmarks-modal');
+        });
     }
 
     const list = modal.querySelector('#bookmarks-list');
