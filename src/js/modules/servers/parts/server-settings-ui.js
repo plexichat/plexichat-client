@@ -44,6 +44,11 @@ import {
   openCreateRoleModal,
 } from './server-roles.js';
 
+import {
+  flagFieldError,
+  clearFieldError,
+} from '../../../app/form-field-errors.js';
+
 /** True when the user asked the OS to minimise non-essential motion. */
 function prefersReducedMotion() {
   return typeof window !== 'undefined'
@@ -758,14 +763,16 @@ function openServerSettings(server) {
             const rawMaxReactions = document.getElementById('edit-server-max-reactions').value;
             const error = document.getElementById('server-settings-error');
             
+            clearFieldError('edit-server-name', 'server-settings-error');
+            clearFieldError('edit-server-max-reactions', 'server-settings-error');
             if (!name) {
-                error.textContent = 'Server name is required';
+                flagFieldError('edit-server-name', 'server-settings-error', 'Server name is required');
                 return;
             }
 
             const maxReactionsValidation = validateMaxReactions(rawMaxReactions);
             if (!maxReactionsValidation.ok) {
-                error.textContent = maxReactionsValidation.error;
+                flagFieldError('edit-server-max-reactions', 'server-settings-error', maxReactionsValidation.error);
                 return;
             }
             const maxReactions = maxReactionsValidation.value;
@@ -922,6 +929,8 @@ function openServerSettings(server) {
     document.getElementById('edit-server-verification').value = server.verification_level || 0;
     document.getElementById('edit-server-notifications').value = server.default_message_notifications || 0;
     document.getElementById('server-settings-error').textContent = '';
+    clearFieldError('edit-server-name', 'server-settings-error');
+    clearFieldError('edit-server-max-reactions', 'server-settings-error');
     
     // Hide tabs based on permissions
     const serverId = server.id;

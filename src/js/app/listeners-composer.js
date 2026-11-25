@@ -15,6 +15,7 @@ import {
 import { wireInviteCopy } from './invite-copy.js';
 import { saveDraft, clearDraft } from './composer-drafts.js';
 import { describeInviteError, takeJoinError } from '../modules/servers/invite-error.js';
+import { flagFieldError, clearFieldError } from './form-field-errors.js';
 
 
 
@@ -164,10 +165,11 @@ export function setupComposerListeners() {
       const submitBtn = e.target.querySelector('button[type="submit"]');
 
       if (!code) {
-        error.textContent = "Invite code is required";
+        flagFieldError("invite-code", "join-server-error", "Invite code is required");
         return;
       }
 
+      clearFieldError("invite-code", "join-server-error");
       error.textContent = "";
       if (submitBtn) {
         submitBtn.disabled = true;
@@ -182,7 +184,7 @@ export function setupComposerListeners() {
         } else {
           // The join implementation records the precise API failure; show it
           // instead of one catch-all message for four different outcomes.
-          error.textContent = describeInviteError(takeJoinError());
+          flagFieldError("invite-code", "join-server-error", describeInviteError(takeJoinError()));
         }
       } finally {
         if (submitBtn) {
@@ -206,8 +208,10 @@ export function setupComposerListeners() {
       const error = document.getElementById("create-channel-error");
       const editId = form.dataset.editId;
 
+      clearFieldError("channel-name", "create-channel-error");
+      clearFieldError("channel-slowmode", "create-channel-error");
       if (!name) {
-        error.textContent = "Channel name is required";
+        flagFieldError("channel-name", "create-channel-error", "Channel name is required");
         return;
       }
 
@@ -218,7 +222,7 @@ export function setupComposerListeners() {
 
       const slowmodeValidation = validateSlowmode(rawSlowmode);
       if (!slowmodeValidation.ok) {
-        error.textContent = slowmodeValidation.error;
+        flagFieldError("channel-slowmode", "create-channel-error", slowmodeValidation.error);
         return;
       }
       const slowmode = slowmodeValidation.value;
@@ -331,6 +335,8 @@ export function setupComposerListeners() {
     if (error) {
       error.textContent = "";
     }
+    clearFieldError("channel-name", "create-channel-error");
+    clearFieldError("channel-slowmode", "create-channel-error");
 
     window.syncCreateChannelForm?.();
   };
