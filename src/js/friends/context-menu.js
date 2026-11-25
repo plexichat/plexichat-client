@@ -46,7 +46,7 @@ export function showReportUserModal(userId, username = null) {
             <div class="modal-content">
                 <div class="modal-header">
                     <h2>Report User</h2>
-                    <button class="close-btn" data-close>&times;</button>
+                    <button class="close-btn" data-close aria-label="Close report user dialog" title="Close report user dialog">&times;</button>
                 </div>
                 <div class="modal-body">
                     <p style="color: var(--text-muted); margin-bottom: 16px;">

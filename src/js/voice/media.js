@@ -324,7 +324,7 @@ async _attemptReconnect() {
             <div class="modal-content modal-warning">
                 <div class="modal-header">
                     <h2><i class="ph ph-warning"></i> Voice Chat Setup Required</h2>
-                    <button class="close-btn" data-close><i class="ph ph-x"></i></button>
+                    <button class="close-btn" data-close aria-label="Close voice chat setup dialog" title="Close voice chat setup dialog"><i class="ph ph-x"></i></button>
                 </div>
                 <div class="modal-body">
                     <p>Voice chat requires accepting the server's security certificate.</p>

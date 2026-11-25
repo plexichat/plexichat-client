@@ -308,7 +308,7 @@ function openWebhookSecretModal(webhookUrl) {
             <div class="modal-content">
                 <div class="modal-header">
                     <h2>Webhook Secret</h2>
-                    <button class="close-btn" data-close>&times;</button>
+                    <button class="close-btn" data-close aria-label="Close webhook secret dialog" title="Close webhook secret dialog">&times;</button>
                 </div>
                 <div class="modal-body">
                     <p class="settings-hint">Store this securely. You may not be able to retrieve it again without regenerating.</p>

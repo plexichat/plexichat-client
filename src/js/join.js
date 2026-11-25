@@ -596,7 +596,7 @@ var PlexiJoin = window.PlexiJoin || {
                             <i class="ph ph-sign-in"></i>
                         </div>
                     </div>
-                    <button class="modal-close">&times;</button>
+                    <button class="modal-close" aria-label="Close remote user profile" title="Close remote user profile">&times;</button>
                 </div>
                 <div class="modal-body">
                     <h2></h2>
@@ -861,7 +861,7 @@ var PlexiJoin = window.PlexiJoin || {
             <div class="modal-content">
                 <div class="modal-header">
                     <h2><i class="ph ph-sign-in"></i> Join Connections</h2>
-                    <button class="modal-close" type="button">&times;</button>
+                    <button class="modal-close" type="button" aria-label="Close Join connections" title="Close Join connections">&times;</button>
                 </div>
                 <div class="modal-body">
                     <div class="Join-list"></div>
