@@ -20,6 +20,17 @@ function makeList() {
     return container;
 }
 
+// Launcher cards render as plain <article>/<div> nodes with no tabindex.
+function makeUnfocusableList() {
+    const container = window.document.createElement('div');
+    for (const id of ['a', 'b', 'c']) {
+        const el = window.document.createElement('article');
+        el.dataset.itemId = id;
+        container.appendChild(el);
+    }
+    return container;
+}
+
 // Scalar projection only: no deep-diff of happy-dom DOM objects.
 function orderOf(container) {
     return [...container.querySelectorAll('[data-item-id]')].map((n) => n.dataset.itemId).join(',');
@@ -81,4 +92,28 @@ test('Alt+Arrow at a list boundary is a no-op', () => {
     key(container.querySelector('[data-item-id="c"]'), { key: 'ArrowDown', altKey: true });
     assert.equal(orderOf(container), 'a,b,c', 'boundaries unchanged');
     assert.equal(moves.length, 0, 'no callback at boundaries');
+});
+
+test('reorderable items gain a tab stop and a polite live region is installed', () => {
+    const container = makeUnfocusableList();
+    const cleanup = attachDragReorder(container, { itemSelector: '[data-item-id]' });
+    for (const node of container.querySelectorAll('[data-item-id]')) {
+        assert.equal(node.tabIndex, 0, 'a keyboard user can focus the reorderable item');
+    }
+    const live = container.querySelector('[aria-live]');
+    assert.ok(live, 'a live region is present');
+    assert.equal(live.getAttribute('aria-live'), 'polite');
+    assert.equal(live.getAttribute('role'), 'status');
+    cleanup();
+    assert.equal(container.querySelector('[aria-live]'), null, 'cleanup removes the live region');
+});
+
+test('a keyboard reorder is announced through the live region', () => {
+    const container = makeList();
+    attachDragReorder(container, { itemSelector: '[data-item-id]' });
+    const live = container.querySelector('[aria-live]');
+    key(container.querySelector('[data-item-id="c"]'), { key: 'ArrowUp', altKey: true });
+    assert.equal(live.textContent, 'Moved c before b', 'moving up is spoken');
+    key(container.querySelector('[data-item-id="c"]'), { key: 'ArrowDown', altKey: true });
+    assert.equal(live.textContent, 'Moved c after b', 'moving down is spoken');
 });

@@ -46,6 +46,35 @@ export function attachDragReorder(container, { itemSelector, onReorder, after = 
     const cleanupFns = [];
     let dragging = null;
 
+    // A polite live region announces a completed reorder. Without it the move
+    // is silent for screen-reader users even though the DOM node has moved.
+    const live = typeof document !== 'undefined' ? document.createElement('div') : null;
+    if (live) {
+        live.className = 'suite-sr-only plexisuite-reorder-announcer';
+        live.setAttribute('role', 'status');
+        live.setAttribute('aria-live', 'polite');
+        live.setAttribute('aria-atomic', 'true');
+        container.appendChild(live);
+    }
+    let lastAnnouncement = '';
+    const announce = (message) => {
+        if (!live || message === lastAnnouncement) return;
+        lastAnnouncement = message;
+        live.textContent = message;
+    };
+
+    const NATIVE_FOCUSABLE = new Set(['BUTTON', 'INPUT', 'SELECT', 'TEXTAREA']);
+    // The Alt+Arrow handler below is useless unless the reorderable node can
+    // receive keyboard focus. Launcher cards are plain <article>/<div> nodes,
+    // so add a tab stop when the caller has not supplied one (e.g. a roving
+    // tabindex owned by the file manager).
+    const ensureFocusable = (node) => {
+        if (node.hasAttribute?.('tabindex')) return;
+        const tag = String(node.tagName || '').toUpperCase();
+        if (NATIVE_FOCUSABLE.has(tag) || (tag === 'A' && node.hasAttribute('href'))) return;
+        node.tabIndex = 0;
+    };
+
     const idOf = (node) => String(node?.dataset?.itemId || node?.dataset?.collectionId || '');
 
     // The single move routine shared by mouse drag and keyboard reorder. Both
@@ -57,6 +86,7 @@ export function attachDragReorder(container, { itemSelector, onReorder, after = 
         if (placeAfter) targetNode.after(draggedNode);
         else targetNode.before(draggedNode);
         onReorder?.(fromId, toId, placeAfter);
+        announce(`Moved ${fromId} ${placeAfter ? 'after' : 'before'} ${toId}`);
     };
 
     // Nearest reorderable element sibling, skipping non-item children (sort
@@ -75,6 +105,7 @@ export function attachDragReorder(container, { itemSelector, onReorder, after = 
         if (!id) return;
         node.setAttribute('draggable', 'true');
         node.classList.add('plexisuite-draggable');
+        ensureFocusable(node);
 
         const onDragStart = (event) => {
             dragging = node;
@@ -136,7 +167,10 @@ export function attachDragReorder(container, { itemSelector, onReorder, after = 
         });
     });
 
-    return () => cleanupFns.forEach((fn) => fn());
+    return () => {
+        cleanupFns.forEach((fn) => fn());
+        live?.remove?.();
+    };
 }
 
 // A stored order is attacker-influencable (local storage is writable by any
