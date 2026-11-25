@@ -125,3 +125,21 @@ h1, h2, h3, h4, h5, h6 {
         outline-offset: 2px;
     }
 }
+
+/* ----- Forced-colors disabled controls ---------------------------------
+   Disabled controls are usually muted with `opacity` and author tokens such
+   as `--text-muted` / `--border-strong`. forced-colors collapses those author
+   colours onto the system Canvas/CanvasText pair, so a disabled action can
+   end up looking identical to an enabled one (several controls have no
+   non-colour cue at all). Map disabled ink and any existing boundary to the
+   system GrayText so the state remains distinguishable. Normal themes keep
+   their token-based disabled styling untouched. */
+@media (forced-colors: active) {
+    button:disabled,
+    input:disabled,
+    select:disabled,
+    textarea:disabled {
+        color: GrayText;
+        border-color: GrayText;
+    }
+}
