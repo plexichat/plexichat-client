@@ -118,6 +118,62 @@ export function getThreadCacheStats() {
     };
 }
 
+// The thread pane and drawer are overlays, not navigation. Both used to open
+// without moving focus and close by removing `.open`, leaving focus stranded on
+// a row (or on the close button of a now-hidden panel). Remember the element
+// that was focused on open and hand focus back to it on close -- the same
+// pattern the feature modals use. Captured per open because the pane/drawer
+// elements are built once and reused.
+let _threadPaneOpener = null;
+let _threadDrawerOpener = null;
+
+function rememberOpener(element) {
+    // Never hand focus back to a control that lived inside the panel we are
+    // about to hide (e.g. reopening from a control in the drawer itself).
+    if (!element || element === document.body || element.nodeType !== 1) return null;
+    return element;
+}
+
+function restoreOpener(element) {
+    if (element && typeof element.focus === 'function' && document.contains(element)) {
+        element.focus();
+    }
+}
+
+function focusThreadComposer(drawer) {
+    const input = drawer?.querySelector('#thread-input');
+    if (input && typeof input.focus === 'function') input.focus();
+}
+
+function closeThreadDrawer(drawer) {
+    if (!drawer) return;
+    drawer.classList.remove('open');
+    const opener = _threadDrawerOpener;
+    _threadDrawerOpener = null;
+    restoreOpener(opener);
+}
+
+// Join/Leave were two always-enabled buttons with no state cue: the panel
+// never said whether the user followed the thread and Join produced no visible
+// change. Mirror membership in the controls (only one is actionable) so the
+// pair behaves as one toggle.
+function setThreadMembership(drawer, joined) {
+    if (!drawer) return;
+    const isJoined = Boolean(joined);
+    const join = drawer.querySelector('button#thread-join-btn');
+    const leave = drawer.querySelector('button#thread-leave-btn');
+    if (join) {
+        join.hidden = isJoined;
+        join.disabled = isJoined;
+        join.setAttribute('aria-pressed', isJoined ? 'true' : 'false');
+    }
+    if (leave) {
+        leave.hidden = !isJoined;
+        leave.disabled = !isJoined;
+        leave.setAttribute('aria-pressed', isJoined ? 'true' : 'false');
+    }
+}
+
 /**
  * Normalize a thread message timestamp to a Date.
  *
@@ -205,7 +261,12 @@ export async function showThreadsPane() {
             <div class="threads-pane-footer"><button id="threads-archived-toggle" class="btn btn-secondary btn-sm">Show archived</button></div>
         `;
         document.querySelector('.app-container')?.appendChild(pane);
-        pane.querySelector('#threads-close-btn').addEventListener('click', () => pane.classList.remove('open'));
+        pane.querySelector('#threads-close-btn').addEventListener('click', () => {
+            pane.classList.remove('open');
+            const opener = _threadPaneOpener;
+            _threadPaneOpener = null;
+            restoreOpener(opener);
+        });
         pane.querySelector('#threads-create-btn').addEventListener('click', () => showCreateThreadModal());
         pane.querySelector('#threads-archived-toggle').addEventListener('click', async (e) => {
             const btn = e.currentTarget;
@@ -225,6 +286,11 @@ export async function showThreadsPane() {
             renderThreadsList(list, true);
         });
     }
+    // Record who opened the pane on every open: the element and its close
+    // listener are built once and reused, so a single captured opener would go
+    // stale after the first close/reopen cycle.
+    _threadPaneOpener = rememberOpener(document.activeElement);
+    if (_threadPaneOpener && pane.contains(_threadPaneOpener)) _threadPaneOpener = null;
     pane.classList.add('open');
     // The pane element and its toggle listener survive every open, but the list
     // loaded below is always the ACTIVE list. Reset the applied selection and
@@ -255,9 +321,12 @@ export function renderThreadsList(threads, archived=false) {
             const state = t.state || (t.locked?'locked':'active');
             // `message_count` is server-controlled. Interpolating it raw let a
             // string such as `<img src=x onerror=...>` become live markup in the
-            // innerHTML template below. Coerce to a bounded, non-negative number
-            // so only digits can ever reach the sink.
-            const count = Math.max(0, Number(t.message_count) || 0);
+            // innerHTML template below. Coerce to a finite, non-negative integer
+            // so only digits can ever reach the sink: `Number('Infinity')` is
+            // truthy, so the old `|| 0` still printed "Infinity msgs", and a
+            // fractional count printed "1.5 msgs".
+            const rawCount = Number(t.message_count);
+            const count = Number.isFinite(rawCount) ? Math.max(0, Math.floor(rawCount)) : 0;
             const template = document.createElement('template');
             template.innerHTML = `<div class="thread-row" data-thread-id="${escapeAttribute(String(t.id))}" role="button" tabindex="0" aria-label="Open thread ${escapeAttribute(t.name || "Untitled")}">
             <div class="thread-row-main">
@@ -360,6 +429,9 @@ export async function showCreateThreadModal(parentMessageId=null) {
 export async function openThread(threadId) {
     syncThreadCacheOwner();
     _activeThreadId = String(threadId);
+    // Capture the opener before we build/focus the drawer so closing it can put
+    // the user back where they were instead of on a hidden control.
+    const previousFocus = document.activeElement;
     let drawer = document.getElementById('thread-drawer');
     if (!drawer) {
         drawer = document.createElement('aside');
@@ -373,16 +445,16 @@ export async function openThread(threadId) {
             <div id="thread-messages" class="thread-messages" aria-live="polite"></div>
             <form id="thread-form" class="thread-form"><input id="thread-input" class="form-input" placeholder="Reply in thread…" autocomplete="off"><button type="submit" class="btn btn-primary">Send</button></form>
             <div class="thread-actions-bar">
-                <button id="thread-join-btn" class="btn btn-secondary btn-sm">Join</button>
-                <button id="thread-leave-btn" class="btn btn-secondary btn-sm">Leave</button>
+                <button id="thread-join-btn" class="btn btn-secondary btn-sm" aria-pressed="false">Join</button>
+                <button id="thread-leave-btn" class="btn btn-secondary btn-sm" aria-pressed="false" hidden disabled>Leave</button>
                 <button id="thread-archive-btn" class="btn btn-secondary btn-sm">Archive</button>
                 <button id="thread-lock-btn" class="btn btn-secondary btn-sm">Lock</button>
                 <button id="thread-delete-btn" class="btn btn-danger btn-sm">Delete</button>
             </div>
         `;
         document.querySelector('.app-container')?.appendChild(drawer);
-        drawer.querySelector('#thread-close-btn').addEventListener('click', ()=>drawer.classList.remove('open'));
-        drawer.querySelector('#thread-back-btn').addEventListener('click', ()=>drawer.classList.remove('open'));
+        drawer.querySelector('#thread-close-btn').addEventListener('click', ()=>closeThreadDrawer(drawer));
+        drawer.querySelector('#thread-back-btn').addEventListener('click', ()=>closeThreadDrawer(drawer));
         drawer.querySelector('#thread-form').addEventListener('submit', async (e)=>{
             e.preventDefault();
             const form = drawer.querySelector('#thread-form');
@@ -411,25 +483,57 @@ export async function openThread(threadId) {
                 }
                 await refreshThreadMessages();
             } catch(err){ window.showToast('Send failed: '+err.message,'error'); inp.value = text; }
-            finally { if (sendBtn) { sendBtn.disabled = false; sendBtn.textContent = previousLabel; } }
+            finally {
+                if (sendBtn) { sendBtn.disabled = false; sendBtn.textContent = previousLabel; }
+                // A reply is sent from the composer; after a click on Send the
+                // focus sat on the button and the user had to click back into
+                // the now-empty field to write another reply. On both success
+                // and failure, hand focus back to the composer.
+                if (drawer.classList.contains('open')) focusThreadComposer(drawer);
+            }
         });
-        drawer.querySelector('#thread-join-btn').addEventListener('click', async ()=>{ await runThreadAction(PlexiAPI.joinThread(_activeThreadId), 'Joined'); });
-        drawer.querySelector('#thread-leave-btn').addEventListener('click', async ()=>{ if (await runThreadAction(PlexiAPI.leaveThread(_activeThreadId), 'Left', 'info')) drawer.classList.remove('open'); });
+        drawer.querySelector('#thread-join-btn').addEventListener('click', async ()=>{
+            if (await runThreadAction(PlexiAPI.joinThread(_activeThreadId), 'Joined')) setThreadMembership(drawer, true);
+        });
+        drawer.querySelector('#thread-leave-btn').addEventListener('click', async ()=>{
+            if (!await runThreadAction(PlexiAPI.leaveThread(_activeThreadId), 'Left', 'info')) return;
+            setThreadMembership(drawer, false);
+            closeThreadDrawer(drawer);
+        });
         drawer.querySelector('#thread-archive-btn').addEventListener('click', async ()=>{ if (!await runThreadAction(PlexiAPI.archiveThread(_activeThreadId), 'Archived')) return; await fetchThreadsForChannel(AppState.currentChannel?.id); renderThreadsList(getCachedThreads(AppState.currentChannel?.id)); });
         drawer.querySelector('#thread-lock-btn').addEventListener('click', async ()=>{ await runThreadAction(PlexiAPI.lockThread(_activeThreadId), 'Locked'); });
         drawer.querySelector('#thread-delete-btn').addEventListener('click', async ()=>{
             if (!confirm('Delete this thread?')) return;
             if (!await runThreadAction(PlexiAPI.deleteThread(_activeThreadId), 'Deleted')) return;
-            drawer.classList.remove('open');
+            closeThreadDrawer(drawer);
             await fetchThreadsForChannel(AppState.currentChannel?.id); renderThreadsList(getCachedThreads(AppState.currentChannel?.id));
         });
     }
+    const wasOpen = drawer.classList.contains('open');
     drawer.classList.add('open');
+    if (!wasOpen && !drawer.contains(previousFocus)) {
+        _threadDrawerOpener = rememberOpener(previousFocus);
+    }
+    // Start from the safe "not joined" state until the detail payload says
+    // otherwise (a reused drawer would otherwise keep the previous thread's
+    // membership state).
+    setThreadMembership(drawer, false);
+    // The drawer is an overlay: land the user in the reply composer so they can
+    // type straight away, instead of leaving keyboard focus on the row behind
+    // the panel. The async detail/message loads replace only the messages
+    // container, never the form, so focus survives them.
+    focusThreadComposer(drawer);
     drawer.querySelector('#thread-title').textContent = 'Thread '+String(threadId).slice(-6);
     // fetch details + messages
     try {
         const t = await PlexiAPI.getThread(threadId);
-        if (!t.error) drawer.querySelector('#thread-title').textContent = t.name || t.title || 'Thread';
+        if (!t.error) {
+            drawer.querySelector('#thread-title').textContent = t.name || t.title || 'Thread';
+            // Seed the follow toggle from the detail payload when the server
+            // exposes a membership flag; otherwise keep the safe default.
+            const member = t.is_member ?? t.joined ?? t.member ?? t.isMember ?? t.following;
+            if (typeof member === 'boolean') setThreadMembership(drawer, member);
+        }
     } catch {}
     await refreshThreadMessages();
 }
