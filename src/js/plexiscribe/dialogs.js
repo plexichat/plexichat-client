@@ -1,6 +1,35 @@
 var FIND_MATCHES = [];
 var FIND_CURRENT_INDEX = -1;
 var DIALOG_OVERLAY = null;
+// The control that had focus before a dialog opened. Hiding the overlay with a
+// focused input inside it leaves focus on <body>, so closeDialog() puts focus
+// back here. A pending deferred focus is tracked too: several show* helpers
+// focus an input via a timer, and that timer must not fire after the dialog was
+// closed (otherwise it steals focus back to a now-hidden node).
+var DIALOG_OPENER = null;
+var DIALOG_FOCUS_TIMER = null;
+
+function rememberOpener() {
+    var active = typeof document.activeElement !== "undefined" ? document.activeElement : null;
+    if (!active || active === document.body || active === document.documentElement ||
+        typeof active.focus !== "function") {
+        DIALOG_OPENER = null;
+        return;
+    }
+    DIALOG_OPENER = active;
+}
+
+function deferDialogFocus(el, delay) {
+    if (DIALOG_FOCUS_TIMER !== null) clearTimeout(DIALOG_FOCUS_TIMER);
+    DIALOG_FOCUS_TIMER = setTimeout(function () {
+        DIALOG_FOCUS_TIMER = null;
+        // Only focus while the dialog is still open and the target is live.
+        if (DIALOG_OVERLAY && !DIALOG_OVERLAY.classList.contains("hidden") &&
+            el && document.contains(el)) {
+            el.focus();
+        }
+    }, delay || 0);
+}
 
 import { replaceSelectionText, replaceSelectionHtml, wrapSelectionInLink } from './format.js';
 // Static escaper, never the mutable `window.escapeHtml` bridge: a clobbered
@@ -31,8 +60,19 @@ function createOverlay() {
 }
 
 function closeDialog() {
+    // Cancel any deferred input focus before hiding, so it cannot re-focus a
+    // node inside the now-hidden overlay after we restore focus to the opener.
+    if (DIALOG_FOCUS_TIMER !== null) {
+        clearTimeout(DIALOG_FOCUS_TIMER);
+        DIALOG_FOCUS_TIMER = null;
+    }
     if (DIALOG_OVERLAY) {
         DIALOG_OVERLAY.classList.add("hidden");
+    }
+    var opener = DIALOG_OPENER;
+    DIALOG_OPENER = null;
+    if (opener && document.contains(opener) && typeof opener.focus === "function") {
+        opener.focus();
     }
 }
 
@@ -67,6 +107,7 @@ export function showFindReplace(editor, _onFind, _onReplace) {
         '</div>' +
         '</div>';
 
+    rememberOpener();
     overlay.classList.remove("hidden");
 
     var findInput = document.getElementById("plexiscribe-find-input");
@@ -80,7 +121,7 @@ export function showFindReplace(editor, _onFind, _onReplace) {
 
     if (!findInput) return;
 
-    setTimeout(function () { findInput.focus(); }, 50);
+    deferDialogFocus(findInput, 50);
 
     // updateFindMatches() walks the document; coalesce keystrokes.
     var findTimer = null;
@@ -255,10 +296,10 @@ export function showInsertTable(editor, rows, cols) {
 
     var gridHtml = "";
     for (var r = 0; r < maxRows; r++) {
-        gridHtml += '<div class="table-grid-row">';
+        gridHtml += '<div class="table-grid-row" role="row">';
         for (var c = 0; c < maxCols; c++) {
             var selected = r < rows && c < cols;
-            gridHtml += '<div class="table-grid-cell' + (selected ? " selected" : "") + '" data-row="' + r + '" data-col="' + c + '"></div>';
+            gridHtml += '<div class="table-grid-cell' + (selected ? " selected" : "") + '" role="gridcell" aria-selected="' + (selected ? "true" : "false") + '" aria-label="' + (c + 1) + ' columns by ' + (r + 1) + ' rows" data-row="' + r + '" data-col="' + c + '"></div>';
         }
         gridHtml += '</div>';
     }
@@ -266,13 +307,14 @@ export function showInsertTable(editor, rows, cols) {
     modal.innerHTML =
         '<div class="plexiscribe-insert-table-dialog">' +
         '<h3>Insert Table</h3>' +
-        '<div class="table-grid">' + gridHtml + '</div>' +
+        '<div class="table-grid" role="grid" aria-label="Table size: choose rows and columns">' + gridHtml + '</div>' +
         '<div class="find-replace-actions">' +
         '<button id="plexiscribe-table-insert" class="ribbon-btn">Insert ' + rows + '&times;' + cols + '</button>' +
         '<button id="plexiscribe-dialog-close" class="ribbon-btn">Cancel</button>' +
         '</div>' +
         '</div>';
 
+    rememberOpener();
     overlay.classList.remove("hidden");
 
     modal.querySelectorAll(".table-grid-cell").forEach(function (cell) {
@@ -283,7 +325,9 @@ export function showInsertTable(editor, rows, cols) {
                 rows = r + 1;
                 cols = c + 1;
                 modal.querySelectorAll(".table-grid-cell").forEach(function (cc) {
-                    cc.classList.toggle("selected", parseInt(cc.dataset.row) < rows && parseInt(cc.dataset.col) < cols);
+                    var isSelected = parseInt(cc.dataset.row) < rows && parseInt(cc.dataset.col) < cols;
+                    cc.classList.toggle("selected", isSelected);
+                    cc.setAttribute("aria-selected", isSelected ? "true" : "false");
                 });
                 modal.querySelector("#plexiscribe-table-insert").textContent = "Insert " + rows + "\u00d7" + cols;
             }
@@ -293,15 +337,19 @@ export function showInsertTable(editor, rows, cols) {
     var insertBtn = document.getElementById("plexiscribe-table-insert");
     if (insertBtn) {
         insertBtn.addEventListener("click", function () {
-            var tableHtml = "<table>";
-            for (var rr = 0; rr < rows; rr++) {
+            var tableHtml = '<table aria-label="Inserted table"><thead><tr>';
+            for (var cc = 0; cc < cols; cc++) {
+                tableHtml += '<th scope="col">Header</th>';
+            }
+            tableHtml += '</tr></thead><tbody>';
+            for (var rr = 1; rr < rows; rr++) {
                 tableHtml += "<tr>";
-                for (var cc = 0; cc < cols; cc++) {
-                    tableHtml += rr === 0 ? "<th>Header</th>" : "<td>Cell</td>";
+                for (var cc2 = 0; cc2 < cols; cc2++) {
+                    tableHtml += "<td>Cell</td>";
                 }
                 tableHtml += "</tr>";
             }
-            tableHtml += "</table>";
+            tableHtml += "</tbody></table>";
             replaceSelectionHtml(tableHtml);
             closeDialog();
         });
@@ -333,6 +381,7 @@ export function showInsertImage(editor, url, caption) {
         '</div>' +
         '</div>';
 
+    rememberOpener();
     overlay.classList.remove("hidden");
 
     var urlInput = document.getElementById("plexiscribe-image-url");
@@ -340,7 +389,7 @@ export function showInsertImage(editor, url, caption) {
     var insertBtn = document.getElementById("plexiscribe-image-insert");
     var closeBtn = document.getElementById("plexiscribe-dialog-close");
 
-    if (urlInput) setTimeout(function () { urlInput.focus(); }, 50);
+    if (urlInput) deferDialogFocus(urlInput, 50);
 
     if (insertBtn) {
         insertBtn.addEventListener("click", function () {
@@ -380,6 +429,7 @@ export function showInsertLink(editor, url, text) {
         '</div>' +
         '</div>';
 
+    rememberOpener();
     overlay.classList.remove("hidden");
 
     var urlInput = document.getElementById("plexiscribe-link-url");
@@ -387,7 +437,7 @@ export function showInsertLink(editor, url, text) {
     var insertBtn = document.getElementById("plexiscribe-link-insert");
     var closeBtn = document.getElementById("plexiscribe-dialog-close");
 
-    if (urlInput) setTimeout(function () { urlInput.focus(); }, 50);
+    if (urlInput) deferDialogFocus(urlInput, 50);
 
     if (insertBtn) {
         insertBtn.addEventListener("click", function () {
@@ -445,6 +495,7 @@ export function showTableProperties(editor, tableId) {
         '</div>' +
         '</div>';
 
+    rememberOpener();
     overlay.classList.remove("hidden");
 
     var applyBtn = document.getElementById("plexiscribe-table-apply");
@@ -458,17 +509,21 @@ export function showTableProperties(editor, tableId) {
             var border = document.getElementById("plexiscribe-table-border");
             var padding = document.getElementById("plexiscribe-table-padding");
 
-            var html = '<table' + (id && id.value ? ' id="' + escapeAttr(id.value) + '"' : '') + ' style="border-collapse:collapse;border:' + (border ? parseInt(border.value) || 1 : 1) + 'px solid #ccc;padding:' + (padding ? parseInt(padding.value) || 8 : 8) + 'px;">';
+            var html = '<table aria-label="Inserted table"' + (id && id.value ? ' id="' + escapeAttr(id.value) + '"' : '') + ' style="border-collapse:collapse;border:' + (border ? parseInt(border.value) || 1 : 1) + 'px solid #ccc;padding:' + (padding ? parseInt(padding.value) || 8 : 8) + 'px;"><thead><tr>';
             var r = parseInt(rows ? rows.value : 1) || 1;
             var c = parseInt(cols ? cols.value : 1) || 1;
-            for (var rr = 0; rr < r; rr++) {
+            for (var cc = 0; cc < c; cc++) {
+                html += '<th scope="col">Header</th>';
+            }
+            html += '</tr></thead><tbody>';
+            for (var rr = 1; rr < r; rr++) {
                 html += "<tr>";
-                for (var cc = 0; cc < c; cc++) {
-                    html += rr === 0 ? "<th>Header</th>" : "<td>Cell</td>";
+                for (var cc2 = 0; cc2 < c; cc2++) {
+                    html += "<td>Cell</td>";
                 }
                 html += "</tr>";
             }
-            html += "</table>";
+            html += "</tbody></table>";
             replaceSelectionHtml(html);
             closeDialog();
         });

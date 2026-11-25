@@ -42,4 +42,11 @@ test('automod rules table has an accessible name', () => {
         tableIsNamed(table),
         'the automod rules table must expose an accessible name (aria-label, aria-labelledby, or caption)',
     );
+
+    const headers = Array.from(table.querySelectorAll('thead th'));
+    assert.equal(headers.length, 4, 'the rules table must expose four column headers');
+    assert.ok(
+        headers.every((th) => th.getAttribute('scope') === 'col'),
+        'every column header in the rules table must declare scope="col"',
+    );
 });

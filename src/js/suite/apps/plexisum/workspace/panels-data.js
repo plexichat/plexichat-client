@@ -138,7 +138,7 @@ export function buildPrintDocument({
     const sections = pages.map((page, index) => `
             <section class="print-page">
                 <header>${esc(header || title)}</header>
-                <table aria-label="Print table">${page.rows.map((row) => `<tr>${row.map((value) => `<td>${esc(value == null ? '' : value)}</td>`).join('')}</tr>`).join('')}</table>
+                <table aria-label="Print table">${page.rows.map((row, rowIndex) => `<tr>${row.map((value) => rowIndex === 0 ? `<th scope="col">${esc(value == null ? '' : value)}</th>` : `<td>${esc(value == null ? '' : value)}</td>`).join('')}</tr>`).join('')}</table>
                 <footer>${esc(footerFor(index + 1))}</footer>
             </section>`).join('');
     return `<!doctype html>
@@ -150,7 +150,7 @@ body { font-family: system-ui, sans-serif; margin: 0; }
 .print-page:last-child { break-after: auto; page-break-after: auto; }
 .print-scale { transform: scale(${safeScale / 100}); transform-origin: top left; width: ${10000 / safeScale}%; }
 table { border-collapse: collapse; width: 100%; }
-td { border: 1px solid #d1d5db; padding: 4px 6px; font-size: 12px; white-space: pre; }
+th, td { border: 1px solid #d1d5db; padding: 4px 6px; font-size: 12px; white-space: pre; }
 header, footer { font-size: 11px; color: #555; padding: 4px 0; }
 </style></head><body><div class="print-scale">${sections}</div>
 <script>window.onload = function () { window.print(); }</script>

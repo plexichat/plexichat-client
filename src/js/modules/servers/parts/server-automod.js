@@ -70,7 +70,7 @@ function renderAutomodRules(serverId, rules) {
         return;
     }
     
-    let html = '<table class="settings-table" aria-label="AutoMod rules"><thead><tr><th>Name</th><th>Type</th><th>Status</th><th>Actions</th></tr></thead><tbody>';
+    let html = '<table class="settings-table" aria-label="AutoMod rules"><thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead><tbody>';
     
     rules.forEach(rule => {
         html += `

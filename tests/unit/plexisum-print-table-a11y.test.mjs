@@ -32,6 +32,12 @@ function everyPrintTableIsNamed(html) {
     });
 }
 
+/** Every header cell must exist and carry scope="col". Scalar/regex only. */
+function headerCellsAreScoped(html) {
+    const tags = html.match(/<th\b[^>]*>/g) || [];
+    return tags.length > 0 && tags.every((tag) => /\bscope\s*=\s*"col"/i.test(tag));
+}
+
 test('print table has an accessible name', () => {
     const html = buildPrintDocument({
         title: 'Report',
@@ -50,5 +56,14 @@ test('print table has an accessible name', () => {
     assert.ok(
         everyPrintTableIsNamed(html),
         'each print table must expose an accessible name (aria-label, aria-labelledby, or caption)',
+    );
+    assert.equal(
+        (html.match(/<th\b[^>]*>/g) || []).length,
+        4,
+        'each print table must mark its two header cells as <th>',
+    );
+    assert.ok(
+        headerCellsAreScoped(html),
+        'every print table header cell must declare scope="col"',
     );
 });
