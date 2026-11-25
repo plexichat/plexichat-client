@@ -207,7 +207,19 @@ export function cancelDisable2FA() {
  */
 export async function handleDisable2FA(e) {
     e.preventDefault();
-    // Observe the 2FA live region's owner at point of use; a same-tab account
+    const form = e.target;
+    const submitBtn = form?.querySelector?.('button[type="submit"]');
+    if (submitBtn?.disabled) return;
+    const originalLabel = submitBtn?.textContent;
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.setAttribute('aria-busy', 'true');
+        submitBtn.textContent = 'Disabling…';
+    }
+    form?.setAttribute?.('aria-busy', 'true');
+
+    try {
+        // Observe the 2FA live region's owner at point of use; a same-tab account
     // switch clears a prior account's outcome even when the shared hook is
     // unavailable. Reset any prior copy so a repeated failure is announced.
     syncTwoFALiveOwner();
@@ -268,8 +280,16 @@ export async function handleDisable2FA(e) {
     error.textContent = '';
     clearTwoFAStatus();
 
-    if (currentUser) currentUser.totp_enabled = false;
-    await load2FAStatus();
+        if (currentUser) currentUser.totp_enabled = false;
+        await load2FAStatus();
+    } finally {
+        form?.removeAttribute?.('aria-busy');
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.removeAttribute('aria-busy');
+            if (originalLabel !== undefined) submitBtn.textContent = originalLabel;
+        }
+    }
 }
 
 /**
@@ -281,7 +301,19 @@ export async function handleDisable2FA(e) {
  */
 export async function handleConfirm2FA(e) {
     e.preventDefault();
-    // Same owner reset as the disable handler: no stale cross-account copy.
+    const form = e.target;
+    const submitBtn = form?.querySelector?.('button[type="submit"]');
+    if (submitBtn?.disabled) return;
+    const originalLabel = submitBtn?.textContent;
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.setAttribute('aria-busy', 'true');
+        submitBtn.textContent = 'Verifying…';
+    }
+    form?.setAttribute?.('aria-busy', 'true');
+
+    try {
+        // Same owner reset as the disable handler: no stale cross-account copy.
     syncTwoFALiveOwner();
     clearTwoFAStatus();
     const code = document.getElementById('2fa-confirm-code').value.trim();
@@ -333,8 +365,16 @@ export async function handleConfirm2FA(e) {
     // copy now (the same way cancel and disable already do).
     clear2FASetupCredentials();
 
-    if (currentUser) currentUser.totp_enabled = true;
-    await load2FAStatus();
+        if (currentUser) currentUser.totp_enabled = true;
+        await load2FAStatus();
+    } finally {
+        form?.removeAttribute?.('aria-busy');
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.removeAttribute('aria-busy');
+            if (originalLabel !== undefined) submitBtn.textContent = originalLabel;
+        }
+    }
 }
 
 /**

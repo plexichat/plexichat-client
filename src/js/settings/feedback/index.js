@@ -113,6 +113,7 @@ export function setupFeedbackForm() {
         submitBtn.disabled = true;
         submitBtn.dataset.originalText = 'Submit Feedback';
         submitBtn.innerHTML = window.renderSpinner('sm') + ' Submitting...';
+        form?.setAttribute?.('aria-busy', 'true');
         showFeedbackError('');
 
         try {
@@ -138,6 +139,7 @@ export function setupFeedbackForm() {
         } finally {
             submitBtn.disabled = false;
             submitBtn.textContent = 'Submit Feedback';
+            form?.removeAttribute?.('aria-busy');
         }
     });
 

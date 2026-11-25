@@ -626,6 +626,9 @@ function showSection(id) {
 function setSubmitLoading(loading, formId, label) {
   const btn = document.querySelector(`#${formId} [type="submit"]`);
   if (!btn) return;
+  const form = document.getElementById?.(formId);
+  if (loading) form?.setAttribute?.('aria-busy', 'true');
+  else form?.removeAttribute?.('aria-busy');
   btn.disabled = loading;
   if (loading) {
     btn.dataset.originalText = btn.textContent;
