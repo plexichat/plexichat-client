@@ -509,6 +509,7 @@ export function createCommandPalette(options = {}) {
         root.classList.remove('is-open');
         root.classList.add('is-hidden');
         input.setAttribute('aria-expanded', 'false');
+        input.removeAttribute('aria-activedescendant');
         doc.removeEventListener('keydown', onDocumentKey, true);
         if (previouslyFocused && doc.contains(previouslyFocused) && typeof previouslyFocused.focus === 'function') {
             previouslyFocused.focus();

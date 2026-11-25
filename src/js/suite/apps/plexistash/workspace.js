@@ -636,6 +636,12 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         searchInput.className = 'form-input';
         searchInput.placeholder = 'Search users by name or username…';
         searchInput.setAttribute('aria-label', 'Search users to share with');
+        // Focus stays in the search field while results are shown, so the field
+        // owns the combobox role and drives the result listbox (same contract as
+        // the other autocomplete surfaces).
+        searchInput.setAttribute('role', 'combobox');
+        searchInput.setAttribute('aria-autocomplete', 'list');
+        searchInput.setAttribute('aria-expanded', 'false');
         searchInput.autocomplete = 'off';
         const perms = document.createElement('select');
         perms.className = 'form-input plexistash-share-perms';
@@ -654,9 +660,11 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         addSection.appendChild(searchRow);
 
         const resultsEl = document.createElement('ul');
+        resultsEl.id = 'plexistash-share-results';
         resultsEl.className = 'plexistash-share-results hidden';
         resultsEl.setAttribute('role', 'listbox');
         resultsEl.setAttribute('aria-label', 'User search results');
+        searchInput.setAttribute('aria-controls', resultsEl.id);
         addSection.appendChild(resultsEl);
 
         const selectedChip = document.createElement('div');
@@ -674,6 +682,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             pickerState.selected = user;
             resultsEl.classList.add('hidden');
             resultsEl.innerHTML = '';
+            searchInput.setAttribute('aria-expanded', 'false');
             if (!user) {
                 selectedChip.classList.add('hidden');
                 return;
@@ -716,6 +725,7 @@ const total = Number(result?.total ?? result?.count ?? result?.pagination?.total
                         : 'User search is unavailable right now.';
                     resultsEl.appendChild(none);
                     resultsEl.classList.remove('hidden');
+                    searchInput.setAttribute('aria-expanded', 'false');
                     return;
                 }
                 for (const user of users) {
@@ -767,11 +777,13 @@ if (event.key === 'Enter' || event.key === ' ') {
                     resultsEl.appendChild(entry);
                 }
                 resultsEl.classList.remove('hidden');
+                searchInput.setAttribute('aria-expanded', 'true');
             } catch {
                 resultsEl.innerHTML = '';
                 const failed = document.createElement('li');
                 failed.className = 'plexistash-share-result-empty';
                 failed.textContent = 'User search failed. Try again.';
+                searchInput.setAttribute('aria-expanded', 'false');
                 resultsEl.appendChild(failed);
                 resultsEl.classList.remove('hidden');
             }
@@ -784,12 +796,22 @@ if (event.key === 'Enter' || event.key === ' ') {
                 userSearchSeq += 1;
                 resultsEl.classList.add('hidden');
                 resultsEl.innerHTML = '';
+                searchInput.setAttribute('aria-expanded', 'false');
                 return;
             }
             const seq = ++userSearchSeq;
             void userSearchGate.wait(300).then(() => {
                 if (seq === userSearchSeq) void runSearch(query);
             });
+        });
+
+        searchInput.addEventListener('keydown', (event) => {
+            if (event.key !== 'Escape') return;
+            userSearchGate.cancel();
+            userSearchSeq += 1;
+            resultsEl.classList.add('hidden');
+            resultsEl.innerHTML = '';
+            searchInput.setAttribute('aria-expanded', 'false');
         });
 
         grantBtn.addEventListener('click', async () => {

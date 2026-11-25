@@ -94,6 +94,8 @@ export function createCommandPalette(options = {}) {
         onClose: () => {
             search.removeEventListener('keydown', onKeydown);
             search.setAttribute('aria-expanded', 'false');
+            // The popup is gone: leave no active descendant pointing into it.
+            search.removeAttribute('aria-activedescendant');
         },
     });
 
