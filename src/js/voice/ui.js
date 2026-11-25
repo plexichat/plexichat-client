@@ -315,7 +315,16 @@ _updateParticipantQuality(peerId) {
         if (quality.rtt > 150 || quality.packetLoss > 5) color = 'red';
         else if (quality.rtt > 50 || quality.packetLoss > 2) color = 'yellow';
         const el = document.querySelector(`[data-voice-user="${this._sanitizePeerId(peerId)}"] .voice-quality-dot`);
-        if (el) el.style.background = color;
+        if (el) {
+            el.style.background = color;
+            // WCAG 1.4.1: the dot encodes quality only through its fill colour.
+            // Keep a text alternative in sync so quality is announced, not just
+            // seen, and stays distinguishable in greyscale / high contrast.
+            const label = color === 'red' ? 'Poor' : color === 'yellow' ? 'Fair' : 'Good';
+            el.setAttribute('role', 'img');
+            el.setAttribute('aria-label', `Connection quality: ${label}`);
+            el.setAttribute('title', `Connection quality: ${label}`);
+        }
     },
 
 startTurnRefresh() {

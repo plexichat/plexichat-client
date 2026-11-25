@@ -58,13 +58,13 @@ _setupVoiceUI() {
                 </div>
                 <div class="voice-participants" id="voice-participants" role="list" aria-label="Voice participants"></div>
                 <div class="voice-controls">
-                    <button class="voice-btn" id="voice-ptt-btn" title="Push to Talk">
+                    <button class="voice-btn" id="voice-ptt-btn" title="Push to Talk" aria-label="Push to Talk" aria-pressed="false">
                         <i class="ph ph-keyboard"></i>
                     </button>
-                    <button class="voice-btn" id="voice-video-btn" title="Video">
+                    <button class="voice-btn" id="voice-video-btn" title="Video" aria-label="Video" aria-pressed="false">
                         <i class="ph ph-video-camera"></i>
                     </button>
-                    <button class="voice-btn" id="voice-screen-btn" title="Share Screen">
+                    <button class="voice-btn" id="voice-screen-btn" title="Share Screen" aria-label="Share Screen" aria-pressed="false">
                         <i class="ph ph-monitor"></i>
                     </button>
                     <button class="voice-btn" id="voice-fullscreen-btn" title="Fullscreen Video">
@@ -142,8 +142,15 @@ _updateVoiceUI() {
             if (this.currentChannelId) {
                 document.getElementById('voice-mute-btn')?.classList.toggle('active', this.isMuted);
                 document.getElementById('voice-deafen-btn')?.classList.toggle('active', this.isDeafened);
-                document.getElementById('voice-video-btn')?.classList.toggle('active', this.isVideoEnabled);
-                document.getElementById('voice-screen-btn')?.classList.toggle('active', this.isScreenSharing);
+                const pttBtn = document.getElementById('voice-ptt-btn');
+                pttBtn?.classList.toggle('active', !!this._pttMode);
+                pttBtn?.setAttribute('aria-pressed', String(!!this._pttMode));
+                const videoBtn = document.getElementById('voice-video-btn');
+                videoBtn?.classList.toggle('active', this.isVideoEnabled);
+                videoBtn?.setAttribute('aria-pressed', String(!!this.isVideoEnabled));
+                const screenBtn = document.getElementById('voice-screen-btn');
+                screenBtn?.classList.toggle('active', this.isScreenSharing);
+                screenBtn?.setAttribute('aria-pressed', String(!!this.isScreenSharing));
             }
         } else {
             voicePanel.classList.add('hidden');
@@ -221,7 +228,7 @@ _updateVoiceParticipants() {
                 <span class="voice-participant-name"></span>
                 ${this._pttMode ? '<span class="voice-participant-ptt-hint">Hold V to speak</span>' : ''}
                 ${this.isMuted ? '<span class="voice-participant-muted"><i class="ph ph-speaker-x"></i></span>' : ''}
-                <span class="voice-quality-dot" style="background:green"></span>
+                <span class="voice-quality-dot" role="img" aria-label="Connection quality: Good" title="Connection quality: Good" style="background:green"></span>
                 <div class="voice-volume-bar"><div class="voice-volume-fill" style="width:0%"></div></div>
             `;
             localEl.querySelector('.voice-participant-name').textContent = AppState.currentUser?.username || 'You';
@@ -244,7 +251,7 @@ _updateVoiceParticipants() {
             el.innerHTML = `
                 <div class="voice-participant-avatar" aria-hidden="true" style="background: ${getAvatarColor(safePeerId)}"></div>
                 <span class="voice-participant-name">User</span>
-                <span class="voice-quality-dot" style="background:green"></span>
+                <span class="voice-quality-dot" role="img" aria-label="Connection quality: Good" title="Connection quality: Good" style="background:green"></span>
                 <div class="voice-volume-bar"><div class="voice-volume-fill" style="width:0%"></div></div>
             `;
             // A keyboard invocation reports clientX/clientY as 0,0, which would
