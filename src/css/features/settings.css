@@ -1060,3 +1060,20 @@
     gap: var(--space-xs);
     flex-shrink: 0;
 }
+
+/* ==================== Help tooltip on narrow settings viewports ====================
+   `.setting-tooltip::after` centres a bubble up to 280px wide over an 18px
+   help icon. In the mobile layout that icon sits at the left edge of the
+   card, so the centred bubble starts ~90px off-screen at a 320px CSS width
+   (400% zoom) and its opening lines are clipped with no way to scroll.
+   Below the mobile breakpoint anchor the bubble to the icon's left edge and
+   cap it to the viewport. Desktop centring, colours and every token are
+   untouched; geometry only. */
+@media (width <= 768px) {
+    .setting-tooltip:hover::after,
+    .setting-tooltip:focus-visible::after {
+        left: 0;
+        transform: none;
+        max-width: calc(100vw - 48px);
+    }
+}
