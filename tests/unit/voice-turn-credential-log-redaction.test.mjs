@@ -54,3 +54,25 @@ test('handleVoiceServerUpdate never logs the raw gateway frame', () => {
     });
     assert.deepEqual(offenders, [], `raw voice gateway frame logged:\n${offenders.join('\n')}`);
 });
+
+
+test('TURN credentials embedded in ICE urls are masked in the log-safe view', () => {
+    const URL_USER = 'turn-user-1A2b3C4d5E6f';
+    const URL_CRED = 'turn-cred-9Z8y7X6w5V4u';
+    const inline = 'turn:' + URL_USER + ':' + URL_CRED + '@turn.example.org:3478?transport=udp';
+    const frame = { ice_servers: [{ urls: [inline, 'stun:stun.example.org:3478'] }] };
+    const safe = redactVoiceCredentialsForLog(frame);
+    const text = JSON.stringify(safe);
+    assert.equal(text.includes(URL_USER), false, 'TURN username in urls leaked into log view');
+    assert.equal(text.includes(URL_CRED), false, 'TURN credential in urls leaked into log view');
+    assert.equal(safe.ice_servers[0].urls[0], 'turn:[REDACTED]@turn.example.org:3478?transport=udp');
+    assert.equal(safe.ice_servers[0].urls[1], 'stun:stun.example.org:3478', 'non-secret URL preserved');
+});
+
+test('string urls with inline credentials are masked without mutating the frame', () => {
+    const inline = 'turns:u:p@turn.example.org:5349';
+    const frame = { ice_servers: [{ urls: inline }] };
+    const safe = redactVoiceCredentialsForLog(frame);
+    assert.equal(safe.ice_servers[0].urls, 'turns:[REDACTED]@turn.example.org:5349');
+    assert.equal(frame.ice_servers[0].urls, inline, 'original frame untouched');
+});

@@ -98,6 +98,24 @@ export function stringifySnowflakeIds(value) {
  * @param {*} data
  * @returns {*} a copy safe to hand to console
  */
+/**
+ * Mask inline userinfo in a STUN/TURN URL before logging. A TURN credential
+ * may arrive embedded in the URL (turn:user:cred@host:3478) instead of the
+ * username/credential fields; logging that URL verbatim discloses the
+ * short-lived credential (CWE-532). Replace the scheme-to-@ userinfo with a
+ * marker and keep host/port/query for debugging. The original is untouched.
+ * @param {*} url
+ * @returns {*} a log-safe URL
+ */
+function redactIceUrlForLog(url) {
+    if (typeof url !== 'string') return url;
+    var at = url.indexOf('@');
+    if (at === -1) return url;
+    var colon = url.indexOf(':');
+    var scheme = colon === -1 ? '' : url.slice(0, colon + 1);
+    return scheme + '[REDACTED]@' + url.slice(at + 1);
+}
+
 export function redactVoiceCredentialsForLog(data) {
     if (!data || typeof data !== 'object') return data;
     const safe = { ...data };
@@ -110,6 +128,12 @@ export function redactVoiceCredentialsForLog(data) {
             }
             if (Object.prototype.hasOwnProperty.call(safeEntry, 'credential')) {
                 safeEntry.credential = '[REDACTED]';
+            }
+            if (Object.prototype.hasOwnProperty.call(safeEntry, 'urls')) {
+                var logUrls = safeEntry.urls;
+                safeEntry.urls = Array.isArray(logUrls)
+                    ? logUrls.map(redactIceUrlForLog)
+                    : redactIceUrlForLog(logUrls);
             }
             return safeEntry;
         });
