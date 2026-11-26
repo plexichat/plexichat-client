@@ -4,6 +4,7 @@
 import { getContent as getContentModule, setLanguage as setLanguageModule, setFontSize as setFontSizeModule, setWordWrap as setWordWrapModule, setLineNumbers as setLineNumbersModule } from "../plexiscript/editor.js";
 import { setTogglePressed } from "../plexiscript/toggle-aria.js";
 import { openSafePrintWindow } from "../ui/safe-popup.js";
+import { createTerminalFilterDebouncer } from "./terminal-filter-debounce.js";
 
 export function createToolbar(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -198,7 +199,12 @@ export function createToolbar(ctx) {
     var filterLevel = $(MODAL_ID + "-terminal-filter-level");
     if (filterLevel) filterLevel.addEventListener("change", function () { setTerminalFilter({ level: this.value }); });
     var filterQuery = $(MODAL_ID + "-terminal-filter-query");
-    if (filterQuery) filterQuery.addEventListener("input", function () { setTerminalFilter({ query: this.value }); });
+    if (filterQuery) {
+        // rerenderTerminal() re-filters and repaints every output line, so a
+        // burst of query keystrokes is coalesced into one latest-value call.
+        const filterDebouncer = createTerminalFilterDebouncer((query) => setTerminalFilter({ query }));
+        filterQuery.addEventListener("input", function () { filterDebouncer.schedule(this.value); });
+    }
 
     $(MODAL_ID + "-font-minus").addEventListener("click", function () {
       state.fontSize = Math.max(8, state.fontSize - 1);
