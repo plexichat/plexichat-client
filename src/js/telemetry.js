@@ -4,6 +4,23 @@
  * Only collects data when user has opted in via settings.
  * Batches submissions to avoid excessive API calls.
  */
+/**
+ * Telemetry entries are flushed to /telemetry/response-times, so a credential-
+ * bearing path must never enter the buffer. Mirror the API layer's
+ * safeLogEndpoint() rule: strip query/fragment and mask the token segment of
+ * /webhooks/{id}/{token} and /features/push/tokens/{token} (CWE-532).
+ * @param {string} endpoint
+ * @returns {string}
+ */
+function safeTelemetryEndpoint(endpoint) {
+    const raw = String(endpoint ?? '');
+    const cut = raw.search(/[?#]/);
+    const path = cut === -1 ? raw : raw.slice(0, cut);
+    return path
+        .replace(/^(\/webhooks\/[^/]+\/)[^/]+/, '$1[REDACTED]')
+        .replace(/^(\/features\/push\/tokens\/)[^/]+/, '$1[REDACTED]');
+}
+
 var PlexiTelemetry = window.PlexiTelemetry || {
     enabled: false,
     buffer: [],
@@ -73,7 +90,7 @@ var PlexiTelemetry = window.PlexiTelemetry || {
         if (!this.enabled) return;
 
         this.buffer.push({
-            endpoint: endpoint,
+            endpoint: safeTelemetryEndpoint(endpoint),
             method: method.toUpperCase(),
             response_time_ms: responseTimeMs,
             status_code: statusCode,
