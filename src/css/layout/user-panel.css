@@ -192,6 +192,13 @@
     color: var(--warning);
 }
 
+/* A join is still in flight while media is acquired and the server ack is
+   pending. Keep the same amber in-progress cue as the connecting state so the
+   status row is visibly distinct from the muted idle label. */
+.voice-status.joining {
+    color: var(--warning);
+}
+
 .voice-status.connected {
     color: var(--success);
 }
