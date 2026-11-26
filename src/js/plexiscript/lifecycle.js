@@ -36,7 +36,7 @@ export function createLifecycle(ctx) {
          '<div class="plexiscript-terminal-out" id="' + MODAL_ID + '-terminal-out"></div>' +
          '<div class="plexiscript-terminal-inputrow">' +
            '<span class="plexiscript-terminal-prompt">&gt;</span>' +
-           '<input type="text" class="plexiscript-terminal-input" id="' + MODAL_ID + '-terminal-input" placeholder="Evaluate a JS expression…" />' +
+           '<input type="text" class="plexiscript-terminal-input" id="' + MODAL_ID + '-terminal-input" placeholder="Evaluate a JS expression…" aria-label="Evaluate a JS expression" />' +
          '</div>' +
        '</div>';
 
