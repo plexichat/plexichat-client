@@ -316,6 +316,13 @@
     font-family: var(--font-mono);
     color: var(--text-primary);
     user-select: all;
+    /* The 2FA secret is one unbroken base32 string. As an inline-block with
+       no width cap and no soft-wrap opportunity it kept its full min-content
+       width and pushed past the narrow settings card, clipping the tail. Cap
+       it to the card and let the long token wrap into readable lines;
+       `user-select: all` still copies the whole secret. */
+    max-width: 100%;
+    overflow-wrap: anywhere;
 }
 
 /* ==================== Backup Codes ==================== */
