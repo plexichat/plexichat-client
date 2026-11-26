@@ -979,8 +979,22 @@ window.MessageUI = window.MessageUI || (function () {
                 wrap: true,
                 onActivate: (el) => { void openResult(el); },
             });
+            // A listbox must expose each option's selected state. This widget
+            // follows focus: the row holding the tab stop is the current option.
+            // Mirror that into aria-selected and keep it in sync as focus moves
+            // so assistive tech can announce which result is active.
+            const syncSelected = () => {
+                rows.forEach((row) => {
+                    row.setAttribute(
+                        "aria-selected",
+                        row.getAttribute("tabindex") === "0" ? "true" : "false",
+                    );
+                });
+            };
+            syncSelected();
             rows.forEach((el) => {
                 el.setAttribute("role", "option");
+                el.addEventListener("focus", syncSelected);
                 el.addEventListener("click", () => { void openResult(el); });
                 el.addEventListener("keydown", (event) => {
                     if (!event) return;
@@ -996,6 +1010,7 @@ window.MessageUI = window.MessageUI || (function () {
                     // Tab keeps native behaviour so users can leave the list.
                     if (event.key === "Tab") return;
                     roving.handleKeydown(event);
+                    syncSelected();
                 });
             });
         },
