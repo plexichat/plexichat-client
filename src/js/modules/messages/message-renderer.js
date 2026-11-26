@@ -83,6 +83,8 @@ function presenceDotLabel(status) {
         default: return "Offline";
     }
 }
+
+/**
  * Short "size · TYPE" hint rendered beside a downloaded file so its weight and
  * kind are visible *before* the user clicks. Mirrors the composer preview's
  * `.file-size`; derived only from this call's arguments (no shared state), so
@@ -394,6 +396,16 @@ const MessageRenderer = {
         if (names) return `Read by ${names}. Open the list of readers`;
         const people = count === 1 ? "1 person" : `${count} people`;
         return `Read by ${people}. Open the list of readers`;
+    },
+
+    /**
+     * Accessible name for the avatar presence dot. The in-place presence
+     * refresh reuses this helper so a live status change cannot leave the
+     * retained dot's aria-label naming the previous status.
+     * @param {string} status allowlisted presence class token
+     */
+    presenceDotLabel(status) {
+        return presenceDotLabel(status);
     },
 
     /**

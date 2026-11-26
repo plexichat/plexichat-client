@@ -258,9 +258,17 @@ window.MessageUI = window.MessageUI || (function () {
                 // straight to `className`. Normalise it to the styled tokens
                 // so a crafted "online hidden admin-badge" cannot inject extra
                 // CSS classes (UI redressing) into every message row.
-                const className = `presence-dot ${sanitizePresenceClass(status)}`;
+                const presenceClass = sanitizePresenceClass(status);
+                const className = `presence-dot ${presenceClass}`;
                 if (dot.className !== className) {
                     dot.className = className;
+                    // The dot's accessible name was baked into the row at paint
+                    // time from the old status class. Refresh it here too so a
+                    // screen reader hears the current presence, not a stale one.
+                    if (typeof MessageRenderer !== 'undefined'
+                        && typeof MessageRenderer.presenceDotLabel === 'function') {
+                        dot.setAttribute('aria-label', MessageRenderer.presenceDotLabel(presenceClass));
+                    }
                     updated += 1;
                 }
             });
