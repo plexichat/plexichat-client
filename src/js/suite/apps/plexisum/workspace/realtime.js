@@ -349,6 +349,12 @@ export function installRealtime(ctx) {
         }
     }
 
+    // Presence is re-fetched on a 20s heartbeat and after reconnect, so this
+    // strip used to be torn down and rebuilt even when the same viewers were
+    // still present. The chips are a pure function of the viewer list; memoize
+    // that signature and skip the rebuild on unrelated refreshes. An
+    // externally cleared strip always forces a rebuild.
+    let presenceSignature = null;
     function renderPresenceChips() {
         let chips = root.querySelector('.plexisum-presence');
         if (!chips) {
@@ -357,6 +363,11 @@ export function installRealtime(ctx) {
             chips.setAttribute('aria-label', 'Viewers');
             toolbar.appendChild(chips);
         }
+        const signature = (state.presence || [])
+            .map((user) => `${String(user?.user_id ?? '')}:${collaboratorName(user)}`)
+            .join('|');
+        if (signature === presenceSignature && chips.firstChild) return;
+        presenceSignature = signature;
         chips.innerHTML = '';
         state.presence.forEach((user) => {
             chips.appendChild(renderPresenceChip(user));
