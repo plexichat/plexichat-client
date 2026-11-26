@@ -153,6 +153,61 @@ export function hasAnyBoards(groups = {}) {
     );
 }
 
+/**
+ * Bounded LRU of formatted board-card dates.
+ *
+ * `boardMetaLine` runs once per rendered board card, and home re-renders
+ * (search keystrokes, gateway refreshes, presence ticks) paint the same
+ * boards again. `Date.prototype.toLocaleDateString()` constructs a fresh
+ * Intl.DateTimeFormat on every call, so formatting an unchanged board's
+ * `updatedAt` on every pass repeated that constructor work for every card.
+ * The formatted string is a pure function of the already-memoized numeric
+ * stamp, so cache it by that scalar key. The cache is capped and LRU, holds
+ * no user/session data, and locale/timezone are page-lifetime constants (the
+ * same assumption as ui/format.js). `clearBoardMetaDateCache()` is the reset
+ * seam for the rare locale change. Only the derived string is cached, never
+ * a raw board object, so a changed timestamp is a different key and can never
+ * return a stale date.
+ */
+export const BOARD_META_DATE_CACHE_CAP = 256;
+export const boardMetaDateCache = new Map();
+export const boardMetaDateStats = { hits: 0, misses: 0, evictions: 0 };
+
+/** Diagnostics/maintenance seam: drop every cached board meta date. */
+export function clearBoardMetaDateCache() {
+    boardMetaDateCache.clear();
+    boardMetaDateStats.hits = 0;
+    boardMetaDateStats.misses = 0;
+    boardMetaDateStats.evictions = 0;
+}
+
+function cachedBoardMetaDate(stamp) {
+    const key = String(stamp);
+    const hit = boardMetaDateCache.get(key);
+    if (hit !== undefined) {
+        boardMetaDateStats.hits += 1;
+        boardMetaDateCache.delete(key);
+        boardMetaDateCache.set(key, hit); // most-recently-used at the tail
+        return hit;
+    }
+    boardMetaDateStats.misses += 1;
+    let formatted;
+    try {
+        formatted = new Date(stamp).toLocaleDateString();
+    } catch {
+        formatted = '';
+    }
+    if (boardMetaDateCache.size >= BOARD_META_DATE_CACHE_CAP) {
+        const oldest = boardMetaDateCache.keys().next().value;
+        if (oldest !== undefined) {
+            boardMetaDateCache.delete(oldest);
+            boardMetaDateStats.evictions += 1;
+        }
+    }
+    boardMetaDateCache.set(key, formatted);
+    return formatted;
+}
+
 /** One-line metadata string for a board card. */
 export function boardMetaLine(board) {
     const parts = [];
@@ -163,7 +218,7 @@ export function boardMetaLine(board) {
         const stamp = boardTimestamp(board.updatedAt);
         if (stamp > 0) {
             try {
-                parts.push(new Date(stamp).toLocaleDateString());
+                parts.push(cachedBoardMetaDate(stamp));
             } catch {
                 /* malformed timestamps are skipped */
             }

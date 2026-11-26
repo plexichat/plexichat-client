@@ -229,3 +229,66 @@ test('object inputs bypass the memo and the title escaping guard is intact', () 
     assert.equal(window.__xss, undefined, 'no script executed');
     assert.ok(card.textContent.includes(hostile), 'the title is rendered as inert text');
 });
+
+
+// PERF-ZA35: board meta-date formatting is memoized across home re-renders.
+// Scalar assertions only: count toLocaleDateString() calls and cache stats.
+test('boardMetaLine reuses a bounded cached date across repeated renders', async () => {
+    const mod = await import('../../src/js/suite/apps/plexiboard/boards.js');
+    const {
+        BOARD_META_DATE_CACHE_CAP,
+        boardMetaDateCache,
+        boardMetaDateStats,
+        clearBoardMetaDateCache,
+        boardMetaLine,
+    } = mod;
+
+    clearBoardTimestampCache();
+    clearBoardMetaDateCache();
+    const board = normalizeBoard({
+        id: 'b1',
+        title: 'Board 1',
+        updated_at: '2026-01-15T00:00:00Z',
+        scope: 'server',
+    });
+
+    const realToLocaleDateString = Date.prototype.toLocaleDateString;
+    let formatCalls = 0;
+    Date.prototype.toLocaleDateString = function countedDate(...args) {
+        formatCalls += 1;
+        return realToLocaleDateString.apply(this, args);
+    };
+    try {
+        const first = boardMetaLine(board);
+        assert.equal(formatCalls, 1, 'cold board meta formats the date once');
+        for (let i = 0; i < 200; i += 1) {
+            assert.equal(boardMetaLine(board), first, 'output is stable across re-renders');
+        }
+        assert.equal(formatCalls, 1, 'unchanged board formats zero extra times on 200 re-renders');
+        assert.equal(boardMetaDateStats.misses, 1, 'exactly one cold computation');
+        assert.equal(boardMetaDateStats.hits, 200, 'all warm re-renders are cache hits');
+
+        // Distinct timestamps are computed exactly once each and the cache
+        // never exceeds its bound, no matter how many boards are rendered.
+        clearBoardMetaDateCache();
+        formatCalls = 0;
+        const base = 1700000000000;
+        const distinct = BOARD_META_DATE_CACHE_CAP * 3;
+        for (let i = 0; i < distinct; i += 1) {
+            boardMetaLine(normalizeBoard({ id: 'x' + i, updated_at: base + i * 86400000 }));
+        }
+        assert.equal(formatCalls, distinct, 'each distinct timestamp formats exactly once');
+        assert.equal(boardMetaDateCache.size, BOARD_META_DATE_CACHE_CAP, 'cache fills exactly to cap');
+        assert.ok(boardMetaDateCache.size <= BOARD_META_DATE_CACHE_CAP, 'date cache is bounded');
+        assert.ok(boardMetaDateStats.evictions > 0, 'LRU evicts at the bound');
+
+        // A changed timestamp is a new key: the new date is visible immediately.
+        clearBoardMetaDateCache();
+        const a = boardMetaLine({ ...board, updatedAt: 1700000000000 });
+        const b = boardMetaLine({ ...board, updatedAt: 1700086400000 });
+        assert.notEqual(a, b, 'changed timestamp yields the new formatted date');
+    } finally {
+        Date.prototype.toLocaleDateString = realToLocaleDateString;
+        clearBoardMetaDateCache();
+    }
+});
