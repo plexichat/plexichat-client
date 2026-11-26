@@ -43,6 +43,7 @@ export function createLifecycle(ctx) {
   function duplicateSelection(...a) { return ctx.duplicateSelection(...a); }
   function insertImageFromFile(...a) { return ctx.insertImageFromFile(...a); }
   function minimapPointer(...a) { return ctx.minimapPointer(...a); }
+  function scheduleMinimapDrag(...a) { return ctx.scheduleMinimapDrag(...a); }
   function toggleMinimap(...a) { return ctx.toggleMinimap(...a); }
   function openNotePopup(...a) { return ctx.openNotePopup(...a); }
   function closeWhiteboard(...a) { return ctx.closeWhiteboard(...a); }
@@ -378,7 +379,7 @@ export function createLifecycle(ctx) {
       minimap.height = 120;
       minimap.addEventListener("pointerdown", function (e) {
         minimapPointer(e);
-        var onMove = function (me) { minimapPointer(me); };
+        var onMove = function (me) { scheduleMinimapDrag(me); };
         var onUp = function () {
           window.removeEventListener("pointermove", onMove);
           window.removeEventListener("pointerup", onUp);

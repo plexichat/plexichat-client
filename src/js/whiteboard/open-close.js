@@ -50,6 +50,7 @@ export function createOpenClose(ctx) {
   function insertImageFromFile(...a) { return ctx.insertImageFromFile(...a); }
   function renderMinimap(...a) { return ctx.renderMinimap(...a); }
   function minimapPointer(...a) { return ctx.minimapPointer(...a); }
+  function scheduleMinimapDrag(...a) { return ctx.scheduleMinimapDrag(...a); }
   function toggleMinimap(...a) { return ctx.toggleMinimap(...a); }
   function onKeyup(...a) { return ctx.onKeyup(...a); }
   function onCanvasDblClick(...a) { return ctx.onCanvasDblClick(...a); }
@@ -490,7 +491,7 @@ export function createOpenClose(ctx) {
       sMinimap.height = 120;
       sMinimap.addEventListener("pointerdown", function (e) {
         minimapPointer(e);
-        var onMove = function (me) { minimapPointer(me); };
+        var onMove = function (me) { scheduleMinimapDrag(me); };
         var onUp = function () {
           window.removeEventListener("pointermove", onMove);
           window.removeEventListener("pointerup", onUp);

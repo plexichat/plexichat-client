@@ -144,6 +144,29 @@ export function createMinimapNotes(ctx) {
     renderMinimap();
   }
 
+  // Dragging the minimap fires pointermove far more often than the browser
+  // paints. Each minimapPointer call re-reads layout (getBoundingClientRect,
+  // contentBounds), recomputes the world mapping and repaints both the board
+  // and the minimap canvas. Coalesce a drag burst into one animation frame,
+  // keeping the latest pointer position so the final frame paints the newest
+  // target. The initial pointerdown still calls minimapPointer synchronously.
+  var minimapDragFrame = 0;
+  var minimapDragClientX = 0;
+  var minimapDragClientY = 0;
+  var scheduleMinimapFrame = (typeof globalThis.requestAnimationFrame === 'function')
+    ? globalThis.requestAnimationFrame.bind(globalThis)
+    : (cb) => setTimeout(cb, 0);
+  function applyMinimapDrag() {
+    minimapDragFrame = 0;
+    minimapPointer({ clientX: minimapDragClientX, clientY: minimapDragClientY });
+  }
+  function scheduleMinimapDrag(e) {
+    minimapDragClientX = e && e.clientX;
+    minimapDragClientY = e && e.clientY;
+    if (minimapDragFrame) return;
+    minimapDragFrame = scheduleMinimapFrame(applyMinimapDrag);
+  }
+
   function toggleMinimap() {
     state.minimapVisible = !state.minimapVisible;
     var mini = $(MODAL_ID + "-minimap");
@@ -316,6 +339,7 @@ export function createMinimapNotes(ctx) {
     renderMinimap,
     scheduleMinimap,
     minimapPointer,
+    scheduleMinimapDrag,
     toggleMinimap,
     addNoteAt,
     openNotePopup,
