@@ -336,6 +336,16 @@
     gap: var(--space-xs);
     max-height: 300px;
     overflow-y: auto;
+
+    /* Reserve the global 6px scrollbar gutter up front. This is the role
+       picker's fixed-height scroll viewport (max-height 300px, 4px padding);
+       each .role-selection-item row is a space-between flex row whose checkbox
+       is pushed to the right edge. Without a stable gutter the global 6px bar
+       (utilities/effects.css) either paints over that checkbox on overlay-
+       scrollbar platforms or pops in on first overflow and shifts it 6px on
+       classic-scrollbar platforms. Gutter-only: the 300px cap, padding and
+       row layout stay intact. */
+    scrollbar-gutter: stable;
     padding: var(--space-xs);
 }
 
