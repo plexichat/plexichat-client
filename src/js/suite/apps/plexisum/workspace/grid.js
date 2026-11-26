@@ -1433,6 +1433,20 @@ function formulaAtAddress(addressText) {
     const GRID_COLUMN_HEADER_HEIGHT = 24;
     let dragAnchor = null;
     let dragging = false;
+    // mousemove fires far faster than paint. Each drag run used to read layout
+    // (cellFromPoint -> getBoundingClientRect) and rewrite the selection
+    // overlay styles on every event. Cache the host rect once per drag and
+    // coalesce the DOM writes into one animation frame (last move wins).
+    const dragScheduleFrame = (typeof globalThis.requestAnimationFrame === 'function')
+        ? globalThis.requestAnimationFrame.bind(globalThis)
+        : (cb) => setTimeout(cb, 0);
+    const dragCancelFrame = (typeof globalThis.cancelAnimationFrame === 'function')
+        ? globalThis.cancelAnimationFrame.bind(globalThis)
+        : clearTimeout;
+    let selectionFrame = 0;
+    let selectionRect = null;
+    let fillFrame = 0;
+    let fillRect = null;
 
     function selectionOverlayEl() {
         let overlay = gridHostEl?.querySelector?.('.plexisum-selection-overlay');
@@ -1463,8 +1477,8 @@ function formulaAtAddress(addressText) {
         renderFillHandle();
     }
 
-    function cellFromPoint(clientX, clientY) {
-        const rect = gridHostEl?.getBoundingClientRect?.() || { left: 0, top: 0 };
+    function cellFromPoint(clientX, clientY, cachedRect) {
+        const rect = cachedRect || gridHostEl?.getBoundingClientRect?.() || { left: 0, top: 0 };
         const x = Number(clientX) - Number(rect.left) - GRID_ROW_HEADER_WIDTH;
         const y = Number(clientY) - Number(rect.top) - GRID_COLUMN_HEADER_HEIGHT;
         const column = clampIndex(Math.floor(x / GRID_COLUMN_WIDTH), 0, MAX_COLUMNS - 1);
@@ -1475,7 +1489,8 @@ function formulaAtAddress(addressText) {
     function beginDragSelection(event) {
         if (!event || (event.button !== undefined && event.button !== 0)) return false;
         if (event.target?.classList?.contains('plexisum-fill-handle')) return false;
-        const cell = cellFromPoint(event.clientX, event.clientY);
+        selectionRect = gridHostEl?.getBoundingClientRect?.() || null;
+        const cell = cellFromPoint(event.clientX, event.clientY, selectionRect);
         // Shift-click extends the current selection from its original anchor
         // instead of starting a new one; the anchor also drives any drag that
         // follows, matching spreadsheet behaviour.
@@ -1502,14 +1517,21 @@ function formulaAtAddress(addressText) {
 
     function updateDragSelection(event) {
         if (!dragging || !dragAnchor) return false;
-        const cell = cellFromPoint(event.clientX, event.clientY);
+        const cell = cellFromPoint(event.clientX, event.clientY, selectionRect);
         state.selectedRange = {
             startRow: dragAnchor.row,
             startColumn: dragAnchor.column,
             endRow: cell.row,
             endColumn: cell.column,
         };
-        renderSelectionOverlay();
+        // State math stays per-event (cheap, no layout read); the overlay's
+        // style/class writes are deferred and coalesced to one frame.
+        if (!selectionFrame) {
+            selectionFrame = dragScheduleFrame(() => {
+                selectionFrame = 0;
+                renderSelectionOverlay();
+            });
+        }
         return true;
     }
 
@@ -1518,7 +1540,12 @@ function formulaAtAddress(addressText) {
         dragging = false;
         document.removeEventListener?.('mousemove', updateDragSelection);
         document.removeEventListener?.('mouseup', endDragSelection);
+        if (selectionFrame) {
+            try { dragCancelFrame(selectionFrame); } catch (_err) { /* noop */ }
+            selectionFrame = 0;
+        }
         renderSelectionOverlay();
+        selectionRect = null;
         return true;
     }
 
@@ -1585,6 +1612,7 @@ function formulaAtAddress(addressText) {
             }
         }
         fillSource = { r0, r1, c0, c1, values };
+        fillRect = gridHostEl?.getBoundingClientRect?.() || null;
         filling = true;
         if (typeof event.preventDefault === 'function') event.preventDefault();
         document.addEventListener?.('mousemove', updateFillDrag);
@@ -1594,8 +1622,15 @@ function formulaAtAddress(addressText) {
 
     function updateFillDrag(event) {
         if (!filling || !fillSource) return false;
-        fillTarget = cellFromPoint(event.clientX, event.clientY);
-        selectionOverlayEl()?.classList.add('is-fill-preview');
+        fillTarget = cellFromPoint(event.clientX, event.clientY, fillRect);
+        // The preview is one class toggle; coalesce it so a drag burst does
+        // not touch the overlay's class list on every mousemove.
+        if (!fillFrame) {
+            fillFrame = dragScheduleFrame(() => {
+                fillFrame = 0;
+                selectionOverlayEl()?.classList.add('is-fill-preview');
+            });
+        }
         return true;
     }
 
@@ -1649,10 +1684,15 @@ function formulaAtAddress(addressText) {
         filling = false;
         document.removeEventListener?.('mousemove', updateFillDrag);
         document.removeEventListener?.('mouseup', endFillDrag);
+        if (fillFrame) {
+            try { dragCancelFrame(fillFrame); } catch (_err) { /* noop */ }
+            fillFrame = 0;
+        }
         selectionOverlayEl()?.classList.remove('is-fill-preview');
         if (fillSource && fillTarget) applyFill(fillSource, fillTarget);
         fillSource = null;
         fillTarget = null;
+        fillRect = null;
         return true;
     }
 
