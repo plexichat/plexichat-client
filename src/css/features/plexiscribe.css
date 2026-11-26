@@ -1545,7 +1545,7 @@
 }
 
 .plexiscribe-findbar .find-option[aria-pressed="true"] {
-  color: var(--accent);
+  color: var(--accent-ink);
   border-color: var(--accent);
   background: rgb(99 102 241 / 0.14);
 }
