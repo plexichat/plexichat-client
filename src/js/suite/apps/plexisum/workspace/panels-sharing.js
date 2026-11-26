@@ -7,6 +7,10 @@ import { createShareLinkCopyButton } from './share-copy.js';
 import { validateShareExpiryDays, SHARE_EXPIRY_MAX_DAYS } from './validate-share-expiry.js';
 import { inertDialogSiblings } from '../../../../ui/dialog-inert.js';
 
+// Each sharing panel instance needs its own title id so stacked dialogs never
+// share an aria-labelledby target.
+let sharingPanelTitleSeq = 0;
+
 
 /** Actions shown in the permission matrix, in display order. */
 export const PERMISSION_ACTIONS = ['view', 'edit', 'comment', 'share', 'protect'];
@@ -56,10 +60,11 @@ export function installSharingPanels(ctx) {
             const panel = document.createElement('div');
             panel.className = 'plexisum-panel';
             panel.setAttribute('role', 'dialog');
-            panel.setAttribute('aria-label', 'Workbook versions');
+            const versionsTitleId = `plexisum-versions-title-${++sharingPanelTitleSeq}`;
+            panel.setAttribute('aria-labelledby', versionsTitleId);
             panel.innerHTML = `
                 <div class="plexisum-panel-head">
-                    <strong>Versions & snapshots</strong>
+                    <strong id="${versionsTitleId}" role="heading" aria-level="2">Versions & snapshots</strong>
                     <button type="button" class="icon-btn plexisum-panel-close" aria-label="Close">×</button>
                 </div>
                 <div class="plexisum-panel-body"></div>
@@ -123,10 +128,11 @@ export function installSharingPanels(ctx) {
             const panel = document.createElement('div');
             panel.className = 'plexisum-panel';
             panel.setAttribute('role', 'dialog');
-            panel.setAttribute('aria-label', 'Share workbook');
+            const sharePanelTitleId = `plexisum-share-title-${++sharingPanelTitleSeq}`;
+            panel.setAttribute('aria-labelledby', sharePanelTitleId);
             panel.innerHTML = `
                 <div class="plexisum-panel-head">
-                    <strong>Share workbook</strong>
+                    <strong id="${sharePanelTitleId}" role="heading" aria-level="2">Share workbook</strong>
                     <button type="button" class="icon-btn plexisum-panel-close" aria-label="Close">×</button>
                 </div>
                 <div class="plexisum-panel-body"></div>
@@ -224,10 +230,11 @@ export function installSharingPanels(ctx) {
             const panel = document.createElement('div');
             panel.className = 'plexisum-panel';
             panel.setAttribute('role', 'dialog');
-            panel.setAttribute('aria-label', 'Range permissions');
+            const rangeTitleId = `plexisum-range-title-${++sharingPanelTitleSeq}`;
+            panel.setAttribute('aria-labelledby', rangeTitleId);
             panel.innerHTML = `
                 <div class="plexisum-panel-head">
-                    <strong>Range permissions</strong>
+                    <strong id="${rangeTitleId}" role="heading" aria-level="2">Range permissions</strong>
                     <button type="button" class="icon-btn plexisum-panel-close" aria-label="Close">×</button>
                 </div>
                 <div class="plexisum-panel-body"></div>
