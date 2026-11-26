@@ -153,6 +153,15 @@
     font-size: var(--text-sm);
 }
 
+/* Rows that drill into a submenu are tagged .pcx-palette-item--parent
+ * by palette-core.js. Without a rule they render like leaf rows apart
+ * from the small trailing arrow; give the label the primary text token
+ * and a heavier weight so the affordance reads at a glance. */
+.pcx-palette-item--parent .pcx-palette-item-label {
+    color: var(--text-primary);
+    font-weight: 600;
+}
+
 .pcx-palette-submenu-arrow {
     color: var(--text-muted);
     font-size: var(--text-lg);
