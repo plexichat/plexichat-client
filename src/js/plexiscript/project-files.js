@@ -55,6 +55,11 @@ export function createProjectFiles(ctx) {
   function renderFileTabs() {
     var tabs = $(MODAL_ID + "-file-tabs");
     if (!tabs) return;
+    // The file tabs are a segmented control: expose the tablist role and a
+    // name so assistive tech can announce the aria-selected state written
+    // on each tab below. Without this the active file was class-only.
+    tabs.setAttribute("role", "tablist");
+    tabs.setAttribute("aria-label", "Open files");
     tabs.innerHTML = "";
     // renderFileTabs() clears the container on each move; re-attach the single
     // announcer so its live region survives re-renders without duplicating.
@@ -68,7 +73,10 @@ export function createProjectFiles(ctx) {
     for (var i = 0; i < state.files.length; i++) {
       (function (file, index) {
         var tab = document.createElement("div");
-        tab.className = "plexiscript-file-tab" + (file.id === state.activeFileId ? " active" : "");
+        var active = file.id === state.activeFileId;
+        tab.className = "plexiscript-file-tab" + (active ? " active" : "");
+        tab.setAttribute("role", "tab");
+        tab.setAttribute("aria-selected", active ? "true" : "false");
         tab.title = file.name + " (Drag or Alt+Arrow to reorder · double-click to rename)";
         tab.draggable = true;
         tab.tabIndex = 0;
