@@ -593,7 +593,10 @@ var NotificationManager = window.NotificationManager || {
                         // switch; the markRead below still runs so the badge
                         // count stays honest.
                         const dropdown = document.getElementById('notification-dropdown');
-                        if (dropdown) dropdown.classList.add('hidden');
+                        if (dropdown) {
+                            dropdown.classList.add('hidden');
+                            document.getElementById('notifications-btn')?.setAttribute('aria-expanded', 'false');
+                        }
                     }
                     this.markRead(id);
                 };
