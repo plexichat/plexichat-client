@@ -56,6 +56,11 @@ export function installEditing(ctx) {
 
 function openContextMenu(event, items) {
     closeContextMenu();
+    // Remember what had focus before the menu took it. A role="menu" is not
+    // in the tab order, so Escape is the documented way out; without handing
+    // focus back, removing the focused menuitem drops it to <body>. Captured
+    // after closeContextMenu() so a stale menuitem is never the invoker.
+    const invoker = document.activeElement;
     const menu = document.createElement('div');
     menu.className = 'plexisum-context-menu';
     menu.setAttribute('role', 'menu');
@@ -115,22 +120,33 @@ function openContextMenu(event, items) {
     });
     const dismiss = (clickEvent) => {
         if (menu.contains(clickEvent.target)) return;
-        closeContextMenu();
+        // Outside click / blur: honour the user's new target instead of
+        // yanking focus back to the invoking cell.
+        closeContextMenu(false);
     };
     live.contextMenu = menu;
+    live.contextMenuInvoker = invoker;
     live.contextMenuDismiss = dismiss;
     setTimeout(() => document.addEventListener('mousedown', dismiss, true), 0);
     window.addEventListener('blur', dismiss);
 }
 
-function closeContextMenu() {
+function closeContextMenu(restoreFocus = true) {
     const menu = live.contextMenu || document.querySelector('.plexisum-context-menu');
     if (menu) menu.remove();
+    const invoker = live.contextMenuInvoker;
     live.contextMenu = null;
+    live.contextMenuInvoker = null;
     if (live.contextMenuDismiss) {
         document.removeEventListener('mousedown', live.contextMenuDismiss, true);
         window.removeEventListener('blur', live.contextMenuDismiss);
         live.contextMenuDismiss = null;
+    }
+    // Escape and menuitem activation remove the focused menuitem from the
+    // DOM; hand focus back to the invoking cell so keyboard and screen-reader
+    // users are not stranded on <body>. Outside-click / blur passes false.
+    if (restoreFocus && invoker && invoker.isConnected !== false && typeof invoker.focus === 'function') {
+        invoker.focus();
     }
 }
 
