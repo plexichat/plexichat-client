@@ -171,6 +171,7 @@ export function createDeleteDialog({
     let detachTrap = () => {};
     let restoreInert = () => {};
     let closed = false;
+    let opener = null;
 
     function close() {
         if (closed) return;
@@ -178,6 +179,15 @@ export function createDeleteDialog({
         detachTrap();
         restoreInert();
         overlay.remove();
+        // Removing the focused dialog drops keyboard focus to <body>. Hand it
+        // back to the control that opened the dialog, if it is still connected.
+        const previous = opener;
+        opener = null;
+        if (previous && previous.isConnected !== false &&
+            typeof previous.focus === 'function' &&
+            (typeof document.contains !== 'function' || document.contains(previous))) {
+            previous.focus();
+        }
     }
     function cancelFlow() {
         close();
@@ -199,7 +209,19 @@ export function createDeleteDialog({
         element: overlay,
         close,
         confirm: confirmFlow,
-        focus: () => focusFirst(dialog),
+        focus: () => {
+            // Capture the opener before focus moves into the dialog so Escape,
+            // Cancel, confirm and backdrop dismissal can restore it. A re-open
+            // while the dialog holds focus keeps the original opener.
+            const active = typeof document !== 'undefined' ? document.activeElement : null;
+            if (!opener && active && active !== document.body &&
+                active !== document.documentElement &&
+                !overlay.contains(active) &&
+                typeof active.focus === 'function') {
+                opener = active;
+            }
+            focusFirst(dialog);
+        },
         activateInert: () => { restoreInert = inertDialogSiblings(overlay); },
     };
 }
