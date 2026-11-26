@@ -67,6 +67,22 @@ function reactionChipLabel(emoji, count, mine) {
 }
 
 /**
+/**
+ * Accessible name for the avatar presence dot. In a message row the state is
+ * painted only as a coloured/shaped glyph on an otherwise empty <span>, so
+ * assistive tech announces nothing. Give that non-text cue a text alternative
+ * derived only from the allowlisted presence class (no shared state).
+ * @param {string} status allowlisted presence status
+ */
+function presenceDotLabel(status) {
+    switch (status) {
+        case "online": return "Online";
+        case "idle": return "Away";
+        case "dnd": return "Busy";
+        case "invisible": return "Invisible";
+        default: return "Offline";
+    }
+}
  * Short "size · TYPE" hint rendered beside a downloaded file so its weight and
  * kind are visible *before* the user clicks. Mirrors the composer preview's
  * `.file-size`; derived only from this call's arguments (no shared state), so
@@ -525,7 +541,7 @@ const MessageRenderer = {
                     ${!actuallyCompact ? `
                     <div class="message-avatar clickable-avatar" style="background: ${escapeHtml(avatarColor)}" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">
                         <span class="avatar-initials">${escapeHtml(initials)}</span>
-                        <span class="presence-dot ${escapeAttribute(presenceClass)}"></span>
+                        <span class="presence-dot ${escapeAttribute(presenceClass)}" role="img" aria-label="${escapeAttribute(presenceDotLabel(presenceClass))}"></span>
                     </div>
                     ` : hoverTimestampHtml}
                     <div class="message-content">
@@ -549,7 +565,7 @@ const MessageRenderer = {
                 ${!actuallyCompact ? `
                 <div class="message-avatar clickable-avatar" style="background: ${escapeHtml(avatarColor)}" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">
                     <span class="avatar-initials">${escapeHtml(initials)}</span>
-                    <span class="presence-dot ${escapeAttribute(presenceClass)}"></span>
+                    <span class="presence-dot ${escapeAttribute(presenceClass)}" role="img" aria-label="${escapeAttribute(presenceDotLabel(presenceClass))}"></span>
                 </div>
                 ` : hoverTimestampHtml}
                 <div class="message-content">
@@ -646,7 +662,7 @@ const MessageRenderer = {
             <div class="message message-tombstone${isAutoMod ? " message-tombstone-automod" : " message-tombstone-deleted"}" role="article" aria-roledescription="Message" tabindex="0" data-message-id="${escapeAttribute(String(message.id ?? ''))}" data-author-id="${escapeAttribute(String(message.author_id ?? ''))}">
                 <div class="message-avatar clickable-avatar" style="background: ${escapeHtml(avatarColor)}" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">
                     <span class="avatar-initials">${escapeHtml(initials)}</span>
-                    <span class="presence-dot offline"></span>
+                    <span class="presence-dot offline" role="img" aria-label="${escapeAttribute(presenceDotLabel('offline'))}"></span>
                 </div>
                 <div class="message-content">
                     <div class="message-header">
