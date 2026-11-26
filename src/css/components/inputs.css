@@ -108,6 +108,28 @@
     align-items: stretch;
 }
 
+/* ==================== Invite Link Copy Group ====================
+   The Create Invite modal pairs its readonly link field with the Copy button
+   in `.copy-input-group`. That class had no rule, so the generic
+   `.form-group input { width: 100% }` forced the button onto its own line.
+   Mirror `.server-input-wrapper`: one stretched row where the field shrinks
+   and the button keeps its place when feedback changes its label from
+   "Copy" to "Copied!". */
+.copy-input-group {
+    display: flex;
+    gap: var(--space-sm);
+    align-items: stretch;
+}
+
+.copy-input-group .form-input {
+    flex: 1;
+    min-width: 0;
+}
+
+.copy-input-group .btn {
+    flex-shrink: 0;
+}
+
 /* Inline server reachability indicator next to the label */
 .server-status-dot {
     display: inline-block;
