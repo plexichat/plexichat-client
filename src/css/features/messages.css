@@ -548,12 +548,9 @@ body.compact-mode .message-avatar {
   color: var(--text-muted);
   cursor: pointer;
 
-  /* Parent-message link, kept at full opacity: --text-muted already clears
-
-     AA on --bg-secondary in every dark theme, while compositing it at 0.8
-
-     drops the default ocean surface to ~4:1. */
-
+  /* Kept at full opacity: --text-muted already clears AA on --bg-secondary
+     in every dark theme, while compositing it at 0.8 drops the default
+     ocean surface to ~4:1. */
   /* Parent-message link: breathe off the 2px accent bar and the author row
      instead of hugging them (was `padding: 0 4px`). */
   padding: var(--space-3xs) var(--space-2);
@@ -562,7 +559,8 @@ body.compact-mode .message-avatar {
   background: transparent;
   border: none;
   border-left: 2px solid var(--accent);
-  transition: color 0.2s ease;}
+  transition: color 0.2s ease;
+}
 
 .message-reply-ref:hover {
   color: var(--text-primary);
