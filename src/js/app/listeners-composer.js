@@ -518,6 +518,10 @@ export function setupComposerListeners() {
         messageInput.value = "";
         AppState.pendingAttachments = [];
         clearAttachmentPreviews();
+        // The upload indicator is a transient loading state: once the message
+        // carrying the files is accepted, clear it too. Otherwise a successful
+        // send leaves "Uploading N file(s)..." pinned under the composer forever.
+        uploadStatus?.remove();
         if (typeof clearDraft === "function") clearDraft(sendDraftChannelId);
       } else if (content) {
         const sent = await window.sendMessage(
