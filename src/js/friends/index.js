@@ -4,7 +4,7 @@
  */
 
 // Core initialization and list rendering
-export * from './qr.js';
+export * from './lazy-qr.js';
 export * from './lists/index.js';
 export * from './notes/index.js';
 export * from './actions/index.js';
@@ -356,7 +356,7 @@ if (typeof window !== 'undefined') {
 // Import dependencies (external modules state, api, ui are exposed as window globals)
 import { mergeRelationshipSnapshot } from './merge-snapshot.js';
 import { getFriendListModel, invalidateFriendListModel } from './lists/derive.js';
-import { QRScanner, generateFriendQRCode } from './qr.js';
+import { QRScanner, generateFriendQRCode } from './lazy-qr.js';
 import { createSelfItem } from './lists/self.js';
 import { createFriendItem, createFriendRequestItem, createOutgoingRequestItem, createBlockedItem } from './lists/index.js';
 import { openDM } from './actions/dm.js';
