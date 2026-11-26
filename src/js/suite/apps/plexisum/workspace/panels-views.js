@@ -352,7 +352,7 @@ export function installViewPanels(ctx) {
             panel.setAttribute('aria-label', 'Column filters');
             panel.innerHTML = `
                 <div class="plexisum-panel-head">
-                    <strong>Column filters${scopedLabel ? ` — ${scopedLabel}` : ''}</strong>
+                    <strong role="heading" aria-level="2">Column filters${scopedLabel ? ` — ${scopedLabel}` : ''}</strong>
                     <button type="button" class="icon-btn plexisum-panel-close" aria-label="Close">×</button>
                 </div>
                 <div class="plexisum-panel-body">
