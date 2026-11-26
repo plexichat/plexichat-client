@@ -140,6 +140,15 @@ export function createOpenClose(ctx) {
     if (redoBtn) redoBtn.disabled = state.readOnly;
     const colorField = document.querySelector("#" + MODAL_ID + " .whiteboard-field");
     if (colorField) colorField.classList.toggle("disabled", state.readOnly);
+    // The field is visually muted in read-only mode, but the native color
+    // input stayed focusable and was announced as actionable. Mirror the
+    // visual state in the accessibility tree like the other read-only tool
+    // controls do (native disabled + aria-disabled).
+    if (colorInput) {
+      colorInput.disabled = state.readOnly;
+      if (state.readOnly) colorInput.setAttribute("aria-disabled", "true");
+      else colorInput.removeAttribute("aria-disabled");
+    }
 
     const statusEl = $(MODAL_ID + "-status");
     if (statusEl) {
