@@ -454,6 +454,12 @@
   cursor: grabbing;
 }
 
+/* Drop indicator: accent the leading edge of the tab that will receive the
+   dragged file, so the reorder target stays visible while hovering mid-drag. */
+.plexiscript-file-tab.drop-target {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
 .plexiscript-file-tab-close {
   appearance: none;
   border: 0;

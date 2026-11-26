@@ -59,6 +59,12 @@ export function createProjectFiles(ctx) {
     // renderFileTabs() clears the container on each move; re-attach the single
     // announcer so its live region survives re-renders without duplicating.
     if (reorderLive && !reorderLive.parentNode) tabs.appendChild(reorderLive);
+    // One shared helper clears the visual drop marker from every tab so only
+    // the tab under the pointer advertises where the dragged file will land.
+    function clearDropTargets() {
+      var marked = tabs.querySelectorAll(".plexiscript-file-tab.drop-target");
+      for (var m = 0; m < marked.length; m++) marked[m].classList.remove("drop-target");
+    }
     for (var i = 0; i < state.files.length; i++) {
       (function (file, index) {
         var tab = document.createElement("div");
@@ -89,13 +95,25 @@ export function createProjectFiles(ctx) {
         });
         tab.addEventListener("dragend", function () {
           tab.classList.remove("dragging");
+          clearDropTargets();
+        });
+        tab.addEventListener("dragenter", function (e) {
+          e.preventDefault();
+          clearDropTargets();
+          tab.classList.add("drop-target");
         });
         tab.addEventListener("dragover", function (e) {
           e.preventDefault();
           e.dataTransfer.dropEffect = "move";
+          clearDropTargets();
+          tab.classList.add("drop-target");
+        });
+        tab.addEventListener("dragleave", function () {
+          tab.classList.remove("drop-target");
         });
         tab.addEventListener("drop", function (e) {
           e.preventDefault();
+          clearDropTargets();
           var fromId = e.dataTransfer.getData("text/plain");
           if (fromId && fromId !== file.id) reorderFiles(fromId, file.id);
         });
