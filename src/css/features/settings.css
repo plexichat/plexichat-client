@@ -992,7 +992,10 @@
 }
 
 .data-export-timeline-step[data-state="upcoming"] {
-    opacity: 0.55;
+    /* --text-muted already clears AA on the dark settings surfaces
+       (--bg-secondary / --bg-elevated: 5.00-6.83:1 in every theme).
+       Compositing the whole status label at 0.55 dragged it down to
+       2.25-3.15:1; keep the token at full opacity instead. */
 }
 
 /* ==================== Async list loading height floor ==================== */
