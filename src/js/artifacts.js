@@ -642,6 +642,7 @@ var ArtifactsPane = (function () {
     const existing = document.getElementById("artifacts-create-menu");
     if (existing) {
       existing.remove();
+      anchorBtn.setAttribute("aria-expanded", "false");
       return;
     }
     const wbAvailable = whiteboardAvailableFromCaps();
@@ -669,22 +670,29 @@ var ArtifactsPane = (function () {
         <span class="artifacts-create-label">Upload</span>
       </button>
     `;
+    // The "+" control is a disclosure for this menu: expose that relationship
+    // and keep aria-expanded in sync on every open/close path below.
+    anchorBtn.setAttribute("aria-haspopup", "menu");
+    anchorBtn.setAttribute("aria-expanded", "true");
     document.body.appendChild(menu);
 
     const rect = anchorBtn.getBoundingClientRect();
     menu.style.top = rect.bottom + 6 + "px";
     menu.style.right = window.innerWidth - rect.right + "px";
 
+    const closeMenu = () => {
+      document.removeEventListener("click", onDocClick, true);
+      menu.remove();
+      anchorBtn.setAttribute("aria-expanded", "false");
+    };
     const onDocClick = (e) => {
       if (menu.contains(e.target) || anchorBtn.contains(e.target)) return;
-      menu.remove();
-      document.removeEventListener("click", onDocClick, true);
+      closeMenu();
     };
     document.addEventListener("click", onDocClick, true);
 
     menu.querySelector('[data-action="whiteboard"]').addEventListener("click", () => {
-      menu.remove();
-      document.removeEventListener("click", onDocClick, true);
+      closeMenu();
       if (!wbAvailable) {
         if (typeof window.showToast === "function") {
           const msg = (uiState.capabilities?.artifacts_whiteboard?.message) ||
@@ -698,8 +706,7 @@ var ArtifactsPane = (function () {
       }
     });
     menu.querySelector('[data-action="plexiscribe"]')?.addEventListener("click", () => {
-      menu.remove();
-      document.removeEventListener("click", onDocClick, true);
+      closeMenu();
       if (typeof window.createPlexiscribe === "function") {
         void window.createPlexiscribe();
       } else {
@@ -707,8 +714,7 @@ var ArtifactsPane = (function () {
       }
     });
     menu.querySelector('[data-action="plexiscript"]')?.addEventListener("click", () => {
-      menu.remove();
-      document.removeEventListener("click", onDocClick, true);
+      closeMenu();
       if (typeof window.createPlexiscript === "function") {
         void window.createPlexiscript();
       } else {
@@ -718,8 +724,7 @@ var ArtifactsPane = (function () {
     const uploadItem = menu.querySelector('[data-action="upload"]');
     if (uploadItem) {
       uploadItem.addEventListener("click", () => {
-        menu.remove();
-        document.removeEventListener("click", onDocClick, true);
+        closeMenu();
         if (typeof window.showToast === "function") {
           window.showToast("Use the message composer to upload a file.", "info");
         }
@@ -825,6 +830,8 @@ var ArtifactsPane = (function () {
 
     const newBtn = $("artifacts-new-btn");
     if (newBtn) {
+      newBtn.setAttribute("aria-haspopup", "menu");
+      newBtn.setAttribute("aria-expanded", "false");
       newBtn.addEventListener("click", () => openCreateMenu(newBtn));
     }
 
