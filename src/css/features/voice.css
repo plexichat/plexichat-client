@@ -287,3 +287,57 @@
 .search-health-note { font-size: var(--text-2xs); color: var(--text-muted); background: var(--bg-secondary); padding: 6px 8px; border-radius: 6px; margin-top: 6px; }
 
 .search-health-note.hidden { display: none; }
+
+/* ==================== Voice recorder status row (composer) ============ */
+/* showVoiceRecorder() (src/js/features/voice/index.js) appends this panel to
+   #message-input-container. Its five classes had no CSS rule anywhere: the
+   `.voice-rec-dot` span had no box at all (so the recording state was
+   invisible) and the timer / Cancel / Send controls stacked without any
+   alignment or token spacing. Give the row a token-backed surface and a
+   single-line layout so the recording state and its controls read as one
+   status bar. */
+.voice-recorder-panel {
+    padding: var(--space-2) var(--message-padding-left, var(--space-4));
+    border-top: 1px solid var(--border);
+    background: var(--bg-secondary);
+}
+
+.voice-recorder-inner {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+}
+
+.voice-recorder-status {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+}
+
+.voice-rec-dot {
+    width: 10px;
+    height: 10px;
+    flex: 0 0 auto;
+    border-radius: var(--radius-full);
+    background: var(--danger);
+}
+
+.voice-recorder-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-left: auto;
+}
+
+@media (forced-colors: active) {
+    /* Author backgrounds collapse in forced-colors; keep the live dot visible
+       with a system-colour fill and a CanvasText edge (cf. `.recording-dot`). */
+    .voice-rec-dot {
+        background: Highlight;
+        border: 1px solid CanvasText;
+    }
+}
