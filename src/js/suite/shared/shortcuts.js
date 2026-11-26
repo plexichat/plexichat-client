@@ -83,6 +83,7 @@ export function createShortcutOverlay({
     for (const { group, items } of groupShortcuts(shortcuts)) {
         const section = doc.createElement('section');
         section.className = 'suite-shortcuts-group';
+        section.setAttribute('aria-label', `${group} shortcuts`);
         const heading = doc.createElement('h3');
         heading.textContent = group;
         section.appendChild(heading);
