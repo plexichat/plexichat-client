@@ -165,6 +165,7 @@
 /* Inline server reachability indicator next to the label */
 .server-status-dot {
     display: inline-block;
+    position: relative;
     width: 8px;
     height: 8px;
     border-radius: 50%;
@@ -185,6 +186,29 @@
 
 .server-status-dot.err {
     background: var(--error, #ef4444);
+}
+
+/* WCAG 1.4.1 - the settled reachability result was signalled only by green
+   vs red fill on otherwise identical discs (title is hover-only and empty
+   for many ok results). Overlay surface-coloured cut-outs so ok and err stay
+   distinct without colour, mirroring the presence-dot treatment. The colour
+   tokens above are untouched - this only adds a shape cue. */
+.server-status-dot.ok::after, .server-status-dot.err::after {
+    content: '';
+    position: absolute;
+    background: var(--bg-primary);
+}
+
+/* ok: a centre notch leaves a green ring around a surface-coloured hole. */
+.server-status-dot.ok::after {
+    inset: 2px;
+    border-radius: 50%;
+}
+
+/* err: a bar across the disc is a different silhouette from the ok ring. */
+.server-status-dot.err::after {
+    inset: 3px 0;
+    border-radius: 0;
 }
 
 @keyframes pulse-dot {
