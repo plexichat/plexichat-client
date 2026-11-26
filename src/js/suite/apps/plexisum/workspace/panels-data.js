@@ -351,15 +351,18 @@ export function installDataPanels(ctx) {
     const setCell = document.createElement('input');
     setCell.type = 'text';
     setCell.placeholder = 'Set cell (formula)';
+    setCell.setAttribute('aria-label', 'Set cell');
     setCell.value = cellAddress(state.selectedRow, state.selectedColumn);
     const toValue = document.createElement('input');
     toValue.type = 'number';
     toValue.step = 'any';
     toValue.placeholder = 'To value';
+    toValue.setAttribute('aria-label', 'Target value');
     toValue.value = '0';
     const byCell = document.createElement('input');
     byCell.type = 'text';
     byCell.placeholder = 'By changing cell';
+    byCell.setAttribute('aria-label', 'By changing cell');
     const run = document.createElement('button');
     run.type = 'button';
     run.className = 'btn btn-primary btn-sm';
