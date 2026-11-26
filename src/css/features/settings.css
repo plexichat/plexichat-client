@@ -82,6 +82,9 @@
 }
 
 .theme-preview {
+    /* Anchor the selected-state cue to the swatch itself rather than to the
+       whole choice label, which also contains the caption below the swatch. */
+    position: relative;
     width: 60px;
     height: 40px;
     border-radius: var(--sq-sm);
@@ -97,6 +100,28 @@
 .theme-option input:checked + .theme-preview {
     border-color: var(--accent);
     box-shadow: 0 0 0 3px rgb(var(--accent-rgb), 0.18);
+}
+
+/* The checked swatch was marked only by an accent border/glow. On the Light
+   swatch (#f5f5f5) the default accent ring lands at ~1.70:1 -- below the 3:1
+   minimum for a state indicator -- so selecting Light looked unselected.
+   Pin a small Phosphor check inside a white disc to the swatch corner: the
+   dark glyph clears AA on the disc, and the disc reads on both light and dark
+   swatches. Original colours, sizes and the hover lift are untouched. */
+.theme-option input:checked + .theme-preview::before {
+    content: "\f33e";
+    font-family: Phosphor, sans-serif;
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #fff;
+    color: #111827;
+    font-size: var(--text-2xs);
+    line-height: 12px;
+    text-align: center;
 }
 
 .theme-option input:focus-visible + .theme-preview {
