@@ -454,6 +454,12 @@
     right: 0;
     z-index: var(--z-dropdown);
     min-width: 210px;
+    /* Right-anchored at `right: 0` with a 210px min-width and no left edge;
+       the mobile header can put its right edge near the viewport edge, so a
+       narrow viewport pushes the dropdown left edge off-screen. Cap the used
+       width to the viewport minus the 16px gutters used by the other dropdowns
+       so every item stays reachable (WCAG 1.4.10 reflow). */
+    max-width: calc(100vw - 16px);
     display: flex;
     flex-direction: column;
     padding: 6px;
