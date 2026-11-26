@@ -746,9 +746,15 @@ body.compact-mode .message-avatar {
   margin-top: 4px;
 }
 
+/* A reaction chip is a single-line pill: its emoji and count must never wrap
+   inside it. `.message-reactions` already wraps whole chips, but a squeezed
+   group (narrow viewport, or a long custom-emoji fallback name) can shrink a
+   chip below its content width and break the label onto a second line. Keep
+   the chip's own text nowrap; whole chips still wrap in the flex container. */
 .reaction {
   display: inline-flex;
   align-items: center;
+  white-space: nowrap;
   gap: 6px;
   min-height: 24px;
   padding: 2px 9px;
