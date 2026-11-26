@@ -402,6 +402,7 @@ export function installSharingPanels(ctx) {
     function renderTable(grid) {
     const table = document.createElement('table');
     table.className = 'plexisum-data-table';
+    table.setAttribute('aria-label', 'Data table');
     const thead = document.createElement('thead');
     const tbody = document.createElement('tbody');
     grid.forEach((row, rIdx) => {
