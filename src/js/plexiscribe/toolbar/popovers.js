@@ -211,6 +211,7 @@ export function openEquationPopover(anchor) {
     input.type = "text";
     input.className = "plexiscribe-equation-input";
     input.placeholder = "e.g. x^2 + sqrt(y), frac(a,b), pi";
+    input.setAttribute("aria-label", "Equation");
     container.appendChild(input);
 
     var insertBtn = document.createElement("button");
