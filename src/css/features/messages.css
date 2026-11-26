@@ -1406,10 +1406,16 @@ body.compact-mode .message-avatar {
    src>, so without a reserved frame each load grows the flex row and shifts
    every message below it. Token-backed square frame: height is known before
    the bytes arrive, and `contain` keeps the loaded image uncropped. */
+/* Embed thumbnails sit in the flex `.embed-content` row. With that row's
+   default `align-items: stretch`, the reserved square frame was stretched
+   to the taller `.embed-body` while its token width stayed fixed, so the
+   frame became a tall strip and its contained image was letterboxed. Pin
+   the frame to the top of the row so the square aspect ratio holds. */
 .message-embed .embed-thumbnail {
   flex-shrink: 0;
   width: var(--space-12);
   aspect-ratio: 1;
+  align-self: flex-start;
   border-radius: var(--radius);
   overflow: hidden;
 }
