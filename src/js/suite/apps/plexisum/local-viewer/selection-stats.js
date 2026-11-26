@@ -164,14 +164,27 @@ export function createStatsStrip(doc = globalThis.document) {
     strip.append(range, count, sum, average);
 
     function update(stats, label = '') {
+        // Selection drags and paint bursts call update() many times with the
+        // same bounds and cell values. The strip is a pure function of the
+        // values painted below, so skip the DOM writes when an identical
+        // repaint finds the live-region spans still mounted. The key lives on
+        // the element so a rebuilt surface cannot reuse it; detached spans
+        // (an external clear) force a full repaint. formatStatNumber is still
+        // read on every call so the bounded formatter memo keeps its hit rate.
+        const sumNumber = formatStatNumber(stats.sum);
+        const averageNumber = formatStatNumber(stats.average);
+        const ariaLabel = `${label ? `${label}. ` : ''}${stats.count} cells selected. Sum ${formatStatNumber(stats.sum)}. Average ${formatStatNumber(stats.average)}.`;
+        const signature = JSON.stringify([label, stats.count, sumNumber, averageNumber]);
+        if (strip._statsStripKey === signature
+            && strip.contains(range) && strip.contains(count)
+            && strip.contains(sum) && strip.contains(average)) return;
+        strip._statsStripKey = signature;
+        if (!strip.contains(range)) strip.append(range, count, sum, average);
         range.textContent = label;
         count.textContent = `Count: ${stats.count}`;
-        sum.textContent = `Sum: ${formatStatNumber(stats.sum)}`;
-        average.textContent = `Average: ${formatStatNumber(stats.average)}`;
-        strip.setAttribute(
-            'aria-label',
-            `${label ? `${label}. ` : ''}${stats.count} cells selected. Sum ${formatStatNumber(stats.sum)}. Average ${formatStatNumber(stats.average)}.`,
-        );
+        sum.textContent = `Sum: ${sumNumber}`;
+        average.textContent = `Average: ${averageNumber}`;
+        strip.setAttribute('aria-label', ariaLabel);
     }
 
     strip.update = update;
