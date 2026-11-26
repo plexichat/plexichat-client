@@ -488,6 +488,14 @@
     padding: 20px;
     display: flex;
     flex-direction: column;
+
+    /* The settings shell is fixed-height: `.settings-page` clips overflow and
+       `.settings-container` is 100dvh. The sidebar stacks four nav sections,
+       a divider and Log Out; on a short desktop viewport that column is taller
+       than the shell, so the lower links were clipped with no way to reach
+       them. Let the sidebar scroll its own column (the mobile drawer already
+       does). Geometry and ink are untouched. */
+    overflow-y: auto;
 }
 
 .settings-header {
