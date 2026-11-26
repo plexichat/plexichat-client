@@ -1451,6 +1451,16 @@ body.compact-mode .message-avatar {
   border-color: var(--accent);
 }
 
+.interaction-select:disabled {
+  /* Bot payloads can disable a select (`sel.disabled` -> `disabled` in
+     bot-interaction.js). The base rule sets `cursor: pointer` for every
+     select, so a disabled menu still invited clicks while offering no
+     non-colour cue for its state. Match the disabled button's dashed-border
+     shape cue and drop the pointer affordance; the enabled menu is unchanged. */
+  cursor: not-allowed;
+  border-style: dashed;
+}
+
 .interaction-emoji {
   width: 18px;
   height: 18px;
