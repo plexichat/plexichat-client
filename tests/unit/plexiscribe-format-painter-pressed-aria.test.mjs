@@ -31,7 +31,7 @@ test('format painter button declares initial aria-pressed', () => {
   const src = readFileSync(new URL('../../src/js/plexiscribe/toolbar/tabs.js', import.meta.url), 'utf8');
   const lines = src.split('\n').filter((line) => line.includes('action: "format-painter"'));
   assert.equal(lines.length, 1, 'expected one format-painter button template');
-  assert.equal(/aria-pressed: "false"/.test(lines[0]), true, lines[0]);
+  assert.equal(/"aria-pressed": "false"/.test(lines[0]), true, lines[0]);
 });
 
 test('both painter state paths keep aria-pressed in sync', () => {
