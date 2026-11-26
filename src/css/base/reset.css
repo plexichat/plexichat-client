@@ -132,13 +132,21 @@ h1, h2, h3, h4, h5, h6 {
    colours onto the system Canvas/CanvasText pair, so a disabled action can
    end up looking identical to an enabled one (several controls have no
    non-colour cue at all). Map disabled ink and any existing boundary to the
-   system GrayText so the state remains distinguishable. Normal themes keep
-   their token-based disabled styling untouched. */
+   system GrayText so the state remains distinguishable. The remaining
+   disabled-capable control types (fieldset, optgroup, option) and custom
+   controls whose disabled state is exposed only through the `disabled` or
+   `aria-disabled` attributes get the same cue. Normal themes keep their
+   token-based disabled styling untouched. */
 @media (forced-colors: active) {
     button:disabled,
     input:disabled,
     select:disabled,
-    textarea:disabled {
+    textarea:disabled,
+    fieldset:disabled,
+    optgroup:disabled,
+    option:disabled,
+    [disabled],
+    [aria-disabled="true"] {
         color: GrayText;
         border-color: GrayText;
     }

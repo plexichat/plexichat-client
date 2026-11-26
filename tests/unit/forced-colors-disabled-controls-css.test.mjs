@@ -6,7 +6,9 @@
  * those author colours onto the system Canvas/CanvasText pair, and several
  * disabled controls have no non-colour cue at all, so the disabled state
  * vanished. reset.css now maps disabled ink and boundaries to the system
- * GrayText colour inside a forced-colors block; normal themes are untouched.
+ * GrayText colour inside a forced-colors block, including the remaining
+ * disabled-capable control types and ARIA-disabled custom controls. Normal
+ * themes are untouched.
  *
  * Tests read the stylesheet as text and assert scalar CSS contracts only --
  * no DOM construction and no deep object diffs (see scripts/run-node-test.mjs).
@@ -51,9 +53,13 @@ function forcedColorsBlocks(source) {
 const blocks = forcedColorsBlocks(RESET_CSS);
 const disabledBlock = blocks.find((body) => /:disabled\b/.test(body));
 
-test('a forced-colors block covers disabled form controls', () => {
+test('a forced-colors block covers every disabled control type', () => {
   assert.ok(disabledBlock, 'expected a forced-colors block with a :disabled selector');
-  for (const selector of ['button:disabled', 'input:disabled', 'select:disabled', 'textarea:disabled']) {
+  for (const selector of [
+    'button:disabled', 'input:disabled', 'select:disabled', 'textarea:disabled',
+    'fieldset:disabled', 'optgroup:disabled', 'option:disabled',
+    '[disabled]', '[aria-disabled="true"]',
+  ]) {
     assert.ok(disabledBlock.includes(selector), `${selector} must be covered by the forced-colors rule`);
   }
 });
