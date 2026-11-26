@@ -834,7 +834,7 @@ async function showMemberProfile(member) {
                         : escapeHtml(badge.icon));
 
                 const tooltipAttrs = hasTierLimits
-                    ? ' tabindex="0" role="button" aria-describedby="tier-limits-tooltip"'
+                    ? ' tabindex="0" role="button"'
                     : '';
                 return `
                     <span class="profile-badge"${tooltipAttrs}
@@ -1046,6 +1046,7 @@ function handleMemberRemove(data) {
 // ==================== Tier Limits Tooltip ====================
 
 let tierTooltipEscapeAttached = false;
+let tierTooltipBadge = null;
 function onTierTooltipDocumentKeydown(event) {
     if (event.key === 'Escape') hideTierLimitsTooltip();
 }
@@ -1114,6 +1115,14 @@ function showTierLimitsTooltip(event, tierName, tierLimits) {
     `;
     
     document.body.appendChild(tooltip);
+
+    // The bubble only exists while it is visible. Wire the trigger link now
+    // and drop it on hide so aria-describedby never references a missing node.
+    const trigger = event.target?.closest?.('.profile-badge') || event.target;
+    if (trigger) {
+        trigger.setAttribute('aria-describedby', 'tier-limits-tooltip');
+        tierTooltipBadge = trigger;
+    }
     
     if (!tierTooltipEscapeAttached) {
         document.addEventListener('keydown', onTierTooltipDocumentKeydown);
@@ -1145,6 +1154,14 @@ function showTierLimitsTooltip(event, tierName, tierLimits) {
  * Hide the tier limits tooltip
  */
 function hideTierLimitsTooltip() {
+    if (tierTooltipBadge) {
+        const kept = (tierTooltipBadge.getAttribute('aria-describedby') || '')
+            .split(/\s+/)
+            .filter((id) => id && id !== 'tier-limits-tooltip');
+        if (kept.length) tierTooltipBadge.setAttribute('aria-describedby', kept.join(' '));
+        else tierTooltipBadge.removeAttribute('aria-describedby');
+        tierTooltipBadge = null;
+    }
     const tooltip = document.getElementById('tier-limits-tooltip');
     if (tooltip) {
         tooltip.remove();

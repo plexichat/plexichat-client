@@ -68,11 +68,32 @@ test('tier-limits badge is a labelled, focusable tooltip trigger', async () => {
     const badge = await badgeWithTooltip();
     assert.equal(badge.getAttribute('tabindex'), '0', 'badge is in the tab order');
     assert.ok(badge.getAttribute('role'), 'badge exposes a role for assistive tech');
+    badge.dispatchEvent(new window.Event('focusin', { bubbles: true }));
     assert.equal(
         (badge.getAttribute('aria-describedby') || '').split(/\s+/).includes('tier-limits-tooltip'),
         true,
-        'badge references the tooltip it reveals',
+        'focused badge references the tooltip it reveals',
     );
+});
+
+test('aria-describedby never points at a missing tier-limits tooltip node', async () => {
+    const badge = await badgeWithTooltip();
+    const refsTooltip = () => (badge.getAttribute('aria-describedby') || '')
+        .split(/\s+/).includes('tier-limits-tooltip');
+
+    // At rest no tooltip node exists, so no static reference may dangle.
+    assert.equal(document.getElementById('tier-limits-tooltip'), null, 'no tooltip at rest');
+    assert.equal(refsTooltip(), false, 'no dangling reference at rest');
+
+    // Once the tooltip exists, the link is live.
+    badge.dispatchEvent(new window.Event('focusin', { bubbles: true }));
+    assert.ok(document.getElementById('tier-limits-tooltip'), 'tooltip node present while linked');
+    assert.equal(refsTooltip(), true, 'link present while tooltip exists');
+
+    // Hiding removes the link and the node together.
+    badge.dispatchEvent(new window.Event('focusout', { bubbles: true }));
+    assert.equal(document.getElementById('tier-limits-tooltip'), null, 'tooltip removed on hide');
+    assert.equal(refsTooltip(), false, 'link removed with the node');
 });
 
 test('focusing the badge opens the tooltip and focusout closes it', async () => {
