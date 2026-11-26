@@ -262,7 +262,14 @@ var NotificationManager = window.NotificationManager || {
         const btn = document.getElementById('notifications-btn');
         const dropdown = document.getElementById('notification-dropdown');
         const markAllBtn = document.getElementById('mark-all-read-btn');
-        
+
+        const closeDropdown = (restoreFocus = false) => {
+            if (!dropdown || dropdown.classList.contains('hidden')) return;
+            dropdown.classList.add('hidden');
+            btn?.setAttribute('aria-expanded', 'false');
+            if (restoreFocus) btn?.focus();
+        };
+
         btn?.addEventListener('click', async (e) => {
             e.stopPropagation();
             const hidden = dropdown?.classList.toggle('hidden');
@@ -277,11 +284,19 @@ var NotificationManager = window.NotificationManager || {
         // Close dropdown when clicking outside
         document.addEventListener('click', (e) => {
             if (!e.target.closest('.notification-bell') && !e.target.closest('.notification-dropdown')) {
-                dropdown?.classList.add('hidden');
-                btn?.setAttribute('aria-expanded', 'false');
+                closeDropdown();
             }
         });
-        
+
+        // The bell exposes aria-haspopup/aria-expanded, so the open panel is a
+        // menu-like surface: Escape must dismiss it and hand focus back to the
+        // trigger instead of stranding keyboard users inside a hidden layer.
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape' || !dropdown || dropdown.classList.contains('hidden')) return;
+            e.preventDefault();
+            closeDropdown(true);
+        });
+
         markAllBtn?.addEventListener('click', () => this.markAllRead());
     },
     
