@@ -473,6 +473,7 @@ export async function openThread(threadId) {
     if (!drawer) {
         drawer = document.createElement('aside');
         drawer.id='thread-drawer'; drawer.className='thread-drawer';
+        drawer.setAttribute('aria-label', 'Thread detail');
         drawer.innerHTML = `
             <div class="thread-drawer-header">
                 <button class="icon-btn" id="thread-back-btn" aria-label="Back to threads"><i class="ph ph-arrow-left"></i></button>
