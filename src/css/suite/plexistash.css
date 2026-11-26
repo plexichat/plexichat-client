@@ -1499,6 +1499,21 @@
     gap: 6px;
 }
 
+/* PlexiStash upload queue filenames come straight from File.name, which can
+   be one unbroken token. The row is a grid whose second track is `1fr` =
+   `minmax(auto, 1fr)`, so the filename's min-content width becomes the track
+   minimum: a long name widened the row past the viewport and the state / retry
+   controls were clipped or needed horizontal scrolling (WCAG 1.4.10). Let the
+   name cell shrink and ellipsize inside its existing track; ordinary short
+   filenames keep their exact single-line layout. Geometry only -- no colour,
+   spacing or content token is changed. */
+.plexistash-upload-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .plexistash-upload-actions {
     display: inline-flex;
     gap: 2px;
