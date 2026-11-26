@@ -80,6 +80,8 @@ togglePttMode() {
             this._emitVoiceState();
         } else {
             this._removePttListeners();
+            this._updateVoiceUI();
+            this._emitVoiceState();
         }
     },
 
