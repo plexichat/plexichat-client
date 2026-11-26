@@ -1531,7 +1531,7 @@
 }
 
 .plexiscribe-outline-list .plexiscribe-toc-row.active a {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .plexiscribe-outline-nav {
