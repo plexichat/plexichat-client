@@ -46,6 +46,11 @@ export function createMinimapNotes(ctx) {
   function nextTemplateId(...a) { return ctx.nextTemplateId(...a); }
   function allSelectables(...a) { return ctx.allSelectables(...a); }
 
+  // The popover moves focus into its textarea on open. Remember the control
+  // that had focus so every dismissal path can hand focus back instead of
+  // dropping it to <body>.
+  var notePopupOpener = null;
+
 
   function contentBounds() {
     var boxes = [];
@@ -187,6 +192,8 @@ export function createMinimapNotes(ctx) {
 
   function openNotePopup(noteId) {
     closeNotePopup();
+    var prior = document.activeElement;
+    notePopupOpener = (prior && prior !== document.body && prior.isConnected !== false) ? prior : null;
     var note = state.notes.find(function (n) { return n.id === noteId; });
     if (!note) return;
     var popup = document.createElement("div");
@@ -287,6 +294,11 @@ export function createMinimapNotes(ctx) {
     var popup = $(MODAL_ID + "-note-popup");
     if (popup) popup.remove();
     document.removeEventListener("mousedown", onNotePopupOutside, true);
+    var opener = notePopupOpener;
+    notePopupOpener = null;
+    if (opener && opener.isConnected !== false && typeof opener.focus === "function") {
+      opener.focus();
+    }
   }
 
   function applyRemoteNote(op) {
