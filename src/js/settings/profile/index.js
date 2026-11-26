@@ -131,6 +131,27 @@ export function showAvatarPreviewModal(file) {
         resultPreview.style.backgroundPosition = `${posX}% ${posY}%`;
     }
 
+    // Drag fires mousemove/touchmove far faster than paint; each event used to
+    // write four inline styles. Coalesce those DOM writes into one animation
+    // frame per burst while keeping the position math per-event so the final
+    // frame always paints the latest values.
+    let previewFrame = 0;
+    const requestPreview = () => {
+        if (previewFrame) return;
+        previewFrame = requestAnimationFrame(() => {
+            previewFrame = 0;
+            updatePreview();
+        });
+    };
+    const endDrag = () => {
+        isDragging = false;
+        if (previewFrame) {
+            cancelAnimationFrame(previewFrame);
+            previewFrame = 0;
+            updatePreview();
+        }
+    };
+
     const reader = new FileReader();
     reader.onload = (e) => {
         img.src = e.target.result;
@@ -177,11 +198,11 @@ export function showAvatarPreviewModal(file) {
         posY = Math.max(0, Math.min(100, posY - dy * 0.5));
         startX = e.clientX;
         startY = e.clientY;
-        updatePreview();
+        requestPreview();
     };
 
     document.onmouseup = () => {
-        isDragging = false;
+        endDrag();
         container.style.cursor = 'move';
     };
 
@@ -200,11 +221,11 @@ export function showAvatarPreviewModal(file) {
         posY = Math.max(0, Math.min(100, posY - dy * 0.5));
         startX = e.touches[0].clientX;
         startY = e.touches[0].clientY;
-        updatePreview();
+        requestPreview();
     };
 
     container.ontouchend = () => {
-        isDragging = false;
+        endDrag();
     };
 
     uploadBtn.onclick = async () => {
