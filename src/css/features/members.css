@@ -246,6 +246,28 @@
     flex-shrink: 0;
 }
 
+
+/* The server-settings Roles list emits `.role-dot` -- an empty span whose
+   inline `color` carries the role's #RRGGBB -- and `.role-count`, but neither
+   class had a rule anywhere in the cascade: the chip was a zero-size box, so
+   the role colour never appeared, and the permission count ran as plain
+   undifferentiated inline text. Paint the chip from currentColor so the inline
+   role colour wins, give it a fixed round box that cannot shrink, and give the
+   count the muted metadata treatment the other role lists use. Markup,
+   colours and spacing tokens are otherwise untouched. */
+.role-dot {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: currentColor;
+    flex-shrink: 0;
+}
+
+.role-count {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
 .role-name {
     font-weight: 500;
     max-width: 240px;
