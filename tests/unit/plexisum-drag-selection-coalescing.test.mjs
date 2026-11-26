@@ -60,6 +60,9 @@ function harness(seed = []) {
         sheetTabs: element(), statusEl: element(), gridLoading: element(), live: {},
     });
     api.applyCellValues = (entries, options) => { fillCalls.push([entries, options]); };
+    // The overlay is created lazily on first render; create it before
+    // capturing the node so tests never read a null style/classList.
+    api.renderSelectionOverlay();
     const overlay = gridHostEl.querySelector('.plexisum-selection-overlay');
     frames = [];
     return { state, api, root, gridHostEl, overlay, rectReads: () => rectReads, fillCalls };
