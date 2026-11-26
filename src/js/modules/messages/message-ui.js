@@ -154,9 +154,24 @@ window.MessageUI = window.MessageUI || (function () {
             const myId = String(window.AppState?.currentUser?.id || window.AppState?.currentUser?.user_id || "");
             let anyOwn = false;
             let lastMessage = null;
+            // Every message in `batch` was pushed onto the channel array before
+            // it was queued, so the batch occupies the tail of that array. Index
+            // that tail by id once and give each appended row its real position.
+            // Using the last index for every row made the first row of a burst
+            // carry a compact flag that disagreed with _shouldCompactAt(); the
+            // next repaint then rebuilt it needlessly. Matching the canonical
+            // context at append time keeps its _signature stable across repaints.
+            const channelMessages = window.AppState.messages[channelId] || [];
+            const tailStart = Math.max(0, channelMessages.length - batch.length);
+            const indexById = new Map();
+            for (let i = tailStart; i < channelMessages.length; i += 1) {
+                indexById.set(String(channelMessages[i]?.id), i);
+            }
             for (const { message } of batch) {
-                const channelMessages = window.AppState.messages[message.channel_id] || [];
-                const el = this.createMessageElement(message, channelMessages, channelMessages.length - 1, handlers);
+                const idx = indexById.has(String(message.id))
+                    ? indexById.get(String(message.id))
+                    : channelMessages.length - 1;
+                const el = this.createMessageElement(message, channelMessages, idx, handlers);
                 if (el) fragment.appendChild(el);
                 if (String(message.author_id) === myId || message._isOwnMessage) anyOwn = true;
                 lastMessage = message;
