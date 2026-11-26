@@ -54,7 +54,8 @@ async function loadServerAutomod(serverId) {
 
     const result = await PlexiAPI.getServerAutomodRules(serverId);
     if (result.error) {
-        rulesList.innerHTML = '<div class="error">Failed to load automod rules</div>';
+        rulesList.innerHTML = '<div class="error automod-rules-error" role="alert"><p>Failed to load automod rules</p><button type="button" class="btn btn-secondary automod-rules-retry" aria-label="Retry loading automod rules">Retry</button></div>';
+        rulesList.querySelector('.automod-rules-retry')?.addEventListener('click', () => { void loadServerAutomod(serverId); });
         return;
     }
 
