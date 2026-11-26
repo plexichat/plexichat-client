@@ -3,6 +3,7 @@
 // resolve late through `ctx` so initialization order never matters.
 import { serializeToPlexiscribe } from "../plexiscribe/document.js";
 import { updatePageCount } from "../plexiscribe/page-layout.js";
+import { announceSaveStatus } from "./save-live-status.js";
 
 export function createPersistUi(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -88,6 +89,9 @@ export function createPersistUi(ctx) {
     var saveIcon = state.saveFailed ? "ph-warning-circle"
       : saveKind === "saved" ? "ph-check-circle" : "ph-circle-notch";
     var language = escapeStatusText(state.language || "en-US");
+    // The innerHTML rebuild below destroys any inline aria-live node, so the
+    // save-state copy is mirrored into a persistent region that survives it.
+    announceSaveStatus(saveState, statusEl.ownerDocument || document, statusEl);
     statusEl.innerHTML =
       '<span data-status="words"><i class="ph ph-text-t"></i> ' + state.wordCount + ' words</span>' +
       '<span data-status="chars"><i class="ph ph-scribble"></i> ' + state.charCount + ' chars</span>' +
