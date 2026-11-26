@@ -900,8 +900,8 @@ body.compact-mode .message-avatar {
 
 .remove-attachment {
   position: absolute;
-  top: -4px;
-  right: -4px;
+  top: 4px;
+  right: 4px;
   width: 20px;
   height: 20px;
   background: #e94560;
