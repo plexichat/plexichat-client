@@ -1790,6 +1790,13 @@
 
 .plexiscribe-editor [data-block-id].plexiscribe-anchor-active {
   background: rgba(99, 102, 241, 0.12);
+  /* WCAG 1.4.1 - the active comment anchor was marked only by a faint author
+     background tint. Every commented block already shares the same
+     `.plexiscribe-has-comments` left border, so in greyscale the block
+     owning the focused thread looked identical to its siblings. Inset a
+     solid accent bar on the active block as a shape cue; every original
+     colour token is left untouched. */
+  box-shadow: inset 3px 0 0 var(--accent, #6366f1);
 }
 
 /* ==================== Track-changes review ============================= */
