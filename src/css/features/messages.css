@@ -2280,3 +2280,24 @@ body.compact-mode .message-avatar {
 .message-embed .embed-description {
   white-space: pre-line;
 }
+
+/* ==================== PDF attachment icon/info row ==================== */
+/* `renderAttachment()` emits the 32px PDF glyph in `.pdf-icon` followed by
+   `.pdf-info` (filename / size hint / download) inside `.pdf-preview-card`.
+   Neither `.pdf-preview-card` nor `.pdf-icon` had a CSS rule anywhere in the
+   tree, so both stayed block-level: the glyph sat orphaned on its own line
+   above the filename in the wide card, unlike the icon/name/download row the
+   text and audio attachments use. Make the card a compact flex row and pin
+   the icon so the info row takes the remaining width. The `.clickable-pdf`
+   hover affordance and the filename shrink/ellipsis rules are untouched. */
+.attachment-pdf .pdf-preview-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.attachment-pdf .pdf-icon {
+  flex: 0 0 auto;
+  display: flex;
+}
