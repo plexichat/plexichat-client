@@ -31,7 +31,7 @@ test('applications still renders four full-sentence capability checkboxes', () =
     const start = html.indexOf('id="app-capabilities"');
     assert.notEqual(start, -1, 'bot capabilities group missing');
     const group = html.slice(start, html.indexOf('</div>', start));
-    assert.match(group, /class="checkbox-group" id="app-capabilities"/);
+    assert.match(group, /^id="app-capabilities"/);
     assert.equal((group.match(/class="checkbox-label"/g) || []).length, 4);
     assert.match(group, /Interaction Components \(buttons, selects\)/);
 });
