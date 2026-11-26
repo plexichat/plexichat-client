@@ -521,8 +521,17 @@
     flex-shrink: 0;
 }
 
+/* Six settings sidebar links lead with a Phosphor icon (Documentation plus
+   the five PlexiSuite sections). As a plain block link the glyph and label
+   shared the line-box baseline and only a single authored text space, so the
+   icon sat off-centre and hugged its label while the plain-text links used a
+   roomier rhythm. Make each link a flex row: the whitespace-only text node
+   between icon and label collapses, leaving one --space-sm gap, and both
+   share a centre line. Text-only links keep their exact appearance. */
 .settings-nav a {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
     padding: 8px 12px;
     border-radius: var(--sq-sm);
     corner-shape: var(--corner-smoothing);
