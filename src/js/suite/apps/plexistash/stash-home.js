@@ -665,6 +665,7 @@ export function renderStashDashboard({
     // ── Main pane: command ribbon, breadcrumb, selection, file host ────────
     const main = document.createElement('section');
     main.className = 'plexistash-main';
+    main.setAttribute('aria-label', 'Stash file manager');
 
     const ribbon = document.createElement('div');
     ribbon.className = 'plexistash-commandbar';
