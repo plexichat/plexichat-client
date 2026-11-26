@@ -62,6 +62,9 @@ export function safeHttpUrl(value) {
 }
 
 let sharePanelTitleSeq = 0;
+// Each compare-versions dialog must carry its own heading id: two open
+// dialogs sharing one id would make aria-labelledby resolve to the first.
+let comparePanelTitleSeq = 0;
 
 export function mountStashWorkspace(container, item, { onBack } = {}) {
     if (!container || !item) return;
@@ -373,10 +376,14 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         panel.className = 'plexistash-panel plexistash-compare-panel';
         panel.setAttribute('role', 'dialog');
         panel.setAttribute('aria-modal', 'true');
-        panel.setAttribute('aria-label', 'Compare versions');
+        const compareTitleId = `plexistash-compare-title-${++comparePanelTitleSeq}`;
+        // Name the dialog from its visible title rather than a detached
+        // aria-label, and expose that title as a real level-2 heading so
+        // screen reader heading navigation can reach it.
+        panel.setAttribute('aria-labelledby', compareTitleId);
         panel.innerHTML = `
             <div class="plexistash-panel-head">
-                <strong>Compare versions</strong>
+                <strong id="${compareTitleId}" role="heading" aria-level="2">Compare versions</strong>
                 <button type="button" class="icon-btn plexistash-panel-close" aria-label="Close">×</button>
             </div>
             <div class="plexistash-panel-body"></div>
