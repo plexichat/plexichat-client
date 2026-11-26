@@ -1381,6 +1381,19 @@ body.compact-mode .message-avatar {
   object-fit: contain;
 }
 
+/* Generic link-preview embeds render their main image as a bare <img> inside
+   `.embed-image` (renderGenericEmbed()). That class had no CSS rule, so a
+   typical large OG image kept its intrinsic width: as an in-flow replaced
+   element inside the shrinkable `.embed-body` flex item it overflowed the
+   card and was cut off by `.message-embed`'s `overflow: hidden` on a narrow
+   screen (WCAG 1.4.10). Let the image scale to the card width and keep its
+   aspect ratio; the reserved thumbnail frame and video poster are untouched. */
+.message-embed .embed-image img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
 /* Server-invite embeds with no icon URL fall back to a colored square holding
    the server initials in a bare <span> (renderServerInviteEmbed()). The
    reserved `.embed-thumbnail` frame had no display rule, so the initials sat
