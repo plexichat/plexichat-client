@@ -42,6 +42,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     const rawRedirectUri = params.get('redirect_uri') || readStorage('plexichat_oauth_redirect_uri');
     const redirectUri = safeOAuthRedirectUri(resolveSafeNavigationTarget(rawRedirectUri))
         || window.location.origin + '/oauth-callback.html';
+
+    // The authorization code, state and redirect hint arrived in the query
+    // string. They are single-use credentials: left in the address bar they
+    // persist in browser history and become the Referer of the navigation to
+    // /app.html below. Every value needed downstream has been captured into
+    // locals (or storage) above, so strip the query from history now, before
+    // any await or navigation.
+    if (window.history && typeof window.history.replaceState === "function") {
+        window.history.replaceState(null, "", window.location.origin + window.location.pathname);
+    }
     const statusEl = document.getElementById('oauth-status');
 
     if (!code || !state || !provider || !OAUTH_PROVIDERS.has(String(provider).toLowerCase())) {
