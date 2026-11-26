@@ -418,6 +418,19 @@
     color: var(--text-muted);
 }
 
+/* Category labels are server-controlled (<span>${category.name}</span> in
+   renderChannelList) and flex items default to min-width:auto. A long name
+   then refuses to shrink in the 240px channel sidebar: it wraps to several
+   lines or forces horizontal overflow, pushing the add-channel button out
+   of the row. Let the label shrink and ellipsize exactly like a channel name. */
+.channel-category > span {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .channel-category .add-channel-btn {
     opacity: 0;
     transition: var(--transition);
