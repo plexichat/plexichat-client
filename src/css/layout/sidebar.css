@@ -388,6 +388,30 @@
 
 .voice-channel-participant.speaking .voice-channel-participant-avatar {
     box-shadow: 0 0 0 2px var(--success);
+    position: relative;
+}
+
+/* WCAG 1.4.1 - speaking was signalled only by the green name text and the green
+   avatar ring, so a talking participant was indistinguishable without colour.
+   Overlay a small Phosphor "activity" glyph on the avatar while speaking: a
+   shape cue that survives without colour. Colours and the existing ring are
+   untouched; only the speaking state gains the badge. */
+.voice-channel-participant.speaking .voice-channel-participant-avatar::after {
+    content: "\f230";
+    font-family: Phosphor, sans-serif;
+    position: absolute;
+    right: -3px;
+    bottom: -3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 12px;
+    height: 12px;
+    border-radius: var(--radius-full);
+    background: var(--bg-primary);
+    color: var(--success);
+    font-size: var(--text-2xs);
+    line-height: 1;
 }
 
 /* Voice channel video preview in hover */
