@@ -51,6 +51,15 @@ export function installGrid(ctx) {
     }
 
     function setStatus(message, tone) {
+        // loadViewport() re-runs after presence/sync/remote deltas and paints
+        // the same "Loaded N cells at revision R" message when the viewport is
+        // unchanged. The strip is a pure function of the message and tone, so
+        // skip teardown/rebuild when both are unchanged and the node is still
+        // mounted. The key lives on the element so a rebuilt surface cannot
+        // reuse it; childElementCount forces a rebuild after an external clear.
+        const statusRenderKey = JSON.stringify([String(message ?? ''), String(tone ?? '')]);
+        if (statusEl._statusRenderKey === statusRenderKey && statusEl.childElementCount > 0) return;
+        statusEl._statusRenderKey = statusRenderKey;
         statusEl.innerHTML = '';
         statusEl.classList.remove('is-error', 'is-warning', 'is-success');
         if (tone) statusEl.classList.add(`is-${tone}`);
