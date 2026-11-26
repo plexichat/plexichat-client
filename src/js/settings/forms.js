@@ -14,6 +14,7 @@ import {
   mayDiscard,
   clearBaseline,
 } from './edit-modal-dirty.js';
+import { closeModal } from '../ui/modal.js';
 
 /**
  * Close a modal, but not before warning about unsaved edits in the profile edit
@@ -28,6 +29,12 @@ function requestCloseModal(modal) {
     if (!mayDiscard(dirty, (message) => window.confirm(message))) return;
     clearBaseline('edit-modal-input');
     clearBaseline('edit-modal-password');
+  }
+  // The Edit dialog must hand focus back to its opener instead of leaving
+  // keyboard users on <body>. Other settings modals keep their toggle.
+  if (modal.id === 'edit-modal') {
+    closeModal('edit-modal');
+    return;
   }
   modal.classList.add('hidden');
 }

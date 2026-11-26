@@ -9,6 +9,7 @@ import { loadUser } from '../account/index.js';
 import { doEnable2FA } from '../security/twofa.js';
 import { captureBaseline } from '../edit-modal-dirty.js';
 import { clearFieldError, flagFieldError } from '../../app/form-field-errors.js';
+import { openModal, closeModal } from '../../ui/modal.js';
 
 // ─── field-level error association ─────────────────────────────────────────────
 // The visible validation error lives in #edit-error at the bottom of the form.
@@ -100,7 +101,11 @@ export function showEditModal(field) {
     captureBaseline('edit-modal-input', input.value);
     captureBaseline('edit-modal-password', document.getElementById('current-password')?.value);
 
-    modal.classList.remove('hidden');
+    // Route the Change Password / profile Edit dialog through the shared
+    // modal stack so it is announced as a named dialog, receives initial
+    // focus and traps Tab. A raw .hidden toggle left dismissal to drop
+    // keyboard focus to <body>.
+    openModal('edit-modal');
     input.focus();
 }
 
@@ -145,7 +150,7 @@ export async function handleEditSubmit(e) {
     const data = {};
 
     if (field === '2fa-password') {
-        document.getElementById('edit-modal')?.classList.add('hidden');
+        closeModal('edit-modal');
         clearEditError(input);
         doEnable2FA(value);
         return;
@@ -205,7 +210,7 @@ export async function handleEditSubmit(e) {
         return;
     }
 
-    document.getElementById('edit-modal')?.classList.add('hidden');
+    closeModal('edit-modal');
     clearEditError(input);
     await loadUser();
     window.showToast('Settings updated!', 'success');
