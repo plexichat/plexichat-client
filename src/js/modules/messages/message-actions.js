@@ -6,6 +6,7 @@
 
 import { escapeHtml, escapeAttribute, escapeCssSelector, setSafeInnerHtml } from './message-sanitize.js';
 import { inertDialogSiblings } from '../../ui/dialog-inert.js';
+import { openModal, closeModal } from '../../ui/modal.js';
 
 let convertModalRestoreInert = () => {};
 
@@ -216,8 +217,8 @@ const MessageActions = {
             modal.className = "modal hidden";
             modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content"><div class="modal-header"><h2>Pinned Messages</h2><button class="close-btn" data-close aria-label="${escapeAttribute(pinnedMessagesCloseLabel())}" title="${escapeAttribute(pinnedMessagesCloseLabel())}">&times;</button></div><div class="pinned-messages-list" id="pinned-messages-list"></div></div>`;
             document.body.appendChild(modal);
-            modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
-            modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => modal.classList.add("hidden")));
+            modal.querySelector(".modal-overlay").addEventListener("click", () => closeModal("pinned-messages-modal"));
+            modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => closeModal("pinned-messages-modal")));
         }
         const list = modal.querySelector("#pinned-messages-list");
         const all = Array.isArray(messages) ? messages : [];
@@ -251,7 +252,7 @@ const MessageActions = {
             list._pinnedRenderKey = signature;
         }
         this._setupPinnedDelegation(list, modal);
-        modal.classList.remove("hidden");
+        openModal("pinned-messages-modal");
     },
 
     /** Build the markup for one pinned-message row (escaping unchanged). */
@@ -349,7 +350,7 @@ const MessageActions = {
             const id = row.dataset.messageId;
 
             if (event.target.closest(".jump-btn")) {
-                modal.classList.add("hidden");
+                closeModal("pinned-messages-modal");
                 if (typeof window.scrollToMessage === "function") window.scrollToMessage(id);
                 return;
             }
