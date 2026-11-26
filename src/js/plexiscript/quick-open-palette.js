@@ -2,6 +2,7 @@
 // Ranking lives in the DOM-free quick-open-rank.js / recent-files.js modules.
 import { rankQuickOpen, matchBadge } from './quick-open-rank.js';
 import { touchRecent, pruneRecent } from './recent-files.js';
+import { createQuickOpenDebouncer } from './quick-open-debounce.js';
 
 export function createQuickOpenPalette(ctx) {
   var MODAL_ID = ctx.MODAL_ID;
@@ -15,6 +16,10 @@ export function createQuickOpenPalette(ctx) {
   var activeIndex = 0;
   var globalKeyHandler = null;
   var opener = null;
+  // Free-text typing rescans every project file (rankQuickOpen) and rebuilds
+  // up to 50 result rows. Coalesce keystroke bursts into one application;
+  // opening the palette and arrow-key navigation stay synchronous.
+  var filterDebouncer = createQuickOpenDebouncer(function (value) { render(value); });
 
   function recent() {
     if (!Array.isArray(state.recentFiles)) state.recentFiles = [];
@@ -51,7 +56,7 @@ export function createQuickOpenPalette(ctx) {
     input.setAttribute('aria-autocomplete', 'list');
     input.setAttribute('aria-expanded', 'true');
     input.setAttribute('aria-controls', 'plexiscript-quick-open-v2-list');
-    input.addEventListener('input', function () { render(input.value); });
+    input.addEventListener('input', function () { filterDebouncer.schedule(input.value); });
     var closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'icon-btn';
@@ -81,6 +86,8 @@ export function createQuickOpenPalette(ctx) {
   }
 
   function close(restoreFocus = false) {
+    // Drop a queued filter application so it cannot repaint a closed palette.
+    filterDebouncer.cancel();
     if (panel) {
       if (input) {
         input.setAttribute('aria-expanded', 'false');
