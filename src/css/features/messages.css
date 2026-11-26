@@ -2189,3 +2189,21 @@ body.compact-mode .message-avatar {
   min-width: 0;
   width: 100%;
 }
+
+/* ==================== PDF attachment click affordance ==================== */
+/* `renderAttachment()` emits the PDF glyph as
+   `<div class="pdf-icon clickable-pdf" data-url=…>` and `messages.js` binds a
+   click handler to `.clickable-pdf` that opens the preview. The class had no
+   CSS rule anywhere, so the one clickable part of the card rendered exactly
+   like a static icon: no pointer cursor and no hover feedback. Give it a
+   visible affordance without changing the filename/meta/download row. */
+.attachment-pdf .clickable-pdf {
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.attachment-pdf .clickable-pdf:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
