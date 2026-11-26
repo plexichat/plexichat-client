@@ -1345,15 +1345,35 @@ function formulaAtAddress(addressText) {
         if (!event || (event.button !== undefined && event.button !== 0)) return false;
         const startX = Number(event.clientX) || 0;
         const startWidth = state.columnWidths.get(column) ?? GRID_COLUMN_WIDTH;
+        // mousemove fires far faster than paint. Each run writes engine state
+        // and a CSS custom property on <html>, so keep the latest width and
+        // apply it at most once per animation frame (last event wins).
+        let resizeFrame = 0;
+        let latestWidth = startWidth;
+        const scheduleFrame = (typeof globalThis.requestAnimationFrame === 'function')
+            ? globalThis.requestAnimationFrame.bind(globalThis)
+            : (cb) => setTimeout(cb, 0);
+        const cancelFrame = (typeof globalThis.cancelAnimationFrame === 'function')
+            ? globalThis.cancelAnimationFrame.bind(globalThis)
+            : clearTimeout;
+        const apply = () => {
+            resizeFrame = 0;
+            state.columnWidths.set(column, latestWidth);
+            applyResizeToEngine('column', column, latestWidth);
+            document.documentElement?.style?.setProperty?.(`--plexisum-col-${column}-width`, `${latestWidth}px`);
+        };
         const move = (moveEvent) => {
-            const width = Math.max(MIN_COLUMN_WIDTH, Math.min(MAX_COLUMN_WIDTH, startWidth + Number(moveEvent.clientX) - startX));
-            state.columnWidths.set(column, width);
-            applyResizeToEngine('column', column, width);
-            document.documentElement?.style?.setProperty?.(`--plexisum-col-${column}-width`, `${width}px`);
+            latestWidth = Math.max(MIN_COLUMN_WIDTH, Math.min(MAX_COLUMN_WIDTH, startWidth + Number(moveEvent.clientX) - startX));
+            if (resizeFrame) return;
+            resizeFrame = scheduleFrame(apply);
         };
         const end = () => {
             document.removeEventListener('mousemove', move);
             document.removeEventListener('mouseup', end);
+            if (resizeFrame) {
+                try { cancelFrame(resizeFrame); } catch {}
+                apply();
+            }
             api.setStatus(`Column ${columnLabel(column)} resized`, 'success');
         };
         move.startWidth = startWidth;
@@ -1368,14 +1388,33 @@ function formulaAtAddress(addressText) {
         if (!event || (event.button !== undefined && event.button !== 0)) return false;
         const startY = Number(event.clientY) || 0;
         const startHeight = state.rowHeights.get(row) ?? GRID_ROW_HEIGHT;
+        // Same burst coalescing as column resize: one engine height write per
+        // animation frame instead of one per mousemove.
+        let resizeFrame = 0;
+        let latestHeight = startHeight;
+        const scheduleFrame = (typeof globalThis.requestAnimationFrame === 'function')
+            ? globalThis.requestAnimationFrame.bind(globalThis)
+            : (cb) => setTimeout(cb, 0);
+        const cancelFrame = (typeof globalThis.cancelAnimationFrame === 'function')
+            ? globalThis.cancelAnimationFrame.bind(globalThis)
+            : clearTimeout;
+        const apply = () => {
+            resizeFrame = 0;
+            state.rowHeights.set(row, latestHeight);
+            applyResizeToEngine('row', row, latestHeight);
+        };
         const move = (moveEvent) => {
-            const height = Math.max(MIN_ROW_HEIGHT, Math.min(MAX_ROW_HEIGHT, startHeight + Number(moveEvent.clientY) - startY));
-            state.rowHeights.set(row, height);
-            applyResizeToEngine('row', row, height);
+            latestHeight = Math.max(MIN_ROW_HEIGHT, Math.min(MAX_ROW_HEIGHT, startHeight + Number(moveEvent.clientY) - startY));
+            if (resizeFrame) return;
+            resizeFrame = scheduleFrame(apply);
         };
         const end = () => {
             document.removeEventListener('mousemove', move);
             document.removeEventListener('mouseup', end);
+            if (resizeFrame) {
+                try { cancelFrame(resizeFrame); } catch {}
+                apply();
+            }
             api.setStatus(`Row ${row + 1} resized`, 'success');
         };
         beginRowResize._active = { move, end };
