@@ -2335,3 +2335,13 @@ body.compact-mode .message-avatar {
   color: var(--accent);
   font-style: normal;
 }
+
+/* ==================== Edit-mode shortcut hint ==================== */
+/* The edit indicator's "Enter to save · Esc to cancel" hint is secondary
+   guidance, not the "Editing message" status label. messages.js emitted the
+   class with no rule anywhere, so the hint inherited the indicator's 13px
+   --text-secondary ink and outranked the label. Step it down with tokens only. */
+.edit-hint {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
