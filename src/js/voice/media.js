@@ -22,6 +22,7 @@ _showScreenShare(stream) {
             videoEl.autoplay = true;
             videoEl.muted = true;
             videoEl.playsInline = true;
+            videoEl.setAttribute('aria-label', 'Shared screen');
             container.appendChild(videoEl);
         }
         videoEl.srcObject = stream;
