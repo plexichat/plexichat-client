@@ -18,10 +18,6 @@ import {
 } from './server-settings-data.js';
 
 import {
-  openServerSettings,
-} from './server-settings-ui.js';
-
-import {
   selectChannel,
 } from './server-channels-menus.js';
 
@@ -342,7 +338,7 @@ window.renderServerList = renderServerList;
 window.selectServer = selectServer;
 window.selectChannel = selectChannel;
 window.joinServer = joinServer;
-window.openServerSettings = openServerSettings;
+// window.openServerSettings is installed synchronously by lazy-server-settings.js.
 window.createServer = createServer;
 window.handleInviteCode = handleInviteCode;
 window.refreshUnreadCounts = refreshUnreadCounts;
