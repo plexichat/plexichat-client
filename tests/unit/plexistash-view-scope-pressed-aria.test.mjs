@@ -59,10 +59,18 @@ test('collection buttons mirror .is-active into aria-pressed', () => {
 });
 
 test('every selected-state write on these buttons has a matching aria-pressed write', () => {
-    // Three is-active writes and three aria-pressed writes, one for each
-    // button-creation path; no class-only path remains.
-    assert.equal((src.match(/button\.classList\.add\('is-active'\)/g) || []).length, 1);
-    assert.equal((src.match(/allCollections\.classList\.toggle\('is-active'/g) || []).length, 1);
-    assert.equal((src.match(/button\.classList\.toggle\('is-active', String\(collection\.id\)/g) || []).length, 1);
-    assert.equal((src.match(/setAttribute\('aria-pressed', String\(/g) || []).length, 5);
+    // Scope each count to its own button-creation block: the unrelated,
+    // already-fixed view-mode toggle (grid/list) also writes .is-active and
+    // aria-pressed elsewhere in this file and must not be counted here.
+    const scope = between("button.className = 'plexistash-view-item';", 'views.appendChild(button);');
+    assert.equal((scope.match(/button\.classList\.add\('is-active'\)/g) || []).length, 1);
+    assert.equal((scope.match(/button\.setAttribute\('aria-pressed'/g) || []).length, 1);
+
+    const all = between('allCollections.className =', 'collectionList.appendChild(allCollections);');
+    assert.equal((all.match(/allCollections\.classList\.toggle\('is-active'/g) || []).length, 1);
+    assert.equal((all.match(/allCollections\.setAttribute\('aria-pressed'/g) || []).length, 1);
+
+    const coll = between("button.className = 'plexistash-view-item plexistash-collection';", 'sidebar.appendChild(collectionList);');
+    assert.equal((coll.match(/button\.classList\.toggle\('is-active', String\(collection\.id\)/g) || []).length, 1);
+    assert.equal((coll.match(/button\.setAttribute\('aria-pressed', String\(String\(collection\.id\)/g) || []).length, 1);
 });
