@@ -207,7 +207,10 @@
 }
 
 .plexisum-sheet-tab.is-hidden {
-    opacity: 0.55;
+    /* The base --text-secondary ink clears AA on --bg-secondary in every
+       dark theme (7.61-10.53:1). Compositing the whole sheet name at
+       0.55 dragged the label down to 2.91-4.00:1; keep the token at full
+       opacity and let italic alone mark the sheet as hidden. */
     font-style: italic;
 }
 
