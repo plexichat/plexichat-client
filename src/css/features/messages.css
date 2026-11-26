@@ -1746,6 +1746,14 @@ body.compact-mode .message-avatar {
   opacity: 0.5;
 }
 
+.last-read-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--accent);
+  opacity: 0.5;
+}
+
 .last-read-label {
   font-size: var(--text-2xs);
   font-weight: 600;
