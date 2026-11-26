@@ -464,7 +464,7 @@ export async function showAutoModAuditModal(violationId) {
             <div class="modal-body">
                 <div id="automod-audit-loading" class="text-center" style="padding: 1.5rem;">Loading violation details...</div>
                 <div id="automod-audit-details" class="automod-audit-details" style="display:none;"></div>
-                <div id="automod-audit-error" class="error-message" style="display:none;"></div>
+                <div id="automod-audit-error" class="error-message" style="display:none;" role="alert" aria-live="assertive"></div>
             </div>
             <div class="modal-actions">
                 <button class="btn btn-secondary" data-close>Close</button>
