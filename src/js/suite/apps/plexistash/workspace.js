@@ -945,7 +945,7 @@ if (event.key === 'Enter' || event.key === ' ') {
                 const avatar = document.createElement('img');
                 avatar.className = 'plexistash-share-avatar';
                 avatar.src = avatarUrl;
-                avatar.alt = '';
+                avatar.alt = (grant.username || `User ${grant.subject_id}`) + ' avatar';
                 avatar.referrerPolicy = 'no-referrer';
                 chip.appendChild(avatar);
             } else {
