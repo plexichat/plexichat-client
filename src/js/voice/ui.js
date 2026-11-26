@@ -1,7 +1,7 @@
 // Voice state and the method groups merged onto VoiceManager by voice.js.
 // Voice UI, recording and participant menus.
-import { normalizeIceServers } from './ids.js';
 import { inertDialogSiblings } from '../ui/dialog-inert.js';
+import { fetchIceConfig } from './ice-fetch.js';
 
 export function createUiMethods() {
     return {
@@ -350,21 +350,20 @@ startTurnRefresh() {
         if (this._turnRefreshTimer) clearInterval(this._turnRefreshTimer);
         this._turnRefreshTimer = setInterval(async () => {
             try {
-                const response = await fetch(`${PlexiAPI.baseUrl}/voice/ice-servers`, {
-                    headers: {
-                        'Authorization': `Bearer ${PlexiAPI?.token || window.PLEXICHAT_TOKEN || ''}`
-                    }
+                // Share the bounded, credential-scoped ICE/TURN dedup used by
+                // the join path (voice/connection.js); a raw GET here minted
+                // the same TURN credentials a second time.
+                const newIceServers = await fetchIceConfig({
+                    baseUrl: PlexiAPI.baseUrl,
+                    token: PlexiAPI?.token || window.PLEXICHAT_TOKEN || '',
+                    doFetch: (url, options) => fetch(url, options),
                 });
-                if (response.ok) {
-                    const iceData = await response.json();
-                    const newIceServers = normalizeIceServers(iceData && iceData.ice_servers);
-                    if (newIceServers) {
-                        this.iceServers = newIceServers;
-                        for (const [_, pc] of this.peerConnections) {
-                            try {
-                                await pc.setConfiguration({ iceServers: newIceServers });
-                            } catch { /* ignore */ }
-                        }
+                if (newIceServers) {
+                    this.iceServers = newIceServers;
+                    for (const [_, pc] of this.peerConnections) {
+                        try {
+                            await pc.setConfiguration({ iceServers: newIceServers });
+                        } catch { /* ignore */ }
                     }
                 }
             } catch (e) {
