@@ -50,13 +50,21 @@ function blockTag(type) {
     }
 }
 
+function imageBlockAlt(block) {
+    var explicit = typeof block.alt === "string" ? block.alt.trim() : "";
+    if (explicit) return explicit.slice(0, 500);
+    var caption = typeof block.caption === "string" ? block.caption.trim() : "";
+    if (caption) return caption.slice(0, 500);
+    return "Document image";
+}
+
 function buildImageBlockEl(block) {
     var fig = document.createElement("figure");
     fig.className = "plexiscribe-image-block";
     var img = document.createElement("img");
     var safe = sanitizeImageUrl(block.src);
     img.src = safe || "";
-    if (block.alt) img.alt = String(block.alt).slice(0, 500);
+    img.alt = imageBlockAlt(block);
     img.setAttribute("data-image-src", block.src ? String(block.src).slice(0, 2000) : "");
     fig.appendChild(img);
     if (block.caption) {
