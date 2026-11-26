@@ -27,6 +27,7 @@ import {
     isLinkedWorkbookId,
 } from './sheet-coords.js';
 import { installRender } from './local-viewer/render.js';
+import { installSelectionDrag } from './local-viewer/selection-drag.js';
 import { installEditing } from './local-viewer/editing.js';
 import { installFill } from './local-viewer/fill.js';
 import { installPersistence } from './local-viewer/persistence.js';
@@ -292,28 +293,10 @@ export function mountLocalPlexisum(container, {
     // Cell selection via event delegation (one listener, not 26k): mousedown
     // starts the range, mousemove extends it while dragging, mouseup finishes
     // it, and the follow-up click is swallowed so it cannot collapse the range.
-    gridWrap.addEventListener('mousedown', (event) => {
-        if (event.button !== 0) return;
-        if (live.activeEdit) api.finishEdit(true, null);
-        const position = api.cellFromEvent(event);
-        if (!position) return;
-        api.selectCell(position.row, position.col, { extend: event.shiftKey });
-        disposeErrorTooltips?.showSelected?.();
-        live.dragState = { startX: event.clientX, startY: event.clientY, moved: false };
-        root.focus();
-    });
-    document.addEventListener('mousemove', (event) => {
-        if (!live.dragState) return;
-        const moved = Math.abs(event.clientX - live.dragState.startX) + Math.abs(event.clientY - live.dragState.startY) > 3;
-        if (!live.dragState.moved && !moved) return;
-        live.dragState.moved = true;
-        const position = api.cellFromEvent(event);
-        if (position) api.selectCell(position.row, position.col, { extend: true });
-    });
-    document.addEventListener('mouseup', () => {
-        if (!live.dragState) return;
-        live.suppressClick = live.dragState.moved;
-        live.dragState = null;
+    // The drag-extend burst is coalesced to one selection paint per frame.
+    const disposeDrag = installSelectionDrag({
+        api, live, gridWrap, root,
+        showSelected: () => disposeErrorTooltips?.showSelected?.(),
     });
     gridWrap.addEventListener('click', (event) => {
         if (live.suppressClick) {
@@ -419,6 +402,7 @@ export function mountLocalPlexisum(container, {
     return {
         dispose() {
             state.disposed = true;
+            disposeDrag();
             live.activeEdit = null;
             // Flush any pending draft write immediately so the final keystroke
             // survives navigation (pagehide also covers the unload path). The
