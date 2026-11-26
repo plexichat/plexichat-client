@@ -11,6 +11,7 @@ import { createFindReplace } from './plexiscript/findreplace.js';
 import { createQuickOpen } from './plexiscript/quick-open.js';
 import { createPersist } from './plexiscript/persist.js';
 import { createLifecycle } from './plexiscript/lifecycle.js';
+import { createScrollRefresher } from './plexiscript/scroll-refresh.js';
 import { diffReplaceOp } from './plexiscript/vcs.js';
 // Deep feature factories. These were authored as self-contained modules but
 // were never registered in this entry point, leaving their features unreachable
@@ -296,6 +297,14 @@ var PlexiscriptManager = (function () {
     });
     state.editor = view;
 
+    // Scroll bursts fire far above the paint rate. Each refresh rewrites the
+    // status bar (innerHTML) and the minimap viewport (layout reads + style
+    // writes), so coalesce both scroll listeners into one animation frame.
+    var scheduleEditorScrollRefresh = createScrollRefresher(function () {
+      updateCursorPosition();
+      updateMinimapViewport();
+    });
+
     onHistoryChangeModule(function () {
       state.dirty = true;
       updateUndoButtons();
@@ -369,11 +378,11 @@ var PlexiscriptManager = (function () {
         var line = view.state.doc.lineAt(lineBlock.from).number;
         __ctx.toggleBreakpointAtLine(line);
       });
-      view.dom.addEventListener("scroll", updateCursorPosition);
+      view.dom.addEventListener("scroll", scheduleEditorScrollRefresh);
     }
 
     if (view && view.scrollDOM) {
-      view.scrollDOM.addEventListener("scroll", updateMinimapViewport);
+      view.scrollDOM.addEventListener("scroll", scheduleEditorScrollRefresh);
     }
     renderMinimap();
     wireMinimapInteraction();
