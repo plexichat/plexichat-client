@@ -164,7 +164,7 @@ export function installFormattingPanels(ctx) {
             panel.setAttribute('aria-label', 'Conditional formatting rules');
             panel.innerHTML = `
                 <div class="plexisum-panel-head">
-                    <strong>Conditional formatting</strong>
+                    <strong role="heading" aria-level="2">Conditional formatting</strong>
                     <button type="button" class="icon-btn plexisum-panel-close" aria-label="Close">×</button>
                 </div>
                 <div class="plexisum-panel-body">
