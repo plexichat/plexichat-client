@@ -8,8 +8,10 @@
  * value object/string when the user confirms.
  */
 import { createDialog } from '../ui/dialog.js';
+import { flagFieldError, clearFieldError } from '../app/form-field-errors.js';
 
 let nextFieldId = 0;
+let nextDialogId = 0;
 
 /**
  * Open a small validated form dialog.
@@ -100,9 +102,11 @@ export function openFormDialog(options) {
         });
 
         const errorEl = document.createElement('div');
+        const errorId = 'plexiscribe-form-error-' + (++nextDialogId);
+        errorEl.id = errorId;
         errorEl.className = 'plexiscribe-form-error';
         errorEl.setAttribute('role', 'alert');
-        errorEl.setAttribute('aria-live', 'polite');
+        errorEl.setAttribute('aria-live', 'assertive');
         form.appendChild(errorEl);
 
         const actions = document.createElement('div');
@@ -119,13 +123,24 @@ export function openFormDialog(options) {
         actions.append(cancel, confirm);
         form.appendChild(actions);
 
-        const fail = (message) => {
-            errorEl.textContent = message || 'Please check your input.';
+        const fail = (message, fieldName) => {
+            const text = message || 'Please check your input.';
+            const input = fieldName && inputs[fieldName];
+            // Route the visible inline error through the shared field-error
+            // helper: flag the offending control with aria-invalid, link the
+            // alert to it via aria-describedby, move focus there, and clear
+            // the state on the first correction. Validators that do not name
+            // a field keep the previous form-level message behaviour.
+            if (!input || !flagFieldError(input.id, errorId, text)) {
+                errorEl.textContent = text;
+            }
             return false;
         };
 
         form.addEventListener('submit', (event) => {
             event.preventDefault();
+            // A fresh validation pass must not leave a previous field flagged.
+            Object.keys(inputs).forEach((name) => clearFieldError(inputs[name].id, errorId));
             errorEl.textContent = '';
             const values = {};
             Object.keys(inputs).forEach((name) => {
@@ -154,7 +169,7 @@ export function promptPasteText() {
             required: true,
         }],
         confirmLabel: 'Insert',
-        validate: (v, fail) => (v.text || '').trim() ? v.text : fail('Enter some text to insert.'),
+        validate: (v, fail) => (v.text || '').trim() ? v.text : fail('Enter some text to insert.', 'text'),
     });
 }
 
@@ -175,7 +190,7 @@ export function promptCommentText(context = '') {
         confirmLabel: 'Add comment',
         validate: (v, fail) => {
             const body = String(v.body || '').trim().slice(0, 2000);
-            return body ? body : fail('Enter a comment.');
+            return body ? body : fail('Enter a comment.', 'body');
         },
     });
 }
@@ -191,9 +206,9 @@ export function promptLink(defaults = {}) {
         confirmLabel: 'Insert link',
         validate: (v, fail) => {
             const url = String(v.url || '').trim();
-            if (!url) return fail('Enter a URL.');
+            if (!url) return fail('Enter a URL.', 'url');
             if (!/^https?:\/\//i.test(url) && !/^\//i.test(url) && !/^mailto:/i.test(url)) {
-                return fail('Only http, https, mailto, and relative paths are allowed.');
+                return fail('Only http, https, mailto, and relative paths are allowed.', 'url');
             }
             return { url, text: String(v.text || '') };
         },
@@ -211,9 +226,9 @@ export function promptImage(defaults = {}) {
         confirmLabel: 'Insert image',
         validate: (v, fail) => {
             const url = String(v.url || '').trim();
-            if (!url) return fail('Enter an image URL.');
+            if (!url) return fail('Enter an image URL.', 'url');
             if (!/^https?:\/\//i.test(url) && !/^\//i.test(url) && !/^data:image\//i.test(url)) {
-                return fail('Use an http(s), relative, or data:image URL.');
+                return fail('Use an http(s), relative, or data:image URL.', 'url');
             }
             return { url, caption: String(v.caption || '') };
         },
@@ -232,8 +247,8 @@ export function promptTable(defaults = {}) {
         validate: (v, fail) => {
             const cols = parseInt(v.cols, 10);
             const rows = parseInt(v.rows, 10);
-            if (!Number.isFinite(cols) || cols < 1 || cols > 12) return fail('Columns must be between 1 and 12.');
-            if (!Number.isFinite(rows) || rows < 1 || rows > 20) return fail('Rows must be between 1 and 20.');
+            if (!Number.isFinite(cols) || cols < 1 || cols > 12) return fail('Columns must be between 1 and 12.', 'cols');
+            if (!Number.isFinite(rows) || rows < 1 || rows > 20) return fail('Rows must be between 1 and 20.', 'rows');
             return { cols, rows };
         },
     });
@@ -279,7 +294,7 @@ export function promptMargins(current = 20) {
         confirmLabel: 'Apply',
         validate: (v, fail) => {
             let n = parseFloat(v.margins);
-            if (!Number.isFinite(n)) return fail('Enter a number of millimetres.');
+            if (!Number.isFinite(n)) return fail('Enter a number of millimetres.', 'margins');
             n = Math.max(0, Math.min(50, n));
             return n;
         },
