@@ -224,7 +224,18 @@ export function installShortcuts(ctx) {
             existing.focus();
             return existing;
         }
+        // The overlay moves focus onto its Close button when it opens. Remember
+        // the control that had focus so Escape / Close dismissal hands focus
+        // back instead of dropping it to <body>.
+        const prior = doc.activeElement;
+        const helpOpener = (prior && prior !== doc.body && prior.isConnected !== false) ? prior : null;
         const overlay = doc.createElement('div');
+        function dismissHelp() {
+            overlay.remove();
+            if (helpOpener && helpOpener.isConnected !== false && typeof helpOpener.focus === 'function') {
+                helpOpener.focus();
+            }
+        }
         overlay.className = 'plexisum-shortcut-help';
         const panel = doc.createElement('div');
         panel.className = 'pssh-dialog';
@@ -265,11 +276,11 @@ export function installShortcuts(ctx) {
         close.className = 'btn btn-primary pssh-close';
         close.textContent = 'Close';
         close.dataset.autofocus = 'true';
-        close.addEventListener('click', () => overlay.remove());
+        close.addEventListener('click', dismissHelp);
         panel.appendChild(close);
         overlay.appendChild(panel);
         overlay.addEventListener('keydown', (event) => {
-            if (event.key === 'Escape') overlay.remove();
+            if (event.key === 'Escape') dismissHelp();
         });
         doc.body.appendChild(overlay);
         close.focus();
