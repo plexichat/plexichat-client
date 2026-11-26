@@ -2,6 +2,8 @@
 // by W3-RFB refactor. Behavior-preserving: cross-section references
 // resolve late through `ctx` so initialization order never matters.
 
+import { createStageResizeCoalescer } from "./stage-resize-coalescer.js";
+
 export function createDraw(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
   function replayStrokes(...a) { return ctx.replayStrokes(...a); }
@@ -92,13 +94,19 @@ export function createDraw(ctx) {
     if (!target) return;
     if (state.stageResizeObserver && state.stageResizeObserverTarget === target) return;
     if (state.stageResizeObserver) state.stageResizeObserver.disconnect();
-    state.stageResizeObserver = new ResizeObserver(function () {
+    // A stage resize can deliver several observer notifications in a row.
+    // Reading layout (getBoundingClientRect on the stage and again inside
+    // resizeCanvasToDisplay) and rewriting the canvas backing store in each
+    // one thrashes the frame, so keep only one apply per animation frame.
+    var scheduleStageResize = createStageResizeCoalescer(function () {
       // Guard: skip while the panel is display:none / not laid out (a
       // getBoundingClientRect of 0 would clobber the backing store).
       const box = target.getBoundingClientRect();
       if (box.width < 1 || box.height < 1) return;
       resizeCanvasToDisplay();
     });
+    state.stageResizeObserver = new ResizeObserver(function () { scheduleStageResize(); });
+    state._cancelStageResize = scheduleStageResize.cancel;
     state.stageResizeObserver.observe(target);
     state.stageResizeObserverTarget = target;
   }
@@ -108,6 +116,10 @@ export function createDraw(ctx) {
       state.stageResizeObserver.disconnect();
       state.stageResizeObserver = null;
       state.stageResizeObserverTarget = null;
+    }
+    if (state._cancelStageResize) {
+      state._cancelStageResize();
+      state._cancelStageResize = null;
     }
   }
 
