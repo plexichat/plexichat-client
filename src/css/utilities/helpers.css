@@ -65,7 +65,7 @@
 
 .status-message.success {
     background: rgb(var(--accent-rgb), 0.1);
-    color: var(--accent);
+    color: var(--accent-ink);
     border: 1px solid var(--accent-soft);
 }
 
