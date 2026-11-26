@@ -994,7 +994,7 @@
 
 .data-export-timeline-step[data-state="current"] {
     background: var(--accent, #6366f1);
-    color: #fff;
+    color: var(--color-primary-contrast);
     border-color: transparent;
     font-weight: 600;
 }
