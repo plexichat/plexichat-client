@@ -83,6 +83,18 @@
     font-weight: 600;
     color: var(--text-primary);
     font-size: 0.8125rem;
+
+    /* Message-search author names are user-supplied handles that can be one
+       unbroken token. As a flex child with the default min-width:auto the
+       handle's min-content width widened .search-result-header past the 90vw
+       modal, pushing the .search-meta / .search-time siblings into horizontal
+       overflow and clipping them at ~320px (WCAG 1.4.10). Let the name shrink
+       and ellipsize inside the existing row; the timestamp, metadata, gap,
+       alignment and ink tokens stay untouched. Geometry only. */
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .search-time {
