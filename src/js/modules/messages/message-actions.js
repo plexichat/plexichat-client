@@ -221,11 +221,34 @@ const MessageActions = {
         }
         const list = modal.querySelector("#pinned-messages-list");
         const all = Array.isArray(messages) ? messages : [];
-        if (all.length === 0) {
-            setSafeInnerHtml(list, '<div class="empty-state"><p>No pinned messages in this channel.</p></div>');
-            delete list._pinned;
-        } else {
-            this._renderPinnedWindow(list, all, modal);
+        // CHANNEL_PINS_UPDATE (including replayed/duplicate frames) and a
+        // second click on the pinned button both re-fetch and land here with
+        // the same rows. The mounted strip is a pure function of the fields
+        // below, so skip tearing it down when nothing the rows show changed.
+        // JSON-encode every field (never a delimiter join, so a crafted
+        // author/content cannot collide with a different strip), include the
+        // already-formatted timestamp so a relative label cannot go stale, and
+        // keep the key on the list so a rebuilt modal cannot reuse it. An
+        // external clear (childElementCount === 0) forces a rebuild; delegated
+        // listeners are installed once by _setupPinnedDelegation and are not
+        // re-bound on a skipped pass.
+        const signature = JSON.stringify([
+            String(typeof AppState !== 'undefined' ? (AppState.currentChannel?.id ?? "") : ""),
+            all.map(msg => [
+                String(msg?.id ?? ""),
+                String(msg?.author_username ?? ""),
+                String(msg?.content ?? ""),
+                String(formatTimestamp(msg?.created_at)),
+            ]),
+        ]);
+        if (list._pinnedRenderKey !== signature || list.childElementCount === 0) {
+            if (all.length === 0) {
+                setSafeInnerHtml(list, '<div class="empty-state"><p>No pinned messages in this channel.</p></div>');
+                delete list._pinned;
+            } else {
+                this._renderPinnedWindow(list, all, modal);
+            }
+            list._pinnedRenderKey = signature;
         }
         this._setupPinnedDelegation(list, modal);
         modal.classList.remove("hidden");
