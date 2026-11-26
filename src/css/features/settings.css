@@ -220,13 +220,17 @@
 /* Artifact settings */
 #plexiscribe-section .setting-field,
 #plexiscript-section .setting-field,
-#whiteboard-section .setting-field {
+#whiteboard-section .setting-field,
+#plexisum-section .setting-field,
+#plexistash-section .setting-field {
   margin-bottom: 12px;
 }
 
 #plexiscribe-section .setting-field label,
 #plexiscript-section .setting-field label,
-#whiteboard-section .setting-field label {
+#whiteboard-section .setting-field label,
+#plexisum-section .setting-field label,
+#plexistash-section .setting-field label {
   display: block;
   margin-bottom: 4px;
   font-size: 0.8125rem;
@@ -234,7 +238,10 @@
 }
 
 #plexiscribe-section select,
-#plexiscript-section select {
+#plexiscript-section select,
+#whiteboard-section select,
+#plexisum-section select,
+#plexistash-section select {
   width: 100%;
   padding: 6px 10px;
   border: 1px solid #374151;
