@@ -554,7 +554,15 @@ var WhiteboardManager = (function () {
     if (pane && pane.classList.contains("hidden")) {
       pane.classList.remove("hidden");
       const toggle = $("artifacts-toggle-btn");
-      if (toggle) toggle.classList.add("active");
+      if (toggle) {
+        toggle.classList.add("active");
+        // This path reveals the pane without going through togglePane() /
+        // syncToggleLabel(), so keep the header disclosure's announced state
+        // (and its name) in sync with the now-visible artifacts pane.
+        toggle.setAttribute("aria-expanded", "true");
+        toggle.setAttribute("aria-label", "Hide artifacts");
+        toggle.title = "Hide artifacts";
+      }
     }
     if (notice && typeof window.ArtifactsPane !== "undefined") {
       notice.innerHTML =
