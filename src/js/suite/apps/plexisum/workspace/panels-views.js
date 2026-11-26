@@ -198,6 +198,11 @@ export function installViewPanels(ctx) {
             });
             root.appendChild(panel);
             state.commentsPanel = panel;
+            // The Comments toolbar button that opens this side panel lives
+            // outside it in DOM order, so focus used to stay on the trigger and
+            // keyboard users could neither reach the panel nor dismiss it
+            // without a long Tab tour. Land focus on the Close control on open.
+            close.focus();
 
             const cellEl = panel.querySelector('.plexisum-comment-cell');
             const listEl = panel.querySelector('.plexisum-comment-list');
