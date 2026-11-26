@@ -345,6 +345,7 @@ export function renderSearchReplacePanel({
     previewTitle.textContent = 'Preview';
     const previewTable = document.createElement('table');
     previewTable.className = 'psch-preview-table';
+    previewTable.setAttribute('aria-label', 'Find and replace preview');
     previewWrap.append(previewTitle, previewTable);
     dialog.appendChild(previewWrap);
 
