@@ -317,20 +317,32 @@ export function createDebugPanel(ctx) {
   function renderDebugWatch(panel) {
     var box = panel.querySelector(".plexiscript-debug-watch");
     if (!box) return;
-    box.innerHTML = "";
     var watches = Array.isArray(state.watchExpressions) ? state.watchExpressions : [];
-    if (!watches.length) { box.textContent = "(no watches — add one below)"; return; }
     var vars = state.debugState && state.debugState.vars ? state.debugState.vars : {};
-    watches.forEach(function (expr, i) {
+    // The signature covers every value the strip paints. updateDebugOverlay()
+    // re-runs on each debugger step/resume/pause and on breakpoint changes,
+    // even when neither the expressions nor their displayed values changed;
+    // skip the teardown/rebuild on those unrelated syncs. Keep the key on the
+    // host so a rebuilt overlay cannot reuse it, and force a rebuild if the
+    // strip was externally cleared.
+    var results = watches.map(function (expr) {
+      var result = evaluateWatchExpression(expr, vars);
+      return { expr: expr, display: result.ok ? formatWatchValue(result.value) : result.error };
+    });
+    var key = JSON.stringify(results);
+    if (key === box._watchRenderKey && box.firstChild) return;
+    box._watchRenderKey = key;
+    box.innerHTML = "";
+    if (!results.length) { box.textContent = "(no watches — add one below)"; return; }
+    results.forEach(function (result, i) {
       var row = document.createElement("div");
       row.className = "plexiscript-debug-watch-row";
-      var result = evaluateWatchExpression(expr, vars);
       var label = document.createElement("span");
       label.className = "plexiscript-debug-watch-expr";
-      label.textContent = expr;
+      label.textContent = result.expr;
       var value = document.createElement("span");
       value.className = "plexiscript-debug-watch-value";
-      value.textContent = result.ok ? formatWatchValue(result.value) : result.error;
+      value.textContent = result.display;
       var remove = document.createElement("button");
       remove.type = "button";
       remove.className = "plexiscript-debug-bp-x";
