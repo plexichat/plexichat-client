@@ -86,7 +86,7 @@ export {
 
 export { default as ContextMenu } from './context-menu.js';
 
-export { EmojiPicker, StickerPicker } from './pickers.js';
+export { EmojiPicker, StickerPicker } from './lazy-pickers.js';
 
 export { loadServerCapabilities } from './capabilities.js';
 
@@ -146,7 +146,7 @@ import {
     showAccountSuspendedModal,
 } from './modal.js';
 import ContextMenu from './context-menu.js';
-import { EmojiPicker, StickerPicker } from './pickers.js';
+import { EmojiPicker, StickerPicker } from './lazy-pickers.js';
 import { loadServerCapabilities } from './capabilities.js';
 import { formatTimestamp } from './format.js';
 import { renderMarkdown, scrollToMessage } from './markdown.js';
