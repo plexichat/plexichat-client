@@ -310,6 +310,18 @@ function clearSessionState() {
   try { globalThis.window?.invalidateStashCapability?.(); } catch { /* no Stash UI */ }
   try { globalThis.window?.revokeAvatarCaches?.(); } catch { /* no avatar UI */ }
   safeStorageRemove(localStorage, "plexichat_api_cache");
+  // Session teardown must wipe every credential-bearing browser-storage
+  // key, not just the access-token mirror. An explicit logout() and the
+  // 401 sign-out in request() both funnel through here; the legacy
+  // session-token keys and the parked OAuth challenge / PKCE verifier
+  // used to survive because only the UI-layer clearCache() removed them,
+  // which the API-layer teardown cannot rely on. Leaving them behind is a
+  // script-readable credential retained after logout / 401.
+  safeStorageRemove(localStorage, "plexichat-token");
+  safeStorageRemove(localStorage, "plexichat_token");
+  safeStorageRemove(localStorage, "plexichat_user");
+  safeStorageRemove(sessionStorage, "plexichat_oauth_challenge_token");
+  safeStorageRemove(sessionStorage, "plexichat_oauth_code_verifier");
   cancelScheduledPersistentSave();
   [..._sessionCleanupCallbacks].forEach((callback) => {
     try {
