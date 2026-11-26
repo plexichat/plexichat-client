@@ -182,7 +182,7 @@ function createRoleModal() {
                 <div class="permissions-section">
                     <h3 id="role-permissions-group-label">Permissions</h3>
                     <div class="permissions-toolbar">
-                        <input type="text" id="role-perm-filter" placeholder="Filter permissions">
+                        <input type="text" id="role-perm-filter" aria-label="Filter permissions" placeholder="Filter permissions">
                         <div class="perm-actions">
                             <button type="button" class="btn btn-secondary btn-small" id="role-perm-select-all">Select all</button>
                             <button type="button" class="btn btn-secondary btn-small" id="role-perm-clear">Clear</button>
