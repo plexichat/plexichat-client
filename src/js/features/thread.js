@@ -293,6 +293,7 @@ export async function showThreadsPane() {
         pane = document.createElement('aside');
         pane.id = 'threads-pane';
         pane.className = 'threads-pane';
+        pane.setAttribute('aria-label', 'Threads');
         pane.innerHTML = `
             <div class="threads-pane-header">
                 <h3>Threads</h3>
