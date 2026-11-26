@@ -184,7 +184,7 @@ function pipelineLink(entry, project, baseUrl) {
     return htmlEscape(pipelineId || ref || '\u2014');
 }
 
-function renderTable(jobEntries, gate, project, baseUrl) {
+function renderTable(jobEntries, gate, project, baseUrl, label = 'Test duration trends') {
     const rows = [...jobEntries.slice(-DISPLAY_RUNS_PER_JOB)].reverse();
     // Each run records the ceiling it was judged by, and the jobs are not held
     // to the same one: colouring an e2e run's 11s worst test against the unit
@@ -192,12 +192,12 @@ function renderTable(jobEntries, gate, project, baseUrl) {
     // history recorded before the ceiling was written down.
     const ceilingOf = (entry) => toFloat(entry && entry.ceiling_seconds, gate);
     if (rows.length === 0) {
-        return '<table><thead><tr><th>No data</th></tr></thead><tbody><tr><td>\u2014</td></tr></tbody></table>';
+        return '<table aria-label="' + label + '"><thead><tr><th>No data</th></tr></thead><tbody><tr><td>\u2014</td></tr></tbody></table>';
     }
     const maxTotal = Math.max(...rows.map((e) => toFloat(e && e.total_seconds)), 1.0);
 
     const parts = [
-        '<table><thead><tr>',
+        '<table aria-label="' + label + '"><thead><tr>',
         '<th>Run</th><th>Pipeline</th><th>Total time</th><th>vs prev</th>',
         '<th>Worst test</th><th>Tests</th><th>Slow (&gt; ceiling)</th>',
         '</tr></thead><tbody>',
@@ -258,7 +258,7 @@ function render(historyPath, outPath, gate, project, baseUrl) {
         return (
             `<section><h2>${htmlEscape(job)}</h2>` +
             `<p class="job-note">${htmlEscape(note)}</p>` +
-            `${renderTable(jobEntries, gate, project, baseUrl)}</section>`
+            `${renderTable(jobEntries, gate, project, baseUrl, htmlEscape(job) + ' test duration history')}</section>`
         );
     });
 
