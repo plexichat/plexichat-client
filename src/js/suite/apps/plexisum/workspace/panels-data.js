@@ -152,7 +152,7 @@ body { font-family: system-ui, sans-serif; margin: 0; }
 table { border-collapse: collapse; width: 100%; }
 th, td { border: 1px solid #d1d5db; padding: 4px 6px; font-size: 12px; white-space: pre; }
 header, footer { font-size: 11px; color: #555; padding: 4px 0; }
-</style></head><body><div class="print-scale">${sections}</div>
+</style></head><body><main><div class="print-scale">${sections}</div></main>
 <script>window.onload = function () { window.print(); }</script>
 </body></html>`;
 }
