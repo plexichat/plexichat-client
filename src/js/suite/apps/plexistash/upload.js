@@ -210,6 +210,7 @@ export function addQueueRow(filename, size) {
     row.dataset.filename = String(filename || '');
     const queueTask = uploadQueue.add({ name: String(filename || 'file'), size });
     row.setAttribute('aria-label', `Upload ${filename || 'file'}`);
+    row.setAttribute('aria-busy', 'true');
 
     const icon = document.createElement('i');
     icon.className = 'ph ph-spinner';
@@ -280,7 +281,11 @@ export function addQueueRow(filename, size) {
     // percent readout in the state slot (width is always driven from JS).
     const barTrack = document.createElement('span');
     barTrack.className = 'plexistash-upload-bar-track';
-    barTrack.setAttribute('aria-hidden', 'true');
+    barTrack.setAttribute('role', 'progressbar');
+    barTrack.setAttribute('aria-label', `Upload progress for ${filename || 'file'}`);
+    barTrack.setAttribute('aria-valuemin', '0');
+    barTrack.setAttribute('aria-valuemax', '100');
+    barTrack.setAttribute('aria-valuenow', '0');
     Object.assign(barTrack.style, {
         position: 'absolute', left: '0', right: '0', bottom: '0',
         height: '3px', borderRadius: '999px', background: 'transparent',
@@ -288,6 +293,7 @@ export function addQueueRow(filename, size) {
     });
     const bar = document.createElement('span');
     bar.className = 'plexistash-upload-bar';
+    bar.setAttribute('aria-hidden', 'true');
     Object.assign(bar.style, {
         display: 'block', width: '0%', height: '100%', borderRadius: 'inherit',
         background: 'var(--accent-color, #4f8cff)', transition: 'width 120ms linear', opacity: '0',
@@ -311,7 +317,9 @@ export function addQueueRow(filename, size) {
         state.textContent = 'Uploading…';
         bar.style.background = 'var(--accent-color, #4f8cff)';
         bar.style.width = '0%';
+        barTrack.setAttribute('aria-valuenow', '0');
         barTrack.style.display = '';
+        row.setAttribute('aria-busy', 'true');
         cancel.hidden = false;
         retry.hidden = true;
         updateQueueCount();
@@ -328,6 +336,7 @@ export function addQueueRow(filename, size) {
         icon.className = 'ph ph-prohibit';
         state.textContent = 'Cancelled';
         cancel.hidden = true;
+        row.setAttribute('aria-busy', 'false');
         retry.hidden = false;
         barTrack.style.display = 'none';
         updateQueueCount();
@@ -346,6 +355,7 @@ export function addQueueRow(filename, size) {
             const value = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
             bar.style.opacity = '1';
             bar.style.width = `${value}%`;
+            barTrack.setAttribute('aria-valuenow', String(value));
             if (value > 0 && value < 100) {
                 icon.className = 'ph ph-upload-simple';
                 state.textContent = `${value}%`;
@@ -369,7 +379,9 @@ export function addQueueRow(filename, size) {
             icon.className = 'ph ph-check-circle';
             state.textContent = message;
             bar.style.width = '100%';
+            barTrack.setAttribute('aria-valuenow', '100');
             barTrack.style.display = 'none';
+            row.setAttribute('aria-busy', 'false');
             cancel.hidden = true;
             retry.hidden = true;
             updateQueueCount();
@@ -386,6 +398,7 @@ export function addQueueRow(filename, size) {
             icon.className = 'ph ph-warning-circle';
             state.textContent = message;
             bar.style.background = 'var(--danger-color, #e5484d)';
+            row.setAttribute('aria-busy', 'false');
             cancel.hidden = true;
             retry.hidden = false;
             updateQueueCount();
