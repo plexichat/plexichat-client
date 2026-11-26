@@ -10,6 +10,7 @@ import {
 // turns every rendered name into a stored-XSS sink.
 import { escapeHtml } from '../../ui/sanitize.js';
 import { createEmptyState } from '../../ui/empty-state.js';
+import { setStartupPressed } from '../../app/startup-dm-aria.js';
 /**
  * Channels Module
  * Channels rendering, category toggle, and category grouping logic.
@@ -329,9 +330,11 @@ async function selectChannel(channelId) {
             const currentBehavior = readStorage('plexichat-default-dm-behavior');
             if (currentBehavior === 'fixed' && String(currentStartupId) === String(channelId)) {
                 startupBtn.classList.add('active');
+                setStartupPressed(startupBtn, true);
                 startupBtn.title = 'Current startup conversation';
             } else {
                 startupBtn.classList.remove('active');
+                setStartupPressed(startupBtn, false);
                 startupBtn.title = 'Set as startup conversation';
             }
         } else {

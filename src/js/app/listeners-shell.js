@@ -11,6 +11,7 @@ import { renderAttachmentPreviews, queueAttachmentError } from './attachments.js
 // function and turn a server-provided sticker URL into a stored XSS vector.
 import { sanitizeUrl } from '../ui/sanitize.js';
 import { isEditableTarget } from './shortcut-guard.js';
+import { setStartupPressed } from './startup-dm-aria.js';
 
 // popstate replays history entries whose state may have been pushed by an
 // older build, a deep link, or any same-origin script. Treat those values as
@@ -105,6 +106,7 @@ export function setupShellListeners() {
       ) {
         writeStorage("plexichat-default-dm-behavior", "last");
         e.currentTarget.classList.remove("active");
+        setStartupPressed(e.currentTarget, false);
         e.currentTarget.title = "Set as startup conversation";
         window.showToast('Startup behavior reset to "last conversation"', "info");
       } else {
@@ -112,6 +114,7 @@ export function setupShellListeners() {
         writeStorage("plexichat-default-dm-behavior", "fixed");
         writeStorage("plexichat-fixed-dm-id", String(channelId));
         e.currentTarget.classList.add("active");
+        setStartupPressed(e.currentTarget, true);
         e.currentTarget.title = "Current startup conversation";
         window.showToast("Current conversation set as startup default", "success");
       }

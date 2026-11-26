@@ -21,6 +21,7 @@ import {
 import { readStorage, readJsonStorage, writeStorage, removeStorage } from '../../../storage.js';
 import { swapDraft } from '../../../app/composer-drafts.js';
 import { focusAfterChannelSwitch, isRailTrigger } from '../../../app/channel-switch-focus.js';
+import { setStartupPressed } from '../../../app/startup-dm-aria.js';
 
 const PREFETCH_QUEUE = [];
 let _prefetchRunning = false;
@@ -148,9 +149,11 @@ async function selectChannel(channelId) {
             const currentBehavior = readStorage('plexichat-default-dm-behavior');
             if (currentBehavior === 'fixed' && String(currentStartupId) === String(channelId)) {
                 startupBtn.classList.add('active');
+                setStartupPressed(startupBtn, true);
                 startupBtn.title = 'Current startup conversation';
             } else {
                 startupBtn.classList.remove('active');
+                setStartupPressed(startupBtn, false);
                 startupBtn.title = 'Set as startup conversation';
             }
         } else {
