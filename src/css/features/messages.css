@@ -206,12 +206,16 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
 
 .status-icon.sent {
   color: var(--text-muted);
-  opacity: 0.6;
+  /* De-emphasis stays in the --text-muted token and the single-check glyph.
+     Alpha-dimming the 12px sent tick at 0.6 dropped it to 2.48-3.46:1 on all
+     dark surfaces (below WCAG AA 4.5:1); the muted ink already clears
+     5.25-6.83:1 at full opacity. */
 }
 
 .status-icon.delivered {
   color: var(--accent);
-  opacity: 0.8;
+  /* Same rationale: 0.8 alpha dropped the accent tick to 3.91-4.20:1 in the
+     sunset and nord themes; the accent token clears 5.61-11.22:1 undimmed. */
 }
 
 .status-icon.read {
