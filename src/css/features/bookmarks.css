@@ -115,3 +115,76 @@
     border-color: rgb(239, 68, 68, 0.3);
     color: #ef4444;
 }
+
+/* ==================== Scheduled messages list ==================== */
+/* showScheduledMessagesModal() (src/js/features/scheduled.js) renders the
+   same `.feature-list*` row template as the bookmarks panel, but under
+   #scheduled-messages-list. Every base rule above is scoped to
+   #bookmarks-list, so scheduled rows had no surface or alignment: the clock
+   icon, excerpt, timestamp and the cancel/status slot stacked as raw block
+   text. Give the scheduled list the same token-backed row layout, and style
+   the non-cancellable status label (Sent / Failed / Cancelled), which had no
+   CSS rule anywhere and read as unspaced body copy beside the timestamp. */
+#scheduled-messages-list.feature-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: 0;
+    list-style: none;
+    max-height: 60vh;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+}
+
+#scheduled-messages-list .feature-list-item {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+}
+
+#scheduled-messages-list .feature-item-icon {
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--accent);
+    border-radius: var(--radius);
+    color: var(--color-primary-contrast);
+    font-size: var(--text-sm);
+}
+
+#scheduled-messages-list .feature-item-content {
+    flex: 1;
+    min-width: 0;
+}
+
+#scheduled-messages-list .feature-item-title {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-primary);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+#scheduled-messages-list .feature-item-meta {
+    font-size: var(--text-2xs);
+    color: var(--text-muted);
+}
+
+#scheduled-messages-list .feature-item-status {
+    flex-shrink: 0;
+    margin-left: auto;
+    padding: 2px var(--space-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    font-size: var(--text-2xs);
+    white-space: nowrap;
+}
