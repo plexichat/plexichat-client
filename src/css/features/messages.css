@@ -1029,6 +1029,29 @@ body.compact-mode .message-avatar {
 
 
 
+
+/* Non-footer attachment rows (PDF, audio, text) also carry the user-supplied
+   filename in `.attachment-name`. Their row wrappers were plain block
+   containers, so the `flex: 1` / `min-width: 0` / ellipsis declarations on
+   `.attachment-name` (added for the image/video footer) had no effect here:
+   a long unbroken filename widened the row past the clipped `.attachment` card
+   and its tail was cut off, leaving part of the name unreachable at ~320px
+   (WCAG 1.4.10). Make these rows flex so the same shrink + ellipsis rules
+   engage; the icon and download siblings keep their intrinsic size. */
+.attachment-pdf .pdf-info,
+.attachment-audio .audio-info,
+.attachment-text .text-preview-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.attachment-pdf .pdf-download,
+.attachment-text .text-download-btn {
+  flex-shrink: 0;
+}
+
 /* Media attachments open the existing conversation transcript export through
    a labelled icon control, scoped to video/audio attachments only. */
 .attachment-transcript-btn {
