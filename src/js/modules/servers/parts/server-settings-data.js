@@ -327,7 +327,7 @@ async function loadServerWebhooks(serverId) {
     const result = await PlexiAPI.getServerWebhooks(serverId);
     if (!isCurrent()) return;
     if (result.error) {
-        list.innerHTML = '<div class="error">Failed to load webhooks</div>';
+        list.innerHTML = '<div class="error" role="alert" aria-live="assertive">Failed to load webhooks</div>';
         return;
     }
 
@@ -640,7 +640,7 @@ async function loadServerBans(serverId) {
     const result = await PlexiAPI.getBans(serverId);
     if (!isCurrent()) return;
     if (result.error) {
-        list.innerHTML = '<div class="error">Failed to load bans</div>';
+        list.innerHTML = '<div class="error" role="alert" aria-live="assertive">Failed to load bans</div>';
         return;
     }
 
@@ -696,7 +696,7 @@ async function loadServerAuditLog(serverId) {
 
     const result = await PlexiAPI.getAuditLog(serverId, 50);
     if (result.error) {
-        list.innerHTML = '<div class="error">Failed to load audit log</div>';
+        list.innerHTML = '<div class="error" role="alert" aria-live="assertive">Failed to load audit log</div>';
         return;
     }
 
