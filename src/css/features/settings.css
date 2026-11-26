@@ -751,6 +751,11 @@
     flex-direction: column;
     gap: var(--space-sm);
     margin-top: var(--space-sm);
+    /* Async loading paints a single .data-export-hint line here while
+       getDataExports() is in flight; the settled host is a stack of
+       .data-export-item cards. Reserve a token-backed floor so the Danger
+       Zone card below does not jump when the fetch lands. */
+    min-height: calc(var(--space-2xl) * 2);
 }
 
 .data-export-list:empty {
