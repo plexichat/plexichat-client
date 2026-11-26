@@ -568,7 +568,7 @@ export function installFormattingPanels(ctx) {
             panel.setAttribute('aria-label', 'Data validation rules');
             panel.innerHTML = `
                 <div class="plexisum-panel-head">
-                    <strong>Data validation</strong>
+                    <strong role="heading" aria-level="2">Data validation</strong>
                     <button type="button" class="icon-btn plexisum-panel-close" aria-label="Close">×</button>
                 </div>
                 <div class="plexisum-panel-body">
