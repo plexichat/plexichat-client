@@ -232,6 +232,7 @@ function openServerSettings(server) {
                                 </button>
                                 <span class="emoji-limit-hint" id="sticker-limit-hint">0 / 50 slots used</span>
                             </div>
+                            <div class="error-message" id="sticker-upload-error" role="alert" aria-live="assertive"></div>
                             <div class="emoji-list" id="server-sticker-list">
                                 ${renderMenuLoading('Loading stickers...')}
                             </div>
@@ -904,11 +905,18 @@ function openServerSettings(server) {
         stickerInput?.addEventListener('change', async (e) => {
             const files = Array.from(e.target.files);
             if (!files.length) return;
+            clearFieldError('sticker-upload-input', 'sticker-upload-error');
             
             const serverId = modal.dataset.serverId;
             for (const file of files) {
                 if (file.size > 512 * 1024) {
-                    window.showToast(`${file.name} is too large (max 512KB)`, 'error');
+                    const message = `${file.name} is too large (max 512KB)`;
+                    flagFieldError('sticker-upload-input', 'sticker-upload-error', message);
+                    // The picker input is visually hidden; focus the visible
+                    // control that opened it so keyboard users land on the
+                    // failing field's proxy.
+                    modal.querySelector('#upload-sticker-btn')?.focus();
+                    window.showToast(message, 'error');
                     continue;
                 }
                 
