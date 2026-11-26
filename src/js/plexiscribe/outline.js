@@ -204,6 +204,12 @@ export function renderOutline() {
     const host = pageContainer() || document.body;
     host.appendChild(panel);
     if (headings.length) setActive(0, false);
+    // The "Document map" ribbon button that opens this side panel lives
+    // outside it in DOM order, so focus used to stay on the trigger and
+    // keyboard users could neither reach the outline rows nor dismiss the
+    // panel without a long Tab tour. Land focus on the Close control on
+    // open so the panel is immediately navigable and dismissible.
+    if (close && typeof close.focus === 'function') close.focus();
     return panel;
 }
 
