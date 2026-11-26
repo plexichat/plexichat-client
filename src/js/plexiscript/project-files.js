@@ -19,6 +19,25 @@ export function createProjectFiles(ctx) {
   function syncContentBaseline(...a) { return ctx.syncContentBaseline(...a); }
   function updateStatusBar(...a) { return ctx.updateStatusBar(...a); }
 
+  // File-tab reordering (drop and Alt+Arrow) used to move the tab with no
+  // spoken feedback. Mirror the launcher's polite live region so screen-reader
+  // users hear which file moved and where it landed. One region is reused for
+  // every re-render, and identical consecutive messages are suppressed so the
+  // mouse and keyboard paths cannot double-announce the same move.
+  var reorderLive = typeof document !== 'undefined' ? document.createElement('div') : null;
+  if (reorderLive) {
+    reorderLive.className = 'suite-sr-only plexiscript-file-tab-announcer';
+    reorderLive.setAttribute('role', 'status');
+    reorderLive.setAttribute('aria-live', 'polite');
+    reorderLive.setAttribute('aria-atomic', 'true');
+  }
+  var lastReorderAnnouncement = '';
+  function announceReorder(message) {
+    if (!reorderLive || message === lastReorderAnnouncement) return;
+    lastReorderAnnouncement = message;
+    reorderLive.textContent = message;
+  }
+
   // ---- Multi-file project ------------------------------------------------
 
   function currentActiveFile() {
@@ -37,6 +56,9 @@ export function createProjectFiles(ctx) {
     var tabs = $(MODAL_ID + "-file-tabs");
     if (!tabs) return;
     tabs.innerHTML = "";
+    // renderFileTabs() clears the container on each move; re-attach the single
+    // announcer so its live region survives re-renders without duplicating.
+    if (reorderLive && !reorderLive.parentNode) tabs.appendChild(reorderLive);
     for (var i = 0; i < state.files.length; i++) {
       (function (file, index) {
         var tab = document.createElement("div");
@@ -227,6 +249,11 @@ export function createProjectFiles(ctx) {
     state.files.splice(toIdx, 0, moved);
     renderFileTabs();
     state.dirty = true;
+    // Derive the relation from the resulting order so the spoken text matches
+    // what the user sees for both the drop and Alt+Arrow paths.
+    var target = state.files.find(function (f) { return f.id === toId; });
+    var relation = state.files.indexOf(moved) < state.files.indexOf(target) ? 'before' : 'after';
+    announceReorder('Moved ' + (moved.name || fromId) + ' ' + relation + ' ' + (target && target.name || toId));
   }
 
   function switchActiveFile(id) {

@@ -108,3 +108,48 @@ test('the Alt+Arrow handler calls the drop-path reorder routine in source', () =
   assert.match(source, /keyEvent\.altKey && \(/);
   assert.match(source, /reorderFiles\(file\.id, /);
 });
+
+test('ALT+Arrow reorder is spoken through one polite live region', () => {
+  const h = makeHarness();
+  const live = h.tabs.querySelector('.plexiscript-file-tab-announcer');
+  assert.ok(live, 'a dedicated reorder announcer is installed');
+  assert.equal(live.getAttribute('role'), 'status');
+  assert.equal(live.getAttribute('aria-live'), 'polite');
+  assert.equal(live.getAttribute('aria-atomic'), 'true');
+  assert.equal(live.textContent, '', 'nothing is announced before a move');
+
+  key(h, 'f1', { key: 'ArrowDown', altKey: true });
+  assert.equal(live.textContent, 'Moved a.js after b.js', 'moving down names the file and its neighbour');
+  assert.equal(h.tabs.querySelectorAll('[aria-live]').length, 1, 're-renders keep exactly one live region');
+  assert.equal(document.activeElement?.dataset?.fileId, 'f1', 'focus still follows the moved tab');
+
+  key(h, 'f1', { key: 'ArrowUp', altKey: true });
+  assert.equal(live.textContent, 'Moved a.js before b.js', 'moving back up is spoken too');
+  assert.equal(h.tabs.querySelectorAll('[aria-live]').length, 1);
+});
+
+test('each move writes the live region once, with no duplicate announcements', () => {
+  const h = makeHarness();
+  const live = h.tabs.querySelector('.plexiscript-file-tab-announcer');
+  const written = [];
+  let current = '';
+  Object.defineProperty(live, 'textContent', {
+    configurable: true,
+    get() { return current; },
+    set(value) { current = String(value); written.push(current); },
+  });
+
+  key(h, 'f1', { key: 'ArrowDown', altKey: true });
+  assert.equal(written.length, 1, 'one announcement for the keyboard move');
+  assert.equal(written[0], 'Moved a.js after b.js');
+  key(h, 'f1', { key: 'ArrowUp', altKey: true });
+  assert.equal(written.length, 2, 'one announcement per subsequent move');
+  assert.equal(written[1], 'Moved a.js before b.js');
+  assert.equal(h.tabs.querySelectorAll('[aria-live]').length, 1, 'no second live region is created');
+
+  const source = fs.readFileSync(
+    new URL('../../src/js/plexiscript/project-files.js', import.meta.url), 'utf8',
+  );
+  assert.match(source, /function announceReorder\(message\)/);
+  assert.match(source, /message === lastReorderAnnouncement/, 'identical consecutive text is suppressed');
+});
