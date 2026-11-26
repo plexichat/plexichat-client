@@ -101,6 +101,7 @@
 .plexiscribe-ribbon-tab.active {
   color: var(--accent);
   border-bottom-color: var(--accent);
+  font-weight: 700;
 }
 
 .plexiscribe-ribbon-panels {
