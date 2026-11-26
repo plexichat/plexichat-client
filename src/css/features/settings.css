@@ -1006,3 +1006,54 @@
 .passkey-list, .sessions-list, .applications-list {
     min-height: calc(var(--space-2xl) * 2);
 }
+
+/* ==================== Passkey rows ====================
+   Security > Passkeys renders each key with `.passkey-item` / `.passkey-info` /
+   `.passkey-details` / `.passkey-actions`, but none of those classes had a rule:
+   the key icon, device name, metadata and both action buttons stacked as
+   unstyled block content instead of one aligned row, and a long device name
+   could not shrink. Lay each passkey out as a flex row -- icon plus a
+   shrinkable, ellipsizing details column on the left, actions pinned on the
+   right -- with a small gap so the row reads and fits like the session rows
+   above it. Geometry only: colours, tokens and markup are untouched. */
+.passkey-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-md);
+    margin-bottom: var(--space-sm);
+}
+
+.passkey-info {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    flex: 1;
+    min-width: 0;
+}
+
+.passkey-details {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.passkey-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.passkey-meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.passkey-actions {
+    display: flex;
+    gap: var(--space-xs);
+    flex-shrink: 0;
+}
