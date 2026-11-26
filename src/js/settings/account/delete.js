@@ -40,6 +40,11 @@ export function setupDeleteAccount() {
         const submitBtn = form.querySelector('button[type="submit"]');
 
         submitBtn.disabled = true;
+        // The disabled attribute alone does not tell assistive tech that the
+        // request is still in flight. Mark the button busy for the duration of
+        // the async deletion so screen readers can announce progress, and clear
+        // it on every path that hands control back to the user.
+        submitBtn.setAttribute('aria-busy', 'true');
         submitBtn.dataset.originalText = 'Confirm Deletion';
         submitBtn.innerHTML = window.renderSpinner('sm') + ' Scheduling Deletion...';
         error.textContent = '';
@@ -53,6 +58,7 @@ export function setupDeleteAccount() {
                 else if (result.error.code === 400) errorMsg = 'Validation failed: ' + result.error.message;
                 error.textContent = errorMsg;
                 submitBtn.disabled = false;
+                submitBtn.removeAttribute('aria-busy');
                 submitBtn.textContent = 'Confirm Deletion';
             } else {
                 window.showToast('Account scheduled for deletion. Logging out...', 'success');
@@ -70,6 +76,7 @@ export function setupDeleteAccount() {
         } catch {
             error.textContent = 'Failed to schedule deletion. Please try again.';
             submitBtn.disabled = false;
+            submitBtn.removeAttribute('aria-busy');
             submitBtn.textContent = 'Confirm Deletion';
         }
     });
