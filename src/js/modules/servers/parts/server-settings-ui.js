@@ -678,7 +678,7 @@ function openServerSettings(server) {
                         <div class="settings-panel" id="panel-audit-log">
                             <h2>Audit Log</h2>
                             <p class="settings-description">View recent actions taken in your server.</p>
-                            <div class="audit-log-list" id="audit-log-list">
+                            <div class="audit-log-list" id="audit-log-list" tabindex="0" role="region" aria-label="Audit log">
                                 ${renderMenuLoading('Loading audit log...')}
                             </div>
                         </div>
