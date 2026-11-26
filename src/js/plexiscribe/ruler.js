@@ -27,6 +27,10 @@ export function createRuler(ctx) {
     let innerEl = null;
     let handles = null;
     let resizeHandler = null;
+    let refreshFrame = 0;
+    const scheduleFrame = (typeof globalThis.requestAnimationFrame === 'function')
+        ? globalThis.requestAnimationFrame.bind(globalThis)
+        : (cb) => setTimeout(cb, 0);
 
     function dims() {
         return resolvePageDimensions(state.pageSize, state.orientation);
@@ -63,7 +67,7 @@ export function createRuler(ctx) {
             }
             const move = (ev) => {
                 const delta = (Number(ev.clientX) || 0) - startX;
-                setMargin(marginFromDelta(delta, per, startMm, side));
+                setMargin(marginFromDelta(delta, per, startMm, side), true);
             };
             const up = () => {
                 document.removeEventListener('pointermove', move);
@@ -110,6 +114,17 @@ export function createRuler(ctx) {
         return ticks;
     }
 
+    // Pointer drags and window resizes fire far more often than paint. Each
+    // refresh() rebuilds the whole tick scale via replaceChild(buildScale(), ...)
+    // and writes handle styles, so coalesce bursts into one run per frame.
+    function scheduleRefresh() {
+        if (refreshFrame) return;
+        refreshFrame = scheduleFrame(() => {
+            refreshFrame = 0;
+            refresh();
+        });
+    }
+
     function refresh() {
         if (!rulerEl || !innerEl) return;
         const pageWidthMm = dims().width;
@@ -126,11 +141,12 @@ export function createRuler(ctx) {
         }
     }
 
-    function setMargin(mm) {
+    function setMargin(mm, defer) {
         const value = clampMargin(mm);
         if (onMarginsChange) onMarginsChange(value);
         else state.margins = value;
-        refresh();
+        if (defer) scheduleRefresh();
+        else refresh();
         return value;
     }
 
@@ -147,7 +163,7 @@ export function createRuler(ctx) {
         rulerEl.appendChild(innerEl);
         refresh();
         if (!resizeHandler) {
-            resizeHandler = () => refresh();
+            resizeHandler = () => scheduleRefresh();
             window.addEventListener('resize', resizeHandler);
         }
         return true;
@@ -155,6 +171,10 @@ export function createRuler(ctx) {
 
     function destroy() {
         if (resizeHandler) window.removeEventListener('resize', resizeHandler);
+        if (refreshFrame && typeof globalThis.cancelAnimationFrame === 'function') {
+            globalThis.cancelAnimationFrame(refreshFrame);
+        }
+        refreshFrame = 0;
         resizeHandler = null;
         rulerEl = innerEl = handles = null;
     }
