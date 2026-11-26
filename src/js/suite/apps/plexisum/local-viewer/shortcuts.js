@@ -255,6 +255,7 @@ export function installShortcuts(ctx) {
         for (const [group, items] of groups) {
             const section = doc.createElement('section');
             section.className = 'pssh-group';
+            section.setAttribute('aria-label', `${group} shortcuts`);
             const title = doc.createElement('h3');
             title.textContent = group;
             section.appendChild(title);
