@@ -27,6 +27,12 @@
  */
 
 import { escapeHtml as canonicalEscapeHtml } from './ui/sanitize.js';
+import {
+  resizeFromDelta,
+  resizeDeltaFromKey,
+  panelSize,
+  labelResizeHandle,
+} from './artifact-panel-resize-keyboard.js';
 
 var ArtifactPanel = (function () {
   "use strict";
@@ -52,6 +58,19 @@ var ArtifactPanel = (function () {
 
   function $(id) {
     return document.getElementById(id);
+  }
+
+  // Single writer for both pointer and keyboard resizing: keeps the CSS
+  // size and the separator's announced value in lockstep.
+  function applyPanelSize(panel, handle, size) {
+    panel.style.width = size.width + "px";
+    panel.style.height = size.height + "px";
+    panel.style.transform = "none";
+    if (handle && handle.setAttribute) {
+      handle.setAttribute("aria-valuenow", String(size.width));
+      handle.setAttribute("aria-valuetext", size.width + " by " + size.height + " pixels");
+    }
+    return size;
   }
 
   function hasUnsafeCssText(value) {
@@ -702,6 +721,7 @@ var ArtifactPanel = (function () {
 
     var resizeHandle = panel.querySelector(".artifact-panel-resize-handle");
     if (!embedded && resizeHandle) {
+      labelResizeHandle(resizeHandle, panelSize(panel, panel.getBoundingClientRect ? panel.getBoundingClientRect() : null));
       resizeHandle.addEventListener("mousedown", function (e) {
         if (record.state !== PANEL_STATE.NORMAL) return;
         if (e.button !== 0) return;
@@ -720,11 +740,7 @@ var ArtifactPanel = (function () {
           if (!record.resizeData) return;
           var dw = me.clientX - record.resizeData.startX;
           var dh = me.clientY - record.resizeData.startY;
-          var newW = Math.max(320, record.resizeData.origW + dw);
-          var newH = Math.max(200, record.resizeData.origH + dh);
-          panel.style.width = newW + "px";
-          panel.style.height = newH + "px";
-          panel.style.transform = "none";
+          applyPanelSize(panel, resizeHandle, resizeFromDelta(record.resizeData.origW, record.resizeData.origH, dw, dh));
         }
 
         function onMouseUp() {
@@ -737,6 +753,18 @@ var ArtifactPanel = (function () {
         document.addEventListener("mousemove", onMouseMove);
         document.addEventListener("mouseup", onMouseUp);
         document.body.style.userSelect = "none";
+      });
+
+      // Keyboard parity: arrow keys nudge width/height through the same
+      // clamped size state as the pointer path (Shift = larger step).
+      resizeHandle.addEventListener("keydown", function (e) {
+        if (record.state !== PANEL_STATE.NORMAL) return;
+        var delta = resizeDeltaFromKey(e.key, e.shiftKey);
+        if (!delta) return;
+        e.preventDefault();
+        e.stopPropagation();
+        var size = panelSize(panel, panel.getBoundingClientRect ? panel.getBoundingClientRect() : null);
+        applyPanelSize(panel, resizeHandle, resizeFromDelta(size.width, size.height, delta.dw, delta.dh));
       });
     }
 
