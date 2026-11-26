@@ -1741,7 +1741,7 @@ body.compact-mode .message-avatar {
   padding: 1px 6px;
   border-radius: 4px;
   background: var(--accent-soft);
-  color: var(--color-primary);
+  color: var(--accent-ink);
   margin-left: 6px;
   line-height: 1.4;
 }
