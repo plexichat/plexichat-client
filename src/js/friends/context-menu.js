@@ -8,6 +8,7 @@ import { openDM } from './actions/dm.js';
 import { removeFriend } from './actions/friendship.js';
 import { blockUser } from './actions/blocking.js';
 import { showUserProfile } from './profile/index.js';
+import { openModal, closeModal } from '../ui/modal.js';
 
 /**
  * Show context menu for a friend/relationship item
@@ -86,9 +87,9 @@ export function showReportUserModal(userId, username = null) {
         `;
         document.body.appendChild(modal);
 
-        modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
+        modal.querySelector(".modal-overlay").addEventListener("click", () => closeModal("report-user-modal"));
         modal.querySelectorAll("[data-close]").forEach((btn) => {
-            btn.addEventListener("click", () => modal.classList.add("hidden"));
+            btn.addEventListener("click", () => closeModal("report-user-modal"));
         });
     }
 
@@ -110,7 +111,7 @@ export function showReportUserModal(userId, username = null) {
     const submitBtn = document.getElementById("submit-user-report-btn");
     submitBtn.onclick = () => submitUserReport(modal);
 
-    modal.classList.remove("hidden");
+    openModal("report-user-modal");
 }
 
 /**
@@ -146,7 +147,7 @@ export async function submitUserReport(modal) {
             window.showToast("Failed to submit report: " + result.error.message, "error");
         } else {
             window.showToast("Report submitted successfully. Thank you for helping keep the community safe.", "success");
-            modal.classList.add("hidden");
+            closeModal("report-user-modal");
         }
     } catch {
         window.showToast("Failed to submit report", "error");
