@@ -136,7 +136,7 @@ export function buildPrintDocument({
         : 0;
     const safeScale = clampPrintScale(scale);
     const sections = pages.map((page, index) => `
-            <section class="print-page">
+            <section class="print-page" aria-label="Print page ${index + 1}">
                 <header>${esc(header || title)}</header>
                 <table aria-label="Print table">${page.rows.map((row, rowIndex) => `<tr>${row.map((value) => rowIndex === 0 ? `<th scope="col">${esc(value == null ? '' : value)}</th>` : `<td>${esc(value == null ? '' : value)}</td>`).join('')}</tr>`).join('')}</table>
                 <footer>${esc(footerFor(index + 1))}</footer>
