@@ -281,7 +281,7 @@ async function loadServerBots(serverId) {
     if (result && !result.error) {
         renderServerBotsList(serverId, Array.isArray(result) ? result : []);
     } else {
-        list.innerHTML = '<div class="error">Failed to load bots</div>';
+        list.innerHTML = '<div class="error" role="alert" aria-live="assertive">Failed to load bots</div>';
     }
 
     if (requestsList) {
