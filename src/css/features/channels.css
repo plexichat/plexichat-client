@@ -122,7 +122,12 @@
 .qr-code-hint {
     margin-top: var(--space-sm);
     font-size: var(--text-xs);
-    color: #666;
+
+    /* The sibling .invite-qr-container label already reads --text-muted,
+       but this literal #666 sat at 3.2-3.6:1 on the dark modal surfaces --
+       below AA for 12px text. Use the contrast token so the hint tracks
+       the theme like the rest of the form copy. */
+    color: var(--text-muted);
 }
 
 .invite-options {
