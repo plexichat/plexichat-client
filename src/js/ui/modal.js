@@ -339,7 +339,7 @@ export function showRateLimitModal(info = {}) {
         <div class="modal-content modal-warning">
             <div class="modal-header">
                 <h2>Woah there, slow down</h2>
-                <button class="close-btn" data-close>&times;</button>
+                <button class="close-btn" data-close aria-label="Close rate limit dialog" title="Close rate limit dialog">&times;</button>
             </div>
             <div class="modal-body">
                 <p>You're sending requests a little too quickly, so the server is rate limiting you. We'll automatically back off and retry shortly.</p>
@@ -459,7 +459,7 @@ export async function showAutoModAuditModal(violationId) {
         <div class="modal-content">
             <div class="modal-header">
                 <h2>AutoMod Audit</h2>
-                <button class="close-btn" data-close>&times;</button>
+                <button class="close-btn" data-close aria-label="Close AutoMod audit dialog" title="Close AutoMod audit dialog">&times;</button>
             </div>
             <div class="modal-body">
                 <div id="automod-audit-loading" class="text-center" style="padding: 1.5rem;">Loading violation details...</div>
