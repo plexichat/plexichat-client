@@ -128,8 +128,9 @@ export function setupComposerListeners() {
       const error = document.getElementById("create-server-error");
       const submitBtn = e.target.querySelector('button[type="submit"]');
 
+      clearFieldError("server-name", "create-server-error");
       if (!name) {
-        error.textContent = "Server name is required";
+        flagFieldError("server-name", "create-server-error", "Server name is required");
         return;
       }
 
@@ -361,8 +362,9 @@ export function setupComposerListeners() {
       const message = document.getElementById("friend-message").value.trim();
       const error = document.getElementById("add-friend-error");
 
+      clearFieldError("friend-identifier", "add-friend-error");
       if (!identifier) {
-        error.textContent = "User ID is required";
+        flagFieldError("friend-identifier", "add-friend-error", "User ID is required");
         return;
       }
 
