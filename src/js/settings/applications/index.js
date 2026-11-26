@@ -5,6 +5,7 @@
 
 import { settingsEscapeHtml, settingsEscapeAttribute } from '../utils.js';
 import { PlexiAPI } from '../../api.js';
+import { flagFieldError, clearFieldError } from '../../app/form-field-errors.js';
 
 let currentAppId = null;
 
@@ -204,7 +205,6 @@ export function showAppForm(app) {
     var nameInput = document.getElementById('app-name');
     var descInput = document.getElementById('app-description');
     var iconInput = document.getElementById('app-icon-emoji');
-    var error = document.getElementById('app-form-error');
 
     if (app) {
         title.textContent = 'Edit Application';
@@ -226,7 +226,7 @@ export function showAppForm(app) {
         document.getElementById('cap-interaction-components').checked = true;
     }
 
-    error.textContent = '';
+    clearFieldError('app-name', 'app-form-error');
     container.classList.remove('hidden');
 }
 
@@ -343,8 +343,9 @@ export function setupApplicationHandlers() {
         var nameInput = document.getElementById('app-name');
         var name = nameInput.value.trim();
 
+        clearFieldError('app-name', 'app-form-error');
         if (!name) {
-            error.textContent = 'Application name is required';
+            flagFieldError('app-name', 'app-form-error', 'Application name is required');
             return;
         }
 
