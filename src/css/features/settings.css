@@ -932,3 +932,15 @@
 .data-export-timeline-step[data-state="upcoming"] {
     opacity: 0.55;
 }
+
+/* ==================== Async list loading height floor ==================== */
+/* Block-level async hosts in settings.html carry data-loading-label.
+   paintLoadingPlaceholders() paints renderInlineLoading() into each while its
+   rows are fetched: one inline line (~20px) where the settled list is a stack
+   of ~80px cards/rows. Without a floor the controls below (Revoke All Other
+   Sessions, New Application, #passkey-actions) and the following section jump
+   down every time a fetch lands. Reserve a token-backed floor so the layout
+   keeps its geometry through the loading -> content swap. */
+.passkey-list, .sessions-list, .applications-list {
+    min-height: calc(var(--space-2xl) * 2);
+}
