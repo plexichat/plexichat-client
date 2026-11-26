@@ -511,6 +511,7 @@ export function openMailMergePopover(anchor, editor) {
     textarea.className = "plexiscribe-mailmerge-input";
     textarea.rows = 6;
     textarea.placeholder = "Name,City\nAlice,Paris\nBob,London";
+    textarea.setAttribute("aria-label", label.textContent);
     container.appendChild(textarea);
 
     var btnRow = document.createElement("div");
