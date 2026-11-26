@@ -557,6 +557,12 @@ export function createStashCardMenu(item, appId) {
         event.stopPropagation();
         const willOpen = menu.hidden;
         document.querySelectorAll('.plexistash-card-menu').forEach((other) => { other.hidden = true; });
+        // Hiding a sibling menu must also retract its trigger's announced
+        // state. This click path stops propagation, so the document-level
+        // outside-click reset below never runs for it.
+        document.querySelectorAll('.plexistash-card-more[aria-expanded="true"]').forEach((button) => {
+            button.setAttribute('aria-expanded', 'false');
+        });
         menu.hidden = !willOpen;
         trigger.setAttribute('aria-expanded', String(willOpen));
     });
