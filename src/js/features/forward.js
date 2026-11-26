@@ -69,7 +69,7 @@ export async function showForwardModal(message) {
                             <option value="">Loading channels...</option>
                         </select>
                     </div>
-                    <div id="forward-error" class="error-message"></div>
+                    <div id="forward-error" class="error-message" role="alert" aria-live="assertive"></div>
                 </div>
                 <div class="modal-actions">
                     <button class="btn btn-secondary" data-close aria-label="Close">Cancel</button>
