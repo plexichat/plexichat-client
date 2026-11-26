@@ -350,6 +350,10 @@
     box-shadow: var(--shadow-menu);
     padding: 6px;
     min-width: 180px;
+    /* voice/ui.js places this fixed menu at the cursor with an 8px gutter
+       clamp. Cap the box to the viewport minus both gutters so a narrow
+       viewport cannot force the menu wider than the screen. */
+    max-width: calc(100vw - 16px);
 }
 
 .voice-context-menu-item {

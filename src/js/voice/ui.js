@@ -130,9 +130,6 @@ _showParticipantContextMenu(e, peerId) {
         menu.id = 'voice-context-menu';
         menu.className = 'voice-context-menu';
         menu.setAttribute('role', 'menu');
-        menu.style.left = e.clientX + 'px';
-        menu.style.top = e.clientY + 'px';
-
         const username = peerId === 'local' ? (AppState.currentUser?.username || 'You') : 'User';
         const isMuted = this.remoteStreams.has(peerId) && document.getElementById(`voice-audio-${this._sanitizePeerId(peerId)}`)?.muted;
 
@@ -213,6 +210,25 @@ _showParticipantContextMenu(e, peerId) {
         });
 
         document.body.appendChild(menu);
+
+        // Measure the mounted menu, then clamp its fixed position to the
+        // viewport. Writing clientX/clientY verbatim let a right-click near
+        // the right/bottom edge of a narrow viewport push the menu's rows
+        // off-screen and unreachable (WCAG 1.4.10 reflow). Keep an 8px gutter
+        // on every side without pinning the menu to the opposite edge.
+        const margin = 8;
+        const menuWidth = menu.offsetWidth;
+        const menuHeight = menu.offsetHeight;
+        const left = Math.min(
+            Math.max(e.clientX, margin),
+            Math.max(margin, window.innerWidth - menuWidth - margin),
+        );
+        const top = Math.min(
+            Math.max(e.clientY, margin),
+            Math.max(margin, window.innerHeight - menuHeight - margin),
+        );
+        menu.style.left = `${left}px`;
+        menu.style.top = `${top}px`;
 
         // A role="menu" must receive focus when it opens, otherwise keyboard
         // and screen-reader users are left on the right-clicked participant and
