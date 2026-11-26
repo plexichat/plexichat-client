@@ -64,6 +64,12 @@ export function createNotesUi(ctx) {
 
   // ---- Table context menu ------------------------------------------------
 
+  // The table menu is a role="menu" mounted on demand. Capture the invoking
+  // control so every dismissal path hands focus back, and keep the keydown
+  // listener bound only while the menu is mounted.
+  let tableMenuPreviousFocus = null;
+  let tableMenuKeyHandler = null;
+
   function wireTableContextMenu() {
     if (!state.editor || !state.editor.element) return;
     state.editor.element.addEventListener("contextmenu", function (e) {
@@ -87,6 +93,10 @@ export function createNotesUi(ctx) {
     closeTableMenu();
     var menu = document.createElement("div");
     menu.className = "plexiscribe-table-menu";
+    // A context menu is an ARIA menu: name it and mark its rows as menuitems
+    // with a single roving tab stop instead of anonymous buttons.
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", "Table actions");
     var items = [
       { label: "Insert row above", action: function () { insertTableRow("above"); } },
       { label: "Insert row below", action: function () { insertTableRow("below"); } },
@@ -99,6 +109,8 @@ export function createNotesUi(ctx) {
     items.forEach(function (item) {
       var btn = document.createElement("button");
       btn.type = "button";
+      btn.setAttribute("role", "menuitem");
+      btn.setAttribute("tabindex", "-1");
       btn.textContent = item.label;
       btn.addEventListener("click", function () {
         item.action();
@@ -108,8 +120,66 @@ export function createNotesUi(ctx) {
       menu.appendChild(btn);
     });
     document.body.appendChild(menu);
-    menu.style.left = Math.min(event.clientX, window.innerWidth - 180) + "px";
-    menu.style.top = Math.min(event.clientY, window.innerHeight - items.length * 34 - 12) + "px";
+
+    // A keyboard invocation (ContextMenu / Shift+F10) reports 0,0. Anchor the
+    // menu to the focused table instead of the viewport corner.
+    var x = event.clientX;
+    var y = event.clientY;
+    if (!x && !y && document.activeElement &&
+        typeof document.activeElement.getBoundingClientRect === "function") {
+      var rect = document.activeElement.getBoundingClientRect();
+      x = rect ? rect.left + 16 : x;
+      y = rect ? rect.top + Math.min(rect.height || 0, 20) : y;
+    }
+    menu.style.left = Math.min(x, window.innerWidth - 180) + "px";
+    menu.style.top = Math.min(y, window.innerHeight - items.length * 34 - 12) + "px";
+
+    // Capture the invoking control before focus moves into the menu: a
+    // role="menu" is not in the tab order, so Escape is the way out and every
+    // hide path must hand focus back instead of dropping it on <body>.
+    var active = document.activeElement;
+    tableMenuPreviousFocus = active && active !== document.body &&
+      typeof active.focus === "function" ? active : null;
+
+    var rows = function () {
+      return Array.prototype.slice.call(menu.querySelectorAll('[role="menuitem"]'));
+    };
+    var focusItem = function (index) {
+      var list = rows();
+      if (list.length === 0) return;
+      var at = ((index % list.length) + list.length) % list.length;
+      list.forEach(function (row, i) { row.setAttribute("tabindex", i === at ? "0" : "-1"); });
+      list[at].focus();
+    };
+
+    // The menu owns keydown while mounted, so repeated opens cannot stack
+    // document-level listeners. Escape closes and restores focus; arrows rove
+    // over the rows like the client's other ARIA menus.
+    tableMenuKeyHandler = function (e) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeTableMenu();
+        return;
+      }
+      if (e.key === "Tab") {
+        closeTableMenu();
+        return;
+      }
+      var list = rows();
+      if (list.length === 0) return;
+      var at = list.indexOf(document.activeElement);
+      var next;
+      if (e.key === "ArrowDown") next = at < 0 ? 0 : at + 1;
+      else if (e.key === "ArrowUp") next = at <= 0 ? list.length - 1 : at - 1;
+      else if (e.key === "Home") next = 0;
+      else if (e.key === "End") next = list.length - 1;
+      else return;
+      e.preventDefault();
+      focusItem(next);
+    };
+    menu.addEventListener("keydown", tableMenuKeyHandler);
+    focusItem(0);
+
     setTimeout(function () {
       document.addEventListener("mousedown", onTableMenuOutside, true);
     }, 0);
@@ -122,8 +192,18 @@ export function createNotesUi(ctx) {
 
   function closeTableMenu() {
     var menu = document.querySelector(".plexiscribe-table-menu");
+    if (menu && tableMenuKeyHandler) {
+      menu.removeEventListener("keydown", tableMenuKeyHandler);
+    }
+    tableMenuKeyHandler = null;
     if (menu) menu.remove();
     document.removeEventListener("mousedown", onTableMenuOutside, true);
+    var previous = tableMenuPreviousFocus;
+    tableMenuPreviousFocus = null;
+    if (previous && typeof previous.focus === "function" &&
+        typeof document.contains === "function" && document.contains(previous)) {
+      previous.focus();
+    }
   }
 
   // ---- Footnotes / Endnotes -----------------------------------------------
