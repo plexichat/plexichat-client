@@ -181,6 +181,12 @@ function renderDataExportTimeline(req) {
         }
         li.dataset.state = state;
         li.textContent = DATA_EXPORT_STATUS_LABELS[step] || step;
+        // The active pill is styled only via data-state, which assistive tech
+        // never sees. Mark it current so the export's lifecycle position is
+        // exposed as a state, not just a visual highlight.
+        if (state === 'current') {
+            li.setAttribute('aria-current', 'step');
+        }
         timeline.appendChild(li);
     });
     return timeline;
