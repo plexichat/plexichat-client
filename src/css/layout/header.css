@@ -54,6 +54,10 @@
     top: 100%;
     right: 0;
     width: 360px;
+    /* Right-anchored at `right: 0`; the mobile-layout override that widens
+       it is applied by JS at runtime, so cap the base box as well to keep
+       a narrow viewport from pushing the dropdown off the left edge. */
+    max-width: calc(100vw - 16px);
     max-height: 400px;
     background: var(--bg-elevated);
     border: 1px solid var(--border);
