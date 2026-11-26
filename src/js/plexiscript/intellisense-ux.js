@@ -109,6 +109,8 @@ export function createIntellisenseUX(ctx) {
   }
 
   function closeCompletions() {
+    var host = state.editor && state.editor.dom;
+    if (host) host.removeAttribute('aria-activedescendant');
     closeId(COMPLETIONS_ID);
     currentSuggestions = [];
     activeIndex = 0;
@@ -122,6 +124,26 @@ export function createIntellisenseUX(ctx) {
     closeSignature();
     closeHover();
     if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
+  }
+
+  // The completion popup follows the combobox/listbox pattern: focus stays in
+  // the editor, which owns aria-activedescendant, and every row is an option
+  // with an explicit selected state. Without this, Arrow keys changed the
+  // visual highlight while assistive tech announced nothing.
+  function syncCompletionAria() {
+    var el = document.getElementById(COMPLETIONS_ID);
+    if (!el) return;
+    var rows = el.querySelectorAll('.ps-ux-completion-item');
+    rows.forEach(function (row, i) {
+      row.setAttribute('aria-selected', i === activeIndex ? 'true' : 'false');
+    });
+    var host = state.editor && state.editor.dom;
+    var active = rows[activeIndex];
+    if (host && active && active.id) {
+      host.setAttribute('aria-activedescendant', active.id);
+    } else if (host) {
+      host.removeAttribute('aria-activedescendant');
+    }
   }
 
   /** Show completions with a documentation strip for the active item. */
@@ -142,11 +164,17 @@ export function createIntellisenseUX(ctx) {
 
     var el = popup(COMPLETIONS_ID, 'plexiscript-overlay plexiscript-ux-completions');
     var list = document.createElement('div');
+    list.id = COMPLETIONS_ID + '-list';
     list.className = 'ps-ux-completion-list';
+    list.setAttribute('role', 'listbox');
+    list.setAttribute('aria-label', 'Code completions');
     currentSuggestions.forEach(function (s, index) {
       var row = document.createElement('div');
+      row.id = COMPLETIONS_ID + '-option-' + index;
       row.className = 'ps-ux-completion-item' + (index === activeIndex ? ' active' : '');
       row.setAttribute('data-index', String(index));
+      row.setAttribute('role', 'option');
+      row.setAttribute('aria-selected', index === activeIndex ? 'true' : 'false');
       var label = document.createElement('span');
       label.className = 'ps-ux-completion-label';
       label.textContent = s.label;
@@ -165,6 +193,7 @@ export function createIntellisenseUX(ctx) {
     el.appendChild(detail);
     positionNearCaret(el);
     updateDetail();
+    syncCompletionAria();
 
     if (!handlerInstalled) {
       setTimeout(function () {
@@ -182,6 +211,7 @@ export function createIntellisenseUX(ctx) {
     el.querySelectorAll('.ps-ux-completion-item').forEach(function (row, i) {
       row.classList.toggle('active', i === activeIndex);
     });
+    syncCompletionAria();
     updateDetail();
   }
 
