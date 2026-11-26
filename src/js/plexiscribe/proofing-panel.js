@@ -232,7 +232,14 @@ export function openProofingPanel(editor) {
     }
     editorRef = editor && (editor.element || editor) ? (editor.element || editor) : null;
     if (!editorRef) return null;
-    return render();
+    const panel = render();
+    // The ribbon Spell Check trigger sits far from the docked panel in DOM
+    // order. A click-opened panel that leaves focus on the trigger strands
+    // keyboard users with no way in (and no quick way to dismiss), so move
+    // focus to the panel's first control on open. This lives in the opener,
+    // not render(), so suggestion re-renders do not steal focus back.
+    panel?.querySelector('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')?.focus?.();
+    return panel;
 }
 
 export function closeProofingPanel() {
