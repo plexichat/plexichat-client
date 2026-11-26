@@ -168,6 +168,17 @@
   font-weight: 600;
   color: var(--text-primary);
   font-size: var(--text-sm);
+  /* User-supplied display names are a single unbreakable word. As a flex
+     child of the nowrap .message-header row, its automatic minimum size
+     kept the whole word, so a long name widened the header past the
+     message bubble and ran off-screen at narrow widths / 200% zoom.
+     Let the child shrink below its min-content width so the single-line
+     ellipsis (same treatment as .member-name / .reader-name) keeps it
+     inside the row. No new magic numbers; existing tokens untouched. */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .clickable-author:hover {
