@@ -144,7 +144,9 @@
   color: var(--text-muted);
   font-size: var(--text-2xs);
   font-variant-numeric: tabular-nums;
-  opacity: 0.65;
+  /* --text-muted already clears AA on --bg-secondary in every dark theme
+     (5.25-6.83:1). Compositing the whole timestamp at 0.65 dragged it down
+     to 2.74-3.80:1; keep the token at full opacity instead. */
 }
 
 /* Base message content */
