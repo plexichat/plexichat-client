@@ -224,7 +224,7 @@ export function showForceUsernameChangeModal() {
                     <div class="form-group">
                         <label for="new-forced-username">New Username</label>
                         <input type="text" id="new-forced-username" class="form-control" placeholder="Enter new username" autocomplete="username">
-                        <div id="forced-username-error" class="error-message"></div>
+                        <div id="forced-username-error" class="error-message" role="alert" aria-live="assertive"></div>
                     </div>
                 </div>
                 <div class="modal-actions">
