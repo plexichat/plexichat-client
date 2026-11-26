@@ -281,16 +281,28 @@ export function createDebugPanel(ctx) {
   function renderDebugStack(panel) {
     var box = panel.querySelector(".plexiscript-debug-stack");
     if (!box) return;
-    box.innerHTML = "";
     var stack = state.debugState && state.debugState.stack ? state.debugState.stack : [];
-    if (!stack.length) {
+    // updateDebugOverlay() re-runs on every debugger step/resume/pause and on
+    // breakpoint changes, even when the call stack is unchanged. The strip is
+    // a pure function of the reversed frames (and the paused empty-state
+    // label), so skip teardown/rebuild on those unrelated syncs. Keep the key
+    // on the host so a rebuilt overlay cannot reuse it; force a rebuild if the
+    // strip was externally cleared.
+    var frames = stack.slice().reverse().map(function (f) {
+      return (f.name || "(anonymous)") + "() : line " + f.line;
+    });
+    var key = JSON.stringify({ frames: frames, paused: !!(state.debugState && state.debugState.paused) });
+    if (key === box._stackRenderKey && box.firstChild) return;
+    box._stackRenderKey = key;
+    box.innerHTML = "";
+    if (!frames.length) {
       box.textContent = state.debugState && state.debugState.paused ? "(top level)" : "";
       return;
     }
-    stack.slice().reverse().forEach(function (f) {
+    frames.forEach(function (label) {
       var item = document.createElement("div");
       item.className = "plexiscript-debug-frame";
-      item.textContent = (f.name || "(anonymous)") + "() : line " + f.line;
+      item.textContent = label;
       box.appendChild(item);
     });
   }
