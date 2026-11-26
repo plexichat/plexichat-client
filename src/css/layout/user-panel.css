@@ -172,15 +172,27 @@
     font-weight: 600;
     color: var(--success);
     font-size: 0.8125rem;
-    display: flex;
-    align-items: center;
-    gap: 6px;
+
+    /* WCAG 1.4.10: channel names are user-supplied and can be one unbroken
+       token. As a flex row with an icon plus an anonymous text item, the
+       item's automatic minimum size pinned the row to the whole name, so a
+       long value widened the narrow sidebar and its tail was clipped at
+       320px / 200% zoom. Keep the icon inline and ellipsize the name at the
+       panel edge, matching .channel-item / .voice-participant-name. No new
+       colours, sizes or magic numbers: the icon gutter reuses --space-2xs. */
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .voice-channel-name::before {
     content: "\f59d";
     font-family: Phosphor, sans-serif;
     font-size: var(--text-xs);
+    margin-right: var(--space-2xs);
+    vertical-align: middle;
 }
 
 .voice-status {
