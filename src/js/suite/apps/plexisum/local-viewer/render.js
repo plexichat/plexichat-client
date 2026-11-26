@@ -93,10 +93,23 @@ export function installRender(ctx) {
 
     function updateDirtyUi() {
         const suffix = state.dirty ? ' · unsaved changes' : '';
-        banner.textContent = state.dirty
+        const bannerText = state.dirty
             ? 'Local edits are stored in this session. Download the .plexisum file to keep them.'
             : 'Opened locally — no server connection. Edits persist to this file on download.';
-        title.textContent = `${handle.workbook.title || 'Untitled workbook'} · local file${suffix}`;
+        const titleText = `${handle.workbook.title || 'Untitled workbook'} · local file${suffix}`;
+        // Cell edits, autosave and sheet reloads all call this with an
+        // identical dirty flag and workbook title. The toolbar/info strip is
+        // a pure function of those two values, so skip the text writes when
+        // an identical repaint finds the live nodes still painted. The key
+        // lives on the elements so a rebuilt surface cannot reuse it; a
+        // cleared node (empty text) forces a full repaint.
+        const signature = JSON.stringify([bannerText, titleText]);
+        if (banner._dirtyUiKey === signature && title._dirtyUiKey === signature
+            && banner.textContent === bannerText && title.textContent === titleText) return;
+        banner._dirtyUiKey = signature;
+        title._dirtyUiKey = signature;
+        banner.textContent = bannerText;
+        title.textContent = titleText;
     }
 
     function paintCell(row, column) {
