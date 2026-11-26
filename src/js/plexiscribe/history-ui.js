@@ -191,8 +191,9 @@ export function createHistoryUi(ctx) {
         previewBtn.addEventListener('click', () => showPreview(version));
         actions.appendChild(previewBtn);
 
+        let restoreBtn = null;
         if (version.snapshot) {
-          const restoreBtn = document.createElement('button');
+          restoreBtn = document.createElement('button');
           restoreBtn.type = 'button';
           restoreBtn.className = 'btn btn-secondary btn-sm';
           restoreBtn.textContent = 'Restore';
@@ -228,6 +229,13 @@ export function createHistoryUi(ctx) {
           const named = labelOf(version, labels);
           label.textContent = named + (version.created_at ? ' · ' + formatTimestamp(version.created_at) : '');
           previewBtn.setAttribute('aria-label', 'Preview ' + named);
+          // The visible label and the Preview button were refreshed here, but
+          // the Restore button and the label field kept the names built from
+          // the previous checkpoint label until the whole panel was rebuilt.
+          // Refresh every retained name from the same resolved label so a
+          // rename never leaves a stale accessible name behind.
+          if (restoreBtn) restoreBtn.setAttribute('aria-label', 'Restore ' + named);
+          labelInput.setAttribute('aria-label', 'Label for ' + named);
         });
         actions.appendChild(labelInput);
         row.appendChild(actions);
