@@ -1776,6 +1776,7 @@ body.compact-mode .message-avatar {
 
 .bot-token-display {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 10px 14px;
@@ -1786,6 +1787,16 @@ body.compact-mode .message-avatar {
   font-size: var(--text-xs);
   color: var(--text-secondary);
   word-break: break-all;
+}
+
+/* Settings bot tokens are 64-character urlsafe secrets with no spaces. In the
+   flex row the three action buttons consumed a narrow settings card, and
+   because `word-break: break-all` gives the token a one-character min-content
+   width the span collapsed to a single character per line (over 1000px tall).
+   Let the row wrap and give the token a character-based width floor so the
+   secret breaks into readable lines with the actions flowing below it. */
+.bot-token-display #bot-token-value {
+  min-width: 12ch;
 }
 
 .bot-status-badge {
