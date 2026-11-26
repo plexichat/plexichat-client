@@ -108,6 +108,22 @@ export function createLifecycle(ctx) {
      overlay.appendChild(modal);
 
      var offsetX = 0, offsetY = 0, isDragging = false;
+     // Coalesce the drag burst into one animation frame. mousemove fires far
+     // more often than paint and each run writes inline styles, so keep the
+     // latest pointer position and apply it once per frame (last event wins).
+     var dragFrame = 0;
+     var dragClientX = 0;
+     var dragClientY = 0;
+     var scheduleFrame = (typeof globalThis.requestAnimationFrame === 'function')
+       ? globalThis.requestAnimationFrame.bind(globalThis)
+       : (cb) => setTimeout(cb, 0);
+     var cancelFrame = (typeof globalThis.cancelAnimationFrame === 'function')
+       ? globalThis.cancelAnimationFrame.bind(globalThis)
+       : clearTimeout;
+     function applyDrag() {
+       modal.style.left = (dragClientX - offsetX) + 'px';
+       modal.style.top = (dragClientY - offsetY) + 'px';
+     }
      header.addEventListener('mousedown', function (e) {
        isDragging = true;
        offsetX = e.clientX - modal.offsetLeft;
@@ -115,11 +131,17 @@ export function createLifecycle(ctx) {
      });
      document.addEventListener('mousemove', function (e) {
        if (!isDragging) return;
-       modal.style.left = (e.clientX - offsetX) + 'px';
-       modal.style.top = (e.clientY - offsetY) + 'px';
+       dragClientX = e.clientX;
+       dragClientY = e.clientY;
+       if (dragFrame) return;
+       dragFrame = scheduleFrame(function () {
+         dragFrame = 0;
+         applyDrag();
+       });
      });
      document.addEventListener('mouseup', function () {
        isDragging = false;
+       if (dragFrame) { try { cancelFrame(dragFrame); } catch (e) {} dragFrame = 0; }
      });
 
      document.body.appendChild(overlay);
