@@ -730,3 +730,28 @@
     border-radius: 5px;
     display: block;
 }
+
+/* ==================== Channel list error / retry ==================== */
+/* renderChannelList() paints a terminal error panel with only
+   .channel-list-empty .channel-list-error plus a .channel-list-retry button.
+   None of those classes had a rule anywhere in the cascade, so the failure
+   copy and its action rendered as bare browser-default text/controls inside
+   the themed channel sidebar. Lay them out as a token-spaced column with
+   themed error ink so both stay legible and tappable in the narrow rail. */
+.channel-list-error {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    padding: var(--space-md) var(--space-sm);
+    color: var(--error);
+}
+
+.channel-list-error p {
+    margin: 0;
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+}
+
+.channel-list-retry {
+    align-self: flex-start;
+}
