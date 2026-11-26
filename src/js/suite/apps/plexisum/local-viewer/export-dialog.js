@@ -171,10 +171,17 @@ export function renderExportDialog({
     overlay.appendChild(panel);
 
     let settled = false;
+    // Remember the control that opened the dialog so dismissing it does not
+    // drop keyboard focus to <body>. The caller appends `overlay` after this
+    // factory returns, so capture the opener here, before deferred autofocus.
+    const opener = doc.activeElement || null;
     function finish(exporting) {
         if (settled) return;
         settled = true;
         overlay.remove();
+        if (opener && typeof opener.focus === 'function' && opener.isConnected !== false) {
+            opener.focus();
+        }
         if (exporting) {
             onExport?.({
                 format: selectedFormat,
