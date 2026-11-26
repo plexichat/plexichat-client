@@ -106,6 +106,7 @@ export function updateBreadcrumb(items = []) {
         } else {
             const span = document.createElement('span');
             span.className = 'plexisuite-breadcrumb-link is-current';
+            span.setAttribute('aria-current', 'page');
             span.textContent = item.label;
             li.appendChild(span);
         }
