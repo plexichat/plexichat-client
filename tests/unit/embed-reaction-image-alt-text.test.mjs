@@ -18,7 +18,7 @@ const REACTION_SOURCE = fs.readFileSync(
 );
 
 test('generic embed thumbnail and image have named alt attributes', () => {
-  const thumbTag = '<img src="${escapeHtml(thumbnailUrl)}" alt="${title ? title + \' thumbnail\' : \'\'}">';
+  const thumbTag = '<img src="${escapeHtml(thumbnailUrl)}" alt="${title ? title + \' thumbnail\' : \'Embedded image thumbnail\'}">';
   const imageTag = '<img src="${escapeHtml(imageUrl)}" alt="${title || \'Embedded image\'}">';
   assert.ok(EMBED_SOURCE.includes(thumbTag), 'thumbnail alt must be derived from the embed title');
   assert.ok(EMBED_SOURCE.includes(imageTag), 'embed image alt must name the image');
