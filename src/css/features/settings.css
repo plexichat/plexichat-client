@@ -1153,3 +1153,22 @@ body.settings-page .alert ul {
 body.settings-page .alert li + li {
     margin-top: 4px;
 }
+
+/* ==================== One-time bot-token warning ====================
+   Applications > Bot Token emits `#bot-token-onetime-hint` with
+   `class="form-help onetime-hint"` only while a freshly issued secret is on
+   screen. `.onetime-hint` had no rule anywhere in the cascade, so the urgent
+   "copy it now -- you cannot retrieve it later" notice rendered as the same
+   plain guidance copy as the routine "keep your token secret" line directly
+   below it: a one-shot warning read like ordinary copy. Give it a themed
+   warning edge and a quiet surface so the higher-priority message reads as
+   one. The inline margin-top stays authoritative; only paint and padding are
+   added, and every colour/spacing token is theme-aware. */
+body.settings-page .onetime-hint {
+    display: block;
+    padding: var(--space-sm) var(--space-md);
+    border-left: 3px solid var(--warning);
+    border-radius: var(--radius);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}
