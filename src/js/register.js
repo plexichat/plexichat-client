@@ -138,6 +138,9 @@ async function initRegisterPage() {
   const requirementRows = Array.from(
     document.querySelectorAll("#password-requirements .requirement"),
   ).map((row) => ({ row, key: row.dataset.req }));
+  // The requirement list is also the password-strength meter: resolve it once
+  // so its live ARIA value can be updated on each keystroke without re-querying.
+  const requirementsMeter = document.getElementById("password-requirements");
   const confirmMatchEls = {
     group: document.getElementById("confirm-password-group"),
     hint: document.querySelector("#confirm-password-group .hint"),
@@ -147,12 +150,12 @@ async function initRegisterPage() {
   if (passwordInput) {
     passwordInput.addEventListener("input", () => {
       _passwordValue = passwordInput.value;
-      updatePasswordRequirements(_passwordValue, requirementRows);
+      updatePasswordRequirements(_passwordValue, requirementRows, requirementsMeter);
       if (confirmInput && confirmInput.value) {
         validatePasswordMatch(passwordInput, confirmInput, confirmMatchEls);
       }
     });
-    updatePasswordRequirements("", requirementRows);
+    updatePasswordRequirements("", requirementRows, requirementsMeter);
   }
   if (confirmInput) {
     confirmInput.addEventListener("input", () => {
@@ -218,17 +221,31 @@ function isPasswordStrong(value) {
   return Object.values(checkPasswordRequirements(value)).every(Boolean);
 }
 
-function updatePasswordRequirements(value, rows) {
+function updatePasswordRequirements(value, rows, meter) {
   const checks = checkPasswordRequirements(value);
   const targets = rows || Array.from(
     document.querySelectorAll("#password-requirements .requirement"),
   ).map((el) => ({ row: el, key: el.dataset.req }));
+  let satisfied = 0;
   for (const { row, key } of targets) {
+    const ok = Boolean(checks[key]);
+    if (ok) satisfied += 1;
     // The check/cross icon is drawn from the .satisfied class by CSS
     // (`.requirement.satisfied .req-icon::before` in settings.css and
     // helpers.css). Writing innerHTML into every .req-icon here used to parse
     // five HTML fragments on every keystroke without changing the rendering.
-    row.classList.toggle("satisfied", Boolean(checks[key]));
+    row.classList.toggle("satisfied", ok);
+  }
+  // The strength was previously conveyed only by colour/icons. Expose a
+  // scalar value plus a text status so assistive tech can report it too.
+  const meterEl = meter || document.getElementById("password-requirements");
+  if (meterEl) {
+    const max = targets.length;
+    meterEl.setAttribute("role", "meter");
+    meterEl.setAttribute("aria-valuemin", "0");
+    meterEl.setAttribute("aria-valuemax", String(max));
+    meterEl.setAttribute("aria-valuenow", String(satisfied));
+    meterEl.setAttribute("aria-valuetext", `${satisfied} of ${max} password requirements met`);
   }
 }
 
