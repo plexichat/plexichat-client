@@ -274,3 +274,20 @@
 .pcx-dialog--destructive .pcx-dialog-title {
     color: var(--danger);
 }
+
+/* ==================== Modal Danger ==================== */
+/* showAccountSuspendedModal() (src/js/ui/modal.js) paints the forced,
+   non-dismissible "Account Suspended" dialog with `.modal-content .modal-danger`,
+   but only `.modal-warning` had a tone rule anywhere in the cascade. The most
+   severe dialog in the app therefore rendered with the same neutral frame as an
+   ordinary modal: no danger affordance at all. Give it the same token-backed
+   treatment the warning variant gets -- a --danger border and heading ink -- so
+   the hard-stop state reads as critical in every theme. No new colours or magic
+   values; the base modal layout is untouched. */
+.modal-danger {
+    border: 2px solid var(--danger);
+}
+
+.modal-danger .modal-header h2 {
+    color: var(--danger);
+}
