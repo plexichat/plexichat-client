@@ -1,0 +1,130 @@
+/**
+ * Wire voice controls (mic, deafen, tools menu) in the user panel
+ * @module features/voice/controls
+ */
+
+function refreshVoiceUI() {
+    const vm = window.VoiceManager;
+    const micBtn = document.getElementById('mic-btn');
+    const deafenBtn = document.getElementById('deafen-btn');
+
+    if (micBtn && vm) {
+        const muted = !!vm.isMuted;
+        const pttMode = !!vm._pttMode;
+        micBtn.classList.toggle('active', muted || pttMode);
+        micBtn.setAttribute('aria-pressed', String(muted || pttMode));
+        const icon = micBtn.querySelector('i');
+        if (icon) icon.className = muted || pttMode ? 'ph ph-microphone-slash' : 'ph ph-microphone';
+        micBtn.title = pttMode ? 'Hold V to speak (PTT)' : (muted ? 'Unmute microphone' : 'Mute microphone');
+    }
+    if (deafenBtn && vm) {
+        const deaf = !!vm.isDeafened;
+        deafenBtn.classList.toggle('active', deaf);
+        deafenBtn.setAttribute('aria-pressed', String(deaf));
+        const icon = deafenBtn.querySelector('i');
+        if (icon) icon.className = deaf ? 'ph ph-ear-slash' : 'ph ph-headphones';
+        deafenBtn.title = deaf ? 'Undeafen' : 'Deafen';
+    }
+}
+
+export function wireVoiceControls() {
+    const micBtn = document.getElementById('mic-btn');
+    const deafenBtn = document.getElementById('deafen-btn');
+    const toolsBtn = document.getElementById('tools-btn');
+    const toolsMenu = document.getElementById('user-tools-menu');
+
+    if (micBtn) {
+        micBtn.addEventListener('click', () => {
+            const vm = window.VoiceManager;
+            if (vm && typeof vm.toggleMute === 'function') vm.toggleMute();
+            refreshVoiceUI();
+        });
+    }
+    if (deafenBtn) {
+        deafenBtn.addEventListener('click', () => {
+            const vm = window.VoiceManager;
+            if (vm && typeof vm.toggleDeafen === 'function') vm.toggleDeafen();
+            refreshVoiceUI();
+        });
+    }
+
+    if (toolsBtn && toolsMenu) {
+        // Query the live DOM on every interaction rather than caching rows:
+        // the menu stays usable if the user panel is re-rendered on account
+        // switch, and no per-account state is retained across switches.
+        const menuItems = () => Array.from(
+            toolsMenu.querySelectorAll('.user-tools-item[role="menuitem"]'),
+        );
+
+        const closeMenu = (restoreFocus = false) => {
+            if (toolsMenu.classList.contains('hidden')) return;
+            toolsMenu.classList.add('hidden');
+            toolsBtn.setAttribute('aria-expanded', 'false');
+            if (restoreFocus) toolsBtn.focus();
+        };
+
+        const openMenu = () => {
+            toolsMenu.classList.remove('hidden');
+            toolsBtn.setAttribute('aria-expanded', 'true');
+            // Move focus into the menu so arrow keys have a starting point.
+            const items = menuItems();
+            if (items.length > 0) items[0].focus();
+        };
+
+        toolsBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (toolsMenu.classList.contains('hidden')) {
+                openMenu();
+            } else {
+                closeMenu();
+            }
+        });
+        toolsMenu.addEventListener('click', (e) => {
+            if (e.target.closest('.user-tools-item')) {
+                closeMenu();
+            }
+        });
+        document.addEventListener('click', (e) => {
+            if (!toolsMenu.contains(e.target) && e.target !== toolsBtn && !toolsBtn.contains(e.target)) {
+                closeMenu();
+            }
+        });
+
+        // The trigger advertises role="menu" via the markup, so the open menu
+        // must honour the menu-button keyboard contract: Escape closes and
+        // returns focus to the trigger; arrows/Home/End rove across items.
+        document.addEventListener('keydown', (e) => {
+            if (toolsMenu.classList.contains('hidden')) return;
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                closeMenu(true);
+                return;
+            }
+            if (e.key === 'Tab') {
+                // A menu is not in the tab order; Escape is the way out.
+                closeMenu();
+                return;
+            }
+            const items = menuItems();
+            if (items.length === 0) return;
+            const current = items.indexOf(document.activeElement);
+            let next;
+            if (e.key === 'ArrowDown') {
+                next = current < 0 ? 0 : (current + 1) % items.length;
+            } else if (e.key === 'ArrowUp') {
+                next = current <= 0 ? items.length - 1 : current - 1;
+            } else if (e.key === 'Home') {
+                next = 0;
+            } else if (e.key === 'End') {
+                next = items.length - 1;
+            } else {
+                return;
+            }
+            e.preventDefault();
+            items[next].focus();
+        });
+    }
+
+    window.addEventListener('voice-state-changed', refreshVoiceUI);
+    refreshVoiceUI();
+}

@@ -1,0 +1,1013 @@
+/**
+ * Plexiscript Code Editor
+ *
+ * Full dark-theme code editor with syntax highlighting, line numbers,
+ * find/replace bar, toolbar, and status bar. Uses Plexichat colors
+ * (bg var(--bg-primary), surface var(--bg-secondary), border var(--bg-tertiary), accent var(--accent)).
+ */
+
+/* ==================== Container ==================== */
+.plexiscript-container {
+  flex: 1;
+  display: flex;
+  flex-direction: row;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+.plexiscript-editor-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  min-height: 0;
+}
+
+/* ---- Minimap ------------------------------------------------------------ */
+.plexiscript-minimap {
+  width: 96px;
+  flex-shrink: 0;
+  overflow: hidden;
+  position: relative;
+  background: var(--plexiscript-bg, var(--bg-primary));
+  border-left: 1px solid var(--bg-tertiary);
+}
+
+.plexiscript-minimap-code {
+  margin: 0;
+  padding: 8px 6px;
+  font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+  font-size: 1.5px;
+  line-height: 1;
+  color: var(--plexiscript-fg, var(--text-primary));
+  opacity: 0.7;
+  white-space: pre;
+  user-select: none;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+
+.plexiscript-minimap-marker {
+  position: absolute;
+  right: 2px;
+  color: var(--accent);
+  font-size: 8px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.plexiscript-minimap-viewport {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  background: rgb(99 102 241 / 0.12);
+  border-left: 2px solid var(--accent);
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+/* ==================== Toolbar ==================== */
+.plexiscript-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--bg-tertiary);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  user-select: none;
+}
+
+.plexiscript-toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 6px;
+  border-right: 1px solid var(--bg-tertiary);
+}
+
+.plexiscript-toolbar-group:last-child {
+  border-right: none;
+}
+
+.plexiscript-tb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  font-size: var(--text-sm);
+  padding: 0;
+  transition: background 0.15s, color 0.15s;
+}
+
+.plexiscript-tb-btn:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.plexiscript-tb-btn:active {
+  background: var(--accent);
+  color: var(--color-primary-contrast, #fff);
+}
+
+.plexiscript-tb-btn.active {
+  background: rgb(99, 102, 241, 0.2);
+  color: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.plexiscript-tb-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.plexiscript-tb-select {
+  padding: 4px 6px;
+  font-size: var(--text-2xs);
+  color: var(--text-primary);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  cursor: pointer;
+  max-width: 120px;
+  font-family: inherit;
+}
+
+.plexiscript-tb-select:focus {
+  border-color: var(--accent);
+}
+
+.plexiscript-tb-select option {
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+}
+
+.plexiscript-tb-label {
+  font-size: var(--text-2xs);
+  color: var(--text-primary);
+  min-width: 20px;
+  text-align: center;
+  font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+}
+
+/* ==================== Editor Wrap ==================== */
+.plexiscript-editor-wrap {
+  display: flex;
+  flex-direction: row;
+  flex: 1;
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* ==================== Gutter (Line Numbers) ==================== */
+.plexiscript-gutter {
+  width: 44px;
+  min-width: 44px;
+  background: #0f172a;
+  color: var(--text-muted);
+  text-align: right;
+  padding: 8px 8px 8px 0;
+  user-select: none;
+  overflow: hidden;
+  border-right: 1px solid var(--bg-tertiary);
+  flex-shrink: 0;
+}
+
+.plexiscript-line-num {
+  line-height: 1.5;
+  font-size: 0.8125rem;
+  font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+  padding-right: 4px;
+  color: var(--text-muted);
+}
+
+/* ==================== Editor ==================== */
+.plexiscript-editor {
+  flex: 1;
+  background: var(--plexiscript-bg, var(--bg-primary));
+  color: var(--plexiscript-fg, var(--text-primary));
+  font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  padding: 8px 12px;
+  white-space: pre;
+  overflow: auto;
+  tab-size: 4;
+  -moz-tab-size: 4;
+  overflow-wrap: normal;
+  cursor: text;
+  min-height: 0;
+}
+
+.plexiscript-editor::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.plexiscript-editor::-webkit-scrollbar-track {
+  background: var(--bg-primary);
+}
+
+.plexiscript-editor::-webkit-scrollbar-thumb {
+  background: var(--bg-tertiary);
+  border-radius: 4px;
+}
+
+.plexiscript-editor::-webkit-scrollbar-thumb:hover {
+  background: var(--border-strong);
+}
+
+.plexiscript-editor[contenteditable="false"] {
+  opacity: 0.85;
+  cursor: default;
+}
+
+/* ==================== Find Bar ==================== */
+.plexiscript-findbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  background: var(--bg-tertiary);
+  border-bottom: 1px solid var(--border-strong);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.plexiscript-findbar.hidden {
+  display: none;
+}
+
+.plexiscript-find-input {
+  padding: 3px 8px;
+  font-size: var(--text-xs);
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  font-family: inherit;
+  min-width: 140px;
+}
+
+.plexiscript-find-input:focus {
+  border-color: var(--accent);
+}
+
+.plexiscript-findbar .find-count {
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  min-width: 30px;
+  text-align: center;
+}
+
+.plexiscript-find-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  font-size: var(--text-xs);
+  color: var(--text-primary);
+  background: var(--border-strong);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.15s;
+}
+
+.plexiscript-find-btn:hover {
+  background: var(--border-strong);
+}
+
+/* ==================== Syntax Highlighting ==================== */
+.syn-keyword {
+  color: var(--accent);
+}
+
+.syn-string {
+  color: #10b981;
+}
+
+.syn-comment {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.syn-number {
+  color: var(--warning);
+}
+
+/* ==================== Status Bar ==================== */
+.plexiscript-statusbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 4px 12px;
+  border-top: 1px solid var(--bg-tertiary);
+  background: #0f172a;
+  flex-shrink: 0;
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.plexiscript-statusbar span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.plexiscript-statusbar i {
+  font-size: 0.8125rem;
+}
+
+/* ==================== Terminal ==================== */
+.plexiscript-terminal {
+  height: 160px;
+  min-height: 60px;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-primary);
+  border-top: 1px solid var(--bg-tertiary);
+  flex-shrink: 0;
+}
+
+.plexiscript-terminal.hidden {
+  display: none;
+}
+
+.plexiscript-terminal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 8px;
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--bg-tertiary);
+  user-select: none;
+}
+
+.plexiscript-terminal-filters { display: flex; align-items: center; gap: 6px; flex: 1; justify-content: flex-end; }
+.plexiscript-terminal-filter { background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--bg-tertiary); border-radius: 3px; font-size: var(--text-2xs); padding: 2px 4px; }
+.plexiscript-terminal-filter[type="text"] { width: 160px; }
+
+.plexiscript-terminal-out {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 8px;
+  font-family: 'Fira Code', Consolas, monospace;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.plexiscript-terminal-line {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+}
+
+.plexiscript-terminal-line.cmd {
+  color: var(--accent);
+}
+
+.plexiscript-terminal-line.error {
+  color: var(--error);
+}
+
+/* ==================== IntelliSense popup ==================== */
+.plexiscript-completions {
+  position: fixed;
+  z-index: 100000;
+  min-width: 220px;
+  max-height: 260px;
+  overflow-y: auto;
+  background: var(--bg-secondary);
+  border: 1px solid var(--bg-tertiary);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+  padding: 4px;
+}
+
+.plexiscript-completion-item {
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-family: 'Fira Code', Consolas, monospace;
+  font-size: var(--text-xs);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.plexiscript-completion-item:hover {
+  background: var(--bg-hover, rgb(99 102 241 / 0.12));
+  color: var(--text-primary);
+}
+/* The keyboard-active completion row used the exact same fill as :hover, so
+   whichever suggestion the mouse happened to rest on looked identical to the
+   one the arrow keys had selected. Give the active row its own accent-soft
+   fill plus an inset left bar: a shape cue that stays distinct in greyscale /
+   for colour-blind readers and remains visible when the row is also hovered. */
+.plexiscript-completion-item.active {
+  background: var(--accent-soft, rgb(99 102 241 / 0.2));
+  box-shadow: inset 3px 0 0 var(--accent, #6366f1);
+  color: var(--text-primary);
+}
+
+/* ==================== Multi-file tabs ==================== */
+.plexiscript-file-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 4px 8px 0;
+  background: var(--bg-primary);
+  overflow-x: auto;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--bg-tertiary);
+}
+
+.plexiscript-file-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 10px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--bg-tertiary);
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+  cursor: grab;
+}
+
+.plexiscript-file-tab.active {
+  background: #0f172a;
+  color: var(--border);
+
+  /* WCAG 1.4.1 - the open file tab was marked only by a background fill and a
+     text-colour change; every tab keeps the same neutral 1px border, so a
+     greyscale or colour-blind reader could not tell which file was active.
+     Ink a 2px top edge on the active tab as a shape cue that survives without
+     colour perception; every original colour token stays untouched. */
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.plexiscript-file-tab-label {
+  cursor: pointer;
+}
+
+.plexiscript-file-tab.dragging {
+  opacity: 0.5;
+  cursor: grabbing;
+}
+
+/* Drop indicator: accent the leading edge of the tab that will receive the
+   dragged file, so the reorder target stays visible while hovering mid-drag. */
+.plexiscript-file-tab.drop-target {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.plexiscript-file-tab-close {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: var(--text-sm);
+  line-height: 1;
+  padding: 0 2px;
+  cursor: pointer;
+  opacity: 0.6;
+}
+
+.plexiscript-file-tab-close:hover {
+  opacity: 1;
+  color: var(--error);
+}
+
+/* ==================== Overlays (commit panel, diff, debugger) ==================== */
+.plexiscript-overlay {
+  position: fixed;
+  z-index: 100001;
+  background: var(--bg-secondary);
+  border: 1px solid var(--bg-tertiary);
+  border-radius: 10px;
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.55);
+  padding: 12px;
+  color: var(--border);
+  font-family: system-ui, sans-serif;
+}
+
+.plexiscript-commit-panel {
+  top: 80px;
+  right: 20px;
+  width: 360px;
+  max-width: calc(100vw - 40px);
+  max-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.plexiscript-diff-panel {
+  top: 80px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 620px;
+  max-width: calc(100vw - 40px);
+  max-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.plexiscript-overlay-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.8125rem;
+}
+
+.plexiscript-overlay-head .icon-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: var(--text-lg);
+  cursor: pointer;
+}
+
+.plexiscript-commit-form {
+  display: flex;
+  gap: 8px;
+}
+
+.plexiscript-commit-form input {
+  flex: 1;
+  min-width: 0;
+}
+
+.plexiscript-commit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+}
+
+.plexiscript-commit-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  background: #0f172a;
+  border: 1px solid var(--bg-tertiary);
+  border-radius: 8px;
+}
+
+.plexiscript-commit-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.plexiscript-commit-meta strong {
+  font-size: var(--text-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plexiscript-commit-meta span {
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+}
+
+.plexiscript-overlay-empty {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  margin: 4px 0;
+}
+
+.plexiscript-diff-view {
+  margin: 0;
+  padding: 10px;
+  background: var(--bg-primary);
+  border: 1px solid var(--bg-tertiary);
+  border-radius: 8px;
+  font-family: 'Fira Code', Consolas, monospace;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  overflow: auto;
+  color: var(--text-primary);
+}
+
+.plexiscript-debug-overlay {
+  bottom: 40px;
+  right: 20px;
+  width: 480px;
+  max-width: calc(100vw - 40px);
+  max-height: 70vh;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.plexiscript-debug-header strong {
+  font-size: 0.8125rem;
+}
+
+.plexiscript-debug-overlay.is-paused .plexiscript-debug-header strong {
+  color: var(--warning);
+}
+
+.plexiscript-debug-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.plexiscript-debug-controls .btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.plexiscript-debug-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.plexiscript-debug-col {
+  background: #0f172a;
+  border: 1px solid var(--bg-tertiary);
+  border-radius: 8px;
+  padding: 8px;
+  min-height: 0;
+}
+
+.plexiscript-debug-col h4 {
+  margin: 0 0 6px;
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+}
+
+.plexiscript-debug-source {
+  grid-column: 1 / -1;
+}
+
+.plexiscript-breakpoint {
+  color: var(--error) !important;
+  font-weight: bold;
+}
+
+.plexiscript-debug-watch-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  font-family: 'Fira Code', Consolas, monospace;
+  font-size: var(--text-2xs);
+}
+
+.plexiscript-debug-watch-expr { color: var(--accent); flex: 1; }
+.plexiscript-debug-watch-value { color: var(--text-primary); }
+.plexiscript-debug-watch-add { display: flex; gap: 4px; margin-top: 6px; }
+.plexiscript-debug-watch-input { flex: 1; min-width: 0; background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--bg-tertiary); border-radius: 3px; font-size: var(--text-2xs); }
+
+.plexiscript-debug-bps,
+.plexiscript-debug-stack,
+.plexiscript-debug-vars {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+  max-height: 120px;
+  overflow: auto;
+
+  /* Reserve the global 6px scrollbar gutter up front. Each breakpoint row is
+     a space-between flex row whose remove button sits at the right edge with
+     only 2px of padding; without a stable gutter the bar paints over that
+     button on overlay-scrollbar platforms or pops in and shifts it 6px on
+     classic-scrollbar platforms. Gutter-only: the 120px cap and rows stay intact. */
+  scrollbar-gutter: stable;
+}
+
+.plexiscript-debug-bp {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.plexiscript-debug-bp-x {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--error);
+  cursor: pointer;
+  font-size: var(--text-sm);
+  line-height: 1;
+  padding: 0 2px;
+}
+
+.plexiscript-debug-frame {
+  color: var(--accent);
+}
+
+.plexiscript-debug-var {
+  display: flex;
+  gap: 6px;
+}
+
+.plexiscript-debug-var-name {
+  color: #a5b4fc;
+  font-family: 'Fira Code', Consolas, monospace;
+}
+
+.plexiscript-debug-var-val {
+  color: var(--success);
+  overflow-wrap: anywhere;
+}
+
+.plexiscript-debug-code {
+  margin: 0;
+  padding: 8px;
+  background: var(--bg-primary);
+  border: 1px solid var(--bg-tertiary);
+  border-radius: 6px;
+  font-family: 'Fira Code', Consolas, monospace;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  overflow: auto;
+  color: var(--text-primary);
+  white-space: pre;
+}
+
+.plexiscript-stash-picker {
+  top: 80px;
+  right: 20px;
+  width: 340px;
+  max-width: calc(100vw - 40px);
+  max-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.plexiscript-stash-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+}
+
+.plexiscript-stash-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px;
+  background: #0f172a;
+  border: 1px solid var(--bg-tertiary);
+  border-radius: 8px;
+  color: var(--border);
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+}
+
+.plexiscript-stash-row:hover {
+  border-color: #3b82f6;
+}
+
+.plexiscript-stash-row-title {
+  font-size: var(--text-xs);
+}
+
+.plexiscript-stash-row-sub {
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+}
+
+.plexiscript-statusbar .breakpoint-chip {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgb(251 191 36 / 0.15);
+  color: var(--warning);
+}
+
+.plexiscript-statusbar .presence-badge {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgb(99 102 241 / 0.15);
+  color: #a5b4fc;
+  font-size: var(--text-2xs);
+  white-space: nowrap;
+}
+
+.plexiscript-statusbar .remote-active {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgb(41 217 155 / 0.15);
+}
+
+/* Remote collaborator caret rendered as a CodeMirror widget decoration. */
+.plexiscript-remote-cursor {
+  position: relative;
+  margin-left: -1px;
+  padding-left: 1px;
+  white-space: nowrap;
+}
+
+.plexiscript-remote-cursor-name {
+  position: absolute;
+  top: -1.1em;
+  left: 0;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: var(--text-2xs);
+  line-height: 1.4;
+  color: var(--color-primary-contrast, #fff);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* ==================== Responsive ==================== */
+@media (width <= 768px) {
+  .plexiscript-toolbar {
+    gap: 2px;
+    padding: 2px 4px;
+  }
+
+  .plexiscript-toolbar-group {
+    padding: 0 3px;
+  }
+
+  .plexiscript-tb-select {
+    max-width: 80px;
+    font-size: var(--text-2xs);
+  }
+
+  .plexiscript-gutter {
+    width: 32px;
+    min-width: 32px;
+  }
+
+  .plexiscript-statusbar {
+    gap: 8px;
+    font-size: var(--text-2xs);
+  }
+}
+
+/* Inline file-name editor */
+.plexiscript-file-tab.renaming { border-color: var(--accent); }
+
+.plexiscript-file-tab-input {
+  width: 10rem;
+  max-width: 24vw;
+  padding: 1px 4px;
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+  outline: none;
+}
+
+/* The inline rename field is auto-focused and keyboard-driven (Enter/Escape).
+   Its base rule strips the outline and this stylesheet loads after reset.css,
+   so at equal specificity the global :focus-visible ring is suppressed. Restore
+   a token-based indicator so keyboard focus stays visible. */
+.plexiscript-file-tab-input:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+/* Quick Open (Ctrl+P) */
+.plexiscript-quick-open {
+  top: 12vh; left: 50%; transform: translateX(-50%);
+  width: min(560px, 92vw); max-height: 70vh; padding: 0;
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.plexiscript-quick-open-head { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--bg-tertiary); }
+.plexiscript-quick-open-input { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--accent); border-radius: 4px; background: var(--bg-primary); color: var(--text-primary); font: inherit; outline: none; }
+
+/* The base rule strips the outline and this stylesheet loads after reset.css,
+   so the global :focus-visible ring is suppressed for this auto-focused field.
+   Restore a token-based keyboard focus indicator. */
+.plexiscript-quick-open-input:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+.plexiscript-quick-open-list { flex: 1; overflow-y: auto; padding: 4px; min-height: 3rem; }
+.plexiscript-quick-open-row { display: block; width: 100%; text-align: left; padding: 6px 8px; border: 0; border-radius: 4px; background: transparent; color: var(--text-primary); font-family: 'Fira Code', Consolas, monospace; font-size: var(--text-xs); cursor: pointer; }
+.plexiscript-quick-open-row:hover {
+  background: var(--bg-hover, rgb(99 102 241 / 0.2));
+}
+/* The keyboard-active quick-open row used the exact same fill as :hover, so
+   whichever row the mouse happened to rest on looked identical to the row the
+   arrow keys had selected. Give the active row its own token-backed fill plus
+   an inset left bar: a shape cue that stays distinct in greyscale / for
+   colour-blind readers and remains visible when the row is also hovered. */
+.plexiscript-quick-open-row.active {
+  background: var(--accent-soft, rgb(99 102 241 / 0.2));
+  box-shadow: inset 3px 0 0 var(--accent, #6366f1);
+  color: var(--text-primary);
+}
+.plexiscript-quick-open-empty { padding: 12px; color: var(--text-muted); font-size: var(--text-xs); text-align: center; }
+.plexiscript-quick-open-hint { padding: 6px 10px; border-top: 1px solid var(--bg-tertiary); color: var(--text-muted); font-size: var(--text-2xs); }
+
+/* Unsaved-changes indicator on file tabs */
+.plexiscript-file-tab-dirty {
+  visibility: hidden;
+  color: var(--accent);
+  font-size: 0.7rem;
+  line-height: 1;
+}
+
+.plexiscript-file-tab-dirty.visible {
+  visibility: visible;
+}
+
+/* Split editor view */
+.plexiscript-split-pane {
+  display: none;
+  flex: 1 1 50%;
+  min-width: 0;
+  flex-direction: column;
+  border-left: 1px solid var(--bg-tertiary);
+  background: var(--plexiscript-bg, var(--bg-primary));
+}
+
+.plexiscript-split .plexiscript-split-pane {
+  display: flex;
+}
+
+.plexiscript-split .plexiscript-editor-main {
+  flex: 1 1 50%;
+}
+
+.plexiscript-split-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--bg-tertiary);
+}
+
+.plexiscript-split-select {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  border: 1px solid var(--bg-tertiary);
+  border-radius: 4px;
+  font-size: var(--text-xs);
+  padding: 2px 4px;
+}
+
+.plexiscript-split-editor {
+  flex: 1;
+  width: 100%;
+  resize: none;
+  border: 0;
+  padding: 8px;
+  background: var(--plexiscript-bg, var(--bg-primary));
+  color: var(--plexiscript-fg, var(--text-primary));
+  font-family: 'Fira Code', Consolas, monospace;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  outline: none;
+}
+
+/* The split-view secondary editor is a Tab-focusable textarea whose base rule
+   strips the outline and loads after base/reset.css, so at equal specificity
+   the global :focus-visible ring is suppressed and keyboard focus is invisible.
+   Restore a token-based indicator without restyling the editor. */
+.plexiscript-split-editor:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+/* Inline restore confirmation (replaces window.confirm) */
+.plexiscript-restore-confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  margin: 8px 12px 12px;
+  border: 1px solid var(--error);
+  border-radius: 6px;
+  background: rgb(239 68 68 / 0.08);
+  color: var(--text-primary);
+  font-size: var(--text-xs);
+}
+.plexiscript-restore-confirm span { flex: 1; }

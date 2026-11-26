@@ -1,0 +1,1641 @@
+# Plexichat Client GitLab CI/CD Configuration
+# Pipeline order: lint -> security -> build -> release
+
+stages:
+  - lint
+  - security
+  - test
+  - performance
+  - metrics
+  - build
+  - timestamp
+  - docker
+  - release
+  - request-merge
+  - test-and-release
+
+# One pipeline at a time per ref.
+#
+# The test jobs no longer share a resource_group (see test:unit), and that group
+# was doing two jobs: keeping the test jobs apart *and* keeping two pipelines
+# from sharing the runner. Without it, back-to-back pushes on dev left #2505 and
+# #2506 running at once -- 22 jobs on the runner's 8 cores -- and measured every
+# job 2-3x slower than the same job alone (lint 183s -> 439s, sast 202s -> 512s,
+# unit 117s -> 270s). A superseded run is worth nothing: cancel it instead.
+#
+# Release, timestamp and docker jobs opt out below, so a tag pipeline that is
+# mid-publish is never cancelled by an unrelated push.
+workflow:
+  auto_cancel:
+    on_new_commit: interruptible
+
+default:
+  interruptible: true
+
+variables:
+  # Use direct Docker Hub image to avoid dependency proxy pull failures.
+  NODE_IMAGE: node:22-slim
+  # The musl twin, for every job whose work is node, apk and nothing glibc:
+  # build:vite, test:unit, test:bench, test:formula_parity, security:npm_audit,
+  # docker:cleanup_old_images, metrics:trend and validate_master_and_tag. Each of
+  # them used to pay for an apt-get to obtain git, python3 or zip -- build:vite
+  # spent 54s upgrading the base image to get zip, where `apk add --no-cache
+  # zip` is 1-2s. The jobs that stay on Debian are the ones whose dependencies
+  # have no musl build: test:e2e (playwright publishes no musl chromium), and
+  # the jobs pip-installing a --require-hashes file (lint:pre-commit and the two
+  # ots jobs), whose pins carry only manylinux and macOS wheels.
+  ALPINE_NODE_IMAGE: node:22-alpine
+  # Every script the pipeline executes is pinned here by sha256. Each job runs
+  # .script_guard before it touches anything in scripts/, and the guard pipes
+  # this list through `sha256sum -c`, so an edited or swapped script fails the
+  # job before it runs. Re-pin with:
+  #   find scripts -type f | sort | xargs sha256sum
+  # tests/unit/ci-script-checksums.test.mjs recomputes these from the working
+  # tree, so a script edited without a re-pin fails test:unit too.
+  SCRIPT_CHECKSUMS: |
+    396cf954737bc65c42c3b3fa70ad561949d1ec84ab73695c0d817092a87ddac8  scripts/apt-cache.sh
+    f5cb8196a00ddf6336d1ce8382300088a6e84fd84f6ea60f2a160824eb876a22  scripts/bench-session-list-memo.mjs
+    7ec4b68ff180a3e3a06dca7a520e8b72a6db747109c1d9960c4e9de42e92a0cc  scripts/bench-sum.cjs
+    574e433de998432f311eb7d32967236e3771efeb0e8df219ed0030be386d13bc  scripts/bench-univer.mjs
+    840380170f4f47fe1d6b8998d1893e90c2fc361523b0414fadcce348d80c11f3  scripts/bench.cjs
+    0efa57c46d496bbbe305b4cba2476c0d0f3b63c5f492544b0580b18c34354b28  scripts/check-aria.mjs
+    158e6914e8bfb7ac9bcdc693019c7d74e1e31bcdc0a190caff21f947e1bacc16  scripts/check-console-log.mjs
+    8d0868d1e087461c5a8569218dfd83e6a83e23daf08d535c01b82b4c6afdc812  scripts/check-import-paths.mjs
+    ee7ced03014f4a015460b12493072f94a9c52aab66a88a8a1fca4e9dbc730a5e  scripts/check-dynamic-import-specifiers.mjs
+    385da9930061fb2f459fbdcc1371b178cdaa1132a7680e879f73d1bde9e9ef9e  scripts/check-postmessage-origin.mjs
+    80f6afbe60b9199f437275f5d2efdab48faa6e272aa49565896b0e274389c9e3  scripts/check-navigation-targets.mjs
+    35bf5eb5a4fd4f22b4b8b16d3bdf768ac4c42b807cef16edc485fa4152f23612  scripts/check-secure-navigation.mjs
+    5be5326e899649a2f7f2205ae84072b882740c67ffd0d20414768025a4dfcff5  scripts/check-pinned-deps.mjs
+    a370d4fb5108a0a6277fe91638a5ea6432140f9c164798bc6b54b4a4ccaa4564  scripts/check-secrets-baseline.mjs
+    12f3711353e460fe06d0d426f44d4888c700c83a3ca34d5dd1a41a544a159ccc  scripts/secret-baseline.json
+    c796715dec091f787467c5cc74d28c0a05ea53b6deb3210b4f102042c98a4879  scripts/check-ci-permissions.mjs
+    34896f3d70f3b5e93af686851308ce521cab2875d216daf9ce2404135c7093cd  scripts/ci-permissions-policy.json
+    70c5298f637d6a1287483f1a41c217bf17b43c7a31ef1c292293251cc0b042ab  scripts/check-artifact-checksums.mjs
+    37e903ae37ee13274877e92ec620d470ed4b54424edf83662bbd10c3102aa3f3  scripts/supply-chain-regression.test.mjs
+    1a2ff956ae361bfa16afc79df3fa19d3f6a16c20eae5bf764899e06fea8d26ad  scripts/check-large-files.mjs
+    63d613e8ff683cc7a0729eb3b82040c0dd937d4fafab34cbba267a4f8c9bc4ee  scripts/check-storage-access.mjs
+    5118503212e0c4c1fb9b02866219defb3d985b8bcca067cc7df9807fc1e488a6  scripts/check-precompressed.cjs
+    5ab5f3acc1ff2c71b16dd1d8dabd2b8cb13d8cb214c0481241a647a1c09df26b  scripts/check-release-version.mjs
+    fa38ec367f5d4e365040cb1a0c7eae64387cd9c3b8d77773a251ee466ca280bb  scripts/check-slow-tests.cjs
+    9df38f103ab6792c270743d5d95dcfef9cab56312e2bb13d9603a6d4bed93859  scripts/check-unsafe-links.mjs
+    cf81e3f3f4a4b83b7d25f5d80039539f30920c2aefb1af52f3e77177a603c3ff  scripts/license-audit.cjs
+    ba3b77632f559156b36029e7aa703617c0ff6d81bf422077756bf9812e145895  scripts/precompress.cjs
+    e5cbb273b577881516b4710ef548c7d95d2b9d1c31933886696eca6d8ac19e51  scripts/registry-cleanup.cjs
+    cfca4aae6b47f5230719dc2464f63cdd5cc71f548d157c305b76c5a2f81a45dc  scripts/run-node-test.mjs
+    9cf1141e3a9f437c29aad041039075a2410365e61fcfceecec9bf2974cc5144e  scripts/shims/register-hooks.mjs
+    e0ba399fa7286c8f4be71ebfbf41438cbe30dff51c6e126bc45c6aab76125e4e  scripts/shims/resolve-hook.mjs
+    ecfdaf07c0a69c452e9fdbf5bc004d4d581f4a797791e37502fc19b9dd1959a9  scripts/stamp-config-version.cjs
+    1c596a10f53357652d8a0ab1f629df2edc067c79465788c9c9b47dc75660cf07  scripts/trend-publish.cjs
+    f54278842910feb4c771f65f14a93584e4b3a6a974395ac9b08ac90f02261045  scripts/verify-mobile-scroll.cjs
+  # Backend pip installs use the internal PyPI mirror (same as the backend
+  # pipeline). The failed run used 192.168.3.133; the mirror is at
+  # 192.168.4.106.
+  PIP_INDEX_URL: "http://192.168.4.106:3141/root/pypi/+simple/"
+  PIP_TRUSTED_HOST: "192.168.4.106"
+  # npm ci removes node_modules before installing, so caching node_modules only
+  # copies ~25k files in and then deletes them again. Cache npm's content-
+  # addressable package cache instead; --prefer-offline then avoids re-downloading
+  # the tarballs the lockfile already resolved.
+  NPM_CONFIG_CACHE: "$CI_PROJECT_DIR/.npm"
+  NPM_CONFIG_PREFER_OFFLINE: "true"
+  NPM_CONFIG_AUDIT: "false"
+  NPM_CONFIG_FUND: "false"
+
+# Shared cache entries. A job that declares `cache:` REPLACES the global entry
+# below rather than adding to it, so each such job names every anchor it needs.
+.npm_cache: &npm_cache
+  key:
+    files:
+      - package-lock.json
+  paths:
+    - .npm/
+  policy: pull-push
+
+# apt's own roots cannot be archived, so scripts/apt-cache.sh copies them into
+# .cache/apt before installing and back afterwards. Without this every apt-get
+# in this file re-downloaded the same indexes and .deb files on every pipeline.
+.apt_cache: &apt_cache
+  key: apt-cache-v1
+  paths:
+    - .cache/apt
+  policy: pull-push
+
+cache:
+  - *npm_cache
+
+# Verify scripts/ before a job executes one of them.
+#
+# The pipeline runs helpers from scripts/ that decide a release: the duration
+# gate, the precompression check, the bundle build, the registry cleanup, the
+# metrics publisher, and the apt helper every Debian job sources. Pinning them
+# by sha256 in SCRIPT_CHECKSUMS and checking the checkout against those pins
+# before the first one runs means a change to any of them is a reviewed change
+# to .gitlab-ci.yml, not something that rides along in a commit that looks
+# unrelated.
+.script_guard:
+  script:
+    - |
+      # Only well-formed "<sha256>  <path>" lines are pins. The variable is a YAML
+      # block scalar, so it arrives with a trailing newline, and BusyBox's
+      # sha256sum treats a blank or comment line as a checksum that did not match:
+      # pipeline #2500 reported "1 of 15" for fourteen good pins, which failed
+      # every alpine job on a clean tree.
+      pins=$(printf '%s\n' "$SCRIPT_CHECKSUMS" | grep -E '^[0-9a-f]+  [^ ]' || true)
+      pinned=$(printf '%s\n' "$pins" | grep -c . || true)
+      present=$(find scripts -type f | wc -l)
+      if [ "$pinned" -ne "$present" ]; then
+        echo "FAIL: scripts/ holds ${present} file(s) but SCRIPT_CHECKSUMS pins ${pinned}." >&2
+        echo "Re-pin the whole directory after reviewing the diff:" >&2
+        echo "  find scripts -type f | sort | xargs sha256sum" >&2
+        echo "and paste the result into the SCRIPT_CHECKSUMS variable in this file." >&2
+        exit 1
+      fi
+      if ! printf '%s\n' "$pins" | sha256sum -c - > /tmp/script-checksums.txt 2>&1; then
+        cat /tmp/script-checksums.txt >&2
+        echo "FAIL: a file in scripts/ does not match the sha256 pinned in .gitlab-ci.yml." >&2
+        echo "Review the diff, then re-pin it:" >&2
+        echo "  find scripts -type f | sort | xargs sha256sum" >&2
+        echo "and paste the result into the SCRIPT_CHECKSUMS variable in this file." >&2
+        exit 1
+      fi
+      echo "scripts/: ${pinned} file(s) verified against .gitlab-ci.yml"
+
+.node_base:
+  image: ${NODE_IMAGE}
+  before_script:
+    - !reference [.script_guard, script]
+    - npm ci --prefer-offline --no-audit --no-fund
+
+# The musl twin of .node_base, for the jobs that need no glibc. Same guard,
+# same install; see ALPINE_NODE_IMAGE above for why these moved.
+.alpine_node_base:
+  image: ${ALPINE_NODE_IMAGE}
+  before_script:
+    - !reference [.script_guard, script]
+    - npm ci --prefer-offline --no-audit --no-fund
+
+# =============================================================================
+# LINT STAGE (Consolidated via pre-commit)
+# =============================================================================
+
+lint:pre-commit:
+  extends: .node_base
+  stage: lint
+  timeout: 1h
+  variables:
+    PRE_COMMIT_HOME: "$CI_PROJECT_DIR/.cache/pre-commit"
+  before_script:
+    - !reference [.script_guard, script]
+    - . scripts/apt-cache.sh
+    - apt_upgrade_install python3-venv git
+    - npm ci --prefer-offline --no-audit --no-fund
+    - python3 -m venv .venv
+    - source .venv/bin/activate
+    # --require-hashes cannot be met by a bare requirement: pip needs a pin
+    # *and* the hash of the artifact it may install. pre-commit and its whole
+    # resolved tree are pinned with their published hashes in
+    # requirements-precommit.txt, so the flag means something here.
+    - pip install --require-hashes -r requirements-precommit.txt
+  cache:
+    - key:
+        files:
+          - package-lock.json
+          - requirements-precommit.txt
+      paths:
+        - .npm/
+        - .venv/
+      policy: pull-push
+    - key:
+        files:
+          - .pre-commit-config.yaml
+          - requirements-precommit.txt
+        prefix: precommit-tools-${CI_COMMIT_REF_SLUG}
+      paths:
+        - .cache/pre-commit
+      policy: pull-push
+    - *apt_cache
+  script:
+    - source .venv/bin/activate
+    # A relative import that resolves nowhere is a bundle failure; resolve them
+    # here, where it costs a second, instead of at `vite build`.
+    - node scripts/check-import-paths.mjs
+    # A computed import() specifier ships as a runtime fetch vite never saw.
+    - node scripts/check-dynamic-import-specifiers.mjs
+    # A wildcard postMessage target publishes payloads to every frame.
+    - node scripts/check-postmessage-origin.mjs
+    # A computed navigation target is a reviewable open-redirect risk.
+    - node scripts/check-navigation-targets.mjs
+    # A raw storage access outside try/catch is a throw waiting for a
+    # browser that refuses storage; the helpers in src/js/storage.js exist.
+    - node scripts/check-storage-access.mjs
+    # Lint this pipeline's changes, not the whole tree.
+    #
+    # --all-files re-lints every JS, CSS and HTML file and re-runs both build
+    # hooks on every push, whatever it touched. The trace of job 37279 (213s)
+    # shows what that actually costs: 43s of apt, 40s of npm ci + venv + pip,
+    # and 101s of hooks -- eslint 0.4s, htmlhint 13s, stylelint 1.8s,
+    # vite-build 9s, detect-secrets 0.3s, and vite-precompressed 77s. The
+    # file-list hooks are the cheap part and the part a range makes cheaper; the
+    # two build hooks still run on any push that touches src/, because a bundle
+    # that would ship uncompressed is exactly what they exist to catch.
+    #
+    # The range is the pipeline's own commits: the merge-request target for an
+    # MR, otherwise the commit this push started from. A new branch has an
+    # all-zero before-sha and a shallow clone may not contain it, so the check
+    # falls back to --all-files there -- the full gate still runs somewhere.
+    - |
+      BASE=""
+      if [ -n "${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-}" ] && \
+         git fetch --no-tags --depth 200 origin \
+           "+refs/heads/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}:refs/remotes/origin/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}"; then
+        BASE="origin/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}"
+      elif [ -n "${CI_COMMIT_BEFORE_SHA:-}" ] && \
+           [ "${CI_COMMIT_BEFORE_SHA}" != "0000000000000000000000000000000000000000" ] && \
+           git cat-file -e "${CI_COMMIT_BEFORE_SHA}^{commit}" 2>/dev/null; then
+        BASE="${CI_COMMIT_BEFORE_SHA}"
+      fi
+      if [ -n "$BASE" ]; then
+        echo "pre-commit: checking ${BASE}..HEAD"
+        pre-commit run --from-ref "$BASE" --to-ref HEAD --show-diff-on-failure
+      else
+        echo "pre-commit: no diff base available, checking every file"
+        pre-commit run --all-files --show-diff-on-failure
+      fi
+  artifacts:
+    paths:
+      - .cache/pre-commit
+    expire_in: 1 day
+  needs: []
+  # Blocking. This job was advisory, so the repository's only lint gate -- and,
+  # because the hooks include detect-secrets, one of its two secret scanners --
+  # could not fail the pipeline: a formatting, CSS or committed-credential
+  # regression was a yellow job nobody has to act on. The backend runs the same
+  # pre-commit gate as a blocking job, so the client was the outlier. Verified
+  # green on --all-files before removing the escape: eslint, htmlhint,
+  # stylelint, the production vite build and detect-secrets all pass and rewrite
+  # nothing. The hooks' tool cache is restored below, so this does not depend on
+  # GitHub being reachable to clone detect-secrets.
+  allow_failure: false
+
+# =============================================================================
+# SECURITY STAGE
+# =============================================================================
+
+security:secret_detection:
+  stage: security
+  timeout: 20m
+  image: registry.gitlab.com/gitlab-org/security-products/analyzers/secrets:latest
+  variables:
+    GIT_DEPTH: 100
+  before_script: []
+  cache: {}
+  script:
+    - /analyzer run
+  artifacts:
+    reports:
+      secret_detection: gl-secret-detection-report.json
+    paths:
+      - gl-secret-detection-report.json
+    expire_in: 30 days
+  needs: []
+  retry:
+    max: 2
+    when:
+      - runner_system_failure
+      - stuck_pending_with_matching_runners
+      - stuck_pending_no_matching_runners
+      - no_updates_running
+      - no_updates_canceling
+      - api_failure
+  # Blocking, like the backend's secret_detection job. With this advisory too,
+  # neither of the repository's secret scanners could fail a pipeline. The
+  # retry above already absorbs the runner/api flakes that a blocking job cares
+  # about, and the analyzer reports no findings on this tree (verified by
+  # running this job's own image: gitleaks over the checkout, 0 leaks).
+  allow_failure: false
+
+security:sast:
+  stage: security
+  timeout: 30m
+  # Release path only. This scanner is advisory (allow_failure: true below) and
+  # costs ~260s on the runner -- more than the whole test stage's unit job --
+  # for a verdict that cannot fail a push. The tag pipeline still runs it, so
+  # no release ships unscanned, and the blocking scanners (detect-secrets,
+  # npm audit, license audit) still cover every commit. A nightly full run is
+  # not needed: a tag is cut from dev, and the semgrep image pins its own
+  # ruleset, so there is nothing on dev that the release scan will not see.
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+(?:(a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?(?:\+.+)?$/'
+  image: registry.gitlab.com/gitlab-org/security-products/analyzers/semgrep:latest
+  variables:
+    SAST_EXCLUDED_PATHS: "venv/,node_modules/,.cache/"
+    GIT_DEPTH: 0
+  before_script: []
+  cache: {}
+  script:
+    - /analyzer run
+  artifacts:
+    reports:
+      sast: gl-sast-report.json
+    paths:
+      - gl-sast-report.json
+    expire_in: 30 days
+  needs: []
+  allow_failure: true
+
+security:npm_audit:
+  extends: .node_base
+  image: ${ALPINE_NODE_IMAGE}
+  stage: security
+  timeout: 1h
+  variables:
+    # Global installs land in the project directory so the job's cache can
+    # carry npm@11 between pipelines; every run used to download and install it
+    # again (35-51s here) before the audit could start.
+    NPM_CONFIG_PREFIX: "$CI_PROJECT_DIR/.npm-global"
+  cache:
+    - *npm_cache
+    - key: npm-global-v1
+      paths:
+        - .npm-global/
+      policy: pull-push
+  before_script:
+    - !reference [.script_guard, script]
+    - npm ci --prefer-offline --no-audit --no-fund
+    - export PATH="$NPM_CONFIG_PREFIX/bin:$PATH"
+  script:
+    # npm 10.9.x, the version node:22-slim ships, posts to
+    # registry.npmjs.org/-/npm/v1/security/audits/quick -- the endpoint npm has
+    # retired and the registry has begun refusing with 400 "Invalid package
+    # tree, run npm install to rebuild your package-lock.json" (pipeline
+    # #2044, with every dependency unchanged, and an `npm audit --json` on the
+    # same tree succeeding 11 seconds earlier). The complaint is about the
+    # request shape, not this lockfile: a current npm posts to the bulk
+    # advisory endpoint instead, and audits this same lockfile clean
+    # (0 production advisories) against the live registry.
+    - |
+      if ! npm --version | grep -q '^11\.'; then
+        npm install -g --prefer-offline --no-audit --no-fund npm@11
+      fi
+    # Full report (dev tooling included) is kept as an artifact for
+    # visibility.
+    - npm audit --json > npm-audit-report.json || true
+    # Blocking on what we ship: moderate+ advisories in production
+    # dependencies fail the pipeline. Dev-only tooling is reported in the
+    # artifact but does not block: the stylelint chain's braces advisory
+    # (GHSA-vfj7-8cjw-p6xm, range <=3.0.3) has no patched release upstream,
+    # so no lockfile update can clear it. Fix shipped advisories with
+    # `npm audit fix` and a lockfile commit instead of weakening this gate.
+    - npm audit --omit=dev --audit-level=moderate
+  artifacts:
+    when: always
+    paths:
+      - npm-audit-report.json
+    expire_in: 30 days
+  needs: []
+  allow_failure: false
+
+security:license_audit:
+  extends: .node_base
+  stage: security
+  timeout: 1h
+  script:
+    - npm run audit:licenses
+  needs: []
+  # Hard-fail: a copyleft or unidentifiable dependency must never ship.
+  allow_failure: false
+
+# Supply-chain gates. Each is blocking, reads the checkout only, and runs
+# before npm ci installs anything, so a regression fails the pipeline without
+# depending on the dependency tree it is judging.
+
+security:pinned_deps:
+  extends: .alpine_node_base
+  stage: security
+  timeout: 10m
+  script:
+    - node scripts/check-pinned-deps.mjs
+  needs: []
+  allow_failure: false
+
+security:secrets_baseline:
+  extends: .alpine_node_base
+  stage: security
+  timeout: 10m
+  script:
+    - node scripts/check-secrets-baseline.mjs
+  needs: []
+  allow_failure: false
+
+security:permissions:
+  extends: .alpine_node_base
+  stage: security
+  timeout: 10m
+  script:
+    - node scripts/check-ci-permissions.mjs
+  needs: []
+  allow_failure: false
+
+security:checksums:
+  extends: .alpine_node_base
+  stage: security
+  timeout: 10m
+  script:
+    - node scripts/check-artifact-checksums.mjs
+  needs: []
+  allow_failure: false
+
+# =============================================================================
+# TEST STAGE (unit + bench + Playwright e2e)
+# =============================================================================
+
+# The four test jobs below share a resource group, so they never co-run.
+#
+# performance:no_slow_tests judges per-test wall clock against scaled ceilings,
+# and pipeline #2042 redded on
+# tests/unit/local-viewer-range.test.mjs::fill-drag replicates the selection
+# down and right at 8.06s against its 5.5s ceiling while test:formula_parity
+# was running beside it (10:51:03-10:51:57 against the unit job's
+# 10:50:53-10:51:38). The same test is 2.6s with the box idle, so that gate was
+# measuring a neighbour rather than the drag. Bounding file concurrency (see
+# the note in test:unit) fixed the suite oversubscribing itself; this fixes the
+# pipeline doing it across jobs.
+# A release tag is a promise about the tree, and nothing was checking it: the
+# image stamps public/config.js from package.json, every page cache-busts
+# /config.js with a literal, and the API client carries its own fallback. Two of
+# those drifted (a212 in the default-config docs, the a139 pages after the a138
+# bump), and a tag cut without touching the tree would have published a client
+# reporting the previous version. This runs the internal check on every
+# pipeline and additionally asserts the tag on tag pipelines, where the tag is
+# the thing users will download.
+# Every supply-chain gate must pass on the tree and fail on a synthetic
+# regression; this suite is that second half of the contract.
+test:supply_chain:
+  extends: .alpine_node_base
+  stage: test
+  timeout: 15m
+  script:
+    - node scripts/run-node-test.mjs scripts/supply-chain-regression.test.mjs
+  needs: []
+  allow_failure: false
+
+test:version_consistency:
+  extends: .alpine_node_base
+  stage: test
+  timeout: 10m
+  script:
+    - |
+      if [ -n "$CI_COMMIT_TAG" ]; then
+        node scripts/check-release-version.mjs --tag "$CI_COMMIT_TAG"
+      else
+        node scripts/check-release-version.mjs
+      fi
+
+test:unit:
+  extends: .alpine_node_base
+  stage: test
+  timeout: 30m
+  resource_group: node-test-suite
+  # Locked with the other three test jobs on purpose (``node-test-suite``)
+  # so a duration gate never measured a neighbour's load, and the cost was
+  # serialisation: pipeline #2501 ran unit 117s, formula 35s and bench 105s one
+  # after another before e2e could even start, so 257s of the pipeline was
+  # queueing. The gate scales each ceiling by that job's own calibration *and*
+  # its /proc/loadavg samples (see performance:no_slow_tests), which is a
+  # measurement of the contention rather than a rule against it. test:e2e and
+  # test:bench do take it again (see test:e2e): those two are the ones a busy box
+  # actually breaks, and only they serialise.
+  script:
+    # Run the unit suite. The glob is left unquoted so the shell expands it
+    # (Node 20's test runner does not expand globs itself); the spec reporter
+    # keeps human-readable output on stdout while the junit reporter writes
+    # per-test durations for the performance:no_slow_tests gate.
+    #
+    # Test-file concurrency is bounded by the container's actual CPU budget
+    # rather than left to node's default (availableParallelism() - 1). The
+    # suite's heavy files each mount a DOM and a sqlite database, so co-running
+    # one per core oversubscribes the machine and the per-test wall clock pays
+    # for it: 12 concurrent files on 4 cores measured the module import sweep at
+    # 7.73s (against 0.89s at 3) and the whole suite at 96s of test time
+    # (against 36s), while the gate's own single-threaded calibration test moved
+    # only 0.31s -> 0.46s. Pipeline #2020's red tests (6.57s and 8.76s against a
+    # 1.48 machine factor) were exactly that, and no ceiling scaled by a CPU
+    # probe can absorb it.
+    #
+    # availableParallelism() reports the host's cores, not the container's
+    # budget, so a quota-limited job must not start one file per visible core:
+    # with a 2-CPU budget the range-paste test measured 3.60s at four
+    # concurrent files and 1.66s at two, same image, same box. Read the cgroup
+    # budget and take the stricter of it and nproc, capped at 2.
+    #
+    # The cap was four, and four files is still enough co-resident DOM and
+    # sqlite state to inflate a single test several times over: pipelines
+    # #2048/#2049 measured the range-paste test at 5.93s and 7.60s on the
+    # runner while the gate's CPU calibration had moved only to a 1.34 factor,
+    # and #2049 redded on the second. That test is 4.40s in-suite at
+    # concurrency 4 on an idle box here, 1.93s at two, and 0.83s in a file run
+    # on its own -- the excess is neighbours' memory and GC, not slower code,
+    # which is why a CPU probe cannot scale the ceiling to cover it. Two holds
+    # the worst case under a third of what four did (suite test time 54.7s at
+    # four against 37.1s at two, wall clock 31s against 44s), so the cap trades
+    # 13s of a job that takes minutes for a gate that tracks the code.
+    #
+    # The cap is four now that the runner itself is capped (concurrent = 4 in
+    # the runner's config.toml). The reds above were the suite sharing the box
+    # with five other jobs; four files on a box carrying four jobs is the load
+    # the gate's calibration and load sampling are written for, and four is
+    # also the faster configuration on an otherwise idle box (wall clock 31s
+    # against 44s at two).
+    - mkdir -p test-results
+    - |
+      # nproc, not getconf: nproc respects the CPU affinity mask a container is
+      # given, while getconf reports every core the kernel has.
+      CORES=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN)
+      BUDGET="$CORES"
+      if [ -r /sys/fs/cgroup/cpu.max ]; then
+        read -r QUOTA PERIOD < /sys/fs/cgroup/cpu.max
+        if [ "$QUOTA" != "max" ]; then
+          BUDGET=$(( (QUOTA + PERIOD - 1) / PERIOD ))
+        fi
+      elif [ -r /sys/fs/cgroup/cpu/cpu.cfs_quota_us ]; then
+        QUOTA=$(cat /sys/fs/cgroup/cpu/cpu.cfs_quota_us)
+        PERIOD=$(cat /sys/fs/cgroup/cpu/cpu.cfs_period_us)
+        if [ "$QUOTA" -gt 0 ]; then
+          BUDGET=$(( (QUOTA + PERIOD - 1) / PERIOD ))
+        fi
+      fi
+      # Plain ``if``s, not ``[ ... ] && X=``: a false test as the last command
+      # of a script line returns non-zero and fails the job.
+      if [ "$BUDGET" -gt "$CORES" ]; then BUDGET="$CORES"; fi
+      if [ "$BUDGET" -gt 4 ]; then BUDGET=4; fi
+      if [ "$BUDGET" -lt 1 ]; then BUDGET=1; fi
+      echo "unit suite: $CORES visible core(s), running --test-concurrency=$BUDGET"
+      # Sample the box's load while the suite runs, one "<load> <cores>" line
+      # every couple of seconds. A wall clock measures the neighbours as much as
+      # the suite -- #2071 redded this job for tests that cost half their
+      # measured time -- and the gate reads these samples to tell a busy runner
+      # from a slow test (see scripts/check-slow-tests.cjs).
+      ( while :; do echo "$(cut -d' ' -f1 /proc/loadavg) $CORES"; sleep 2; done ) \
+        > test-results/unit-load.log 2>/dev/null &
+      SAMPLER=$!
+      set +e
+      node scripts/run-node-test.mjs \
+        --test-concurrency="$BUDGET" \
+        --test-reporter=spec --test-reporter-destination=stdout \
+        --test-reporter=junit --test-reporter-destination=test-results/unit-junit.xml \
+        tests/unit/*.test.mjs
+      SUITE_STATUS=$?
+      set -e
+      kill "$SAMPLER" 2>/dev/null || true
+      exit $SUITE_STATUS
+  artifacts:
+    when: always
+    paths:
+      - test-results/unit-junit.xml
+      - test-results/unit-load.log
+    expire_in: 1 week
+  needs: []
+  allow_failure: false
+
+# The PlexiSum engine's cross-engine contract gets its own job.
+#
+# The shared case table (tests/unit/data/formula-parity-cases.json) is the
+# statement of the formula semantics this engine and the PlexiSum server engine
+# must both satisfy, and the parity test also pins the table's digest so an
+# edit to either repository's copy that is not mirrored in the other fails
+# here. Running it as a named job keeps a broken contract a blocking, visible
+# check instead of one red line buried in test:unit.
+#
+# The server engine lives in the other repository, so this job clones it and
+# names it with PLEXICHAT_SERVER_PATH -- the sibling checkout that the tests
+# fall back to locally is another job's build directory on a shared runner, and
+# any revision can be sitting there. PLEXICHAT_REQUIRE_SERVER then makes a
+# checkout or an interpreter that did not arrive fail the job instead of
+# skipping it, so the contract can never pass by silently not being compared;
+# test:unit keeps these same files, where they skip without a checkout.
+#
+# The probe loads the engine straight out of the checkout's
+# src/core/suite/sum directory instead of importing it through the server's
+# src.core package, whose initialisers pull in the database and therefore
+# PyYAML and the rest of the server's runtime dependencies. So this job needs
+# python3 and the checkout and nothing else -- no server dependencies, and no
+# pip -- and a stale .venv left in the shared build directory is harmless: the
+# probe only needs an interpreter that runs. formula-probe-isolation pins that
+# with a `python -S` run, which has the standard library and nothing more.
+# Clone (or refresh) the backend checkout that the jobs driving ../plexichat
+# compare against, and leave it on the source this client will ship with.
+#
+# Two jobs drive ../plexichat -- the formula parity comparison and the e2e
+# backend -- and both used to inherit whatever commit the runner's leftover
+# clone was on: the fallback checked out the *local* default branch instead of
+# a freshly fetched ref, and a tag pipeline has no backend branch of its own,
+# so a release tag always took that fallback. Pipeline #2096 failed both jobs
+# from one stale checkout ("no src/core/suite/sum/formulas.py", then the e2e
+# backend dying on a NameError the current server does not have).
+#
+# Preference order: the client's own branch, then dev (what a release tag is
+# merged from), then a freshly fetched default branch. Nothing fetchable is a
+# hard failure -- comparing against an unknown tree is not a pass.
+.backend_alignment:
+  script:
+    - |
+      BACKEND_PROJECT="${BACKEND_PROJECT:-plexichat/plexichat}"
+      BACKEND_URL="http://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${BACKEND_PROJECT}.git"
+      # The runner reuses the build directory across pipelines, so a prior run
+      # can leave a stale ../plexichat and make `git clone` abort with
+      # "destination path already exists". Reuse it when it is a git repo,
+      # otherwise remove and clone fresh.
+      if [ -d ../plexichat/.git ]; then
+        git -C ../plexichat fetch --depth 1 origin || true
+      else
+        rm -rf ../plexichat
+        git clone --depth 1 "${BACKEND_URL}" ../plexichat
+      fi
+      cd ../plexichat
+      if git fetch --depth 1 origin "+refs/heads/${CI_COMMIT_REF_NAME}:refs/remotes/origin/${CI_COMMIT_REF_NAME}"; then
+        ALIGN_REF="origin/${CI_COMMIT_REF_NAME}"
+        echo "Backend branch ${CI_COMMIT_REF_NAME} available; aligning to it"
+      elif git fetch --depth 1 origin "+refs/heads/dev:refs/remotes/origin/dev"; then
+        ALIGN_REF="origin/dev"
+        echo "No '${CI_COMMIT_REF_NAME}' branch on the backend (tag pipeline?); aligning to dev"
+      else
+        if ! git fetch --depth 1 origin "+refs/heads/${CI_DEFAULT_BRANCH}:refs/remotes/origin/${CI_DEFAULT_BRANCH}"; then
+          echo "FAIL: could not fetch any backend ref to compare against." >&2
+          exit 1
+        fi
+        ALIGN_REF="origin/${CI_DEFAULT_BRANCH}"
+        echo "Neither '${CI_COMMIT_REF_NAME}' nor dev available; aligning to ${CI_DEFAULT_BRANCH}"
+      fi
+      git checkout -f "$ALIGN_REF"
+      echo "Aligned backend to $ALIGN_REF ($(git rev-parse --short HEAD))"
+      cd "$CI_PROJECT_DIR"
+
+test:formula_parity:
+  stage: test
+  image: ${ALPINE_NODE_IMAGE}
+  timeout: 15m
+  # Same lock as test:unit: see the note there.
+  resource_group: node-test-suite
+  variables:
+    PLEXICHAT_REQUIRE_SERVER: "1"
+  before_script:
+    - !reference [.script_guard, script]
+    - apk add --no-cache git python3
+    - !reference [.backend_alignment, script]
+  cache: {}
+  script:
+    - export PLEXICHAT_SERVER_PATH="$CI_PROJECT_DIR/../plexichat"
+    # The junit report carries the per-test durations the performance gate
+    # judges. This is the only job that runs the cross-engine sweeps (test:unit
+    # skips them without a checkout), so without it the heaviest tests in the
+    # repository would be the only ones nobody measures.
+    - mkdir -p test-results
+    - |
+      node scripts/run-node-test.mjs \
+        --test-reporter=spec --test-reporter-destination=stdout \
+        --test-reporter=junit --test-reporter-destination=test-results/formula-parity-junit.xml \
+        tests/unit/formula-arity.test.mjs \
+        tests/unit/formula-parity.test.mjs \
+        tests/unit/formula-cross-engine.test.mjs \
+        tests/unit/formula-grammar-fuzz.test.mjs \
+        tests/unit/formula-sweep.test.mjs \
+        tests/unit/formula-probe-isolation.test.mjs
+  artifacts:
+    when: always
+    paths:
+      - test-results/formula-parity-junit.xml
+    expire_in: 1 week
+  needs: []
+  allow_failure: false
+
+test:bench:
+  extends: .alpine_node_base
+  stage: test
+  timeout: 1h
+  # Its junit report is judged by the same gate. Same lock as test:unit: a
+  # per-case budget measures the machine as much as the code, and this job read
+  # 337s beside lint and sast against 105s alone. The budget is also scaled by
+  # the load it measured (budgetFactor), for the case where the box is busy.
+  resource_group: node-test-suite
+  script:
+    # --junit merges each file's per-function cases into one report, the way the
+    # unit and e2e jobs each emit one, so the performance gate can judge a
+    # function's own duration instead of only the suite's wall clock.
+    - node scripts/bench.cjs --junit test-results/bench-junit.xml
+  artifacts:
+    when: always
+    paths:
+      - test-results/bench-junit.xml
+    expire_in: 1 week
+  needs: []
+  allow_failure: false
+
+# Playwright chromium e2e. The config auto-starts the backend when
+# ../plexichat/main.py + ../plexichat/.venv/bin/python exist, so this job
+# clones the backend repo alongside and provisions its venv first.
+test:e2e:
+  stage: test
+  image: mcr.microsoft.com/playwright:v1.57.0-noble
+  timeout: 1h
+  # The lock is what keeps this job honest, and it is the only thing that ever
+  # did: 406s with the box to itself (#2501), 737s beside the rest of the stage
+  # (#2511), 752s with the whole stage up (#2509), 755s with only lint and sast
+  # still running (#2510). The four test jobs share node-test-suite, so they run
+  # one at a time and each pays its solo cost -- 663s of the 690s pipeline.
+  #
+  # Five attempts to overlap them all measured worse, because these jobs are
+  # CPU-bound on an 8-core runner: the overlap inflates each one by more than it
+  # saves (bench alone 105s, 337s beside lint and sast; e2e 406s vs 737s). The
+  # throughput lever is inside this job (workers), not more copies of the stage.
+  resource_group: node-test-suite
+  variables:
+    # Backend requirements install from the internal PyPI mirror (same as
+    # the backend pipeline).
+    PIP_INDEX_URL: "http://192.168.4.106:3141/root/pypi/+simple/"
+    PIP_TRUSTED_HOST: "192.168.4.106"
+    PLAYWRIGHT_NO_BACKEND: "0"
+  before_script:
+    - !reference [.script_guard, script]
+    - . scripts/apt-cache.sh
+    - apt_install git python3-venv libatomic1
+    - |
+      # The backend and client pipelines share one 4-slot runner, and this job
+      # is what pays for it: 383.6s with the box to itself (#2515), 672.1s
+      # beside the backend suite (#2519). Wait for a running backend pipeline
+      # to finish before starting. Only the client waits -- the backend never
+      # waits on us -- so the ordering cannot deadlock.
+      #
+      # The wait buys throughput and nothing else, so it is best-effort: a
+      # backend pipeline that stays busy past the limit must not fail this job.
+      # It did exactly that on tag pipeline #2571 -- 1821s of polling, then a
+      # red release, with the same suite passing 171/171 on the retry.
+      python3 - <<'PY'
+      import json
+      import os
+      import time
+      import urllib.error
+      import urllib.parse
+      import urllib.request
+
+      project = os.environ.get("BACKEND_PROJECT", "plexichat/plexichat")
+      # The bare CI_API_V4_URL is https, which no job container can dial, so the
+      # release and MR jobs override it the same way; CI_SERVER_HOST is the host
+      # the backend alignment already clones over.
+      api = os.environ.get("PLEXICHAT_API_URL") or f"http://{os.environ['CI_SERVER_HOST']}/api/v4"
+      url = (f"{api}/projects/{urllib.parse.quote(project, safe='')}"
+             "/pipelines?status=running")
+      print(f"waiting check: {url}", flush=True)
+      pat = os.environ.get("PLEXICHAT_MR_PAT", "")
+      headers = {"PRIVATE-TOKEN": pat} if pat else {"JOB-TOKEN": os.environ.get("CI_JOB_TOKEN", "")}
+      limit = int(os.environ.get("BACKEND_PIPELINE_WAIT_MAX", "1800"))
+      started = time.monotonic()
+      while True:
+          try:
+              with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=20) as response:
+                  running = json.load(response)
+          except urllib.error.HTTPError as error:
+              print(f"WARNING: cannot query {project} pipelines (HTTP {error.code}); "
+                    "starting without waiting for the backend.", flush=True)
+              break
+          except OSError as error:
+              print(f"WARNING: cannot reach the GitLab API ({error}); "
+                    "starting without waiting for the backend.", flush=True)
+              break
+          if not running:
+              break
+          waited = int(time.monotonic() - started)
+          if waited > limit:
+              print(f"WARNING: {project} has had a pipeline running for {waited}s; "
+                    "starting anyway. Running beside the backend only makes this job "
+                    "slower, and a busy backend pipeline must not fail a client "
+                    "release. Raise BACKEND_PIPELINE_WAIT_MAX to wait longer.",
+                    flush=True)
+              break
+          print(f"waiting for {project} pipeline #{running[0]['id']} "
+                f"({running[0].get('status')}, {waited}s)", flush=True)
+          time.sleep(20)
+      PY
+    - npm ci --prefer-offline --no-audit --no-fund
+    # Align the backend first, then build its venv on the commit that landed:
+    # the e2e webServer runs ../plexichat/main.py, so a venv built before the
+    # checkout can belong to a different revision.
+    - !reference [.backend_alignment, script]
+    - |
+      cd ../plexichat
+      python3 -m venv .venv
+      . .venv/bin/activate
+      pip install --upgrade pip
+      pip install --require-hashes -r requirements.txt
+      # pre-commit is deliberately not installed here. This job never runs it,
+      # and its pins would be resolved into the *server's* venv, where they can
+      # move a dependency the server is tested with. lint:pre-commit installs
+      # it from requirements-precommit.txt, which is the only place it runs.
+      cd "$CI_PROJECT_DIR"
+  cache:
+    - *npm_cache
+    - *apt_cache
+  # Nothing here reads the lint or security jobs' output, so it does not wait
+  # for their stage: in pipeline #2055 e2e sat idle from 11:36 to 11:42:48 --
+  # the whole lint + security stage -- before it could take the resource-group
+  # lock it holds until 11:56:48, and that queue was the difference between a
+  # 16-minute pipeline and a 22-minute one.
+  script:
+    # The junit reporter (a CLI override, so local runs keep the config's
+    # reporters) is what feeds the per-test durations to performance:no_slow_tests,
+    # and it has to be told where to write: with no output path it prints the XML
+    # to stdout instead of a file, so the report the gate reads never existed and
+    # the gate refused to judge (exit 2). PLAYWRIGHT_JUNIT_OUTPUT_NAME resolves
+    # against the config directory, which is this project's root -- the path
+    # declared as an artifact below and read by the gate.
+    - |
+      # The same load sampling test:unit does, for the same reason: this job
+      # shares the runner with the other repository's pipeline, and its tests
+      # read a backend over HTTP, so a busy box inflates them (#2065 took two
+      # e2e tests from 10.4s to 20.7s while the browser calibration read x1).
+      #
+      # The report goes under test-results/shard-<n>/ even with one job: shards
+      # are separate jobs whose artifacts land in the same directory, so a shared
+      # file name would have one overwrite another and the gate would judge a
+      # fraction of the suite as if it were all of it. CI_NODE_INDEX/TOTAL are
+      # only set for a parallel job, so the defaults make this job write shard 1
+      # of 1 (--shard=1/1 is the whole suite) and the gate's loop still finds it.
+      SHARD="${CI_NODE_INDEX:-1}"
+      TOTAL="${CI_NODE_TOTAL:-1}"
+      mkdir -p "test-results/shard-${SHARD}"
+      CORES=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN)
+      ( while :; do echo "$(cut -d' ' -f1 /proc/loadavg) $CORES"; sleep 2; done ) \
+        > "test-results/shard-${SHARD}/e2e-load.log" 2>/dev/null &
+      SAMPLER=$!
+      set +e
+      PLAYWRIGHT_JUNIT_OUTPUT_NAME="test-results/shard-${SHARD}/test-results.xml" \
+        npx playwright test --project=chromium --reporter=list,junit \
+        --shard="${SHARD}/${TOTAL}"
+      SUITE_STATUS=$?
+      set -e
+      kill "$SAMPLER" 2>/dev/null || true
+      exit $SUITE_STATUS
+  artifacts:
+    when: always
+    paths:
+      - test-results/
+    expire_in: 7 days
+  needs: []
+  allow_failure: false
+
+# =============================================================================
+# PERFORMANCE STAGE (test-duration gate)
+# =============================================================================
+
+# Hard gate: the whole test stage is green, but any single unit or e2e test
+# slower than its job's ceiling still fails the pipeline. Each ceiling is
+# nominal: the gate scales it by the machine factor *that job* measured, from a
+# fixed-work calibration test it runs alongside its own suite -- node's in
+# tests/unit/ci-calibration.test.mjs, the browser's in
+# tests/e2e/ci-calibration.spec.cjs -- so a busy runner cannot red the pipeline
+# while a test that has genuinely regressed still does. The e2e job needs its
+# own: it runs minutes after the unit job and shares the runner with the other
+# projects' pipelines, and its cold-open test measured 22.7s in #2045 against a
+# 5.7s idle cost, while the unit job's calibration (measured while the box was
+# quiet) said the machine was fine.
+#
+# A calibration test only samples the slice of the box it ran in, so the test
+# jobs also record /proc/loadavg while their suite runs and the gate scales by
+# the busier measurement. That is the honest reading of a shared runner: load 8
+# on 4 cores is a factor of 2, so the range-paste test at 8.5s in #2071 and the
+# two e2e tests at 20.7s in #2065 no longer red pipelines whose suites only
+# stood in a queue -- while a test that has doubled in cost still crosses the
+# nominal ceiling at the cap.
+#
+# The jobs are held to different ceilings because their tests are not the same
+# kind of work. The unit suite's 5s sits well above its heaviest case (the
+# local-viewer range paste, 1.9-2.1s on an idle box) and is the ceiling a
+# regression there has to cross. An e2e test starts a browser, loads the app and
+# talks to the backend before it asserts anything, so per-test costs there run
+# 5-7s (median 5.5s, p90 7.0s over the 170 chromium tests) and the heaviest
+# measured case is 13.67s, which a unit-sized ceiling would fail on every run.
+# 20s is ~1.5x that heaviest case and still under Playwright's own 30s per-test
+# timeout, so it catches a test that has gone pathological without calling a
+# slow runner a regression. test:formula_parity gets the same 20s: its heaviest
+# case is the four-operand cross-engine sweep, 6.13s alone and 8.81s with the
+# unit suite loaded. test:bench keeps the 5s default: across the 266 cases its
+# 12 files merge, the slowest function measured 1.45s (bench IFERROR), so 5s is
+# ~3.4x the worst case and still catches a function that has gone pathological
+# or hung.
+#
+# The gate uses only the Node stdlib, so it does not extend .node_base (no npm
+# ci for a trivial parser). Export CI=1 to reproduce a runner's numbers: the
+# unit suite skips the cross-engine sweeps only in CI (test:unit has no server
+# checkout on a runner), and without it a local gate run reports test:unit over
+# its ceiling for sweeps that belong to test:formula_parity.
+performance:no_slow_tests:
+  stage: performance
+  timeout: 15m
+  image: ${ALPINE_NODE_IMAGE}
+  before_script:
+    - !reference [.script_guard, script]
+  needs:
+    - test:unit
+    - test:e2e
+    - test:formula_parity
+    - test:bench
+  script:
+    # Every job that produces a JUnit report is judged, each by its own ceiling.
+    # The two this job used to miss are the ones that run the heaviest tests:
+    # test:formula_parity owns the cross-engine sweeps (8.8s at their worst
+    # measured under load) and test:bench owns the per-function benchmarks
+    # (1.45s at their worst), which are the first thing a formula regression
+    # moves. The metrics JSON (one entry per job, paired with the report order)
+    # is uploaded alongside the gate verdict and feeds the metrics:trend job in
+    # the next stage.
+    # The load logs pair with the first two reports (same order): what the box
+    # was carrying while the unit and e2e suites ran. Each job's calibration
+    # only sees its own slice of the machine, so the gate takes the busier of
+    # the two measurements and a contended runner stops failing tests that cost
+    # what they always cost.
+    - |
+      # e2e runs as four shards, each with its own report and load samples under
+      # test-results/shard-<n>/. Every shard is judged as its own job on the same
+      # 20s ceiling: a shard that did not receive tests/e2e/ci-calibration.spec.cjs
+      # borrows the run's machine factor, the largest one any report measured,
+      # which is the conservative reading. --job/--load-log pair with the reports
+      # positionally, so all three lists are built in one order: unit, each shard,
+      # then formula_parity and bench.
+      jobs="--job test:unit=5"
+      logs="--load-log test-results/unit-load.log"
+      reports="test-results/unit-junit.xml"
+      for dir in test-results/shard-*; do
+        [ -d "$dir" ] || continue
+        index="${dir##*shard-}"
+        jobs="$jobs --job test:e2e-shard${index}=20"
+        logs="$logs --load-log ${dir}/e2e-load.log"
+        reports="$reports ${dir}/test-results.xml"
+      done
+      jobs="$jobs --job test:formula_parity=20 --job test:bench=5"
+      reports="$reports test-results/formula-parity-junit.xml test-results/bench-junit.xml"
+      # Unquoted on purpose: these are argument lists, assembled one flag at a time.
+      # shellcheck disable=SC2086
+      node scripts/check-slow-tests.cjs $jobs $logs --metrics-out test-durations.json $reports
+  artifacts:
+    when: always
+    paths:
+      - test-durations.json
+    expire_in: 1 week
+  allow_failure: false
+
+# =============================================================================
+# METRICS STAGE (per-job duration trend)
+# =============================================================================
+
+# Accumulates the per-job test durations from the performance gate on the
+# ``ci-output`` branch (JSONL history + rendered index.html) so regressions
+# show over time. Mirrors the ots:push_proofs pattern: fetch the branch,
+# append, render, push back. allow_failure keeps a transient push race from
+# reddening the pipeline; the next run catches the branch up.
+metrics:trend:
+  id_tokens:
+    PLEXICHAT_CI_OIDC:
+      aud: "plexichat-client-ci"
+  stage: metrics
+  timeout: 15m
+  image: ${ALPINE_NODE_IMAGE}
+  before_script:
+    - !reference [.script_guard, script]
+    - apk add --no-cache git
+    - git config --global user.email "ci@plexichat.com"
+    - git config --global user.name "Plexichat CI"
+  cache: {}
+  needs:
+    - performance:no_slow_tests
+  script:
+    # The ci-output branch only tracks ci-metrics.jsonl + index.html, so
+    # checking it out would delete scripts/ from the worktree.  Copy the
+    # publish script to /tmp first, and fetch the branch (CI only checks
+    # out the pipeline ref by default, so ci-output is not local).
+    - cp scripts/trend-publish.cjs /tmp/trend-publish.cjs
+    - git fetch origin ci-output || true
+    - |
+      if git rev-parse --verify origin/ci-output >/dev/null 2>&1; then
+        git checkout -B ci-output origin/ci-output
+      else
+        # The runner reuses the build directory between pipelines, so a previous
+        # run can leave a local ci-output branch behind -- and --orphan refuses
+        # to switch to a branch that already exists, which failed this job with
+        # "fatal: a branch named 'ci-output' already exists" while the remote
+        # had none. Drop the stale branch first.
+        git branch -D ci-output 2>/dev/null || true
+        git checkout --orphan ci-output
+        git rm -rf . 2>/dev/null || true
+      fi
+    - node /tmp/trend-publish.cjs merge --metrics test-durations.json --history ci-metrics.jsonl --out ci-metrics.jsonl
+    - node /tmp/trend-publish.cjs render --history ci-metrics.jsonl --out index.html --project "$CI_PROJECT_PATH" --gate 5.0
+    - |
+      git add ci-metrics.jsonl index.html
+      if git diff --cached --quiet; then
+        echo "No new metrics to commit"
+      else
+        git commit -m "CI metrics: $CI_COMMIT_SHORT_SHA"
+        PUSHED=0
+        for attempt in 1 2 3; do
+          if git push origin ci-output 2>/dev/null; then
+            PUSHED=1
+            break
+          fi
+          echo "push attempt $attempt failed; rebasing onto remote"
+          git pull --rebase origin ci-output 2>/dev/null || true
+        done
+        if [ "$PUSHED" != "1" ]; then
+          echo "WARN: ci-output push failed after retries (trend catches up next run)"
+        fi
+      fi
+  artifacts:
+    when: always
+    paths:
+      - index.html
+      - ci-metrics.jsonl
+    expire_in: 1 year
+  allow_failure: true
+
+# =============================================================================
+# BUILD STAGE (triggered on version tags only)
+# =============================================================================
+
+build:vite:
+  extends: .node_base
+  image: ${ALPINE_NODE_IMAGE}
+  stage: build
+  timeout: 1h
+  rules:
+    # Only run on version tags matching PEP 440 pattern (e.g., 1.0.0a52)
+    - if: '$CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+(?:(a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?(?:\+.+)?$/'
+  script:
+    - npm run build
+    # Fail the release if any compressible asset has no pre-built .gz twin:
+    # nginx's gzip_static silently falls back to the plain file otherwise, so
+    # a precompression regression would ship an uncompressed bundle with
+    # nothing red anywhere.
+    - node scripts/check-precompressed.cjs dist
+    # Bundle the dist into a single zip that the backend can fetch. A release
+    # job, so an apk install here is one download per tag; it replaces the
+    # 54s apt upgrade this job used to run just to obtain zip.
+    - apk add --no-cache zip
+    - (cd dist && zip -r ../dist.zip .)
+    - sha256sum dist.zip | awk '{print $1}' > dist.zip.sha256
+    - 'echo "dist.zip size: $(stat -c%s dist.zip) bytes"'
+    - 'echo "dist.zip sha256: $(cat dist.zip.sha256)"'
+  cache:
+    - *npm_cache
+  artifacts:
+    paths:
+      - dist/
+      - dist.zip
+      - dist.zip.sha256
+    expire_in: 90 days
+  needs: []
+  allow_failure: false
+
+# =============================================================================
+# TIMESTAMP STAGE (OpenTimestamps)
+# =============================================================================
+
+ots:timestamp_commit:
+  interruptible: false
+  stage: timestamp
+  timeout: 20m
+  image: python:3.14.8-slim-trixie
+  # A calendar submission of the commit sha: it reads no artifact and no test
+  # result, so it runs alongside everything else instead of after the tests.
+  needs: []
+  before_script:
+    - !reference [.script_guard, script]
+    - . scripts/apt-cache.sh
+    - apt_install git
+    - pip install --require-hashes -r requirements-ots.txt
+  cache:
+    - *apt_cache
+  script:
+    - |
+      python3 << 'PYEOF'
+      import hashlib, os, sys
+      from opentimestamps.core.timestamp import Timestamp, DetachedTimestampFile
+      from opentimestamps.core.op import OpSHA256
+      from opentimestamps.core.serialize import StreamSerializationContext
+      from opentimestamps.calendar import RemoteCalendar
+
+      commit_sha = os.environ["CI_COMMIT_SHA"]
+      project = os.environ["CI_PROJECT_PATH"].replace("/", "_")
+      sha256 = hashlib.sha256(commit_sha.encode()).digest()
+
+      stamp = Timestamp(sha256)
+      dtf = DetachedTimestampFile(OpSHA256(), stamp)
+
+      calendars = [
+          "https://ots.btc.catallaxy.com",
+          "https://a.calendar.opentimestamps.org",
+          "https://b.calendar.opentimestamps.org",
+      ]
+      for cal_url in calendars:
+          try:
+              cal = RemoteCalendar(cal_url)
+              cal_stamp = cal.submit(sha256, timeout=30)
+              dtf.timestamp.merge(cal_stamp)
+              print(f"Submitted to {cal_url}")
+              break
+          except Exception as e:
+              print(f"Calendar {cal_url} failed: {e}", file=sys.stderr)
+              continue
+
+      out_dir = "ots-proofs"
+      os.makedirs(out_dir, exist_ok=True)
+      out_path = os.path.join(out_dir, f"{project}_{commit_sha[:12]}.ots")
+      with open(out_path, "wb") as f:
+          ctx = StreamSerializationContext(f)
+          dtf.serialize(ctx)
+      print(f"Proof saved: {out_path} ({os.path.getsize(out_path)} bytes)")
+      PYEOF
+  artifacts:
+    paths:
+      - ots-proofs/
+    expire_in: never
+  rules:
+    - if: $CI_COMMIT_BRANCH == "master"
+    - if: '$CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+(?:(a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?(?:\+.+)?$/'
+  allow_failure: true
+
+ots:push_proofs:
+  id_tokens:
+    PLEXICHAT_CI_OIDC:
+      aud: "plexichat-client-ci"
+  interruptible: false
+  stage: test-and-release
+  timeout: 20m
+  image: python:3.14.8-slim-trixie
+  needs:
+    - ots:timestamp_commit
+  before_script:
+    - !reference [.script_guard, script]
+    - . scripts/apt-cache.sh
+    - apt_install git
+    - pip install --require-hashes -r requirements-ots.txt
+  cache:
+    - *apt_cache
+  script:
+    # The commit is stamped once, by ots:timestamp_commit, and the proof arrives
+    # here as that job's artifact (``needs`` downloads it before the script
+    # runs). This job used to stamp the commit a second time -- a second calendar
+    # submission and a second copy of the same Python block -- so the proof it
+    # pushed to the branch was not the proof in the artifact, and it then copied
+    # the artifact directory onto itself (``cp ots-proofs/*.ots ots-proofs/``,
+    # an error the ``|| true`` swallowed).
+    - |
+      PROJECT="$(printf '%s' "$CI_PROJECT_PATH" | tr '/' '_')"
+      SHORT_SHA="$(printf '%s' "$CI_COMMIT_SHA" | cut -c1-12)"
+      PROOF="ots-proofs/${PROJECT}_${SHORT_SHA}.ots"
+      if [ ! -s "$PROOF" ]; then
+        echo "FAIL: ots:timestamp_commit left no proof at $PROOF." >&2
+        echo "This job publishes what that one produced; fix it there." >&2
+        exit 1
+      fi
+      echo "Publishing $(stat -c%s "$PROOF") bytes from $PROOF"
+    - git config user.email "ci@plexichat.com"
+    - git config user.name "Plexichat CI"
+    - git fetch origin ci-output || true
+    - |
+      if git rev-parse --verify origin/ci-output >/dev/null 2>&1; then
+        git checkout -B ci-output origin/ci-output
+      else
+        git checkout --orphan ci-output
+        git rm -rf . 2>/dev/null || true
+      fi
+    - git add ots-proofs/
+    - |
+      if git diff --cached --quiet; then
+        echo "No new proofs to commit"
+      else
+        git commit -m "OTS proof: $CI_COMMIT_SHA"
+        PUSHED=0
+        for attempt in 1 2 3; do
+          if git push origin ci-output 2>/dev/null; then
+            PUSHED=1
+            break
+          fi
+          echo "push attempt $attempt failed; rebasing onto remote"
+          git pull --rebase origin ci-output 2>/dev/null || true
+        done
+        if [ "$PUSHED" != "1" ]; then
+          echo "FAIL: could not push the proof to the ci-output branch." >&2
+          echo "Pushing over HTTP with the job token needs 'Allow Git push requests" >&2
+          echo "to the repository' enabled for this project." >&2
+          exit 1
+        fi
+      fi
+  rules:
+    - if: $CI_COMMIT_BRANCH == "master"
+    - if: '$CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+(?:(a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?(?:\+.+)?$/'
+  allow_failure: true
+
+docker:nginx_bundle:
+  id_tokens:
+    PLEXICHAT_CI_OIDC:
+      aud: "plexichat-client-ci"
+  interruptible: false
+  stage: docker
+  timeout: 1h
+  image: docker:27
+  services:
+    - name: docker:27-dind
+      alias: docker
+      # This deployment serves the registry over plain HTTP only: nginx on
+      # the GitLab host listens on :80 (never :443) and the registry's own
+      # /v2/ challenge advertises the matching http realm
+      # ("http://gitlab.plexichat.com/jwt/auth"). A daemon that has not been
+      # told the registry is insecure answers every login with
+      # "server gave HTTP response to HTTPS client" -- which is why no
+      # release tag produced a client image.
+      command: ["--insecure-registry=registry.plexichat.com:80"]
+  variables:
+    DOCKER_TLS_CERTDIR: ""
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_BUILDKIT: "1"
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+(?:(a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?(?:\+.+)?$/'
+  # Start with the pipeline, not after the tests. The Dockerfile builds its own
+  # bundle in its builder stage (npm ci && npm run build), so this job needs no
+  # artifact from build:vite and nothing the test jobs produce: under stage
+  # ordering it sat behind the whole test stage for no reason, and on tag
+  # #2494 the release could not start until 09:20:56 for a 79s image build.
+  needs: []
+  script:
+    - |
+      set -euo pipefail
+      # "name:80", not "name": without an explicit port Docker tries https
+      # first, and the registry has no TLS listener at all.
+      REGISTRY_HOST="${CI_REGISTRY%:*}:80"
+      REGISTRY_IMAGE="${REGISTRY_HOST}/${CI_PROJECT_PATH}/nginx"
+      IMAGE_TAG="$REGISTRY_IMAGE:$CI_COMMIT_TAG"
+      IMAGE_LATEST="$REGISTRY_IMAGE:latest"
+      # The GitLab host is on a wireless link that drops out, which surfaces
+      # as transient 502s from the registry. Those are blips, not a failed
+      # release: retry login/push with a short backoff.
+      retry() {
+        for attempt in 1 2 3 4 5 6; do
+          if "$@"; then return 0; fi
+          echo "attempt ${attempt} failed; retrying in $((attempt * 5))s" >&2
+          sleep $((attempt * 5))
+        done
+        echo "FAIL: giving up on: $*" >&2
+        return 1
+      }
+      login() {
+        echo "$CI_REGISTRY_PASSWORD" | \
+          docker login --username "$CI_REGISTRY_USER" --password-stdin "$REGISTRY_HOST"
+      }
+      docker build -t "$IMAGE_TAG" -t "$IMAGE_LATEST" .
+      retry login
+      retry docker push "$IMAGE_TAG"
+      retry docker push "$IMAGE_LATEST"
+      # Docker Hub is best-effort: missing credentials (or a hub hiccup) must
+      # not fail a release whose own registry push already succeeded.
+      if [ -n "${DOCKER_HUB_TOKEN:-}" ] && [ -n "${DOCKER_HUB_USER:-}" ]; then
+        echo "Pushing to Docker Hub as $DOCKER_HUB_USER"
+        if echo "$DOCKER_HUB_TOKEN" | docker login --username "$DOCKER_HUB_USER" --password-stdin; then
+          docker tag "$IMAGE_TAG" "plexichat/plexichat-client:${CI_COMMIT_TAG}"
+          docker tag "$IMAGE_TAG" plexichat/plexichat-client:latest
+          docker push "plexichat/plexichat-client:${CI_COMMIT_TAG}" \
+            || echo "WARN: Docker Hub push of $CI_COMMIT_TAG failed"
+          docker push plexichat/plexichat-client:latest \
+            || echo "WARN: Docker Hub push of latest failed"
+        else
+          echo "WARN: Docker Hub login failed; skipping hub push"
+        fi
+      else
+        echo "Skipping Docker Hub push: DOCKER_HUB_TOKEN or DOCKER_HUB_USER not set"
+      fi
+
+# Apply the container-registry retention policy: keep the newest REGISTRY_KEEP
+# release builds of the nginx image and delete the older tags.
+#
+# This job used to run ``docker image ls`` on its own dind daemon, which never
+# holds the images the separate ``docker:nginx_bundle`` job builds and pushes,
+# so its tag list was always empty; and its alpha/beta/release split did not
+# match the ``a.X.Y-<build>`` tag scheme, so the "keep all releases" branch won
+# either way. It reported success for a cleanup that could not delete anything.
+#
+# Deleting a registry tag needs a token with the ``api`` scope, which
+# ``CI_JOB_TOKEN`` carries on some GitLab versions and not others: set
+# ``REGISTRY_CLEANUP_TOKEN`` (project access token, ``api`` scope, masked) when
+# the job reports that the API refused. allow_failure stays true because
+# retention is housekeeping rather than a correctness gate -- but the job now
+# fails (yellow) with the reason instead of pretending to clean.
+docker:cleanup_old_images:
+  interruptible: false
+  stage: docker
+  timeout: 20m
+  image: ${ALPINE_NODE_IMAGE}
+  before_script:
+    - !reference [.script_guard, script]
+  variables:
+    REGISTRY_KEEP: "5"
+    # The registry lives on the LAN host and this GitLab serves plain HTTP on
+    # :80; the bare CI_API_V4_URL is https, which no job container can dial.
+    # Without this override the script died on "fetch failed" before it could
+    # even try to authenticate, so the retention job never deleted anything.
+    CI_API_V4_URL: "http://gitlab.plexichat.com/api/v4"
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+(?:(a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?(?:\+.+)?$/'
+  script:
+    # The nginx image is published as ``<registry>/<project path>/nginx``, so the
+    # repository's path in the API is the project path with ``/nginx`` on it.
+    - node scripts/registry-cleanup.cjs --keep "$REGISTRY_KEEP" --path "${CI_PROJECT_PATH}/nginx"
+  allow_failure: true
+
+# =============================================================================
+# RELEASE STAGE (triggered on version tags only)
+# =============================================================================
+
+release:create_release:
+  id_tokens:
+    PLEXICHAT_CI_OIDC:
+      aud: "plexichat-client-ci"
+  interruptible: false
+  stage: release
+  timeout: 30m
+  image: curlimages/curl:latest
+  variables:
+    CI_API_V4_URL: "http://gitlab.plexichat.com/api/v4"
+  rules:
+    # Only run on version tags matching PEP 440 pattern (e.g., 1.0.0a52)
+    - if: '$CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+(?:(a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?(?:\+.+)?$/'
+  # This job runs the checksum verifier that decides what artifact a release
+  # publishes, yet it used to be the one job with no .script_guard: a swapped
+  # check-artifact-checksums.mjs could return success for a tampered dist.zip
+  # and the tag would still ship. Verify scripts/ before trusting the verifier.
+  before_script:
+    - !reference [.script_guard, script]
+  script:
+    # dist.zip arrives from build:vite; verify its sha256 sidecar before
+    # putting it in a release users download.
+    - node scripts/check-artifact-checksums.mjs --verify dist.zip
+    - |
+      # The container-registry images are listed on the project's packages
+      # page. The page lives on the GitLab WEB host (gitlab.plexichat.com),
+      # NOT the container-registry host (CI_REGISTRY = registry.plexichat.com).
+      # A direct image link like http://${CI_REGISTRY_IMAGE}/nginx:tag
+      # is a v2 API path that 404s in a browser. Use the web-UI URL.
+      PACKAGES_URL="https://gitlab.plexichat.com/plexichat/plexichat-client/container_registry/2"
+      DESC_TEXT="**Assets**: \`dist.zip\` contains the compiled Vite build.\n\n**Installation**: Extract to your Nginx document root and restart Nginx.\n\n**Download links**:\n- [dist.zip](${CI_PROJECT_URL}/-/jobs/artifacts/${CI_COMMIT_TAG}/raw/dist.zip?job=build:vite)\n- [dist.zip.sha256](${CI_PROJECT_URL}/-/jobs/artifacts/${CI_COMMIT_TAG}/raw/dist.zip.sha256?job=build:vite)\n- [Container Registry](${PACKAGES_URL})\n\nSee [Deployment Guide](../../blob/master/README.md#production-mode) for details."
+      PAYLOAD=$(printf '{\n  "tag_name": "%s",\n  "name": "Plexichat Client %s",\n  "description": "%s",\n  "assets": {\n    "links": [\n      { "name": "dist.zip", "url": "%s/-/jobs/artifacts/%s/raw/dist.zip?job=build:vite", "link_type": "other" },\n      { "name": "dist.zip.sha256", "url": "%s/-/jobs/artifacts/%s/raw/dist.zip.sha256?job=build:vite", "link_type": "other" },\n      { "name": "Container Registry", "url": "%s", "link_type": "other" }\n    ]\n  }\n}\n' \
+        "${CI_COMMIT_TAG}" \
+        "${CI_COMMIT_TAG}" \
+        "${DESC_TEXT}" \
+        "${CI_PROJECT_URL}" "${CI_COMMIT_TAG}" \
+        "${CI_PROJECT_URL}" "${CI_COMMIT_TAG}" \
+        "${PACKAGES_URL}")
+      # DELETE any prior release for this tag (404 is fine), then POST fresh.
+      # PUT /releases/:tag updates name/description but does NOT update
+      # assets.links (that's a separate sub-resource per link), so we
+      # recreate the whole release to guarantee the asset URLs are correct.
+      curl --silent --output /dev/null -X DELETE \
+        -H "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+        "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/releases/${CI_COMMIT_TAG}"
+      curl --fail-with-body --show-error -X POST \
+        -H "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+        -H "Content-Type: application/json" \
+        --data "${PAYLOAD}" \
+        "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/releases"
+  needs:
+    - build:vite
+    - docker:nginx_bundle
+  allow_failure: false
+
+create_merge_request:
+  id_tokens:
+    PLEXICHAT_CI_OIDC:
+      aud: "plexichat-client-ci"
+  stage: request-merge
+  timeout: 20m
+  image: alpine:latest
+  variables:
+    # The runner reaches this GitLab over the LAN on http -- that is what its
+    # clone_url is set to, and why every job can clone -- while https:// is
+    # terminated at the public edge and nothing in a job container can dial it.
+    # The bare CI_API_V4_URL is https, so this job failed on curl exit 7
+    # (connect) with every other job in the pipeline green; the release job
+    # below carries the same override for the same reason.
+    CI_API_V4_URL: "http://gitlab.plexichat.com/api/v4"
+  before_script:
+    # Twin of the backend's job, and the same dropped index fetch took the
+    # backend pipeline down there (see plexichat/.gitlab-ci.yml). Retry the
+    # fetch a few times and report an unreachable index as one, rather than
+    # letting apk call a dropped packet a missing package.
+    - |
+      for attempt in 1 2 3 4 5; do
+        if apk add --no-cache curl jq; then
+          break
+        fi
+        echo "apk add attempt ${attempt} failed; retrying in 5s" >&2
+        sleep 5
+      done
+      if ! command -v curl >/dev/null || ! command -v jq >/dev/null; then
+        echo "curl/jq still unavailable: the package index could not be fetched" >&2
+        exit 1
+      fi
+  script:
+    - |
+      API="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}"
+      AUTH="PRIVATE-TOKEN: ${PLEXICHAT_MR_PAT}"
+
+      # A dead token used to read as "no merge request yet": the API answers
+      # 401 with a JSON *object*, jq's `.[0].iid` errors on it, MR_IID came out
+      # empty, and the job exited 0 -- a green request-merge job that opened
+      # nothing. The backend's twin of this job did exactly that in pipeline
+      # #2030 after the group's PLEXICHAT_MR_PAT was revoked, so check the
+      # token first and fail by name when it has been rotated away.
+      STATUS=$(curl --silent --output /dev/null --write-out '%{http_code}' \
+        --header "$AUTH" "${API}/merge_requests?per_page=1")
+      if [ "$STATUS" != "200" ]; then
+        echo "FATAL: PLEXICHAT_MR_PAT rejected by the API (HTTP ${STATUS})" >&2
+        echo "Rotate the group CI variable, then retry this job." >&2
+        exit 1
+      fi
+
+      # Release gate. A green dev pipeline is not a release: before this gate
+      # existed, one afternoon of ordinary green dev pipelines put two merge
+      # requests into master (!3, !4). dev is merged only for a commit that
+      # carries this project's release tag, ``<stage>.<major>.<minor>-<build>``
+      # with stage in a/b/c/r -- the format the backend's
+      # src/api/schemas/version.py enforces and its versioning doc describes.
+      # Build markers such as ``a.1.0-build681`` are deliberately not release
+      # tags and do not count.
+      TAGS=$(curl --silent --fail --header "$AUTH" \
+        "${API}/repository/commits/${CI_COMMIT_SHA}/refs?type=tag") || {
+        echo "FATAL: could not read the tags on ${CI_COMMIT_SHA}" >&2
+        exit 1
+      }
+      RELEASE_TAG=$(echo "$TAGS" | jq -r '.[].name' \
+        | grep -E '^\d+\.\d+\.\d+(?:(a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?(?:\+.+)?$' | head -n 1 || true)
+      if [ -z "$RELEASE_TAG" ]; then
+        echo "No release tag <stage>.<major>.<minor>-<build> on ${CI_COMMIT_SHA}."
+        echo "Tags on this commit: $(echo "$TAGS" | jq -r '[.[].name] | join(", ")')"
+        echo "Nothing to release; dev is not merged into master."
+        exit 0
+      fi
+      echo "Releasing ${RELEASE_TAG} (${CI_COMMIT_SHA})"
+
+      # A release tag can be pushed on a commit that already reached master,
+      # leaving dev with nothing to merge. Asking for that merge request would
+      # fail the job by name over an empty diff, which is not a release
+      # failure, so check first and say so.
+      COMPARE=$(curl --silent --fail --header "$AUTH" \
+        "${API}/repository/compare?from=master&to=dev") || {
+        echo "FATAL: could not compare master and dev" >&2
+        exit 1
+      }
+      if [ "$(echo "$COMPARE" | jq -r '.commits | length')" = "0" ]; then
+        echo "dev has no commits that master lacks; nothing to merge."
+        exit 0
+      fi
+
+      echo "Creating merge request from dev to master..."
+      RESPONSE=$(curl --silent --request POST \
+        --header "$AUTH" \
+        --data "source_branch=dev" \
+        --data "target_branch=master" \
+        --data "title=Automated Release Merge" \
+        --data "remove_source_branch=false" \
+        "${API}/merge_requests")
+
+      MR_IID=$(echo "$RESPONSE" | jq -r '.iid // empty')
+
+      if [ -z "$MR_IID" ]; then
+        echo "MR creation returned: $(echo "$RESPONSE" | jq -r '.message // .')"
+        echo "Checking for existing MR from dev to master..."
+        if ! EXISTING=$(curl --silent --fail --header "$AUTH" \
+          "${API}/merge_requests?source_branch=dev&target_branch=master&state=opened"); then
+          echo "FATAL: could not list merge requests (API error)" >&2
+          exit 1
+        fi
+        # The response is an array only on success; anything else means the
+        # lookup failed, and saying so beats indexing into an error object.
+        MR_IID=$(echo "$EXISTING" | jq -r 'if type == "array" then (.[0].iid // empty) else empty end')
+        if [ -z "$MR_IID" ]; then
+          echo "FATAL: no open dev->master merge request, and creating one failed" >&2
+          exit 1
+        fi
+        echo "Found existing MR !$MR_IID"
+      else
+        echo "MR created: !$MR_IID"
+      fi
+
+      echo "Setting auto-merge (merge when pipeline succeeds)..."
+      curl --silent --request PUT \
+        --header "$AUTH" \
+        --data "merge_when_pipeline_succeeds=true" \
+        --data "should_remove_source_branch=false" \
+        "${API}/merge_requests/${MR_IID}/merge" | jq '.'
+  rules:
+    # A release tag pushed on a dev commit usually arrives after that commit's
+    # dev pipeline has run, so the tag pipeline is the one that can see it.
+    # Neither arm merges without the release-tag check in the script above.
+    - if: $CI_COMMIT_BRANCH == "dev"
+    - if: '$CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+(?:(a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?(?:\+.+)?$/'
+
+# Validate the master bundle, then mark the commit as a build.
+#
+# This job used to open with ``exit 0``: the validation never ran and the tag
+# was never created, so a master pipeline reported a green "production
+# validation suite" for a job that did nothing. The validation is now the build
+# the release is made from -- the same ``npm run build`` that ``build:vite``
+# runs on a release tag -- and the tag push is verified: a job whose product is
+# the tag has to fail when the tag cannot be created.
+#
+# The tag is a build marker (``<version prefix>-build<pipeline id>``), not a
+# release: it does not match the ``a.X.Y-N`` release pattern, and ``-o ci.skip``
+# keeps it from starting a pipeline of its own. The prefix is read from
+# ``package.json`` -- the same string the release tag and the published bundle
+# carry -- so a version bump moves the marker with it instead of leaving
+# ``a.1.0-build<n>`` on an ``a.2.0`` tree.
+validate_master_and_tag:
+  id_tokens:
+    PLEXICHAT_CI_OIDC:
+      aud: "plexichat-client-ci"
+  extends: .alpine_node_base
+  stage: test-and-release
+  timeout: 1h
+  before_script:
+    - !reference [.script_guard, script]
+    - apk add --no-cache git
+    - npm ci --prefer-offline --no-audit --no-fund
+  cache:
+    - *npm_cache
+  script:
+    - echo "Validating the master bundle..."
+    - npm run build
+    - |
+      # "1.0.0a133" -> 1.0.0a133-build<pipeline id>.
+      VERSION="$(node -p "require('./package.json').version")"
+      if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([abrc][0-9]+)?(\.post[0-9]+)?(\.dev[0-9]+)?(\+.+)?$'; then
+        echo "FAIL: could not read the client version (got '${VERSION}');" >&2
+        echo "refusing to mark master with a build marker built from it." >&2
+        exit 1
+      fi
+      BUILD_TAG="${VERSION}-build${CI_PIPELINE_IID}"
+      REPO_URL="http://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git"
+      # A retried job repeats its pipeline id, so the tag can already exist;
+      # that is the desired end state, not a failure.
+      if git ls-remote --tags "$REPO_URL" "refs/tags/${BUILD_TAG}" | grep -q .; then
+        echo "Tag ${BUILD_TAG} already exists; nothing to do"
+        exit 0
+      fi
+      git config user.email "automerge@plexichat.com"
+      git config user.name "Plexichat automerge dev into master"
+      git tag -a "$BUILD_TAG" -m "$(git log -1 --pretty=%B)"
+      if git push "$REPO_URL" "$BUILD_TAG" -o ci.skip; then
+        echo "Tagged ${CI_COMMIT_SHA} as ${BUILD_TAG}"
+      else
+        echo "FAIL: could not push ${BUILD_TAG}." >&2
+        echo "Pushing over HTTP with the job token needs 'Allow Git push requests" >&2
+        echo "to the repository' enabled for this project; otherwise put a project" >&2
+        echo "access token with the 'api' scope in a masked variable and use it here." >&2
+        exit 1
+      fi
+  rules:
+    - if: $CI_COMMIT_BRANCH == "master"
+
+# The shipped nginx server block, executed rather than read as text.
+#
+# docker/nginx/default.conf.template decides what every deployment answers for
+# /config.js: whether a CDN may store it, whether a stale `.gz` twin wins, and
+# whether the bundle stays compressed. The unit tests can pin the presence of a
+# directive but not its effect, and each of those failures has shipped once --
+# a.1.0-124 served from a running a.1.0-131, config.js edge-cached for four
+# hours, a bundle served uncompressed. This builds the template into the same
+# nginx base image the Dockerfile uses (so the entrypoint renders it exactly as
+# at container start) and asks the running server.
+#
+# dind is needed because it starts a container; the TLS variables mirror
+# docker:nginx_bundle. PLEXICHAT_DOCKER_TEST makes a missing daemon a failure
+# here instead of the suite's local skip.
+test:nginx_served_config:
+  stage: test
+  timeout: 20m
+  image: docker:27-cli
+  services:
+    - name: docker:27-dind
+      alias: docker
+  variables:
+    DOCKER_TLS_CERTDIR: ""
+    DOCKER_HOST: tcp://docker:2375
+    PLEXICHAT_DOCKER_TEST: "1"
+  # No needs: this job builds its own dind container from the template and reads
+  # nothing the security stage produces. Without it, it waits for that stage to
+  # empty out -- pipeline #2502 started it at 11:45:18, the moment
+  # security:sast (411s) finished, and it then ran 97s while every other job but
+  # the gate was already done.
+  needs: []
+  before_script:
+    - apk add --no-cache bash openssl
+  script:
+    - bash tests/docker/nginx-served-config.sh
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH

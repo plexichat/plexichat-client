@@ -1,0 +1,411 @@
+/**
+ * Plexichat Members Feature Styles
+ */
+
+/* ==================== Members Sidebar Scrollbar ====================
+   The global 6px scrollbar thumb (utilities/effects.css) is painted at only
+   14% white, which lands near 1.5:1 against this panel's --bg-primary surface
+   in every dark theme — below the 3:1 WCAG 2.2 SC 1.4.11 floor for a UI
+   component, so the member list gives no visible cue that it scrolls. Use an
+   existing ink token so the thumb stays theme-aware; the id selector outranks
+   the global `body ::-webkit-scrollbar-thumb` and `body.theme-next` rules. */
+#members-sidebar::-webkit-scrollbar-thumb {
+    background: var(--text-muted);
+}
+
+/* ==================== Member Item ==================== */
+.member-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: var(--sq-sm);
+    corner-shape: var(--corner-smoothing);
+    cursor: pointer;
+    transition: background var(--dur-fast) var(--ease-out);
+    margin-bottom: 2px;
+}
+
+.member-item:hover {
+    background: var(--bg-hover);
+}
+
+.member-name {
+    flex: 1;
+    min-width: 0;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ==================== Member Avatar with Presence ==================== */
+.member-avatar {
+    position: relative;
+}
+
+.member-item .member-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--sq-sm);
+    corner-shape: var(--corner-smoothing);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+/* Offline members recede: desaturated avatar and muted name */
+.member-item:has(.presence-dot.offline) .member-avatar {
+    filter: saturate(0.55);
+    opacity: 0.85;
+}
+
+.member-item:has(.presence-dot.offline) .member-name {
+    color: var(--text-muted);
+}
+
+.member-avatar .presence-dot {
+    position: absolute;
+    bottom: -2px;
+    right: -2px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 2px solid var(--bg-secondary);
+    background: var(--text-muted);
+}
+
+/* The dot halo must match the surface behind it (members sidebar) */
+.members-sidebar .member-item .presence-dot {
+    border-color: var(--bg-primary);
+}
+
+.member-avatar .presence-dot.online { background: var(--success); }
+.member-avatar .presence-dot.idle { background: var(--warning); }
+.member-avatar .presence-dot.dnd { background: var(--error); }
+.member-avatar .presence-dot.offline { background: var(--text-muted); }
+.member-avatar .presence-dot.invisible { background: var(--text-muted); }
+
+/* ==================== Member Status Indicator ==================== */
+.member-status {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--text-muted);
+    flex-shrink: 0;
+}
+
+.member-status.online { background: var(--success); }
+.member-status.away { background: var(--warning); }
+.member-status.busy { background: var(--error); }
+.member-status.offline { background: var(--text-muted); }
+
+/* Forced-colors mode (Windows High Contrast) collapses every author
+   background to one system colour, which makes presence dots indistinguishable.
+   Map each state to a distinct system colour and keep a CanvasText edge so the
+   dot is visible against its halo/avatar. Normal theming is untouched. */
+@media (forced-colors: active) {
+    .member-avatar .presence-dot,
+    .member-status {
+        border: 1px solid CanvasText;
+        background: Canvas;
+    }
+
+    .member-avatar .presence-dot.online,
+    .member-status.online {
+        background: Highlight;
+    }
+
+    .member-avatar .presence-dot.idle,
+    .member-avatar .presence-dot.away,
+    .member-status.away {
+        background: LinkText;
+    }
+
+    .member-avatar .presence-dot.dnd,
+    .member-status.busy {
+        background: ButtonText;
+    }
+
+    .member-avatar .presence-dot.offline,
+    .member-avatar .presence-dot.invisible,
+    .member-status.offline {
+        background: GrayText;
+    }
+}
+
+/* ==================== Member List in Modal ==================== */
+.member-list-modal {
+    max-height: 400px;
+    overflow-y: auto;
+}
+
+.member-list-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    border-radius: var(--sq-sm);
+    corner-shape: var(--corner-smoothing);
+    transition: var(--transition);
+}
+
+.member-list-item:hover {
+    background: var(--bg-hover);
+}
+
+.member-list-item .member-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: var(--sq-sm);
+    corner-shape: var(--corner-smoothing);
+    background: var(--accent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.member-list-item .member-info {
+    flex: 1;
+
+    /* The name inside is nowrap; without this the flex child's automatic
+       minimum size keeps it as wide as the full name, pushing .member-actions
+       out of the row. Same shrink guard as .role-main / .role-info below. */
+    min-width: 0;
+}
+
+.member-list-item .member-name {
+    font-weight: 500;
+}
+
+.member-list-item .member-role {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+.member-list-item .member-actions {
+    display: flex;
+    gap: 4px;
+}
+
+/* ==================== Roles ==================== */
+.roles-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: var(--space-md);
+}
+
+.roles-header h3 {
+    font-size: var(--text-base);
+    font-weight: 600;
+}
+
+.roles-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+}
+
+.roles-list .loading,
+.roles-list .error,
+.roles-list .empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-lg) var(--space-md);
+    text-align: center;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    gap: var(--space-sm);
+}
+
+.role-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    background: var(--bg-primary);
+    border-radius: var(--radius);
+    transition: var(--transition);
+}
+
+.role-item:hover {
+    background: var(--bg-hover);
+}
+
+.role-color {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--text-muted);
+    flex-shrink: 0;
+}
+
+
+/* The server-settings Roles list emits `.role-dot` -- an empty span whose
+   inline `color` carries the role's #RRGGBB -- and `.role-count`, but neither
+   class had a rule anywhere in the cascade: the chip was a zero-size box, so
+   the role colour never appeared, and the permission count ran as plain
+   undifferentiated inline text. Paint the chip from currentColor so the inline
+   role colour wins, give it a fixed round box that cannot shrink, and give the
+   count the muted metadata treatment the other role lists use. Markup,
+   colours and spacing tokens are otherwise untouched. */
+.role-dot {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: currentColor;
+    flex-shrink: 0;
+}
+
+.role-count {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+.role-name {
+    font-weight: 500;
+    max-width: 240px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.role-item .badge {
+    font-size: var(--text-2xs);
+    padding: 2px 6px;
+    background: var(--bg-tertiary);
+    border-radius: 4px;
+    color: var(--text-muted);
+}
+
+.role-main {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 1;
+    min-width: 0;
+}
+
+.role-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.role-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.role-meta {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+.tag {
+    font-size: var(--text-2xs);
+    padding: 2px 6px;
+    background: var(--bg-tertiary);
+    border-radius: 4px;
+    color: var(--text-muted);
+}
+
+.role-actions {
+    display: flex;
+    gap: 4px;
+    opacity: 0;
+    transition: var(--transition);
+}
+
+.role-item:hover .role-actions {
+    opacity: 1;
+}
+
+.role-actions .icon-btn {
+    padding: 6px;
+}
+
+.role-actions .icon-btn svg {
+    width: 16px;
+    height: 16px;
+}
+
+/* ==================== Member Roles Modal ==================== */
+.member-info-brief {
+    margin-bottom: var(--space-md);
+    padding-bottom: var(--space-sm);
+    border-bottom: 1px solid var(--border);
+}
+
+#role-modal-username {
+    font-weight: 600;
+    font-size: var(--text-lg);
+    color: var(--text-primary);
+}
+
+.roles-selection-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    max-height: 300px;
+    overflow-y: auto;
+
+    /* Reserve the global 6px scrollbar gutter up front. This is the role
+       picker's fixed-height scroll viewport (max-height 300px, 4px padding);
+       each .role-selection-item row is a space-between flex row whose checkbox
+       is pushed to the right edge. Without a stable gutter the global 6px bar
+       (utilities/effects.css) either paints over that checkbox on overlay-
+       scrollbar platforms or pops in on first overflow and shifts it 6px on
+       classic-scrollbar platforms. Gutter-only: the 300px cap, padding and
+       row layout stay intact. */
+    scrollbar-gutter: stable;
+    padding: var(--space-xs);
+}
+
+.role-selection-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    background: var(--bg-primary);
+    border: 1px solid transparent;
+    border-radius: var(--sq-sm);
+    corner-shape: var(--corner-smoothing);
+    cursor: pointer;
+    transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+.role-selection-item:hover {
+    background: var(--bg-hover);
+}
+
+.role-selection-item.active {
+    background: var(--surface-selected);
+    border-color: var(--accent);
+}
+
+.role-selection-item span {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.8125rem;
+    color: var(--text-primary);
+}
+
+.role-selection-item input[type="checkbox"] {
+    cursor: pointer;
+    accent-color: var(--accent);
+    flex-shrink: 0;
+}

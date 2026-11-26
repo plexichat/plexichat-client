@@ -1,0 +1,881 @@
+/* Suite workspace layout fixes — cross-cutting rules for the full-page
+ * PlexiSuite workspaces (PlexiScribe / PlexiScript / PlexiBoard / PlexiSum,
+ * plus the Stash-style content workspaces).
+ *
+ * Loaded (and therefore only needed) when a suite workspace is actually
+ * mounted: imported by src/js/suite/shared/artifact-workspace.js and
+ * src/js/suite/apps/plexisum/workspace.js.
+ *
+ * Problems fixed here:
+ *   1. Workspace pages did not own their container height: the embedded
+ *      editors collapsed (~195px host, ~53px editor, 69px whiteboard canvas)
+ *      whenever the shell-level "workspace mode" height chain was incomplete.
+ *   2. Workspace pages could neither fill the viewport nor scroll their
+ *      overflow (header rows + Rename/Delete/Export actions pushed content
+ *      out of view).
+ *
+ * These rules are additive and scoped: they never override design tokens and
+ * they leave chat/artifact-modal surfaces untouched.
+ */
+
+/* ── 1. Every full-page suite workspace is a flex column that owns its
+ *      container height: header fixed on top, content below it.
+ *      (The doubled class bumps specificity above launcher.css's
+ *      ``display: grid`` regardless of stylesheet injection order.) ────── */
+.plexisuite-domain-workspace.plexisuite-domain-workspace {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.plexisuite-domain-workspace > .plexisuite-workspace-heading,
+.plexisuite-domain-workspace > .plexisum-toolbar,
+.plexisuite-domain-workspace > .plexistash-toolbar {
+    flex: 0 0 auto;
+}
+
+/* Inside the fixed-viewport shell ("workspace mode") the workspace fills the
+ * remaining lane instead of growing the page; long metadata/content scrolls
+ * inside the workspace. Editor-backed surfaces opt out of page scrolling
+ * because their internal panes own the scroll. */
+.plexisuite-shell.plexisuite-workspace-mode .plexisuite-domain-workspace {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.plexisuite-shell.plexisuite-workspace-mode .plexisuite-artifact-workspace,
+.plexisuite-shell.plexisuite-workspace-mode .plexisum-workspace {
+    overflow-y: hidden;
+}
+
+/* ── 2. Artifact editor hosts (PlexiScribe / PlexiScript / PlexiBoard):
+ *      the host must get the entire viewport section below the header. The
+ *      floor keeps the editor usable even if an ancestor height chain is
+ *      broken (e.g. shell classes not applied yet or restructured). Doubled
+ *      class outranks launcher.css's ``min-height: 0`` on the same host. ── */
+.plexisuite-artifact-editor-host.plexisuite-artifact-editor-host {
+    flex: 1 1 auto;
+    min-height: max(360px, 60vh);
+}
+
+@media (height <= 700px) {
+    /* Short viewports: don't let the floor exceed the available column and
+     * clip the status bar behind overflow:hidden. */
+    .plexisuite-artifact-editor-host.plexisuite-artifact-editor-host {
+        min-height: max(280px, 50vh);
+    }
+}
+
+/* Whatever panel landed in the host stretches to fill it. The ArtifactPanel's
+ * own `.artifact-panel-embedded` rule already forces width/height 100%; the
+ * flex sizing makes that robust even when percentage resolution against a
+ * flex-derived host fails (same Chrome behavior documented for Univer). */
+.plexisuite-artifact-editor-host > .artifact-panel {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+/* Inner editing areas of each dedicated editor: toolbars/tabs stay fixed at
+ * the top of the embedded panel; the actual editor surface takes the rest. */
+.artifact-panel-embedded .artifact-panel-body > .plexiscript-file-tabs,
+.artifact-panel-embedded .artifact-panel-body > .whiteboard-toolbar,
+.artifact-panel-embedded .artifact-panel-body > .plexiscribe-ribbon {
+    flex: 0 0 auto;
+}
+
+.artifact-panel-embedded .artifact-panel-body > .plexiscript-container,
+.artifact-panel-embedded .artifact-panel-body > .whiteboard-stage,
+.artifact-panel-embedded .artifact-panel-body > .plexiscribe-page-container {
+    flex: 1 1 auto;
+    min-height: 120px;
+}
+
+/* ── 3. PlexiSum workbook workspace: same guarantee — toolbar chrome fixed,
+ *      grid area fills. The Univer host is absolutely filled by its own
+ *      stylesheet; this only ensures its box gets real height.
+ *
+ *      NOTE: no `min-height: 0` here. The grid host carries deliberate
+ *      height floors (320px from plexisum.css / plexisum-univer.css, 480px
+ *      on narrow viewports from launcher.css) that exist precisely because
+ *      Univer's inner canvas collapses to a ~2px strip when its host is
+ *      allowed to shrink to nothing. A `min-height: 0` reset in this
+ *      stylesheet outranks all of them (this file is injected after the
+ *      entry CSS) and silently re-introduced that collapse. The floors plus
+ *      the workspace's own `overflow-y: auto` keep the sheet usable and the
+ *      chrome above it reachable by scrolling. ────────────────────────── */
+.plexisuite-shell.plexisuite-workspace-mode .plexisum-grid-host {
+    flex: 1 1 auto;
+}
+
+/* ── 4. PlexiSum UX surfaces: mapping wizard, conflict resolver, offline
+ *      queue and formula-error tooltips. All are scoped by their own class so
+ *      they cannot leak into chat or artifact-modal surfaces. ────────────── */
+.plexisum-import-wizard,
+.plexisum-conflict-resolver {
+    position: fixed;
+    inset: 0;
+    z-index: 1100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgb(0 0 0 / 55%);
+}
+
+.piw-dialog,
+.psr-dialog {
+    width: min(960px, 94vw);
+    max-height: 88vh;
+    overflow-y: auto;
+    padding: 1.25rem;
+    border-radius: 8px;
+    background: var(--bg-secondary, #fff);
+    color: var(--text-primary, #222);
+    box-shadow: 0 16px 48px rgb(0 0 0 / 30%);
+}
+
+.piw-heading h2,
+.psr-heading h2 {
+    margin: 0 0 0.25rem;
+    font-size: 1.25rem;
+}
+
+.piw-subtitle,
+.psr-subtitle {
+    margin: 0 0 1rem;
+    color: var(--text-secondary, #666);
+    font-size: 0.9rem;
+}
+
+.piw-header-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-bottom: 0.75rem;
+    font-size: 0.9rem;
+}
+
+.piw-columns {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 0.6rem;
+    margin-bottom: 1rem;
+}
+
+.piw-column-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 0.6rem;
+    border: 1px solid var(--border, #ccc);
+    border-radius: 6px;
+}
+
+.piw-column-name {
+    font-weight: 600;
+    font-size: 0.9rem;
+}
+
+.piw-column-name-input,
+.piw-column-type {
+    width: 100%;
+    padding: 0.35rem 0.5rem;
+    border: 1px solid var(--border, #ccc);
+    border-radius: 4px;
+    background: var(--bg-primary, #fff);
+    color: inherit;
+    font-size: 0.9rem;
+}
+
+.piw-confidence {
+    color: var(--text-tertiary, #888);
+    font-size: 0.75rem;
+}
+
+.piw-preview {
+    max-height: 240px;
+    overflow: auto;
+    margin-bottom: 0.75rem;
+    border: 1px solid var(--border, #ccc);
+    border-radius: 6px;
+}
+
+.piw-preview-caption,
+.piw-error-caption {
+    padding: 0.4rem 0.6rem;
+    font-weight: 600;
+    font-size: 0.85rem;
+}
+
+.piw-preview-table,
+.psr-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+}
+
+.piw-preview-table th,
+.piw-preview-table td,
+.psr-table th,
+.psr-table td {
+    padding: 0.35rem 0.5rem;
+    border-bottom: 1px solid var(--border, #ddd);
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+.piw-preview-table td.is-error {
+    background: rgb(220 38 38 / 12%);
+    text-decoration: underline dotted var(--danger, #c00);
+}
+
+.piw-errors {
+    max-height: 180px;
+    overflow-y: auto;
+    margin-bottom: 0.75rem;
+}
+
+.piw-error-item,
+.psr-audit-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.3rem 0.5rem;
+    font-size: 0.85rem;
+}
+
+.piw-error-item.is-error {
+    color: var(--danger, #c00);
+}
+
+.piw-error-item.is-info {
+    color: var(--text-secondary, #666);
+}
+
+.piw-footer,
+.psr-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border, #ddd);
+}
+
+.psr-bulk {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+}
+
+.psr-count {
+    margin-left: auto;
+    color: var(--text-secondary, #666);
+    font-size: 0.85rem;
+}
+
+.psr-row.is-local .psr-local,
+.psr-row.is-server .psr-server {
+    outline: 2px solid var(--accent, #4a90e2);
+    outline-offset: -2px;
+}
+
+.psr-actions {
+    white-space: nowrap;
+}
+
+.psr-choice {
+    padding: 0.25rem 0.45rem;
+    margin-right: 0.25rem;
+    border: 1px solid var(--border, #ccc);
+    border-radius: 4px;
+    background: var(--bg-tertiary, #f5f5f5);
+    color: inherit;
+    font-size: 0.8rem;
+}
+
+.psr-choice.is-active {
+    background: var(--accent, #4a90e2);
+    color: var(--bg-primary, #fff);
+    box-shadow: inset 0 -2px 0 var(--accent, #4a90e2);
+}
+
+.psr-audit {
+    max-height: 140px;
+    overflow-y: auto;
+    margin: 0.5rem 0 0.75rem;
+    padding-left: 1.5rem;
+    font-size: 0.8rem;
+    color: var(--text-secondary, #666);
+}
+
+/* Offline operation queue: pinned under the toolbar, never covers the grid. */
+.plexisum-offline-panel {
+    flex: 0 0 auto;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--border, #ddd);
+    background: var(--bg-tertiary, #f5f5f5);
+    color: var(--text-primary, #222);
+    font-size: 0.85rem;
+}
+
+.poff-header,
+.poff-footer {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.poff-status {
+    font-weight: 600;
+}
+
+.poff-status.is-offline {
+    color: var(--warning, #b8860b);
+}
+
+.poff-status.is-reconnecting {
+    color: var(--accent, #4a90e2);
+}
+
+.poff-status.is-online {
+    color: var(--success, #2e7d32);
+}
+
+.poff-count {
+    margin-right: auto;
+    color: var(--text-secondary, #666);
+}
+
+.poff-list {
+    max-height: 140px;
+    overflow-y: auto;
+    margin: 0.4rem 0;
+    padding-left: 1.25rem;
+
+    /* Reserve the global 6px scrollbar gutter up front. The list has no right
+       padding and each row is a zero-horizontal-padding flex row whose detail
+       column uses `margin-right: auto`, pushing the Retry button to the very
+       content edge. Without the gutter the bar paints over that button on
+       overlay-scrollbar platforms or pops in and shifts it 6px on classic ones.
+       Gutter-only: the 140px cap, left inset and row layout stay intact. */
+    scrollbar-gutter: stable;
+}
+
+.poff-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.2rem 0;
+}
+
+.poff-item.is-failed .poff-detail {
+    color: var(--danger, #c00);
+}
+
+.poff-type {
+    font-family: var(--font-mono, monospace);
+    font-size: 0.8rem;
+}
+
+.poff-detail {
+    margin-right: auto;
+    color: var(--text-secondary, #666);
+}
+
+/* Formula error tooltips — explanation, fixes and jump-to-cause links. */
+.plexisum-formula-error-tooltip {
+    position: fixed;
+    z-index: 1200;
+    width: min(340px, 90vw);
+    max-height: 60vh;
+    overflow-y: auto;
+    padding: 0.75rem;
+    border: 1px solid var(--border, #ccc);
+    border-radius: 6px;
+    background: var(--bg-secondary, #fff);
+    color: var(--text-primary, #222);
+    box-shadow: 0 10px 30px rgb(0 0 0 / 25%);
+    font-size: 0.85rem;
+    pointer-events: auto;
+}
+
+.pserr-code {
+    display: inline-block;
+    padding: 0.1rem 0.35rem;
+    margin-right: 0.4rem;
+    border-radius: 3px;
+    background: var(--danger, #c00);
+
+    /* White on the dark-theme --danger fill is only ~3.43:1, below WCAG AA's
+       4.5:1 for the 0.8rem (12.8px) error code. Use the theme-aware page ink,
+       as .btn-danger / .owner-badge do: near-black on the light danger fill
+       of the dark themes and near-white on the darkened light-theme fill,
+       clearing AA everywhere without changing the fill. A constant black
+       fails the light theme (~3.19:1), so the themed token is required. */
+    color: var(--bg-primary);
+    font-family: var(--font-mono, monospace);
+    font-size: 0.8rem;
+}
+
+.pserr-summary,
+.pserr-section ul {
+    margin: 0.4rem 0;
+    padding-left: 1.2rem;
+}
+
+.pserr-section > span,
+.pserr-jumps > span {
+    display: block;
+    font-weight: 600;
+    font-size: 0.8rem;
+    color: var(--text-secondary, #666);
+}
+
+.pserr-jump {
+    display: block;
+    width: 100%;
+    padding: 0.25rem 0.4rem;
+    margin-top: 0.25rem;
+    border: 1px solid var(--border, #ccc);
+    border-radius: 4px;
+    background: var(--bg-tertiary, #f5f5f5);
+    color: inherit;
+    text-align: left;
+    font-size: 0.8rem;
+}
+
+.pserr-jump:hover,
+.pserr-jump:focus-visible {
+    border-color: var(--accent, #4a90e2);
+    color: var(--accent, #4a90e2);
+}
+
+/* Cross-sheet find & replace panel in the local PlexiSum viewer. */
+.plexisum-search-replace {
+    position: fixed;
+    inset: 0;
+    z-index: 1100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgb(0 0 0 / 55%);
+}
+
+.psch-dialog {
+    width: min(780px, 94vw);
+    max-height: 88vh;
+    overflow-y: auto;
+    padding: 1.25rem;
+    border-radius: 8px;
+    background: var(--bg-secondary, #fff);
+    color: var(--text-primary, #222);
+    box-shadow: 0 16px 48px rgb(0 0 0 / 30%);
+}
+
+.psch-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.psch-heading h2 {
+    margin: 0 0 0.75rem;
+    font-size: 1.25rem;
+}
+
+.psch-fields,
+.psch-options,
+.psch-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+}
+
+.psch-fields label {
+    display: flex;
+    flex: 1 1 240px;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: 0.85rem;
+}
+
+.psch-fields input {
+    padding: 0.4rem 0.5rem;
+    border: 1px solid var(--border, #ccc);
+    border-radius: 4px;
+    background: var(--bg-primary, #fff);
+    color: inherit;
+    font-size: 0.9rem;
+}
+
+.psch-options label {
+    font-size: 0.85rem;
+}
+
+.psch-scope {
+    padding: 0.3rem 0.4rem;
+    border: 1px solid var(--border, #ccc);
+    border-radius: 4px;
+    background: var(--bg-primary, #fff);
+    color: inherit;
+    font-size: 0.85rem;
+}
+
+.psch-status {
+    margin-bottom: 0.75rem;
+    color: var(--text-secondary, #666);
+    font-size: 0.85rem;
+}
+
+.psch-results,
+.psch-preview {
+    max-height: 220px;
+    overflow-y: auto;
+    margin-bottom: 0.75rem;
+    border: 1px solid var(--border, #ddd);
+    border-radius: 6px;
+    padding: 0.5rem 0.75rem;
+}
+
+.psch-results h3,
+.psch-preview h3 {
+    margin: 0 0 0.4rem;
+    font-size: 0.95rem;
+}
+
+.psch-match-list {
+    margin: 0;
+    padding-left: 1.2rem;
+}
+
+.psch-match-item {
+    display: flex;
+    gap: 0.5rem;
+    align-items: baseline;
+    padding: 0.15rem 0;
+    font-size: 0.85rem;
+}
+
+.psch-jump {
+    padding: 0.1rem 0.3rem;
+    border: 1px solid var(--border, #ccc);
+    border-radius: 3px;
+    background: var(--bg-tertiary, #f5f5f5);
+    color: var(--accent, #4a90e2);
+    font-size: 0.85rem;
+}
+
+.psch-excerpt {
+    color: var(--text-secondary, #666);
+    overflow-wrap: anywhere;
+}
+
+.psch-preview-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+}
+
+.psch-preview-table th,
+.psch-preview-table td {
+    padding: 0.3rem 0.4rem;
+    border-bottom: 1px solid var(--border, #ddd);
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+/* ── 5. Export dialog: format + scope selection ──────────────────────────── */
+.plexisum-export-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1120;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgb(0 0 0 / 55%);
+}
+
+.plexisum-export-dialog {
+    width: min(520px, 94vw);
+    max-height: 88vh;
+    overflow-y: auto;
+    padding: 1.25rem;
+    border-radius: 8px;
+    background: var(--bg-secondary, #fff);
+    color: var(--text-primary, #222);
+    box-shadow: 0 16px 48px rgb(0 0 0 / 30%);
+}
+
+.plexisum-export-dialog:focus {
+    outline: none;
+}
+
+.plexisum-export-subtitle,
+.plexisum-export-summary {
+    color: var(--text-secondary, #666);
+    font-size: 0.9rem;
+}
+
+.plexisum-export-group {
+    margin: 0 0 1rem;
+    padding: 0.75rem;
+    border: 1px solid var(--border, #ddd);
+    border-radius: 6px;
+}
+
+.plexisum-export-group legend {
+    padding: 0 0.3rem;
+    font-weight: 600;
+}
+
+.plexisum-export-option {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.3rem 0;
+    cursor: pointer;
+}
+
+.plexisum-export-option small {
+    flex-basis: 100%;
+    padding-left: 1.4rem;
+    color: var(--text-secondary, #666);
+}
+
+.plexisum-export-option:has(input:disabled) {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.plexisum-export-filename {
+    display: block;
+    margin-bottom: 0.75rem;
+    font-size: 0.9rem;
+}
+
+.plexisum-export-filename input {
+    display: block;
+    width: 100%;
+    margin-top: 0.25rem;
+    padding: 0.4rem 0.5rem;
+    border: 1px solid var(--border, #ccc);
+    border-radius: 4px;
+}
+
+.plexisum-export-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-top: 1rem;
+}
+
+/* ── 6. Collaborator presence + cursor badges ───────────────────────────── */
+.plexisum-presence {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    align-items: center;
+}
+
+.plexisum-presence-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    max-width: 16rem;
+    padding: 0.15rem 0.45rem;
+    border: 1px solid var(--collaborator-color, var(--border, #ccc));
+    border-radius: 999px;
+    font-size: 0.8rem;
+    overflow-wrap: anywhere;
+}
+
+.plexisum-presence-dot {
+    flex: 0 0 auto;
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 50%;
+    background: var(--collaborator-color, var(--accent, #4a90e2));
+}
+
+.plexisum-collab-cursors {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+}
+
+.plexisum-collab-cursor {
+    position: absolute;
+    top: 0.4rem;
+    left: 0.4rem;
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+    max-width: 16rem;
+    padding: 0.15rem 0.4rem;
+    border-left: 3px solid var(--collaborator-color, var(--accent, #4a90e2));
+    border-radius: 3px;
+    background: var(--bg-secondary, #fff);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
+    font-size: 0.78rem;
+    overflow-wrap: anywhere;
+}
+
+.plexisum-collab-cursor-name {
+    font-weight: 600;
+    color: var(--collaborator-color, var(--text-primary, #222));
+}
+
+.plexisum-collab-cursor-cell {
+    color: var(--text-secondary, #666);
+}
+
+/* ── 7. Selection statistics strip ──────────────────────────────────────── */
+.plexisum-selection-stats {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    gap: 0.35rem 1rem;
+    align-items: center;
+    padding: 0.2rem 0.75rem;
+    border-top: 1px solid var(--border, #ddd);
+    background: var(--bg-tertiary, #f7f7f7);
+    color: var(--text-secondary, #555);
+    font-size: 0.8rem;
+}
+
+.psst-range {
+    font-weight: 600;
+    color: var(--text-primary, #222);
+}
+
+.psst-count,
+.psst-sum,
+.psst-average {
+    white-space: nowrap;
+}
+
+/* ── 8. Keyboard shortcut help ──────────────────────────────────────────── */
+.plexisum-shortcut-help {
+    position: fixed;
+    inset: 0;
+    z-index: 1130;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgb(0 0 0 / 55%);
+}
+
+.pssh-dialog {
+    width: min(640px, 94vw);
+    max-height: 88vh;
+    overflow-y: auto;
+    padding: 1.25rem;
+    border-radius: 8px;
+    background: var(--bg-secondary, #fff);
+    color: var(--text-primary, #222);
+    box-shadow: 0 16px 48px rgb(0 0 0 / 30%);
+}
+
+.pssh-dialog:focus {
+    outline: none;
+}
+
+.pssh-group h3 {
+    margin: 1rem 0 0.35rem;
+    font-size: 0.95rem;
+}
+
+.pssh-group dl {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.3rem 1rem;
+    margin: 0;
+    font-size: 0.85rem;
+}
+
+.pssh-group dt {
+    color: var(--text-primary, #222);
+}
+
+.pssh-group dd {
+    margin: 0;
+    text-align: right;
+}
+
+.pssh-group kbd {
+    padding: 0.1rem 0.35rem;
+    border: 1px solid var(--border, #ccc);
+    border-radius: 3px;
+    background: var(--bg-tertiary, #f5f5f5);
+    font-family: inherit;
+    font-size: 0.8rem;
+    white-space: nowrap;
+}
+
+.pssh-close {
+    margin-top: 1.25rem;
+}
+
+/* ── 9. Local viewer accessibility: announcements + visible focus ───────── */
+.plexisum-sr-only {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+}
+
+.plexisum-local-viewer :focus-visible,
+.plexisum-import-dialog :focus-visible,
+.plexisum-export-dialog :focus-visible,
+.pssh-dialog :focus-visible {
+    outline: 2px solid var(--accent, #4a90e2);
+    outline-offset: 2px;
+}
+
+.plexisum-sheet-tab[tabindex="-1"] {
+    opacity: 0.75;
+}
+
+/* ── 10. Suite launcher skeleton shimmer contrast ────────────────────────
+ * launcher.css (owned by a separate workstream) paints the moving highlight
+ * of `.plexisuite-skeleton::after` with a 30% mix of `--bg-primary`. That is
+ * the darkest surface token -- darker than the skeleton's own `--bg-secondary`
+ * base on the dark theme -- so the band reads as an invisible smudge instead
+ * of a shimmer. Re-highlight with `--text-muted`, the contrasting ink token
+ * every other suite shimmer already uses (the card-thumb shimmer in
+ * launcher.css and `.skeleton` in utilities/animations.css). Overriding here,
+ * in the injected after-file, leaves the owner's stylesheet untouched. */
+.plexisuite-skeleton::after {
+    background: linear-gradient(
+        90deg,
+        transparent,
+        color-mix(in srgb, var(--text-muted) 14%, transparent),
+        transparent
+    );
+}
+
+/* ── 5. Reduced-motion safety net for the suite launcher ─────────────────
+ * launcher.css is owned by a separate workstream and declares two decorative
+ * keyframe animations (the skeleton shimmer and the dialog entrance) without
+ * a matching `prefers-reduced-motion` guard. This file is injected after the
+ * entry CSS on every suite workspace, so it can neutralise them here without
+ * editing that owner's file. The card-thumb shimmer already carries its own
+ * guard in launcher.css and is intentionally not repeated. */
+@media (prefers-reduced-motion: reduce) {
+    .plexisuite-skeleton::after,
+    .plexisuite-dialog {
+        animation: none;
+    }
+}

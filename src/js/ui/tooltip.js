@@ -1,0 +1,265 @@
+/**
+ * Accessible tooltip system for icon-only controls.
+ *
+ * Uses the `aria-describedby` tooltip pattern: the bubble is a DOM element
+ * referenced by the trigger, announced on keyboard focus as well as hover,
+ * and given `role="tooltip"`. Icon-only buttons with no accessible name also
+ * receive an `aria-label`. Every listener and timer is removed by the returned
+ * cleanup function (or by a manager's detach/detachAll).
+ */
+
+let nextTooltipId = 0;
+
+/**
+ * Pure scalar placement for the tooltip bubble.
+ *
+ * `position()` used to write `Math.max(0, centre)` for `left` and a raw
+ * `rect.bottom + 8` for bottom-placed tips. The left clamp only guarded the
+ * left edge, so a tooltip anchored to a control near the right edge was drawn
+ * past the viewport and clipped; a bottom-placed tip near the lower edge was
+ * clipped outright. Keep the same centring / 8px gap in the common case and
+ * only flip or clamp when the bubble would leave the viewport.
+ *
+ * Everything here is plain numbers in / plain numbers out, so the edge cases
+ * are testable without constructing a DOM.
+ *
+ * @param {{left:number, top:number, width:number, height:number, bottom?:number}} anchor
+ * @param {{width:number, height:number}} bubble
+ * @param {'top'|'bottom'} placement
+ * @param {{width:number, height:number}} viewport
+ * @param {number} [margin=0] - Minimum inset from a viewport edge (0 matches
+ *  the old `Math.max(0, ...)` clamps).
+ * @returns {{left:number, top:number}}
+ */
+export function resolveTooltipPosition(anchor, bubble, placement, viewport, margin = 0) {
+    const num = (value) => (Number.isFinite(value) ? value : 0);
+    const gap = 8;
+
+    const aLeft = num(anchor?.left);
+    const aTop = num(anchor?.top);
+    const aWidth = num(anchor?.width);
+    const aHeight = num(anchor?.height);
+    const aBottom = Number.isFinite(anchor?.bottom) ? anchor.bottom : aTop + aHeight;
+    const bWidth = num(bubble?.width);
+    const bHeight = num(bubble?.height);
+    const viewWidth = num(viewport?.width);
+    const viewHeight = num(viewport?.height);
+
+    // Horizontal: centre on the anchor, then clamp inside the viewport. The
+    // old code only did Math.max(0, centre), so the right edge was never
+    // guarded.
+    const centre = aLeft + aWidth / 2 - bWidth / 2;
+    const rightLimit = Math.max(margin, viewWidth - bWidth - margin);
+    const left = Math.min(Math.max(centre, margin), rightLimit);
+
+    // Vertical: prefer the requested side, flip when the other side fits, and
+    // clamp as a last resort so the bubble is never clipped at an edge.
+    let top;
+    if (placement === 'bottom') {
+        const preferred = aBottom + gap;
+        if (preferred + bHeight <= viewHeight - margin) {
+            top = preferred;
+        } else {
+            const flipped = aTop - bHeight - gap;
+            top = flipped >= margin
+                ? flipped
+                : Math.max(margin, Math.min(preferred, viewHeight - bHeight - margin));
+        }
+    } else {
+        const preferred = aTop - bHeight - gap;
+        if (preferred >= margin) {
+            top = preferred;
+        } else {
+            const flipped = aBottom + gap;
+            top = flipped + bHeight <= viewHeight - margin
+                ? flipped
+                : Math.max(margin, preferred);
+        }
+    }
+
+    return { left, top };
+}
+
+/**
+ * Attach a tooltip to a trigger element.
+ *
+ * @param {Element} target - Trigger (typically an icon-only button).
+ * @param {string} text - Tooltip text.
+ * @param {object} [options]
+ * @param {number} [options.delay=0] - Milliseconds before showing on hover/focus.
+ * @param {'top'|'bottom'} [options.placement='top'] - Preferred placement.
+ * @returns {Function} Cleanup: removes listeners, timers, tooltip and ARIA links.
+ */
+export function attachTooltip(target, text, options = {}) {
+    if (!target || typeof target.setAttribute !== 'function') return () => {};
+    const { delay = 0, placement = 'top' } = options;
+    const message = String(text ?? '');
+
+    const tooltip = document.createElement('div');
+    tooltip.id = `pcx-tooltip-${++nextTooltipId}`;
+    tooltip.className = `pcx-tooltip pcx-tooltip--${placement}`;
+    tooltip.setAttribute('role', 'tooltip');
+    tooltip.textContent = message;
+    tooltip.hidden = true;
+    document.body.appendChild(tooltip);
+
+    // Link the bubble without clobbering any existing descriptions.
+    const describedBy = (target.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+    if (!describedBy.includes(tooltip.id)) describedBy.push(tooltip.id);
+    target.setAttribute('aria-describedby', describedBy.join(' '));
+
+    // Icon-only buttons need an accessible *name*, not just a description.
+    let addedLabel = false;
+    const hasName = target.hasAttribute('aria-label') ||
+        target.hasAttribute('aria-labelledby') ||
+        (target.textContent || '').trim().length > 0;
+    if (!hasName && message) {
+        target.setAttribute('aria-label', message);
+        addedLabel = true;
+    }
+
+    let timer = null;
+    let visible = false;
+    let docKeydownAttached = false;
+
+    function position() {
+        if (typeof target.getBoundingClientRect !== 'function') return;
+        const rect = target.getBoundingClientRect();
+        const tip = tooltip.getBoundingClientRect();
+        const { left, top } = resolveTooltipPosition(
+            { left: rect.left, top: rect.top, width: rect.width, height: rect.height, bottom: rect.bottom },
+            { width: tip.width, height: tip.height },
+            placement,
+            { width: window.innerWidth, height: window.innerHeight },
+        );
+        tooltip.style.left = `${left}px`;
+        tooltip.style.top = `${top}px`;
+    }
+
+    function show() {
+        if (timer !== null) { clearTimeout(timer); timer = null; }
+        if (visible) return;
+        timer = setTimeout(() => {
+            timer = null;
+            visible = true;
+            tooltip.hidden = false;
+            position();
+            // A hover-triggered tooltip is announced while the pointer stays on
+            // the trigger, so focus is usually still on <body>. Listening only
+            // on `target` left those tooltips undismissable by Escape (WCAG
+            // 1.4.13). Attach a document-level listener for as long as the
+            // bubble is visible and remove it as soon as it hides.
+            if (!docKeydownAttached) {
+                document.addEventListener('keydown', onDocumentKeydown);
+                docKeydownAttached = true;
+            }
+        }, Math.max(0, Number(delay) || 0));
+    }
+
+    function hide() {
+        if (timer !== null) { clearTimeout(timer); timer = null; }
+        if (!visible) return;
+        visible = false;
+        tooltip.hidden = true;
+        if (docKeydownAttached) {
+            document.removeEventListener('keydown', onDocumentKeydown);
+            docKeydownAttached = false;
+        }
+    }
+
+    function onKeydown(event) {
+        if (event.key === 'Escape' && visible) {
+            event.preventDefault();
+            hide();
+        }
+    }
+
+    function onDocumentKeydown(event) {
+        if (event.key === 'Escape' && visible) hide();
+    }
+
+    target.addEventListener('mouseenter', show);
+    target.addEventListener('focus', show);
+    target.addEventListener('mouseleave', hide);
+    target.addEventListener('blur', hide);
+    target.addEventListener('keydown', onKeydown);
+
+    let cleaned = false;
+    return function cleanup() {
+        if (cleaned) return;
+        cleaned = true;
+        if (timer !== null) clearTimeout(timer);
+        if (docKeydownAttached) {
+            document.removeEventListener('keydown', onDocumentKeydown);
+            docKeydownAttached = false;
+        }
+        target.removeEventListener('mouseenter', show);
+        target.removeEventListener('focus', show);
+        target.removeEventListener('mouseleave', hide);
+        target.removeEventListener('blur', hide);
+        target.removeEventListener('keydown', onKeydown);
+
+        const remaining = (target.getAttribute('aria-describedby') || '')
+            .split(/\s+/)
+            .filter((id) => id && id !== tooltip.id);
+        if (remaining.length) target.setAttribute('aria-describedby', remaining.join(' '));
+        else target.removeAttribute('aria-describedby');
+        if (addedLabel) target.removeAttribute('aria-label');
+        if (tooltip.parentNode) tooltip.parentNode.removeChild(tooltip);
+    };
+}
+
+/** Detach a single tooltip previously created by the shared manager. */
+export function detachTooltip(target) {
+    return sharedManager.detach(target);
+}
+
+/** Create an independent registry of tooltips with bulk cleanup. */
+export function createTooltipManager() {
+    const entries = new Map();
+    return {
+        attach(target, text, options) {
+            entries.get(target)?.();
+            const cleanup = attachTooltip(target, text, options);
+            entries.set(target, cleanup);
+            return () => {
+                cleanup();
+                if (entries.get(target) === cleanup) entries.delete(target);
+            };
+        },
+        detach(target) {
+            const cleanup = entries.get(target);
+            if (!cleanup) return false;
+            cleanup();
+            entries.delete(target);
+            return true;
+        },
+        detachAll() {
+            entries.forEach((cleanup) => cleanup());
+            entries.clear();
+        },
+        get size() { return entries.size; },
+    };
+}
+
+const sharedManager = createTooltipManager();
+
+/** Attach a tooltip through the shared manager (detaches any previous one). */
+export function registerTooltip(target, text, options) {
+    return sharedManager.attach(target, text, options);
+}
+
+/**
+ * Wire every `[data-tooltip]` element under a root.
+ * @param {ParentNode} [root=document]
+ * @returns {object} The manager holding the created tooltips (call detachAll to undo).
+ */
+export function initTooltips(root = document) {
+    const manager = createTooltipManager();
+    root.querySelectorAll('[data-tooltip]').forEach((element) => {
+        manager.attach(element, element.getAttribute('data-tooltip'), {
+            placement: element.getAttribute('data-tooltip-placement') || 'top',
+        });
+    });
+    return manager;
+}

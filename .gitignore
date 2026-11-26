@@ -1,0 +1,85 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+config/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+# JS source split lives under a directory matching the Python build-artifact
+# pattern above; keep it tracked.
+!src/js/modules/servers/parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual environments
+venv/
+ENV/
+env/
+.venv/
+
+# IDE
+.idea/
+.vscode/
+.kiro/
+.qodo/
+*.swp
+*.swo
+*~
+
+# Environment
+.env
+.env.local
+.env.*.local
+docker/runtime/
+
+# Logs
+logs/
+*.log
+client_out.log
+client_err.log
+gemini.md
+GEMINI.md
+*.gemini.md
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Testing
+.pytest_cache/
+.ruff_cache/
+pytest-cache-files-*/
+.coverage
+htmlcov/
+test-results/
+test-results.xml
+# The slow-test gate's metrics output (performance:no_slow_tests).
+test-durations.json
+# GitLab security analyzers (security:secret_detection / security:sast) write
+# these into the project dir, here as in the backend repository.
+gl-*.json
+coverage/
+junit.xml
+
+# Node.js
+node_modules/
+
+# Build artifacts
+*.pyc
+*.yaml
+
+# But we want to allow .pre-commit-config.yaml
+!.pre-commit-config.yaml

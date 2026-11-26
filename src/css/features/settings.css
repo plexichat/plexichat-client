@@ -1,0 +1,1174 @@
+/**
+ * Plexichat Settings Feature Styles
+ */
+
+/* Settings layout styles are in layout/sidebar.css and layout/main-content.css */
+
+.settings-mobile-header {
+    display: none;
+}
+
+/* ==================== Section Header ====================
+   Applications is the only settings section whose heading carries a subtitle
+   inside a wrapper rather than a bare heading. Sibling sections get their
+   heading-to-card gap from the heading's large bottom margin, but the subtitle
+   class only declares a top margin, so the subtitle here sat flush against the
+   first card. Give the wrapper that same bottom gap via the existing token. */
+.settings-section-header {
+    margin-bottom: var(--space-lg);
+}
+
+/* ==================== Settings field help text ====================
+   `.form-help` is a right-aligned flex row built for the sign-in card's
+   "Forgot password?" link. The Applications and Bot Token settings cards
+   reuse that class for plain descriptive guidance, so `justify-content:
+   flex-end` pinned those sentences to the card's right edge while the field
+   labels they describe stayed on the left. Override it only inside settings
+   cards; the sign-in link keeps its original right alignment. */
+.settings-card .form-help {
+    justify-content: flex-start;
+}
+
+/* ==================== Bot Capabilities list ====================
+   The Applications form reuses the shared `.checkbox-group` flex row for
+   "Bot Capabilities", whose four labels are full sentences ("Interaction
+   Components (buttons, selects)" etc.). In one non-wrapping row they were
+   squeezed into narrow multi-line columns and pushed past the card on
+   narrower viewports, so the capabilities did not read as one aligned list.
+   Stack only this group; every other checkbox-group keeps its row layout. */
+#app-capabilities {
+    flex-direction: column;
+    align-items: flex-start;
+}
+
+/* ==================== Choice Cards (theme / accent / layout) ====================
+   The native radio stays in the DOM and in the tab order; only its box is
+   clipped. Hiding it with `display: none` made every appearance choice
+   unusable by keyboard, and the checked/focus styling below had nothing to
+   attach to. */
+.theme-option,
+.accent-option,
+.layout-mode-option {
+    position: relative;
+}
+
+.theme-option input,
+.accent-option input,
+.layout-mode-option input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+/* ==================== Theme Options ==================== */
+.theme-options {
+    display: flex;
+    gap: var(--space-md);
+    flex-wrap: wrap;
+}
+
+.theme-option {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-sm);
+    cursor: pointer;
+}
+
+.theme-preview {
+    /* Anchor the selected-state cue to the swatch itself rather than to the
+       whole choice label, which also contains the caption below the swatch. */
+    position: relative;
+    width: 60px;
+    height: 40px;
+    border-radius: var(--sq-sm);
+    corner-shape: var(--corner-smoothing);
+    border: 2px solid transparent;
+    transition: border-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-spring), box-shadow var(--dur) var(--ease-out);
+}
+
+.theme-option:hover .theme-preview {
+    transform: translateY(-2px);
+}
+
+.theme-option input:checked + .theme-preview {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgb(var(--accent-rgb), 0.18);
+}
+
+/* The checked swatch was marked only by an accent border/glow. On the Light
+   swatch (#f5f5f5) the default accent ring lands at ~1.70:1 -- below the 3:1
+   minimum for a state indicator -- so selecting Light looked unselected.
+   Pin a small Phosphor check inside a white disc to the swatch corner: the
+   dark glyph clears AA on the disc, and the disc reads on both light and dark
+   swatches. Original colours, sizes and the hover lift are untouched. */
+.theme-option input:checked + .theme-preview::before {
+    content: "\f33e";
+    font-family: Phosphor, sans-serif;
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #fff;
+    color: #111827;
+    font-size: var(--text-2xs);
+    line-height: 12px;
+    text-align: center;
+}
+
+.theme-option input:focus-visible + .theme-preview {
+    box-shadow: var(--focus-ring);
+}
+
+/* Theme Preview Colors */
+.theme-preview.dark {
+    background: linear-gradient(135deg, #1a1a2e 50%, #16213e 50%);
+}
+
+.theme-preview.light {
+    background: linear-gradient(135deg, #f5f5f5 50%, #fff 50%);
+}
+
+.theme-preview.midnight {
+    background: linear-gradient(135deg, #0d1117 50%, #161b22 50%);
+}
+
+.theme-preview.forest {
+    background: linear-gradient(135deg, #1a2e1a 50%, #162e16 50%);
+}
+
+.theme-preview.ocean {
+    background: linear-gradient(135deg, #0a192f 50%, #112240 50%);
+}
+
+.theme-preview.sunset {
+    background: linear-gradient(135deg, #1a1423 50%, #2d1f3d 50%);
+}
+
+.theme-preview.nord {
+    background: linear-gradient(135deg, #2e3440 50%, #3b4252 50%);
+}
+
+.theme-preview.abyss {
+    position: relative;
+    background: linear-gradient(135deg, #070A13 50%, #0D1120 50%);
+    border: 1px solid rgb(0, 255, 198, 0.2);
+}
+
+.theme-preview.abyss::after {
+    content: '';
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #00FFC6;
+    box-shadow: 0 0 8px #00FFC6;
+    bottom: 6px;
+    right: 6px;
+}
+
+
+/* ==================== Accent Options ==================== */
+.accent-options {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.accent-option {
+    cursor: pointer;
+}
+
+.accent-option span {
+    display: block;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 3px solid transparent;
+    transition: transform var(--dur-fast) var(--ease-spring), border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur) var(--ease-out);
+}
+
+.accent-option input:checked + span {
+    border-color: var(--text-primary);
+    transform: scale(1.15);
+    box-shadow: 0 0 0 4px rgb(var(--accent-rgb), 0.2);
+}
+
+.accent-option input:focus-visible + span {
+    box-shadow: var(--focus-ring);
+}
+
+.accent-option:hover span {
+    transform: scale(1.1);
+}
+
+/* Each chip must paint the colour its sibling radio actually selects, or the
+   swatch lies about what you are about to apply. "teal" and "violet" both
+   disagreed with their input value before this was corrected. */
+.accent-chip[data-accent="default"] { background: #54a98c; }
+.accent-chip[data-accent="green"] { background: #4ade80; }
+.accent-chip[data-accent="teal"] { background: #14b8a6; }
+.accent-chip[data-accent="cyan"] { background: #64ffda; }
+.accent-chip[data-accent="sky"] { background: #38bdf8; }
+.accent-chip[data-accent="blue"] { background: #60a5fa; }
+.accent-chip[data-accent="indigo"] { background: #6366f1; }
+.accent-chip[data-accent="violet"] { background: #a78bfa; }
+.accent-chip[data-accent="fuchsia"] { background: #d946ef; }
+.accent-chip[data-accent="pink"] { background: #f472b6; }
+.accent-chip[data-accent="red"] { background: #e94560; }
+.accent-chip[data-accent="rose"] { background: #f43f5e; }
+.accent-chip[data-accent="orange"] { background: #f97316; }
+.accent-chip[data-accent="amber"] { background: #fbbf24; }
+
+.settings-inline-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.settings-range-input {
+    flex: 1;
+}
+
+.settings-stack-item {
+    margin-top: 16px;
+}
+
+.settings-form-group-spaced {
+    margin-top: 16px;
+}
+
+.settings-form-group-compact {
+    margin-top: 8px;
+}
+
+.settings-qr-image {
+    width: 200px;
+    height: 200px;
+    background: #fff;
+    padding: 10px;
+    border-radius: 8px;
+}
+
+.avatar-position-hint {
+    margin-top: 8px;
+    color: var(--text-muted);
+    text-align: center;
+    font-size: var(--text-2xs);
+}
+
+/* Artifact settings */
+#plexiscribe-section .setting-field,
+#plexiscript-section .setting-field,
+#whiteboard-section .setting-field,
+#plexisum-section .setting-field,
+#plexistash-section .setting-field {
+  margin-bottom: 12px;
+}
+
+#plexiscribe-section .setting-field label,
+#plexiscript-section .setting-field label,
+#whiteboard-section .setting-field label,
+#plexisum-section .setting-field label,
+#plexistash-section .setting-field label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+#plexiscribe-section select,
+#plexiscript-section select,
+#whiteboard-section select,
+#plexisum-section select,
+#plexistash-section select {
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid #374151;
+  border-radius: 4px;
+  background: #111827;
+  color: #e6e6e6;
+  font-size: 0.8125rem;
+}
+
+/* ==================== 2FA Setup ==================== */
+.twofa-setup {
+    padding: var(--space-md) 0;
+}
+
+.twofa-setup p {
+    margin-bottom: var(--space-md);
+    color: var(--text-secondary);
+}
+
+.qr-container {
+    display: flex;
+    justify-content: center;
+    padding: 20px;
+    background: white;
+    border-radius: var(--radius);
+    margin-bottom: var(--space-md);
+    max-width: 240px;
+    margin-left: auto;
+    margin-right: auto;
+}
+
+.qr-container img {
+    width: 200px;
+    height: 200px;
+}
+
+.manual-entry {
+    text-align: center;
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+    margin-bottom: 20px;
+}
+
+.manual-entry code {
+    display: inline-block;
+    background: var(--bg-tertiary);
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    color: var(--text-primary);
+    user-select: all;
+    /* The 2FA secret is one unbroken base32 string. As an inline-block with
+       no width cap and no soft-wrap opportunity it kept its full min-content
+       width and pushed past the narrow settings card, clipping the tail. Cap
+       it to the card and let the long token wrap into readable lines;
+       `user-select: all` still copies the whole secret. */
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+/* ==================== Backup Codes ==================== */
+.backup-codes-section {
+    margin: 20px 0;
+    padding: var(--space-md);
+    background: var(--bg-tertiary);
+    border-radius: var(--radius);
+}
+
+.backup-codes-section h4 {
+    margin-bottom: var(--space-sm);
+    color: var(--text-primary);
+}
+
+.backup-codes-section p {
+    font-size: 0.8125rem;
+    margin-bottom: 12px;
+}
+
+.backup-codes {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: var(--space-sm);
+}
+
+.backup-codes code {
+    display: block;
+    background: var(--bg-secondary);
+    padding: 8px 12px;
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    text-align: center;
+    color: var(--text-primary);
+    user-select: all;
+}
+
+/* ==================== Sessions List ==================== */
+.sessions-list {
+    margin-bottom: var(--space-md);
+}
+
+/* The device list is windowed: only a bounded number of rows are mounted.
+   Give it its own scroll viewport so the off-screen rows remain reachable. */
+#devices-list.sessions-list {
+    max-height: 60vh;
+    overflow-y: auto;
+}
+
+/* ==================== Feedback Form ==================== */
+.rating-stars {
+    display: flex;
+    gap: 4px;
+    margin-bottom: var(--space-sm);
+}
+
+.rating-stars .star {
+    font-size: var(--text-2xl);
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.rating-stars .star:hover,
+.rating-stars .star.hover {
+    color: var(--warning);
+}
+
+.rating-stars .star.active {
+    color: var(--warning);
+}
+
+/* WCAG 1.4.1 - the selected rating was signalled only by the star colour, so
+   in greyscale a reader could not tell how many stars were chosen. Mirror the
+   reaction chips: add a small Phosphor check glyph on selected stars and leave
+   every original colour token untouched. */
+.rating-stars .star.active::after {
+    content: "\f33e";
+    font-family: Phosphor, sans-serif;
+    font-size: var(--text-2xs);
+    color: var(--text-primary);
+    line-height: 1;
+}
+
+.feedback-status {
+    margin-bottom: 12px;
+    font-size: 0.8125rem;
+}
+
+.feedback-status .status-ok {
+    color: var(--success);
+}
+
+.feedback-status .status-limited {
+    color: var(--warning);
+}
+
+.feedback-status .status-disabled {
+    color: var(--error);
+}
+
+/* ==================== Password Requirements ==================== */
+.password-requirements {
+    margin-top: var(--space-sm);
+    font-size: 0.85em;
+}
+
+.requirement {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 0;
+    color: var(--error);
+    transition: color 0.2s ease;
+}
+
+.requirement.satisfied {
+    color: var(--success);
+}
+
+.requirement .req-icon {
+    font-weight: bold;
+    width: 14px;
+}
+
+.requirement.satisfied .req-icon::before {
+    font-family: Phosphor, sans-serif;
+    content: '\f33e';
+}
+
+.requirement:not(.satisfied) .req-icon::before {
+    font-family: Phosphor, sans-serif;
+    content: '\f642';
+}
+
+/* req-icon uses ::before for check/cross marks, font-size controlled here */
+
+
+/* ==================== Layout Mode Options ==================== */
+.layout-mode-options {
+    display: flex;
+    gap: var(--space-lg);
+    flex-wrap: wrap;
+}
+
+/* The layout-mode cards form one appearance-grid row: `.layout-mode-options`
+   is a flex row whose default `align-items: stretch` gives every label the
+   same height. Each label must therefore be a flex box and its card must grow
+   to fill it, otherwise the card surfaces keep their intrinsic heights. The
+   two captions differ in length (the longer one wraps to a second line), so
+   without this the cards visibly mismatched inside one row. Only geometry is
+   changed -- every colour, spacing and content token is left untouched. */
+.layout-mode-option {
+    cursor: pointer;
+    display: flex;
+}
+
+.layout-mode-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space-md);
+    background: var(--bg-tertiary);
+    border: 2px solid var(--border);
+    border-radius: var(--radius-lg);
+    transition: var(--transition);
+    min-width: 180px;
+    flex: 1;
+}
+
+.layout-mode-option input:checked + .layout-mode-card {
+    border-color: var(--accent);
+    background: var(--bg-hover);
+}
+
+/* WCAG 1.4.1 - the chosen layout card was signalled only by an accent border
+   and a --bg-hover fill, and `.layout-mode-card:hover` paints that very same
+   accent border, so a hovered card and the selected card were indistinguishable
+   without colour perception. Pin a small Phosphor check glyph to the card's
+   corner as a shape cue that survives greyscale; every original colour token
+   is left untouched. */
+.layout-mode-option input:checked + .layout-mode-card::after {
+    content: "\f33e";
+    font-family: Phosphor, sans-serif;
+    position: absolute;
+    top: var(--space-xs);
+    right: var(--space-xs);
+    font-size: var(--text-xs);
+    color: var(--accent-ink);
+    line-height: 1;
+}
+
+.layout-mode-option input:focus-visible + .layout-mode-card {
+    box-shadow: var(--focus-ring);
+}
+
+.layout-mode-card:hover {
+    border-color: var(--accent);
+}
+
+.layout-mode-preview {
+    width: 160px;
+    height: 100px;
+    background: var(--bg-primary);
+    border-radius: var(--radius);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    position: relative;
+}
+
+.layout-mode-preview .preview-topbar {
+    background: var(--bg-secondary);
+    height: 12px;
+    display: flex;
+    align-items: center;
+    padding: 0 4px;
+    gap: 2px;
+}
+
+.layout-mode-preview .preview-topbar-item {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--text-muted);
+    opacity: 0.5;
+}
+
+.layout-mode-preview .preview-body {
+    flex: 1;
+    display: flex;
+}
+
+.layout-mode-preview .preview-server-sidebar {
+    width: 16px;
+    background: var(--bg-primary);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 4px 2px;
+    gap: 3px;
+}
+
+.layout-mode-preview .preview-server-icon {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--accent);
+    opacity: 0.7;
+}
+
+.layout-mode-preview .preview-server-icon:nth-child(2),
+.layout-mode-preview .preview-server-icon:nth-child(3) {
+    background: var(--text-muted);
+    opacity: 0.3;
+}
+
+.layout-mode-preview .preview-channel-sidebar {
+    width: 40px;
+    background: var(--bg-secondary);
+    padding: 4px;
+}
+
+.layout-mode-preview .preview-channel {
+    height: 6px;
+    background: var(--text-muted);
+    opacity: 0.3;
+    border-radius: 2px;
+    margin-bottom: 3px;
+}
+
+.layout-mode-preview .preview-channel.active {
+    background: var(--accent);
+    opacity: 0.7;
+}
+
+.layout-mode-preview .preview-main {
+    flex: 1;
+    background: var(--bg-tertiary);
+    padding: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.layout-mode-preview .preview-message {
+    display: flex;
+    gap: 4px;
+    align-items: flex-start;
+}
+
+.layout-mode-preview .preview-avatar {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    opacity: 0.5;
+    flex-shrink: 0;
+}
+
+.layout-mode-preview .preview-message-content {
+    flex: 1;
+}
+
+.layout-mode-preview .preview-message-line {
+    height: 4px;
+    background: var(--text-muted);
+    opacity: 0.2;
+    border-radius: 2px;
+    margin-bottom: 2px;
+}
+
+.layout-mode-preview .preview-message-line:last-child {
+    width: 60%;
+}
+
+.layout-mode-preview .preview-members {
+    width: 30px;
+    background: var(--bg-secondary);
+    padding: 4px 2px;
+}
+
+.layout-mode-preview .preview-member {
+    height: 6px;
+    background: var(--text-muted);
+    opacity: 0.2;
+    border-radius: 2px;
+    margin-bottom: 3px;
+}
+
+/* Classic Preview - Vertical server sidebar */
+.layout-mode-preview.classic-preview .preview-topbar {
+    display: none;
+}
+
+.layout-mode-preview.classic-preview .preview-body {
+    height: 100%;
+}
+
+/* Next Preview - Horizontal top bar with servers */
+.layout-mode-preview.next-preview .preview-server-sidebar {
+    display: none;
+}
+
+.layout-mode-preview.next-preview .preview-topbar {
+    height: 16px;
+    justify-content: flex-start;
+    padding: 0 6px;
+    gap: 4px;
+}
+
+.layout-mode-preview.next-preview .preview-topbar-item {
+    width: 10px;
+    height: 10px;
+}
+
+.layout-mode-preview.next-preview .preview-topbar-item:first-child {
+    background: var(--accent);
+    opacity: 0.7;
+}
+
+.layout-mode-preview.mobile-preview {
+    padding: 6px;
+    background: linear-gradient(180deg, var(--bg-secondary), var(--bg-primary));
+}
+
+.mobile-preview .preview-mobile-frame {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid rgb(var(--accent-rgb), 0.18);
+    background: var(--bg-tertiary);
+}
+
+.mobile-preview .preview-mobile-header {
+    height: 16px;
+    background: rgb(var(--accent-rgb), 0.16);
+}
+
+.mobile-preview .preview-mobile-body {
+    flex: 1;
+    padding: 10px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.mobile-preview .preview-mobile-bubble {
+    height: 8px;
+    width: 78%;
+    border-radius: 999px;
+    background: rgb(255, 255, 255, 0.12);
+}
+
+.mobile-preview .preview-mobile-bubble.large {
+    width: 88%;
+}
+
+.mobile-preview .preview-mobile-bubble.short {
+    width: 58%;
+}
+
+.mobile-preview .preview-mobile-nav {
+    height: 18px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+    padding: 4px 6px;
+    background: rgb(0, 0, 0, 0.12);
+}
+
+.mobile-preview .preview-mobile-nav-item {
+    border-radius: 999px;
+    background: rgb(255, 255, 255, 0.12);
+}
+
+.mobile-preview .preview-mobile-nav-item.active {
+    background: var(--accent);
+}
+
+.layout-mode-name {
+    font-weight: 600;
+    font-size: var(--text-sm);
+}
+
+.layout-mode-card small {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    text-align: center;
+}
+
+/* ==================== Data Export ==================== */
+.data-export-actions {
+    display: flex;
+    gap: var(--space-sm);
+    flex-wrap: wrap;
+    margin-bottom: var(--space-sm);
+}
+
+.data-export-hint {
+    font-size: var(--text-sm);
+    color: var(--text-muted);
+    margin-top: var(--space-xs);
+    margin-bottom: var(--space-sm);
+    min-height: 1.2em;
+}
+
+.data-export-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    margin-top: var(--space-sm);
+    /* Async loading paints a single .data-export-hint line here while
+       getDataExports() is in flight; the settled host is a stack of
+       .data-export-item cards. Reserve a token-backed floor so the Danger
+       Zone card below does not jump when the fetch lands. */
+    min-height: calc(var(--space-2xl) * 2);
+}
+
+.data-export-list:empty {
+    display: none;
+}
+
+.data-export-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-md);
+    padding: var(--space-sm) var(--space-md);
+    border: 1px solid var(--border, rgb(255, 255, 255, 0.08));
+    border-radius: var(--radius, 8px);
+    background: var(--bg-elevated, rgb(255, 255, 255, 0.02));
+    flex-wrap: wrap;
+}
+
+.data-export-item-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.data-export-item-meta strong {
+    font-size: var(--text-sm);
+    font-weight: 600;
+}
+
+.data-export-item-meta small {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.data-export-status {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: var(--text-xs);
+    font-weight: 600;
+}
+
+.data-export-status.pending { background: var(--warning-soft, rgb(255, 193, 7, 0.15)); color: var(--warning); }
+.data-export-status.approved { background: var(--accent-soft, rgb(0, 123, 255, 0.15)); color: var(--accent-ink); }
+.data-export-status.generating { background: var(--accent-soft, rgb(0, 123, 255, 0.18)); color: var(--accent-ink); }
+.data-export-status.ready { background: var(--success-soft, rgb(40, 167, 69, 0.18)); color: var(--success); }
+.data-export-status.downloaded { background: var(--success-soft, rgb(40, 167, 69, 0.12)); color: var(--success); }
+.data-export-status.failed { background: var(--error-soft, rgb(220, 53, 69, 0.18)); color: var(--error); }
+.data-export-status.cancelled { background: var(--text-muted-soft, rgb(108, 117, 125, 0.18)); color: var(--text-muted); }
+.data-export-status.denied { background: var(--error-soft, rgb(220, 53, 69, 0.12)); color: var(--error); }
+.data-export-status.expired { background: var(--text-muted-soft, rgb(108, 117, 125, 0.12)); color: var(--text-muted); }
+
+.data-export-item-actions {
+    display: flex;
+    gap: var(--space-xs);
+    flex-wrap: wrap;
+}
+
+.data-export-error {
+    color: var(--danger, #ff7a85);
+    font-size: var(--text-xs);
+    margin-top: 2px;
+}
+
+.settings-help-link {
+    color: var(--accent-ink);
+    text-decoration: none;
+    font-size: var(--text-xs);
+    margin-left: var(--space-xs);
+}
+
+.settings-help-link:hover {
+    color: var(--accent-ink-hover);
+    text-decoration: underline;
+}
+
+/* ==================== Settings help tooltip ====================
+   The 18px "?" badge painted white ink on `var(--muted, #9ca3af)`, but
+   `--muted` is never defined in any theme, so every theme fell back to
+   the fixed grey: white-on-#9ca3af is only 2.54:1, below WCAG AA for the
+   tiny glyph. Pair the themed muted fill with page ink instead -- dark
+   ink on a light-grey fill in dark themes, dark-grey ink on near-white
+   in the light theme -- so the badge clears AA everywhere. The floating
+   `::after` bubble colours and all geometry are left untouched. */
+.setting-tooltip {
+    display: inline-block;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--text-muted);
+    color: var(--bg-primary);
+    text-align: center;
+    line-height: 18px;
+    font-size: var(--text-2xs);
+    cursor: help;
+    margin-left: var(--space-xs);
+    position: relative;
+}
+
+.setting-tooltip:hover::after,
+.setting-tooltip:focus-visible::after {
+    content: attr(title);
+
+    /* Informational tooltip only: never let it intercept clicks meant for the
+       settings controls it floats over (matches the canonical .tooltip). */
+    pointer-events: none;
+    position: absolute;
+    bottom: 120%;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #1f2937;
+    color: #f9fafb;
+    padding: 6px 10px;
+    border-radius: 4px;
+    font-size: var(--text-xs);
+    max-width: 280px;
+    white-space: normal;
+    z-index: 100;
+    box-shadow: 0 4px 6px rgb(0,0,0,0.3);
+}
+
+.setting-tooltip:focus-visible {
+    outline: 2px solid var(--accent-ink, #60a5fa);
+    outline-offset: 2px;
+}
+
+/* ---- Data Export: intuitive guidance + lifecycle ---- */
+.data-export-intro {
+    border: 1px solid var(--border, rgb(255, 255, 255, 0.08));
+    border-radius: var(--radius, 8px);
+    background: var(--bg-elevated, rgb(255, 255, 255, 0.02));
+    padding: var(--space-md);
+    margin-bottom: var(--space-md);
+}
+
+.data-export-intro h3 {
+    margin: 0 0 var(--space-xs);
+    font-size: var(--text-base);
+}
+
+.data-export-intro-copy {
+    margin: 0 0 var(--space-sm);
+    /* `--text` is not declared by any theme, so its fixed light-grey
+       fallback always won: the intro copy sat at ~1.3:1 on the light
+       theme's white card. Use the themed page ink so it clears AA in
+       every theme; all layout tokens and markup are untouched. */
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+}
+
+.data-export-steps {
+    margin: 0 0 var(--space-sm);
+    padding-left: 1.2em;
+    color: var(--text-muted, #9ca3af);
+    font-size: var(--text-sm);
+}
+
+.data-export-steps li { margin-bottom: 2px; }
+
+.data-export-intro-note {
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--text-muted, #9ca3af);
+    font-style: italic;
+}
+
+.data-export-item-header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    flex-wrap: wrap;
+    width: 100%;
+}
+
+.data-export-item-header strong {
+    font-size: var(--text-sm);
+}
+
+.data-export-item-help {
+    margin: 2px 0;
+    font-size: var(--text-xs);
+    color: var(--text-muted, #9ca3af);
+    flex-basis: 100%;
+}
+
+.data-export-timeline {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+    margin: var(--space-xs) 0;
+    padding: 0;
+}
+
+.data-export-timeline-step {
+    font-size: var(--text-xs);
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border, rgb(255, 255, 255, 0.1));
+    color: var(--text-muted, #9ca3af);
+}
+
+.data-export-timeline-step[data-state="done"] {
+    background: rgb(40, 167, 69, 0.14);
+    color: #8ee0a1;
+    border-color: transparent;
+}
+
+.data-export-timeline-step[data-state="current"] {
+    background: var(--accent, #6366f1);
+    color: var(--color-primary-contrast);
+    border-color: transparent;
+    font-weight: 600;
+}
+
+.data-export-timeline-step[data-state="upcoming"] {
+    /* --text-muted already clears AA on the dark settings surfaces
+       (--bg-secondary / --bg-elevated: 5.00-6.83:1 in every theme).
+       Compositing the whole status label at 0.55 dragged it down to
+       2.25-3.15:1; keep the token at full opacity instead. */
+}
+
+/* ==================== Async list loading height floor ==================== */
+/* Block-level async hosts in settings.html carry data-loading-label.
+   paintLoadingPlaceholders() paints renderInlineLoading() into each while its
+   rows are fetched: one inline line (~20px) where the settled list is a stack
+   of ~80px cards/rows. Without a floor the controls below (Revoke All Other
+   Sessions, New Application, #passkey-actions) and the following section jump
+   down every time a fetch lands. Reserve a token-backed floor so the layout
+   keeps its geometry through the loading -> content swap. */
+.passkey-list, .sessions-list, .applications-list {
+    min-height: calc(var(--space-2xl) * 2);
+}
+
+/* ==================== Passkey rows ====================
+   Security > Passkeys renders each key with `.passkey-item` / `.passkey-info` /
+   `.passkey-details` / `.passkey-actions`, but none of those classes had a rule:
+   the key icon, device name, metadata and both action buttons stacked as
+   unstyled block content instead of one aligned row, and a long device name
+   could not shrink. Lay each passkey out as a flex row -- icon plus a
+   shrinkable, ellipsizing details column on the left, actions pinned on the
+   right -- with a small gap so the row reads and fits like the session rows
+   above it. Geometry only: colours, tokens and markup are untouched. */
+.passkey-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-md);
+    margin-bottom: var(--space-sm);
+}
+
+.passkey-info {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    flex: 1;
+    min-width: 0;
+}
+
+.passkey-details {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.passkey-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.passkey-meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.passkey-actions {
+    display: flex;
+    gap: var(--space-xs);
+    flex-shrink: 0;
+}
+
+/* ==================== Help tooltip on narrow settings viewports ====================
+   `.setting-tooltip::after` centres a bubble up to 280px wide over an 18px
+   help icon. In the mobile layout that icon sits at the left edge of the
+   card, so the centred bubble starts ~90px off-screen at a 320px CSS width
+   (400% zoom) and its opening lines are clipped with no way to scroll.
+   Below the mobile breakpoint anchor the bubble to the icon's left edge and
+   cap it to the viewport. Desktop centring, colours and every token are
+   untouched; geometry only. */
+@media (width <= 768px) {
+    .setting-tooltip:hover::after,
+    .setting-tooltip:focus-visible::after {
+        left: 0;
+        transform: none;
+        max-width: calc(100vw - 48px);
+    }
+}
+
+/* ==================== Settings dialog callouts ====================
+   The Delete Account and Request Data Export dialogs in settings.html wrap
+   their safeguard/step lists in `.alert.alert-danger` / `.alert.alert-info`,
+   but no committed rule styled those classes anywhere in the cascade. Because
+   the base reset also clears `list-style`, the "Warning:" and "How it works:"
+   blocks rendered as bare text: the five deletion safeguards and four export
+   steps ran together with no container, no semantic tint and no separation,
+   so the destructive warning read like ordinary copy. Give both callouts a
+   token-backed surface, a semantic accent edge and a restored list rhythm.
+   Only these two settings dialogs use `.alert`; every colour and spacing
+   token is themed and no other component is touched. */
+body.settings-page .alert {
+    padding: var(--space-md);
+    border: 1px solid var(--border);
+    border-left-width: 4px;
+    border-radius: var(--radius);
+    margin-bottom: var(--space-md);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}
+
+body.settings-page .alert-danger {
+    border-left-color: var(--error);
+}
+
+body.settings-page .alert-info {
+    border-left-color: var(--accent);
+}
+
+body.settings-page .alert ul {
+    list-style: disc;
+    padding-left: 1.25em;
+    margin-top: var(--space-sm);
+}
+
+body.settings-page .alert li + li {
+    margin-top: 4px;
+}
+
+/* ==================== One-time bot-token warning ====================
+   Applications > Bot Token emits `#bot-token-onetime-hint` with
+   `class="form-help onetime-hint"` only while a freshly issued secret is on
+   screen. `.onetime-hint` had no rule anywhere in the cascade, so the urgent
+   "copy it now -- you cannot retrieve it later" notice rendered as the same
+   plain guidance copy as the routine "keep your token secret" line directly
+   below it: a one-shot warning read like ordinary copy. Give it a themed
+   warning edge and a quiet surface so the higher-priority message reads as
+   one. The inline margin-top stays authoritative; only paint and padding are
+   added, and every colour/spacing token is theme-aware. */
+body.settings-page .onetime-hint {
+    display: block;
+    padding: var(--space-sm) var(--space-md);
+    border-left: 3px solid var(--warning);
+    border-radius: var(--radius);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}

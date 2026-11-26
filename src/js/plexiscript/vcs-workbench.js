@@ -1,0 +1,273 @@
+// VCS workbench UI: staged/unstaged sections, per-file diff preview and a
+// validated commit-message editor. Pure logic lives in staging.js,
+// commit-message-editor.js and vcs.js.
+import { createCommit, pushCommit, diffLines, renderDiffText, diffFileBetween } from './vcs.js';
+import {
+  toggleStaged,
+  partitionFiles,
+  commitTargetFiles,
+  diffStats,
+  diffStatsLabel,
+  stagingSummary,
+} from './staging.js';
+import {
+  validateCommitMessage,
+  commitCounter,
+  isOverLimit,
+  commitSummary,
+} from './commit-message-editor.js';
+
+export function createVcsWorkbench(ctx) {
+  var MODAL_ID = ctx.MODAL_ID;
+  var state = ctx.state;
+  function $(...a) { return ctx.$(...a); }
+
+  var panel = null;
+  var diffPanel = null;
+
+  function stagedIds() {
+    if (!Array.isArray(state.stagedFileIds)) state.stagedFileIds = [];
+    return state.stagedFileIds;
+  }
+
+  function isOpen() { return !!panel; }
+
+  function open() {
+    close();
+    panel = document.createElement('div');
+    panel.className = 'plexiscript-overlay plexiscript-vcs-workbench';
+    panel.id = 'plexiscript-vcs-workbench';
+    panel.innerHTML =
+      '<div class="plexiscript-overlay-head">' +
+        '<strong>Local version control</strong>' +
+        '<span class="ps-vcs-summary"></span>' +
+        '<button type="button" class="icon-btn ps-vcs-close" aria-label="Close VCS workbench">\u00d7</button>' +
+      '</div>' +
+      '<div class="ps-vcs-message">' +
+        '<textarea class="ps-vcs-message-input" rows="3" placeholder="Commit message" aria-label="Commit message"></textarea>' +
+        '<div class="ps-vcs-message-foot">' +
+          '<span class="ps-vcs-counter">0/200</span>' +
+          '<span class="ps-vcs-error" role="alert"></span>' +
+          '<button type="button" class="btn btn-primary btn-sm ps-vcs-commit">Commit staged</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="ps-vcs-section ps-vcs-staged"><h4>Staged changes</h4><div class="ps-vcs-file-list"></div></div>' +
+      '<div class="ps-vcs-section ps-vcs-unstaged"><h4>Unstaged changes</h4><div class="ps-vcs-file-list"></div></div>' +
+      '<div class="ps-vcs-section ps-vcs-history"><h4>History</h4><div class="ps-vcs-history-list"></div></div>';
+    document.body.appendChild(panel);
+
+    panel.querySelector('.ps-vcs-close').addEventListener('click', close);
+    panel.querySelector('.ps-vcs-message-input').addEventListener('input', updateMessageUI);
+    panel.querySelector('.ps-vcs-commit').addEventListener('click', commit);
+    render();
+  }
+
+  function close() {
+    if (panel) panel.remove();
+    panel = null;
+    closeDiff();
+  }
+
+  function updateMessageUI() {
+    if (!panel) return;
+    var input = panel.querySelector('.ps-vcs-message-input');
+    if (!input) return;
+    var validation = validateCommitMessage(input.value);
+    var counter = panel.querySelector('.ps-vcs-counter');
+    var errorEl = panel.querySelector('.ps-vcs-error');
+    var commitBtn = panel.querySelector('.ps-vcs-commit');
+    if (counter) {
+      counter.textContent = commitCounter(input.value);
+      counter.classList.toggle('over-limit', isOverLimit(input.value));
+    }
+    if (errorEl) errorEl.textContent = input.value.trim() ? (validation.error || '') : '';
+    if (commitBtn) commitBtn.disabled = !validation.valid;
+  }
+
+  function render() {
+    if (!panel) return;
+    var parts = partitionFiles(state.files || [], stagedIds());
+    var summary = panel.querySelector('.ps-vcs-summary');
+    if (summary) summary.textContent = stagingSummary(state.files || [], stagedIds());
+    renderFileSection(panel.querySelector('.ps-vcs-staged .ps-vcs-file-list'), parts.staged, true);
+    renderFileSection(panel.querySelector('.ps-vcs-unstaged .ps-vcs-file-list'), parts.unstaged, false);
+    renderHistory();
+    updateMessageUI();
+  }
+
+  function renderFileSection(container, files, staged) {
+    if (!container) return;
+    container.innerHTML = '';
+    if (!files.length) {
+      var empty = document.createElement('div');
+      empty.className = 'ps-vcs-empty';
+      empty.textContent = staged ? 'Nothing staged' : 'No unstaged changes';
+      container.appendChild(empty);
+      return;
+    }
+    files.forEach(function (file) {
+      var row = document.createElement('div');
+      row.className = 'ps-vcs-file-row';
+
+      var check = document.createElement('input');
+      check.type = 'checkbox';
+      check.checked = staged;
+      check.className = 'ps-vcs-file-check';
+      check.setAttribute('aria-label', (staged ? 'Unstage ' : 'Stage ') + file.name);
+      check.addEventListener('change', function () {
+        state.stagedFileIds = toggleStaged(stagedIds(), file.id);
+        render();
+      });
+
+      var name = document.createElement('span');
+      name.className = 'ps-vcs-file-name';
+      name.textContent = file.name;
+
+      var diffBtn = document.createElement('button');
+      diffBtn.type = 'button';
+      diffBtn.className = 'btn btn-sm btn-secondary ps-vcs-diff-btn';
+      diffBtn.textContent = 'Diff';
+      diffBtn.addEventListener('click', function () { previewFileDiff(file); });
+
+      row.appendChild(check);
+      row.appendChild(name);
+      row.appendChild(diffBtn);
+      container.appendChild(row);
+    });
+  }
+
+  function lastCommit() {
+    return (state.commits || [])[0] || null;
+  }
+
+  function previewFileDiff(file) {
+    flush();
+    var previous = lastCommit();
+    var ops = previous
+      ? diffFileBetween(previous.files || [], state.files || [], file.name)
+      : diffLines('', file.content || '');
+    var stats = diffStats(ops);
+    showDiff('Diff: ' + file.name, diffStatsLabel(stats), renderDiffText(ops));
+  }
+
+  function previewCommitDiff(commit) {
+    var name = (commit.files || [])[0] ? commit.files[0].name : '';
+    var ops = diffFileBetween(commit.files || [], state.files || [], name);
+    showDiff(commitSummary(commit.message, (commit.files || []).length), '', renderDiffText(ops));
+  }
+
+  function showDiff(title, subtitle, text) {
+    closeDiff();
+    diffPanel = document.createElement('div');
+    diffPanel.className = 'plexiscript-overlay plexiscript-diff-panel';
+    diffPanel.id = 'plexiscript-vcs-diff';
+    var head = document.createElement('div');
+    head.className = 'plexiscript-overlay-head';
+    var heading = document.createElement('strong');
+    heading.textContent = title;
+    head.appendChild(heading);
+    if (subtitle) {
+      var sub = document.createElement('span');
+      sub.className = 'ps-vcs-diff-stats';
+      sub.textContent = subtitle;
+      head.appendChild(sub);
+    }
+    var closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'icon-btn';
+    closeBtn.setAttribute('aria-label', 'Close diff panel');
+    closeBtn.textContent = '\u00d7';
+    closeBtn.addEventListener('click', closeDiff);
+    head.appendChild(closeBtn);
+    diffPanel.appendChild(head);
+    var pre = document.createElement('pre');
+    pre.className = 'plexiscript-diff-view';
+    pre.textContent = text;
+    diffPanel.appendChild(pre);
+    document.body.appendChild(diffPanel);
+  }
+
+  function closeDiff() {
+    if (diffPanel) diffPanel.remove();
+    diffPanel = null;
+  }
+
+  function renderHistory() {
+    var list = panel.querySelector('.ps-vcs-history-list');
+    if (!list) return;
+    list.innerHTML = '';
+    var commits = state.commits || [];
+    if (!commits.length) {
+      var empty = document.createElement('div');
+      empty.className = 'ps-vcs-empty';
+      empty.textContent = 'No commits yet';
+      list.appendChild(empty);
+      return;
+    }
+    commits.slice(0, 12).forEach(function (commit) {
+      var row = document.createElement('div');
+      row.className = 'ps-vcs-history-row';
+      var label = document.createElement('span');
+      label.textContent = commitSummary(commit.message, (commit.files || []).length);
+      var diffBtn = document.createElement('button');
+      diffBtn.type = 'button';
+      diffBtn.className = 'btn btn-sm btn-secondary';
+      diffBtn.textContent = 'Diff';
+      diffBtn.addEventListener('click', function () { previewCommitDiff(commit); });
+      row.appendChild(label);
+      row.appendChild(diffBtn);
+      list.appendChild(row);
+    });
+  }
+
+  function flush() {
+    if (typeof ctx.flushActiveFileContent === 'function') ctx.flushActiveFileContent();
+  }
+
+  function commit() {
+    if (!panel) return false;
+    var input = panel.querySelector('.ps-vcs-message-input');
+    var validation = validateCommitMessage(input ? input.value : '');
+    if (!validation.valid) {
+      var errorEl = panel.querySelector('.ps-vcs-error');
+      if (errorEl) errorEl.textContent = validation.error;
+      return false;
+    }
+    flush();
+    var targets = commitTargetFiles(state.files || [], stagedIds());
+    if (!targets.length) {
+      var errorEl2 = panel.querySelector('.ps-vcs-error');
+      if (errorEl2) errorEl2.textContent = 'Nothing to commit.';
+      return false;
+    }
+    var commitObj = createCommit(validation.message, targets);
+    state.commits = pushCommit(state.commits || [], commitObj);
+    state.stagedFileIds = [];
+    state.dirty = true;
+    if (typeof ctx.persistSnapshot === 'function') ctx.persistSnapshot(true);
+    if (typeof window.showToast === 'function') {
+      window.showToast('Committed ' + targets.length + ' file(s)', 'success');
+    }
+    if (input) input.value = '';
+    render();
+    return true;
+  }
+
+  function destroy() {
+    close();
+  }
+
+  return {
+    open,
+    close,
+    render,
+    commit,
+    previewFileDiff,
+    previewCommitDiff,
+    updateMessageUI,
+    isOpen,
+    destroy,
+  };
+}
+
+export default { createVcsWorkbench };

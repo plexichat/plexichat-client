@@ -1,0 +1,1363 @@
+/**
+ * Message UI Module
+ * Handles HTML generation, DOM manipulation, and event listeners.
+ */
+
+// One debounce implementation shared with every suite/chat search surface
+// (see src/js/suite/shared/search.js) — the message-search modal previously
+// re-implemented debouncing with ad-hoc setTimeout pairs.
+import { createDebounceGate } from '../../suite/shared/search.js';
+// Shared loading helper: its message goes through ui/loading.js (the
+// localizable loading-copy layer), so the spinner text stays i18n-consistent
+// with every other async surface instead of hardcoding markup here.
+import { showElementLoading, hideElementLoading } from '../../ui/dom-loading.js';
+// Canonical quote-safe escapers (ui/sanitize.js): used directly so markup
+// never depends on the window-global bridge installed at app runtime.
+import { escapeAttribute, escapeHtml, escapeCssSelector, sanitizeMessageHtml, sanitizePresenceClass, sanitizeUrl, setSafeInnerHtml } from './message-sanitize.js';
+import { normalizeTimestampMs } from '../../ui/format.js';
+import { readStorage } from '../../storage.js';
+import { getReactionSignature } from './reaction-aggregate.js';
+import { getReaderNames, getReaderSignature } from './reader-signature.js';
+// Search result counts land in a plain #search-results div from an async
+// handler with no toast; mirror them into one persistent polite live region.
+import { announceSearchResults, clearSearchResultsStatus, syncSearchResultsOwner } from './search-live-status.js';
+// Search results form a composite widget: one tab stop, arrow keys to move
+// between rows. Reuse the suite chrome's shared roving-focus helper.
+import { createRovingFocus } from '../../suite/shared/roving-tabindex.js';
+// The PDF preview dialog belongs to the shared modal stack like the other
+// feature dialogs: openModal/closeModal own focus restore, topmost-only
+// Escape, the Tab trap and background inert state.
+import { openModal, closeModal } from '../../ui/modal.js';
+// Search scope chips mirror their selected value into `aria-pressed` as
+// well as the visual `.active` class (see search-scope-aria.js).
+import { setScopePressed } from './search-scope-aria.js';
+
+/**
+ * Hard ceiling on how many search-result rows a single render may mount.
+ *
+ * The search API already pages at 25 rows, but `renderSearchResults` is a
+ * globally reachable sink fed by a *server-controlled* array: the legacy
+ * per-channel fallback returns the response body verbatim, and any caller can
+ * invoke the renderer directly. Without a client-side bound, an oversized or
+ * hostile response built one DOM node (plus two listeners) per entry, which is
+ * a main-thread DoS. Slicing here keeps the work proportional to a fixed cap
+ * and never changes a normally-sized result page.
+ */
+const MAX_SEARCH_RESULTS = 25;
+
+/** Localizable status copy for the message-search results surface. */
+const SEARCH_ERROR_MESSAGE = 'Search is unavailable. Please try again.';
+
+/**
+ * Monotonic claim counter for the shared search modal. Module-scoped so it
+ * survives closing/reopening the modal and same-tab account switches: every
+ * open invalidates searches still in flight from the previous open.
+ */
+let searchGeneration = 0;
+
+/**
+ * Applied scope of the shared search modal. Module-scoped (not per-open) so the
+ * scope click handler, `updateResults()` and the reopen reset all read and
+ * write the SAME value even though the modal element is built only on the
+ * first open and its handlers survive every later open.
+ */
+let searchActiveScope = "channel";
+
+/**
+ * Dedicated polite live region for typing status.
+ *
+ * The visible `.typing-indicator` is created and removed (and its text swapped)
+ * silently, so assistive tech is never told that someone started or stopped
+ * typing. This persistent, visually hidden region mirrors the same localizable
+ * copy through one predictable channel. Keeping it empty whenever nobody is
+ * typing preserves account-switch isolation: a previous account's or channel's
+ * typist label can never be read out after a switch.
+ */
+const TYPING_LIVE_REGION_ID = 'typing-live-region';
+
+/** Localizable status copy for the visible indicator and the live region. */
+function typingStatusText(names) {
+    if (names.length === 1) return `${names[0]} is typing`;
+    if (names.length === 2) return `${names[0]} and ${names[1]} are typing`;
+    return `${names.length} people are typing`;
+}
+
+/** Find or create the single, persistent visually-hidden typing live region. */
+function ensureTypingLiveRegion() {
+    if (typeof document === 'undefined') return null;
+    let region = document.getElementById(TYPING_LIVE_REGION_ID);
+    if (region) return region;
+    const inputContainer = document.getElementById('message-input-container');
+    if (!inputContainer || !inputContainer.parentNode) return null;
+    region = document.createElement('div');
+    region.id = TYPING_LIVE_REGION_ID;
+    // Existing sr-only utility: visually hidden, no layout/style changes.
+    region.className = 'pcx-sr-only';
+    region.setAttribute('role', 'status');
+    region.setAttribute('aria-live', 'polite');
+    region.setAttribute('aria-atomic', 'true');
+    region.textContent = '';
+    inputContainer.parentNode.insertBefore(region, inputContainer);
+    return region;
+}
+
+window.MessageUI = window.MessageUI || (function () {
+    return {
+        MAX_SEARCH_RESULTS,
+        _lastRenderTime: 0,
+        RENDER_THROTTLE_MS: 500,
+
+        // Incoming messages often arrive in bursts (gateway backfill, a busy
+        // channel, or a reconnect replay). Appending each row as it arrives
+        // forces a layout/read/scroll cycle per message. Queue them and do one
+        // fragment append + one scroll + one ack per animation frame instead.
+        _pendingAppends: [],
+        _appendFrame: 0,
+
+        queueMessageAppend(message, handlers) {
+            this._pendingAppends.push({ message, handlers });
+            if (this._appendFrame) return;
+            const flush = () => {
+                this._appendFrame = 0;
+                this.flushMessageAppends();
+            };
+            if (typeof requestAnimationFrame === 'function') {
+                this._appendFrame = requestAnimationFrame(flush);
+            } else {
+                // Node/test environment without a frame scheduler: a microtask
+                // still coalesces a synchronous burst into one DOM update.
+                this._appendFrame = -1;
+                Promise.resolve().then(flush);
+            }
+        },
+
+        flushMessageAppends() {
+            const items = this._pendingAppends.splice(0);
+            if (items.length === 0) return 0;
+            const list = document.getElementById("messages-list");
+            if (!list) return 0;
+
+            const channelId = String(window.AppState?.currentChannel?.id ?? '');
+            const batch = items.filter(({ message }) => String(message.channel_id) === channelId);
+            if (batch.length === 0) return 0;
+
+            const container = list.closest(".messages-container") || list.parentElement;
+            const scroller = window.MessageScroller;
+            const wasAtBottom = scroller && typeof scroller.isNearBottom === 'function'
+                ? scroller.isNearBottom(container, 150)
+                : true;
+            list.querySelector(".no-messages")?.remove();
+
+            const handlers = {
+                setupMessageEventHandlers: (batch[0].handlers && batch[0].handlers.setupMessageEventHandlers)
+                    || window.setupMessageEventHandlers
+                    || undefined,
+            };
+            const fragment = document.createDocumentFragment();
+            const myId = String(window.AppState?.currentUser?.id || window.AppState?.currentUser?.user_id || "");
+            let anyOwn = false;
+            let lastMessage = null;
+            // Every message in `batch` was pushed onto the channel array before
+            // it was queued, so the batch occupies the tail of that array. Index
+            // that tail by id once and give each appended row its real position.
+            // Using the last index for every row made the first row of a burst
+            // carry a compact flag that disagreed with _shouldCompactAt(); the
+            // next repaint then rebuilt it needlessly. Matching the canonical
+            // context at append time keeps its _signature stable across repaints.
+            const channelMessages = window.AppState.messages[channelId] || [];
+            const tailStart = Math.max(0, channelMessages.length - batch.length);
+            const indexById = new Map();
+            for (let i = tailStart; i < channelMessages.length; i += 1) {
+                indexById.set(String(channelMessages[i]?.id), i);
+            }
+            for (const { message } of batch) {
+                const idx = indexById.has(String(message.id))
+                    ? indexById.get(String(message.id))
+                    : channelMessages.length - 1;
+                const el = this.createMessageElement(message, channelMessages, idx, handlers);
+                if (el) fragment.appendChild(el);
+                if (String(message.author_id) === myId || message._isOwnMessage) anyOwn = true;
+                lastMessage = message;
+            }
+            // One DOM insertion for the entire burst.
+            list.appendChild(fragment);
+
+            if (wasAtBottom || anyOwn) {
+                // One scroll/resize-observer setup instead of one per message.
+                if (scroller && typeof scroller.scrollToBottom === 'function') scroller.scrollToBottom(true);
+                if (!anyOwn && lastMessage && typeof window.PlexiAPI?.acknowledgeMessages === 'function'
+                    && typeof document.hasFocus === 'function' && document.hasFocus()) {
+                    setTimeout(() => window.PlexiAPI.acknowledgeMessages(channelId, lastMessage.id), 100);
+                }
+            } else if (window.MessageState && typeof window.MessageState.incrementUnreadBelow === 'function') {
+                // One badge bump for the burst rather than one per message.
+                window.MessageState.incrementUnreadBelow();
+            }
+            return batch.length;
+        },
+
+        // Rows are reused across repaints unless a render-relevant field
+        // changed. Presence is deliberately excluded: status flips are applied
+        // in place by updatePresenceInDOM so they never rebuild the list, and
+        // typing events only touch the indicator.
+        messageSignature(message, compact = false) {
+            // Reaction tallies are mutated in place by reaction events; the
+            // memo is keyed by message id and invalidated at every such site
+            // (message-reactions.js / message-state.js) before this repaint.
+            const reactions = getReactionSignature(message);
+            // Read receipts are another server-controlled array that is walked
+            // on every repaint. The bounded memo returns the identical string
+            // while read_by is unchanged; the identity/length guards plus the
+            // explicit invalidateReaderSignature() on every in-place push mean
+            // a new reader can never leave a stale signature on a row.
+            const readers = getReaderSignature(message);
+            return [
+                String(message.id ?? ''), String(message.content ?? ''),
+                String(message.edited_at ?? ''), String(message.author_id ?? ''),
+                String(message.author_username ?? ''), String(message.reply_to_id ?? ''),
+                String(message.deleted === true), String(message.metadata?.automod_removed === true),
+                String(message.metadata?.system === true), String(message.message_type ?? ''),
+                String(message.embeds_suppressed === true), String(message.metadata?.embeds_suppressed === true),
+                reactions, readers, String(message.read_count || 0),
+                String(message.delivery_count || 0), String((message.attachments || []).length),
+                String((message.embeds || []).length), String(compact ? 1 : 0),
+                message.poll ? JSON.stringify(message.poll) : '',
+            ].join('|');
+        },
+
+        _shouldCompactAt(messages, index) {
+            const compactEnabled = AppState.messagingSettings?.compact_messages_enabled
+                ?? (readStorage('plexichat-compact-messages-enabled') !== 'false');
+            if (!compactEnabled || index <= 0) return false;
+            const current = messages[index];
+            const prev = messages[index - 1];
+            const timeDiff = Math.abs(normalizeTimestampMs(current.created_at) - normalizeTimestampMs(prev.created_at));
+            return String(current.author_id) === String(prev.author_id)
+                && timeDiff < 5 * 60 * 1000
+                && !current.reply_to_id;
+        },
+
+        /**
+         * Update presence dots for one author — or a whole Set of authors — in
+         * place; never rebuild rows. A gateway burst passes a Set so every
+         * affected dot is patched with a single DOM query instead of one query
+         * (and one full row scan) per frame.
+         */
+        updatePresenceInDOM(authorId, authorIds = null) {
+            let updated = 0;
+            const many = authorIds instanceof Set;
+            document.querySelectorAll('.message[data-author-id]').forEach((row) => {
+                const rowAuthor = String(row.dataset.authorId);
+                if (many ? !authorIds.has(rowAuthor) : rowAuthor !== String(authorId)) return;
+                const dot = row.querySelector('.presence-dot');
+                if (!dot) return;
+                const status = (typeof window.getAuthorPresence === 'function'
+                    ? window.getAuthorPresence(rowAuthor)
+                    : 'offline') || 'offline';
+                // `status` comes from server presence payloads and is written
+                // straight to `className`. Normalise it to the styled tokens
+                // so a crafted "online hidden admin-badge" cannot inject extra
+                // CSS classes (UI redressing) into every message row.
+                const presenceClass = sanitizePresenceClass(status);
+                const className = `presence-dot ${presenceClass}`;
+                if (dot.className !== className) {
+                    dot.className = className;
+                    // The dot's accessible name was baked into the row at paint
+                    // time from the old status class. Refresh it here too so a
+                    // screen reader hears the current presence, not a stale one.
+                    if (typeof MessageRenderer !== 'undefined'
+                        && typeof MessageRenderer.presenceDotLabel === 'function') {
+                        dot.setAttribute('aria-label', MessageRenderer.presenceDotLabel(presenceClass));
+                    }
+                    updated += 1;
+                }
+            });
+            return updated;
+        },
+
+        /**
+         * Reconcile the existing rows against channel state. Unchanged rows keep
+         * their DOM node (and therefore focus, listeners and media state); only
+         * rows whose signature changed are rebuilt. Returns counters so perf
+         * tests can assert how little work a repaint performed.
+         */
+        patchMessages(channelId, handlers) {
+            const list = document.getElementById('messages-list');
+            const result = { reused: 0, replaced: 0, removed: 0, total: 0, virtual: false };
+            if (!list) return result;
+            if (list._virtual) { result.virtual = true; return result; }
+
+            const messages = AppState.messages[channelId] || [];
+            const existing = new Map();
+            list.querySelectorAll('.message').forEach((el) => {
+                existing.set(String(el.dataset.messageId), el);
+            });
+            const wanted = new Set();
+            result.total = messages.length;
+
+            messages.forEach((message, index) => {
+                const id = String(message.id ?? '');
+                wanted.add(id);
+                const signature = this.messageSignature(message, this._shouldCompactAt(messages, index));
+                let el = existing.get(id);
+                if (el && el._signature === signature) {
+                    result.reused += 1;
+                } else {
+                    const fresh = this.createMessageElement(message, messages, index, handlers);
+                    fresh._signature = signature;
+                    if (el) el.remove();
+                    el = fresh;
+                    result.replaced += 1;
+                }
+                // Re-appending an existing node preserves its identity while
+                // restoring the order of the channel's messages.
+                list.appendChild(el);
+            });
+            existing.forEach((el, id) => {
+                if (!wanted.has(id)) { el.remove(); result.removed += 1; }
+            });
+            return result;
+        },
+
+        renderMessages(channelId, handlers, force) {
+            const now = Date.now();
+            // Only throttle repeated re-renders of the SAME channel (e.g. rapid WS
+            // events). A channel switch, or a forced post-fetch render, must always
+            // paint so the instant cache render is never silently dropped.
+            const sameChannel = String(channelId) === String(this._lastRenderedChannelId);
+            if (!force && sameChannel && now - this._lastRenderTime < this.RENDER_THROTTLE_MS) {
+                // Coalesce WS event bursts, but always schedule a trailing paint so
+                // the newest state is never dropped (e.g. a single reaction event
+                // that lands right after the channel-open render).
+                if (this._throttleTimer) clearTimeout(this._throttleTimer);
+                this._throttleTimer = setTimeout(() => {
+                    this._throttleTimer = null;
+                    this.renderMessages(channelId, handlers, true);
+                }, this.RENDER_THROTTLE_MS - (now - this._lastRenderTime));
+                return;
+            }
+            // A pending trailing-paint timer captured the OLD channelId in its
+            // closure. If we got here via a channel switch or a forced render, drop
+            // it so it can never paint a stale channel over the current one.
+            if (this._throttleTimer) {
+                clearTimeout(this._throttleTimer);
+                this._throttleTimer = null;
+            }
+            this._lastRenderTime = now;
+            this._lastRenderedChannelId = String(channelId);
+
+            const list = document.getElementById("messages-list");
+            if (!list) return;
+
+            const messages = AppState.messages[channelId] || [];
+            if (messages.length === 0) {
+                if (window.MessageVirtualList) window.MessageVirtualList.clear(list);
+                setSafeInnerHtml(list, typeof MessageRenderer !== 'undefined' && typeof MessageRenderer.emptyStateHTML === 'function'
+                    ? MessageRenderer.emptyStateHTML()
+                    : '<div class="no-messages">No messages yet. Start the conversation!</div>');
+                return;
+            }
+
+            // Windowed rendering for large channels (see message-virtual-list).
+            const virtualOptions = handlers && handlers.virtual;
+            if (window.MessageVirtualList && typeof window.MessageVirtualList.shouldVirtualize === 'function'
+                && window.MessageVirtualList.shouldVirtualize(messages, virtualOptions || {})) {
+                const container = list.closest(".messages-container") || list.parentElement;
+                const lastRead = AppState.lastRead[String(channelId)];
+                const lastReadIndex = lastRead && lastRead.messageId
+                    ? messages.findIndex(m => String(m.id) === String(lastRead.messageId))
+                    : -1;
+                return window.MessageVirtualList.renderWindow(
+                    list,
+                    messages,
+                    (msg, all, index, h) => this.createMessageElement(msg, all, index, h),
+                    window.MessageVirtualList.measure(container),
+                    { handlers, lastReadIndex, channelId, container },
+                );
+            }
+            if (window.MessageVirtualList) window.MessageVirtualList.clear(list);
+
+            // A repaint of the same channel can reuse every unchanged row.
+            // Presence/typing events therefore cost no message DOM work at all.
+            if (list.dataset.renderedChannel === String(channelId) && list.querySelector('.message')) {
+                const patched = this.patchMessages(channelId, handlers);
+                if (!patched.virtual) return patched;
+            }
+
+            const INITIAL_RENDER_COUNT = 100;
+            const totalCount = messages.length;
+            const startIndex = Math.max(0, totalCount - INITIAL_RENDER_COUNT);
+            const fragment = document.createDocumentFragment();
+
+            if (startIndex > 0) {
+                const placeholder = document.createElement("div");
+                placeholder.className = "messages-load-more-placeholder";
+                setSafeInnerHtml(placeholder, `<button class="btn-load-more">Load older messages (${escapeHtml(String(startIndex))})</button>`);
+                placeholder.querySelector('button').onclick = () => this.renderFullConversation(channelId, handlers, true);
+                fragment.appendChild(placeholder);
+            }
+
+            // Find last read position for the last-read divider
+            const lastReadInfo = AppState.lastRead[String(channelId)];
+            let lastReadIndex = -1;
+            if (lastReadInfo && lastReadInfo.messageId) {
+                lastReadIndex = messages.findIndex(m => String(m.id) === String(lastReadInfo.messageId));
+            }
+
+            // Insert last-read divider
+            let dividerInserted = false;
+            messages.slice(startIndex).forEach((msg, i) => {
+                const globalIndex = startIndex + i;
+                if (!dividerInserted && lastReadIndex >= 0 && globalIndex > lastReadIndex) {
+                    const divider = document.createElement("div");
+                    divider.className = "last-read-divider";
+                    setSafeInnerHtml(divider, '<span class="last-read-label">— New —</span>');
+                    fragment.appendChild(divider);
+                    dividerInserted = true;
+                }
+                const el = this.createMessageElement(msg, messages, globalIndex, handlers);
+                fragment.appendChild(el);
+            });
+
+            list.innerHTML = "";
+            list.appendChild(fragment);
+            list.dataset.renderedChannel = String(channelId);
+        },
+
+        renderFullConversation(channelId, handlers, force) {
+            const now = Date.now();
+            // Bail first: if we're still inside the throttle window, leave the
+            // pending trailing-paint timer alive so the newest state still gets
+            // painted when it fires. Only once we actually render here should the
+            // pending timer be dropped (its forced re-render would be redundant).
+            // An explicit force (e.g. the Load-older-messages button) bypasses
+            // the throttle entirely — previously a click inside the 500ms window
+            // returned silently and the click was lost forever.
+            if (!force && now - this._lastRenderTime < this.RENDER_THROTTLE_MS) {
+                if (!this._fullConvTimer) {
+                    this._fullConvTimer = setTimeout(() => {
+                        this._fullConvTimer = null;
+                        this.renderFullConversation(channelId, handlers, true);
+                    }, this.RENDER_THROTTLE_MS - (now - this._lastRenderTime));
+                }
+                return;
+            }
+            if (this._throttleTimer) {
+                clearTimeout(this._throttleTimer);
+                this._throttleTimer = null;
+            }
+            this._lastRenderTime = now;
+
+            const list = document.getElementById("messages-list");
+            const messages = AppState.messages[channelId] || [];
+            if (!list || messages.length === 0) return;
+
+            const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (readStorage('plexichat-compact-messages-enabled') !== 'false');
+            const COMPACT_THRESHOLD = 5 * 60 * 1000;
+
+            const lastReadInfo = AppState.lastRead[String(channelId)];
+            let lastReadIndex = -1;
+            if (lastReadInfo && lastReadInfo.messageId) {
+                lastReadIndex = messages.findIndex(m => String(m.id) === String(lastReadInfo.messageId));
+            }
+
+            const html = [];
+            messages.forEach((msg, i) => {
+                // Insert last-read divider before the first unread message
+                if (lastReadIndex >= 0 && i === lastReadIndex + 1) {
+                    html.push('<div class="last-read-divider"><span class="last-read-label">— New —</span></div>');
+                }
+                let shouldCompact = false;
+                if (compactEnabled && i > 0) {
+                    const prev = messages[i - 1];
+                    const timeDiff = Math.abs(normalizeTimestampMs(msg.created_at) - normalizeTimestampMs(prev.created_at));
+                    if (String(msg.author_id) === String(prev.author_id) && timeDiff < COMPACT_THRESHOLD && !msg.reply_to_id) {
+                        shouldCompact = true;
+                    }
+                }
+                html.push(this.createMessageHTML(msg, shouldCompact));
+            });
+            setSafeInnerHtml(list, html.join(""));
+
+            const messageById = new Map(messages.map((m) => [String(m.id), m]));
+            list.querySelectorAll(".message").forEach((el) => {
+                const msgId = el.dataset.messageId;
+                const msg = messageById.get(String(msgId));
+                if (msg && handlers && typeof handlers.setupMessageEventHandlers === 'function') {
+                    handlers.setupMessageEventHandlers(el, msg);
+                }
+                const avatarEl = el.querySelector('.message-avatar');
+                if (avatarEl && msg && typeof loadAvatarByUserId === 'function') {
+                    loadAvatarByUserId(avatarEl, msg.author_id);
+                }
+                if (msg && typeof MessageRenderer !== 'undefined' && typeof MessageRenderer.labelMessageRow === 'function') {
+                    MessageRenderer.labelMessageRow(el, msg);
+                }
+            });
+        },
+        updateMessageStatusInDOM(messageId, message) {
+            // messageId ultimately comes from gateway/REST message payloads, i.e.
+            // untrusted data. Interpolating it verbatim into an attribute selector
+            // is a selector-injection sink: a value like
+            //   x"],[data-message-id="victim
+            // turns this into `[data-message-id="x"],[data-message-id="victim"]`
+            // and makes us mutate (and attach an onclick to) an unrelated row --
+            // or throw a SyntaxError that aborts the whole ack handler. Escape it
+            // the same way the other DOM lookups in this module do.
+            const safeMessageId = escapeCssSelector(String(messageId ?? ''));
+            const msgEl = document.querySelector(`[data-message-id="${safeMessageId}"]`);
+            if (!msgEl) return;
+
+            const statusEl = msgEl.querySelector('.status-icon');
+            if (!statusEl) return;
+
+            const readCount = message.read_by?.length || message.read_count || 0;
+            const deliveryCount = message.delivery_count || 0;
+
+            let state, glyph;
+            if (readCount > 0) {
+                state = 'read';
+                glyph = '<i class="ph ph-checks" aria-hidden="true"></i>';
+            } else if (deliveryCount > 0) {
+                state = 'delivered';
+                glyph = '<i class="ph ph-checks" aria-hidden="true"></i>';
+            } else {
+                state = 'sent';
+                glyph = '<i class="ph ph-check" aria-hidden="true"></i>';
+            }
+
+            const readerNames = getReaderNames(message);
+            statusEl.className = `status-icon ${state}`;
+            statusEl.title = readerNames ? `Read by: ${readerNames}` : '';
+            statusEl.innerHTML = glyph;
+
+            if (state === 'read') {
+                // The tick is a real button (it opens the readers list); the
+                // other states are inert, so they stay disabled and out of the
+                // tab order.
+                statusEl.disabled = false;
+                if (typeof MessageRenderer !== 'undefined' && typeof MessageRenderer.readReceiptLabel === 'function') {
+                    statusEl.setAttribute('aria-label', MessageRenderer.readReceiptLabel(readCount, readerNames));
+                }
+                statusEl.onclick = (e) => {
+                    e.stopPropagation();
+                    if (typeof window.showReadersList === 'function') window.showReadersList(message);
+                };
+            } else {
+                statusEl.disabled = true;
+                // Sent/delivered ticks are inert, but they still need an
+                // accessible name: removing it left screen-reader users with
+                // an unlabeled glyph and no way to tell delivery progress.
+                if (typeof MessageRenderer !== 'undefined' && typeof MessageRenderer.deliveryStatusLabel === 'function') {
+                    statusEl.setAttribute('aria-label', MessageRenderer.deliveryStatusLabel(state));
+                }
+                statusEl.onclick = null;
+            }
+        },
+
+        createMessageElement(msg, messages, globalIndex, handlers) {
+            const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (readStorage('plexichat-compact-messages-enabled') !== 'false');
+            let shouldCompact = false;
+            const COMPACT_THRESHOLD = 5 * 60 * 1000;
+            if (compactEnabled && globalIndex > 0) {
+                const prev = messages[globalIndex - 1];
+                const timeDiff = Math.abs(normalizeTimestampMs(msg.created_at) - normalizeTimestampMs(prev.created_at));
+                if (String(msg.author_id) === String(prev.author_id) && timeDiff < COMPACT_THRESHOLD && !msg.reply_to_id) {
+                    shouldCompact = true;
+                }
+            }
+
+            const temp = document.createElement("div");
+            setSafeInnerHtml(temp, this.createMessageHTML(msg, shouldCompact));
+            const el = temp.firstElementChild;
+
+            if (handlers && typeof handlers.setupMessageEventHandlers === 'function') {
+                handlers.setupMessageEventHandlers(el, msg);
+            }
+
+            const avatarEl = el.querySelector('.message-avatar');
+            if (avatarEl && typeof loadAvatarByUserId === 'function') {
+                loadAvatarByUserId(avatarEl, msg.author_id);
+            }
+
+            this.hydrateMessageAuthor(el, msg);
+            // The row builder is shared with MessageRenderer; keep the
+            // accessible name in sync for rows it creates directly.
+            if (typeof MessageRenderer !== 'undefined' && typeof MessageRenderer.labelMessageRow === 'function') {
+                MessageRenderer.labelMessageRow(el, msg);
+            }
+            el._signature = this.messageSignature(msg, shouldCompact);
+            return el;
+        },
+
+        /**
+         * Resolve a missing author name (rendered as "Unknown User") from the
+         * user cache, falling back to a one-time API fetch. Artifact messages
+         * frequently arrive without author_username; without hydration they
+         * permanently showed "Unknown User" even for known senders.
+         * Only leaves "Unknown User" if the lookup genuinely fails.
+         */
+        _authorFetchAttempted: null,
+        hydrateMessageAuthor(element, message) {
+            if (!element || !message || message.author_username) return;
+            if (message.author_id == null || String(message.author_id) === "0") return;
+            const authorEl = element.querySelector(".message-author");
+            if (!authorEl || authorEl.textContent !== "Unknown User") return;
+
+            const authorId = String(message.author_id);
+            if (!this._authorFetchAttempted) this._authorFetchAttempted = new Set();
+
+            const apply = (name) => {
+                if (!name) return;
+                message.author_username = name;
+                document.querySelectorAll(`.message[data-author-id="${escapeCssSelector(authorId)}"]`).forEach((row) => {
+                    const el = row.querySelector(".message-author");
+                    if (el && el.textContent === "Unknown User") el.textContent = name;
+                    // The row's accessible name was built from the rendered
+                    // text at paint time, so it still says "Unknown User".
+                    const rowId = row.dataset.messageId;
+                    const rowMessage = AppState.messages?.[message.channel_id || AppState.currentChannel?.id]
+                        ?.find((m) => String(m.id) === String(rowId));
+                    if (rowMessage && typeof MessageRenderer !== 'undefined' && typeof MessageRenderer.labelMessageRow === 'function') {
+                        MessageRenderer.labelMessageRow(row, rowMessage);
+                    }
+                });
+            };
+
+            // 1) IndexedDB users cache (populated by server/member loads).
+            const finish = async () => {
+                let name = null;
+                try {
+                    if (typeof window.getCachedUser === "function") {
+                        const cached = await window.getCachedUser(authorId);
+                        name = cached && (cached.nickname || cached.username || cached.display_name || null);
+                    }
+                } catch { /* cache unavailable */ }
+                if (!name && !this._authorFetchAttempted.has(authorId)) {
+                    this._authorFetchAttempted.add(authorId);
+                    try {
+                        if (typeof PlexiAPI !== "undefined" && typeof PlexiAPI.getUser === "function") {
+                            const res = await PlexiAPI.getUser(authorId);
+                            const user = res && !res.error ? (res.user || res) : null;
+                            if (user) {
+                                name = user.nickname || user.username || user.display_name || null;
+                                if (name && typeof window.cacheUser === "function") window.cacheUser(user);
+                            }
+                        }
+                    } catch { /* network error — leave Unknown User */ }
+                }
+                apply(name);
+            };
+            void finish();
+        },
+
+        createMessageHTML(message, shouldCompact = false) {
+            // Single source of truth: the canonical MessageRenderer owns the message
+            // markup (tombstones, artifact cards, replies, attachments, polls,
+            // embeds, reactions, status icons). It is wired through
+            // modules/messages/__init__ (see entry-main.js).
+            if (typeof MessageRenderer !== 'undefined' && typeof MessageRenderer.createMessageHTML === 'function') {
+                return MessageRenderer.createMessageHTML(message, shouldCompact);
+            }
+            // Defensive fallback if the renderer module is not loaded yet (e.g.
+            // in a minimal embed): render a safe plain-text message.
+            const escape = (typeof escapeHtml === "function") ? escapeHtml : (value) => String(value ?? "");
+            const escapeAttr = (typeof escapeAttribute === "function") ? escapeAttribute : (typeof window.escapeAttribute === "function" ? window.escapeAttribute : escape);
+            return `
+            <div class="message" role="article" aria-roledescription="Message" tabindex="0" data-message-id="${escapeAttr(String(message.id ?? ""))}" data-author-id="${escapeAttr(String(message.author_id ?? ""))}">
+                <div class="message-content">
+                    <div class="message-header">
+                        <span class="message-author">${escape(message.author_username || "Unknown User")}</span>
+                        <span class="message-timestamp">${typeof formatTimestamp === 'function' ? escapeHtml(formatTimestamp(message.created_at)) : ''}</span>
+                    </div>
+                    <div class="message-text">${escape(message.content || '')}</div>
+                </div>
+            </div>
+        `;
+        },
+
+
+
+
+
+
+
+        showSearchModal() {
+            let modal = document.getElementById("search-modal");
+            if (!modal) {
+                modal = document.createElement("div");
+                modal.id = "search-modal";
+                modal.className = "modal hidden";
+                modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content search-modal-content"><div class="modal-header"><h2>Search Messages</h2><span id="search-backend-badge" class="search-backend-badge" title="Search backend"></span><button class="close-btn" data-close>&times;</button></div><div class="search-container"><div class="search-scope"><button class="scope-btn active" data-scope="channel" aria-pressed="true">This channel</button><button class="scope-btn" data-scope="server" aria-pressed="false">This server</button><button class="scope-btn" data-scope="global" aria-pressed="false">Everywhere</button></div><div class="form-group search-input-group"><input type="text" id="search-input" aria-label="Search messages" placeholder='Search messages... (try: from:alice has:image "exact phrase")' autocomplete="off"><button type="button" id="search-clear" class="icon-btn search-clear" aria-label="Clear message search" title="Clear search" hidden>&times;</button><div id="search-suggestions" class="search-suggestions hidden"></div></div><div class="search-hint">Filters: <code>from:user</code> <code>in:#channel</code> <code>has:image</code> <code>before:2024-01-01</code> <code>mentions:me</code></div><div id="search-health-note" class="search-health-note hidden" role="status" aria-live="polite"></div><div class="search-results" id="search-results"></div></div></div>`;
+                document.body.appendChild(modal);
+                modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
+                modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => modal.classList.add("hidden")));
+                // Shared debounce gates (suite/shared/search.js): one for the
+                // server search, one for suggestions. A sequence counter per
+                // gate discards superseded waits (cancel() resolves them early).
+                const resultsGate = createDebounceGate();
+                const suggGate = createDebounceGate();
+                let resultsWaitSeq = 0;
+                let suggWaitSeq = 0;
+                // Debouncing collapses keystrokes, but it cannot stop a request
+                // that already left. Each submitted search claims a generation;
+                // a response that lands after a newer claim is dropped instead
+                // of repainting the result list with a stale query. The account
+                // id is part of the claim because this modal (and its closure)
+                // is reused across same-tab account switches: a response from
+                // the previous account must never paint into the new one.
+                const searchAccount = () => {
+                    const id = window.AppState?.currentUser?.id ?? window.AppState?.currentUser?.user_id;
+                    return id == null ? '' : String(id);
+                };
+                const input = modal.querySelector("#search-input");
+                const suggEl = modal.querySelector("#search-suggestions");
+                modal.querySelectorAll(".scope-btn").forEach(btn => btn.addEventListener("click", () => {
+                    modal.querySelectorAll(".scope-btn").forEach(b => {
+                        b.classList.remove("active");
+                        setScopePressed(b, false);
+                    });
+                    btn.classList.add("active");
+                    setScopePressed(btn, true);
+                    searchActiveScope = btn.dataset.scope;
+                    if (input.value.trim().length >= 2) updateResults();
+                }));
+                const renderSuggestions = (items) => {
+                    if (!items || items.length === 0) { suggEl.classList.add("hidden"); suggEl.innerHTML = ""; return; }
+                    const escAttr = typeof escapeAttribute === 'function' ? escapeAttribute : (typeof window.escapeAttribute === 'function' ? window.escapeAttribute : escapeHtml);
+                    setSafeInnerHtml(suggEl, items.map(s => `<button class="sugg-item" data-sugg="${escAttr(String(s ?? ''))}">${escapeHtml(String(s ?? ''))}</button>`).join(""));
+                    suggEl.classList.remove("hidden");
+                    suggEl.querySelectorAll(".sugg-item").forEach(b => b.addEventListener("click", () => {
+                        input.value = b.dataset.sugg;
+                        suggEl.classList.add("hidden");
+                        updateResults();
+                    }));
+                };
+                const updateSuggestions = async () => {
+                    const q = input.value;
+                    if (!q || q.length < 1) { suggEl.classList.add("hidden"); return; }
+                    if (typeof PlexiAPI.getSearchSuggestions === "function") {
+                        try {
+                            const res = await PlexiAPI.getSearchSuggestions(q, 6);
+                            const list = res?.suggestions || res?.results || (Array.isArray(res) ? res : []);
+                            renderSuggestions(list);
+                        } catch {}
+                    }
+                    // Fallback: local filter hints based on prefix
+                    if (suggEl.classList.contains("hidden") && q.endsWith(":")) {
+                        renderSuggestions(["from:", "has:image", "has:file", "before:", "after:", "in:", "mentions:"]);
+                    }
+                };
+                const updateResults = async () => {
+                    const query = input.value.trim();
+                    const gen = ++searchGeneration;
+                    const account = searchAccount();
+                    const isCurrent = () => gen === searchGeneration && account === searchAccount();
+                    if (query.length < 2) {
+                        hideElementLoading(container);
+                        // The longer query may have left both a result count in
+                        // the polite live region and aria-busy on the container.
+                        // Its response is fenced by `gen`, so it will never
+                        // reach the success/error branches that clear them --
+                        // clear both here or assistive tech keeps announcing a
+                        // count / busy state for a query that is no longer run.
+                        container.removeAttribute('aria-busy');
+                        container.innerHTML = '<div class="empty-state"><p>Type at least 2 characters to search</p></div>';
+                        clearSearchResultsStatus();
+                        return;
+                    }
+                    // Shared loader (localizable copy via ui/loading.js) replaces
+                    // the previous query's rows immediately, so stale results are
+                    // never left on screen while this request is in flight.
+                    container.setAttribute('aria-busy', 'true');
+                    showElementLoading(container, 'Searching messages...');
+                    const opts = {};
+                    if (searchActiveScope === "channel" && window.AppState?.currentChannel?.id) opts.channelId = window.AppState.currentChannel.id;
+                    else if (searchActiveScope === "server" && window.AppState?.currentServer?.id) opts.serverId = window.AppState.currentServer.id;
+                    else if (searchActiveScope === "global") opts.global = true;
+                    try {
+                        const results = await window.searchMessages(query, opts);
+                        if (!isCurrent()) return;
+                        hideElementLoading(container);
+                        container.setAttribute('aria-busy', 'false');
+                        this.renderSearchResults(results);
+                        suggEl.classList.add("hidden");
+                    } catch {
+                        if (!isCurrent()) return;
+                        hideElementLoading(container);
+                        container.setAttribute('aria-busy', 'false');
+                        setSafeInnerHtml(container, `<div class="empty-state"><p>${escapeHtml(SEARCH_ERROR_MESSAGE)}</p></div>`);
+                        // No result count to announce on failure; drop any
+                        // stale count so it is never read out with the error.
+                        clearSearchResultsStatus();
+                        suggEl.classList.add("hidden");
+                    }
+                };
+                const container = modal.querySelector("#search-results");
+                const clearBtn = modal.querySelector("#search-clear");
+                // One clear path for the X button and Escape: blank the input,
+                // cancel BOTH debounced gates and invalidate their queued
+                // callbacks, then bump the generation so a request that already
+                // left cannot repaint after the clear. The empty state is drawn
+                // synchronously so no stale rows can flash back. The active
+                // scope button and AppState account/channel/server are never
+                // touched -- clearing a query is not a scope change.
+                const clearSearch = () => {
+                    resultsGate.cancel();
+                    suggGate.cancel();
+                    resultsWaitSeq += 1;
+                    suggWaitSeq += 1;
+                    searchGeneration += 1;
+                    input.value = "";
+                    suggEl.classList.add("hidden");
+                    suggEl.innerHTML = "";
+                    if (clearBtn) clearBtn.hidden = true;
+                    hideElementLoading(container);
+                    container.removeAttribute("aria-busy");
+                    container.innerHTML = '<div class="empty-state"><p>Type at least 2 characters to search</p></div>';
+                    clearSearchResultsStatus();
+                    input.focus();
+                };
+                input.addEventListener("input", () => {
+                    if (clearBtn) clearBtn.hidden = !input.value;
+                    const suggSeq = ++suggWaitSeq;
+                    void suggGate.wait(150).then(() => {
+                        if (suggSeq === suggWaitSeq) void updateSuggestions();
+                    });
+                    const seq = ++resultsWaitSeq;
+                    void resultsGate.wait(350).then(() => {
+                        if (seq === resultsWaitSeq) void updateResults();
+                    });
+                });
+                input.addEventListener("keydown", (e) => {
+                    if (e.key === "Escape") {
+                        if (input.value) {
+                            e.preventDefault();
+                            clearSearch();
+                        } else {
+                            suggEl.classList.add("hidden");
+                        }
+                        return;
+                    }
+                    if (e.key === "Enter") {
+                        e.preventDefault();
+                        // Invalidate any pending debounced waits, then run now.
+                        resultsGate.cancel();
+                        suggGate.cancel();
+                        resultsWaitSeq += 1;
+                        suggWaitSeq += 1;
+                        suggEl.classList.add("hidden");
+                        void updateResults();
+                    }
+                });
+                if (clearBtn) {
+                    clearBtn.addEventListener("click", clearSearch);
+                    clearBtn.hidden = !input.value;
+                }
+                input.addEventListener("blur", () => setTimeout(() => suggEl.classList.add("hidden"), 200));
+            }
+            const searchResultsEl = modal.querySelector("#search-results");
+            const searchInputEl = modal.querySelector("#search-input");
+            if (searchInputEl) searchInputEl.value = "";
+            const searchClearBtn = modal.querySelector("#search-clear");
+            if (searchClearBtn) searchClearBtn.hidden = true;
+            const defaultScopeBtn = modal.querySelector('[data-scope="channel"]');
+            modal.querySelectorAll(".scope-btn").forEach(b => {
+                b.classList.remove("active");
+                setScopePressed(b, false);
+            });
+            if (defaultScopeBtn) {
+                defaultScopeBtn.classList.add("active");
+                setScopePressed(defaultScopeBtn, true);
+            }
+            // The modal element (and its handlers) is reused across opens, so
+            // the visible reset above must also reset the applied scope.
+            // Otherwise the strip shows "This channel" while searches still
+            // run with the scope picked on the previous open (e.g. server-wide).
+            searchActiveScope = "channel";
+            modal.querySelector("#search-suggestions")?.classList.add("hidden");
+            const suggEl2 = modal.querySelector("#search-suggestions");
+            if (suggEl2) suggEl2.innerHTML = "";
+            // fetch backend health for low-resource vs high-resource indicator
+            (async () => {
+                const badge = modal.querySelector("#search-backend-badge");
+                const note = modal.querySelector("#search-health-note");
+                if (!badge) return;
+                badge.textContent = "...";
+                try {
+                    if (typeof PlexiAPI.getSearchHealth === "function") {
+                        const h = await PlexiAPI.getSearchHealth();
+                        const backend = h?.backend || h?.indexer || "unknown";
+                        const isLow = /postgres|sqlite/i.test(backend || "");
+                        badge.textContent = isLow ? "low-resource" : backend;
+                        badge.title = `Backend: ${backend} (${h?.indexer || ""}) healthy=${h?.healthy}`;
+                        badge.className = "search-backend-badge " + (isLow ? "low" : "high");
+                        if (note) {
+                            if (!h?.healthy) {
+                                note.textContent = "Search backend degraded — results may be limited to recent messages.";
+                                note.classList.remove("hidden");
+                            } else if (isLow) {
+                                note.textContent = "Low-resource mode (Postgres/SQLite FTS). Typo tolerance disabled.";
+                                note.classList.remove("hidden");
+                            } else {
+                                note.classList.add("hidden");
+                            }
+                        }
+                    } else {
+                        badge.textContent = "";
+                    }
+                } catch { badge.textContent = ""; }
+            })();
+            // A fresh open supersedes anything still in flight from a prior
+            // open (including a same-tab account switch). Drop a leftover
+            // overlay and its busy flag so the new session starts clean.
+            searchGeneration += 1;
+            if (searchResultsEl) {
+                hideElementLoading(searchResultsEl);
+                searchResultsEl.removeAttribute('aria-busy');
+                searchResultsEl.innerHTML = '<div class="empty-state"><p>Type to search messages... Use filters for precise queries.</p></div>';
+                clearSearchResultsStatus();
+            }
+            modal.classList.remove("hidden");
+            modal.querySelector("#search-input").focus();
+        },
+
+        renderSearchResults(messages) {
+            const container = document.getElementById("search-results");
+            if (!container) return;
+            // Observe the owner at point of use so a same-tab account switch
+            // clears a prior account's count even without the shared hook, then
+            // mirror the count into the persistent polite live region.
+            syncSearchResultsOwner();
+            announceSearchResults(Array.isArray(messages) ? messages.length : 0);
+            if (!messages || messages.length === 0) {
+                container.removeAttribute("role");
+                container.removeAttribute("aria-label");
+                container.innerHTML = '<div class="empty-state"><p>No messages found.</p></div>';
+                return;
+            }
+            // Bound the DOM this server-controlled response can create. The
+            // escaping/sanitization of every surviving row is unchanged.
+            const visible = Array.isArray(messages) ? messages.slice(0, MAX_SEARCH_RESULTS) : [];
+            // renderSearchResults is a hot path: the debounced search input and
+            // cached/deduped responses can repaint with an identical result set.
+            // The rows are a pure function of the visible fields below, so skip
+            // teardown/rebuild when the signature is unchanged and the rows are
+            // still mounted. Keep the key on the host so a rebuilt modal cannot
+            // reuse it; force a rebuild if the strip was externally cleared.
+            const renderKey = JSON.stringify(visible.map((msg) => [
+                msg.id ?? '', msg.channel_id ?? '', msg.server_id ?? '',
+                msg.author_username || msg.author_name || '',
+                (msg.content || msg.text || '').substring(0, 240),
+                msg.highlight || '',
+                msg.created_at || msg.timestamp || '',
+                msg.score,
+            ]));
+            if (renderKey === container._searchResultsRenderKey &&
+                container.querySelector('.search-result')) return;
+            container._searchResultsRenderKey = renderKey;
+            setSafeInnerHtml(container, visible.map(msg => {
+                const channelLabel = msg.channel_id ? `#${escapeHtml(String(msg.channel_id).slice(-4))}` : "";
+                const serverLabel = msg.server_id ? `srv ${escapeHtml(String(msg.server_id).slice(-4))}` : "";
+                const snippet = escapeHtml((msg.content || msg.text || "").substring(0, 240));
+                // SECURITY: never trust server-provided highlight HTML. Escape
+                // it fully, then restore only the literal <mark> tags the
+                // search backend is documented to emit; any other markup in a
+                // malicious highlight becomes inert text instead of stored XSS.
+                let snippetHtml = snippet;
+                if (msg.highlight) {
+                    // Escape the whole payload first, then restore ONLY the two
+                    // literal mark tags the backend emits. Give the opening tag
+                    // the theme-aware highlight class (see .search-highlight):
+                    // a bare <mark> gets default browser colours that lose
+                    // contrast in the light theme. No attribute from the payload
+                    // can survive — it stays escaped as inert text.
+                    snippetHtml = escapeHtml(String(msg.highlight))
+                        .replace(/&lt;mark&gt;/g, '<mark class="search-highlight">')
+                        .replace(/&lt;\/mark&gt;/g, "</mark>");
+                }
+                return `<div class="search-result" data-message-id="${escapeAttribute(String(msg.id ?? ''))}" data-channel-id="${escapeAttribute(String(msg.channel_id ?? ''))}"><div class="search-result-header"><span class="search-author">${escapeHtml(msg.author_username || msg.author_name || "Unknown")}</span><span class="search-meta">${channelLabel} ${serverLabel}</span><span class="search-time">${escapeHtml(formatTimestamp(msg.created_at || msg.timestamp))}</span></div><div class="search-content">${snippetHtml}</div>${msg.score !== undefined ? `<div class="search-score">relevance ${Number(msg.score).toFixed(2)}</div>` : ''}</div>`;
+            }).join(""));
+            // One activation path shared by mouse and keyboard. The jump must
+            // behave identically for a click and for Enter/Space on a row.
+            const openResult = async (el) => {
+                if (!el) return;
+                const chanId = el.dataset.channelId;
+                const msgId = el.dataset.messageId;
+                document.getElementById("search-modal").classList.add("hidden");
+                if (chanId && String(chanId) !== String(window.AppState?.currentChannel?.id)) {
+                    if (typeof window.selectChannel === 'function') {
+                        try { await window.selectChannel(chanId); } catch {}
+                    }
+                }
+                setTimeout(() => window.scrollToMessage(msgId), 250);
+            };
+            // Composite-widget keyboard model: the list is one tab stop; Up/Down
+            // move between rows, Home/End jump, Enter/Space opens. createRovingFocus
+            // writes tabindex, so the first row is reachable by Tab from the input
+            // and the remaining rows are skipped.
+            const rows = [...container.querySelectorAll(".search-result")];
+            container.setAttribute("role", "listbox");
+            container.setAttribute("aria-label", "Search results");
+            const roving = createRovingFocus(rows, {
+                orientation: "vertical",
+                wrap: true,
+                onActivate: (el) => { void openResult(el); },
+            });
+            // A listbox must expose each option's selected state. This widget
+            // follows focus: the row holding the tab stop is the current option.
+            // Mirror that into aria-selected and keep it in sync as focus moves
+            // so assistive tech can announce which result is active.
+            const syncSelected = () => {
+                rows.forEach((row) => {
+                    row.setAttribute(
+                        "aria-selected",
+                        row.getAttribute("tabindex") === "0" ? "true" : "false",
+                    );
+                });
+            };
+            syncSelected();
+            rows.forEach((el) => {
+                el.setAttribute("role", "option");
+                el.addEventListener("focus", syncSelected);
+                el.addEventListener("click", () => { void openResult(el); });
+                el.addEventListener("keydown", (event) => {
+                    if (!event) return;
+                    if (event.key === "Escape") {
+                        // Return focus to the search input and dismiss the
+                        // suggestion strip instead of trapping focus here.
+                        event.preventDefault();
+                        event.stopPropagation();
+                        document.getElementById("search-input")?.focus();
+                        document.getElementById("search-suggestions")?.classList.add("hidden");
+                        return;
+                    }
+                    // Tab keeps native behaviour so users can leave the list.
+                    if (event.key === "Tab") return;
+                    roving.handleKeydown(event);
+                    syncSelected();
+                });
+            });
+        },
+
+        updateTypingIndicator() {
+            let indicator = document.querySelector(".typing-indicator");
+            const channelId = AppState.currentChannel?.id;
+            const typingUsers = channelId ? Object.values(AppState.typingUsers[channelId] || {}) : [];
+            const liveRegion = ensureTypingLiveRegion();
+            if (typingUsers.length === 0) {
+                indicator?.remove();
+                // Clear the announcement too, so a prior account/channel's
+                // typist label is never read out after a switch.
+                if (liveRegion && liveRegion.textContent !== '') liveRegion.textContent = '';
+                return;
+            }
+            const names = typingUsers.map(u => u.username);
+            // Typing packets arrive on a timer for every active user. The label
+            // only changes when the channel or the visible name list changes,
+            // so skip the innerHTML reparse for a repeat of the same state.
+            // JSON.stringify escapes delimiter-like characters in server names,
+            // so two different user lists cannot collide on one key. The key
+            // lives on the element itself, so removing it when nobody is typing
+            // cannot leave a stale key behind; the channel is in the key too.
+            const renderKey = JSON.stringify([String(channelId ?? ''), names]);
+            const text = typingStatusText(names);
+            // Mirror into the persistent polite region; comparing textContent
+            // avoids re-announcing an unchanged typist list.
+            if (liveRegion && liveRegion.textContent !== text) liveRegion.textContent = text;
+            if (indicator && indicator._typingRenderKey === renderKey) return;
+            if (!indicator) {
+                indicator = document.createElement("div");
+                indicator.className = "typing-indicator";
+                const inputContainer = document.getElementById("message-input-container");
+                inputContainer?.parentNode?.insertBefore(indicator, inputContainer);
+            }
+            setSafeInnerHtml(indicator, `<div class="typing-dots"><span></span><span></span><span></span></div><span>${escapeHtml(text)}</span>`);
+            indicator._typingRenderKey = renderKey;
+        },
+
+        openPdfPreview(url, filename) {
+            let modal = document.getElementById("pdf-preview-modal");
+            if (!modal) {
+                modal = document.createElement("div");
+                modal.id = "pdf-preview-modal";
+                modal.className = "modal";
+                modal.setAttribute("aria-labelledby", "pdf-preview-title");
+                modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content modal-large"><div class="modal-header"><h2 id="pdf-preview-title">PDF Preview</h2><button class="close-btn" data-close aria-label="Close PDF preview">&times;</button></div><div class="pdf-preview-body"><iframe id="pdf-preview-iframe" src="about:blank" title="PDF Preview" frameborder="0" sandbox=""></iframe></div><div class="modal-actions"><a id="pdf-download-btn" href="" download="" class="btn btn-primary"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>Download</a><button class="btn btn-secondary" data-close>Close</button></div></div>`;
+                document.body.appendChild(modal);
+                // Route through the shared modal stack so Escape, the Tab
+                // trap and background inert are identical to every other
+                // dialog. Local teardown still releases the blob URL and
+                // resets the frame before the shared closeModal hides it.
+                const closePdfPreview = () => {
+                    const iframe = document.getElementById("pdf-preview-iframe");
+                    if (iframe) {
+                        // WCAG 4.1.2: name the frame after the document it presents.
+                        iframe.title = "PDF preview: " + (filename || "document.pdf");
+                        if (iframe._oldUrl) URL.revokeObjectURL(iframe._oldUrl);
+                        iframe._oldUrl = null;
+                        iframe.src = "about:blank";
+                    }
+                    closeModal("pdf-preview-modal");
+                };
+                modal.querySelector(".modal-overlay").addEventListener("click", closePdfPreview);
+                modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", closePdfPreview));
+                // Escape belongs to the central topmost-modal handler once the
+                // app has bound it. Keep a local fallback for hosts/tests that
+                // open this dialog directly, deferred exactly like the eight
+                // feature dialogs routed in f18015af.
+                document.addEventListener("keydown", (e) => {
+                    if (document.documentElement.dataset.modalCloseHandlersBound === "true") return;
+                    if (e.key !== "Escape") return;
+                    if (modal.classList.contains("hidden")) return;
+                    e.preventDefault();
+                    closePdfPreview();
+                });
+            }
+            document.getElementById("pdf-preview-title").textContent = filename || "PDF Preview";
+            const iframe = document.getElementById("pdf-preview-iframe");
+            // Central Escape closes through the shared stack, bypassing the
+            // local teardown; release the previous blob URL here too so a new
+            // preview never accumulates stale object URLs.
+            if (iframe._oldUrl && typeof URL.revokeObjectURL === "function") {
+                URL.revokeObjectURL(iframe._oldUrl);
+                iframe._oldUrl = null;
+            }
+            iframe.src = "about:blank";
+            let resolvedUrl = url;
+            const apiBase = (window.PLEXICHAT_API_URL || "").replace(/\/api\/v1\/?$/, "");
+            if (resolvedUrl.startsWith("/api/") || resolvedUrl.startsWith("/")) {
+                resolvedUrl = `${apiBase}${resolvedUrl.startsWith("/") ? "" : "/"}${resolvedUrl}`;
+            }
+
+            window.PlexiAPI.fetchMediaSecure(resolvedUrl)
+                .then(result => {
+                    if (result.error) throw new Error(result.error.message);
+                    const blobUrl = result.url;
+                    iframe.src = blobUrl;
+                    const btn = document.getElementById("pdf-download-btn");
+                    btn.href = blobUrl;
+                    btn.download = filename || "document.pdf";
+                    if (iframe._oldUrl) URL.revokeObjectURL(iframe._oldUrl);
+                    iframe._oldUrl = blobUrl;
+                })
+                .catch(err => {
+                    const dl = resolvedUrl + (resolvedUrl.includes('?') ? '&' : '?') + 'download=1';
+                    const escAttr = typeof escapeAttribute === 'function' ? escapeAttribute : (typeof window.escapeAttribute === 'function' ? window.escapeAttribute : escapeHtml);
+                    const safeDl = escAttr(dl);
+                    const safeErr = escapeHtml(err.message || 'The PDF could not be loaded for preview.');
+                    iframe.srcdoc = sanitizeMessageHtml(`<div style="color: #eaeaea; background: #1a1a2e; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; font-family: sans-serif; text-align: center; padding: 20px;"><svg viewBox="0 0 24 24" fill="#e94560" width="48" height="48" style="margin-bottom: 15px;"><path d="M13 14h-2V9h2v5zm0 4h-2v-2h2v2zm-12 3h22L12 2 1 21z"/></svg><div style="font-size: 18px; font-weight: bold; margin-bottom: 10px;">Unable to preview PDF</div><div style="font-size: 14px; opacity: 0.8; margin-bottom: 20px;">${safeErr}</div><a href="${safeDl}" target="_blank" rel="noopener noreferrer" aria-label="Download File Instead (opens in a new tab)" style="background: #e94560; color: white; text-decoration: none; padding: 10px 20px; border-radius: 4px; font-weight: bold;">Download File Instead</a></div>`);
+                    // Ensure sandbox even if iframe was created before the fix
+                    try { iframe.setAttribute('sandbox', ''); } catch {}
+                    const btn = document.getElementById("pdf-download-btn"); btn.href = dl; btn.download = filename || "document.pdf";
+                });
+            openModal("pdf-preview-modal");
+        },
+
+        showReportContentModal(message, preselectedAttachmentIndex = null) {
+            let modal = document.getElementById("report-content-modal");
+            if (!modal) {
+                modal = document.createElement("div");
+                modal.id = "report-content-modal";
+                modal.className = "modal";
+                modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content"><div class="modal-header"><h2>Report Content</h2><button class="close-btn" data-close>&times;</button></div><div class="modal-body"><p style="color: var(--text-muted); margin-bottom: 16px;">Report this content for violating community guidelines. Reports are reviewed by moderators.</p><div id="report-image-preview" style="margin-bottom: 16px; display: none;"><img id="report-preview-img" alt="Selected attachment preview" style="max-width: 200px; max-height: 150px; border-radius: 8px; border: 1px solid var(--border-color);"></div><div class="form-group"><label for="report-attachment">Attachment</label><select id="report-attachment" class="form-input"></select></div><div class="form-group"><label for="report-reason">Reason</label><select id="report-reason" class="form-input"><option value="inappropriate">Inappropriate Content</option><option value="harassment">Harassment</option><option value="spam">Spam</option><option value="illegal">Illegal Content</option><option value="malware">Malware/Virus</option><option value="csam">Child Safety Concern</option><option value="other">Other</option></select></div><div class="form-group"><label for="report-details">Additional Details (optional)</label><textarea id="report-details" class="form-input" rows="3" placeholder="Provide any additional context..."></textarea></div><div class="form-group" style="margin-top: 16px; padding: 12px; background: var(--bg-secondary); border-radius: 8px;"><label style="display: flex; align-items: center; gap: 8px; cursor: pointer;"><input type="checkbox" id="report-block-uploader" style="width: 18px; height: 18px;"><span>Request to block uploader from future uploads</span></label><p style="color: var(--text-muted); font-size: 12px; margin-top: 4px; margin-left: 26px;">Moderators will review this request. Use for repeat offenders.</p></div></div><div class="modal-actions"><button class="btn btn-secondary" data-close>Cancel</button><button class="btn btn-danger" id="submit-report-btn">Submit Report</button></div></div>`;
+                document.body.appendChild(modal);
+                modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
+                modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => modal.classList.add("hidden")));
+                document.getElementById("report-attachment").addEventListener("change", () => this.updateReportPreview(modal));
+            }
+            const sel = document.getElementById("report-attachment");
+            sel.innerHTML = "";
+            (message.attachments || []).forEach((att, i) => {
+                const opt = document.createElement("option");
+                opt.value = String(i);
+                opt.dataset.hash = String(att.hash || att.checksum || "");
+                opt.dataset.url = String(att.url || "");
+                opt.textContent = att.filename || `Attachment ${i + 1}`;
+                sel.appendChild(opt);
+            });
+            if (preselectedAttachmentIndex !== null) sel.value = preselectedAttachmentIndex;
+            modal.dataset.messageId = message.id; modal.dataset.authorId = message.author_id; modal.dataset.attachments = JSON.stringify(message.attachments);
+            document.getElementById("report-reason").value = "inappropriate"; document.getElementById("report-details").value = ""; document.getElementById("report-block-uploader").checked = false;
+            this.updateReportPreview(modal);
+            document.getElementById("submit-report-btn").onclick = () => this.submitContentReport(modal, message);
+            modal.classList.remove("hidden");
+        },
+
+        updateReportPreview() {
+            const sel = document.getElementById("report-attachment"), pre = document.getElementById("report-image-preview"), img = document.getElementById("report-preview-img");
+            if (!sel || !pre || !img) return;
+            const url = sel.options[sel.selectedIndex]?.dataset?.url;
+            const safeUrl = this.safeImagePreviewUrl(url);
+            if (safeUrl) {
+                img.src = safeUrl;
+                pre.style.display = "block";
+            } else {
+                // Drop any URL left on the element by a previous selection so a
+                // hostile attachment can never keep a live off-site load going.
+                img.removeAttribute("src");
+                pre.style.display = "none";
+            }
+        },
+
+        /**
+         * Attachment URLs arrive with the message payload and are untrusted.
+         * The extension-only check in isImageUrl() is not a scheme gate:
+         * `javascript:...jpg`, `data:image/svg+xml,...png` and other hostile
+         * schemes all contain an image extension and used to be assigned
+         * straight to the <img src> sink. Resolve against the page origin and
+         * allow only known image-safe schemes before assigning (the same gate
+         * renderReadersList() uses for avatars below).
+         */
+        safeImagePreviewUrl(url) {
+            if (!url || !this.isImageUrl(url)) return "";
+            const trimmed = String(url).trim();
+            // `sanitizeUrl` resolves with `new URL(...)`, which strips ASCII
+            // control characters before parsing. A tab between the leading
+            // slash and the host therefore turns the value into the off-site
+            // authority "//evil.example/x.jpg" *after* the leading-separator
+            // check below has already accepted it as a relative path. Reject
+            // raw control characters so a hostile attachment cannot smuggle
+            // an off-site image load past this gate (same rule as the message
+            // URL gates).
+            for (let i = 0; i < trimmed.length; i += 1) {
+                const code = trimmed.charCodeAt(i);
+                if (code <= 0x1F || code === 0x7F) return "";
+            }
+            // Protocol-relative (and its backslash spellings, which the URL
+            // parser reads as slashes) inherits the page scheme and loads an
+            // off-site host — the same tracking/referrer leak the message URL
+            // gates reject. Refuse it here too.
+            if (/^[/\\][/\\]/.test(trimmed)) return "";
+            const resolved = sanitizeUrl(trimmed, ["http:", "https:", "blob:"]);
+            if (!resolved || !/^(https?:|blob:)/i.test(resolved)) return "";
+            return resolved;
+        },
+
+        isImageUrl(url) {
+            if (!url) return false;
+            return ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg'].some(ext => url.toLowerCase().includes(ext));
+        },
+
+        showReportImageModal(message, attachmentIndex) { this.showReportContentModal(message, attachmentIndex); },
+
+        async submitContentReport(modal, message) {
+            const idx = parseInt(document.getElementById("report-attachment").value, 10), reason = document.getElementById("report-reason").value, det = document.getElementById("report-details").value.trim(), block = document.getElementById("report-block-uploader").checked;
+            // dataset.attachments is serialized by showReportContentModal; a
+            // truncated or missing value used to throw here, outside the try
+            // below, so the click produced no toast and no reset at all.
+            let atts = [];
+            try {
+                const parsed = JSON.parse(modal.dataset.attachments || "[]");
+                if (Array.isArray(parsed)) atts = parsed;
+            } catch {
+                // A truncated dataset must not abort the submit before the
+                // toast/disabled-button handling below runs.
+            }
+            const att = atts[idx];
+            if (!att) { window.showToast("Please select an attachment to report", "error"); return; }
+            // The server requires hash_value >= 16 chars; the old 10-char
+            // "URL_REPORT" fallback always 422'd. This constant keeps the
+            // same intent ("no content hash available for this URL") in a
+            // length the schema accepts.
+            const hash = att.hash || att.checksum || "URL_REPORT_NO_HASH", btn = document.getElementById("submit-report-btn");
+            btn.disabled = true; btn.textContent = "Submitting...";
+            try {
+                const r = await window.PlexiAPI?.reportContentHash(hash, reason, det || null, { uploaderId: message.author_id, messageId: message.id, attachmentUrl: att.url, blockUploader: block });
+                if (r?.error) window.showToast("Failed to submit report: " + r.error.message, "error");
+                else { window.showToast("Report submitted successfully.", "success"); modal.classList.add("hidden"); }
+            } catch { window.showToast("Failed to submit report", "error"); } finally { btn.disabled = false; btn.textContent = "Submit Report"; }
+        },
+
+        showReadersList(message) {
+            if (!message || !message.read_by || message.read_by.length === 0) return;
+            let modal = document.getElementById('readers-modal');
+            if (!modal) {
+                modal = document.createElement('div'); modal.id = 'readers-modal'; modal.className = 'modal readers-modal';
+                modal.innerHTML = `
+                <div class="modal-overlay"></div>
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h2>Message Read By</h2>
+                        <button class="close-btn" data-close>&times;</button>
+                    </div>
+                    <div class="readers-list" id="readers-list-content"></div>
+                </div>`;
+                document.body.appendChild(modal);
+                modal.querySelector('.modal-overlay').addEventListener('click', () => closeModal('readers-modal'));
+                modal.querySelector('[data-close]').addEventListener('click', () => closeModal('readers-modal'));
+            }
+
+            modal.dataset.messageId = message.id;
+            this.renderReadersList(message.read_by);
+            openModal('readers-modal');
+        },
+
+        renderReadersList(readers) {
+            const listContent = document.getElementById('readers-list-content');
+            if (!listContent) return;
+
+            const escAttr = typeof escapeAttribute === 'function' ? escapeAttribute : (typeof window.escapeAttribute === 'function' ? window.escapeAttribute : escapeHtml);
+            const escHtml = typeof escapeHtml === 'function' ? escapeHtml : (typeof window.escapeHtml === 'function' ? window.escapeHtml : (v) => String(v ?? ''));
+            const safeUrl = typeof sanitizeUrl === 'function' ? sanitizeUrl : (typeof window.sanitizeUrl === 'function' ? window.sanitizeUrl : (v) => String(v ?? ''));
+            setSafeInnerHtml(listContent, `
+            <div class="reader-section-header">Readers (${readers.length})</div>
+            ${readers.map(u => {
+                const uid = escAttr(String(u.id || u.user_id || ''));
+                const avatarColor = getAvatarColor(u.id || u.user_id);
+                const username = String(u.username || '');
+                const initials = escHtml(username.charAt(0).toUpperCase() || '?');
+                const rawAvatar = String(u.avatar_url || '');
+                const sanitized = rawAvatar ? safeUrl(rawAvatar, ['http:', 'https:', 'blob:']) : '';
+                // Only allow http/https/blob for avatars; reject javascript:/data: except image
+                const allowed = sanitized && /^(https?:|blob:)/i.test(sanitized) ? sanitized : '';
+                const safeAlt = escAttr(username);
+                const avatarHtml = allowed ?
+                    `<img src="${escAttr(allowed)}" alt="${safeAlt}">` :
+                    `<span class="avatar-initials">${initials}</span>`;
+
+                return `
+                    <div class="reader-item" data-user-id="${uid}" role="button" tabindex="0" aria-label="View profile of ${escAttr(username)}">
+                        <div class="reader-avatar" style="background: ${avatarColor}">
+                            ${avatarHtml}
+                        </div>
+                        <span class="reader-name">${escHtml(username)}</span>
+                    </div>`;
+            }).join('')}
+        `);
+
+            // Add click handlers for profiles
+            listContent.querySelectorAll('.reader-item').forEach(item => {
+                item.addEventListener('click', () => {
+                    const userId = item.dataset.userId;
+                    const reader = readers.find(r => String(r.id || r.user_id) === userId);
+                    if (reader && typeof window.showMemberProfile === 'function') {
+                        window.showMemberProfile({
+                            user_id: userId,
+                            id: userId,
+                            username: reader.username,
+                            avatar_url: reader.avatar_url
+                        });
+                    }
+                });
+                item.addEventListener('keydown', (event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        item.click();
+                    }
+                });
+            });
+        },
+
+        updateReadersList(message) {
+            const modal = document.getElementById('readers-modal');
+            if (!modal || modal.classList.contains('hidden')) return;
+
+            if (String(modal.dataset.messageId) === String(message.id)) {
+                if (message.read_by) {
+                    this.renderReadersList(message.read_by);
+                }
+            }
+        }
+    };
+})();

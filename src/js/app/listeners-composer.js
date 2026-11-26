@@ -1,0 +1,1037 @@
+// Event listener wiring for the composer and the shell.
+
+import {
+} from '../suite/shared/navigation.js';
+import { openPollComposerGlobal } from './composer-poll.js';
+import { clearAttachmentPreviews } from './attachments.js';
+import { renderAttachmentPreviews, queueAttachmentError } from './attachments.js';
+import { validateSlowmode } from './slowmode-validate.js';
+import {
+  SLASH_COMMANDS,
+  SLASH_MODES,
+  filterSlashCommands,
+  getSlashPopupState,
+} from './slash-commands.js';
+import { wireInviteCopy } from './invite-copy.js';
+import { saveDraft, clearDraft } from './composer-drafts.js';
+import { describeInviteError, takeJoinError } from '../modules/servers/invite-error.js';
+import { flagFieldError, clearFieldError } from './form-field-errors.js';
+
+
+
+export function setupComposerListeners() {
+  console.log("Setting up event listeners...");
+
+  // Robust handling for the message input "+" button
+  const specialBtn = document.getElementById("special-create-btn");
+  if (specialBtn) {
+    console.log("Plus button found, adding robust listeners");
+    const handlePlus = (e) => {
+      console.log("Plus button trigger:", e.type);
+      e.preventDefault();
+      e.stopPropagation();
+
+      if (
+        typeof window.ContextMenu === "undefined" ||
+        !window.ContextMenu.show
+      ) {
+        console.warn("ContextMenu not ready, falling back to direct poll open");
+        openPollComposerGlobal();
+        return;
+      }
+
+      const rect = specialBtn.getBoundingClientRect();
+      window.ContextMenu.show(rect.left, rect.top - 10, [
+        {
+          label: "Create Poll",
+          icon: "chart-bar",
+          action: "poll",
+          handler: () => openPollComposerGlobal(),
+        },
+        {
+          label: "Attach File",
+          icon: "paperclip",
+          action: "attach",
+          handler: () => document.getElementById("attach-btn")?.click(),
+        },
+      ]);
+
+      // Adjust ContextMenu position to be above the button
+      const menuEl = document.getElementById("context-menu");
+      if (menuEl) {
+        setTimeout(() => {
+          const height = menuEl.offsetHeight || 120;
+          menuEl.style.top = `${rect.top - height - 12}px`;
+          menuEl.style.left = `${rect.left}px`;
+          console.log("Menu positioned above button");
+        }, 0);
+      }
+    };
+
+    // Use mousedown for faster response than click
+    specialBtn.addEventListener("mousedown", handlePlus);
+    // Also keep pointerdown for touch devices
+    specialBtn.addEventListener("pointerdown", handlePlus);
+    // Intercept click to prevent any other behaviors
+    specialBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+  } else {
+    console.error("Plus button (#special-create-btn) not found in DOM!");
+  }
+
+  document.getElementById("add-server-btn")?.addEventListener("click", () => {
+    window.openModal("add-server-modal");
+  });
+
+  document
+    .getElementById("back-to-add-server")
+    ?.addEventListener("click", () => {
+      window.closeModal("create-server-modal");
+      window.openModal("add-server-modal");
+    });
+
+  document
+    .getElementById("back-to-add-server-join")
+    ?.addEventListener("click", () => {
+      window.closeModal("join-server-modal");
+      window.openModal("add-server-modal");
+    });
+
+  document
+    .getElementById("create-server-option")
+    ?.addEventListener("click", () => {
+      window.closeModal("add-server-modal");
+      window.openModal("create-server-modal");
+    });
+
+  document
+    .getElementById("join-server-option")
+    ?.addEventListener("click", () => {
+      window.closeModal("add-server-modal");
+      window.openModal("join-server-modal");
+    });
+
+  document
+    .getElementById("create-server-form")
+    ?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = document.getElementById("server-name").value.trim();
+      const description = document
+        .getElementById("server-description")
+        .value.trim();
+      const templateInput = document.querySelector(
+        'input[name="server-template"]:checked',
+      );
+      const template = templateInput ? templateInput.value : "blank";
+      const error = document.getElementById("create-server-error");
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+
+      clearFieldError("server-name", "create-server-error");
+      if (!name) {
+        flagFieldError("server-name", "create-server-error", "Server name is required");
+        return;
+      }
+
+      // Prevent double-click/spam by disabling button
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.dataset.originalText = 'Create';
+        submitBtn.innerHTML = window.renderSpinner('sm') + ' Creating...';
+      }
+
+      try {
+        const result = await window.createServer(name, description || null, template);
+        if (result) {
+          window.closeModal("create-server-modal");
+          // Reset form including template selection
+          e.target.reset();
+        }
+      } finally {
+        // Re-enable button
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = submitBtn.dataset.originalText || 'Create';
+        }
+      }
+    });
+
+  document
+    .getElementById("join-server-form")
+    ?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const code = document.getElementById("invite-code").value.trim();
+      const error = document.getElementById("join-server-error");
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+
+      if (!code) {
+        flagFieldError("invite-code", "join-server-error", "Invite code is required");
+        return;
+      }
+
+      clearFieldError("invite-code", "join-server-error");
+      error.textContent = "";
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.dataset.originalText = "Join Server";
+        submitBtn.innerHTML = window.renderSpinner("sm") + " Joining...";
+      }
+
+      try {
+        const result = await window.joinServer(code);
+        if (result) {
+          window.closeModal("join-server-modal");
+        } else {
+          // The join implementation records the precise API failure; show it
+          // instead of one catch-all message for four different outcomes.
+          flagFieldError("invite-code", "join-server-error", describeInviteError(takeJoinError()));
+        }
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = submitBtn.dataset.originalText || "Join Server";
+        }
+      }
+    });
+
+  document
+    .getElementById("create-channel-form")
+    ?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const form = e.target;
+      const name = document.getElementById("channel-name").value.trim();
+      const type = document.getElementById("channel-type").value;
+      const topic = document.getElementById("channel-topic").value.trim();
+      const rawSlowmode = document.getElementById("channel-slowmode")?.value;
+      const receiptsEnabled =
+        document.getElementById("channel-receipts")?.checked !== false;
+      const error = document.getElementById("create-channel-error");
+      const editId = form.dataset.editId;
+
+      clearFieldError("channel-name", "create-channel-error");
+      clearFieldError("channel-slowmode", "create-channel-error");
+      if (!name) {
+        flagFieldError("channel-name", "create-channel-error", "Channel name is required");
+        return;
+      }
+
+      if (!AppState.currentServer) {
+        error.textContent = "No server selected";
+        return;
+      }
+
+      const slowmodeValidation = validateSlowmode(rawSlowmode);
+      if (!slowmodeValidation.ok) {
+        flagFieldError("channel-slowmode", "create-channel-error", slowmodeValidation.error);
+        return;
+      }
+      const slowmode = slowmodeValidation.value;
+
+      let result;
+      if (editId) {
+        result = await window.updateChannel(editId, {
+          name,
+          topic: topic || null,
+          slowmode_seconds: slowmode,
+          read_receipts_enabled: receiptsEnabled,
+        });
+      } else {
+        result = await window.createChannel(
+          AppState.currentServer.id,
+          name,
+          type,
+          topic || null,
+          slowmode,
+          receiptsEnabled,
+        );
+      }
+
+      if (result) {
+        window.closeModal("create-channel-modal");
+      }
+    });
+
+  const TEXTUAL_CHANNEL_TYPES = new Set(["text", "announcement"]);
+
+  window.syncCreateChannelForm = () => {
+    const channelType = document.getElementById("channel-type");
+    const selectedType = channelType?.value || "text";
+    const topicGroup = document
+      .getElementById("channel-topic")
+      ?.closest(".form-group");
+    const slowmodeGroup = document
+      .getElementById("channel-slowmode")
+      ?.closest(".form-group");
+    const receiptsGroup = document.getElementById("channel-receipts-group");
+    const namePrefix = document.querySelector(
+      "#create-channel-form .input-prefix",
+    );
+    const nameInput = document.getElementById("channel-name");
+    const isTextual = TEXTUAL_CHANNEL_TYPES.has(selectedType);
+
+    topicGroup?.classList.toggle("hidden", selectedType === "voice");
+    slowmodeGroup?.classList.toggle("hidden", !isTextual);
+    if (receiptsGroup) {
+      if (isTextual) {
+        receiptsGroup.classList.remove("hidden");
+      } else {
+        receiptsGroup.classList.add("hidden");
+        const receiptsCheckbox = document.getElementById("channel-receipts");
+        if (receiptsCheckbox) {
+          receiptsCheckbox.checked = false;
+        }
+      }
+    }
+    if (namePrefix) {
+      namePrefix.innerHTML = isTextual ? '<i class="ph ph-hash"></i>' : '<i class="ph ph-speaker-high"></i>';
+    }
+    if (nameInput) {
+      if (selectedType === "voice") {
+        nameInput.placeholder = "General";
+      } else if (selectedType === "stage") {
+        nameInput.placeholder = "Town Hall";
+      } else if (selectedType === "announcement") {
+        nameInput.placeholder = "announcements";
+      } else {
+        nameInput.placeholder = "new-channel";
+      }
+    }
+  };
+
+  window.resetCreateChannelModal = () => {
+    const form = document.getElementById("create-channel-form");
+    form?.reset();
+    if (form) {
+      delete form.dataset.editId;
+    }
+
+    const title = document.querySelector("#create-channel-modal h2");
+    if (title) {
+      title.textContent = "Create Channel";
+    }
+
+    const submitButton = document.getElementById("submit-channel-btn");
+    if (submitButton) {
+      submitButton.textContent = "Create Channel";
+    }
+
+    const typeField = document.getElementById("channel-type");
+    if (typeField) {
+      typeField.disabled = false;
+      typeField.value = "text";
+    }
+
+    const slowmodeField = document.getElementById("channel-slowmode");
+    if (slowmodeField) {
+      slowmodeField.value = "0";
+    }
+
+    const receiptsCheckbox = document.getElementById("channel-receipts");
+    if (receiptsCheckbox) {
+      receiptsCheckbox.checked = true;
+    }
+
+    const error = document.getElementById("create-channel-error");
+    if (error) {
+      error.textContent = "";
+    }
+    clearFieldError("channel-name", "create-channel-error");
+    clearFieldError("channel-slowmode", "create-channel-error");
+
+    window.syncCreateChannelForm?.();
+  };
+
+  window.openCreateChannelModal = () => {
+    window.resetCreateChannelModal?.();
+    window.openModal("create-channel-modal");
+  };
+
+  document.getElementById("channel-type")?.addEventListener("change", () => {
+    window.syncCreateChannelForm?.();
+  });
+  window.resetCreateChannelModal?.();
+
+  document
+    .getElementById("add-friend-form")
+    ?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const identifier = document
+        .getElementById("friend-identifier")
+        .value.trim();
+      const message = document.getElementById("friend-message").value.trim();
+      const error = document.getElementById("add-friend-error");
+
+      clearFieldError("friend-identifier", "add-friend-error");
+      if (!identifier) {
+        flagFieldError("friend-identifier", "add-friend-error", "User ID is required");
+        return;
+      }
+
+      await window.sendFriendRequest(identifier, message || null);
+      window.closeModal("add-friend-modal");
+    });
+
+  const messageForm = document.getElementById("message-form");
+  const messageInput = document.getElementById("message-input");
+
+  // In-flight guard for the composer. Enter is mapped to
+  // messageForm.requestSubmit(), and the textarea used to be cleared only
+  // after the awaited round trip, so a fast double-Enter (or key auto-repeat,
+  // or an IME commit) could post the same text twice. One flag plus a
+  // disabled/aria-busy submit button closes that window.
+  let composerSendInFlight = false;
+  const composerSubmitButton = messageForm?.querySelector(
+    'button[type="submit"], .send-btn',
+  );
+
+  function setComposerBusy(isBusy) {
+    if (composerSubmitButton) {
+      composerSubmitButton.disabled = isBusy;
+      composerSubmitButton.setAttribute("aria-busy", isBusy ? "true" : "false");
+    }
+    messageInput?.setAttribute("aria-busy", isBusy ? "true" : "false");
+  }
+
+  function currentDraftChannelId() {
+    return AppState.currentChannel?.id;
+  }
+
+  function persistCurrentDraft() {
+    // Some harnesses evaluate this file with imports stripped. Keep the draft
+    // store optional so they still exercise the rest of the composer.
+    if (typeof saveDraft !== "function") return;
+    saveDraft(currentDraftChannelId(), messageInput?.value ?? "");
+  }
+
+  messageForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (composerSendInFlight) return;
+
+    var content = messageInput.value.trim();
+    const hasAttachments =
+      AppState.pendingAttachments && AppState.pendingAttachments.length > 0;
+
+    if (!content && !hasAttachments) return;
+
+    // Pin the draft's owner before the first await. A send that resolves after
+    // the user navigated must clear the channel it was typed in, not whatever
+    // channel is current at resolution time.
+    const sendDraftChannelId = currentDraftChannelId();
+
+    composerSendInFlight = true;
+    setComposerBusy(true);
+    try {
+
+    // Handle personal notes separately
+    if (AppState.currentChannel?.channel_type === "notes") {
+      const saved = await window.sendPersonalNote(content);
+      // Keep the note draft when the save is refused, matching the message path.
+      if (saved === null) return;
+      messageInput.value = "";
+      if (typeof clearDraft === "function") clearDraft(sendDraftChannelId);
+      return;
+    }
+
+    const editId = messageInput.dataset.editId;
+
+    if (editId) {
+      const edited = await window.editMessage(editId, content);
+      // Only drop the edit buffer when the server accepted the edit. On
+      // failure the text stays in the box so it can be retried.
+      if (edited !== null) {
+        messageInput.value = "";
+        delete messageInput.dataset.editId;
+        if (typeof clearDraft === "function") clearDraft(sendDraftChannelId);
+      }
+    } else {
+      // Upload attachments in parallel if any
+      if (hasAttachments) {
+        const uploadPromises = AppState.pendingAttachments.map(async (file) => {
+          try {
+            const result = await PlexiAPI.uploadAttachment(
+              AppState.currentChannel.id,
+              file,
+            );
+            if (result.error) {
+              window.showToast(
+                `Failed to upload ${file.name}: ${result.error.message}`,
+                "error",
+              );
+              return null;
+            }
+            return { file, result };
+          } catch {
+            window.showToast(`Upload error for ${file.name}`, "error");
+            return null;
+          }
+        });
+
+        // Show inline loading indicator for uploads
+        const uploadStatus = document.getElementById('attachment-upload-status') || (() => {
+          const el = document.createElement('div');
+          el.id = 'attachment-upload-status';
+          el.className = 'inline-loading';
+          document.getElementById('attachment-preview-container')?.appendChild(el);
+          return el;
+        })();
+        if (uploadStatus) uploadStatus.innerHTML = window.renderInlineLoading(`Uploading ${AppState.pendingAttachments.length} file(s)...`);
+        const results = (await Promise.all(uploadPromises)).filter(
+          (r) => r !== null,
+        );
+
+        if (results.length === 0) {
+          // Every upload was refused. Keep the draft and the file queue so the
+          // user can retry without re-picking the files.
+          uploadStatus?.remove();
+          return;
+        }
+
+        // Group all successful attachments into the message
+        const attachments = results.map((res) => {
+          const uploaded = res.result || res;
+          return {
+            filename: res.file.name,
+            content_type: uploaded.content_type,
+            size: uploaded.size,
+            url: uploaded.url,
+            hash: uploaded.hash,
+            metadata: {
+              file_id: uploaded.id,
+              thumbnails: uploaded.thumbnails || null,
+            },
+          };
+        });
+
+        const sent = await window.sendMessage(
+          content || "",
+          AppState.replyingTo?.id || null,
+          attachments,
+        );
+        // If the message itself failed after the uploads succeeded, leave
+        // the draft and the attachment queue intact so a retry does not
+        // re-upload the files.
+        if (sent === null) {
+          uploadStatus?.remove();
+          return;
+        }
+        messageInput.value = "";
+        AppState.pendingAttachments = [];
+        clearAttachmentPreviews();
+        // The upload indicator is a transient loading state: once the message
+        // carrying the files is accepted, clear it too. Otherwise a successful
+        // send leaves "Uploading N file(s)..." pinned under the composer forever.
+        uploadStatus?.remove();
+        if (typeof clearDraft === "function") clearDraft(sendDraftChannelId);
+      } else if (content) {
+        const sent = await window.sendMessage(
+          content,
+          AppState.replyingTo?.id || null,
+        );
+        // Leave the draft in the box on failure so it can be retried.
+        if (sent === null) return;
+        messageInput.value = "";
+        if (typeof clearDraft === "function") clearDraft(sendDraftChannelId);
+      }
+    }
+    } finally {
+      // Runs on every exit path, including the early returns above, so the
+      // composer can never be left permanently locked. Re-measure here too:
+      // a successful send clears the textarea programmatically, with no
+      // `input` event to shrink it back from the 220px cap.
+      composerSendInFlight = false;
+      setComposerBusy(false);
+      resizeComposer();
+    }
+  });
+
+  // Auto-growing the textarea reads scrollHeight right after writing height,
+  // which forces a synchronous layout on every keystroke. Coalesce to one
+  // measurement per animation frame.
+  let composerResizeFrame = null;
+
+  // One measurement path for the composer height. Typed input is not the only
+  // way the value changes: a successful send clears the box, Escape cancels an
+  // edit, and channel navigation restores a saved draft. None of those emit an
+  // `input` event, so without this helper the inline height goes stale — an
+  // emptied composer stays pinned at the 220px cap and a restored multi-line
+  // draft stays collapsed behind its own scrollbar.
+  function resizeComposer() {
+    if (typeof messageInput?.style === "undefined") return;
+    if (composerResizeFrame !== null) cancelAnimationFrame(composerResizeFrame);
+    composerResizeFrame = requestAnimationFrame(() => {
+      composerResizeFrame = null;
+      messageInput.style.height = "auto";
+      messageInput.style.height = Math.min(messageInput.scrollHeight, 220) + "px";
+    });
+  }
+
+  // Other modules set the value programmatically (draft restore, toolbar
+  // inserts). Let them request a remeasure without synthesising an `input`
+  // event, which would also fire typing indicators and duplicate draft writes.
+  messageInput?.addEventListener("composer:resize", resizeComposer);
+
+  messageInput?.addEventListener("input", (e) => {
+    // Persist on every keystroke so a reload (not just a channel switch) can
+    // restore the draft. Channel navigation is additionally covered by the
+    // capture in selectChannel, which also sees programmatic value changes.
+    persistCurrentDraft();
+    resizeComposer();
+    // If input is empty, stop typing indicator
+    if (!e.target.value.trim()) {
+      if (typeof stopTypingIndicator === "function") {
+        stopTypingIndicator();
+      }
+    } else {
+      sendTypingIndicator();
+    }
+    // Check for @ mentions
+    window.handleMentionInput(e.target);
+
+    // Slash-command autocomplete. Only a single slash-prefixed token is a
+    // command query: once the user types whitespace they are writing command
+    // arguments (or ordinary text), so the popup closes and command execution
+    // is unchanged. This is the missing call that makes the popup - including
+    // its "No commands found" empty state - reachable from the composer.
+    const slashValue = e.target.value;
+    if (/^\/\S*$/.test(slashValue)) {
+      SlashCommands.show(slashValue, e.target);
+    } else {
+      SlashCommands.hide();
+    }
+  });
+
+
+
+  // === Slash Command Autocomplete ===
+
+  const SlashCommands = {
+    commands: SLASH_COMMANDS,
+    isVisible: false,
+    selectedIndex: -1,
+    results: [],
+
+    getFiltered(input) {
+      return filterSlashCommands(input, this.commands);
+    },
+
+    show(input, inputEl) {
+      const state = getSlashPopupState(input, this.commands);
+      if (state.mode === SLASH_MODES.HIDDEN) { this.hide(); return; }
+
+      this.results = state.results;
+// The filter caps mounted rows; keep the real match count so each option
+// can announce its position in the full result set.
+this.resultTotal = filterSlashCommands(input, this.commands, Infinity).length;
+this.input = inputEl;
+
+      let menu = document.getElementById('slash-command-menu');
+      if (!menu) {
+        menu = document.createElement('div');
+        menu.id = 'slash-command-menu';
+        menu.className = 'autocomplete-menu slash-command-menu';
+        inputEl.parentElement.appendChild(menu);
+      }
+      menu.setAttribute('role', 'listbox');
+      menu.setAttribute('aria-label', 'Slash commands');
+
+      // Focus stays in the composer while the list is open, so the input owns
+      // the combobox role and drives the associated listbox (same contract as
+      // the @mention autocomplete).
+      inputEl.setAttribute('role', 'combobox');
+      inputEl.setAttribute('aria-autocomplete', 'list');
+      inputEl.setAttribute('aria-controls', menu.id);
+
+      // An unmatched query shows an informational row but no selectable rows,
+      // so leave the suggestion list keyboard-inactive: Enter / arrow keys
+      // must still reach the composer (same as the mention popup's empty
+      // state). This keeps command-execution behaviour unchanged.
+      const isEmpty = state.mode === SLASH_MODES.EMPTY;
+      this.isVisible = !isEmpty;
+      this.selectedIndex = isEmpty ? -1 : 0;
+      inputEl.setAttribute('aria-expanded', isEmpty ? 'false' : 'true');
+
+      if (isEmpty) {
+        menu.innerHTML = '<div class="slash-command-empty" role="status">' +
+          window.escapeHtml('No commands found') + '</div>';
+      } else {
+        menu.innerHTML = this.results.map((cmd, i) =>
+          '<div class="autocomplete-item' + (i === 0 ? ' selected' : '') + '"' +
+            ' id="slash-command-option-' + i + '"' +
+            ' role="option"' +
+' aria-setsize="' + (Number(SlashCommands.resultTotal) || SlashCommands.results.length) + '"' +
+' aria-posinset="' + (i + 1) + '"' +
+' aria-selected="' + (i === 0 ? 'true' : 'false') + '"' +
+            ' data-index="' + i + '">' +
+            '<span class="slash-command-name">' + window.escapeHtml(cmd.name) + '</span>' +
+            '<span class="slash-command-desc">' + window.escapeHtml(cmd.description) + '</span>' +
+          '</div>'
+        ).join('');
+      }
+
+      menu.style.position = 'absolute';
+      menu.style.bottom = '100%';
+      menu.style.left = '0';
+      menu.style.right = '0';
+      menu.style.marginBottom = '4px';
+      menu.classList.remove('hidden');
+
+      if (!isEmpty) {
+        menu.querySelectorAll('.autocomplete-item').forEach(function(item) {
+          item.addEventListener('click', function() {
+            var idx = parseInt(this.dataset.index);
+            SlashCommands.confirmSelection(inputEl, idx);
+          });
+        });
+      }
+      this.updateSelection();
+    },
+
+    hide() {
+      this.isVisible = false;
+this.selectedIndex = -1;
+this.results = [];
+this.resultTotal = 0;
+      const input = this.input;
+      if (input) {
+        input.setAttribute('aria-expanded', 'false');
+        input.removeAttribute('aria-activedescendant');
+      }
+      var menu = document.getElementById('slash-command-menu');
+      if (menu) menu.classList.add('hidden');
+    },
+
+    selectNext() {
+      if (this.results.length === 0) return;
+      this.selectedIndex = (this.selectedIndex + 1) % this.results.length;
+      this.updateSelection();
+    },
+
+    selectPrev() {
+      if (this.results.length === 0) return;
+      this.selectedIndex = (this.selectedIndex - 1 + this.results.length) % this.results.length;
+      this.updateSelection();
+    },
+
+    updateSelection() {
+      var menu = document.getElementById('slash-command-menu');
+      if (!menu) return;
+      const rows = [...menu.querySelectorAll('.autocomplete-item')];
+      rows.forEach(function(item) {
+        const isSelected = Number(item.dataset.index) === SlashCommands.selectedIndex;
+        item.classList.toggle('selected', isSelected);
+        item.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+      });
+      // The combobox's active descendant follows the highlight (hover or arrow
+      // key). With no selectable rows, announce no active option.
+      const input = this.input;
+      if (!input) return;
+      const active = rows.find(item => Number(item.dataset.index) === this.selectedIndex);
+      if (this.results.length > 0 && active) {
+        input.setAttribute('aria-activedescendant', active.id);
+        // Follow the highlight with the scroll position, but leave focus in
+        // the composer input. `nearest` avoids a page jump on arrow-repeat.
+        if (typeof active.scrollIntoView === 'function') {
+          active.scrollIntoView({ block: 'nearest' });
+        }
+      } else {
+        input.removeAttribute('aria-activedescendant');
+      }
+    },
+
+    hasSelection() { return this.selectedIndex >= 0 && this.selectedIndex < this.results.length; },
+
+    confirmSelection(inputEl, index) {
+      var idx = (index !== undefined && index !== null) ? index : this.selectedIndex;
+      if (idx < 0 || idx >= this.results.length) return;
+      var cmd = this.results[idx];
+      this.hide();
+
+      if (cmd.name === '/poll') {
+        document.getElementById('create-poll-btn')?.click();
+        inputEl.value = '';
+        return;
+      }
+      if (cmd.name === '/help') {
+        var helpMsg = 'Available commands:\n' +
+          SlashCommands.commands.map(function(c) { return '  ' + c.name + ' - ' + c.description; }).join('\n');
+        window.showToast(helpMsg, 'info');
+        inputEl.value = '';
+        return;
+      }
+      if (cmd.name === '/request-bot') {
+        if (AppState.currentServer) {
+          window.openServerSettings(AppState.currentServer);
+          var botTab = document.querySelector('[data-tab="bots"]');
+          if (botTab) botTab.click();
+        } else {
+          window.showToast('You must be in a server to use this command', 'warning');
+        }
+        inputEl.value = '';
+        return;
+      }
+
+      inputEl.value = cmd.name + ' ';
+      inputEl.focus();
+    },
+
+    executeCommand(input) {
+      var parts = input.split(' ');
+      var cmdName = parts[0].toLowerCase();
+      var cmd = this.commands.find(function(c) { return c.name === cmdName; });
+      if (!cmd) return false;
+
+      if (cmd.name === '/shrug') return '¯\\_(ツ)_/¯';
+      if (cmd.name === '/tableflip') return '(╯°□°)╯︵ ┻━┻';
+      if (cmd.name === '/unflip') return '┬─┬ノ( º□ºノ)';
+      return false;
+    }
+  };
+
+  // Add slash command menu CSS
+  var style = document.createElement('style');
+  style.textContent = '.slash-command-menu { position: absolute; bottom: 100%; left: 0; right: 0; background: var(--surface-2); border: 1px solid var(--border-color); border-radius: 8px; max-height: 240px; overflow-y: auto; z-index: 100; margin-bottom: 4px; } .slash-command-menu .autocomplete-item { display: flex; flex-direction: column; padding: 8px 12px; cursor: pointer; border-bottom: 1px solid var(--border-color); } .slash-command-menu .autocomplete-item:last-child { border: none; } .slash-command-menu .autocomplete-item.selected { background: var(--accent); color: white; box-shadow: inset 3px 0 0 var(--color-primary-contrast, #fff); } .slash-command-menu .slash-command-name { font-weight: 600; font-size: .95em; } .slash-command-menu .slash-command-desc { font-size: .8em; opacity: .7; } .slash-command-menu .slash-command-empty { padding: 12px 16px; color: var(--text-muted); font-size: .8125rem; text-align: center; }';
+  document.head.appendChild(style);
+
+  messageInput?.addEventListener("keydown", (e) => {
+    // Handle slash command autocomplete navigation
+    if (SlashCommands.isVisible) {
+      if (e.key === "ArrowDown") { e.preventDefault(); SlashCommands.selectNext(); return; }
+      if (e.key === "ArrowUp") { e.preventDefault(); SlashCommands.selectPrev(); return; }
+      if (e.key === "Tab" || e.key === "Enter") {
+        if (SlashCommands.hasSelection()) { e.preventDefault(); SlashCommands.confirmSelection(messageInput); return; }
+      }
+      if (e.key === "Escape") { SlashCommands.hide(); return; }
+    }
+    // Handle mention autocomplete navigation
+    if (MentionAutocomplete.isVisible) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        MentionAutocomplete.selectNext();
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        MentionAutocomplete.selectPrev();
+        return;
+      }
+      if (e.key === "Tab" || e.key === "Enter") {
+        if (MentionAutocomplete.hasSelection()) {
+          e.preventDefault();
+          MentionAutocomplete.confirmSelection(messageInput);
+          return;
+        }
+      }
+      if (e.key === "Escape") {
+        MentionAutocomplete.hide();
+        return;
+      }
+    }
+
+    // Enter sends, Shift+Enter inserts a newline (Slack-style composer)
+    if (e.key === "Enter" && !e.shiftKey) {
+      if (SlashCommands.isVisible || MentionAutocomplete.isVisible) return;
+      e.preventDefault();
+      if (messageForm) messageForm.requestSubmit();
+      return;
+    }
+
+    if (e.key === "Escape") {
+      // The slash popup's empty state intentionally keeps isVisible=false so
+      // Enter/arrows still reach the composer, but it does render a visible
+      // "No commands found" row. Close that row here; hide() is idempotent and
+      // the isVisible branch above already returned for the active list.
+      SlashCommands.hide();
+      // The mention popup's "No users found" state keeps isVisible=false while
+      // its dropdown is displayed, so the active-list branch above already
+      // returned and cannot close it. Hide it here too; hide() is idempotent
+      // when the popup is already closed.
+      MentionAutocomplete.hide();
+      if (AppState.editingMessage) {
+        // Route through the single teardown path: it also drops the edit
+        // indicator, removes the form's `editing` class and restores focus.
+        if (typeof window.cancelEdit === "function") window.cancelEdit();
+        else {
+          AppState.editingMessage = null;
+          delete messageInput.dataset.editId;
+          messageInput.value = "";
+        }
+        resizeComposer();
+      }
+      if (AppState.replyingTo) {
+        window.clearReplyTo();
+      }
+    }
+  });
+
+  // Dismiss both suggestion lists when the composer loses focus. Without this
+  // an autocomplete left open keeps isVisible=true, so returning to the input
+  // and pressing Enter/Tab confirms a stale suggestion instead of sending the
+  // message. The hide is deferred briefly because clicking a suggestion row
+  // blurs the textarea before the row's click handler runs; a refocus before
+  // the timer fires cancels the pending dismissal.
+  let suggestionBlurTimer = null;
+  messageInput?.addEventListener("blur", () => {
+    suggestionBlurTimer = setTimeout(() => {
+      SlashCommands.hide();
+      MentionAutocomplete.hide();
+      suggestionBlurTimer = null;
+    }, 150);
+  });
+  messageInput?.addEventListener("focus", () => {
+    if (suggestionBlurTimer !== null) {
+      clearTimeout(suggestionBlurTimer);
+      suggestionBlurTimer = null;
+    }
+  });
+
+  // Handle paste events for attachments
+  messageInput?.addEventListener("paste", (e) => {
+    const clipboard = e.clipboardData || e.originalEvent?.clipboardData;
+    if (!clipboard) return;
+    const items = clipboard.items || [];
+    let filesFound = false;
+
+    for (const item of items) {
+      if (item.kind === "file") {
+        let file = item.getAsFile();
+        if (file) {
+          filesFound = true;
+
+          if (!AppState.currentChannel) {
+            window.showToast("Select a channel first", "error");
+            continue;
+          }
+
+          // Improve generic name for pasted images
+          if (file.name === "image.png" || !file.name) {
+            const now = new Date();
+            const timestamp = `${now.getHours()}${now.getMinutes()}${now.getSeconds()}`;
+            const newName = `Pasted_Image_${timestamp}.png`;
+            file = new File([file], newName, { type: file.type });
+          }
+
+          // Initialize pending attachments array
+          if (!AppState.pendingAttachments) {
+            AppState.pendingAttachments = [];
+          }
+
+          const queueError = queueAttachmentError(file);
+          if (queueError) {
+            window.showToast(queueError, "error");
+            continue;
+          }
+
+          // Add to pending attachments
+          AppState.pendingAttachments.push(file);
+        }
+      }
+    }
+
+    if (filesFound) {
+      // The file is queued as an attachment; suppress the native paste so a
+      // text/plain companion payload on the same clipboard is not inserted
+      // into the composer behind the user's back.
+      e.preventDefault();
+      renderAttachmentPreviews();
+    }
+  });
+
+  // === Composer formatting toolbar (Markdown-first, Slack-style) ===
+  const composerFmtButtons = document.querySelectorAll(".composer .fmt-btn");
+  composerFmtButtons.forEach((btn) => {
+    // On mouse, prevent the button from stealing focus from the textarea
+    // so the caret/selection stays put (desktop).  We deliberately do
+    // NOT preventDefault on touch — that would suppress the synthesized
+    // click and break the button on mobile.  We re-focus below instead.
+    btn.addEventListener("mousedown", (e) => {
+      if (messageInput && e.cancelable) e.preventDefault();
+    });
+
+    btn.addEventListener("click", () => {
+      const input = messageInput;
+      if (!input) return;
+      const fmt = btn.dataset.fmt;
+      const start = input.selectionStart ?? input.value.length;
+      const end = input.selectionEnd ?? input.value.length;
+      const selected = input.value.slice(start, end);
+      let before, after, placeholder;
+
+      switch (fmt) {
+        case "bold":
+          before = after = "**";
+          placeholder = "bold text";
+          break;
+        case "italic":
+          before = after = "*";
+          placeholder = "italic text";
+          break;
+        case "strike":
+          before = after = "~~";
+          placeholder = "strikethrough";
+          break;
+        case "code":
+          before = "```\n";
+          after = "\n```";
+          placeholder = "code";
+          break;
+        case "link": {
+          let url = null;
+          try {
+            if (typeof window.prompt === "function") url = window.prompt("Link URL:", "https://");
+          } catch {
+            url = null;
+          }
+          const label = selected || "link text";
+          if (url === null || url === "") {
+            // prompt() is unreliable/blocked on many mobile browsers —
+            // fall back to inserting a placeholder link with the URL
+            // pre-selected so the user can type over it.
+            const insertion = `[${label}](https://)`;
+            input.focus();
+            input.setRangeText(insertion, start, end, "end");
+            const urlStart = start + label.length + 3;
+            input.setSelectionRange(urlStart, urlStart + "https://".length);
+            return;
+          }
+          input.focus();
+          input.setRangeText(`[${label}](${url})`, start, end, "end");
+          return;
+        }
+        case "ol":
+        case "ul": {
+          const lines = (selected || "item").split("\n");
+          const marker = fmt === "ol" ? (i) => `${i + 1}. ` : () => "- ";
+          const prefixed = lines
+            .map((l, i) => marker(i) + (l || "item"))
+            .join("\n");
+          input.focus();
+          input.setRangeText(prefixed, start, end, "end");
+          return;
+        }
+        default:
+          return;
+      }
+
+      const text = selected || placeholder;
+      input.focus();
+      input.setRangeText(before + text + after, start, end, "end");
+      // Select the inner text so the user can type over it
+      const selStart = start + before.length;
+      const selEnd = selStart + text.length;
+      input.setSelectionRange(selStart, selEnd);
+    });
+  });
+
+  // Final flush for programmatic composer changes (formatting toolbar, slash
+  // commands, emoji picker) that never emit an `input` event.
+  if (typeof window !== "undefined") {
+    window.addEventListener?.("pagehide", persistCurrentDraft);
+  }
+
+  wireInviteCopy(
+    document.getElementById("copy-invite-btn"),
+    document.getElementById("invite-link"),
+  );
+
+}

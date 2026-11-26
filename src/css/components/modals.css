@@ -1,0 +1,276 @@
+/**
+ * Plexichat Modal Components
+ */
+
+/* ==================== Base Modal ==================== */
+.modal {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.modal.hidden {
+    display: none;
+}
+
+/* ==================== Modal Overlay ==================== */
+.modal-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgb(0, 0, 0, 0.55);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    z-index: var(--z-modal-backdrop);
+}
+
+/* ==================== Modal Content ==================== */
+.modal-content {
+    position: relative;
+    background: var(--bg-elevated, var(--bg-tertiary));
+    border: 1px solid var(--border);
+    border-radius: var(--sq-xl);
+    corner-shape: var(--corner-smoothing);
+    padding: var(--space-lg);
+    width: 90%;
+    max-width: 440px;
+    max-height: 90vh;
+    overflow-y: auto;
+    box-shadow: var(--shadow-pop);
+    z-index: var(--z-modal);
+    animation: modal-in var(--dur-slow) var(--ease-spring);
+
+    /* Modal bodies are independent paint/layout islands: form-heavy dialogs
+       can re-flow without touching the page underneath the overlay. */
+    contain: layout paint;
+}
+
+@keyframes modal-in {
+    from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.97);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.modal-content.modal-large {
+    max-width: 800px;
+}
+
+.modal-content.modal-fullscreen {
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    border-radius: 0;
+    margin: 0;
+}
+
+/* ==================== Modal Header ==================== */
+.modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.modal-header h2 {
+    font-size: var(--text-xl);
+}
+
+/* ==================== Modal Actions ==================== */
+.modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+    margin-top: var(--space-lg);
+}
+
+/* ==================== Modal Description ==================== */
+.modal-description {
+    color: var(--text-secondary);
+    margin-bottom: var(--space-md);
+    font-size: var(--text-sm);
+}
+
+/* ==================== Modal Warning ==================== */
+.modal-warning {
+    border: 2px solid var(--warning);
+}
+
+.modal-warning .modal-header h2 {
+    color: var(--warning);
+}
+
+/* ==================== Accessible dialog service ==================== */
+.pcx-dialog {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal, 1000);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-md);
+}
+
+.pcx-dialog-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgb(0, 0, 0, 0.55);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+}
+
+.pcx-dialog-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 440px;
+    max-height: 90vh;
+    overflow: hidden;
+    background: var(--bg-elevated, var(--bg-tertiary));
+    border: 1px solid var(--border);
+    border-radius: var(--sq-xl, var(--radius));
+    box-shadow: var(--shadow-pop);
+    animation: modal-in var(--dur-slow) var(--ease-spring);
+}
+
+.pcx-dialog-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-md);
+    padding: var(--space-lg) var(--space-lg) 0;
+}
+
+.pcx-dialog-title {
+    margin: 0;
+    font-size: var(--text-lg);
+    color: var(--text-primary);
+}
+
+.pcx-dialog-close {
+    flex: 0 0 auto;
+
+    /* WCAG 2.5.8: a bare 20px glyph with no padding was a ~20x20 pointer
+       target. Grow the hit box to 24x24 with the existing --space-6 token;
+       the transparent fill, borderless chrome and muted ink are unchanged. */
+    min-width: var(--space-6);
+    min-height: var(--space-6);
+    border: 0;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: var(--text-xl);
+    line-height: 1;
+    cursor: pointer;
+}
+
+.pcx-dialog-close:hover {
+    color: var(--text-primary);
+}
+
+.pcx-dialog-body {
+    padding: var(--space-md) var(--space-lg);
+    overflow-y: auto;
+    color: var(--text-secondary);
+    contain: layout paint;
+}
+
+.pcx-dialog-description {
+    margin: 0 0 var(--space-md);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+}
+
+.pcx-dialog-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-sm);
+    padding: 0 var(--space-lg) var(--space-lg);
+}
+
+.pcx-dialog:focus,
+.pcx-dialog-panel:focus {
+    outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pcx-dialog-panel {
+        animation: none;
+    }
+}
+
+/* ==================== Prompt / confirm dialogs ==================== */
+.pcx-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+
+.pcx-prompt-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+}
+
+.pcx-prompt-label {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.pcx-prompt-input {
+    width: 100%;
+    padding: 10px 12px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+}
+
+.pcx-prompt-input:focus-visible {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: var(--focus-ring);
+}
+
+.pcx-prompt-input[aria-invalid='true'] {
+    border-color: var(--danger);
+}
+
+.pcx-prompt-error {
+    min-height: 1em;
+    color: var(--danger);
+    font-size: var(--text-sm);
+}
+
+.pcx-prompt-error:empty {
+    display: none;
+}
+
+.pcx-confirm-message {
+    color: var(--text-secondary);
+    line-height: 1.5;
+}
+
+.pcx-dialog--destructive .pcx-dialog-panel {
+    border-color: var(--danger);
+}
+
+.pcx-dialog--destructive .pcx-dialog-title {
+    color: var(--danger);
+}

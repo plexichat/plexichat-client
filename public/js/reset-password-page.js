@@ -1,0 +1,200 @@
+// Web storage can be refused (private mode, policy). This read happens inside
+// the submit handler, so a throw meant the request was never sent and the
+// button stayed enabled with no message at all.
+function readStored(key) {
+    try {
+        return localStorage.getItem(key);
+    } catch {
+        return null;
+    }
+}
+
+// Every candidate below feeds a credentialed fetch that carries the reset
+// token. A tampered runtime config or a poisoned stored value must not turn it
+// into an exfiltration channel, so apply the same validation config-bootstrap
+// uses for PLEXICHAT_DEFAULT_SERVER to *all* sources (not just the config
+// global): http(s) only, an explicit host, no embedded credentials, no control
+// characters and no protocol-relative / backslash authority prefix.
+function isValidServerUrl(value) {
+    if (window.PlexiTheme && typeof window.PlexiTheme.isValidServerUrl === "function") {
+        return window.PlexiTheme.isValidServerUrl(value);
+    }
+    if (typeof value !== "string") return false;
+    var candidate = value.trim();
+    if (!candidate || /^[\\/]{2}/.test(candidate)) return false;
+    for (var i = 0; i < candidate.length; i += 1) {
+        var code = candidate.charCodeAt(i);
+        if (code < 0x20 || code === 0x7f) return false;
+    }
+    // http(s) treats a backslash as a slash, so `https:\evil.example` resolves
+    // to `https://evil.example/`. Reject any backslash so the reset token and
+    // new password cannot be shipped to a look-alike off-origin host.
+    if (candidate.includes("\\")) return false;
+    try {
+        var base = (window.location && window.location.href)
+            ? window.location.href
+            : "https://localhost/";
+        var parsed = new URL(candidate, base);
+        return (parsed.protocol === "http:" || parsed.protocol === "https:")
+            && !!parsed.hostname && !parsed.username && !parsed.password;
+    } catch {
+        return false;
+    }
+}
+
+function resolveServerAddress() {
+    var candidates = [
+        window.PLEXICHAT_CONFIG && window.PLEXICHAT_CONFIG.serverUrl,
+        readStored("plexichat_server_url"),
+        readStored("plexichat_server_address"),
+        window.PLEXICHAT_DEFAULT_SERVER,
+        window.location.origin,
+    ];
+    for (var i = 0; i < candidates.length; i += 1) {
+        var value = candidates[i];
+        if (typeof value === "string" && isValidServerUrl(value)) {
+            return value.trim();
+        }
+    }
+    return window.location.origin;
+}
+
+(function () {
+    // Token arrives ONLY via the URL fragment (#token=...): a fragment is
+    // NEVER sent to the server, so it stays out of access logs, proxy logs,
+    // and Referer headers. The legacy ?token= query variant is deliberately
+    // NOT read — query strings hit the server on every request and leak into
+    // browser history and "link copied" shares (M4). After reading, scrub the
+    // location so the token does not persist in history state for the tab.
+    var hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    var tokenParam = hashParams.get("token");
+    var tokenField = document.getElementById("token");
+    if (tokenParam && tokenField) {
+        tokenField.value = tokenParam;
+    }
+    // Scrub the token from the visible URL and history even when the form (or
+    // its token input) is absent. Tying the scrub to the input's existence
+    // meant a stripped/partial DOM left a live token in the address bar and in
+    // browser history; a query-only ?token= (already sent to the server) was
+    // left behind too. Never keep a credential in the URL.
+    var hasTokenInUrl = !!tokenParam
+        || /(?:^|[?&])token=/.test(window.location.search || "");
+    if (hasTokenInUrl && window.history && typeof window.history.replaceState === "function") {
+        var cleanedUrl = window.location.origin + window.location.pathname;
+        window.history.replaceState(null, "", cleanedUrl);
+    }
+
+    var form = document.getElementById("reset-password-form");
+    var errorMessage = document.getElementById("error-message");
+    var submitBtn = document.getElementById("submit-btn");
+
+    // This file is loaded on reset-password.html, but it must survive being
+    // evaluated anywhere: wiring listeners onto a missing element throws on a
+    // null reference and aborts the whole script. Do nothing instead.
+    if (!form || !errorMessage || !submitBtn || !tokenField) return;
+
+    form.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        errorMessage.textContent = "";
+
+        // A mismatch is reported against this field, so start each attempt
+        // from a clean state and keep it clean when the values do agree.
+        var confirmField = document.getElementById("confirm-password");
+        if (confirmField) {
+            confirmField.removeAttribute("aria-invalid");
+            var priorDescribedBy = (confirmField.getAttribute("aria-describedby") || "")
+                .split(/\s+/)
+                .filter(function (id) { return id && id !== "error-message"; });
+            if (priorDescribedBy.length) {
+                confirmField.setAttribute("aria-describedby", priorDescribedBy.join(" "));
+            } else {
+                confirmField.removeAttribute("aria-describedby");
+            }
+        }
+
+        var token = document.getElementById("token").value;
+        var password = document.getElementById("password").value;
+        var confirmPassword =
+            document.getElementById("confirm-password").value;
+        var serverAddress = resolveServerAddress();
+
+        if (password !== confirmPassword) {
+            errorMessage.textContent = "Passwords do not match.";
+            // WCAG 3.3.1: a message alone leaves a keyboard/screen-reader user
+            // on the submit button with no idea which control to fix. Mark the
+            // offending field, tie it to the (assertive) message and move focus
+            // there so the failure is both identified and announced.
+            if (confirmField) {
+                confirmField.setAttribute("aria-invalid", "true");
+                var describedBy = (confirmField.getAttribute("aria-describedby") || "")
+                    .split(/\s+/)
+                    .filter(Boolean);
+                if (describedBy.indexOf("error-message") === -1) {
+                    describedBy.push("error-message");
+                }
+                confirmField.setAttribute("aria-describedby", describedBy.join(" "));
+                confirmField.focus();
+            }
+            return;
+        }
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Resetting...";
+
+        try {
+            var apiUrl =
+                serverAddress.replace(/\/$/, "") +
+                "/api/v1/auth/password-reset/confirm";
+            var response = await fetch(apiUrl, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-Plexichat-Request": "1",
+                },
+                credentials: "include",
+                body: JSON.stringify({
+                    token: token,
+                    new_password: password,
+                }),
+            });
+            var result = await response.json();
+
+            if (result.error) {
+                errorMessage.textContent = result.error.message;
+            } else {
+                alert(
+                    "Password has been successfully reset. You can now sign in.",
+                );
+                window.location.href = "/index.html";
+            }
+        } catch {
+            errorMessage.textContent =
+                "An error occurred. Please try again later.";
+        } finally {
+            submitBtn.disabled = false;
+            submitBtn.textContent = "Reset Password";
+        }
+    });
+
+    // Toggle password visibility
+    document
+        .querySelectorAll(".toggle-password")
+        .forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                var targetId = btn.dataset.target;
+                var input = document.getElementById(targetId);
+                var eyeIcon = btn.querySelector(".eye-icon");
+                var eyeOffIcon = btn.querySelector(".eye-off-icon");
+
+                if (input.type === "password") {
+                    input.type = "text";
+                    eyeIcon.classList.add("hidden");
+                    eyeOffIcon.classList.remove("hidden");
+                } else {
+                    input.type = "password";
+                    eyeIcon.classList.remove("hidden");
+                    eyeOffIcon.classList.add("hidden");
+                }
+            });
+        });
+})();

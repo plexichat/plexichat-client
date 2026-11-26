@@ -1,0 +1,475 @@
+/**
+ * Plexichat Servers Feature Styles
+ */
+
+/* Server styles are primarily in layout/sidebar.css */
+
+/* This file contains server-specific feature styles */
+
+/* ==================== Server Icon Upload ==================== */
+.server-icon-upload {
+    display: flex;
+    align-items: center;
+    gap: var(--space-md);
+}
+
+.server-icon-preview {
+    width: 80px;
+    height: 80px;
+    border-radius: var(--radius-lg);
+    background: var(--bg-tertiary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2rem;
+    color: var(--text-muted);
+    background-size: cover;
+    background-position: center;
+}
+
+/* ==================== Server Settings Tabs ==================== */
+.server-settings-tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: var(--space-sm);
+}
+
+.server-settings-tabs button {
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    padding: 8px 16px;
+    cursor: pointer;
+    border-radius: var(--radius) var(--radius) 0 0;
+    transition: var(--transition);
+}
+
+.server-settings-tabs button:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.server-settings-tabs button.active {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}
+
+/* ==================== Settings Tabs ==================== */
+.settings-tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 12px;
+}
+
+.settings-tab {
+    padding: 8px 16px;
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    cursor: pointer;
+    border-radius: var(--radius);
+    transition: var(--transition);
+}
+
+.settings-tab:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.settings-tab.active {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}
+
+.settings-panel {
+    display: none;
+}
+
+.settings-panel.active {
+    display: block;
+}
+
+/* ==================== Audit Log ==================== */
+.audit-log-list {
+    max-height: 500px;
+    overflow-y: auto;
+}
+
+.audit-entry {
+    display: flex;
+    gap: 12px;
+    padding: 12px;
+    border-bottom: 1px solid var(--border);
+}
+
+.audit-entry:last-child {
+    border-bottom: none;
+}
+
+.audit-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--bg-tertiary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.audit-info {
+    flex: 1;
+}
+
+.audit-action,
+.audit-user {
+    font-weight: 500;
+    color: var(--text-primary);
+    margin-bottom: 4px;
+}
+
+.audit-details {
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+}
+
+.audit-time {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    margin-top: 4px;
+}
+
+/* ==================== Form Actions ==================== */
+.form-actions {
+    margin-top: 20px;
+}
+
+/* ==================== Server Join Modal Tabs ==================== */
+.server-join-tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: var(--space-md);
+    background: var(--bg-tertiary);
+    padding: 4px;
+    border-radius: var(--radius);
+}
+
+.server-join-tab {
+    flex: 1;
+    padding: 10px 16px;
+    background: transparent;
+    border: none;
+    border-radius: calc(var(--radius) - 2px);
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    transition: var(--transition);
+}
+
+.server-join-tab:hover {
+    color: var(--text-primary);
+    background: var(--bg-hover);
+}
+
+.server-join-tab.active {
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+}
+
+.server-join-tab-content {
+    display: none;
+}
+
+.server-join-tab-content.active {
+    display: block;
+}
+
+
+/* ==================== Server Emoji Management ==================== */
+.emoji-upload-section {
+    display: flex;
+    align-items: center;
+    gap: var(--space-md);
+    margin-bottom: var(--space-lg);
+}
+
+.emoji-limit-hint {
+    font-size: var(--text-sm);
+    color: var(--text-muted);
+}
+
+#server-emoji-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: var(--space-md);
+}
+
+#server-emoji-list .emoji-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-md);
+    padding: var(--space-md);
+    background: var(--bg-secondary);
+    border-radius: var(--radius);
+    transition: var(--transition);
+}
+
+#server-emoji-list .emoji-item:hover {
+    background: var(--bg-hover);
+}
+
+#server-emoji-list .emoji-preview {
+    width: 48px;
+    height: 48px;
+    object-fit: contain;
+    border-radius: var(--radius);
+}
+
+#server-emoji-list .emoji-info {
+    flex: 1;
+    min-width: 0;
+}
+
+#server-emoji-list .emoji-name {
+    display: block;
+    font-weight: 500;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#server-emoji-list .emoji-uploader {
+    display: block;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+#server-emoji-list .emoji-actions {
+    display: flex;
+    gap: 4px;
+    opacity: 0;
+    transition: var(--transition);
+}
+
+#server-emoji-list .emoji-item:hover .emoji-actions {
+    opacity: 1;
+}
+
+/* ==================== Channel Settings ==================== */
+.settings-hint {
+    font-size: var(--text-sm);
+    color: var(--text-muted);
+    margin-bottom: var(--space-sm);
+}
+
+.form-select {
+    width: 100%;
+    padding: 10px 12px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.form-select:hover {
+    border-color: var(--accent);
+}
+
+.form-select:focus-visible {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: var(--focus-ring);
+}
+
+/* ==================== Role Modal Permissions ==================== */
+.permissions-section {
+    margin-top: var(--space-lg);
+    border-top: 1px solid var(--border);
+    padding-top: var(--space-md);
+}
+
+.permissions-section h3 {
+    font-size: var(--text-base);
+    margin-bottom: var(--space-md);
+}
+
+.permissions-toolbar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    margin-bottom: var(--space-md);
+}
+
+.permissions-toolbar input {
+    flex: 1;
+    padding: 8px 10px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+}
+
+.permissions-toolbar input:focus-visible {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: var(--focus-ring);
+}
+
+.perm-actions {
+    display: flex;
+    gap: 6px;
+}
+
+.permissions-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-sm);
+}
+
+.perm-item {
+    display: flex;
+    align-items: center;
+}
+
+.perm-item.hidden {
+    display: none;
+}
+
+.checkbox-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    font-size: var(--text-sm);
+}
+
+.btn-small {
+    padding: 6px 10px;
+    font-size: var(--text-xs);
+}
+
+.input-hint {
+    margin-top: 6px;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+/* ==================== Webhooks ==================== */
+.webhooks-list {
+    display: grid;
+    gap: var(--space-sm);
+    /* loadServerWebhooks() paints a single showElementLoading() line here
+       while getServerWebhooks() is in flight; the settled host is a stack of
+       .webhook-item cards (header, meta and actions). Reserve a token-backed
+       floor so the "Test Execute" settings-card below does not jump when the
+       fetch lands. */
+    min-height: calc(var(--space-2xl) * 2);
+}
+
+.webhook-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-md);
+    padding: var(--space-md);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-secondary);
+}
+
+.webhook-item-avatar,
+.webhook-item-avatar-fallback {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    overflow: hidden;
+    background: var(--bg-tertiary);
+}
+
+.webhook-item-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.webhook-item-avatar-fallback {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+    padding: 8px;
+}
+
+.webhook-item-main {
+    flex: 1;
+    min-width: 0;
+}
+
+.webhook-item-name {
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+/* Signed-delivery flag is appended inside .webhook-item-name as a bare span.
+   With no rule it inherited the name's 600 weight / page ink and sat flush
+   against the title ("MyWebhookSigned"), so the status read as part of the
+   name. Give it a themed pill surface and real separation. */
+.webhook-item-badge {
+    display: inline-block;
+    margin-left: var(--space-xs);
+    padding: 1px 6px;
+    border-radius: var(--radius-sm);
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-tight);
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+.webhook-item-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+.webhook-item-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: flex-end;
+}
+
+/* Windows High Contrast / `forced-colors: active`: the active settings/server
+   tab is marked only with an author background (`--bg-tertiary` /
+   `--bg-secondary`) - the base rules set `border: none`, so there is no real
+   edge to survive forced-colors, which collapses author backgrounds to the
+   system Canvas colour. The active tab then looks identical to its siblings
+   and the selection disappears. Redraw it with the Highlight / HighlightText
+   system colours plus a CanvasText bottom edge so the state stays
+   distinguishable, leaving the normal theme untouched. */
+@media (forced-colors: active) {
+    .server-settings-tabs button.active,
+    .settings-tab.active,
+    .server-join-tab.active {
+        background: Highlight;
+        border-bottom: 2px solid CanvasText;
+        color: HighlightText;
+    }
+}

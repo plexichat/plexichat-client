@@ -1,0 +1,11 @@
+/**
+ * Plexichat Web Client - Legacy CSS entry (compatibility only).
+ *
+ * `entry-main.css` is the active entry point: it owns the module list and the
+ * import order, and every HTML page links it directly. This file is kept so
+ * that an older reference to `/css/main.css` still resolves, and it forwards
+ * to the real entry rather than keeping a second copy of the list — that copy
+ * had already drifted and imported `features/feature-expansion.css`, which
+ * does not exist.
+ */
+@import url('./entry-main.css');

@@ -1,0 +1,124 @@
+/**
+ * Plexichat Mentions Styles
+ */
+
+/* ==================== Mention Autocomplete Dropdown ==================== */
+.mention-autocomplete {
+    position: fixed;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-elevated);
+    max-height: 300px;
+    /* mentions.js right-clamps this fixed dropdown with an 8px right
+       gutter but has no matching left floor, so a full-width composer
+       on a narrow viewport yields a negative left and clips the first
+       item. Cap the used width to the viewport minus both gutters. */
+    max-width: calc(100vw - 16px);
+    overflow-y: auto;
+    z-index: var(--z-dropdown);
+    padding: 6px;
+    contain: layout paint;
+}
+
+.mention-autocomplete.hidden {
+    display: none;
+}
+
+.mention-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: var(--radius);
+    cursor: pointer;
+    transition: var(--transition);
+    content-visibility: auto;
+    contain-intrinsic-size: auto 46px;
+}
+
+.mention-item:hover,
+.mention-item.selected {
+    background: var(--bg-hover);
+}
+
+.mention-item.selected {
+    background: var(--accent);
+    color: white;
+    /* WCAG 1.4.1 (Use of Color): the highlighted suggestion was marked by
+       accent fill + white ink alone, which collapses for greyscale /
+       colour-blind sighted readers. An inset bar is a shape cue that
+       survives hue loss; the original colour tokens above are untouched. */
+    box-shadow: inset 3px 0 0 var(--color-primary-contrast, #fff);
+}
+
+.mention-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background-size: cover;
+    background-position: center;
+}
+
+.mention-username {
+    font-size: var(--text-sm);
+    font-weight: 500;
+}
+
+.mention-empty {
+    padding: 12px 16px;
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+    text-align: center;
+}
+
+/* ==================== Rendered Mentions in Messages ==================== */
+.mention {
+    display: inline;
+    padding: 0 4px;
+    border-radius: 4px;
+    background: rgb(var(--accent-rgb), 0.3);
+    color: var(--accent);
+    font-weight: 500;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.mention:hover {
+    background: rgb(var(--accent-rgb), 0.5);
+    text-decoration: underline;
+}
+
+/* Highlight when you're mentioned */
+.mention.mention-me {
+    background: rgb(var(--accent-rgb), 0.5);
+    color: white;
+}
+
+.mention.mention-me:hover {
+    background: rgb(var(--accent-rgb), 0.7);
+}
+
+/* Message containing a mention of current user */
+.message.has-mention {
+    background: rgb(var(--accent-rgb), 0.08);
+    border-left: 3px solid var(--accent);
+}
+
+/* @role pings are emitted as `<span class="mention role-mention">`; that
+   marker had no committed CSS rule, so a mass @role rendered as the exact same
+   filled accent pill as a one-person @mention. Give it a quiet outlined pill
+   so readers can tell a role broadcast from a user ping. All colours come from
+   themed tokens so light/dark stay readable; the inset ring is a non-colour
+   cue. */
+.mention.role-mention {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb), 0.45);
+}
+
+.mention.role-mention:hover {
+    background: rgb(var(--accent-rgb), 0.3);
+    text-decoration: underline;
+}
