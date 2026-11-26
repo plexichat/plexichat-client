@@ -311,6 +311,7 @@ export function createAnnotations(ctx) {
   }
 
   function openChangeReview() {
+    var wasOpen = !!document.getElementById("plexiscribe-change-review-panel");
     closeChangeReview();
     var el = editorRoot();
     if (!el) return null;
@@ -393,6 +394,12 @@ export function createAnnotations(ctx) {
     footer.append(acceptAll, rejectAll);
     panel.appendChild(footer);
     document.body.appendChild(panel);
+    // The ribbon "Review" button that opens this right-side panel lives
+    // outside it in DOM order, so focus used to stay on the trigger and
+    // keyboard users could neither reach the review rows nor dismiss the
+    // panel without a long Tab tour. Land focus on the Close control when
+    // the panel is first opened (not on accept/reject re-renders).
+    if (!wasOpen && close && typeof close.focus === "function") close.focus();
     return panel;
   }
 
