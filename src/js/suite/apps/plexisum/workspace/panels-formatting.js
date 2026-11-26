@@ -3,6 +3,7 @@
 import { cellAddress, displayValue, parseCellAddress } from './helpers.js';
 import { deleteSumConditionalFormat, deleteSumValidation, listSumConditionalFormats, listSumValidations, setSumConditionalFormat, setSumFreeze, setSumValidation, sortSumRange } from '../../../../api/sum.js';
 import { estimateCellWidth } from '../dynamic-format.js';
+import { flagFieldError, clearFieldError } from '../../../../app/form-field-errors.js';
 
 
 /** Mirror the grid engine's conditional-format matcher for live previews. */
@@ -627,6 +628,27 @@ export function installFormattingPanels(ctx) {
             const formError = panel.querySelector('.plexisum-val-form-error');
             const messageInput = panel.querySelector('.val-message');
             const rangeInput = panel.querySelector('.val-range');
+            const VAL_ERROR_ID = 'plexisum-val-form-error';
+            formError.id = VAL_ERROR_ID;
+            rangeInput.id = 'val-range';
+            minInput.id = 'val-min';
+            maxInput.id = 'val-max';
+            listInput.id = 'val-list';
+            enumInput.id = 'val-enum';
+            const VAL_FIELD_IDS = ['val-range', 'val-min', 'val-max', 'val-list', 'val-enum'];
+            const clearFormFieldErrors = () => {
+                for (const fieldId of VAL_FIELD_IDS) clearFieldError(fieldId, VAL_ERROR_ID);
+            };
+            // The builder error is announced in `formError`; point it at the
+            // control that produced the first problem via the shared helper's
+            // aria-invalid + aria-describedby + focus contract.
+            const issueFieldId = (issue) => {
+                if (/valid range/.test(issue)) return 'val-range';
+                if (/at least two|at most 50/.test(issue)) return enumInput.value.trim() ? 'val-enum' : 'val-list';
+                if (/minimum/.test(issue)) return 'val-min';
+                if (/maximum/.test(issue)) return 'val-max';
+                return 'val-range';
+            };
 
             // Live validation builder: the "test value" is checked against the
             // rule currently described by the form without saving anything.
@@ -681,6 +703,7 @@ export function installFormattingPanels(ctx) {
                 });
                 formError.textContent = issues.join(' ');
                 formError.classList.toggle('has-issues', issues.length > 0);
+                if (!issues.length) clearFormFieldErrors();
                 return issues;
             };
             const renderResult = () => {
@@ -770,6 +793,7 @@ export function installFormattingPanels(ctx) {
                 if (issues.length) {
                     formError.textContent = issues.join(' ');
                     formError.classList.add('has-issues');
+                    flagFieldError(issueFieldId(issues[0]), VAL_ERROR_ID, issues.join(' '));
                     return;
                 }
                 const payload = {
