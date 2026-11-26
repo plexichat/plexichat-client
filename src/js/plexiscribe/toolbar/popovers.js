@@ -616,6 +616,7 @@ export function openHeaderFooterDialog(anchor) {
         input.className = "plexiscribe-equation-input";
         input.value = value || "";
         input.placeholder = "Repeats on every printed page";
+        input.setAttribute("aria-label", labelText);
         container.appendChild(input);
         return input;
     }
