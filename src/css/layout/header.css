@@ -219,3 +219,16 @@
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
 }
+
+/* The fetch-error row reuses .notification-empty's flex centring but adds a
+   second child (the Retry button). Without a column direction the error copy
+   and the action collide on one line in the narrow bell dropdown; stack them
+   with token spacing so both stay readable and tappable. */
+.notification-error {
+    flex-direction: column;
+    gap: var(--space-md);
+}
+
+.notification-error p {
+    margin: 0;
+}
