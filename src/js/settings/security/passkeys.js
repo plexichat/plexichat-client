@@ -7,6 +7,10 @@ import { currentPasskeys, setCurrentPasskeys } from '../state.js';
 import { settingsEscapeHtml, settingsEscapeAttribute, base64urlToBuffer, bufferToBase64url } from '../utils.js';
 import { PlexiAPI } from '../../api.js';
 
+// Remember the control that opened the Add Passkey dialog so dismissal can
+// return keyboard focus to it instead of dropping focus back to <body>.
+let addPasskeyOpener = null;
+
 /**
  * Formats a passkey's creation timestamp for display.
  *
@@ -116,6 +120,7 @@ export async function loadPasskeys() {
 export function showAddPasskeyModal() {
     const modal = document.getElementById('add-passkey-modal');
     if (modal) {
+        addPasskeyOpener = document.activeElement;
         modal.classList.remove('hidden');
         document.getElementById('passkey-device-name').value = '';
         document.getElementById('add-passkey-error').textContent = '';
@@ -132,6 +137,19 @@ export function showAddPasskeyModal() {
 export function hideAddPasskeyModal() {
     const modal = document.getElementById('add-passkey-modal');
     if (modal) modal.classList.add('hidden');
+
+    // Return focus to whatever opened the dialog (the "Add Passkey"
+    // button), falling back to the trigger when the opener is gone or no
+    // longer focusable.
+    const previous = addPasskeyOpener;
+    addPasskeyOpener = null;
+    const trigger = document.getElementById('add-passkey-btn');
+    const target = previous && previous !== document.body
+        && typeof previous.focus === 'function'
+        && document.contains(previous)
+        ? previous
+        : trigger;
+    if (target && typeof target.focus === 'function') target.focus();
 }
 
 /**
