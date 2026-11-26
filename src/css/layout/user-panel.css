@@ -220,6 +220,14 @@
 
 .voice-participant {
     display: flex;
+    /* The per-participant volume bar is a flex child with
+       `flex: 0 0 100%` (a full-width line of its own). Without wrapping it
+       cannot reach that line: the nowrap row over-constrains, the name (which
+       has `overflow: hidden`) collapses toward zero width, the PTT/mute/quality
+       siblings are squeezed together, and the bar runs past the panel edge.
+       Let the row wrap so the 100%-basis bar drops beneath the identity row;
+       the existing token-backed gap keeps the line spacing. */
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-sm);
     padding: 6px 8px;
