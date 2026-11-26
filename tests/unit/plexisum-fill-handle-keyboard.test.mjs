@@ -80,7 +80,7 @@ test('the grid wires keyboard fill onto the handle alongside the pointer drag', 
   assert.equal((code.match(/buildFillSource\(\)/g) || []).length >= 3, true, 'both paths build the same source');
   assert.equal(code.includes('fillKeyActivates(keyEvent.key)'), true, 'activation keys mapped');
   assert.equal(code.includes('fillTargetBelow(source)'), true, 'keyboard target derived');
-  assert.equal((code.match(/applyFill\(source, target\)/g) || []).length === 1, true, 'keyboard path writes fill state');
+  assert.equal((code.match(/applyFill\(source, target\);/g) || []).length === 1, true, 'keyboard path writes fill state');
   assert.equal(code.includes('fillHandleEl()?.focus?.()'), true, 'focus restored after re-render');
   assert.equal(code.includes('event.target === fillHandleEl()) beginFillDrag(event)'), true, 'pointer path kept');
 });
