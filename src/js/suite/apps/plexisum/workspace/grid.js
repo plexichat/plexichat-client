@@ -728,6 +728,21 @@ function filterDescription(criterion) {
  * paints the larger range into the engine.
  */
 function renderLoadMore() {
+    // loadViewport() re-runs after unrelated presence/remote deltas, and this
+    // bar is a pure function of the bounds below. Skip the teardown/rebuild
+    // when nothing visible changed. JSON-encode the scalars (never a delimiter
+    // join) and keep the key on the host so a rebuilt grid cannot reuse it.
+    // An externally removed bar (no matching child) forces a rebuild.
+    const loadMoreKey = JSON.stringify([
+        Boolean(state.hasMore),
+        Number(state.serverRowCount) || 0,
+        Number(state.rowCount) || 0,
+        Number(state.serverColumnCount) || 0,
+        Number(state.columnCount) || 0,
+    ]);
+    if (loadMoreKey === gridHostEl._loadMoreRenderKey &&
+        gridHostEl.querySelector('.plexisum-load-more')) return;
+    gridHostEl._loadMoreRenderKey = loadMoreKey;
     gridHostEl.querySelectorAll('.plexisum-load-more').forEach((el) => el.remove());
     if (!state.hasMore) return;
     const footer = document.createElement('div');
