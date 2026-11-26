@@ -989,7 +989,7 @@
     max-height: 260px;
 }
 
-.plexisum-view-section h4 {
+.plexisum-view-section h3 {
     margin: 0 0 var(--space-xs);
     font-size: var(--text-sm);
 }

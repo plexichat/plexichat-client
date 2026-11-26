@@ -462,7 +462,7 @@ export function installViewPanels(ctx) {
     const freezeSection = document.createElement('div');
     freezeSection.className = 'plexisum-view-section';
     freezeSection.innerHTML = `
-        <h4>Freeze panes</h4>
+        <h3>Freeze panes</h3>
         <p class="plexisum-panel-hint">Freeze the first N rows and/or columns so they stay visible while scrolling.</p>
         <div class="plexisum-builder-form">
             <input class="vc-freeze-rows" type="number" min="0" value="${Number(state.freeze?.freeze_rows) || 0}" aria-label="Frozen rows" placeholder="Rows">
@@ -476,7 +476,7 @@ export function installViewPanels(ctx) {
     const hideSection = document.createElement('div');
     hideSection.className = 'plexisum-view-section';
     hideSection.innerHTML = `
-        <h4>Hide rows & columns</h4>
+        <h3>Hide rows & columns</h3>
         <p class="plexisum-panel-hint">Use 1-based numbers or ranges, e.g. "3, 5-7". Hidden columns are scoped to this view.</p>
         <div class="plexisum-builder-form">
             <input class="vc-hide-rows" type="text" aria-label="Rows to hide" placeholder="Rows to hide">
