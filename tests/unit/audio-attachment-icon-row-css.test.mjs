@@ -67,9 +67,17 @@ test('audio icon is a fixed, centred, non-shrinking tile', () => {
 });
 
 test('already-fixed audio, attachment and embed surfaces remain intact', () => {
+    // The filename shrink floor lives in the grouped rule shared with the PDF
+    // and text rows, not in the later wrap-only `.audio-info` rule.
+    const plainCss = CSS.replace(/\/\*[\s\S]*?\*\//g, '');
+    const shared = plainCss.match(
+        /\.attachment-pdf \.pdf-info,\s*\.attachment-audio \.audio-info,\s*\.attachment-text \.text-preview-header\s*\{([\s\S]*?)\}/,
+    );
+    assert.ok(shared, 'shared flex row rule preserved');
+    assert.match(shared[1], /display:\s*flex\s*/, 'row stays flex');
+    assert.match(shared[1], /min-width:\s*0\s*/, 'filename row shrink floor preserved');
     const info = ruleBody(CSS, '.attachment-audio .audio-info');
     assert.match(info, /flex-wrap:\s*wrap\s*;/, 'player wrap fix preserved');
-    assert.match(info, /min-width:\s*0\s*/, 'filename row shrink floor preserved');
     assert.match(ruleBody(CSS, '.attachment-audio .audio-info audio'), /flex:\s*0 0 100%\s*;/, 'player row preserved');
     assert.match(ruleBody(CSS, '.attachment-name'), /min-width:\s*0\s*/, 'name reflow preserved');
     assert.match(ruleBody(CSS, '.attachment'), /overflow:\s*hidden\s*/, 'card clipping preserved');
