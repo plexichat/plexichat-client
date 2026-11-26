@@ -129,6 +129,17 @@
     border-color: rgb(var(--accent-rgb), 0.35);
 }
 
+/* WCAG 1.4.1 (Use of Color): the selected artifact type chip was marked
+   by background / ink / border colour alone, with identical label text
+   in both states. Append a Phosphor check glyph as a shape cue that
+   survives hue loss; every original colour token above is untouched. */
+.artifact-type-btn.active::after {
+    content: "\f33e";
+    font-family: Phosphor, sans-serif;
+    margin-left: 4px;
+    color: var(--accent);
+}
+
 .artifacts-search-row {
     position: relative;
     display: flex;
