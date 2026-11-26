@@ -86,8 +86,15 @@ function openRegexBuilder() {
         `;
         document.body.appendChild(modal);
         
-        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
-        modal.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', () => modal.classList.add('hidden')));
+        const close = () => {
+            modal.classList.add('hidden');
+            const previous = modal._previouslyFocused;
+            if (previous && typeof previous.focus === 'function' && document.contains(previous)) {
+                previous.focus();
+            }
+        };
+        modal.querySelector('.modal-overlay').addEventListener('click', close);
+        modal.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', close));
         
         modal.querySelector('#run-regex-test-btn').addEventListener('click', testRegex);
     }
@@ -99,7 +106,16 @@ function openRegexBuilder() {
     }
     
     document.getElementById('regex-test-result').classList.add('hidden');
+
+    // Remember the opener and move focus into the dialog so keyboard users
+    // do not land behind the overlay; close() hands focus back on dismissal.
+    if (modal.classList.contains('hidden')) {
+        modal._previouslyFocused = document.activeElement;
+    }
+    if (!modal.hasAttribute('role')) modal.setAttribute('role', 'dialog');
+    if (!modal.hasAttribute('aria-modal')) modal.setAttribute('aria-modal', 'true');
     modal.classList.remove('hidden');
+    modal.querySelector('#test-regex-pattern')?.focus();
 }
 
 function testRegex() {
