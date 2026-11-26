@@ -72,15 +72,24 @@
   user-select: none;
 }
 
+/* The five labelled tabs are wider than the phone-width modal, whose content
+   clips overflow. Let the strip scroll horizontally (the same pattern as the
+   PlexiSum and PlexiStash command ribbons) and keep each tab at its full
+   labelled width, so References / Review stay reachable instead of clipped.
+   Geometry only: no colours, type sizes or theme tokens are changed. */
 .plexiscribe-ribbon-tabs {
   display: flex;
   gap: 0;
   padding: 0 12px;
   border-bottom: 1px solid var(--border-strong);
   background: #0f1520;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
 }
 
 .plexiscribe-ribbon-tab {
+  flex: 0 0 auto;
   padding: 6px 16px;
   font-size: var(--text-xs);
   font-weight: 500;
