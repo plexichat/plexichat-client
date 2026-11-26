@@ -1080,6 +1080,37 @@ body.compact-mode .message-avatar {
   flex-shrink: 0;
 }
 
+/* Generic "other file" attachments (the fallback branch of renderAttachment()
+   for extensions outside image/video/audio/text/pdf, e.g. a .docx or .zip)
+   carry the user-supplied filename in a bare <span> inside an inline
+   `.attachment-download` link -- not in `.attachment-name`, so the earlier
+   filename-reflow fix did not reach them. With no layout rule that inline row
+   held the min-content width of a long unbroken filename, so the tail was
+   clipped by `.attachment`'s overflow:hidden on a ~320px screen (WCAG 1.4.10).
+   Make the link a shrinkable flex row and let the filename ellipsize while the
+   icon and size hint keep their intrinsic size. */
+.attachment-file .attachment-download {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.attachment-file .attachment-download > svg {
+  flex-shrink: 0;
+}
+
+.attachment-file .attachment-download .attachment-meta {
+  flex-shrink: 0;
+}
+
+.attachment-file .attachment-download > span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Text-attachment previews render the first lines of a user-supplied file in
    a `<pre>`, whose UA default `white-space: pre` keeps every line at its full
    intrinsic width. A single long line (minified JSON, base64 blob, log) widened
