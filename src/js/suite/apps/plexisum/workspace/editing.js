@@ -9,6 +9,7 @@ import { applySumOperation, getSumWorkbook } from '../../../../api/sum.js';
 import { ClientWAL } from '../../../shared/client-wal.js';
 import { extractRefs } from '../client-formulas.js';
 import { cellInReadOnlyRanges } from '../protection.js';
+import { setFormatPressed } from './format-aria.js';
 
 /**
  * Clamp a fixed-position context menu so its measured box stays inside the
@@ -353,14 +354,22 @@ async function applyFormatRange(stylePatch) {
 
 function syncFormatButtons(style) {
     const current = style || api.currentCellStyle();
-    boldBtn.classList.toggle('is-active', Boolean(current.bold));
-    italicBtn.classList.toggle('is-active', Boolean(current.italic));
-    underlineBtn.classList.toggle('is-active', Boolean(current.underline));
+    const bold = Boolean(current.bold);
+    const italic = Boolean(current.italic);
+    const underline = Boolean(current.underline);
+    boldBtn.classList.toggle('is-active', bold);
+    italicBtn.classList.toggle('is-active', italic);
+    underlineBtn.classList.toggle('is-active', underline);
+    setFormatPressed(boldBtn, bold);
+    setFormatPressed(italicBtn, italic);
+    setFormatPressed(underlineBtn, underline);
     if (current.fontSize) fontSize.value = String(current.fontSize);
     if (current.color) textColor.value = current.color;
     if (current.fill?.color) fillColor.value = current.fill.color;
     [alignLeft, alignCenter, alignRight].forEach((button) => {
-        button.classList.toggle('is-active', button.dataset.align === (current.align || 'left'));
+        const selected = button.dataset.align === (current.align || 'left');
+        button.classList.toggle('is-active', selected);
+        setFormatPressed(button, selected);
     });
 }
 

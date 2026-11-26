@@ -7,6 +7,7 @@
 import { createIcon, displayValue } from './helpers.js';
 import { pinSumWorkbook, setSumWorkbookTemplate } from '../../../../api/sum.js';
 import { STYLE_PRESETS } from '../presets.js';
+import { setFormatPressed } from './format-aria.js';
 
 export function createWorkspaceSurface(container, deps) {
         const { onBack, state, api } = deps;
@@ -460,6 +461,7 @@ export function createWorkspaceSurface(container, deps) {
         button.className = 'plexisum-format-btn';
         button.setAttribute('aria-label', title);
         button.setAttribute('title', title);
+        setFormatPressed(button, false);
         button.dataset.formatKey = activeKey;
         button.appendChild(createIcon(icon));
         formatBar.appendChild(button);
