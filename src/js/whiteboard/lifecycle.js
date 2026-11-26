@@ -171,20 +171,42 @@ export function createLifecycle(ctx) {
       document.body.appendChild(modal);
       var header = $(MODAL_ID + '-header');
       if (header) {
+       // Coalesce the drag burst into one animation frame. mousemove fires far
+       // more often than paint and each run writes inline styles, so keep the
+       // latest pointer position and apply it once per frame (last event wins).
+       var scheduleFrame = (typeof globalThis.requestAnimationFrame === 'function')
+         ? globalThis.requestAnimationFrame.bind(globalThis)
+         : (cb) => setTimeout(cb, 0);
+       var cancelFrame = (typeof globalThis.cancelAnimationFrame === 'function')
+         ? globalThis.cancelAnimationFrame.bind(globalThis)
+         : clearTimeout;
        header.addEventListener("mousedown", function (e) {
          if (e.button !== 0) return;
          var startX = e.clientX;
          var startY = e.clientY;
          var origLeft = modal.offsetLeft;
          var origTop = modal.offsetTop;
-         function onMove(me) {
-           var dx = me.clientX - startX;
-           var dy = me.clientY - startY;
+         var dragFrame = 0;
+         var dragClientX = 0;
+         var dragClientY = 0;
+         function applyDrag() {
+           var dx = dragClientX - startX;
+           var dy = dragClientY - startY;
            modal.style.left = (origLeft + dx) + "px";
            modal.style.top = (origTop + dy) + "px";
            modal.style.transform = "none";
          }
+         function onMove(me) {
+           dragClientX = me.clientX;
+           dragClientY = me.clientY;
+           if (dragFrame) return;
+           dragFrame = scheduleFrame(function () {
+             dragFrame = 0;
+             applyDrag();
+           });
+         }
          function onUp() {
+           if (dragFrame) { try { cancelFrame(dragFrame); } catch (err) {} dragFrame = 0; }
            document.removeEventListener("mousemove", onMove);
            document.removeEventListener("mouseup", onUp);
          }
