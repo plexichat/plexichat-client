@@ -4,6 +4,7 @@
 import { getContent as getContentModule, getView as getViewModule } from "../plexiscript/editor.js";
 import { clamp01, scrollTopFromRatio, lineFromRatio, viewportRect } from "../plexiscript/minimap-math.js";
 import { setTogglePressed } from "../plexiscript/toggle-aria.js";
+import { minimapScrollFromKey, labelMinimap } from "../plexiscript/minimap-keyboard.js";
 
 export function createMinimap(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -155,6 +156,24 @@ export function createMinimap(ctx) {
       view.scrollDOM.scrollTop += e.deltaY > 0 ? 40 : -40;
       updateMinimapViewport();
     }, { passive: false });
+
+    // The minimap used to be pointer/wheel-only: keyboard and screen-reader
+    // users had no way to scroll the document from it. Give it a tab stop and
+    // an arrow-key path that writes the same scrollTop + viewport refresh as
+    // the pointer and wheel handlers above.
+    labelMinimap(el);
+    el.addEventListener("keydown", function (e) {
+      if (!e || e.altKey || e.ctrlKey || e.metaKey) return;
+      var view = getView();
+      if (!view || !view.scrollDOM) return;
+      var scroller = view.scrollDOM;
+      var max = Math.max(0, (Number(scroller.scrollHeight) || 0) - (Number(scroller.clientHeight) || 0));
+      var next = minimapScrollFromKey(scroller.scrollTop, e.key, max);
+      if (next == null) return;
+      if (typeof e.preventDefault === "function") e.preventDefault();
+      scroller.scrollTop = next;
+      updateMinimapViewport();
+    });
   }
 
 
