@@ -324,21 +324,35 @@
     border: 1px solid var(--accent);
 }
 
+/* Active Sessions and Known Devices rows carry user-controlled device names
+   (`row.deviceName` / user-renamed device labels). `.session-info` is `flex: 1`
+   with the default `min-width: auto`, so an unbroken long name kept its full
+   min-content width and shoved the Revoke / Rename / Forget buttons past the
+   settings card, clipping the value at narrow widths (WCAG 1.4.10). Let the
+   details column shrink and give the name and its two metadata lines an
+   ellipsis / wrap opportunity; short names keep their exact current layout.
+   Geometry only -- no colour or token is changed. */
 .session-info {
     flex: 1;
+    min-width: 0;
 }
 
 .session-device {
     font-weight: 500;
     color: var(--text-primary);
     margin-bottom: 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .session-details {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-md);
     font-size: var(--text-xs);
     color: var(--text-muted);
+    min-width: 0;
 }
 
 /* ==================== Connection Status ==================== */
