@@ -357,8 +357,15 @@ export function createSplitViewUI(ctx) {
   function updatePaneLabels() {
     if (!splitRoot || !model) return;
     model.panes.forEach(function (pane) {
-      var el = splitRoot.querySelector('[data-pane-id="' + pane.id + '"] .plexiscript-split-pane-label');
-      if (el) el.textContent = pane.label;
+      // Relabelling a pane (swap, file change, files-changed refresh) must also
+      // refresh the close button's accessible name: it is built from pane.label
+      // at creation and would otherwise keep naming the previous file.
+      var paneEl = splitRoot.querySelector('[data-pane-id="' + pane.id + '"]');
+      if (!paneEl) return;
+      var label = paneEl.querySelector('.plexiscript-split-pane-label');
+      if (label) label.textContent = pane.label;
+      var closeBtn = paneEl.querySelector('.plexiscript-split-pane-close');
+      if (closeBtn) closeBtn.setAttribute('aria-label', 'Close pane ' + pane.label);
     });
   }
 
