@@ -265,7 +265,7 @@ function openServerSettings(server) {
                                 <div class="form-actions">
                                     <button type="button" class="btn btn-primary" id="create-webhook-btn">Create Webhook</button>
                                 </div>
-                                <div id="webhook-create-result" class="settings-hint"></div>
+                                <div id="webhook-create-result" class="settings-hint" role="status" aria-live="polite"></div>
                             </div>
 
                             <div class="settings-card">
