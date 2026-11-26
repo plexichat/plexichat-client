@@ -864,13 +864,21 @@
     text-decoration: underline;
 }
 
+/* ==================== Settings help tooltip ====================
+   The 18px "?" badge painted white ink on `var(--muted, #9ca3af)`, but
+   `--muted` is never defined in any theme, so every theme fell back to
+   the fixed grey: white-on-#9ca3af is only 2.54:1, below WCAG AA for the
+   tiny glyph. Pair the themed muted fill with page ink instead -- dark
+   ink on a light-grey fill in dark themes, dark-grey ink on near-white
+   in the light theme -- so the badge clears AA everywhere. The floating
+   `::after` bubble colours and all geometry are left untouched. */
 .setting-tooltip {
     display: inline-block;
     width: 18px;
     height: 18px;
     border-radius: 50%;
-    background: var(--muted, #9ca3af);
-    color: #fff;
+    background: var(--text-muted);
+    color: var(--bg-primary);
     text-align: center;
     line-height: 18px;
     font-size: var(--text-2xs);
