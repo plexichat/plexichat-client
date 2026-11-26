@@ -2080,3 +2080,22 @@ body.compact-mode .message-avatar {
   padding: 4px 8px;
   border-radius: 6px;
 }
+
+/* ==================== Message audio player placement ==================== */
+/* `.attachment-audio` renders the native <audio controls> player inside
+   `.audio-info`, which the filename-reflow fix turned into a single-line flex
+   row. A native player has a UA intrinsic width (~300px) and `min-width: auto`,
+   so it refused to shrink: it stayed on the same line as the filename, squeezed
+   the name down to a few pixels and pushed the metadata and player past the
+   clipped `.attachment` card (WCAG 1.4.10). Let the row wrap and give the player
+   its own full-width line; the filename / meta / transcript controls keep their
+   existing single-line layout on the first row. */
+.attachment-audio .audio-info {
+  flex-wrap: wrap;
+}
+
+.attachment-audio .audio-info audio {
+  flex: 0 0 100%;
+  min-width: 0;
+  width: 100%;
+}
