@@ -86,8 +86,18 @@
     color: var(--error);
 }
 
-.form-group input[aria-invalid='true'] {
+/* WCAG 1.4.1 - a flagged field was announced only by the red error text.
+   The generic rule covered input alone and swapped only the border colour,
+   so the settings feedback textarea (and any select) had no cue at all, and
+   an input was still invisible without colour perception. Cover every
+   .form-group control and add a dashed outline: a shape cue that survives
+   greyscale, while keeping the existing themed error border. */
+.form-group input[aria-invalid='true'],
+.form-group textarea[aria-invalid='true'],
+.form-group select[aria-invalid='true'] {
     border-color: var(--error);
+    outline: 1px dashed var(--error);
+    outline-offset: 1px;
 }
 
 /* ==================== Password Input Wrapper ==================== */
