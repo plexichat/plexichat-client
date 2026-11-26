@@ -370,6 +370,12 @@
 .webhooks-list {
     display: grid;
     gap: var(--space-sm);
+    /* loadServerWebhooks() paints a single showElementLoading() line here
+       while getServerWebhooks() is in flight; the settled host is a stack of
+       .webhook-item cards (header, meta and actions). Reserve a token-backed
+       floor so the "Test Execute" settings-card below does not jump when the
+       fetch lands. */
+    min-height: calc(var(--space-2xl) * 2);
 }
 
 .webhook-item {
