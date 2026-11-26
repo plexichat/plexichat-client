@@ -38,7 +38,7 @@ import {
 
 import {
     getStashCollections,
-    getStashItem,
+    getStashItemDeduped,
     getStashItems,
 } from '../../api/stash.js';
 
@@ -712,7 +712,7 @@ export async function loadDomainWorkspace(appId, objectId, routeGeneration = sta
     renderWorkspaceLoading(`Loading ${appId === 'plexistash' ? 'Stash item' : 'workbook'}...`);
     try {
         const result = appId === 'plexistash'
-            ? await getStashItem(objectId)
+            ? await getStashItemDeduped({ itemId: objectId })
             : await getSumWorkbook(objectId);
         if (!isCurrentRoute()) return;
         if (result?.error) {

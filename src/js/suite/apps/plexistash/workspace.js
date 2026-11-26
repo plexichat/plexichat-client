@@ -14,6 +14,7 @@ import {
     deleteStashItem,
     getStashCollections,
     getStashItem,
+    getStashItemDeduped,
     getStashVersions,
     grantStashItem,
     pinStashItem,
@@ -80,7 +81,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
     // Re-fetch the full item so storage references (media_object_id) and the
     // caller's active grants are authoritative rather than relying on the
     // list-card projection (which omits storage for non-owners).
-    void getStashItem(state.itemId).then((result) => {
+    void getStashItemDeduped({ itemId: state.itemId }).then((result) => {
         if (state.disposed) return;
         if (!result?.error && result?.id) {
             state.item = result;

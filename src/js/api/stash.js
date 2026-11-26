@@ -33,6 +33,39 @@ async function getStashItems({ limit = 50, offset = 0, search = '', scope = '', 
     return request('GET', `/suite/stash/items?${params.toString()}`, null, false);
 }
 
+/**
+ * Credential- and origin-scoped memo key for a single Stash item GET.
+ * Mirrors stashCollectionsScope but keyed by item id: two components in one
+ * deep-linked Stash item mount (the domain-workspace loader and the workspace's
+ * authoritative re-fetch) issue the same credentialed GET
+ * /suite/stash/items/:id (useCache=false). Those calls are sequential, so the
+ * coalesced in-flight GET layer cannot dedup them. Refresh-after-mutation
+ * callers keep using the raw getStashItem so they always see fresh data.
+ * @param {string|number} itemId
+ * @returns {string}
+ */
+export function stashItemScope(itemId) {
+    const baseUrl = String(state.baseUrl || globalThis.window?.PLEXICHAT_API_URL || '');
+    const identity = `${state.token || state.accessToken || ''}|${globalThis.window?.AppState?.currentUser?.id || ''}`;
+    return `${configCacheKey(baseUrl, credentialFingerprint(identity))}|/suite/stash/items/item:${String(itemId ?? '')}`;
+}
+
+/**
+ * Run a single Stash item loader through the bounded config memo. `load` and
+ * `now` are injectable so a test can count real requests without a network.
+ * @param {{itemId: string|number, load?: () => Promise<*>, now?: () => number}} opts
+ * @returns {Promise<*>}
+ */
+export function getStashItemDeduped({ itemId, load, now } = {}) {
+    return fetchScopedConfig({
+        scope: stashItemScope(itemId),
+        load: typeof load === 'function'
+            ? load
+            : () => request('GET', `/suite/stash/items/${encodeURIComponent(itemId)}`, null, false),
+        ...(typeof now === 'function' ? { now } : {}),
+    });
+}
+
 async function getStashItem(itemId) {
     return request('GET', `/suite/stash/items/${encodeURIComponent(itemId)}`, null, false);
 }
