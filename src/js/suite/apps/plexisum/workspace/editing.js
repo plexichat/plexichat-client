@@ -951,18 +951,40 @@ option.setAttribute('aria-posinset', String(index + 1));
         const steps = stack.length - 1 - index;
         const action = which === 'redo' ? api.redoLastEdit : api.undoLastEdit;
         for (let i = 0; i < steps; i += 1) await action();
-        closeHistoryPanel();
+        closeHistoryPanel(true);
         return true;
     }
 
-    function closeHistoryPanel() {
-        const panel = live.historyPanel;
+    var historyPanelOpener = null;
+
+    function closeHistoryPanel(restoreFocus = false) {
+        const panel = live.historyPanel || document.querySelector('.plexisum-history-panel');
+        const focusInside = !!(panel && panel.contains && panel.contains(document.activeElement));
         if (panel) panel.remove();
+        const previous = historyPanelOpener;
+        historyPanelOpener = null;
         live.historyPanel = null;
+        // Removing the focused Close button or history item drops keyboard
+        // focus to <body>; hand it back to the invoking control on explicit
+        // dismissal. A re-open while the panel holds focus keeps the opener.
+        if (restoreFocus && focusInside && previous && previous.isConnected !== false &&
+            typeof previous.focus === 'function' &&
+            (typeof document.contains !== 'function' || document.contains(previous))) {
+            previous.focus();
+        }
     }
 
     function openHistoryPanel() {
+        // Remember the control that opened the panel so dismissal can restore
+        // focus instead of dropping it on <body> when the focused node is removed.
+        const active = typeof document !== 'undefined' ? document.activeElement : null;
+        const existing = document.querySelector('.plexisum-history-panel');
+        const inside = !!(existing && existing.contains && active && existing.contains(active));
+        const priorOpener = historyPanelOpener;
         closeHistoryPanel();
+        historyPanelOpener = inside ? priorOpener
+            : (active && active !== document.body && active !== document.documentElement &&
+               typeof active.focus === 'function' ? active : null);
         const panel = document.createElement('div');
         panel.className = 'plexisum-history-panel plexisum-panel';
         panel.setAttribute('role', 'dialog');
@@ -977,7 +999,7 @@ option.setAttribute('aria-posinset', String(index + 1));
         close.setAttribute('aria-label', 'Close history');
         close.append(createHistoryIcon());
         close.appendChild(document.createTextNode(' Close'));
-        close.addEventListener('click', closeHistoryPanel);
+        close.addEventListener('click', () => closeHistoryPanel(true));
         heading.append(title, close);
         panel.appendChild(heading);
 
