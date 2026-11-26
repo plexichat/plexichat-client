@@ -66,10 +66,10 @@ export function createLifecycle(ctx) {
            '<label for="' + MODAL_ID + '-width"><i class="ph ph-circle"></i></label>' +
            '<input type="range" id="' + MODAL_ID + '-width" min="1" max="20" value="3">' +
          '</div>' +
-         '<button id="' + MODAL_ID + '-tool-pen" class="whiteboard-tool-btn active" title="Pen" aria-label="Pen"><i class="ph ph-pencil-simple"></i></button>' +
-         '<button id="' + MODAL_ID + '-tool-select" class="whiteboard-tool-btn" title="Select / move / resize" aria-label="Select / move / resize"><i class="ph ph-cursor"></i></button>' +
-         '<button id="' + MODAL_ID + '-tool-connector" class="whiteboard-tool-btn" title="Connector" aria-label="Connector"><i class="ph ph-arrows-left-right"></i></button>' +
-         '<button id="' + MODAL_ID + '-tool-frame" class="whiteboard-tool-btn" title="Frame / section" aria-label="Frame / section"><i class="ph ph-frame-corners"></i></button>' +
+         '<button id="' + MODAL_ID + '-tool-pen" class="whiteboard-tool-btn active" title="Pen" aria-label="Pen" aria-pressed="true"><i class="ph ph-pencil-simple"></i></button>' +
+         '<button id="' + MODAL_ID + '-tool-select" class="whiteboard-tool-btn" title="Select / move / resize" aria-label="Select / move / resize" aria-pressed="false"><i class="ph ph-cursor"></i></button>' +
+         '<button id="' + MODAL_ID + '-tool-connector" class="whiteboard-tool-btn" title="Connector" aria-label="Connector" aria-pressed="false"><i class="ph ph-arrows-left-right"></i></button>' +
+         '<button id="' + MODAL_ID + '-tool-frame" class="whiteboard-tool-btn" title="Frame / section" aria-label="Frame / section" aria-pressed="false"><i class="ph ph-frame-corners"></i></button>' +
          '<button id="' + MODAL_ID + '-undo" class="whiteboard-tool-btn" title="Undo" aria-label="Undo"><i class="ph ph-arrow-counter-clockwise"></i></button>' +
          '<button id="' + MODAL_ID + '-redo" class="whiteboard-tool-btn" title="Redo" aria-label="Redo"><i class="ph ph-arrow-clockwise"></i></button>' +
          '<button id="' + MODAL_ID + '-clear" class="whiteboard-tool-btn" title="Clear" aria-label="Clear"><i class="ph ph-trash"></i></button>' +
