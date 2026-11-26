@@ -2316,3 +2316,16 @@ body.compact-mode .message-avatar {
   font-size: var(--text-xs);
   color: var(--text-muted);
 }
+
+/* ==================== Unloaded reply reference ==================== */
+/* `renderMessage()` emits
+   `<span class="reply-preview reply-not-loaded">Click to load original message</span>`
+   inside a `.message-reply-ref` button when the replied-to message lies outside
+   the loaded window. The shared `.reply-preview` rule paints it as the same
+   small italic excerpt used for a real quoted body, so the call to action read
+   like static quoted content rather than something to click. Give the fallback
+   distinct accent, non-italic token ink so it reads as an actionable control. */
+.reply-preview.reply-not-loaded {
+  color: var(--accent);
+  font-style: normal;
+}
