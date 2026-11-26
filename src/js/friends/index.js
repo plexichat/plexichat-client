@@ -237,11 +237,25 @@ function renderFriendsListNow() {
     // Helper to add a section. The header still reports the full count, but
     // only a bounded prefix is mounted; the rest are revealed on demand in
     // capped chunks so render work stays O(cap), not O(roster size).
-    const appendSection = (title, items, createFn) => {
+    const appendSection = (title, items, createFn, announceCount = false) => {
         if (items.length > 0) {
             const header = document.createElement('div');
             header.className = 'channel-category';
-            header.innerHTML = `<span>${window.escapeHtml(title)} — ${items.length}</span>`;
+            // The section count used to be a bare visual numeral ("... — 3")
+            // that named nothing and was never announced when a new request
+            // arrived. Render it through the pure formatter and, for the
+            // request sections, expose it as a polite status region whose
+            // accessible name is rewritten from the same count on every build.
+            const label = friendSectionCountLabel(title, items.length);
+            const headerText = document.createElement('span');
+            headerText.textContent = label;
+            if (announceCount) {
+                headerText.setAttribute('role', 'status');
+                headerText.setAttribute('aria-live', 'polite');
+                headerText.setAttribute('aria-atomic', 'true');
+                headerText.setAttribute('aria-label', label);
+            }
+            header.appendChild(headerText);
             list.appendChild(header);
 
             const cap = FRIEND_SECTION_ROW_CAP;
@@ -280,12 +294,14 @@ function renderFriendsListNow() {
     appendSection(
         'Incoming Requests',
         pendingIncoming,
-        createFriendRequestItem
+        createFriendRequestItem,
+        true
     );
     appendSection(
         'Outgoing Requests',
         pendingOutgoing,
-        createOutgoingRequestItem
+        createOutgoingRequestItem,
+        true
     );
 
     // An empty pending-request list used to render no Requests section at all,
@@ -375,6 +391,7 @@ if (typeof window !== 'undefined') {
 
 // Import dependencies (external modules state, api, ui are exposed as window globals)
 import { mergeRelationshipSnapshot } from './merge-snapshot.js';
+import { friendSectionCountLabel } from './section-count-label.js';
 import { deriveFriendListFingerprint, getFriendListModel, invalidateFriendListModel } from './lists/derive.js';
 import { QRScanner, generateFriendQRCode } from './lazy-qr.js';
 import { createSelfItem } from './lists/self.js';
