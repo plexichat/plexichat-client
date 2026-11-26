@@ -6,6 +6,15 @@
  */
 
 import { request, requestWithProgress } from './core.js';
+import { state } from './state.js';
+// The collections GET opts out of the response cache (useCache=false) and is
+// issued by two components in one deep-linked Stash workspace mount: the
+// domain-home loader and the workspace's collection picker. Those calls are
+// sequential, so the coalesced in-flight GET layer cannot dedup them. Reuse the
+// bounded, credential-scoped config memo instead: one real request per
+// origin/identity/server within the short TTL.
+import { fetchScopedConfig, configCacheKey } from './config-dedup.js';
+import { credentialFingerprint } from './request-dedup.js';
 
 function boundedLimit(value = 50) {
     return Math.max(1, Math.min(100, Number(value) || 50));
@@ -89,11 +98,43 @@ async function restoreStashItem(itemId) {
     return request('POST', `/suite/stash/items/${encodeURIComponent(itemId)}/restore`, null, false);
 }
 
+/**
+ * Credential- and origin-scoped memo key for the Stash collections config GET.
+ * The raw bearer never enters the key: it is reduced to the same one-way
+ * fingerprint the rest of the API dedup layer uses, combined with the signed-in
+ * user id so a cookie-auth account switch cannot serve another user's data.
+ * The endpoint and server id keep this entry separate from other config memos.
+ * @param {string} [serverId]
+ * @returns {string}
+ */
+export function stashCollectionsScope(serverId = '') {
+    const baseUrl = String(state.baseUrl || globalThis.window?.PLEXICHAT_API_URL || '');
+    const identity = `${state.token || state.accessToken || ''}|${globalThis.window?.AppState?.currentUser?.id || ''}`;
+    return `${configCacheKey(baseUrl, credentialFingerprint(identity))}|/suite/stash/collections|${String(serverId ?? '')}`;
+}
+
+/**
+ * Run a real collections loader through the bounded config memo. `load` and
+ * `now` are injectable so a test can count real requests without a network.
+ * @param {{serverId?: string, load: () => Promise<*>, now?: () => number}} opts
+ * @returns {Promise<*>}
+ */
+export function getStashCollectionsDeduped({ serverId = '', load, now } = {}) {
+    return fetchScopedConfig({
+        scope: stashCollectionsScope(serverId),
+        load,
+        ...(typeof now === 'function' ? { now } : {}),
+    });
+}
+
 async function getStashCollections(serverId = '') {
     const query = serverId === '' || serverId === null || serverId === undefined
         ? ''
         : `?server_id=${encodeURIComponent(String(serverId))}`;
-    return request('GET', `/suite/stash/collections${query}`, null, false);
+    return getStashCollectionsDeduped({
+        serverId,
+        load: () => request('GET', `/suite/stash/collections${query}`, null, false),
+    });
 }
 
 async function createStashCollection(body = {}) {
