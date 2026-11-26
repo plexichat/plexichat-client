@@ -648,21 +648,23 @@ var ArtifactsPane = (function () {
     const menu = document.createElement("div");
     menu.id = "artifacts-create-menu";
     menu.className = "artifacts-create-menu";
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", "Create artifact");
     menu.innerHTML = `
-      <button class="artifacts-create-item" type="button" data-action="whiteboard"${wbAvailable ? "" : " disabled"}>
+      <button class="artifacts-create-item" type="button" role="menuitem" data-action="whiteboard"${wbAvailable ? "" : " disabled"}>
         <i class="ph ph-chalkboard"></i>
         <span class="artifacts-create-label">Whiteboard</span>
         ${wbAvailable ? "" : '<span class="artifacts-create-locked"><i class="ph ph-lock"></i> Unavailable</span>'}
       </button>
-      <button class="artifacts-create-item" type="button" data-action="plexiscribe">
+      <button class="artifacts-create-item" type="button" role="menuitem" data-action="plexiscribe">
         <i class="ph ph-file-text"></i>
         <span class="artifacts-create-label">Plexiscribe</span>
       </button>
-      <button class="artifacts-create-item" type="button" data-action="plexiscript">
+      <button class="artifacts-create-item" type="button" role="menuitem" data-action="plexiscript">
         <i class="ph ph-code-block"></i>
         <span class="artifacts-create-label">Plexiscript</span>
       </button>
-      <button class="artifacts-create-item" type="button" data-action="upload">
+      <button class="artifacts-create-item" type="button" role="menuitem" data-action="upload">
         <i class="ph ph-upload-simple"></i>
         <span class="artifacts-create-label">Upload</span>
       </button>
