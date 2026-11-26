@@ -309,6 +309,15 @@ body.mobile-layout .mobile-nav-item {
 body.mobile-layout .mobile-nav-item.active {
     background: rgb(var(--accent-rgb), 0.14);
     color: var(--accent);
+
+    /* WCAG 1.4.1 - the current bottom-nav destination was marked only by its
+       accent wash and ink; the base rule sets `border: none` and every item
+       keeps the same icon + label structure, so the active destination was
+       invisible without colour perception (and collapsed in forced-colors).
+       Inset a short bottom edge as a shape cue that survives greyscale;
+       `currentColor` maps to CanvasText in forced-colors. Original tokens
+       are untouched. */
+    box-shadow: inset 0 -2px 0 currentColor;
 }
 
 body.mobile-layout .mobile-nav-icon {
