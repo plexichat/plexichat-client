@@ -439,8 +439,16 @@
     flex-wrap: wrap;
 }
 
+/* The layout-mode cards form one appearance-grid row: `.layout-mode-options`
+   is a flex row whose default `align-items: stretch` gives every label the
+   same height. Each label must therefore be a flex box and its card must grow
+   to fill it, otherwise the card surfaces keep their intrinsic heights. The
+   two captions differ in length (the longer one wraps to a second line), so
+   without this the cards visibly mismatched inside one row. Only geometry is
+   changed -- every colour, spacing and content token is left untouched. */
 .layout-mode-option {
     cursor: pointer;
+    display: flex;
 }
 
 .layout-mode-card {
@@ -455,6 +463,7 @@
     border-radius: var(--radius-lg);
     transition: var(--transition);
     min-width: 180px;
+    flex: 1;
 }
 
 .layout-mode-option input:checked + .layout-mode-card {
