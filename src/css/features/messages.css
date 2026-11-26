@@ -1382,6 +1382,20 @@ body.compact-mode .message-avatar {
   transform: translate(-50%, -50%);
 }
 
+/* Discord-style embed fields arrive as
+   `<span class="field-name">…</span><span class="field-value">…</span>`
+   inside a plain `<div class="embed-field">`, with no whitespace between the
+   spans. With no CSS rule both stayed inline, so the label and its
+   user-supplied value ran together on one line ("Members5") and the field was
+   unreadable. Stack the value under the label with a token gap and let long
+   values wrap inside the clipped card. */
+.message-embed .embed-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
 /* ==================== Typing Indicator ==================== */
 .typing-indicator {
   padding: 4px 16px;
