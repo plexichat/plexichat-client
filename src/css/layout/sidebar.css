@@ -329,6 +329,17 @@
     opacity: 1;
 }
 
+/* A voice join is asynchronous (ICE config fetch + mic permission prompt).
+   _updateVoiceUI() (src/js/voice/media.js) marks the matching sidebar row with
+   `.joining`, but the committed tree had no rule for it: the row stayed at the
+   idle 0.75 opacity, so the sidebar gave no in-progress feedback while the
+   panel showed "Joining...". Mirror the amber in-progress cue used by
+   `.voice-status.joining` in user-panel.css; leave idle/connected untouched. */
+.channel-item.voice-channel.joining {
+    color: var(--warning);
+    opacity: 1;
+}
+
 /* Voice channel participants indicator */
 .voice-channel-participants {
     display: none;
