@@ -793,7 +793,10 @@ var ArtifactsPane = (function () {
 
     const all = document.createElement("button");
     all.className = "artifact-type-btn active";
+    all.id = "artifacts-tab-all";
+    all.setAttribute("role", "tab");
     all.setAttribute("aria-selected", "true");
+    all.setAttribute("aria-controls", "artifacts-list");
     all.type = "button";
     all.dataset.type = "all";
     all.innerHTML = '<i class="ph ph-squares-four"></i>All';
@@ -804,7 +807,10 @@ var ArtifactsPane = (function () {
       if (!meta) return;
       const btn = document.createElement("button");
       btn.className = "artifact-type-btn";
+      btn.id = `artifacts-tab-${t}`;
+      btn.setAttribute("role", "tab");
       btn.setAttribute("aria-selected", "false");
+      btn.setAttribute("aria-controls", "artifacts-list");
       btn.type = "button";
       btn.dataset.type = t;
       btn.innerHTML = `<i class="ph ${meta.icon}"></i>${escapeHtmlText(meta.label)}`;
@@ -820,6 +826,8 @@ var ArtifactsPane = (function () {
         });
         btn.classList.add("active");
         btn.setAttribute("aria-selected", "true");
+        const panel = $("artifacts-list");
+        if (panel) panel.setAttribute("aria-labelledby", btn.id);
         renderList();
       });
     });
