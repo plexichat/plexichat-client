@@ -36,6 +36,21 @@
     text-align: right;
 }
 
+/* The live countdown line emitted by showRateLimitModal()
+   (src/js/ui/modal.js) had no CSS rule of its own: the "Try again in Ns" text
+   rendered as a plain default paragraph, visually identical to the
+   explanatory copy above it even though it is the actionable wait-time
+   value. Give it token-backed emphasis and tabular numerals so the ticking
+   countdown reads as the dialog's status line, consistent with the styled
+   .rate-limit-details grid below. No new colours or magic values. */
+.rate-limit-countdown {
+    margin: 0 0 var(--space-md);
+    color: var(--accent-ink, var(--text-primary));
+    font-size: var(--text-sm);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
 /* ==================== Modal Profile ==================== */
 .modal-profile .modal-content {
     max-width: 400px;
