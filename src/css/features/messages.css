@@ -1287,7 +1287,7 @@ body.compact-mode .message-avatar {
 .poll-voted-badge {
   font-size: var(--text-2xs);
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-ink);
   background: rgb(var(--accent-rgb), 0.15);
   padding: 2px 8px;
   border-radius: 10px;
