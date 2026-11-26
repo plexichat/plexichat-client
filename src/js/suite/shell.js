@@ -164,7 +164,7 @@ function wireAppPicker() {
 
     // Single composite widget: one tab stop, arrow keys move inside it.
     const pickerNav = createPickerNavigation(picker);
-    setCompositeWidget(picker, { role: 'dialog', label: 'PlexiSuite apps' });
+    setCompositeWidget(picker, { role: 'dialog', labelledBy: 'suite-app-picker-title' });
 
     const close = (restoreFocus = false) => {
         picker.classList.add('hidden');
@@ -221,6 +221,12 @@ function wireAppPicker() {
         head.className = 'suite-app-picker-head';
         const copy = document.createElement('div');
         const title = document.createElement('strong');
+        // The dialog's visible title must also be a real heading so screen
+        // reader heading navigation can reach it; aria-labelledby names the
+        // dialog from this same element.
+        title.id = 'suite-app-picker-title';
+        title.setAttribute('role', 'heading');
+        title.setAttribute('aria-level', '2');
         title.textContent = 'PlexiSuite';
         const detail = document.createElement('span');
         detail.textContent = 'One workspace for chat, files, and focused apps.';
