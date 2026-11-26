@@ -242,6 +242,9 @@ export function renderFeedItems(items, grid, status, emptyTitle, emptyDetail, ic
         empty.append(heading, detail);
         grid.appendChild(empty);
         setStatus(status, 'Nothing yet');
+        // Both suite.html and app.html ship this grid hardcoded to aria-busy="true";
+        // rendering has now completed, so the region is no longer busy.
+        grid.setAttribute('aria-busy', 'false');
         return;
     }
 
@@ -277,6 +280,10 @@ export function renderFeedItems(items, grid, status, emptyTitle, emptyDetail, ic
         grid.appendChild(card);
     }
     setStatus(status, `${visible.length} item${visible.length === 1 ? '' : 's'}`);
+    // Every render path (including callers that skip loadSuiteData, e.g. a
+    // router navigation rendering cached feeds) must retire the initial
+    // aria-busy="true" so assistive tech does not treat the feed as loading.
+    grid.setAttribute('aria-busy', 'false');
 }
 
 export function setUniversalHomeVisible(visible) {
