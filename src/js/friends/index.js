@@ -176,6 +176,26 @@ function renderFriendsListNow() {
     const list = document.getElementById('channel-list');
     if (!list) return;
 
+    // renderFriendsList is a hot path: relationship, DM, live-update and
+    // load events can all schedule it, and an unchanged roster would otherwise
+    // tear down and re-append every request / blocked / DM row for nothing.
+    // The mounted strip is a pure function of the derived model plus the
+    // self-item state, so skip the rebuild when the fingerprint is unchanged
+    // and rows are still mounted. Presence edits are applied in place by
+    // handlePresenceUpdate() and never schedule a rebuild here, and every
+    // structural change replaces a source entry (changing the fingerprint).
+    // The key lives on the element so a rebuilt sidebar cannot reuse it, and
+    // childElementCount guards an external clear.
+    const renderFingerprint = deriveFriendListFingerprint(
+        AppState.relationships,
+        AppState.dmChannels,
+        AppState.currentUser?.id || AppState.currentUser?.user_id,
+    ) + '|' + String(AppState.currentUser?.username || '') +
+      '|' + (AppState.currentChannel?.channel_type === 'notes' ? 'notes' : 'chat');
+    if (list._friendListRenderFingerprint === renderFingerprint &&
+        list.childElementCount > 0) return;
+    list._friendListRenderFingerprint = renderFingerprint;
+
     // Clear the sidebar to prevent duplicates
     list.innerHTML = '';
 
@@ -355,7 +375,7 @@ if (typeof window !== 'undefined') {
 
 // Import dependencies (external modules state, api, ui are exposed as window globals)
 import { mergeRelationshipSnapshot } from './merge-snapshot.js';
-import { getFriendListModel, invalidateFriendListModel } from './lists/derive.js';
+import { deriveFriendListFingerprint, getFriendListModel, invalidateFriendListModel } from './lists/derive.js';
 import { QRScanner, generateFriendQRCode } from './lazy-qr.js';
 import { createSelfItem } from './lists/self.js';
 import { createFriendItem, createFriendRequestItem, createOutgoingRequestItem, createBlockedItem } from './lists/index.js';
