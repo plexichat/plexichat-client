@@ -448,8 +448,20 @@ export function createProjectFiles(ctx) {
     });
   }
 
+  var stashPickerOpener = null;
+
   function openStashPicker(items) {
+    // Remember the control that opened the picker so dismissal can hand focus
+    // back instead of dropping it on <body> when the focused node is removed.
+    // A re-open while the picker still holds focus keeps the original opener.
+    var active = typeof document !== 'undefined' ? document.activeElement : null;
+    var existing = document.getElementById("plexiscript-stash-picker");
+    var inside = !!(existing && existing.contains && active && existing.contains(active));
+    var priorOpener = stashPickerOpener;
     closeStashPicker();
+    stashPickerOpener = inside ? priorOpener
+      : (active && active !== document.body && active !== document.documentElement &&
+         typeof active.focus === 'function' ? active : null);
     var panel = document.createElement("div");
     panel.className = "plexiscript-overlay plexiscript-stash-picker";
     panel.id = "plexiscript-stash-picker";
@@ -461,7 +473,7 @@ export function createProjectFiles(ctx) {
     closeBtn.className = "icon-btn";
     closeBtn.setAttribute("aria-label", "Close PlexiStash picker");
     closeBtn.textContent = "\u00d7";
-    closeBtn.addEventListener("click", closeStashPicker);
+    closeBtn.addEventListener("click", function () { closeStashPicker(true); });
     head.appendChild(closeBtn);
     panel.appendChild(head);
     var list = document.createElement("div");
@@ -486,13 +498,23 @@ export function createProjectFiles(ctx) {
     document.body.appendChild(panel);
   }
 
-  function closeStashPicker() {
+  function closeStashPicker(restoreFocus = false) {
     var panel = document.getElementById("plexiscript-stash-picker");
+    var focusInside = !!(panel && panel.contains && panel.contains(document.activeElement));
     if (panel) panel.remove();
+    var previous = stashPickerOpener;
+    stashPickerOpener = null;
+    // Removing a focused header button or row drops focus to <body>; hand it
+    // back to the invoking control on explicit dismissal.
+    if (restoreFocus && focusInside && previous && previous.isConnected !== false &&
+        typeof previous.focus === 'function' &&
+        (typeof document.contains !== 'function' || document.contains(previous))) {
+      previous.focus();
+    }
   }
 
   function fetchStashFile(item) {
-    closeStashPicker();
+    closeStashPicker(true);
     createStashDownloadTicket(item.id).then(function (res) {
       if (res && res.error) throw new Error(res.error.message || "could not create download ticket");
       var ticket = res.ticket || (res.data && res.data.ticket);
