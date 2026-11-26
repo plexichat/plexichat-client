@@ -337,6 +337,15 @@ export async function showThreadsPane() {
     _threadPaneOpener = rememberOpener(document.activeElement);
     if (_threadPaneOpener && pane.contains(_threadPaneOpener)) _threadPaneOpener = null;
     pane.classList.add('open');
+    // The header "Threads" toggle sits outside this right-side pane in DOM
+    // order. Leaving focus on it stranded keyboard users with no way into the
+    // thread list and no quick way to dismiss the pane. Land focus on the
+    // pane's explicit close control on open so it is immediately navigable and
+    // dismissible from the keyboard. This lives in the opener, not in the
+    // reused close listener, so list re-renders do not steal focus back.
+    const paneCloseBtn = pane.querySelector('#threads-close-btn') ||
+      pane.querySelector('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+    if (paneCloseBtn && typeof paneCloseBtn.focus === 'function') paneCloseBtn.focus();
     // The pane element and its toggle listener survive every open, but the list
     // loaded below is always the ACTIVE list. Reset the applied selection and
     // the visible toggle together so they cannot drift apart on reopen.
