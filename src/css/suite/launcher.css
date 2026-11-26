@@ -554,7 +554,7 @@
     border-radius: 999px;
     font-size: var(--text-xs);
     font-weight: 600;
-    color: var(--accent);
+    color: var(--accent-ink);
     background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
