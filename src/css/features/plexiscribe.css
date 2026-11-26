@@ -738,7 +738,7 @@
   border-bottom: 1px solid var(--border-color, var(--bg-tertiary));
 }
 
-.plexiscribe-history-head h4 {
+.plexiscribe-history-head h3 {
   margin: 0;
   font-size: var(--text-sm);
   color: var(--text-primary, var(--text-primary));
@@ -815,7 +815,7 @@
   border-bottom: 1px solid var(--bg-tertiary);
 }
 
-.plexiscribe-comments-head h4 {
+.plexiscribe-comments-head h3 {
   margin: 0;
   font-size: var(--text-sm);
   color: var(--text-primary, var(--text-primary));
@@ -1487,7 +1487,7 @@
   border-bottom: 1px solid var(--border-strong);
 }
 
-.plexiscribe-outline-head h4 {
+.plexiscribe-outline-head h3 {
   margin: 0;
   font-size: 0.85rem;
   font-weight: 600;
@@ -1603,7 +1603,7 @@
   border-bottom: 1px solid var(--border-strong);
 }
 
-.plexiscribe-proof-head h4 {
+.plexiscribe-proof-head h3 {
   margin: 0;
   font-size: 0.85rem;
   font-weight: 600;
@@ -1834,7 +1834,7 @@
   border-bottom: 1px solid var(--border-strong);
 }
 
-.plexiscribe-review-head h4 {
+.plexiscribe-review-head h3 {
   margin: 0;
   font-size: 0.85rem;
   font-weight: 600;

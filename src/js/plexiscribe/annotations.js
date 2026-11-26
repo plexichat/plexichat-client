@@ -327,7 +327,7 @@ export function createAnnotations(ctx) {
 
     var head = document.createElement("div");
     head.className = "plexiscribe-review-head";
-    var title = document.createElement("h4");
+    var title = document.createElement("h3");
     var insertCount = state.trackRecords.filter(function (r) { return r.type === "insert"; }).length;
     var deleteCount = state.trackRecords.length - insertCount;
     title.textContent = "Track changes (" + state.trackRecords.length + ") · +" + insertCount + " added · −" + deleteCount + " removed";
@@ -406,7 +406,7 @@ export function createAnnotations(ctx) {
     panel.setAttribute("aria-label", "Comments");
     var head = document.createElement("div");
     head.className = "plexiscribe-comments-head";
-    var title = document.createElement("h4");
+    var title = document.createElement("h3");
     title.textContent = "Comments (" + openCommentCount(state.comments) + " open / " + state.comments.length + ")";
     var controls = document.createElement("div");
     controls.className = "plexiscribe-comments-controls";

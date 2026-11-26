@@ -80,7 +80,7 @@ export function createHistoryUi(ctx) {
 
     const head = document.createElement('div');
     head.className = 'plexiscribe-history-head';
-    const title = document.createElement('h4');
+    const title = document.createElement('h3');
     title.textContent = 'Version history';
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';

@@ -37,7 +37,7 @@ test('the review pane header shows an insertions/deletions summary counter', () 
     const { api, state } = setup();
     const panel = api.openChangeReview();
     assert.equal(state.trackRecords.length, 2);
-    assert.match(panel.querySelector('.plexiscribe-review-head h4').textContent, /\(\s*2\s*\).*\+1 added.*−1 removed/);
+    assert.match(panel.querySelector('.plexiscribe-review-head h3').textContent, /\(\s*2\s*\).*\+1 added.*−1 removed/);
     assert.equal(panel.querySelectorAll('.plexiscribe-review-row').length, 2);
 });
 
@@ -45,7 +45,7 @@ test('accepting a change updates the summary counter', () => {
     const { api } = setup();
     api.openChangeReview();
     document.querySelector('.plexiscribe-review-accept').click();
-    const title = document.querySelector('.plexiscribe-review-head h4').textContent;
+    const title = document.querySelector('.plexiscribe-review-head h3').textContent;
     assert.match(title, /\(\s*1\s*\)/);
     assert.match(title, /\+0 added/);
 });

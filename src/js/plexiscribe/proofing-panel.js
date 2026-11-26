@@ -119,7 +119,7 @@ function render() {
 
     const head = document.createElement('div');
     head.className = 'plexiscribe-proof-head';
-    const title = document.createElement('h4');
+    const title = document.createElement('h3');
     title.textContent = 'Proofing';
     const close = document.createElement('button');
     close.type = 'button';

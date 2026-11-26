@@ -150,7 +150,7 @@ export function renderOutline() {
 
     const head = document.createElement('div');
     head.className = 'plexiscribe-outline-head';
-    const title = document.createElement('h4');
+    const title = document.createElement('h3');
     title.textContent = 'Document map';
     const close = document.createElement('button');
     close.type = 'button';
