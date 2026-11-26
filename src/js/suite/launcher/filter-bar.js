@@ -7,6 +7,43 @@
 export const FILTER_FIELDS = Object.freeze(['owner', 'type', 'date', 'collection', 'pinned']);
 export const DATE_OPTIONS = Object.freeze(['any', 'today', 'week', 'month']);
 
+/** Debounce window (ms) for the free-text owner filter input. */
+export const OWNER_FILTER_DEBOUNCE_MS = 200;
+
+/**
+ * Coalesce rapid input events from a search-style filter field into a single
+ * callback carrying the latest value. The launcher's owner field is wired to
+ * onChange -> loadDomainHome(), so an un-coalesced keystroke fires a fresh set
+ * of API requests; typing a short owner name used to issue several reloads.
+ *
+ * Scalar-friendly: `pending` is inspectable and `cancel()` drops a queued
+ * callback when the bar is torn down.
+ *
+ * @param {(value: string) => void} callback
+ * @param {number} [delay]
+ * @returns {{schedule:(value:string)=>void, cancel:()=>void, pending:boolean}}
+ */
+export function createFilterInputDebouncer(callback, delay = OWNER_FILTER_DEBOUNCE_MS) {
+    let timer = null;
+    const wait = Math.max(0, Number(delay) || 0);
+    return {
+        schedule(value) {
+            if (timer !== null) clearTimeout(timer);
+            timer = setTimeout(() => {
+                timer = null;
+                callback(value);
+            }, wait);
+        },
+        cancel() {
+            if (timer !== null) {
+                clearTimeout(timer);
+                timer = null;
+            }
+        },
+        get pending() { return timer !== null; },
+    };
+}
+
 export function createFilterState() {
     return { owner: '', type: '', date: 'any', collection: '', pinned: false };
 }
@@ -140,7 +177,11 @@ export function renderFilterBar({ filters, collections = [], onChange } = {}) {
     ownerInput.type = 'search';
     ownerInput.placeholder = 'Any owner';
     ownerInput.value = current.owner;
-    ownerInput.addEventListener('input', () => emit({ owner: ownerInput.value }));
+    // The owner field is a search input: debounce its onChange so the
+    // launcher does not re-fetch the whole domain list on every keystroke.
+    const ownerDebouncer = createFilterInputDebouncer((value) => emit({ owner: value }));
+    ownerInput.addEventListener('input', () => ownerDebouncer.schedule(ownerInput.value));
+    root.cancelPendingFilterInput = () => ownerDebouncer.cancel();
     owner.append(ownerTitle, ownerInput);
     root.appendChild(owner);
 
