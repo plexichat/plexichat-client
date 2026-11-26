@@ -114,6 +114,19 @@ export function loadSavedTheme() {
 }
 
 /**
+ * Mirror the sidebar's compact state onto the toggle button. The `.collapsed`
+ * class only conveys state visually; without `aria-expanded` assistive tech
+ * announced the control as a static "Collapse sidebar" button in both states.
+ */
+function syncSidebarToggleState(toggleBtn, channelSidebar) {
+    const collapsed = channelSidebar.classList.contains('compact');
+    toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    const name = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+    toggleBtn.setAttribute('aria-label', name);
+    toggleBtn.title = name;
+}
+
+/**
  * Setup collapsible sidebar toggle button
  */
 export function setupSidebarToggle() {
@@ -127,6 +140,7 @@ export function setupSidebarToggle() {
         toggleBtn.classList.add('hidden');
         toggleBtn.classList.remove('collapsed');
         channelSidebar.classList.remove('compact');
+        syncSidebarToggleState(toggleBtn, channelSidebar);
         return;
     }
 
@@ -141,11 +155,13 @@ export function setupSidebarToggle() {
             channelSidebar.classList.add('compact');
             toggleBtn.classList.add('collapsed');
         }
+        syncSidebarToggleState(toggleBtn, channelSidebar);
 
         // Toggle handler - use compact mode
         toggleBtn.onclick = () => {
             const isCompact = channelSidebar.classList.toggle('compact');
             toggleBtn.classList.toggle('collapsed', isCompact);
+            syncSidebarToggleState(toggleBtn, channelSidebar);
             writeStorage('plexichat-sidebar-collapsed', isCompact.toString());
             syncSettingToCloud('sidebar_collapsed', isCompact.toString());
         };
@@ -153,6 +169,7 @@ export function setupSidebarToggle() {
         toggleBtn.classList.add('hidden');
         channelSidebar.classList.remove('compact');
         toggleBtn.classList.remove('collapsed');
+        syncSidebarToggleState(toggleBtn, channelSidebar);
     }
 }
 
