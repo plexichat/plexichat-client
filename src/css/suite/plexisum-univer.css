@@ -368,6 +368,15 @@
     background: color-mix(in srgb, var(--primary, #6c5ce7) 24%, transparent);
 }
 
+/* WCAG 1.4.1 - the highlighted formula suggestion shared the exact hover
+   fill, so the active option was marked by hue alone while every option kept
+   its own label. Pin an inset left bar as a shape cue: currentColor maps to
+   the themed ink, so it survives greyscale and forced-colors. The original
+   colour token and the hover state are untouched. */
+.plexisum-formula-suggest-item[aria-selected='true'] {
+    box-shadow: inset 3px 0 0 currentColor;
+}
+
 .plexisum-name-box {
     width: 78px;
     min-width: 56px;
