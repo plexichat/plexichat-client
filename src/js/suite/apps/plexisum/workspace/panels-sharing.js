@@ -6,10 +6,32 @@ import { isSheetProtected, isFullSheetProtection } from '../protection.js';
 import { createShareLinkCopyButton } from './share-copy.js';
 import { validateShareExpiryDays, SHARE_EXPIRY_MAX_DAYS } from './validate-share-expiry.js';
 import { inertDialogSiblings } from '../../../../ui/dialog-inert.js';
+import { getDateTimeFormatter } from '../../../../ui/format.js';
 
 // Each sharing panel instance needs its own title id so stacked dialogs never
 // share an aria-labelledby target.
 let sharingPanelTitleSeq = 0;
+
+// The versions panel renders one row per snapshot. Each row used to call
+// `Date.prototype.toLocaleString()`, which constructs a fresh Intl.DateTimeFormat
+// on every call, so reopening a panel with many snapshots paid that constructor
+// cost once per row. Reuse the shared bounded formatter from ui/format.js: only
+// the immutable formatter is cached (one per call site + literal options), the
+// date is still passed to .format() on every call, so no label can go stale and
+// no caller-supplied value is retained as a key. The options below are the
+// ECMA-402 ToDateTimeOptions fill-in for a bare toLocaleString(), keeping the
+// emitted text byte-for-byte identical in every locale.
+const SNAPSHOT_TIME_FORMAT_KIND = 'plexisum-snapshot-time';
+const SNAPSHOT_TIME_FORMAT_OPTIONS = Object.freeze({
+    year: 'numeric', month: 'numeric', day: 'numeric',
+    hour: 'numeric', minute: 'numeric', second: 'numeric',
+});
+
+/** Format a snapshot timestamp for the versions panel with a shared formatter. */
+export function formatSnapshotTime(createdAt) {
+    const ms = Number(createdAt) || Date.now();
+    return getDateTimeFormatter(SNAPSHOT_TIME_FORMAT_KIND, SNAPSHOT_TIME_FORMAT_OPTIONS).format(new Date(ms));
+}
 
 
 /** Actions shown in the permission matrix, in display order. */
@@ -96,9 +118,8 @@ export function installSharingPanels(ctx) {
             for (const snap of state.snapshots) {
                 const item = document.createElement('li');
                 const label = document.createElement('span');
-                const when = new Date(Number(snap.created_at) || Date.now());
                 const count = Number(snap.cell_count) ? ` · ${snap.cell_count} cells` : '';
-                label.textContent = `Revision ${snap.revision || 0} · ${when.toLocaleString()}${count}`;
+                label.textContent = `Revision ${snap.revision || 0} · ${formatSnapshotTime(snap.created_at)}${count}`;
                 item.appendChild(label);
                 const restore = document.createElement('button');
                 restore.type = 'button';
