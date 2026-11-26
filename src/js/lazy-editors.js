@@ -11,7 +11,12 @@
  * module only when one of its openers is actually called. Remote-op handlers
  * are inert until the owning editor has loaded: without a mounted editor there
  * is nothing to apply them to.
+ *
+ * The ArtifactPanel modal shell is fetched first: PlexiScript, PlexiScribe and
+ * Whiteboard call window.ArtifactPanel.createPanel synchronously on open.
  */
+
+import { loadArtifactPanel } from './lazy-artifact-panel.js';
 
 const descriptors = {
   ArtifactEditor: {
@@ -42,7 +47,9 @@ const ready = new Map();
 function loadEditor(name) {
   if (!pending.has(name)) {
     const promise = Promise.resolve()
-      .then(descriptors[name].load)
+      // Ensure the real panel global exists before the editor chunk evaluates.
+      .then(() => loadArtifactPanel())
+      .then(() => descriptors[name].load())
       .then((manager) => {
         ready.set(name, manager);
         // The real init() re-publishes its globals and installs listeners that

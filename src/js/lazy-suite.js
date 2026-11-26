@@ -11,7 +11,12 @@
  * This module publishes the launcher's window globals synchronously, so callers
  * that probe for openSuiteHome/closeSuiteShell keep working, but fetches the
  * launcher chunk only when a Suite destination is actually requested.
+ *
+ * The Suite artifact workspace uses window.ArtifactPanel synchronously, so the
+ * panel chunk is fetched just before the launcher chunk.
  */
+
+import { loadArtifactPanel } from './lazy-artifact-panel.js';
 
 const SUITE_APPS = new Set([
     'plexichat',
@@ -26,7 +31,9 @@ let pending = null;
 
 function loadSuite() {
     if (!pending) {
-        pending = import('./suite/launcher.js').catch((error) => {
+        pending = loadArtifactPanel()
+            .then(() => import('./suite/launcher.js'))
+            .catch((error) => {
             pending = null; // retry after a transient chunk-load failure
             throw error;
         });

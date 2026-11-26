@@ -29,7 +29,11 @@ import './bot-interaction';
 import './messages';
 import './features';
 import './artifacts';
-import './artifact-panel';
+// The draggable ArtifactPanel modal shell (~34 KB of code plus its inlined
+// stylesheet) is only opened by the artifact editors and the Suite artifact
+// workspace -- both lazy chunks. Their loaders fetch the panel just before
+// mounting the view, so it never rides the chat initial critical path.
+import './lazy-artifact-panel';
 // CodeMirror-backed artifact editors are fetched on first open; their
 // dependency graph stays off the chat shell's critical path.
 import './lazy-editors';
