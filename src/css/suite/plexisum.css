@@ -695,7 +695,7 @@
 }
 
 .plexisum-col-header.is-filtered {
-    color: var(--accent);
+    color: var(--accent-ink);
     border-color: var(--accent);
     background: var(--accent-soft);
 }
