@@ -31,12 +31,22 @@
     gap: 2px;
 }
 
+/* Friend rows are flex rows: avatar / info / Message button. Usernames have
+   no spaces, so a long one is a single unbreakable word. `.friend-name` is a
+   flex container whose text becomes an anonymous flex item with the default
+   `min-width: auto` (its full min-content width); with no overflow guard the
+   name spills across the row and over the Message button. Let it clip with an
+   ellipsis so long names truncate instead of overlapping the row's actions. */
 .friend-name {
     font-weight: 500;
     color: var(--text-primary);
     display: flex;
     align-items: center;
     gap: 6px;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .friend-status {
