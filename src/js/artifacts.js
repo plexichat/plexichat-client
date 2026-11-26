@@ -603,6 +603,14 @@ var ArtifactsPane = (function () {
     if (pane.classList.contains("hidden")) {
       pane.classList.remove("hidden");
       refresh();
+      // The chat-header toggle sits outside this right-side drawer in DOM
+      // order. Leaving focus on it stranded keyboard users with no way into
+      // the drawer's filters/search and no quick way to dismiss it. Land
+      // focus on the drawer's explicit close control on open so the drawer is
+      // immediately navigable and dismissible from the keyboard.
+      const closeBtn = $("artifacts-close-btn") ||
+        pane.querySelector('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+      if (closeBtn && typeof closeBtn.focus === "function") closeBtn.focus();
     } else {
       pane.classList.add("hidden");
     }
