@@ -632,6 +632,10 @@ var ArtifactsPane = (function () {
     return caps.artifacts_whiteboard.state === "available";
   }
 
+  // Cleanup for the currently open create menu, so re-opening never leaves a
+  // stale document-level keydown listener behind.
+  let activeCreateMenuCleanup = null;
+
   function openCreateMenu(anchorBtn) {
     if (!currentCanCreate()) {
       if (typeof window.showToast === "function") {
@@ -641,7 +645,14 @@ var ArtifactsPane = (function () {
     }
     const existing = document.getElementById("artifacts-create-menu");
     if (existing) {
-      existing.remove();
+      // Re-clicking the trigger is a toggle: tear down the old menu AND its
+      // document-level listeners before returning, so no stale keydown handler
+      // survives into the next open.
+      if (typeof activeCreateMenuCleanup === "function") {
+        activeCreateMenuCleanup();
+      } else {
+        existing.remove();
+      }
       anchorBtn.setAttribute("aria-expanded", "false");
       return;
     }
@@ -676,20 +687,55 @@ var ArtifactsPane = (function () {
     anchorBtn.setAttribute("aria-expanded", "true");
     document.body.appendChild(menu);
 
+    // Roving tabindex: exactly one item is in the tab order, and disabled
+    // actions never receive focus. Opening the menu focuses the first enabled
+    // item so subsequent keystrokes are delivered to the menu.
+    const menuItems = [...menu.querySelectorAll(".artifacts-create-item")];
+    const enabledItems = menuItems.filter((item) => !item.disabled);
+    const setRovingTabindex = (item) => {
+      menuItems.forEach((el) => el.setAttribute("tabindex", el === item ? "0" : "-1"));
+    };
+    if (enabledItems.length) {
+      setRovingTabindex(enabledItems[0]);
+      enabledItems[0].focus();
+    }
+
     const rect = anchorBtn.getBoundingClientRect();
     menu.style.top = rect.bottom + 6 + "px";
     menu.style.right = window.innerWidth - rect.right + "px";
 
-    const closeMenu = () => {
+    const closeMenu = ({ restoreFocus = false } = {}) => {
       document.removeEventListener("click", onDocClick, true);
+      document.removeEventListener("keydown", onMenuKeydown, true);
       menu.remove();
+      if (activeCreateMenuCleanup === closeMenu) activeCreateMenuCleanup = null;
       anchorBtn.setAttribute("aria-expanded", "false");
+      if (restoreFocus) anchorBtn.focus();
     };
     const onDocClick = (e) => {
       if (menu.contains(e.target) || anchorBtn.contains(e.target)) return;
       closeMenu();
     };
+    const onMenuKeydown = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeMenu({ restoreFocus: true });
+        return;
+      }
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      e.preventDefault();
+      if (!enabledItems.length) return;
+      const dir = e.key === "ArrowDown" ? 1 : -1;
+      const current = enabledItems.indexOf(document.activeElement);
+      const next = current === -1
+        ? enabledItems[dir === 1 ? 0 : enabledItems.length - 1]
+        : enabledItems[(current + dir + enabledItems.length) % enabledItems.length];
+      setRovingTabindex(next);
+      next.focus();
+    };
+    activeCreateMenuCleanup = closeMenu;
     document.addEventListener("click", onDocClick, true);
+    document.addEventListener("keydown", onMenuKeydown, true);
 
     menu.querySelector('[data-action="whiteboard"]').addEventListener("click", () => {
       closeMenu();
