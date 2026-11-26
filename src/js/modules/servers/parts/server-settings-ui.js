@@ -89,7 +89,7 @@ function openServerSettings(server) {
             <div class="modal-overlay"></div>
             <div class="modal-content modal-large modal-fullscreen">
                 <div class="server-settings-layout">
-                    <aside class="server-settings-sidebar">
+                    <aside class="server-settings-sidebar" aria-label="Server settings sidebar">
                         <div class="server-settings-header">
                             <h3 id="settings-server-name">Server Settings</h3>
                         </div>
