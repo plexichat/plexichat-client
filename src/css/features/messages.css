@@ -2021,7 +2021,10 @@ body.compact-mode .message-avatar {
 
 /* Tombstone messages: deleted-by-user and removed-by-AutoMod */
 .message-tombstone {
-  opacity: 0.75;
+  /* De-emphasis stays in the --text-muted token + italic on
+     .message-tombstone-text. Alpha-dimming the whole row at 0.75
+     dropped the 14px label to 3.32-4.54:1 on dark surfaces (below
+     WCAG AA); the muted ink already clears 5.25-6.83:1 at full opacity. */
 }
 
 .message-tombstone .message-avatar .presence-dot {
@@ -2048,7 +2051,9 @@ body.compact-mode .message-avatar {
 }
 
 .message-tombstone-automod {
-  opacity: 0.85;
+  /* Same rationale as .message-tombstone: 0.85 alpha dropped the
+     --text-muted timestamp/label below AA on several dark themes;
+     keep the token ink at full opacity instead. */
 }
 
 .message-tombstone-automod .message-tombstone-text i {
