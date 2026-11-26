@@ -1511,6 +1511,20 @@ body.compact-mode .message-avatar {
   color: var(--text-muted);
 }
 
+/* Discord-style embeds render their headline in `.embed-header > .embed-title`
+   (renderGenericEmbed() / renderServerInviteEmbed()). Neither the title nor its
+   header wrapper had a CSS rule: the title inherited the same body-size,
+   normal-weight --text-primary ink as the `.embed-description` directly below
+   it, so a link-preview headline could not be told apart from its own
+   description and the card's hierarchy collapsed once the footer was
+   de-emphasized. Give the title a semibold weight and explicit primary ink so
+   it reads as the card's headline. Description, fields, thumbnails, images and
+   the already-de-emphasized footer are untouched. */
+.message-embed .embed-title {
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+}
+
 /* ==================== Typing Indicator ==================== */
 .typing-indicator {
   padding: 4px 16px;
