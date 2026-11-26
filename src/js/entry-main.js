@@ -27,10 +27,9 @@ import './messages';
 import './features';
 import './artifacts';
 import './artifact-panel';
-import './artifact-editor';
-import './plexiscribe';
-import './plexiscript';
-import './whiteboard';
+// CodeMirror-backed artifact editors are fetched on first open; their
+// dependency graph stays off the chat shell's critical path.
+import './lazy-editors';
 
 // Defer rarely-used overlay CSS until after the first paint.
 import './css-deferred';

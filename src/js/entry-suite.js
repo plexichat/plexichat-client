@@ -9,7 +9,7 @@
 import './api';
 import './ui';
 import './suite/launcher';
-import './plexiscribe';
-import './plexiscript';
-import './whiteboard';
+// The editor adapters install their globals synchronously so deep links
+// and launcher create flows keep working while the modules load on demand.
+import './lazy-editors';
 import './suite/shell';
