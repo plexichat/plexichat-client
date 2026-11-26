@@ -298,7 +298,9 @@
     font-size: var(--text-xs);
     font-family: var(--font-mono);
     border-radius: var(--radius);
-    opacity: 0.7;
+    /* --text-muted already clears AA on --bg-tertiary in every dark theme
+       (5.14-6.41:1). Compositing the whole badge at 0.7 dragged the label
+       down to 3.01-3.75:1; keep the token at full opacity instead. */
     transition: opacity 0.2s ease;
     z-index: 10;
 }
