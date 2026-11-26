@@ -15,7 +15,13 @@ function refreshVoiceUI() {
         micBtn.setAttribute('aria-pressed', String(muted || pttMode));
         const icon = micBtn.querySelector('i');
         if (icon) icon.className = muted || pttMode ? 'ph ph-microphone-slash' : 'ph ph-microphone';
-        micBtn.title = pttMode ? 'Hold V to speak (PTT)' : (muted ? 'Unmute microphone' : 'Mute microphone');
+        const micName = pttMode ? 'Hold V to speak (PTT)' : (muted ? 'Unmute microphone' : 'Mute microphone');
+        micBtn.title = micName;
+        // aria-label wins over title for the accessible name. It is static in
+        // app.html, so rewriting only title left a muted mic announcing
+        // "Mute microphone" while the next click unmuted it. Refreshing it
+        // here keeps the click, event and init paths in sync.
+        micBtn.setAttribute('aria-label', micName);
     }
     if (deafenBtn && vm) {
         const deaf = !!vm.isDeafened;
@@ -23,7 +29,9 @@ function refreshVoiceUI() {
         deafenBtn.setAttribute('aria-pressed', String(deaf));
         const icon = deafenBtn.querySelector('i');
         if (icon) icon.className = deaf ? 'ph ph-ear-slash' : 'ph ph-headphones';
-        deafenBtn.title = deaf ? 'Undeafen' : 'Deafen';
+        const deafenName = deaf ? 'Undeafen' : 'Deafen';
+        deafenBtn.title = deafenName;
+        deafenBtn.setAttribute('aria-label', deafenName);
     }
 }
 
