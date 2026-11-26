@@ -97,7 +97,7 @@ export function showAvatarPreviewModal(file) {
                         <div class="avatar-result-circle" id="avatar-result-preview"></div>
                     </div>
                 </div>
-                <div class="error-message" id="avatar-error"></div>
+                <div class="error-message" id="avatar-error" role="alert" aria-live="assertive"></div>
                 <div class="modal-actions">
                     <button type="button" class="btn btn-secondary" data-close>Cancel</button>
                     <button type="button" class="btn btn-primary" id="upload-avatar-btn">Upload Avatar</button>
