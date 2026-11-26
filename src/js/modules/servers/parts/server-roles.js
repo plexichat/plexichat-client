@@ -370,7 +370,8 @@ async function loadServerRoles(serverId) {
     const result = await PlexiAPI.getRoles(serverId);
     if (!isCurrent()) return;
     if (result.error) {
-        list.innerHTML = '<div class="error">Failed to load roles</div>';
+        list.innerHTML = '<div class="error" role="alert">Failed to load roles <button type="button" class="btn btn-secondary roles-list-retry" aria-label="Retry loading roles">Retry</button></div>';
+        list.querySelector('.roles-list-retry')?.addEventListener('click', () => { void loadServerRoles(serverId); });
         return;
     }
 
