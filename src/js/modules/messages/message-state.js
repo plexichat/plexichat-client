@@ -730,6 +730,9 @@ window.MessageState = window.MessageState || (function() {
             const scopeChannelId = searchOpts.channelId || AppState.currentChannel?.id || null;
             const scopeServerId = searchOpts.serverId || AppState.currentServer?.id || null;
             const useGlobal = typeof PlexiAPI.searchMessagesGlobal === 'function';
+            // A structured {error} page must reach the caller instead of being
+            // swallowed by the fallback path below.
+            let globalSearchError = null;
             if (useGlobal) {
                 try {
                     const globalParams = { limit: 25 };
@@ -750,7 +753,12 @@ window.MessageState = window.MessageState || (function() {
                     }
                     if (searchOpts.cursor) globalParams.cursor = searchOpts.cursor;
                     const page = await PlexiAPI.searchMessagesGlobal(trimmed, globalParams);
-                    if (page && !page.error) {
+                    if (page && page.error) {
+                        // Record the failure rather than falling through: the old
+                        // path returned [] and the UI rendered "No messages found",
+                        // so a broken search looked like an empty result set.
+                        globalSearchError = page.error;
+                    } else if (page && !page.error) {
                         const results = page.results || page;
                         if (Array.isArray(results) && results.length > 0) return results.slice(0, 25);
                         // If global returned structured page with no results, fall through to local/legacy
@@ -758,6 +766,13 @@ window.MessageState = window.MessageState || (function() {
                     }
                 } catch (e) {
                     console.warn('Global search failed, falling back:', e);
+                }
+                if (globalSearchError) {
+                    const detail = (globalSearchError && globalSearchError.message)
+                        ? globalSearchError.message : String(globalSearchError);
+                    // Throw outside the try/catch above so the message-search UI
+                    // reaches its distinct error branch instead of rendering [].
+                    throw new Error(detail || 'Search failed');
                 }
             }
 
