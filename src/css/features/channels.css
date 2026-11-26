@@ -250,3 +250,52 @@
     font-weight: 500;
     color: var(--text-primary);
 }
+
+/* ==================== Threads list rows ==================== */
+/* thread.js renders each thread as a `role="button"` .thread-row with a
+   .thread-row-main column, .thread-name, .thread-meta and .thread-chevron.
+   None of those classes had a CSS rule anywhere in the committed cascade, so
+   rows rendered as bare block boxes: name and status/count ran together and
+   there was no hover/focus affordance for a clickable row. */
+.thread-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-md);
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: background-color var(--transition-fast);
+}
+
+.thread-row:hover,
+.thread-row:focus-visible {
+    background: var(--surface-hover);
+}
+
+.thread-row-main {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3xs);
+    min-width: 0;
+}
+
+.thread-name {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.thread-meta {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+.thread-chevron {
+    flex: none;
+    color: var(--text-muted);
+}
