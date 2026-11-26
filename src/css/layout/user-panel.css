@@ -446,8 +446,12 @@
     height: 180px;
 }
 
-/* Fullscreen video mode */
-.voice-video-container.fullscreen {
+/* Fullscreen video mode. toggleVideoFullscreen() (src/js/voice/ui.js)
+   enters the native Fullscreen API, so :fullscreen is the state the
+   browser actually applies. Keep the legacy .fullscreen hook and share
+   the same declaration blocks; do not add any new values. */
+.voice-video-container.fullscreen,
+.voice-video-container:fullscreen {
     position: fixed;
     inset: 0;
     max-width: none;
@@ -457,7 +461,8 @@
     align-items: center;
 }
 
-.voice-video-container.fullscreen .voice-video {
+.voice-video-container.fullscreen .voice-video,
+.voice-video-container:fullscreen .voice-video {
     width: auto;
     height: auto;
     max-width: 90vw;
