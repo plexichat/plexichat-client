@@ -114,7 +114,7 @@ export function createLifecycle(ctx) {
          '<span class="whiteboard-hint">Shift+click / drag: multi-select</span>' +
        '</div>' +
        '<div class="whiteboard-stage">' +
-         '<canvas id="' + MODAL_ID + '-canvas" class="whiteboard-canvas"></canvas>' +
+         '<canvas id="' + MODAL_ID + '-canvas" class="whiteboard-canvas" role="img" aria-label="Whiteboard canvas"></canvas>' +
          '<canvas id="' + MODAL_ID + '-overlay" class="whiteboard-overlay"></canvas>' +
          '<canvas id="' + MODAL_ID + '-minimap" class="whiteboard-minimap"></canvas>' +
        '</div>';
@@ -165,7 +165,7 @@ export function createLifecycle(ctx) {
            '<span class="whiteboard-readonly-badge hidden" id="' + MODAL_ID + '-readonly"><i class="ph ph-lock"></i> Read-only</span>' +
          '</div>' +
          '<div class="whiteboard-stage" style="flex:1;position:relative;min-height:0;">' +
-           '<canvas id="' + MODAL_ID + '-canvas" class="whiteboard-canvas" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;"></canvas>' +
+           '<canvas id="' + MODAL_ID + '-canvas" class="whiteboard-canvas" role="img" aria-label="Whiteboard canvas" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;"></canvas>' +
            '<canvas id="' + MODAL_ID + '-overlay" class="whiteboard-overlay" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;"></canvas>' +
          '</div>' +
        '</div>';
