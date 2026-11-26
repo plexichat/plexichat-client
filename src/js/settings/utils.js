@@ -100,6 +100,15 @@ export function showToast(message, type = 'info') {
         (entry) => entry.message === message && entry.type === safeType,
     );
     if (duplicate) {
+        // Mirror the canonical ui/toast.js helper (70867614): a live region
+        // speaks only when its text changes, so a bare timer restart makes a
+        // second "Saved" / "Copied!" a silent no-op. Flip a zero-width space
+        // to force a fresh polite re-announcement. Error floods stay deduped
+        // and silent, since repeating an assertive error would storm AT.
+        if (safeType !== 'error' && duplicate.messageEl) {
+            duplicate.announceFlip = !duplicate.announceFlip;
+            duplicate.messageEl.textContent = `${duplicate.message}${duplicate.announceFlip ? '\u200b' : ''}`;
+        }
         scheduleDismiss(duplicate);
         return;
     }
@@ -136,7 +145,7 @@ export function showToast(message, type = 'info') {
     messageEl.className = 'pcx-toast-message';
     messageEl.textContent = message;
     toast.appendChild(messageEl);
-    const entry = { element: toast, message, type: safeType, token: 0, timer: null, fadeTimer: null };
+    const entry = { element: toast, messageEl, message, type: safeType, token: 0, timer: null, fadeTimer: null };
     attachDismissControl(toast, () => dismissEntry(entry));
     liveToasts.push(entry);
     container.appendChild(toast);

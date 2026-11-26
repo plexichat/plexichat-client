@@ -132,6 +132,11 @@ export function createToastManager(options = {}) {
         if (existing) {
             update(existing, message, options.type);
             if (options.duration !== undefined) makeTimer(existing, options.duration);
+            // A re-show (e.g. a second copy confirmation on the same id) used
+            // to refresh the visual node and timer but never touched the
+            // dedicated #toast-announcer, so the repeat was silent for screen
+            // readers. Route it through the same announce path as a new toast.
+            announce(existing.message, existing.type === 'error');
             return handle(existing);
         }
 
