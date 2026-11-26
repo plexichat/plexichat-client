@@ -231,7 +231,11 @@ export function renderSnapshotProgress(progress = createSnapshotProgress()) {
         const marker = el('li', 'plexiboard-snapshot-stage', stage);
         marker.dataset.stage = stage;
         marker.classList.toggle('is-done', index < model.stage);
-        marker.classList.toggle('is-current', index === model.stage && model.status !== 'complete');
+        const isCurrent = index === model.stage && model.status !== 'complete';
+        marker.classList.toggle('is-current', isCurrent);
+        // The active stage is highlighted only by a CSS class; expose it as a
+        // state so assistive tech can tell which save stage is in progress.
+        if (isCurrent) marker.setAttribute('aria-current', 'step');
         stages.appendChild(marker);
     });
     root.appendChild(stages);
@@ -256,6 +260,9 @@ export function updateSnapshotProgress(root, progress) {
     }
     root.querySelectorAll('.plexiboard-snapshot-stage').forEach((marker, index) => {
         marker.classList.toggle('is-done', index < model.stage);
-        marker.classList.toggle('is-current', index === model.stage && model.status !== 'complete');
+        const isCurrent = index === model.stage && model.status !== 'complete';
+        marker.classList.toggle('is-current', isCurrent);
+        if (isCurrent) marker.setAttribute('aria-current', 'step');
+        else marker.removeAttribute('aria-current');
     });
 }
