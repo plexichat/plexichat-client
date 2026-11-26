@@ -494,7 +494,7 @@ var PlexiJoin = window.PlexiJoin || {
         avatarWrap.className = 'member-avatar';
         const img = document.createElement('img');
         img.src = joinSafeMediaUrl(user.avatar_url) || '/static/img/default-avatar.png';
-        img.alt = '';
+        img.alt = (user.username || 'Remote user') + ' avatar';
         const statusIndicator = document.createElement('div');
         statusIndicator.className =
             'status-indicator ' +
