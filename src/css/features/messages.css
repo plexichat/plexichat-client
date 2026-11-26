@@ -90,7 +90,7 @@
 }
 
 .message:focus-visible .message-hover-timestamp {
-  opacity: 0.7 !important;
+  opacity: 1 !important;
 }
 
 .message.has-mention {
@@ -419,7 +419,7 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
 }
 
 .message:hover .message-hover-timestamp {
-  opacity: 0.7 !important;
+  opacity: 1 !important;
 }
 
 body.compact-mode .message {
