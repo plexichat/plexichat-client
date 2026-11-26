@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
 
 const SOURCE = new URL('../../src/js/plexiscribe/toolbar/actions.js', import.meta.url);
 
@@ -22,4 +23,9 @@ test('ribbon insert-table markup exposes an accessible name and scoped headers',
         /<th>Header<\/th>/,
         'generated header cells must not omit scope',
     );
+});
+
+// Scalar exit-code check: the generated markup string must be valid JavaScript.
+test('ribbon actions module parses as valid JavaScript', () => {
+    execFileSync(process.execPath, ['--check', SOURCE.pathname], { stdio: 'pipe' });
 });

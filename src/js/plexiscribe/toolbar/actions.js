@@ -243,7 +243,7 @@ export function wireRibbonActions() {
                 case "insert-table": {
                     var size = await promptTable();
                     if (size) {
-                        var tableHtml = "<table aria-label="Inserted table">";
+                        var tableHtml = '<table aria-label="Inserted table">';
                         for (var r = 0; r < size.rows; r++) {
                             tableHtml += "<tr>";
                             for (var c = 0; c < size.cols; c++) {
