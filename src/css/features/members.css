@@ -409,3 +409,27 @@
     accent-color: var(--accent);
     flex-shrink: 0;
 }
+
+/* ==================== Member list load error / retry ==================== */
+/* renderMembersList() paints a terminal load-failure panel into #members-list
+   with only `.empty-state .member-list-error` and a `.member-list-retry`
+   button. Neither class had a rule anywhere in the cascade, so "Could not load
+   members." inherited the generic muted empty-state ink and read like an
+   ordinary "no members yet" state with no error affordance, while its Retry
+   action stayed centred beside the copy instead of reading as a distinct
+   action in the narrow members rail. Give the panel themed error ink and let
+   the retry sit at the start of the stacked column. Tokens only; the shared
+   empty-state layout and button styling stay untouched. */
+.member-list-error {
+    color: var(--error);
+}
+
+.member-list-error p {
+    margin: 0;
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+}
+
+.member-list-retry {
+    align-self: flex-start;
+}
