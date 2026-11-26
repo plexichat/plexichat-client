@@ -423,6 +423,24 @@
     color: var(--text-primary);
 }
 
+/* Signed-delivery flag is appended inside .webhook-item-name as a bare span.
+   With no rule it inherited the name's 600 weight / page ink and sat flush
+   against the title ("MyWebhookSigned"), so the status read as part of the
+   name. Give it a themed pill surface and real separation. */
+.webhook-item-badge {
+    display: inline-block;
+    margin-left: var(--space-xs);
+    padding: 1px 6px;
+    border-radius: var(--radius-sm);
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-tight);
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
 .webhook-item-meta {
     display: flex;
     flex-wrap: wrap;
