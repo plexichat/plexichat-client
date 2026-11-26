@@ -326,7 +326,7 @@ function openServerSettings(server) {
                                 <div class="form-actions">
                                     <button type="button" class="btn btn-primary" id="request-bot-btn">Request Bot</button>
                                 </div>
-                                <div id="bot-request-result" class="settings-hint"></div>
+                                <div id="bot-request-result" class="settings-hint" role="status" aria-live="polite"></div>
                             </div>
 
                             <div class="settings-card">
