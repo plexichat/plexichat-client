@@ -61,16 +61,27 @@ export function renderExportDropdown(formats, onExport) {
     }
     wrapper.appendChild(menu);
 
+    // A role="menu" must be dismissible with Escape and hand focus back to
+    // the trigger. The keydown listener lives only while the menu is open, so
+    // repeated open/close cycles cannot accumulate handlers.
+    function onKeydown(event) {
+        if (event.key !== 'Escape' || menu.classList.contains('hidden')) return;
+        closeMenu();
+        toggle.focus();
+    }
+
     function closeMenu() {
         menu.classList.add('hidden');
         toggle.setAttribute('aria-expanded', 'false');
         document.removeEventListener('click', onDocClick, true);
+        document.removeEventListener('keydown', onKeydown, true);
     }
 
     function openMenu() {
         menu.classList.remove('hidden');
         toggle.setAttribute('aria-expanded', 'true');
         document.addEventListener('click', onDocClick, true);
+        document.addEventListener('keydown', onKeydown, true);
     }
 
     function onDocClick(event) {
