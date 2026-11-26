@@ -9,6 +9,7 @@
 // (previously this file carried its own divergent copy).
 import { AVAILABLE_PERMISSIONS } from '../permissions.js';
 import { showElementLoading } from '../../../ui/dom-loading.js';
+import { openModal, closeModal } from '../../../ui/modal.js';
 // Role names/ids are server-controlled. The window.* escapers are plain writable
 // globals installed by ui/index.js; a page script, DOM-clobbering gadget or
 // load-order race can replace them with identity functions and turn every
@@ -78,7 +79,7 @@ function openCreateRoleModal(serverId) {
     
     document.getElementById('role-error').textContent = '';
     nameInput.removeAttribute('aria-invalid');
-    modal.classList.remove('hidden');
+    openModal('role-modal');
 }
 
 function openEditRoleModal(serverId, role) {
@@ -114,7 +115,7 @@ function openEditRoleModal(serverId, role) {
     
     document.getElementById('role-error').textContent = '';
     nameInput.removeAttribute('aria-invalid');
-    modal.classList.remove('hidden');
+    openModal('role-modal');
 }
 
 /**
@@ -202,9 +203,9 @@ function createRoleModal() {
     `;
     document.body.appendChild(modal);
     
-    modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
+    modal.querySelector('.modal-overlay').addEventListener('click', () => closeModal('role-modal'));
     modal.querySelectorAll('[data-close]').forEach(btn => {
-        btn.addEventListener('click', () => modal.classList.add('hidden'));
+        btn.addEventListener('click', () => closeModal('role-modal'));
     });
     
     modal.querySelector('#role-form').addEventListener('submit', async (e) => {
@@ -250,7 +251,7 @@ function createRoleModal() {
         }
         
         window.showToast(roleId ? 'Role updated' : 'Role created', 'success');
-        modal.classList.add('hidden');
+        closeModal('role-modal');
         loadServerRoles(serverId);
     });
 
