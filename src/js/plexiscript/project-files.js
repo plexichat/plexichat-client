@@ -73,6 +73,10 @@ export function createProjectFiles(ctx) {
         tab.draggable = true;
         tab.tabIndex = 0;
         tab.setAttribute("data-file-id", file.id);
+        // The Alt+Arrow reorder handler below is otherwise invisible to
+        // assistive tech: a title tooltip is not reliably announced when
+        // the tab receives keyboard focus. Advertise the same shortcuts.
+        tab.setAttribute("aria-keyshortcuts", "Alt+ArrowUp Alt+ArrowLeft Alt+ArrowDown Alt+ArrowRight");
         var label = document.createElement("span");
         label.className = "plexiscript-file-tab-label";
         label.textContent = file.name;
