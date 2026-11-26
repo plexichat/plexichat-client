@@ -215,6 +215,8 @@ export function installViewPanels(ctx) {
                     // validation rule messages); render as text, never HTML.
                     const errorEl = document.createElement('div');
                     errorEl.className = 'plexisum-panel-error';
+                    errorEl.setAttribute('role', 'alert');
+                    errorEl.setAttribute('aria-live', 'assertive');
                     errorEl.textContent = result.error.message || 'Could not load comments';
                     listEl.innerHTML = '';
                     listEl.appendChild(errorEl);
