@@ -2227,3 +2227,14 @@ body.compact-mode .message-avatar {
   color: var(--text-primary);
   background: var(--bg-hover);
 }
+
+/* ==================== Server-invite embed action placement ==================== */
+/* `renderServerInviteEmbed()` emits the Join Server / Already Joined / You sent
+   this button inside a bare `.embed-actions` div. `.embed-body` is a plain
+   block with no gap between its children and `.embed-actions` had no CSS rule
+   anywhere, so the button sat flush against the `Members` field value directly
+   above it. Give the row a token top gap so the action reads as a separate
+   step; the button, field stack and every other embed surface are untouched. */
+.message-embed .embed-actions {
+  margin-top: var(--space-2);
+}
