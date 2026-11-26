@@ -233,6 +233,24 @@ export function renderOfflineQueue({ queue, onRetryAll, onRetryOne, onReconnect,
         };
         status.textContent = labels[connection] || connection;
         count.textContent = `${pending.length} operation${pending.length === 1 ? '' : 's'} queued`;
+        retryAll.disabled = pending.length === 0 || connection === 'reconnecting';
+        // The offline panel is refreshed on every 15s poll tick and on every
+        // connection transition, even when the pending set is unchanged. The
+        // rows are a pure function of the fields below, so skip tearing them
+        // down when nothing visible changed. JSON-encode every field (never
+        // a delimiter join, so a crafted error message cannot collide with
+        // a different queue) and keep the key on the list so a rebuilt panel
+        // cannot reuse it. An external clear (childElementCount === 0) forces
+        // a rebuild; status/count/retry-enable are updated in place above.
+        const renderKey = JSON.stringify(pending.map((entry) => [
+            String(entry?.id ?? ''),
+            String(entry?.status ?? ''),
+            String(entry?.type ?? ''),
+            String(entry?.lastError ?? ''),
+            Number(entry?.attempts) || 0,
+        ]));
+        if (renderKey === list._offlineQueueRenderKey && list.childElementCount > 0) return;
+        list._offlineQueueRenderKey = renderKey;
         list.innerHTML = '';
         for (const entry of pending) {
             const item = document.createElement('li');
@@ -253,7 +271,6 @@ export function renderOfflineQueue({ queue, onRetryAll, onRetryOne, onReconnect,
             item.append(type, detail, retryOne);
             list.appendChild(item);
         }
-        retryAll.disabled = pending.length === 0 || connection === 'reconnecting';
     }
 
     panel.setConnection = (next) => {
