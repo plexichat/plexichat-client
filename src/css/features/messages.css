@@ -1357,6 +1357,31 @@ body.compact-mode .message-avatar {
   object-fit: contain;
 }
 
+/* Video/gifv link previews render a static poster in `.embed-video-poster`
+   with a play affordance in `.embed-video-badge`. Neither had a CSS rule:
+   the poster is a flex item beside `.embed-body`, so without `min-width: 0`
+   its automatic minimum size is the `<img>`'s intrinsic width — a large
+   poster widened `.embed-content` past `.message-embed`'s `overflow: hidden`
+   cap and clipped the title/description/footer. The badge was a plain inline
+   sibling after the block image, so the play glyph sat below the poster
+   instead of on it. Give the poster a shrinkable positioning context and
+   center the badge over it. */
+.message-embed .embed-video-poster {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.message-embed .embed-video-badge {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
 /* ==================== Typing Indicator ==================== */
 .typing-indicator {
   padding: 4px 16px;
