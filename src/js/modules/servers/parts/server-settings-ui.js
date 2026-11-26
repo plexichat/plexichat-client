@@ -93,7 +93,7 @@ function openServerSettings(server) {
                         <div class="server-settings-header">
                             <h3 id="settings-server-name">Server Settings</h3>
                         </div>
-                        <nav class="server-settings-nav">
+                        <nav class="server-settings-nav" aria-label="Server settings">
                             <button class="settings-tab active" data-tab="overview" title="General server settings" aria-selected="true">Overview</button>
                             <button class="settings-tab" data-tab="channels" title="Channel settings" aria-selected="false">Channels</button>
                             <button class="settings-tab" data-tab="roles" title="Manage server roles" aria-selected="false">Roles</button>
