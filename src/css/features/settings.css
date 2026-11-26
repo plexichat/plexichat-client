@@ -257,7 +257,7 @@
   display: block;
   margin-bottom: 4px;
   font-size: 0.8125rem;
-  color: #9ca3af;
+  color: var(--text-muted);
 }
 
 #plexiscribe-section select,
