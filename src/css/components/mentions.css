@@ -45,6 +45,11 @@
 .mention-item.selected {
     background: var(--accent);
     color: white;
+    /* WCAG 1.4.1 (Use of Color): the highlighted suggestion was marked by
+       accent fill + white ink alone, which collapses for greyscale /
+       colour-blind sighted readers. An inset bar is a shape cue that
+       survives hue loss; the original colour tokens above are untouched. */
+    box-shadow: inset 3px 0 0 var(--color-primary-contrast, #fff);
 }
 
 .mention-avatar {
