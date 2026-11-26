@@ -354,14 +354,28 @@ _updateParticipantQuality(peerId) {
         else if (quality.rtt > 50 || quality.packetLoss > 2) color = 'yellow';
         const el = document.querySelector(`[data-voice-user="${this._sanitizePeerId(peerId)}"] .voice-quality-dot`);
         if (el) {
-            el.style.background = color;
+            const label = color === 'red' ? 'Poor' : color === 'yellow' ? 'Fair' : 'Good';
+            const ariaLabel = `Connection quality: ${label}`;
+            // Server quality frames and the 5s local stats poll both land here,
+            // and most calls leave the colour bucket unchanged. The dot is a
+            // pure function of that bucket, so skip the style/attribute writes
+            // when an identical repaint finds the live node still painted. The
+            // key lives on the element so a rebuilt participant strip cannot
+            // reuse it; a cleared attribute forces a full repaint.
+            const signature = `${color}|${ariaLabel}`;
+            if (el._voiceQualityKey === signature
+                && el.style.background === color
+                && el.getAttribute('role') === 'img'
+                && el.getAttribute('aria-label') === ariaLabel
+                && el.getAttribute('title') === ariaLabel) return;
+            el._voiceQualityKey = signature;
             // WCAG 1.4.1: the dot encodes quality only through its fill colour.
             // Keep a text alternative in sync so quality is announced, not just
             // seen, and stays distinguishable in greyscale / high contrast.
-            const label = color === 'red' ? 'Poor' : color === 'yellow' ? 'Fair' : 'Good';
+            el.style.background = color;
             el.setAttribute('role', 'img');
-            el.setAttribute('aria-label', `Connection quality: ${label}`);
-            el.setAttribute('title', `Connection quality: ${label}`);
+            el.setAttribute('aria-label', ariaLabel);
+            el.setAttribute('title', ariaLabel);
         }
     },
 
