@@ -143,6 +143,12 @@
 .suite-rail-item.active {
     background: var(--surface-selected);
     color: var(--accent);
+
+    /* WCAG 1.4.1: fill + ink were the only normal-theme differences from any
+       sibling rail item (the base rule sets `border: none`). Pin a 3px inset
+       left bar so the current app is marked by a persistent shape, not hue.
+       The forced-colors block below keeps its own CanvasText edge. */
+    box-shadow: inset 3px 0 0 var(--accent-ink);
 }
 
 /* Windows High Contrast / `forced-colors: active`: the active rail item is
