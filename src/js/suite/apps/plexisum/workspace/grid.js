@@ -1274,7 +1274,20 @@ function formulaAtAddress(addressText) {
     function installVirtualGrid() {
         if (!gridHostEl || gridHostEl.dataset?.virtualGridInstalled === '1') return;
         if (gridHostEl.dataset) gridHostEl.dataset.virtualGridInstalled = '1';
-        gridHostEl.addEventListener?.('scroll', () => renderVirtualRows());
+        // Scroll fires far faster than paint. renderVirtualRows() reads layout
+        // (gridHostEl.scrollTop / clientHeight) on every call, so coalesce the
+        // burst into at most one pass per animation frame.
+        let scrollFrame = 0;
+        const scheduleFrame = (typeof globalThis.requestAnimationFrame === 'function')
+            ? globalThis.requestAnimationFrame.bind(globalThis)
+            : (cb) => setTimeout(cb, 0);
+        gridHostEl.addEventListener?.('scroll', () => {
+            if (scrollFrame) return;
+            scrollFrame = scheduleFrame(() => {
+                scrollFrame = 0;
+                renderVirtualRows();
+            });
+        }, { passive: true });
         renderVirtualRows(true);
     }
 
