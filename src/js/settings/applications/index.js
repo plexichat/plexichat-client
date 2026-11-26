@@ -181,11 +181,13 @@ export async function loadApplications() {
             }
         } else {
             list.setAttribute('aria-busy', 'false');
-            list.innerHTML = '<div class="error">Failed to load applications</div>';
+            // The async load failure was a purely visual inline error; give it
+            // alert semantics so assistive tech is told the fetch failed.
+            list.innerHTML = '<div class="error" role="alert" aria-live="assertive">Failed to load applications</div>';
         }
     } catch (err) {
         list.setAttribute('aria-busy', 'false');
-        list.innerHTML = '<div class="error">Failed to load applications: ' + settingsEscapeHtml(err.message || 'Unknown error') + '</div>';
+        list.innerHTML = '<div class="error" role="alert" aria-live="assertive">Failed to load applications: ' + settingsEscapeHtml(err.message || 'Unknown error') + '</div>';
     }
 }
 
