@@ -670,6 +670,7 @@ export async function renderLocalDrafts(grid) {
 
     const section = document.createElement('section');
     section.className = 'plexisuite-local-drafts';
+    section.setAttribute('aria-label', 'Local drafts');
     const heading = document.createElement('h4');
     heading.textContent = 'Local drafts';
     section.appendChild(heading);
