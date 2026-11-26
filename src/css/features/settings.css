@@ -18,6 +18,17 @@
     margin-bottom: var(--space-lg);
 }
 
+/* ==================== Settings field help text ====================
+   `.form-help` is a right-aligned flex row built for the sign-in card's
+   "Forgot password?" link. The Applications and Bot Token settings cards
+   reuse that class for plain descriptive guidance, so `justify-content:
+   flex-end` pinned those sentences to the card's right edge while the field
+   labels they describe stayed on the left. Override it only inside settings
+   cards; the sign-in link keeps its original right alignment. */
+.settings-card .form-help {
+    justify-content: flex-start;
+}
+
 /* ==================== Choice Cards (theme / accent / layout) ====================
    The native radio stays in the DOM and in the tab order; only its box is
    clipped. Hiding it with `display: none` made every appearance choice
