@@ -142,7 +142,7 @@
 
 .suite-rail-item.active {
     background: var(--surface-selected);
-    color: var(--accent);
+    color: var(--accent-ink);
 
     /* WCAG 1.4.1: fill + ink were the only normal-theme differences from any
        sibling rail item (the base rule sets `border: none`). Pin a 3px inset
