@@ -60,7 +60,7 @@ export function createLifecycle(ctx) {
        '<div class="whiteboard-toolbar">' +
          '<div class="whiteboard-field">' +
            '<label for="' + MODAL_ID + '-color"><i class="ph ph-palette"></i></label>' +
-           '<input type="color" id="' + MODAL_ID + '-color" value="#e6e6e6">' +
+           '<input type="color" id="' + MODAL_ID + '-color" aria-label="Stroke color" value="#e6e6e6">' +
          '</div>' +
          '<div class="whiteboard-field">' +
            '<label for="' + MODAL_ID + '-width"><i class="ph ph-circle"></i></label>' +
@@ -142,7 +142,7 @@ export function createLifecycle(ctx) {
        '</div>' +
        '<div style="flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden;" id="' + MODAL_ID + '-body">' +
          '<div class="whiteboard-toolbar" style="padding:8px 12px;display:flex;align-items:center;gap:8px;border-bottom:1px solid #2a2a36;flex-shrink:0;">' +
-           '<div class="whiteboard-field"><label for="' + MODAL_ID + '-color"><i class="ph ph-palette"></i></label><input type="color" id="' + MODAL_ID + '-color" value="#e6e6e6"></div>' +
+           '<div class="whiteboard-field"><label for="' + MODAL_ID + '-color"><i class="ph ph-palette"></i></label><input type="color" id="' + MODAL_ID + '-color" aria-label="Stroke color" value="#e6e6e6"></div>' +
            '<div class="whiteboard-field"><label for="' + MODAL_ID + '-width"><i class="ph ph-circle"></i></label><input type="range" id="' + MODAL_ID + '-width" min="1" max="20" value="3"></div>' +
            '<button id="' + MODAL_ID + '-undo" class="whiteboard-tool-btn" title="Undo" aria-label="Undo"><i class="ph ph-arrow-counter-clockwise"></i></button>' +
            '<button id="' + MODAL_ID + '-redo" class="whiteboard-tool-btn" title="Redo" aria-label="Redo"><i class="ph ph-arrow-clockwise"></i></button>' +
