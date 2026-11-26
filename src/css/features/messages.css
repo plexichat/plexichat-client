@@ -2345,3 +2345,21 @@ body.compact-mode .message-avatar {
   color: var(--text-muted);
   font-size: var(--text-xs);
 }
+
+/* ==================== Secure-media load error status ==================== */
+/* `MessageParser._showMediaLoadError()` appends a
+   `<div class="attachment-error" role="alert">Could not load <media> — <filename></div>`
+   inside the clipped `.attachment` card when a signed-media load fails. The
+   class had no CSS rule anywhere in the tree, so the alert inherited full-size
+   `--text-primary` body ink and sat flush against the card with no padding:
+   it read like ordinary message content rather than an error status. Give it
+   token-backed smaller error ink, a top gap and horizontal padding, and let a
+   long user-supplied filename wrap inside the card at ~320px (WCAG 1.4.10).
+   No other attachment surface is touched. */
+.attachment-error {
+  margin-top: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
