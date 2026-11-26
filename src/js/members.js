@@ -20,6 +20,10 @@ import {
 // stored-XSS sink. The static imports cannot be clobbered from outside the
 // module; the guards still run in full on every render.
 import { escapeHtml, escapeAttribute, sanitizeCssColor } from './ui/sanitize.js';
+// The Manage Roles dialog joins the shared modal stack: openModal moves
+// focus into it, adds dialog semantics and traps Tab; closeModal restores
+// focus to the member control that opened it instead of dropping it on <body>.
+import { openModal, closeModal } from './ui/modal.js';
 
 function getSafeRoleColor(color) {
     return typeof color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(color) ? color : '';
@@ -606,8 +610,10 @@ async function openMemberRolesModal(member) {
             </div>
         `;
         document.body.appendChild(modal);
-        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
-        modal.querySelector('[data-close]').addEventListener('click', () => modal.classList.add('hidden'));
+        modal.querySelector('.modal-overlay').addEventListener('click', () => closeModal('member-roles-modal'));
+        modal.querySelectorAll('[data-close]').forEach(btn => {
+            btn.addEventListener('click', () => closeModal('member-roles-modal'));
+        });
     }
 
     document.getElementById('role-modal-username').textContent = member.nickname || member.username;
@@ -674,7 +680,7 @@ async function openMemberRolesModal(member) {
         });
     }
 
-    modal.classList.remove('hidden');
+    openModal('member-roles-modal');
 }
 
 async function showMemberProfile(member) {
