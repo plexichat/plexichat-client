@@ -597,6 +597,7 @@ export function renderStashDashboard({
         button.className = 'plexistash-view-item';
         button.dataset.scope = scopeId || 'all';
         if (scopeId === activeScope && !activeCollectionId) button.classList.add('is-active');
+        button.setAttribute('aria-pressed', String(scopeId === activeScope && !activeCollectionId));
         button.append(
             iconElement(viewIcons[scopeId] || 'folder'),
             document.createTextNode(scope.label),
@@ -628,6 +629,7 @@ export function renderStashDashboard({
     allCollections.className = 'plexistash-view-item plexistash-collection';
     allCollections.dataset.collectionId = '';
     allCollections.classList.toggle('is-active', !activeCollectionId);
+    allCollections.setAttribute('aria-pressed', String(!activeCollectionId));
     allCollections.append(iconElement('folders'), document.createTextNode('All collections'));
     allCollections.addEventListener('click', () => onSelectCollection?.(null));
     collectionList.appendChild(allCollections);
@@ -638,6 +640,7 @@ export function renderStashDashboard({
             button.className = 'plexistash-view-item plexistash-collection';
             button.dataset.collectionId = String(collection.id);
             button.classList.toggle('is-active', String(collection.id) === String(activeCollectionId));
+            button.setAttribute('aria-pressed', String(String(collection.id) === String(activeCollectionId)));
             button.append(
                 iconElement('folder'),
                 document.createTextNode(collection.name || 'Untitled'),
