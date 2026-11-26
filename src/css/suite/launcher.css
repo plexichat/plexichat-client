@@ -1594,7 +1594,7 @@ mark.plexisuite-search-match {
     background: var(--bg-secondary, var(--bg-primary));
 }
 
-.plexisuite-local-drafts h4 {
+.plexisuite-local-drafts h3 {
     margin: 0 0 var(--space-sm);
     font-size: var(--text-sm);
     font-weight: 600;

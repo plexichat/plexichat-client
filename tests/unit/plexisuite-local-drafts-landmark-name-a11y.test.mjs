@@ -18,7 +18,7 @@ function localDraftsSectionBlock() {
     assert.ok(anchor >= 0, 'renderLocalDrafts must keep the plexisuite-local-drafts section');
     const start = src.lastIndexOf('const section = document.createElement', anchor);
     assert.ok(start >= 0, 'section creation must precede its class assignment');
-    const end = src.indexOf("const heading = document.createElement('h4')", anchor);
+    const end = src.indexOf("const heading = document.createElement('h3')", anchor);
     assert.ok(end > anchor, 'local drafts block must be bounded by its heading');
     return src.slice(start, end);
 }
