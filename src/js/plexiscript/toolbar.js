@@ -2,6 +2,7 @@
 // by W3-RFB refactor. Behavior-preserving: cross-section references
 // resolve late through `ctx` so initialization order never matters.
 import { getContent as getContentModule, setLanguage as setLanguageModule, setFontSize as setFontSizeModule, setWordWrap as setWordWrapModule, setLineNumbers as setLineNumbersModule } from "../plexiscript/editor.js";
+import { setTogglePressed } from "../plexiscript/toggle-aria.js";
 import { openSafePrintWindow } from "../ui/safe-popup.js";
 
 export function createToolbar(ctx) {
@@ -76,9 +77,9 @@ export function createToolbar(ctx) {
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-print" title="Print" aria-label="Print"><i class="ph ph-printer"></i></button>' +
         '</div>' +
         '<div class="plexiscript-toolbar-group">' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-lines" title="Line Numbers" aria-label="Line Numbers"><i class="ph ph-number-square-eight"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-wrap" title="Word Wrap" aria-label="Word Wrap"><i class="ph ph-text-aa"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-minimap" title="Minimap" aria-label="Minimap"><i class="ph ph-map-trifold"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-lines" title="Line Numbers" aria-label="Line Numbers" aria-pressed="false"><i class="ph ph-number-square-eight"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-wrap" title="Word Wrap" aria-label="Word Wrap" aria-pressed="false"><i class="ph ph-text-aa"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-minimap" title="Minimap" aria-label="Minimap" aria-pressed="false"><i class="ph ph-map-trifold"></i></button>' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-split-view" title="Split editor" aria-label="Split editor"><i class="ph ph-columns"></i></button>' +
         '</div>' +
         '<div class="plexiscript-toolbar-group">' +
@@ -154,28 +155,33 @@ export function createToolbar(ctx) {
     $(MODAL_ID + "-toggle-lines").addEventListener("click", function () {
       state.showLineNumbers = !state.showLineNumbers;
       this.classList.toggle("active", state.showLineNumbers);
+      setTogglePressed(this, state.showLineNumbers);
       if (state.editor) {
         setLineNumbersModule(state.showLineNumbers);
       }
     });
     var linesBtn = $(MODAL_ID + "-toggle-lines");
     linesBtn.classList.toggle("active", state.showLineNumbers);
+    setTogglePressed(linesBtn, state.showLineNumbers);
 
     $(MODAL_ID + "-toggle-wrap").addEventListener("click", function () {
       state.wordWrap = !state.wordWrap;
       this.classList.toggle("active", state.wordWrap);
+      setTogglePressed(this, state.wordWrap);
       if (state.editor) {
         setWordWrapModule(state.wordWrap);
       }
     });
     var wrapBtn = $(MODAL_ID + "-toggle-wrap");
     wrapBtn.classList.toggle("active", state.wordWrap);
+    setTogglePressed(wrapBtn, state.wordWrap);
 
     $(MODAL_ID + "-toggle-minimap").addEventListener("click", function () {
       toggleMinimap();
     });
     var minimapBtn = $(MODAL_ID + "-toggle-minimap");
     minimapBtn.classList.toggle("active", state.showMinimap);
+    setTogglePressed(minimapBtn, state.showMinimap);
 
     $(MODAL_ID + "-find").addEventListener("click", function () {
       openFindReplace(false);

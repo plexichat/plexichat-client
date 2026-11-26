@@ -3,6 +3,7 @@
 // resolve late through `ctx` so initialization order never matters.
 import { getContent as getContentModule, getView as getViewModule } from "../plexiscript/editor.js";
 import { clamp01, scrollTopFromRatio, lineFromRatio, viewportRect } from "../plexiscript/minimap-math.js";
+import { setTogglePressed } from "../plexiscript/toggle-aria.js";
 
 export function createMinimap(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -24,7 +25,10 @@ export function createMinimap(ctx) {
   function toggleMinimap() {
     state.showMinimap = !state.showMinimap;
     var btn = $(MODAL_ID + "-toggle-minimap");
-    if (btn) btn.classList.toggle("active", state.showMinimap);
+    if (btn) {
+      btn.classList.toggle("active", state.showMinimap);
+      setTogglePressed(btn, state.showMinimap);
+    }
     renderMinimap();
   }
 
