@@ -514,6 +514,13 @@
     position: fixed;
     z-index: var(--z-dropdown, 400);
     min-width: 200px;
+    /* JS right-anchors this fixed menu to the "+" button via
+       `menu.style.right = window.innerWidth - rect.right`, with no left
+       floor. On a narrow viewport the 200px min-width pushes the menu's
+       left edge off-screen and its first items are unreachable. Cap the
+       used width to the viewport minus the 16px gutters used by the other
+       dropdowns (WCAG 1.4.10 reflow). */
+    max-width: calc(100vw - 16px);
     background: var(--bg-secondary, #1b1b24);
     border: 1px solid var(--border, #2a2a36);
     border-radius: var(--radius-lg, 12px);
