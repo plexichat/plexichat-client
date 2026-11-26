@@ -79,6 +79,7 @@
 }
 
 .template-card {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -94,6 +95,23 @@
     border-color: var(--accent);
     background: var(--bg-hover);
 }
+
+/* WCAG 1.4.1: the chosen server template was marked only by its accent
+   border and background fill. The native radio is display:none and :hover
+   paints that same accent edge, so a greyscale or colour-blind reader could
+   not tell which template was selected. Pin a small Phosphor check glyph to
+   the chosen card as a shape cue; leave every original colour token intact. */
+.template-option input:checked + .template-card::after {
+    content: "\f33e";
+    font-family: Phosphor, sans-serif;
+    position: absolute;
+    top: var(--space-xs);
+    right: var(--space-xs);
+    font-size: var(--text-xs);
+    color: var(--accent-ink);
+    line-height: 1;
+}
+
 
 /* Windows High Contrast / `forced-colors: active`: the checked template radio
    is marked only by an author border-color (`--accent`) and author background
