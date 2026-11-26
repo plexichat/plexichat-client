@@ -674,6 +674,7 @@ var MobileManager = window.MobileManager || {
         const btn = document.getElementById('mobile-members-btn');
         if (btn) {
             btn.classList.toggle('active', isOpen);
+            btn.setAttribute('aria-expanded', String(Boolean(isOpen)));
         }
     },
 
