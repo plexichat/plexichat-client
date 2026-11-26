@@ -108,6 +108,18 @@
     max-height: 320px;
     overflow-y: auto;
     padding: var(--space-2xs);
+
+    /* Reserve the global 6px scrollbar gutter up front. This is the
+       notification bell dropdown's fixed-height scroll viewport
+       (max-height 320px). Each .notification-item is a flex row whose
+       flex:1 .notification-content holds ellipsised title/preview text
+       and whose unread dot is pinned to the right edge (right: 10px).
+       Without a stable gutter the global 6px bar (utilities/effects.css)
+       pops in on first overflow and reflows the flex content by 6px on
+       classic-scrollbar platforms, or paints over the right padding /
+       unread dot on overlay-scrollbar platforms. Gutter-only: the 320px
+       cap and row layout stay intact. */
+    scrollbar-gutter: stable;
 }
 
 .notification-item {
