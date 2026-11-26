@@ -26,7 +26,7 @@ export async function showVoiceRecorder() {
             <div class="voice-recorder-inner" role="region" aria-label="Voice recording">
                 <div class="voice-recorder-status" role="status" aria-live="polite">
                     <span class="voice-rec-dot"></span>
-                    <span id="voice-rec-timer">0:00</span>
+                    <span id="voice-rec-timer" role="timer" aria-live="off">0:00</span>
                 </div>
                 <div class="voice-recorder-actions">
                     <button class="btn btn-danger btn-sm" id="voice-rec-cancel-btn">Cancel</button>
