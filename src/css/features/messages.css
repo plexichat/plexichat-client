@@ -1454,6 +1454,16 @@ body.compact-mode .message-avatar {
   min-width: 0;
 }
 
+/* Server-invite embeds the viewer sent themselves carry `.greyed-out`
+   (renderServerInviteEmbed()), but the class had no CSS rule anywhere:
+   the whole card - server icon thumbnail, accent border, title,
+   description and member field - rendered at full emphasis while only
+   its disabled button marked the state. Dim the card so a self-sent
+   invite cannot be mistaken for one the viewer can still act on. */
+.message-embed.greyed-out {
+  opacity: 0.6;
+}
+
 /* ==================== Typing Indicator ==================== */
 .typing-indicator {
   padding: 4px 16px;
