@@ -19,6 +19,7 @@ import { namedRangesFromFeatures } from '../presets.js';
 import { readStorage, writeStorage, removeStorage } from '../../../../storage.js';
 import { resizeSizeFromKey, labelResizeGrip } from './resize-keyboard.js';
 import { nextSheetColorIndex, sheetColorKeyActivates, labelSheetColorDot } from './sheet-color-keyboard.js';
+import { fillKeyActivates, fillTargetBelow, labelFillHandle } from './fill-keyboard.js';
 
 export function installGrid(ctx) {
         const { state, root, revision, formulaBar, columnHeaders, sheetTabs, gridHostEl, statusEl, gridLoading, api, live } = ctx;
@@ -1655,9 +1656,7 @@ function formulaAtAddress(addressText) {
         if (!handle && gridHostEl?.appendChild) {
             handle = document.createElement('div');
             handle.className = 'plexisum-fill-handle';
-            handle.setAttribute('role', 'button');
-            handle.setAttribute('aria-label', 'Drag to fill a series');
-            handle.setAttribute('tabindex', '-1');
+            labelFillHandle(handle, { label: 'Drag to fill a series' });
             gridHostEl.appendChild(handle);
         }
         return handle;
@@ -1678,10 +1677,11 @@ function formulaAtAddress(addressText) {
         handle.style.display = 'block';
     }
 
-    function beginFillDrag(event) {
-        if (!event || (event.button !== undefined && event.button !== 0)) return false;
+    // Build the fill source from the current selection. Shared by the pointer
+    // drag and the keyboard fill so both paths write the identical series.
+    function buildFillSource() {
         const range = state.selectedRange;
-        if (!range || state.canEdit === false) return false;
+        if (!range || state.canEdit === false) return null;
         const r0 = Math.min(range.startRow, range.endRow);
         const r1 = Math.max(range.startRow, range.endRow);
         const c0 = Math.min(range.startColumn, range.endColumn);
@@ -1699,7 +1699,14 @@ function formulaAtAddress(addressText) {
                 values.push(raw);
             }
         }
-        fillSource = { r0, r1, c0, c1, values };
+        return { r0, r1, c0, c1, values };
+    }
+
+    function beginFillDrag(event) {
+        if (!event || (event.button !== undefined && event.button !== 0)) return false;
+        const source = buildFillSource();
+        if (!source) return false;
+        fillSource = source;
         fillRect = gridHostEl?.getBoundingClientRect?.() || null;
         filling = true;
         if (typeof event.preventDefault === 'function') event.preventDefault();
@@ -1790,6 +1797,22 @@ function formulaAtAddress(addressText) {
         renderFillHandle();
         gridHostEl.addEventListener?.('mousedown', (event) => {
             if (event.target === fillHandleEl()) beginFillDrag(event);
+        });
+        // Keyboard parity: the handle is a real tab stop now, and Enter/Space
+        // runs the same applyFill state writer the drag path ends in. With no
+        // pointer target to drag to, the keyboard target is one row below the
+        // selection (the common "fill down" gesture).
+        fillHandleEl()?.addEventListener?.('keydown', (keyEvent) => {
+            if (!fillKeyActivates(keyEvent.key)) return;
+            keyEvent.preventDefault();
+            keyEvent.stopPropagation();
+            const source = buildFillSource();
+            const target = fillTargetBelow(source);
+            if (!source || !target) return;
+            applyFill(source, target);
+            // applyCellValues re-renders; re-focus the handle so repeated
+            // presses keep working.
+            fillHandleEl()?.focus?.();
         });
     }
 
