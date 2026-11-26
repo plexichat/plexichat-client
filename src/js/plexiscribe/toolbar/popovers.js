@@ -74,6 +74,29 @@ export function closePopover() {
     _popoverEl = null;
 }
 
+/**
+ * First focusable control inside a popover, in DOM order. A popover is mounted
+ * at the end of <body>, far from its ribbon trigger, so when an opener does not
+ * focus one of its own controls a keyboard user would have to Tab through the
+ * rest of the page to reach it. Pure scalar/attribute helper: returns the
+ * first focusable element, or null when there is none.
+ *
+ * @param {Element} container
+ * @returns {HTMLElement|null}
+ */
+function firstFocusableControl(container) {
+    if (!container || typeof container.querySelectorAll !== "function") return null;
+    var candidates = container.querySelectorAll(
+        'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), ' +
+        'select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+    );
+    for (var i = 0; i < candidates.length; i += 1) {
+        var el = candidates[i];
+        if (el && typeof el.focus === "function") return el;
+    }
+    return null;
+}
+
 export function showPopover(anchor, contentNode) {
     closePopover();
     var pop = document.createElement("div");
@@ -90,6 +113,16 @@ export function showPopover(anchor, contentNode) {
     }
     pop._previouslyFocused = opener;
     document.body.appendChild(pop);
+
+    // The popover sits at the very end of <body>, far from its ribbon trigger
+    // in tab order. Pickers and field popovers focus their own first control,
+    // but the spell-check, mail-merge and date/time popovers did not: opening
+    // one by keyboard left focus on the trigger with no way into the popover
+    // short of a full Tab tour of the page. Land focus on the first control.
+    if (typeof document.activeElement === "undefined" || !pop.contains(document.activeElement)) {
+        var firstControl = firstFocusableControl(pop);
+        if (firstControl) firstControl.focus();
+    }
 
     var rect = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
     pop.style.position = "fixed";
