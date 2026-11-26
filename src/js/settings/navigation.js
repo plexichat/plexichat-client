@@ -129,6 +129,11 @@ export function setupNavigation() {
                 const overlay = document.querySelector('.mobile-overlay');
                 sidebar?.classList.remove('open');
                 overlay?.classList.remove('active');
+                // Selecting a section is another close path for the settings
+                // sidebar disclosure. Refresh the trigger so aria-expanded
+                // does not stay "true" over a panel that is now hidden.
+                document.getElementById('settings-mobile-menu-btn')
+                    ?.setAttribute('aria-expanded', 'false');
             }
         });
 
