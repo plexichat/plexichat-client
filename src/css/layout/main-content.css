@@ -153,7 +153,11 @@
     display: block;
 }
 
+/* Align inline Phosphor icons in PlexiSuite section headings with their labels. */
 .settings-section h2 {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
     font-size: var(--text-xl);
     margin-bottom: var(--space-lg);
 }
