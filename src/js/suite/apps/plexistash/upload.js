@@ -255,22 +255,26 @@ export function addQueueRow(filename, size) {
     pause.textContent = '⏸';
     actions.append(pause);
     let paused = false;
+    // The pause control is a retained node across retries: a reset must refresh
+    // its name/glyph/title together with `paused`, or a row paused before cancel
+    // still announces "Resume upload" while the next click actually pauses.
+    // One helper keeps the click path and the reset path in sync.
+    function syncPauseControl() {
+        pause.textContent = paused ? '▶' : '⏸';
+        pause.title = paused ? 'Resume upload' : 'Pause upload';
+        pause.setAttribute('aria-label', `${paused ? 'Resume' : 'Pause'} upload of ${filename || 'file'}`);
+    }
     pause.addEventListener('click', (event) => {
         event.stopPropagation();
         paused = !paused;
         if (paused) {
             uploadQueue.pause(queueTask.id);
             state.textContent = 'Paused';
-            pause.textContent = '▶';
-            pause.title = 'Resume upload';
-            pause.setAttribute('aria-label', `Resume upload of ${filename || 'file'}`);
         } else {
             uploadQueue.resume(queueTask.id);
             state.textContent = 'Uploading…';
-            pause.textContent = '⏸';
-            pause.title = 'Pause upload';
-            pause.setAttribute('aria-label', `Pause upload of ${filename || 'file'}`);
         }
+        syncPauseControl();
     });
 
     let cancelled = false;
@@ -311,6 +315,7 @@ export function addQueueRow(filename, size) {
         paused = false;
         uploadQueue.start(queueTask.id);
         pause.hidden = false;
+        syncPauseControl();
         row.classList.remove('is-done', 'is-error', 'is-cancelled');
         row.classList.add('is-working');
         icon.className = 'ph ph-spinner';
