@@ -2414,3 +2414,35 @@ body.compact-mode .message-avatar {
   color: var(--danger);
   overflow-wrap: anywhere;
 }
+
+/* ==================== Older-messages load-more control ==================== */
+/* Windowed rendering (`renderInitialMessages` in message-ui.js and
+   `renderFullConversation` in message-renderer.js) emits a
+   `.messages-load-more-placeholder` strip holding a single `.btn-load-more`
+   button above the loaded message window. Neither class had a CSS rule
+   anywhere in the committed tree, and the global
+   `button { background: none; border: none }` reset left the only path to
+   older messages as bare body copy with no affordance. Centre the strip with
+   token spacing and give the control a real themed button surface. No other
+   message surface is touched. */
+.messages-load-more-placeholder {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-3) var(--space-4);
+}
+
+.messages-load-more-placeholder .btn-load-more {
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-tertiary);
+  color: var(--accent-ink);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.messages-load-more-placeholder .btn-load-more:hover {
+  background: var(--bg-hover);
+  border-color: var(--accent);
+}
