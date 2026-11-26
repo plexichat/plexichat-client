@@ -410,7 +410,8 @@ export function showInsertImage(editor, url, caption) {
             var src = urlInput ? urlInput.value : "";
             if (src) {
                 var captionText = captionInput ? captionInput.value : "";
-                var html = '<figure><img src="' + escapeAttr(src) + '" alt="' + escapeAttr(captionText) + '"/>';
+                var altText = (captionText || "").trim() || "Document image";
+                var html = '<figure><img src="' + escapeAttr(src) + '" alt="' + escapeAttr(altText) + '"/>';
                 if (captionText) html += '<figcaption>' + escapeHtml(captionText) + '</figcaption>';
                 html += '</figure>';
                 replaceSelectionHtml(html);
