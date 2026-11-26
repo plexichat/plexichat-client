@@ -22,7 +22,7 @@ import {
     updateStashItem,
     uploadStashFile,
 } from '../../../api/stash.js';
-import { searchUsersGlobal } from '../../../api/search.js';
+import { invalidateSearchCache, searchUsersGlobal } from '../../../api/search.js';
 // The share-panel title is interpolated into an `innerHTML` template, so it
 // must be escaped with the static escaper. The `window.escapeHtml` bridge is a
 // plain writable global (installed by ui/index.js); a clobbered bridge returns
@@ -709,8 +709,41 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             selectedChip.classList.remove('hidden');
         }
 
+        // A failed user search must be recoverable, and the picker must
+        // announce that a request is in flight. Keep both concerns local to
+        // this share-dropdown so no other search surface changes.
+        function setUserSearchBusy(busy) {
+            const value = String(Boolean(busy));
+            resultsEl.setAttribute('aria-busy', value);
+            searchInput.setAttribute('aria-busy', value);
+        }
+
+        function showUserSearchFailure(query) {
+            resultsEl.innerHTML = '';
+            const failed = document.createElement('li');
+            failed.className = 'plexistash-share-result-empty';
+            failed.textContent = 'User search failed. Try again.';
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.className = 'btn btn-sm plexistash-share-result-retry';
+            retry.setAttribute('aria-label', 'Retry user search');
+            retry.textContent = 'Retry';
+            retry.addEventListener('click', () => {
+                // Search dedup caches settled {error} bodies for ~2s; drop
+                // that entry so the retry actually re-issues the request.
+                invalidateSearchCache();
+                void runSearch(query);
+            });
+            failed.appendChild(retry);
+            resultsEl.appendChild(failed);
+            resultsEl.classList.remove('hidden');
+            searchInput.setAttribute('aria-expanded', 'false');
+            setUserSearchBusy(false);
+        }
+
         async function runSearch(query) {
             if (!query || query.length < 2) return;
+            setUserSearchBusy(true);
             try {
                 const result = await searchUsersGlobal(query, { limit: 8 });
                 const users = extractSearchUsers(result);
@@ -719,14 +752,17 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
 const total = Number(result?.total ?? result?.count ?? result?.pagination?.total) || users.length;
                 resultsEl.innerHTML = '';
                 if (!users.length) {
+                    if (result?.error) {
+                        showUserSearchFailure(query);
+                        return;
+                    }
                     const none = document.createElement('li');
                     none.className = 'plexistash-share-result-empty';
-                    none.textContent = query.length >= 2 && !result?.error
-                        ? 'No matching users found.'
-                        : 'User search is unavailable right now.';
+                    none.textContent = 'No matching users found.';
                     resultsEl.appendChild(none);
                     resultsEl.classList.remove('hidden');
                     searchInput.setAttribute('aria-expanded', 'false');
+                    setUserSearchBusy(false);
                     return;
                 }
                 for (const user of users) {
@@ -779,14 +815,9 @@ if (event.key === 'Enter' || event.key === ' ') {
                 }
                 resultsEl.classList.remove('hidden');
                 searchInput.setAttribute('aria-expanded', 'true');
+                setUserSearchBusy(false);
             } catch {
-                resultsEl.innerHTML = '';
-                const failed = document.createElement('li');
-                failed.className = 'plexistash-share-result-empty';
-                failed.textContent = 'User search failed. Try again.';
-                searchInput.setAttribute('aria-expanded', 'false');
-                resultsEl.appendChild(failed);
-                resultsEl.classList.remove('hidden');
+                showUserSearchFailure(query);
             }
         }
 
@@ -798,6 +829,7 @@ if (event.key === 'Enter' || event.key === ' ') {
                 resultsEl.classList.add('hidden');
                 resultsEl.innerHTML = '';
                 searchInput.setAttribute('aria-expanded', 'false');
+                setUserSearchBusy(false);
                 return;
             }
             const seq = ++userSearchSeq;
@@ -813,6 +845,7 @@ if (event.key === 'Enter' || event.key === ' ') {
             resultsEl.classList.add('hidden');
             resultsEl.innerHTML = '';
             searchInput.setAttribute('aria-expanded', 'false');
+            setUserSearchBusy(false);
         });
 
         grantBtn.addEventListener('click', async () => {
