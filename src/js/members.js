@@ -889,11 +889,11 @@ async function showMemberProfile(member) {
         if (!isSelf) {
             document.getElementById('profile-message-btn')?.addEventListener('click', () => {
                 openDM(userId);
-                document.getElementById('user-profile-modal')?.classList.add('hidden');
+                closeModal('user-profile-modal');
             });
             document.getElementById('profile-add-friend-btn')?.addEventListener('click', () => {
                 window.sendFriendRequest(userId);
-                document.getElementById('user-profile-modal')?.classList.add('hidden');
+                closeModal('user-profile-modal');
             });
             document.getElementById('profile-copy-id-btn')?.addEventListener('click', () => {
                 window.copyToClipboard(String(userId), 'User ID copied');
@@ -901,7 +901,7 @@ async function showMemberProfile(member) {
         }
     }
     
-    modal.classList.remove('hidden');
+    openModal('user-profile-modal');
 }
 
 async function kickMember(userId) {
