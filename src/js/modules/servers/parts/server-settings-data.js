@@ -6,6 +6,10 @@
  */
 
 import { getAuthenticatedMediaUrl } from '../../../ui/media.js';
+// The webhook-secret dialog joins the shared modal stack: openModal moves
+// focus into it, adds dialog semantics and traps Tab; closeModal restores
+// focus to the control that opened it instead of dropping it on <body>.
+import { openModal, closeModal } from '../../../ui/modal.js';
 import {
   escapeCssSelector,
 } from './server-join-ui.js';
@@ -365,9 +369,9 @@ function openWebhookSecretModal(webhookUrl) {
         `;
         document.body.appendChild(modal);
 
-        modal.querySelector('.modal-overlay')?.addEventListener('click', () => modal.classList.add('hidden'));
+        modal.querySelector('.modal-overlay')?.addEventListener('click', () => closeModal('webhook-secret-modal'));
         modal.querySelectorAll('[data-close]').forEach(btn => {
-            btn.addEventListener('click', () => modal.classList.add('hidden'));
+            btn.addEventListener('click', () => closeModal('webhook-secret-modal'));
         });
 
         modal.querySelector('#copy-webhook-token-btn')?.addEventListener('click', () => {
@@ -388,7 +392,7 @@ function openWebhookSecretModal(webhookUrl) {
     if (urlInput) urlInput.value = webhookUrl;
     if (tokenInput) tokenInput.value = webhookUrl.split('/').pop() || '';
 
-    modal.classList.remove('hidden');
+    openModal('webhook-secret-modal');
 }
 
 function renderServerWebhooksList(serverId, webhooks) {
