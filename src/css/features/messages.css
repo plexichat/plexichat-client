@@ -1357,6 +1357,23 @@ body.compact-mode .message-avatar {
   object-fit: contain;
 }
 
+/* Server-invite embeds with no icon URL fall back to a colored square holding
+   the server initials in a bare <span> (renderServerInviteEmbed()). The
+   reserved `.embed-thumbnail` frame had no display rule, so the initials sat
+   at its top-left corner like loose text instead of being centered the way
+   every other avatar in the client is. Center them in the frame and use the
+   design system's label-on-fill ink so they stay legible on the generated
+   avatar color. The reserved frame itself is unchanged. */
+.message-embed .embed-thumbnail-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-primary-contrast);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1;
+}
+
 /* Video/gifv link previews render a static poster in `.embed-video-poster`
    with a play affordance in `.embed-video-badge`. Neither had a CSS rule:
    the poster is a flex item beside `.embed-body`, so without `min-width: 0`
