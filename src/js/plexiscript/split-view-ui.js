@@ -3,6 +3,7 @@
 // editor; pane 2 hosts an independent CodeMirror view built here so this module
 // is self-contained and does not require changes to the shared editor adapter.
 import { setTogglePressed } from './toggle-aria.js';
+import { createScrollSyncCoalescer } from './scroll-sync-coalescer.js';
 import { EditorState, Compartment, Transaction } from '@codemirror/state';
 import {
   EditorView,
@@ -139,6 +140,7 @@ export function createSplitViewUI(ctx) {
   var scrollListeners = [];
   var lastDrivenPaneId = null;
   var syncFrame = null;
+  var scheduleMirror = createScrollSyncCoalescer(mirror);
 
   function isSplit() {
     return !!(model && model.panes.length === MAX_PANES);
@@ -365,18 +367,19 @@ export function createSplitViewUI(ctx) {
     var a = primaryScrollDOM();
     var b = secondary && secondary.scrollDOM;
     if (a) {
-      var onA = function () { mirror('pane-1', b, a); };
+      var onA = function () { scheduleMirror('pane-1', b, a); };
       a.addEventListener('scroll', onA, { passive: true });
       scrollListeners.push([a, onA]);
     }
     if (b) {
-      var onB = function () { mirror(model.panes[1].id, a, b); };
+      var onB = function () { scheduleMirror(model.panes[1].id, a, b); };
       b.addEventListener('scroll', onB, { passive: true });
       scrollListeners.push([b, onB]);
     }
   }
 
   function detachScrollSync() {
+    scheduleMirror.cancel();
     scrollListeners.forEach(function (pair) {
       try { pair[0].removeEventListener('scroll', pair[1]); } catch {}
     });
