@@ -99,7 +99,7 @@ export async function showEnhancedReportModal(message = null, userId = null) {
                         <label for="report-evidence-urls">Evidence URLs (one per line, optional)</label>
                         <textarea id="report-evidence-urls" class="form-input" rows="2" maxlength="8000" placeholder="https://..."></textarea>
                     </div>
-                    <div id="report-error" class="error-message"></div>
+                    <div id="report-error" class="error-message" role="alert" aria-live="assertive"></div>
                     <div class="modal-actions">
                         <button type="button" class="btn btn-secondary" data-close aria-label="Close">Cancel</button>
                         <button type="submit" class="btn btn-danger">Submit Report</button>
