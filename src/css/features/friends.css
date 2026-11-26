@@ -160,6 +160,22 @@
     color: var(--text-primary);
 }
 
+/* Windows High Contrast / `forced-colors: active`: the selected Friends
+   modal tab was marked only by an author background (`--bg-secondary`) and a
+   text-colour change; the base `.friend-tab` rule sets `border: none` and
+   there is no box-shadow. forced-colors collapses author backgrounds to the
+   system Canvas colour and text ink to CanvasText, so the active tab became
+   visually identical to its siblings and the selection disappeared. Redraw
+   it with the Highlight / HighlightText system colours plus a CanvasText
+   bottom edge, leaving the normal theme untouched. */
+@media (forced-colors: active) {
+    .friend-tab.active {
+        background: Highlight;
+        color: HighlightText;
+        border-bottom: 2px solid CanvasText;
+    }
+}
+
 .friend-tab-content {
     display: none;
 }
