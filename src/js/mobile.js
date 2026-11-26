@@ -800,6 +800,13 @@ var MobileManager = window.MobileManager || {
         sheet.querySelector('.mobile-sheet-overlay').addEventListener('click', () => this.closeMobileServersSheet());
         sheet.querySelector('.mobile-sheet-close').addEventListener('click', () => this.closeMobileServersSheet());
 
+        // The sheet opens from a click on the Servers nav item, which leaves
+        // focus on that trigger. The sheet is mounted at the end of <body>,
+        // so a keyboard user would otherwise have to Tab past the whole page
+        // to reach it. Land focus on the close control so the sheet is
+        // immediately navigable and dismissible from the keyboard.
+        sheet.querySelector('.mobile-sheet-close')?.focus?.();
+
         sheet.querySelector('#mobile-create-server').addEventListener('click', () => {
             this.closeMobileServersSheet();
             window.openModal('create-server-modal');
