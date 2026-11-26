@@ -72,7 +72,7 @@ export async function showBookmarksModal(conversationId = null) {
             createItem: (bm) => {
                 const template = document.createElement('template');
                 template.innerHTML = `
-                    <div class="feature-list-item" data-bookmark-id="${escapeAttribute(bm.id)}" data-bookmark-msg-id="${escapeAttribute(bm.message_id)}" data-bookmark-conv-id="${escapeAttribute(bm.conversation_id)}">
+                    <div class="feature-list-item" data-bookmark-id="${escapeAttribute(bm.id)}" data-bookmark-msg-id="${escapeAttribute(bm.message_id)}" data-bookmark-conv-id="${escapeAttribute(bm.conversation_id)}" role="button" tabindex="0" aria-label="Jump to bookmarked message">
                         <div class="feature-item-icon"><i class="ph ph-bookmark"></i></div>
                         <div class="feature-item-content">
                             <div class="feature-item-title">${escapeHtml(bm.label || (bm.message_content || '').substring(0, 80) || 'Bookmarked message')}</div>
@@ -183,6 +183,23 @@ export async function showBookmarksModal(conversationId = null) {
                 if (typeof window.scrollToMessage === 'function') {
                     window.scrollToMessage(msgId);
                 }
+            });
+            // Each bookmark row is the trigger that jumps to the bookmarked
+            // message, but it used to be a plain <div> reachable only by
+            // pointer. Make it a labelled button in the Tab order and route
+            // Enter / Space through the same delegated click path above, so
+            // keyboard users reach the identical navigation (channel switch
+            // + scroll) that a mouse click performs. closeModal() in that
+            // path restores focus to the dialog opener, so activation never
+            // strands keyboard focus on a node that is about to be removed.
+            list.addEventListener('keydown', (e) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                const row = e.target.closest('.feature-list-item[data-bookmark-id]');
+                // Only the row itself activates; the nested remove button keeps
+                // its native button Enter/Space behaviour.
+                if (!row || e.target !== row) return;
+                e.preventDefault();
+                row.click();
             });
             list.dataset.bookmarkHandlerBound = 'true';
         }
