@@ -289,6 +289,7 @@ export function renderConflictResolver({ conflicts = [], onResolve, onCancel, au
 
     const table = document.createElement('table');
     table.className = 'psr-table';
+    table.setAttribute('aria-label', 'Conflicting cells');
     const thead = document.createElement('thead');
     const headRow = document.createElement('tr');
     for (const label of ['Cell', 'Yours (local)', 'Server', 'Keep']) {
