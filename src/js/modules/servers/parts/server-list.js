@@ -548,6 +548,10 @@ function renderChannelList(serverId) {
     const list = document.getElementById('channel-list');
     if (!list) return;
 
+    // Real channel rows (or a terminal error/retry panel) now replace the
+    // boot shimmer; release the busy flag that was set when it was painted.
+    list.setAttribute('aria-busy', 'false');
+
     const key = String(serverId);
     const failed = channelLoadFailed.has(key);
     // Include the failure flag in the render key so an error -> empty/retry

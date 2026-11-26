@@ -120,7 +120,13 @@ export async function init() {
   const membersList = document.getElementById('members-list');
   const messagesList = document.getElementById('messages-list');
 
-  if (channelList) channelList.innerHTML = window.renderSkeletonChannels(5);
+  // The channel shimmer is purely visual: mark the shared list busy so
+  // assistive tech knows the initial channel load is in flight. The flag is
+  // released by renderChannelList() once real channel rows replace the shimmer.
+  if (channelList) {
+    channelList.setAttribute('aria-busy', 'true');
+    channelList.innerHTML = window.renderSkeletonChannels(5);
+  }
   if (membersList) membersList.innerHTML = window.renderSkeletonMembers(8);
   if (messagesList) messagesList.innerHTML = `<div class="welcome-screen"><div class="welcome-icon"><i class="ph ph-sparkle"></i></div><h2>Welcome to Plexichat</h2><p>Pick up a DM, create a server, or invite friends to start chatting.</p></div>`;
   // Don't replace user-panel with skeleton — it destroys the child elements
