@@ -255,9 +255,60 @@ function renderBlockInnerHtml(block) {
 
 // === Inline mark extraction (DOM -> marks) ===
 
+// getContent() -> extractMarks() walks the block DOM on every editor change and
+// reads a fixed set of inline CSS properties from every styled <span>. Each read
+// used to compile a brand-new RegExp even though the property name is one of a
+// handful of literals. Cache the compiled expression by the literal property so
+// the DOM->model walk stops recompiling it. String.prototype.match() with a
+// non-global regex never consults lastIndex, so a shared expression is safe to
+// reuse. Bounded, and exposed as a factory, so reuse and the cap can be asserted
+// deterministically without a DOM (mirrors suite/launcher/highlight.js).
+export const DEFAULT_CSS_PROP_REGEX_CACHE_LIMIT = 16;
+
+export function createCssPropRegexCache(limit = DEFAULT_CSS_PROP_REGEX_CACHE_LIMIT) {
+    const max = Math.max(1, Math.floor(Number(limit) || DEFAULT_CSS_PROP_REGEX_CACHE_LIMIT));
+    const map = new Map();
+    let hits = 0;
+    let misses = 0;
+    let evictions = 0;
+
+    return {
+        regexFor(prop) {
+            const key = String(prop);
+            let expression = map.get(key);
+            if (expression !== undefined) {
+                hits += 1;
+                return expression;
+            }
+            misses += 1;
+            const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            expression = new RegExp("(?:^|;)\\s*" + escaped + "\\s*:\\s*([^;]+)", "i");
+            map.set(key, expression);
+            while (map.size > max) {
+                map.delete(map.keys().next().value);
+                evictions += 1;
+            }
+            return expression;
+        },
+        clear() {
+            map.clear();
+            hits = 0;
+            misses = 0;
+            evictions = 0;
+        },
+        get size() { return map.size; },
+        get stats() { return { hits, misses, evictions, size: map.size, limit: max }; },
+    };
+}
+
+let sharedCssPropRegexCache = null;
+export function getCssPropRegexCache() {
+    if (!sharedCssPropRegexCache) sharedCssPropRegexCache = createCssPropRegexCache();
+    return sharedCssPropRegexCache;
+}
+
 function extractCssProp(style, prop) {
-    const escaped = prop.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const re = new RegExp("(?:^|;)\\s*" + escaped + "\\s*:\\s*([^;]+)", "i");
+    const re = getCssPropRegexCache().regexFor(prop);
     const m = style.match(re);
     if (!m) return null;
     return m[1].trim();
