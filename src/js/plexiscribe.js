@@ -697,7 +697,7 @@ function clientSideExport(format) {
       if (state.footerText) marginBoxes += "@bottom-center{content:" + cssContentFor(state.footerText) + ";font-size:10pt;color:#333}";
       win.document.write("<!DOCTYPE html><html><head><meta charset='utf-8'><title>" + escapeHtmlText(title) + "</title>");
       win.document.write("<style>@page{margin:2cm" + (marginBoxes ? ";" + marginBoxes : "") + "}body{font-family:serif;line-height:1.6;color:#000}h1,h2,h3{page-break-after:avoid}pre,blockquote{page-break-inside:avoid}</style>");
-      win.document.write("</head><body>" + content + "</body></html>");
+      win.document.write("</head><body><main>" + content + "</main></body></html>");
       win.document.close();
       win.focus();
       win.print();
