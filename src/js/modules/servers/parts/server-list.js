@@ -40,6 +40,12 @@ import {
   isRailTrigger,
 } from '../../../app/channel-switch-focus.js';
 
+import {
+  labelServerRailItem,
+  serverRailKeyActivates,
+  restoreServerRailFocus,
+} from './server-rail-keyboard.js';
+
 // A server switch performs several parallel requests (permissions, channels,
 // members) before the default channel paints. The rail items stayed clickable
 // throughout, so a rapid second click fired a full duplicate round of requests
@@ -235,7 +241,18 @@ async function renderServerList() {
             item = document.createElement('div');
             item.className = 'server-item';
             item.dataset.serverId = serverId;
+            labelServerRailItem(item, { label: `Select server ${server.name || serverId}` });
             item.addEventListener('click', () => window.selectServer(server.id));
+            item.addEventListener('keydown', (keyEvent) => {
+                if (!serverRailKeyActivates(keyEvent.key)) return;
+                keyEvent.preventDefault();
+                keyEvent.stopPropagation();
+                window.selectServer(server.id);
+                // The rail is reconciled on selection; restore focus to the
+                // same server's row so repeated presses keep working even if
+                // a caller rebuilt the list instead of reusing the node.
+                restoreServerRailFocus(document, serverId);
+            });
             item.addEventListener('contextmenu', (e) => showServerContextMenu(e, server));
             
             // Initial icon setup
