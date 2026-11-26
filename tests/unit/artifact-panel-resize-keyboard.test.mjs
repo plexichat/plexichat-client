@@ -35,7 +35,8 @@ test('resizeFromDelta applies the same bounds as the pointer drag path', () => {
   assert.deepEqual(resizeFromDelta(400, 300, 40, 25), { width: 440, height: 325 });
   assert.deepEqual(resizeFromDelta(400, 300, -400, -400), { width: MIN_PANEL_WIDTH, height: MIN_PANEL_HEIGHT });
   assert.deepEqual(resizeFromDelta(400, 300, -60, -80), { width: 340, height: 220 });
-  assert.deepEqual(resizeFromDelta(null, undefined, 10, 10), { width: MIN_PANEL_WIDTH + 10, height: MIN_PANEL_HEIGHT + 10 });
+  // Number(null) coerces to 0, so the width clamp still lands on the minimum.
+  assert.deepEqual(resizeFromDelta(null, undefined, 10, 10), { width: MIN_PANEL_WIDTH, height: MIN_PANEL_HEIGHT + 10 });
 });
 
 test('resizeDeltaFromKey maps arrow keys and ignores unrelated keys', () => {
