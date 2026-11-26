@@ -21,6 +21,7 @@ export function createLifecycle(ctx) {
   function resetView(...a) { return ctx.resetView(...a); }
   function onWheel(...a) { return ctx.onWheel(...a); }
   function extendStroke(...a) { return ctx.extendStroke(...a); }
+  function scheduleStrokeMove(...a) { return ctx.scheduleStrokeMove(...a); }
   function endStroke(...a) { return ctx.endStroke(...a); }
   function updateUndoButtons(...a) { return ctx.updateUndoButtons(...a); }
   function undo(...a) { return ctx.undo(...a); }
@@ -311,7 +312,7 @@ export function createLifecycle(ctx) {
     const canvas = $(MODAL_ID + "-canvas");
     if (canvas) {
       canvas.addEventListener("pointerdown", beginStroke);
-      canvas.addEventListener("pointermove", extendStroke);
+      canvas.addEventListener("pointermove", scheduleStrokeMove);
       window.addEventListener("pointerup", endStroke);
       canvas.addEventListener("pointerleave", endStroke);
       canvas.addEventListener("wheel", onWheel, { passive: false });

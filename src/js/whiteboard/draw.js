@@ -260,6 +260,35 @@ export function createDraw(ctx) {
     sendCursor(p);
   }
 
+  // A drawing drag fires pointermove far more often than the browser paints.
+  // Each extendStroke reads layout (getBoundingClientRect via pointerPos) and
+  // writes the canvas (drawSegment / replayStrokes), so coalesce a burst of
+  // moves into one animation frame and keep only the newest pointer position.
+  var strokeMoveFrame = 0;
+  var pendingStrokeEvent = null;
+  var scheduleStrokeFrame = (typeof globalThis.requestAnimationFrame === 'function')
+    ? globalThis.requestAnimationFrame.bind(globalThis)
+    : (cb) => setTimeout(cb, 0);
+  var cancelStrokeFrameRAF = (typeof globalThis.cancelAnimationFrame === 'function')
+    ? globalThis.cancelAnimationFrame.bind(globalThis)
+    : clearTimeout;
+  function applyStrokeMove() {
+    strokeMoveFrame = 0;
+    var e = pendingStrokeEvent;
+    pendingStrokeEvent = null;
+    if (e) extendStroke(e);
+  }
+  function scheduleStrokeMove(e) {
+    pendingStrokeEvent = e;
+    if (strokeMoveFrame) return;
+    strokeMoveFrame = scheduleStrokeFrame(applyStrokeMove);
+  }
+  function cancelStrokeMove() {
+    if (strokeMoveFrame) { try { cancelStrokeFrameRAF(strokeMoveFrame); } catch (err) {} }
+    strokeMoveFrame = 0;
+    pendingStrokeEvent = null;
+  }
+
   function extendStroke(e) {
     if (state.panning && state.panStart) {
       panBy(e.clientX - state.panStart.x, e.clientY - state.panStart.y);
@@ -302,6 +331,9 @@ export function createDraw(ctx) {
   }
 
   function endStroke(e) {
+    // pointerup / pointerleave carries the final position itself; drop any
+    // coalesced intermediate move so it cannot extend the stroke after close.
+    cancelStrokeMove();
     if (state.panning) {
       state.panning = false;
       state.panStart = null;
@@ -497,6 +529,8 @@ function isValidStrokeColor(color) {
     resetView,
     onWheel,
     extendStroke,
+    scheduleStrokeMove,
+    cancelStrokeMove,
     endStroke,
     drawFrameDraft,
     drawConnectorDraft,
