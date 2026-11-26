@@ -31,6 +31,14 @@ import {
   sanitizeUrl,
 } from '../../../ui/sanitize.js';
 
+// Field-level validation feedback for the webhook create form: flag the
+// offending control, link + announce the message and focus it, then clear on
+// correction (same contract as the server-settings form).
+import {
+  flagFieldError,
+  clearFieldError,
+} from '../../../app/form-field-errors.js';
+
 // Windowed rendering for the server-controlled ban list. A server can carry an
 // arbitrary number of bans; mounting one row (and one listener) per entry made
 // opening the moderation tab a DOM/CPU DoS, and the whole set was rebuilt on
@@ -527,11 +535,17 @@ async function createServerWebhook(serverId) {
     const avatarUrl = (avatarInput.value || '').trim();
     const requireSigned = Boolean(requireSignedInput?.checked);
 
+    // Clear any stale invalid state from a previous failed submit.
+    clearFieldError('webhook-channel-select', 'webhook-create-error');
+    clearFieldError('webhook-name-input', 'webhook-create-error');
+
     if (!channelId) {
+        flagFieldError('webhook-channel-select', 'webhook-create-error', 'Select a channel for the webhook');
         window.showToast('Select a channel for the webhook', 'error');
         return;
     }
     if (!name) {
+        flagFieldError('webhook-name-input', 'webhook-create-error', 'Webhook name is required');
         window.showToast('Webhook name is required', 'error');
         return;
     }
