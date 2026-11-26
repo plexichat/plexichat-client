@@ -303,7 +303,20 @@ const MessageActions = {
         if (!list || list._pinnedDelegationSetup) return;
         list._pinnedDelegationSetup = true;
 
-        list.addEventListener("scroll", () => this.updatePinnedWindow(list));
+        // Scroll bursts fire far faster than paint. Each updatePinnedWindow
+        // reads layout (list.scrollTop / list.clientHeight) and can replace
+        // the whole row slice, so coalesce into one run per animation frame.
+        let scrollFrame = 0;
+        const scheduleFrame = (typeof globalThis.requestAnimationFrame === 'function')
+            ? globalThis.requestAnimationFrame.bind(globalThis)
+            : (cb) => setTimeout(cb, 0);
+        list.addEventListener("scroll", () => {
+            if (scrollFrame) return;
+            scrollFrame = scheduleFrame(() => {
+                scrollFrame = 0;
+                this.updatePinnedWindow(list);
+            });
+        }, { passive: true });
 
         list.addEventListener("click", (event) => {
             const row = event.target && typeof event.target.closest === "function"
