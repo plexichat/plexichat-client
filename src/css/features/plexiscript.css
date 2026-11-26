@@ -312,7 +312,16 @@
 .plexiscript-statusbar {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-md);
+  /* WCAG 1.4.10 reflow: updateStatusBar() mounts five icon+label spans
+     (filename, language, Ln/Col, lines, KB) and presence / breakpoint /
+     remote-active badges in this one nowrap row. The bar clips its own
+     overflow, so at a 320px viewport / 200% zoom the trailing segments were
+     cut off and unreadable. Let them wrap onto token-spaced rows; the
+     single-row layout is kept whenever the segments fit. No colour, size or
+     segment is changed. */
+  flex-wrap: wrap;
+  row-gap: var(--space-xs);
   padding: 4px 12px;
   border-top: 1px solid var(--bg-tertiary);
   background: #0f172a;
