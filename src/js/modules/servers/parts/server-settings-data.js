@@ -107,7 +107,7 @@ async function loadServerEmoji(serverId) {
     const result = await PlexiAPI.getServerEmojis(serverId);
     if (!isCurrent()) return;
     if (result.error) {
-        list.innerHTML = '<div class="error">Failed to load emoji</div>';
+        list.innerHTML = '<div class="error" role="alert" aria-live="assertive">Failed to load emoji</div>';
         return;
     }
 
