@@ -168,6 +168,11 @@
 .friend-tab.active {
     background: var(--bg-secondary);
     color: var(--text-primary);
+    /* WCAG 1.4.1 - the selected Friends tab was marked only by its author
+       background and text colour (aria-selected helps AT only); unlike the
+       sibling invite tabs it had no bottom edge. Bold the label so the
+       selection survives greyscale / colour-blind viewing. Tokens untouched. */
+    font-weight: 700;
 }
 
 /* Windows High Contrast / `forced-colors: active`: the selected Friends
