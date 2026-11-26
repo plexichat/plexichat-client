@@ -638,6 +638,7 @@
 .server-settings-nav .settings-tab.active {
     background: var(--accent);
     color: var(--color-primary-contrast);
+    box-shadow: inset 3px 0 0 currentColor;
 }
 
 .server-settings-nav .settings-tab.danger {
