@@ -1115,7 +1115,18 @@ function _notifyRateLimit(endpoint, response, retryAfter) {
     // Headers unavailable — use defaults above.
   }
   if (typeof window.showRateLimitModal === "function") {
-    window.showRateLimitModal({ endpoint, bucket, retryAfter, remaining, reset });
+    // A 429 can hit a path carrying a one-time credential, e.g.
+    // /webhooks/{id}/{token} or /features/push/tokens/{token}. The modal
+    // renders both fields into its DOM, and `bucket` falls back to the raw
+    // endpoint when no X-RateLimit-Bucket header is present, so mask both
+    // before handing them off (same rule as the console redaction).
+    window.showRateLimitModal({
+      endpoint: safeLogEndpoint(endpoint),
+      bucket: safeLogEndpoint(bucket),
+      retryAfter,
+      remaining,
+      reset,
+    });
   }
 }
 
