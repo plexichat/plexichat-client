@@ -270,7 +270,7 @@ export function createOpenClose(ctx) {
      state.editingText = null;
  
      document.body.innerHTML =
-      '<div style="display:flex;flex-direction:column;height:100vh;background:#0e0e15;">' +
+      '<div role="main" style="display:flex;flex-direction:column;height:100vh;background:#0e0e15;">' +
         '<div class="whiteboard-toolbar" style="padding:8px 12px;background:#16161f;border-bottom:1px solid #2a2a36;display:flex;align-items:center;gap:12px;flex-shrink:0;">' +
           '<div class="whiteboard-field">' +
             '<label for="' + MODAL_ID + '-color-std"><i class="ph ph-palette"></i></label>' +
