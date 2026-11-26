@@ -272,6 +272,8 @@ export function showCellPicker(ctx, options = {}) {
                 cell.className = 'plexisum-cellpicker-cell';
                 cell.textContent = cellAddress(r, c);
                 cell.setAttribute('aria-label', `Cell ${cellAddress(r, c)}`);
+                cell.setAttribute('role', 'gridcell');
+                cell.setAttribute('aria-selected', 'false');
                 cell.dataset.address = `${r}:${c}`;
                 cell.addEventListener('click', () => {
                     field.value = cell.dataset.address ? cellAddress(Number(cell.dataset.address.split(':')[0]), Number(cell.dataset.address.split(':')[1])) : '';
@@ -279,6 +281,7 @@ export function showCellPicker(ctx, options = {}) {
                         const selected = btn === cell;
                         btn.classList.toggle('is-selected', selected);
                         btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
+                        btn.setAttribute('aria-selected', selected ? 'true' : 'false');
                     });
                 });
                 grid.appendChild(cell);
