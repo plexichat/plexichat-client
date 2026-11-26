@@ -249,6 +249,7 @@ export function createMinimapNotes(ctx) {
     popup.className = "whiteboard-note-popup";
     var textarea = document.createElement("textarea");
     textarea.placeholder = "Comment on the board...";
+    textarea.setAttribute("aria-label", "Comment on the board");
     textarea.value = note.text;
     var head = document.createElement("div");
     head.className = "whiteboard-note-head";
