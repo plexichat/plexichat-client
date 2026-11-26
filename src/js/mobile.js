@@ -620,6 +620,37 @@ var MobileManager = window.MobileManager || {
     },
 
     /**
+     * A mobile sidebar is a near-full-screen overlay opened by a click on the
+     * hamburger / members button, which sits outside the overlay in DOM order.
+     * Leaving focus on that trigger strands keyboard users: Tab walks the main
+     * page instead of the panel, and the only dismiss path is an overlay click.
+     * Focus the panel's first visible control on open, falling back to the
+     * panel itself (made programmatically focusable) when it has none.
+     */
+    focusSidebarOnOpen(sidebar) {
+        if (!sidebar) return;
+        const selector = [
+            'a[href]',
+            'button:not([disabled])',
+            'input:not([disabled])',
+            'select:not([disabled])',
+            'textarea:not([disabled])',
+            '[tabindex]:not([tabindex="-1"])',
+        ].join(',');
+        const first = Array.from(sidebar.querySelectorAll(selector)).find((el) => (
+            !el.hasAttribute('hidden') &&
+            !el.classList.contains('hidden') &&
+            el.getAttribute('aria-hidden') !== 'true'
+        ));
+        if (first && typeof first.focus === 'function') {
+            first.focus();
+            return;
+        }
+        if (!sidebar.hasAttribute('tabindex')) sidebar.setAttribute('tabindex', '-1');
+        sidebar.focus?.();
+    },
+
+    /**
      * Toggle channel sidebar - on mobile this opens as a near-full-screen overlay
      */
     toggleChannelSidebar() {
@@ -647,6 +678,7 @@ var MobileManager = window.MobileManager || {
         overlay?.classList.add('active');
         document.body.classList.add('sidebar-open');
         this.setMembersButtonState(false);
+        this.focusSidebarOnOpen(channelSidebar);
     },
 
     /**
@@ -667,6 +699,7 @@ var MobileManager = window.MobileManager || {
             overlay?.classList.add('active');
             document.body.classList.add('sidebar-open');
             this.setMembersButtonState(true);
+            this.focusSidebarOnOpen(membersSidebar);
         }
     },
 
@@ -682,6 +715,7 @@ var MobileManager = window.MobileManager || {
         overlay?.classList.add('active');
         document.body.classList.add('sidebar-open');
         this.setMembersButtonState(true);
+        this.focusSidebarOnOpen(membersSidebar);
     },
 
     setMembersButtonState(isOpen) {
