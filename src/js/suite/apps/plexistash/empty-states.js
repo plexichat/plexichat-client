@@ -54,6 +54,8 @@ export function renderStashEmptyState({
     const copy = document.createElement('div');
     copy.className = 'plexistash-empty-copy';
     const heading = document.createElement('strong');
+    heading.setAttribute('role', 'heading');
+    heading.setAttribute('aria-level', '2');
     heading.textContent = config.heading;
     const detail = document.createElement('span');
     detail.textContent = config.detail;
