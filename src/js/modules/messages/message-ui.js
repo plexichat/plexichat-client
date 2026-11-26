@@ -1259,13 +1259,13 @@ window.MessageUI = window.MessageUI || (function () {
                     <div class="readers-list" id="readers-list-content"></div>
                 </div>`;
                 document.body.appendChild(modal);
-                modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
-                modal.querySelector('[data-close]').addEventListener('click', () => modal.classList.add('hidden'));
+                modal.querySelector('.modal-overlay').addEventListener('click', () => closeModal('readers-modal'));
+                modal.querySelector('[data-close]').addEventListener('click', () => closeModal('readers-modal'));
             }
 
             modal.dataset.messageId = message.id;
             this.renderReadersList(message.read_by);
-            modal.classList.remove('hidden');
+            openModal('readers-modal');
         },
 
         renderReadersList(readers) {
