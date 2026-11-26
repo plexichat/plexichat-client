@@ -915,6 +915,17 @@ body.compact-mode .message-avatar {
   color: white;
 }
 
+/* Composer attachment previews render a size hint (`.file-size`) in the same
+   `.file-info` strip as the filename. That strip always has a 50%-black
+   backing, but the hint had no colour rule of its own: it inherited
+   `--text-primary`, which flips to oklch(15%) near-black in the light theme,
+   leaving the size unreadable on the dark strip while the sibling `.file-name`
+   (explicitly white) stayed legible. Give the hint the same light ink in every
+   theme; no layout or other surface changes. */
+.attachment-preview-item .file-size {
+  color: white;
+}
+
 .remove-attachment {
   position: absolute;
   top: 4px;
