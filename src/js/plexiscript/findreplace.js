@@ -55,7 +55,7 @@ export function createFindReplace(ctx) {
       state.findBarEl.id = MODAL_ID + "-findbar";
       var html =
         '<input type="text" class="plexiscript-find-input" id="' + MODAL_ID + '-find-input" placeholder="Find..." aria-label="Find" />' +
-        '<span class="find-count" id="' + MODAL_ID + '-find-count">0</span>' +
+        '<span class="find-count" id="' + MODAL_ID + '-find-count" role="status" aria-label="0 matches">0</span>' +
         '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-prev" title="Previous" aria-label="Previous"><i class="ph ph-arrow-up"></i></button>' +
         '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-next" title="Next" aria-label="Next"><i class="ph ph-arrow-down"></i></button>' +
         '<input type="text" class="plexiscript-find-input" id="' + MODAL_ID + '-replace-input" placeholder="Replace..." aria-label="Replace with" />' +
@@ -104,6 +104,20 @@ export function createFindReplace(ctx) {
 
   var findCurrentMatch = 0;
   var findMatches = [];
+
+  // The find-count span is created once and reused for every search, so a
+  // screen reader's view of it must be rewritten on every update -- not just
+  // painted into the initial markup. Its visible glyphs are a bare numeral,
+  // which names nothing on its own; role="status" plus a synced aria-label
+  // make the retained counter announce as "N matches". Every write path below
+  // goes through this helper so the text and the name can never drift apart.
+  function setFindCount(count) {
+    var countEl = $(MODAL_ID + "-find-count");
+    if (!countEl) return;
+    var n = Math.max(0, Number(count) || 0);
+    countEl.textContent = String(n);
+    countEl.setAttribute("aria-label", n + " match" + (n === 1 ? "" : "es"));
+  }
 
   function wireFindBar() {
     var input = $(MODAL_ID + "-find-input");
@@ -157,8 +171,7 @@ export function createFindReplace(ctx) {
     var query = input.value;
     var text = getContentModule();
     if (!query) {
-      var countEl2 = $(MODAL_ID + "-find-count");
-      if (countEl2) countEl2.textContent = "0";
+      setFindCount(0);
       clearSelection();
       return;
     }
@@ -173,8 +186,7 @@ export function createFindReplace(ctx) {
       idx += query.length;
     }
 
-    var countEl = $(MODAL_ID + "-find-count");
-    if (countEl) countEl.textContent = String(findMatches.length);
+    setFindCount(findMatches.length);
 
     if (findMatches.length === 0) {
       clearSelection();
@@ -238,8 +250,7 @@ export function createFindReplace(ctx) {
     onLocalContentChange(getContentModule());
 
     updateCursorPosition();
-    var countEl = $(MODAL_ID + "-find-count");
-    if (countEl) countEl.textContent = "0";
+    setFindCount(0);
   }
 
   function escapeRegExp(str) {
