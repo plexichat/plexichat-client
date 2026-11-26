@@ -148,9 +148,19 @@ export function createDebugWorkbench(ctx) {
   function renderWatch() {
     var list = panel.querySelector('.ps-wb-watch-list');
     if (!list) return;
-    list.innerHTML = '';
     var vars = state.debugState && state.debugState.vars ? state.debugState.vars : {};
     var results = evaluateWatchList(state.watchExpressions, vars);
+    // render() re-runs on every debugger step/resume and on watch edits, even
+    // when neither the expressions nor their displayed values changed. The
+    // strip is a pure function of those results, so skip teardown/rebuild on
+    // unrelated syncs. Keep the key on the host so a rebuilt workbench cannot
+    // reuse it; force a rebuild if the strip was externally cleared.
+    var resultsKey = JSON.stringify(results.map(function (r) {
+      return [r.expr, r.display, !!r.ok];
+    }));
+    if (resultsKey === list._watchRenderKey && list.firstChild) return;
+    list._watchRenderKey = resultsKey;
+    list.innerHTML = '';
     if (!results.length) {
       var empty = document.createElement('div');
       empty.className = 'ps-wb-empty';
@@ -183,12 +193,25 @@ export function createDebugWorkbench(ctx) {
   function renderStack() {
     var list = panel.querySelector('.ps-wb-stack-list');
     if (!list) return;
-    list.innerHTML = '';
     var frames = framesForDisplay(state.debugState && state.debugState.stack);
+    // render() re-runs on every debugger step/resume and on watch edits, even
+    // when the call stack is unchanged. The strip is a pure function of the
+    // visible frame labels and the paused empty-state label, so skip the
+    // teardown/rebuild on those unrelated syncs. Keep the key on the host so a
+    // rebuilt workbench cannot reuse it; force a rebuild if the strip was
+    // externally cleared.
+    var labels = frames.map(function (frame) { return formatFrame(frame); });
+    // Only the empty-state label depends on `paused`; with frames mounted a
+    // step/resume cannot change anything the strip paints, so do not key on it.
+    var emptyLabel = frames.length ? '' : (state.debugState && state.debugState.paused ? '(top level)' : '');
+    var key = JSON.stringify({ frames: labels, empty: emptyLabel });
+    if (key === list._stackRenderKey && list.firstChild) return;
+    list._stackRenderKey = key;
+    list.innerHTML = '';
     if (!frames.length) {
       var empty = document.createElement('div');
       empty.className = 'ps-wb-empty';
-      empty.textContent = state.debugState && state.debugState.paused ? '(top level)' : '';
+      empty.textContent = emptyLabel;
       list.appendChild(empty);
       return;
     }
@@ -196,7 +219,7 @@ export function createDebugWorkbench(ctx) {
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'ps-wb-frame';
-      btn.textContent = formatFrame(frame);
+      btn.textContent = labels[index];
       btn.addEventListener('click', function () {
         var picked = selectFrame(state.debugState && state.debugState.stack, index);
         if (picked.line != null && state.editor && state.editor.setCursorPosition) {
