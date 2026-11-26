@@ -425,6 +425,7 @@ export function renderImportWizard({ rows = [], headerRow = true, mapping = null
         const headRow = document.createElement('tr');
         for (const header of preview.headers) {
             const th = document.createElement('th');
+            th.scope = 'col';
             th.textContent = header;
             headRow.appendChild(th);
         }
