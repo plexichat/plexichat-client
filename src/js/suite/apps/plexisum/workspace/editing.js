@@ -992,6 +992,8 @@ option.setAttribute('aria-posinset', String(index + 1));
         const heading = document.createElement('div');
         heading.className = 'plexisum-panel-header';
         const title = document.createElement('strong');
+        title.setAttribute('role', 'heading');
+        title.setAttribute('aria-level', '2');
         title.textContent = 'Edit history';
         const close = document.createElement('button');
         close.type = 'button';
