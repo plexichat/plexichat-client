@@ -408,9 +408,18 @@
   cursor: pointer;
 }
 
-.plexiscript-completion-item:hover,
+.plexiscript-completion-item:hover {
+  background: var(--bg-hover, rgb(99 102 241 / 0.12));
+  color: var(--text-primary);
+}
+/* The keyboard-active completion row used the exact same fill as :hover, so
+   whichever suggestion the mouse happened to rest on looked identical to the
+   one the arrow keys had selected. Give the active row its own accent-soft
+   fill plus an inset left bar: a shape cue that stays distinct in greyscale /
+   for colour-blind readers and remains visible when the row is also hovered. */
 .plexiscript-completion-item.active {
-  background: rgb(99 102 241 / 0.2);
+  background: var(--accent-soft, rgb(99 102 241 / 0.2));
+  box-shadow: inset 3px 0 0 var(--accent, #6366f1);
   color: var(--text-primary);
 }
 
