@@ -1806,6 +1806,12 @@
   top: 0;
   bottom: 0;
   width: 300px;
+  /* Right-anchored at `right: 0` with a fixed 300px width and no left
+     edge; this panel is appended to <body>, so a viewport narrower than
+     300px pushes its left edge off-screen and its review rows are
+     unreachable. Cap to the viewport minus the usual 16px gutters
+     (WCAG 1.4.10 reflow). */
+  max-width: calc(100vw - 16px);
   z-index: 6;
   display: flex;
   flex-direction: column;
