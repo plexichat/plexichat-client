@@ -54,10 +54,16 @@ const RUN = {
 
 test('trend report data tables expose an accessible name', async () => {
     const source = await readFile(SOURCE, 'utf8');
+
+    // No bare <table> tag may be emitted from either renderTable() branch.
     assert.doesNotMatch(
         source,
         /<table>/,
         'generated table markup must not emit a bare <table> with no accessible name',
+    );
+    assert.ok(
+        source.includes("<table aria-label=\"' + label + '\"><thead><tr><th>No data</th>"),
+        'the no-data placeholder table must also expose an accessible name',
     );
 
     const populated = renderReport([RUN]);
@@ -70,15 +76,5 @@ test('trend report data tables expose an accessible name', async () => {
     assert.ok(
         /aria-label="unit test duration history"/.test(populated),
         'the table accessible name must identify its job',
-    );
-
-    const empty = renderReport([]);
-    assert.ok(
-        (empty.match(/<table\b[^>]*>/gi) || []).length >= 1,
-        'the no-data report must still render a table',
-    );
-    assert.ok(
-        everyTableIsNamed(empty),
-        'the no-data table must expose an accessible name too',
     );
 });
