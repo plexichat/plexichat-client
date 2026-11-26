@@ -246,6 +246,11 @@ export function createHistoryUi(ctx) {
     filter.addEventListener('input', () => renderList(filter.value));
     renderList('');
     document.body.appendChild(panel);
+    // The "History" toolbar button that opens this side panel lives outside
+    // it in DOM order, so focus used to stay on the trigger and keyboard users
+    // could neither reach the panel nor dismiss it without a long Tab tour.
+    // Land focus on the panel's Close control on open.
+    if (closeBtn && typeof closeBtn.focus === 'function') closeBtn.focus();
     return panel;
   }
 
