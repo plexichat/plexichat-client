@@ -337,7 +337,7 @@
 .plexisum-context-menu button:hover,
 .plexisum-context-menu button:focus-visible {
     background: var(--bg-hover);
-    color: var(--accent);
+    color: var(--accent-ink);
 }
 
 /* Load-more overlay inside the Univer host: the engine owns the host surface,
