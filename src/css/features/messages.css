@@ -2301,3 +2301,18 @@ body.compact-mode .message-avatar {
   flex: 0 0 auto;
   display: flex;
 }
+
+/* ==================== Embed-suppressed system note ==================== */
+/* `renderMessage()` emits
+   `<div class="message-embed-suppressed-note">Embeds suppressed</div>` when a
+   server flags the message with `metadata.embeds_suppressed`. The class had no
+   CSS rule anywhere in the tree, so this moderation status inherited full
+   body-size `--text-primary` ink and sat flush under the message text: it read
+   like user-authored content rather than a system note. De-emphasize it with
+   muted, smaller ink and a token top gap. No embed card or attachment surface
+   is touched. */
+.message-embed-suppressed-note {
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
