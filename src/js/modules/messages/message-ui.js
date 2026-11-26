@@ -28,6 +28,9 @@ import { createRovingFocus } from '../../suite/shared/roving-tabindex.js';
 // feature dialogs: openModal/closeModal own focus restore, topmost-only
 // Escape, the Tab trap and background inert state.
 import { openModal, closeModal } from '../../ui/modal.js';
+// Search scope chips mirror their selected value into `aria-pressed` as
+// well as the visual `.active` class (see search-scope-aria.js).
+import { setScopePressed } from './search-scope-aria.js';
 
 /**
  * Hard ceiling on how many search-result rows a single render may mount.
@@ -677,7 +680,7 @@ window.MessageUI = window.MessageUI || (function () {
                 modal = document.createElement("div");
                 modal.id = "search-modal";
                 modal.className = "modal hidden";
-                modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content search-modal-content"><div class="modal-header"><h2>Search Messages</h2><span id="search-backend-badge" class="search-backend-badge" title="Search backend"></span><button class="close-btn" data-close>&times;</button></div><div class="search-container"><div class="search-scope"><button class="scope-btn active" data-scope="channel">This channel</button><button class="scope-btn" data-scope="server">This server</button><button class="scope-btn" data-scope="global">Everywhere</button></div><div class="form-group search-input-group"><input type="text" id="search-input" aria-label="Search messages" placeholder='Search messages... (try: from:alice has:image "exact phrase")' autocomplete="off"><button type="button" id="search-clear" class="icon-btn search-clear" aria-label="Clear message search" title="Clear search" hidden>&times;</button><div id="search-suggestions" class="search-suggestions hidden"></div></div><div class="search-hint">Filters: <code>from:user</code> <code>in:#channel</code> <code>has:image</code> <code>before:2024-01-01</code> <code>mentions:me</code></div><div id="search-health-note" class="search-health-note hidden"></div><div class="search-results" id="search-results"></div></div></div>`;
+                modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content search-modal-content"><div class="modal-header"><h2>Search Messages</h2><span id="search-backend-badge" class="search-backend-badge" title="Search backend"></span><button class="close-btn" data-close>&times;</button></div><div class="search-container"><div class="search-scope"><button class="scope-btn active" data-scope="channel" aria-pressed="true">This channel</button><button class="scope-btn" data-scope="server" aria-pressed="false">This server</button><button class="scope-btn" data-scope="global" aria-pressed="false">Everywhere</button></div><div class="form-group search-input-group"><input type="text" id="search-input" aria-label="Search messages" placeholder='Search messages... (try: from:alice has:image "exact phrase")' autocomplete="off"><button type="button" id="search-clear" class="icon-btn search-clear" aria-label="Clear message search" title="Clear search" hidden>&times;</button><div id="search-suggestions" class="search-suggestions hidden"></div></div><div class="search-hint">Filters: <code>from:user</code> <code>in:#channel</code> <code>has:image</code> <code>before:2024-01-01</code> <code>mentions:me</code></div><div id="search-health-note" class="search-health-note hidden"></div><div class="search-results" id="search-results"></div></div></div>`;
                 document.body.appendChild(modal);
                 modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
                 modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => modal.classList.add("hidden")));
@@ -702,8 +705,12 @@ window.MessageUI = window.MessageUI || (function () {
                 const input = modal.querySelector("#search-input");
                 const suggEl = modal.querySelector("#search-suggestions");
                 modal.querySelectorAll(".scope-btn").forEach(btn => btn.addEventListener("click", () => {
-                    modal.querySelectorAll(".scope-btn").forEach(b => b.classList.remove("active"));
+                    modal.querySelectorAll(".scope-btn").forEach(b => {
+                        b.classList.remove("active");
+                        setScopePressed(b, false);
+                    });
                     btn.classList.add("active");
+                    setScopePressed(btn, true);
                     searchActiveScope = btn.dataset.scope;
                     if (input.value.trim().length >= 2) updateResults();
                 }));
@@ -847,8 +854,14 @@ window.MessageUI = window.MessageUI || (function () {
             const searchClearBtn = modal.querySelector("#search-clear");
             if (searchClearBtn) searchClearBtn.hidden = true;
             const defaultScopeBtn = modal.querySelector('[data-scope="channel"]');
-            modal.querySelectorAll(".scope-btn").forEach(b => b.classList.remove("active"));
-            if (defaultScopeBtn) defaultScopeBtn.classList.add("active");
+            modal.querySelectorAll(".scope-btn").forEach(b => {
+                b.classList.remove("active");
+                setScopePressed(b, false);
+            });
+            if (defaultScopeBtn) {
+                defaultScopeBtn.classList.add("active");
+                setScopePressed(defaultScopeBtn, true);
+            }
             // The modal element (and its handlers) is reused across opens, so
             // the visible reset above must also reset the applied scope.
             // Otherwise the strip shows "This channel" while searches still
