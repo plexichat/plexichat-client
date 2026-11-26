@@ -642,10 +642,23 @@ var ArtifactPanel = (function () {
           origTop: rect.top,
         };
 
-         function onMouseMove(me) {
+         // A drag fires mousemove far more often than paint. Each run reads
+         // layout (offsetWidth / offsetHeight) and writes inline styles, so
+         // coalesce a burst into one animation frame; the last event in the
+         // burst wins so the panel still lands on the final pointer position.
+         var dragFrame = 0;
+         var dragClientX = 0;
+         var dragClientY = 0;
+         var scheduleFrame = (typeof globalThis.requestAnimationFrame === 'function')
+           ? globalThis.requestAnimationFrame.bind(globalThis)
+           : (cb) => setTimeout(cb, 0);
+         var cancelFrame = (typeof globalThis.cancelAnimationFrame === 'function')
+           ? globalThis.cancelAnimationFrame.bind(globalThis)
+           : clearTimeout;
+         function applyDrag() {
            if (!record.dragData) return;
-           var dx = me.clientX - record.dragData.startX;
-           var dy = me.clientY - record.dragData.startY;
+           var dx = dragClientX - record.dragData.startX;
+           var dy = dragClientY - record.dragData.startY;
            var newLeft = record.dragData.origLeft + dx;
            var newTop = record.dragData.origTop + dy;
            var panelW = panel.offsetWidth;
@@ -660,9 +673,20 @@ var ArtifactPanel = (function () {
            panel.style.top = newTop + "px";
            panel.style.transform = "none";
          }
+         function onMouseMove(me) {
+           if (!record.dragData) return;
+           dragClientX = me.clientX;
+           dragClientY = me.clientY;
+           if (dragFrame) return;
+           dragFrame = scheduleFrame(function () {
+             dragFrame = 0;
+             applyDrag();
+           });
+         }
 
         function onMouseUp() {
           record.dragData = null;
+          if (dragFrame) { try { cancelFrame(dragFrame); } catch (e) {} dragFrame = 0; }
           document.removeEventListener("mousemove", onMouseMove);
           document.removeEventListener("mouseup", onMouseUp);
           document.body.style.userSelect = "";
