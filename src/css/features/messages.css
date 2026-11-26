@@ -2238,3 +2238,31 @@ body.compact-mode .message-avatar {
 .message-embed .embed-actions {
   margin-top: var(--space-2);
 }
+
+/* ==================== Audio attachment icon row ==================== */
+/* `renderAttachment()` emits `.audio-preview-container` with a leading
+   `.audio-icon` tile and a trailing download control, but neither class had a
+   CSS rule in the modular stylesheet (they only lived in the removed legacy
+   stylesheet). As plain blocks the 32px music-note SVG sat orphaned above the
+   filename and the download link fell below the player, unlike the icon/name/
+   download header row the text attachment uses. Give the container a compact
+   flex row and the icon a fixed, centred accent tile; the filename reflow and
+   player-wrap rules are untouched. */
+.attachment-audio .audio-preview-container {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.attachment-audio .audio-icon {
+  flex: 0 0 auto;
+  width: var(--space-12);
+  height: var(--space-12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+  color: var(--accent);
+}
