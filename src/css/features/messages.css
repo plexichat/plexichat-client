@@ -1410,6 +1410,13 @@ body.compact-mode .message-avatar {
 .interaction-button.loading::after {
   content: '';
   position: absolute;
+  /* Centre the spinner without using translate(): the spin keyframes animate
+     rotation on the transform property, so a translate-based centre would be
+     overwritten on every frame and the spinner would snap back to its static
+     (main-start) position. `inset: 0` + `margin: auto` centres a fixed-size
+     box in the positioned button's padding box. */
+  inset: 0;
+  margin: auto;
   width: 14px;
   height: 14px;
   border: 2px solid transparent;
