@@ -6,6 +6,7 @@
 import { currentPasskeys, setCurrentPasskeys } from '../state.js';
 import { settingsEscapeHtml, settingsEscapeAttribute, base64urlToBuffer, bufferToBase64url } from '../utils.js';
 import { PlexiAPI } from '../../api.js';
+import { flagFieldError, clearFieldError } from '../../app/form-field-errors.js';
 
 // Remember the control that opened the Add Passkey dialog so dismissal can
 // return keyboard focus to it instead of dropping focus back to <body>.
@@ -123,7 +124,7 @@ export function showAddPasskeyModal() {
         addPasskeyOpener = document.activeElement;
         modal.classList.remove('hidden');
         document.getElementById('passkey-device-name').value = '';
-        document.getElementById('add-passkey-error').textContent = '';
+        clearFieldError('passkey-device-name', 'add-passkey-error');
         document.getElementById('passkey-device-name').focus();
     }
 }
@@ -166,10 +167,11 @@ export async function handleAddPasskey(e) {
     const submitBtn = e.target.querySelector('button[type="submit"]');
 
     if (!deviceName) {
-        errorDiv.textContent = 'Please enter a device name.';
+        flagFieldError('passkey-device-name', 'add-passkey-error', 'Please enter a device name.');
         return;
     }
 
+    clearFieldError('passkey-device-name', 'add-passkey-error');
     submitBtn.disabled = true;
     submitBtn.dataset.originalText = 'Continue';
     submitBtn.innerHTML = window.renderSpinner('sm') + ' Registering...';
