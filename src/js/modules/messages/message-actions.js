@@ -13,8 +13,9 @@ let convertModalRestoreInert = () => {};
 function hideConvertModal() {
     convertModalRestoreInert();
     convertModalRestoreInert = () => {};
-    const modal = document.getElementById("convert-to-edit-modal");
-    if (modal) modal.classList.add("hidden");
+    // Route dismissal through the shared modal stack so focus returns to the
+    // control that opened the dialog instead of dropping to <body>.
+    closeModal("convert-to-edit-modal");
 }
 
 /**
@@ -580,7 +581,9 @@ const MessageActions = {
             hideConvertModal();
             this.convertAndEdit(message, attachment, attachmentId);
         };
-        modal.classList.remove("hidden");
+        // Route through the shared modal stack: it moves focus into the named
+        // dialog, traps Tab and restores focus to the opener on dismissal.
+        openModal("convert-to-edit-modal");
         convertModalRestoreInert = inertDialogSiblings(modal);
     },
 
