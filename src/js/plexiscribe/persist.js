@@ -92,6 +92,18 @@ export function createPersistUi(ctx) {
     // The innerHTML rebuild below destroys any inline aria-live node, so the
     // save-state copy is mirrored into a persistent region that survives it.
     announceSaveStatus(saveState, statusEl.ownerDocument || document, statusEl);
+    // Autosave, page-layout and editor ticks call updateStatusBar() after
+    // passes that frequently leave every painted value byte-identical. The
+    // strip is a pure function of the fields below, so skip teardown/rebuild
+    // when nothing it paints changed and the node is still mounted. The key
+    // lives on the element so a rebuilt surface cannot reuse it; a cleared
+    // strip (childElementCount === 0) forces a rebuild.
+    const statusBarKey = JSON.stringify([
+        state.wordCount, state.charCount, state.currentPage, state.pageCount || 1,
+        language, saveState, saveKind, saveIcon, state.zoom,
+    ]);
+    if (statusEl._plexiscribeStatusBarKey === statusBarKey && statusEl.childElementCount > 0) return;
+    statusEl._plexiscribeStatusBarKey = statusBarKey;
     statusEl.innerHTML =
       '<span data-status="words"><i class="ph ph-text-t"></i> ' + state.wordCount + ' words</span>' +
       '<span data-status="chars"><i class="ph ph-scribble"></i> ' + state.charCount + ' chars</span>' +
