@@ -59,7 +59,17 @@ export function installRender(ctx) {
     }
 
     let detachTabRoving = null;
+    let tabSignature = null;
     function renderSheetTabs() {
+        // The strip is a pure function of the sheet model and the active id.
+        // Cursor, presence and dirty updates share the loadSheet() reload path,
+        // so skip the full rebuild (and roving rebind) when nothing tab-related
+        // changed. An externally cleared container always forces a rebuild.
+        const signature = `${String(state.activeSheetId)}|${state.sheets
+            .map((sheet) => `${sheet.id}:${sheet.name}:${sheet.hidden ? 'h' : 'v'}`)
+            .join('|')}`;
+        if (signature === tabSignature && sheetTabs.firstChild) return;
+        tabSignature = signature;
         sheetTabs.innerHTML = '';
         detachTabRoving?.();
         for (const sheet of state.sheets) {
