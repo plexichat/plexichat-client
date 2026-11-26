@@ -184,7 +184,7 @@ async function loadServerStickersForSettings(serverId) {
     const result = await PlexiAPI.getServerStickers(serverId);
     if (!isCurrent()) return;
     if (result.error) {
-        list.innerHTML = '<div class="error-message">Failed to load stickers</div>';
+        list.innerHTML = '<div class="error-message" role="alert" aria-live="assertive">Failed to load stickers</div>';
         return;
     }
     
