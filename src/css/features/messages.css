@@ -1495,6 +1495,18 @@ body.compact-mode .message-avatar {
   opacity: 0.6;
 }
 
+/* Discord-style embeds render secondary metadata (e.g. "Invited by ...") in
+   `.embed-footer`, an escaped text string that had no CSS rule of its own. It
+   inherited full-size `--text-primary` body ink, so the footer read with the
+   same emphasis as the description immediately above it and the card's visual
+   hierarchy collapsed. Give it muted, smaller ink and a token top gap so it
+   reads as secondary metadata. No already-fixed surface is touched. */
+.message-embed .embed-footer {
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
 /* ==================== Typing Indicator ==================== */
 .typing-indicator {
   padding: 4px 16px;
