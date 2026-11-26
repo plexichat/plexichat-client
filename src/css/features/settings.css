@@ -1114,3 +1114,42 @@
         max-width: calc(100vw - 48px);
     }
 }
+
+/* ==================== Settings dialog callouts ====================
+   The Delete Account and Request Data Export dialogs in settings.html wrap
+   their safeguard/step lists in `.alert.alert-danger` / `.alert.alert-info`,
+   but no committed rule styled those classes anywhere in the cascade. Because
+   the base reset also clears `list-style`, the "Warning:" and "How it works:"
+   blocks rendered as bare text: the five deletion safeguards and four export
+   steps ran together with no container, no semantic tint and no separation,
+   so the destructive warning read like ordinary copy. Give both callouts a
+   token-backed surface, a semantic accent edge and a restored list rhythm.
+   Only these two settings dialogs use `.alert`; every colour and spacing
+   token is themed and no other component is touched. */
+body.settings-page .alert {
+    padding: var(--space-md);
+    border: 1px solid var(--border);
+    border-left-width: 4px;
+    border-radius: var(--radius);
+    margin-bottom: var(--space-md);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}
+
+body.settings-page .alert-danger {
+    border-left-color: var(--error);
+}
+
+body.settings-page .alert-info {
+    border-left-color: var(--accent);
+}
+
+body.settings-page .alert ul {
+    list-style: disc;
+    padding-left: 1.25em;
+    margin-top: var(--space-sm);
+}
+
+body.settings-page .alert li + li {
+    margin-top: 4px;
+}
