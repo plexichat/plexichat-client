@@ -80,7 +80,7 @@ export function createToolbar(ctx) {
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-lines" title="Line Numbers" aria-label="Line Numbers" aria-pressed="false"><i class="ph ph-number-square-eight"></i></button>' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-wrap" title="Word Wrap" aria-label="Word Wrap" aria-pressed="false"><i class="ph ph-text-aa"></i></button>' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-minimap" title="Minimap" aria-label="Minimap" aria-pressed="false"><i class="ph ph-map-trifold"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-split-view" title="Split editor" aria-label="Split editor"><i class="ph ph-columns"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-split-view" title="Split editor" aria-label="Split editor" aria-pressed="false"><i class="ph ph-columns"></i></button>' +
         '</div>' +
         '<div class="plexiscript-toolbar-group">' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-find" title="Find (Ctrl+F)" aria-label="Find (Ctrl+F)"><i class="ph ph-magnifying-glass"></i></button>' +

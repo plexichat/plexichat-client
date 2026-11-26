@@ -2,6 +2,7 @@
 // focus management and closeable panes. Pane 1 hosts the primary singleton
 // editor; pane 2 hosts an independent CodeMirror view built here so this module
 // is self-contained and does not require changes to the shared editor adapter.
+import { setTogglePressed } from './toggle-aria.js';
 import { EditorState, Compartment, Transaction } from '@codemirror/state';
 import {
   EditorView,
@@ -169,6 +170,7 @@ export function createSplitViewUI(ctx) {
     var btn = $(MODAL_ID + '-split');
     if (btn) {
       btn.classList.toggle('active', isSplit());
+      setTogglePressed(btn, isSplit());
       btn.title = isSplit() ? 'Close split view' : 'Split editor';
     }
   }
