@@ -529,6 +529,11 @@ export function installSearchReplace(ctx) {
             },
         });
         root.appendChild(panel);
+        // The Find & Replace trigger lives in the toolbar, far from this
+        // panel in DOM order. Land focus on the Find field on open so
+        // keyboard users can drive and dismiss the dialog without a long
+        // Tab tour back to the trigger.
+        panel.querySelector('.psch-find')?.focus?.();
     }
 
     Object.assign(api, { openSearchReplace });
