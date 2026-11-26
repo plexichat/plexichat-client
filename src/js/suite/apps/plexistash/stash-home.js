@@ -153,12 +153,14 @@ export function createStashCardPreview(item, resolveUrl) {
         media.addEventListener('error', removeOnError);
     } else if (kind === 'video') {
         media = document.createElement('video');
+        media.setAttribute('aria-label', `Video preview: ${String(item.title || 'untitled')}`);
         media.preload = 'metadata';
         media.muted = true;
         media.playsInline = true;
         media.addEventListener('error', removeOnError);
     } else if (kind === 'audio') {
         media = document.createElement('audio');
+        media.setAttribute('aria-label', `Audio preview: ${String(item.title || 'untitled')}`);
         media.preload = 'metadata';
         media.controls = true;
         media.addEventListener('error', removeOnError);
