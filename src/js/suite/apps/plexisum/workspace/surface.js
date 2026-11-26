@@ -8,6 +8,7 @@ import { createIcon, displayValue } from './helpers.js';
 import { pinSumWorkbook, setSumWorkbookTemplate } from '../../../../api/sum.js';
 import { STYLE_PRESETS } from '../presets.js';
 import { setFormatPressed } from './format-aria.js';
+import { setTemplateButtonState, templateButtonState } from './template-aria.js';
 
 export function createWorkspaceSurface(container, deps) {
         const { onBack, state, api } = deps;
@@ -317,19 +318,21 @@ export function createWorkspaceSurface(container, deps) {
     const templateBtn = document.createElement('button');
     templateBtn.type = 'button';
     templateBtn.className = 'btn btn-secondary btn-sm';
-    templateBtn.setAttribute('aria-label', 'Toggle template');
     templateBtn.addEventListener('click', () => void toggleTemplate());
     toolbar.appendChild(templateBtn);
+    // The button is a retained node: seed every state-bearing attribute
+    // through the same helper the toggle/init paths use, so no static
+    // name can outlive a state transition.
+    updateTemplateButton();
 
     function updateTemplateButton() {
+        const templateState = templateButtonState(state.isTemplate);
         templateBtn.innerHTML = '';
         templateBtn.append(createIcon('copy'));
-        templateBtn.appendChild(document.createTextNode(
-            state.isTemplate ? ' Template' : ' Save as template',
-        ));
-        templateBtn.title = state.isTemplate
-            ? 'Unmark this workbook as a template'
-            : 'Mark this workbook as a reusable template';
+        templateBtn.appendChild(document.createTextNode(templateState.text));
+        // One sync helper owns the accessible name, pressed state and tooltip
+        // on every path (creation, post-load refresh and the toggle itself).
+        setTemplateButtonState(templateBtn, state.isTemplate);
     }
 
     async function toggleTemplate() {
