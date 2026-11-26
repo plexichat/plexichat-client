@@ -215,7 +215,7 @@ const MessageActions = {
             modal = document.createElement("div");
             modal.id = "pinned-messages-modal";
             modal.className = "modal hidden";
-            modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content"><div class="modal-header"><h2>Pinned Messages</h2><button class="close-btn" data-close aria-label="${escapeAttribute(pinnedMessagesCloseLabel())}" title="${escapeAttribute(pinnedMessagesCloseLabel())}">&times;</button></div><div class="pinned-messages-list" id="pinned-messages-list"></div></div>`;
+            modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content"><div class="modal-header"><h2>Pinned Messages</h2><button class="close-btn" data-close aria-label="${escapeAttribute(pinnedMessagesCloseLabel())}" title="${escapeAttribute(pinnedMessagesCloseLabel())}">&times;</button></div><div class="pinned-messages-list" id="pinned-messages-list" tabindex="0" role="region" aria-label="Pinned messages"></div></div>`;
             document.body.appendChild(modal);
             modal.querySelector(".modal-overlay").addEventListener("click", () => closeModal("pinned-messages-modal"));
             modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => closeModal("pinned-messages-modal")));
