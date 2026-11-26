@@ -22,6 +22,10 @@ import {
 import {
   validateAutomodPriority,
 } from './validate-automod-priority.js';
+import {
+  clearFieldError,
+  flagFieldError,
+} from '../../../app/form-field-errors.js';
 
 // ==================== AutoMod Management ====================
 
@@ -166,10 +170,12 @@ function updateAutomodConfigVisibility(ruleType) {
 
 function resetAutomodEditor() {
     currentEditingRuleId = null;
-    const timeoutError = document.getElementById('automod-timeout-error');
-    if (timeoutError) timeoutError.textContent = '';
-    const priorityError = document.getElementById('automod-priority-error');
-    if (priorityError) priorityError.textContent = '';
+    // Clear the invalid state (aria-invalid, aria-describedby, correction
+    // listener and copy) as well as the visible text so a stale flag cannot
+    // survive an editor reset or an account switch.
+    clearFieldError('automod-rule-name', 'automod-rule-name-error');
+    clearFieldError('automod-rule-priority', 'automod-priority-error');
+    clearFieldError('automod-timeout-duration', 'automod-timeout-error');
     const title = document.getElementById('automod-editor-title');
     if (title) title.textContent = 'Create Rule';
     
@@ -412,19 +418,25 @@ async function editAutomodRule(serverId, ruleId) {
 }
 
 async function saveAutomodRule(serverId) {
-    // Keep the inline error local to this save cycle so a stale message cannot
-    // survive an editor reset or an account switch (cloud settings are reloaded
-    // per account and the editor is rebuilt per modal open).
-    const timeoutError = document.getElementById('automod-timeout-error');
-    if (timeoutError) timeoutError.textContent = '';
-    const priorityError = document.getElementById('automod-priority-error');
-    if (priorityError) priorityError.textContent = '';
+    // Keep the inline errors local to this save cycle so a stale message or
+    // invalid flag cannot survive an editor reset or an account switch (cloud
+    // settings are reloaded per account and the editor is rebuilt per modal
+    // open). Clear the full linked state, not just the visible copy.
+    clearFieldError('automod-rule-name', 'automod-rule-name-error');
+    clearFieldError('automod-rule-priority', 'automod-priority-error');
+    clearFieldError('automod-timeout-duration', 'automod-timeout-error');
 
     const name = document.getElementById('automod-rule-name').value.trim();
     const ruleType = document.getElementById('automod-rule-type').value;
     
     if (!name) {
-        window.showToast('Rule name is required', 'error');
+        // A toast alone left the offending control unflagged, unlinked and
+        // unfocused. Flag it through the shared helper (aria-invalid,
+        // aria-describedby, announcement, focus and clear-on-correction) and
+        // keep the toast copy unchanged for parity.
+        const message = 'Rule name is required';
+        flagFieldError('automod-rule-name', 'automod-rule-name-error', message);
+        window.showToast(message, 'error');
         return;
     }
     
@@ -578,7 +590,13 @@ async function saveAutomodRule(serverId) {
             document.getElementById('automod-timeout-duration')?.value,
         );
         if (!timeoutValidation.ok) {
-            if (timeoutError) timeoutError.textContent = timeoutValidation.error;
+            // Link the inline reason to the duration field, flag it, announce
+            // it and focus it so keyboard users land on what must be fixed.
+            flagFieldError(
+                'automod-timeout-duration',
+                'automod-timeout-error',
+                timeoutValidation.error,
+            );
             return;
         }
         timeoutDuration = timeoutValidation.value;
@@ -609,7 +627,11 @@ async function saveAutomodRule(serverId) {
         document.getElementById('automod-rule-priority')?.value,
     );
     if (!priorityValidation.ok) {
-        if (priorityError) priorityError.textContent = priorityValidation.error;
+        flagFieldError(
+            'automod-rule-priority',
+            'automod-priority-error',
+            priorityValidation.error,
+        );
         return;
     }
 

@@ -366,6 +366,7 @@ function openServerSettings(server) {
                                     <div class="form-group">
                                         <label for="automod-rule-name">Rule Name</label>
                                         <input type="text" id="automod-rule-name" placeholder="e.g., Slur Filter" class="form-input">
+                                        <div id="automod-rule-name-error" class="error-message" aria-live="polite"></div>
                                     </div>
                                     <div class="form-row">
                                         <div class="form-group">
