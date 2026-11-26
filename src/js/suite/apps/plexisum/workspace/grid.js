@@ -17,6 +17,7 @@ import {
 import { renderConflictBanner } from '../workspace-conflict.js';
 import { namedRangesFromFeatures } from '../presets.js';
 import { readStorage, writeStorage, removeStorage } from '../../../../storage.js';
+import { resizeSizeFromKey, labelResizeGrip } from './resize-keyboard.js';
 
 export function installGrid(ctx) {
         const { state, root, revision, formulaBar, columnHeaders, sheetTabs, gridHostEl, statusEl, gridLoading, api, live } = ctx;
@@ -253,9 +254,29 @@ function renderColumnHeaderStrip() {
         grip.className = 'plexisum-col-resize-grip';
         grip.setAttribute('role', 'separator');
         grip.setAttribute('aria-label', `Resize column ${columnLabel(col)}`);
+        grip.dataset.resizeIndex = String(col);
+        labelResizeGrip(grip, {
+            min: MIN_COLUMN_WIDTH,
+            max: MAX_COLUMN_WIDTH,
+            value: state.columnWidths.get(col) ?? GRID_COLUMN_WIDTH,
+            label: `Resize column ${columnLabel(col)}`,
+            orientation: 'vertical',
+        });
         grip.addEventListener('mousedown', (event) => {
             event.stopPropagation();
             beginColumnResize(event, col);
+        });
+        // Keyboard parity: arrow keys/Home/End write the same width state and
+        // engine size as the drag path, through the same shared writer.
+        grip.addEventListener('keydown', (event) => {
+            const current = state.columnWidths.get(col) ?? GRID_COLUMN_WIDTH;
+            const next = resizeSizeFromKey(event.key, current, MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH);
+            if (next === null) return;
+            event.preventDefault();
+            event.stopPropagation();
+            applyColumnWidth(col, next);
+            grip.setAttribute('aria-valuenow', String(next));
+            api.setStatus(`Column ${columnLabel(col)} resized`, 'success');
         });
         btn.appendChild(grip);
         btn.addEventListener('click', () => void api.openFilterPanel(col));
@@ -1321,9 +1342,28 @@ function formulaAtAddress(addressText) {
             grip.className = 'plexisum-row-resize-grip';
             grip.setAttribute('role', 'separator');
             grip.setAttribute('aria-label', `Resize row ${row + 1}`);
+            grip.dataset.resizeIndex = String(row);
+            labelResizeGrip(grip, {
+                min: MIN_ROW_HEIGHT,
+                max: MAX_ROW_HEIGHT,
+                value: state.rowHeights.get(row) ?? GRID_ROW_HEIGHT,
+                label: `Resize row ${row + 1}`,
+                orientation: 'horizontal',
+            });
             grip.addEventListener('mousedown', (event) => {
                 event.stopPropagation();
                 beginRowResize(event, row);
+            });
+            // Keyboard parity with the drag path for row heights.
+            grip.addEventListener('keydown', (event) => {
+                const current = state.rowHeights.get(row) ?? GRID_ROW_HEIGHT;
+                const next = resizeSizeFromKey(event.key, current, MIN_ROW_HEIGHT, MAX_ROW_HEIGHT);
+                if (next === null) return;
+                event.preventDefault();
+                event.stopPropagation();
+                applyRowHeight(row, next);
+                grip.setAttribute('aria-valuenow', String(next));
+                api.setStatus(`Row ${row + 1} resized`, 'success');
             });
             header.appendChild(grip);
             host.appendChild(header);
@@ -1339,6 +1379,31 @@ function formulaAtAddress(addressText) {
             if (typeof handle.setRowHeights === 'function') handle.setRowHeights([{ row: index, height: size }]);
             else if (typeof handle.setRowHeight === 'function') handle.setRowHeight(index, size);
         }
+    }
+
+    // Shared size writers: the pointer drag and the keyboard handler both go
+    // through these, so arrow keys mutate exactly the same state and engine
+    // size as a mouse resize.
+    function applyColumnWidth(column, width) {
+        const value = Math.max(MIN_COLUMN_WIDTH, Math.min(MAX_COLUMN_WIDTH, Math.round(width)));
+        state.columnWidths.set(column, value);
+        applyResizeToEngine('column', column, value);
+        document.documentElement?.style?.setProperty?.(`--plexisum-col-${column}-width`, `${value}px`);
+        return value;
+    }
+
+    function applyRowHeight(row, height) {
+        const value = Math.max(MIN_ROW_HEIGHT, Math.min(MAX_ROW_HEIGHT, Math.round(height)));
+        state.rowHeights.set(row, value);
+        applyResizeToEngine('row', row, value);
+        return value;
+    }
+
+    function updateResizeGripValue(kind, index, value) {
+        const selector = kind === 'column'
+            ? `.plexisum-col-resize-grip[data-resize-index="${index}"]`
+            : `.plexisum-row-resize-grip[data-resize-index="${index}"]`;
+        root.querySelector(selector)?.setAttribute?.('aria-valuenow', String(value));
     }
 
     function beginColumnResize(event, column) {
@@ -1358,9 +1423,8 @@ function formulaAtAddress(addressText) {
             : clearTimeout;
         const apply = () => {
             resizeFrame = 0;
-            state.columnWidths.set(column, latestWidth);
-            applyResizeToEngine('column', column, latestWidth);
-            document.documentElement?.style?.setProperty?.(`--plexisum-col-${column}-width`, `${latestWidth}px`);
+            const value = applyColumnWidth(column, latestWidth);
+            updateResizeGripValue('column', column, value);
         };
         const move = (moveEvent) => {
             latestWidth = Math.max(MIN_COLUMN_WIDTH, Math.min(MAX_COLUMN_WIDTH, startWidth + Number(moveEvent.clientX) - startX));
@@ -1400,8 +1464,8 @@ function formulaAtAddress(addressText) {
             : clearTimeout;
         const apply = () => {
             resizeFrame = 0;
-            state.rowHeights.set(row, latestHeight);
-            applyResizeToEngine('row', row, latestHeight);
+            const value = applyRowHeight(row, latestHeight);
+            updateResizeGripValue('row', row, value);
         };
         const move = (moveEvent) => {
             latestHeight = Math.max(MIN_ROW_HEIGHT, Math.min(MAX_ROW_HEIGHT, startHeight + Number(moveEvent.clientY) - startY));
@@ -1894,5 +1958,5 @@ function formulaAtAddress(addressText) {
 
     installKeyboardNavigation();
 
-    Object.assign(api, { setBusy, setStatus, updateRevisionLabel, surfaceConflict, dismissConflict, growGrid, loadViewport, fitBounds, renderColumnHeaderStrip, renderSheetTabs, usedRange, applyConditionalFormats, conditionalRuleMatches, parseFilterColumn, filterDescription, renderLoadMore, mountUniver, unmountUniver, stateToViewport, refreshNamedRanges, evaluateFormulaWithSubstitutions, classifyLiteral, applyCellValues, formulaAtAddress, clampIndex, cellIsBlank, findEdgeCell, setSelectionTo, moveSelection, collapseSelection, handleGridKeydown, installKeyboardNavigation, parseAddressRange, selectRange, jumpToAddress, computeVisibleWindow, a11yRowsEl, renderVirtualRows, installVirtualGrid, loadSheetPrefs, saveSheetPrefs, sheetColor, cycleSheetColor, reorderSheet, duplicateSheet, setSheetHidden, hideSheet, unhideSheet, toggleSheetHidden, openSheetActionsMenu, beginSheetRename, cellFromPoint, beginDragSelection, updateDragSelection, endDragSelection, renderSelectionOverlay, installDragSelection, renderRowHeaderStrip, beginColumnResize, beginRowResize, applyResizeToEngine, fillHandleEl, renderFillHandle, beginFillDrag, updateFillDrag, applyFill, endFillDrag, installFillHandle });
+    Object.assign(api, { setBusy, setStatus, updateRevisionLabel, surfaceConflict, dismissConflict, growGrid, loadViewport, fitBounds, renderColumnHeaderStrip, renderSheetTabs, usedRange, applyConditionalFormats, conditionalRuleMatches, parseFilterColumn, filterDescription, renderLoadMore, mountUniver, unmountUniver, stateToViewport, refreshNamedRanges, evaluateFormulaWithSubstitutions, classifyLiteral, applyCellValues, formulaAtAddress, clampIndex, cellIsBlank, findEdgeCell, setSelectionTo, moveSelection, collapseSelection, handleGridKeydown, installKeyboardNavigation, parseAddressRange, selectRange, jumpToAddress, computeVisibleWindow, a11yRowsEl, renderVirtualRows, installVirtualGrid, loadSheetPrefs, saveSheetPrefs, sheetColor, cycleSheetColor, reorderSheet, duplicateSheet, setSheetHidden, hideSheet, unhideSheet, toggleSheetHidden, openSheetActionsMenu, beginSheetRename, cellFromPoint, beginDragSelection, updateDragSelection, endDragSelection, renderSelectionOverlay, installDragSelection, renderRowHeaderStrip, beginColumnResize, beginRowResize, applyResizeToEngine, applyColumnWidth, applyRowHeight, fillHandleEl, renderFillHandle, beginFillDrag, updateFillDrag, applyFill, endFillDrag, installFillHandle });
 }
