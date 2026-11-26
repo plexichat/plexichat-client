@@ -644,10 +644,17 @@ var NotificationManager = window.NotificationManager || {
         const badge = document.getElementById('notification-badge');
         if (!badge) return;
         
-        if (this.unreadCount > 0) {
-            badge.textContent = this.unreadCount > 99 ? '99+' : this.unreadCount;
+        // The visible count caps at "99+", but assistive tech needs the exact
+        // number. Name the badge itself (role=img lives in app.html) on every
+        // path, including the hidden/zero state, so the accessible name can
+        // never go stale while the visible chip still shows a count.
+        const unread = this.unreadCount;
+        badge.setAttribute('aria-label', `${unread} unread notification${unread === 1 ? '' : 's'}`);
+        if (unread > 0) {
+            badge.textContent = unread > 99 ? '99+' : unread;
             badge.classList.remove('hidden');
         } else {
+            badge.textContent = '0';
             badge.classList.add('hidden');
         }
 
