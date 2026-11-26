@@ -18,6 +18,7 @@ import { renderConflictBanner } from '../workspace-conflict.js';
 import { namedRangesFromFeatures } from '../presets.js';
 import { readStorage, writeStorage, removeStorage } from '../../../../storage.js';
 import { resizeSizeFromKey, labelResizeGrip } from './resize-keyboard.js';
+import { nextSheetColorIndex, sheetColorKeyActivates, labelSheetColorDot } from './sheet-color-keyboard.js';
 
 export function installGrid(ctx) {
         const { state, root, revision, formulaBar, columnHeaders, sheetTabs, gridHostEl, statusEl, gridLoading, api, live } = ctx;
@@ -346,7 +347,7 @@ function sheetColor(sheet) {
 function cycleSheetColor(sheet) {
     const id = String(sheet.id);
     const current = state.sheetColors?.get(id);
-    const next = (Number.isInteger(current) ? current + 1 : 0) % SHEET_COLORS.length;
+    const next = nextSheetColorIndex(current, SHEET_COLORS.length);
     state.sheetColors.set(id, next);
     saveSheetPrefs();
     api.renderSheetTabs();
@@ -528,9 +529,23 @@ function renderSheetTabs() {
         }
         const dot = document.createElement('span');
         dot.className = 'plexisum-sheet-color';
-        dot.setAttribute('role', 'button');
-        dot.setAttribute('aria-label', `Change colour of sheet ${sheet.name || 'Sheet'}`);
+        labelSheetColorDot(dot, {
+            label: `Change colour of sheet ${sheet.name || 'Sheet'}`,
+            index: state.sheetColors?.get(String(sheet.id)),
+            count: SHEET_COLORS.length,
+        });
         dot.addEventListener('click', (event) => { event.stopPropagation(); cycleSheetColor(sheet); });
+        dot.addEventListener('keydown', (keyEvent) => {
+            if (!sheetColorKeyActivates(keyEvent.key)) return;
+            keyEvent.preventDefault();
+            keyEvent.stopPropagation();
+            cycleSheetColor(sheet);
+            // renderSheetTabs replaces the dot; restore focus to the same
+            // sheet's new dot so repeated presses keep working.
+            const moved = Array.from(sheetTabs.querySelectorAll('.plexisum-sheet-tab'))
+                .find((candidate) => String(candidate.dataset.sheetId) === String(sheet.id));
+            moved?.querySelector('.plexisum-sheet-color')?.focus?.();
+        });
         const label = document.createElement('span');
         label.className = 'plexisum-sheet-label';
         label.textContent = sheet.name || 'Sheet';
