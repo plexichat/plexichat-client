@@ -61,7 +61,7 @@
 .plexisum-univer-host .univer-container,
 .plexisum-univer-host .univer-render-canvas {
     background: var(--surface, #1e2128);
-    color: var(--text, #e6e9f0);
+    color: var(--text-primary);
 }
 
 .plexisum-univer-host .univer-toolbar,
@@ -70,12 +70,12 @@
 .plexisum-univer-host .univer-statusbar {
     background: var(--surface-elevated, #232733) !important;
     border-color: var(--border-color, #2f3440) !important;
-    color: var(--text, #e6e9f0) !important;
+    color: var(--text-primary) !important;
 }
 
 .plexisum-univer-host .univer-button,
 .plexisum-univer-host .univer-menu-item {
-    color: var(--text, #e6e9f0) !important;
+    color: var(--text-primary) !important;
 }
 
 .plexisum-univer-host .univer-button:hover,
@@ -180,7 +180,7 @@
     border: 0;
     border-radius: 4px;
     background: transparent;
-    color: var(--text, #e6e9f0);
+    color: var(--text-primary);
     font: inherit;
     font-size: var(--text-sm, 12px);
     text-align: left;
@@ -224,7 +224,7 @@
 
 .plexisum-sheet-actions:hover,
 .plexisum-sheet-actions:focus-visible {
-    color: var(--text, #e6e9f0);
+    color: var(--text-primary);
     outline: 1px solid var(--primary, #6c5ce7);
 }
 
@@ -234,7 +234,7 @@
     border: 1px solid var(--primary, #6c5ce7);
     border-radius: 3px;
     background: var(--surface, #1e2128);
-    color: var(--text, #e6e9f0);
+    color: var(--text-primary);
     font: inherit;
 }
 
@@ -358,7 +358,7 @@
 .plexisum-formula-suggest-item {
     padding: 5px 8px;
     border-radius: 4px;
-    color: var(--text, #e6e9f0);
+    color: var(--text-primary);
     font-size: var(--text-sm, 12px);
     cursor: pointer;
 }
@@ -375,7 +375,7 @@
     border: 1px solid var(--border-color, #2f3440);
     border-radius: 4px;
     background: var(--surface-elevated, #232733);
-    color: var(--text, #e6e9f0);
+    color: var(--text-primary);
     font: inherit;
     font-size: var(--text-sm, 12px);
 }

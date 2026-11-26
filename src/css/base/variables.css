@@ -233,6 +233,12 @@
        makes those rules theme-aware while keeping the fallback harmless. */
     --surface-elevated: var(--bg-elevated);
 
+    /* The Univer host also consumed var(--surface, #1e2128) for the sheet
+       canvas, the sheet-rename field and the fill handle. Alias it to
+       --bg-elevated alongside --surface-elevated so those surfaces follow
+       the theme and the themed ink clears AA on them in the light theme. */
+    --surface: var(--bg-elevated);
+
     /* ==================== Semantic Design Tokens ====================
        Component-facing aliases. These resolve through the primitive
        variables above, so they automatically adapt per theme. Prefer
