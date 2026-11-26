@@ -1149,3 +1149,16 @@
     font-size: var(--text-2xs);
     color: var(--text-muted);
 }
+
+/* Forced-colors mode collapses the author ink and translucent fill above onto
+   the system Canvas palette, so the toggled-on artifacts button looked exactly
+   like its resting header siblings even though aria-expanded stayed "true".
+   Highlight/HighlightText plus a CanvasText edge keeps the pressed state
+   visible without relying on colour. */
+@media (forced-colors: active) {
+    #artifacts-toggle-btn.active {
+        background: Highlight;
+        color: HighlightText;
+        border: 2px solid CanvasText;
+    }
+}
