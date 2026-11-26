@@ -1052,6 +1052,17 @@ body.compact-mode .message-avatar {
   flex-shrink: 0;
 }
 
+/* Text-attachment previews render the first lines of a user-supplied file in
+   a `<pre>`, whose UA default `white-space: pre` keeps every line at its full
+   intrinsic width. A single long line (minified JSON, base64 blob, log) widened
+   the row past the clipped `.attachment` card and its tail was unreachable at
+   narrow widths (WCAG 1.4.10). Wrap long lines inside the card while keeping
+   the preview's own line breaks and indentation. */
+.attachment-text .text-preview-content {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* Media attachments open the existing conversation transcript export through
    a labelled icon control, scoped to video/audio attachments only. */
 .attachment-transcript-btn {
