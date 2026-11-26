@@ -822,6 +822,12 @@
 
 .plexiscribe-comments-list {
   overflow-y: auto;
+  /* Reserve the global 6px scrollbar gutter up front. This is the
+     fixed-height comment-thread / reply scroll viewport; without a
+     stable gutter the bar pops in on first overflow and reflows every
+     comment row and reply action by 6px on classic-scrollbar platforms,
+     and encroaches on the padded right edge on overlay platforms. */
+  scrollbar-gutter: stable;
   padding: 8px;
 }
 
