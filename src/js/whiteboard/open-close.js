@@ -53,6 +53,7 @@ export function createOpenClose(ctx) {
   function minimapPointer(...a) { return ctx.minimapPointer(...a); }
   function scheduleMinimapDrag(...a) { return ctx.scheduleMinimapDrag(...a); }
   function toggleMinimap(...a) { return ctx.toggleMinimap(...a); }
+  function wireMinimapKeyboard(...a) { return ctx.wireMinimapKeyboard(...a); }
   function onKeyup(...a) { return ctx.onKeyup(...a); }
   function onCanvasDblClick(...a) { return ctx.onCanvasDblClick(...a); }
   function onKeydown(...a) { return ctx.onKeydown(...a); }
@@ -500,6 +501,8 @@ export function createOpenClose(ctx) {
         window.addEventListener("pointermove", onMove);
         window.addEventListener("pointerup", onUp);
       });
+      // Keyboard parity for the minimap viewport navigator (see minimap-notes.js).
+      wireMinimapKeyboard();
     }
 
     document.addEventListener("keydown", onKeydown);

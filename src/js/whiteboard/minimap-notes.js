@@ -4,6 +4,7 @@
 import { unionBounds } from "../whiteboard/arrange.js";
 import { sanitizeRemoteNote, REMOTE_LIMITS } from "./remote.js";
 import { setMinimapPressed } from "./minimap-aria.js";
+import { minimapPanFromKey, labelMinimap } from "./minimap-keyboard.js";
 
 /**
  * Clamp a fixed-position overlay coordinate so its measured box stays inside
@@ -165,6 +166,30 @@ export function createMinimapNotes(ctx) {
     minimapDragClientY = e && e.clientY;
     if (minimapDragFrame) return;
     minimapDragFrame = scheduleMinimapFrame(applyMinimapDrag);
+  }
+
+  /**
+   * Give the pointer-only minimap canvas a keyboard equivalent. Both builders
+   * (lifecycle.js and open-close.js) call this once, right after their
+   * pointerdown wiring, so the canvas is already in the DOM. The arrow-key
+   * path mutates the same live `state.view` object as minimapPointer and
+   * repaints both the board and the minimap canvas.
+   */
+  function wireMinimapKeyboard() {
+    var mini = $(MODAL_ID + "-minimap");
+    if (!mini || mini._minimapKeyboardWired) return;
+    mini._minimapKeyboardWired = true;
+    labelMinimap(mini);
+    mini.addEventListener("keydown", function (e) {
+      if (!e || e.altKey || e.ctrlKey || e.metaKey) return;
+      var next = minimapPanFromKey(state.view, e.key);
+      if (!next) return;
+      if (typeof e.preventDefault === "function") e.preventDefault();
+      state.view.panX = next.panX;
+      state.view.panY = next.panY;
+      redraw();
+      renderMinimap();
+    });
   }
 
   function toggleMinimap() {
@@ -340,6 +365,7 @@ export function createMinimapNotes(ctx) {
     scheduleMinimap,
     minimapPointer,
     scheduleMinimapDrag,
+    wireMinimapKeyboard,
     toggleMinimap,
     addNoteAt,
     openNotePopup,

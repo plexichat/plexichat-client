@@ -46,6 +46,7 @@ export function createLifecycle(ctx) {
   function minimapPointer(...a) { return ctx.minimapPointer(...a); }
   function scheduleMinimapDrag(...a) { return ctx.scheduleMinimapDrag(...a); }
   function toggleMinimap(...a) { return ctx.toggleMinimap(...a); }
+  function wireMinimapKeyboard(...a) { return ctx.wireMinimapKeyboard(...a); }
   function openNotePopup(...a) { return ctx.openNotePopup(...a); }
   function closeWhiteboard(...a) { return ctx.closeWhiteboard(...a); }
 
@@ -388,6 +389,9 @@ export function createLifecycle(ctx) {
         window.addEventListener("pointermove", onMove);
         window.addEventListener("pointerup", onUp);
       });
+      // The minimap canvas is also a keyboard-operable viewport navigator:
+      // tab to it and use arrows / Home to pan (see minimap-notes.js).
+      wireMinimapKeyboard();
     }
 
     document.addEventListener("keydown", onKeydown);
