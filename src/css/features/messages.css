@@ -476,7 +476,11 @@ body.compact-mode .message-avatar {
 
 .new-messages-count {
   background: var(--accent);
-  color: white;
+  /* This 11px bold unread count sits on the --accent fill. Literal white
+     ink measured 1.84-3.56:1 across every theme (below WCAG AA's 4.5:1),
+     while the label-on-accent token the other unread badges already use
+     clears AA in every theme. Keep the fill and pill geometry unchanged. */
+  color: var(--color-primary-contrast);
   font-size: var(--text-2xs);
   font-weight: bold;
   padding: 2px 6px;
