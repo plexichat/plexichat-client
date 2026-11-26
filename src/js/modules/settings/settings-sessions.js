@@ -204,7 +204,7 @@ async function loadPasskeys() {
         passkeyList.innerHTML = currentPasskeys.map(pk => `
             <div class="passkey-item" data-id="${escapeAttr(pk.id)}">
                 <div class="passkey-info">
-                    <div class="passkey-icon"><svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 1C8.13 1 5 4.13 5 8c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-3.26c1.81-1.27 3-3.36 3-5.74 0-3.87-3.13-7-7-7zm0 11c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3z"/></svg></div>
+                    <div class="passkey-icon"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 1C8.13 1 5 4.13 5 8c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-3.26c1.81-1.27 3-3.36 3-5.74 0-3.87-3.13-7-7-7zm0 11c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3z"/></svg></div>
                     <div class="passkey-details">
                         <span class="passkey-name">${escapeHtmlStr(pk.device_name || 'Unknown Device')}</span>
                         <span class="passkey-meta">${escapeHtmlStr(pk.device_type || 'Passkey')} • Added ${formatPasskeyCreatedAt(pk.created_at)}</span>

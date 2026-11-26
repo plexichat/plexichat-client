@@ -34,7 +34,7 @@ export function createSparkline(data, options = {}) {
     const values = (data || []).filter(v => typeof v === 'number' && !isNaN(v));
 
     if (values.length === 0) {
-        return '<svg class="plexisum-sparkline" width="' + safeWidth + '" height="' + safeHeight + '"></svg>';
+        return '<svg class="plexisum-sparkline" aria-hidden="true" width="' + safeWidth + '" height="' + safeHeight + '"></svg>';
     }
 
     const min = Math.min(...values);
@@ -77,7 +77,7 @@ function createLineSparkline(values, min, range, plotWidth, plotHeight, pad, col
     const areaPath = path + ' L' + points[points.length - 1].x.toFixed(1) + ',' + (pad + plotHeight) + 
         ' L' + points[0].x.toFixed(1) + ',' + (pad + plotHeight) + ' Z';
     
-    return '<svg class="plexisum-sparkline" width="' + width + '" height="' + height + '" viewBox="0 0 ' + width + ' ' + height + '">' +
+    return '<svg class="plexisum-sparkline" aria-hidden="true" width="' + width + '" height="' + height + '" viewBox="0 0 ' + width + ' ' + height + '">' +
         '<path d="' + areaPath + '" fill="' + color + '" opacity="0.15"/>' +
         '<path d="' + path + '" fill="none" stroke="' + color + '" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>' +
         '</svg>';
@@ -99,7 +99,7 @@ function createColumnSparkline(values, min, range, plotWidth, plotHeight, pad, c
             '" width="' + barWidth.toFixed(1) + '" height="' + Math.max(barHeight, 1).toFixed(1) + '" fill="' + color + '"/>';
     });
     
-    return '<svg class="plexisum-sparkline" width="' + width + '" height="' + height + '" viewBox="0 0 ' + width + ' ' + height + '">' +
+    return '<svg class="plexisum-sparkline" aria-hidden="true" width="' + width + '" height="' + height + '" viewBox="0 0 ' + width + ' ' + height + '">' +
         bars + '</svg>';
 }
 
@@ -126,7 +126,7 @@ function createWinLossSparkline(values, plotWidth, plotHeight, pad, color, width
         }
     });
     
-    return '<svg class="plexisum-sparkline" width="' + width + '" height="' + height + '" viewBox="0 0 ' + width + ' ' + height + '">' +
+    return '<svg class="plexisum-sparkline" aria-hidden="true" width="' + width + '" height="' + height + '" viewBox="0 0 ' + width + ' ' + height + '">' +
         '<line x1="' + pad + '" y1="' + midY + '" x2="' + (pad + plotWidth) + '" y2="' + midY + 
         '" stroke="#888" stroke-width="0.5"/>' +
         bars + '</svg>';
