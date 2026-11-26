@@ -104,6 +104,17 @@ export function makeMenuKeyboardOperable({
             open();
         }
     };
+    // A pointer click opens this menu by toggling `hidden` in the caller,
+    // which leaves focus on the trigger. The Escape / arrow listeners above
+    // live on the menu, so a click-opened menu was effectively mouse-only:
+    // keys went to the trigger and never reached the menu. Land focus on the
+    // first item whenever the menu is visible without focus inside it; the
+    // keyboard open path already focuses it and is a no-op here.
+    const onTriggerClick = () => {
+        if (menu.hidden || menu.contains(document.activeElement)) return;
+        previous = document.activeElement || trigger;
+        setActive(0);
+    };
     const onMenuKeydown = (event) => {
         const list = items();
         if (!list.length) return;
@@ -134,9 +145,11 @@ export function makeMenuKeyboardOperable({
         el.tabIndex = -1;
     });
     trigger.addEventListener('keydown', onTriggerKeydown);
+    trigger.addEventListener('click', onTriggerClick);
     menu.addEventListener('keydown', onMenuKeydown);
     return () => {
         trigger.removeEventListener('keydown', onTriggerKeydown);
+        trigger.removeEventListener('click', onTriggerClick);
         menu.removeEventListener('keydown', onMenuKeydown);
         if (bufferTimer) clearTimeout(bufferTimer);
     };
