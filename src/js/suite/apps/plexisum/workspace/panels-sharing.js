@@ -409,6 +409,7 @@ export function installSharingPanels(ctx) {
         const tr = document.createElement('tr');
         row.forEach((value) => {
             const cell = document.createElement(rIdx === 0 ? 'th' : 'td');
+            if (rIdx === 0) cell.scope = 'col';
             cell.textContent = value == null ? '' : String(value);
             tr.appendChild(cell);
         });
