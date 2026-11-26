@@ -664,7 +664,9 @@ body.compact-mode .message-avatar {
   color: var(--text-muted);
   margin-left: 6px;
   font-style: italic;
-  opacity: 0.7;
+  /* --text-muted already clears AA on --bg-secondary in every dark theme
+     (5.25-6.83:1). Compositing the whole label at 0.7 dragged the "(edited)"
+     marker down to 3.28-4.16:1; keep the token at full opacity instead. */
 }
 
 /* ==================== Message Actions ==================== */
