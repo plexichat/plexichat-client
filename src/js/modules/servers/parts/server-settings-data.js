@@ -404,7 +404,7 @@ function renderServerWebhooksList(serverId, webhooks) {
         const channel = (AppState.channels?.[serverId] || []).find(ch => String(ch.id) === String(w.channel_id));
         const avatarUrl = w.avatar_url ? getAuthenticatedMediaUrl(w.avatar_url) : '';
         const avatarHtml = avatarUrl
-            ? `<img src="${sanitizeUrl(avatarUrl)}" alt="" class="webhook-item-avatar">`
+            ? `<img src="${sanitizeUrl(avatarUrl)}" alt="${escapeAttribute(w.name || 'Webhook')} avatar" class="webhook-item-avatar">`
             : `<div class="webhook-item-avatar-fallback"><i class="ph ph-user"></i></div>`;
         const signedBadge = w.require_signed_deliveries
             ? '<span class="webhook-item-badge" title="Unsigned executions are rejected even with a valid token">Signed</span>'
