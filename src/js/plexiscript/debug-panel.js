@@ -380,9 +380,21 @@ export function createDebugPanel(ctx) {
   function renderDebugVars(panel) {
     var box = panel.querySelector(".plexiscript-debug-vars");
     if (!box) return;
-    box.innerHTML = "";
     var vars = state.debugState && state.debugState.vars ? state.debugState.vars : {};
+    // updateDebugOverlay() re-runs on every debugger step/resume/pause and on
+    // breakpoint changes, even when the observed locals are unchanged. The
+    // strip is a pure function of the locals (and the paused empty-state
+    // label), so skip teardown/rebuild on those unrelated syncs. Keep the key
+    // on the host so a rebuilt overlay cannot reuse it; force a rebuild if the
+    // strip was externally cleared.
     var keys = Object.keys(vars);
+    var key = JSON.stringify({
+      vars: keys.map(function (k) { return [k, String(vars[k])]; }),
+      paused: !!(state.debugState && state.debugState.paused),
+    });
+    if (key === box._varsRenderKey && box.firstChild) return;
+    box._varsRenderKey = key;
+    box.innerHTML = "";
     if (!keys.length) {
       box.textContent = state.debugState && state.debugState.paused ? "(no locals observed)" : "";
       return;
