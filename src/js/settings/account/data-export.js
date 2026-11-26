@@ -10,6 +10,7 @@
  */
 
 import { announceDataExportStatus, clearDataExportStatus, syncDataExportLiveOwner } from './data-export-live-status.js';
+import { openModal, closeModal } from '../../ui/modal.js';
 
 // One poll loop at a time; re-entering the panel must not stack intervals.
 let dataExportPollTimer = null;
@@ -208,6 +209,12 @@ export async function setupDataExport() {
     const introSlot = document.getElementById('data-export-intro');
 
     if (!requestBtn || !modal || !form || !list) return;
+
+    // Route every dismissal path through closeModal so the opener gets focus
+    // back instead of falling to <body>. openModal supplies dialog semantics,
+    // initial focus and the Tab trap when the dialog is shown below.
+    modal.querySelector('.modal-overlay')?.addEventListener('click', () => closeModal('data-export-modal'));
+    modal.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', () => closeModal('data-export-modal')));
 
     if (introSlot) {
         introSlot.innerHTML = '';
@@ -422,7 +429,7 @@ export async function setupDataExport() {
     requestBtn.addEventListener('click', () => {
         form.reset();
         if (error) error.textContent = '';
-        modal.classList.remove('hidden');
+        openModal('data-export-modal');
     });
 
     form.addEventListener('submit', async (e) => {
@@ -466,7 +473,7 @@ export async function setupDataExport() {
             if (typeof showToast === 'function') {
                 window.showToast('Export requested. We will notify you when it is ready.', 'success');
             }
-            modal.classList.add('hidden');
+            closeModal('data-export-modal');
             await refreshList();
         } catch {
             if (error) error.textContent = 'Failed to submit request';
