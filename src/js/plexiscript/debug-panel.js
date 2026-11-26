@@ -242,8 +242,16 @@ export function createDebugPanel(ctx) {
   function renderDebugBreakpoints(panel) {
     var box = panel.querySelector(".plexiscript-debug-bps");
     if (!box) return;
-    box.innerHTML = "";
     var bps = (state.breakpoints || []).slice().sort(function (a, b) { return a - b; });
+    // updateDebugOverlay() re-runs on every debugger step/resume/pause and on
+    // worker start, even when the breakpoint set is unchanged. The strip is a
+    // pure function of the sorted breakpoints, so skip tearing it down on
+    // those unrelated debug events. Keep the key on the host so a rebuilt
+    // overlay cannot reuse it; an externally cleared strip forces a rebuild.
+    var key = JSON.stringify(bps);
+    if (key === box._breakpointRenderKey && box.firstChild) return;
+    box._breakpointRenderKey = key;
+    box.innerHTML = "";
     if (!bps.length) {
       box.textContent = "None";
       return;
