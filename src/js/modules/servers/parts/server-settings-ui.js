@@ -49,6 +49,11 @@ import {
   clearFieldError,
 } from '../../../app/form-field-errors.js';
 
+import {
+  openModal,
+  closeModal,
+} from '../../../ui/modal.js';
+
 /** True when the user asked the OS to minimise non-essential motion. */
 function prefersReducedMotion() {
   return typeof window !== 'undefined'
@@ -702,15 +707,15 @@ function openServerSettings(server) {
         document.body.appendChild(modal);
         
         // Setup event handlers
-        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
+        modal.querySelector('.modal-overlay').addEventListener('click', () => closeModal('server-settings-modal'));
         modal.querySelectorAll('[data-close]').forEach(btn => {
-            btn.addEventListener('click', () => modal.classList.add('hidden'));
+            btn.addEventListener('click', () => closeModal('server-settings-modal'));
         });
         
         // ESC key to close
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape' && !modal.classList.contains('hidden')) {
-                modal.classList.add('hidden');
+                closeModal('server-settings-modal');
             }
         });
         
@@ -799,7 +804,7 @@ function openServerSettings(server) {
                 window.showToast('Failed to delete server: ' + (result.error.message || 'request failed'), 'error');
                 return;
             }
-            modal.classList.add('hidden');
+            closeModal('server-settings-modal');
         });
         
         // Server icon upload
@@ -1027,7 +1032,7 @@ function openServerSettings(server) {
         });
     }
 
-    modal.classList.remove('hidden');
+    openModal('server-settings-modal');
 }
 
 // ==================== Role Management ====================
