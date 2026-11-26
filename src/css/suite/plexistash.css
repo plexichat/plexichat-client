@@ -570,7 +570,7 @@
 
 .plexistash-view-item.is-active {
     background: var(--surface-selected);
-    color: var(--accent);
+    color: var(--accent-ink);
     font-weight: 600;
 }
 
