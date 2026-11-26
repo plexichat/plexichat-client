@@ -3,6 +3,7 @@
 // resolve late through `ctx` so initialization order never matters.
 import { unionBounds } from "../whiteboard/arrange.js";
 import { sanitizeRemoteNote, REMOTE_LIMITS } from "./remote.js";
+import { setMinimapPressed } from "./minimap-aria.js";
 
 /**
  * Clamp a fixed-position overlay coordinate so its measured box stays inside
@@ -143,7 +144,17 @@ export function createMinimapNotes(ctx) {
     var mini = $(MODAL_ID + "-minimap");
     if (mini) mini.classList.toggle("hidden", !state.minimapVisible);
     var btn = $(MODAL_ID + "-minimap-btn");
-    if (btn) btn.classList.toggle("active", state.minimapVisible);
+    if (btn) {
+      btn.classList.toggle("active", state.minimapVisible);
+      setMinimapPressed(btn, state.minimapVisible);
+    }
+    // The standard whiteboard template uses a suffixed id; keep its visual
+    // and ARIA pressed state in lockstep with the modular toggle as well.
+    var stdBtn = $(MODAL_ID + "-minimap-btn-std");
+    if (stdBtn) {
+      stdBtn.classList.toggle("active", state.minimapVisible);
+      setMinimapPressed(stdBtn, state.minimapVisible);
+    }
     if (state.minimapVisible) renderMinimap();
   }
 

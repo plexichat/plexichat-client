@@ -109,7 +109,7 @@ export function createLifecycle(ctx) {
          '<span class="whiteboard-toolbar-sep"></span>' +
          '<input type="file" id="' + MODAL_ID + '-image-file" accept="image/*" style="display:none">' +
          '<button id="' + MODAL_ID + '-image" class="whiteboard-tool-btn" title="Embed image" aria-label="Embed image"><i class="ph ph-image"></i></button>' +
-         '<button id="' + MODAL_ID + '-minimap-btn" class="whiteboard-tool-btn active" title="Toggle minimap" aria-label="Toggle minimap"><i class="ph ph-map-trifold"></i></button>' +
+         '<button id="' + MODAL_ID + '-minimap-btn" class="whiteboard-tool-btn active" title="Toggle minimap" aria-label="Toggle minimap" aria-pressed="true"><i class="ph ph-map-trifold"></i></button>' +
          '<span class="whiteboard-hint">Shift+click / drag: multi-select</span>' +
        '</div>' +
        '<div class="whiteboard-stage">' +
