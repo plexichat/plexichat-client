@@ -70,5 +70,9 @@ test('already-fixed embed and attachment surfaces remain intact', () => {
     assert.match(ruleBody(CSS, '.message-embed .embed-footer'), /font-size:\s*var\(--text-xs\)/, 'embed footer fix preserved');
     assert.match(ruleBody(CSS, '.message-embed.greyed-out'), /opacity:/, 'greyed-out invite fix preserved');
     assert.match(ruleBody(CSS, '.attachment-audio .audio-info audio'), /flex:\s*0 0 100%\s*;/, 'audio row fix preserved');
-    assert.match(ruleBody(CSS, '.attachment-pdf .pdf-info'), /display:\s*flex\b/, 'PDF filename row fix preserved');
+    assert.match(
+        CSS,
+        /\.attachment-pdf \.pdf-info[\s\S]{0,300}?\{\s*display:\s*flex\b/,
+        'PDF filename row fix preserved',
+    );
 });
