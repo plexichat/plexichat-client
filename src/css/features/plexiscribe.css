@@ -1515,6 +1515,13 @@
   background: rgb(99 102 241 / 0.14);
 }
 
+/* WCAG 1.4.1 - the active outline row shared the exact hover fill, so the
+   current heading was marked by hue alone. Add an inset left bar (a shape
+   cue) while leaving every colour token and the hover state untouched. */
+.plexiscribe-outline-list .plexiscribe-toc-row.active {
+  box-shadow: inset 3px 0 0 var(--accent, #6366f1);
+}
+
 .plexiscribe-outline-list .plexiscribe-toc-row.active a {
   color: var(--accent);
 }
