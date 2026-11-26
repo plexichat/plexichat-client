@@ -239,6 +239,58 @@ export function normalizeThreadTimestamp(ts) {
 }
 
 /**
+ * Bounded LRU of formatted thread-message timestamps.
+ *
+ * `refreshThreadMessages()` re-renders up to 50 rows whenever a thread is
+ * opened or a reply is sent. Every row used to call
+ * `Date.prototype.toLocaleString`, which constructs a fresh Intl.DateTimeFormat
+ * on each call, so an unchanged thread re-did that constructor work for all of
+ * its messages on every pass. The label is a pure function of the already
+ * normalized numeric stamp, so it is cached by that scalar key -- never by
+ * message content, author, or any other user data. The cache is capped and LRU,
+ * holds no user/session data, and locale/timezone are page-lifetime constants
+ * (the same assumption as ui/format.js). `clearThreadTimestampCache()` is the
+ * reset seam for the rare locale change.
+ */
+export const THREAD_TIMESTAMP_CACHE_CAP = 256;
+export const threadTimestampCache = new Map();
+export const threadTimestampStats = { hits: 0, misses: 0, evictions: 0 };
+
+/** Diagnostics/maintenance seam: drop every cached thread timestamp label. */
+export function clearThreadTimestampCache() {
+    threadTimestampCache.clear();
+    threadTimestampStats.hits = 0;
+    threadTimestampStats.misses = 0;
+    threadTimestampStats.evictions = 0;
+}
+
+/** Format a thread message timestamp, reusing a bounded cached label. */
+export function formatThreadTimestamp(ts) {
+    const date = normalizeThreadTimestamp(ts);
+    const ms = date.getTime();
+    if (!Number.isFinite(ms)) return 'Invalid Date';
+    const key = String(ms);
+    const hit = threadTimestampCache.get(key);
+    if (hit !== undefined) {
+        threadTimestampStats.hits += 1;
+        threadTimestampCache.delete(key);
+        threadTimestampCache.set(key, hit); // most-recently-used at the tail
+        return hit;
+    }
+    threadTimestampStats.misses += 1;
+    const label = date.toLocaleString();
+    if (threadTimestampCache.size >= THREAD_TIMESTAMP_CACHE_CAP) {
+        const oldest = threadTimestampCache.keys().next().value;
+        if (oldest !== undefined) {
+            threadTimestampCache.delete(oldest);
+            threadTimestampStats.evictions += 1;
+        }
+    }
+    threadTimestampCache.set(key, label);
+    return label;
+}
+
+/**
  * Run a thread action and report its outcome.
  *
  * PlexiAPI.request resolves with ``{error}`` rather than throwing, so an action
@@ -609,7 +661,7 @@ async function refreshThreadMessages() {
         if (res.error) { container.innerHTML = `<div class="empty-state"><p>Failed to load: ${escapeHtml(res.error.message)}</p></div>`; return; }
         const msgs = Array.isArray(res) ? res : (res.messages||res.results||[]);
         if (msgs.length===0) { container.innerHTML='<div class="empty-state"><p>No messages yet</p></div>'; return; }
-        container.innerHTML = msgs.map(m=>{ const _d = normalizeThreadTimestamp(m.created_at||m.timestamp||0); return `<div class="thread-msg"><div class="thread-msg-author">${escapeHtml(m.author_username||m.author_name||'Unknown')}</div><div class="thread-msg-content">${escapeHtml(m.content||'')}</div><div class="thread-msg-time">${_d.toLocaleString()}</div></div>`; }).join('');
+        container.innerHTML = msgs.map(m=>{ const time = formatThreadTimestamp(m.created_at||m.timestamp||0); return `<div class="thread-msg"><div class="thread-msg-author">${escapeHtml(m.author_username||m.author_name||'Unknown')}</div><div class="thread-msg-content">${escapeHtml(m.content||'')}</div><div class="thread-msg-time">${time}</div></div>`; }).join('');
         container.scrollTop = container.scrollHeight;
     } catch(e){ container.innerHTML = `<div class="empty-state"><p>Failed to load: ${escapeHtml(e.message)}</p></div>`; }
 }
