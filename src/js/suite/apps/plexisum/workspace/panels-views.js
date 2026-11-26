@@ -186,7 +186,7 @@ export function installViewPanels(ctx) {
                     <div class="plexisum-comment-list"></div>
                     <hr>
                     <div class="plexisum-comment-form">
-                        <textarea class="comment-body" rows="3" placeholder="Write a comment…"></textarea>
+                        <textarea class="comment-body" rows="3" aria-label="Comment" placeholder="Write a comment…"></textarea>
                         <button type="button" class="btn btn-primary btn-sm comment-add">Add comment</button>
                     </div>
                 </div>
