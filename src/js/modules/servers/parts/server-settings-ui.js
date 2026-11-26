@@ -96,7 +96,7 @@ function openServerSettings(server) {
                 <div class="server-settings-layout">
                     <aside class="server-settings-sidebar" aria-label="Server settings sidebar">
                         <div class="server-settings-header">
-                            <h3 id="settings-server-name">Server Settings</h3>
+                            <h2 id="settings-server-name">Server Settings</h2>
                         </div>
                         <nav class="server-settings-nav" aria-label="Server settings">
                             <button class="settings-tab active" data-tab="overview" title="General server settings" aria-selected="true">Overview</button>

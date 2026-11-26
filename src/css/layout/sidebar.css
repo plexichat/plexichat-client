@@ -635,7 +635,7 @@
     margin-bottom: 12px;
 }
 
-.server-settings-header h3 {
+.server-settings-header h2 {
     font-size: var(--text-sm);
     font-weight: 600;
     color: var(--text-primary);
