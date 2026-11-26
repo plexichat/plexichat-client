@@ -760,6 +760,12 @@ body.compact-mode .message-avatar {
 
 .reaction.me:hover {
   background: rgb(var(--accent-rgb), 0.24);
+  /* The generic `.reaction:hover` border cue is overridden here: `.reaction.me`
+     has equal specificity and comes later, so hovering one of the viewer's own
+     chips only deepened the fill tint. Switch the solid border to dashed as a
+     shape cue that survives greyscale/low-contrast themes; the accent colour
+     tokens and the check glyph are untouched. */
+  border-style: dashed;
 }
 
 /* WCAG 1.4.1 - "this is your reaction" was signalled only by the accent
