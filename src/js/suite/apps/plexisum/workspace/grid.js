@@ -1289,8 +1289,15 @@ function formulaAtAddress(addressText) {
     function renderRowHeaderStrip() {
         const host = root.querySelector('.plexisum-row-headers');
         if (!host) return;
-        host.innerHTML = '';
+        // loadViewport() re-runs after unrelated presence/remote deltas, and
+        // the row headers are a pure function of the visible row count. Keep
+        // the key on the host so a rebuilt surface cannot reuse it, and force
+        // a rebuild when the strip was externally cleared.
         const count = Math.max(1, Math.min(state.rowCount || 50, 200));
+        const key = JSON.stringify([count]);
+        if (key === host._rowHeaderRenderKey && host.firstChild) return;
+        host._rowHeaderRenderKey = key;
+        host.innerHTML = '';
         for (let row = 0; row < count; row += 1) {
             const header = document.createElement('div');
             header.className = 'plexisum-row-header';
