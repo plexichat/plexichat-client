@@ -7,6 +7,7 @@ import { setStatus } from './ui.js';
 import { elements } from './ui.js';
 import { renderBulkActionBar, runBulkAction } from './bulk-actions.js';
 import { makeMenuKeyboardOperable } from './keyboard-menu.js';
+import { formatSuiteCardDate } from './card-date.js';
 // Suite home and feed rendering: the app grid, jump-back-in, recents, the
 // activity feeds, and the per-card Stash action menu.
 
@@ -220,7 +221,7 @@ export function renderRecent(items = state.recent) {
 
         const status = document.createElement('span');
         status.className = 'plexisuite-recent-status';
-        status.textContent = item.updatedAt ? new Date(item.updatedAt).toLocaleDateString() : '';
+        status.textContent = item.updatedAt ? formatSuiteCardDate(item.updatedAt) : '';
         card.appendChild(status);
         recentGrid.appendChild(card);
     }
@@ -268,7 +269,7 @@ export function renderFeedItems(items, grid, status, emptyTitle, emptyDetail, ic
         const value = Number(item.updatedAt || item.createdAt);
         if (Number.isFinite(value) && value > 0) {
             timestamp.dateTime = new Date(value).toISOString();
-            timestamp.textContent = new Date(value).toLocaleDateString();
+            timestamp.textContent = formatSuiteCardDate(value);
         }
         card.appendChild(timestamp);
         if (manifest && isAppOpenable(appIndex.appFor(manifest))) {
@@ -349,7 +350,7 @@ export function renderJumpBackIn() {
         const value = Number(item.updatedAt || item.createdAt);
         if (Number.isFinite(value) && value > 0) {
             stamp.dateTime = new Date(value).toISOString();
-            stamp.textContent = new Date(value).toLocaleDateString();
+            stamp.textContent = formatSuiteCardDate(value);
         }
         meta.appendChild(stamp);
         card.append(icon, copy, meta);
