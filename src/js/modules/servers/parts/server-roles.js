@@ -192,7 +192,7 @@ function createRoleModal() {
                     </div>
                 </div>
 
-                <div class="error-message" id="role-error"></div>
+                <div class="error-message" id="role-error" role="alert" aria-live="assertive"></div>
                 <div class="modal-actions">
                     <button type="button" class="btn btn-secondary" data-close>Cancel</button>
                     <button type="submit" class="btn btn-primary">Save</button>
