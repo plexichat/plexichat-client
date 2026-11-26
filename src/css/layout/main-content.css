@@ -327,3 +327,34 @@
     color: var(--text-muted);
     font-size: var(--text-sm);
 }
+
+/* ==================== Timed-out composer state ==================== */
+/* updateMessageInputStatus() (src/js/modules/servers/parts/server-channels-menus.js)
+   disables the message input, adds .timed-out to #message-input-container and
+   inserts a bare <div class="timeout-notice"> immediately before the input.
+   The container is a flex row (components/inputs.css), so with no CSS rule
+   anywhere in the tree the notice became an unstyled inline flex item beside
+   the disabled input — default body ink, no warning treatment, no separation —
+   and .timed-out had no visible effect at all. Lay the notice out as a
+   full-width banner above the composer and give the container a warning rail.
+   Every colour and space comes from a themed token so all palettes stay
+   readable; the edit-mode rail (.editing-mode) is left untouched. */
+.message-input-container.timed-out {
+    border-top: none;
+    box-shadow: inset 0 2px 0 color-mix(in srgb, var(--warning) 70%, transparent);
+}
+
+.message-input-container.timed-out .timeout-notice {
+    flex: 1 1 100%;
+    order: -1;
+    display: block;
+    width: 100%;
+    margin: 0 0 var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border));
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--warning) 10%, var(--bg-secondary));
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+}
