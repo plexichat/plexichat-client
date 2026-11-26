@@ -6,6 +6,35 @@
 import { MAX_ROWS, MAX_COLUMNS, columnLabel, cellKey, decodeCellKey, cellAddress, rawCellText } from '../sheet-coords.js';
 import { smartDisplayValue } from '../client-formulas.js';
 import { rovingTabindex } from './a11y.js';
+/**
+ * Coalesce a burst of events into at most one callback per animation frame.
+ * Holds only a scalar frame id; no DOM or timers are retained between calls.
+ */
+export function createFrameCoalescer(callback) {
+    let frame = 0;
+    return {
+        schedule() {
+            if (frame) return;
+            const raf = globalThis.requestAnimationFrame;
+            if (typeof raf !== 'function') {
+                callback();
+                return;
+            }
+            frame = raf(() => {
+                frame = 0;
+                callback();
+            });
+        },
+        cancel() {
+            if (frame && typeof globalThis.cancelAnimationFrame === 'function') {
+                globalThis.cancelAnimationFrame(frame);
+            }
+            frame = 0;
+        },
+        get pending() { return frame !== 0; },
+    };
+}
+
 export function installRender(ctx) {
     const { handle, state, runtime, cellEls, banner, title, address, input, sheetTabs, gridWrap, api, live } = ctx;
     // ── data + rendering ─────────────────────────────────────────────────
@@ -193,4 +222,12 @@ export function installRender(ctx) {
         gridWrap.appendChild(live.fillHandle);
     }
     Object.assign(api, { loadSheet, renderSheetTabs, updateDirtyUi, paintCell, paintAll, buildGrid, rangeBounds, paintSelection, positionFillHandle, selectCell, moveSelection, cellFromEvent, ensureFillHandle });
+
+
+    // The scroll handler used to call api.positionFillHandle() on every
+    // event; that reads layout twice via getBoundingClientRect(). Coalesce a
+    // whole scroll burst into one frame so the measurement runs at most once
+    // per paint.
+    const fillHandleScroll = createFrameCoalescer(() => api.positionFillHandle());
+    gridWrap.addEventListener('scroll', () => fillHandleScroll.schedule(), { passive: true });
 }

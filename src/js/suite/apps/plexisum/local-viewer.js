@@ -200,7 +200,7 @@ export function mountLocalPlexisum(container, {
     const gridWrap = document.createElement('div');
     gridWrap.className = 'plexisum-local-grid';
     root.appendChild(gridWrap);
-    gridWrap.addEventListener('scroll', () => api.positionFillHandle());
+    // Fill-handle scroll listener now lives in installRender(), coalesced.
 
     // Fill-drag handle anchored to the selection's bottom-right corner. It is
     // (re)created inside buildGrid because setting gridWrap.innerHTML destroys
