@@ -1,4 +1,4 @@
-import { stringifySnowflakeIds, normalizeIceServers } from './ids.js';
+import { stringifySnowflakeIds, normalizeIceServers, redactVoiceCredentialsForLog } from './ids.js';
 // Voice state and the method groups merged onto VoiceManager by voice.js.
 // Signalling, speaking detection and reconnects.
 
@@ -80,7 +80,7 @@ handleQualityUpdate(data) {
     },
 
 handleVoiceServerUpdate(data) {
-        console.log('Voice server update received:', data);
+        console.log('Voice server update received:', redactVoiceCredentialsForLog(data));
 
         // The join is acknowledged: stop the watchdog that would otherwise
         // tear the channel down on a slow but working connection.

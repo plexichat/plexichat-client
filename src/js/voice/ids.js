@@ -84,3 +84,35 @@ export function stringifySnowflakeIds(value) {
     }
     return value;
 }
+
+
+/**
+ * Log-safe view of a voice gateway frame.
+ *
+ * VOICE_SERVER_UPDATE frames arrive over the websocket carrying the ICE list
+ * handed to RTCPeerConnection. Each TURN entry holds short-lived `username` /
+ * `credential` secrets minted for this session; logging the raw frame
+ * (CWE-532) hands them to any script or extension running in the page. Return
+ * a shallow copy with those fields masked. The original object is never
+ * mutated, so the caller can still pass the real values to WebRTC.
+ * @param {*} data
+ * @returns {*} a copy safe to hand to console
+ */
+export function redactVoiceCredentialsForLog(data) {
+    if (!data || typeof data !== 'object') return data;
+    const safe = { ...data };
+    if (Array.isArray(data.ice_servers)) {
+        safe.ice_servers = data.ice_servers.map((entry) => {
+            if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return entry;
+            const safeEntry = { ...entry };
+            if (Object.prototype.hasOwnProperty.call(safeEntry, 'username')) {
+                safeEntry.username = '[REDACTED]';
+            }
+            if (Object.prototype.hasOwnProperty.call(safeEntry, 'credential')) {
+                safeEntry.credential = '[REDACTED]';
+            }
+            return safeEntry;
+        });
+    }
+    return safe;
+}

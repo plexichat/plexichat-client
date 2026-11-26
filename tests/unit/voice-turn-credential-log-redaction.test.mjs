@@ -1,0 +1,56 @@
+// Regression: handleVoiceServerUpdate() logged the raw VOICE_SERVER_UPDATE
+// gateway frame to the browser console. That frame carries the ICE/TURN list,
+// whose entries include short-lived `username` / `credential` secrets minted
+// for the session. Mirroring them to console hands the secret to any in-page
+// script or extension (CWE-532). Scalar/string assertions only — no DOM diffs.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { redactVoiceCredentialsForLog } from '../../src/js/voice/ids.js';
+
+const TURN_USER = 'turn-user-1A2b3C4d5E6f';
+const TURN_CRED = 'turn-cred-9Z8y7X6w5V4u';
+
+test('TURN username and credential are masked in the log-safe view', () => {
+    const frame = {
+        session_id: 'voice-session-1',
+        ice_servers: [
+            { urls: 'stun:stun.example.org:3478' },
+            { urls: 'turn:turn.example.org:3478', username: TURN_USER, credential: TURN_CRED, credentialType: 'password' },
+        ],
+        peers: ['7', '8'],
+    };
+    const safe = redactVoiceCredentialsForLog(frame);
+    const text = JSON.stringify(safe);
+    assert.equal(text.includes(TURN_USER), false, 'TURN username leaked into log view');
+    assert.equal(text.includes(TURN_CRED), false, 'TURN credential leaked into log view');
+    assert.equal(safe.ice_servers[1].username, '[REDACTED]');
+    assert.equal(safe.ice_servers[1].credential, '[REDACTED]');
+    assert.equal(safe.ice_servers[1].credentialType, 'password', 'non-secret field preserved');
+    assert.equal(safe.ice_servers[0].urls, 'stun:stun.example.org:3478');
+    assert.equal(safe.session_id, 'voice-session-1');
+    assert.deepEqual(safe.peers, ['7', '8']);
+});
+
+test('the original frame keeps real credentials for WebRTC (no in-place mutation)', () => {
+    const frame = { ice_servers: [{ urls: 'turn:turn.example.org:3478', username: TURN_USER, credential: TURN_CRED }] };
+    const safe = redactVoiceCredentialsForLog(frame);
+    assert.notEqual(safe, frame);
+    assert.equal(frame.ice_servers[0].credential, TURN_CRED);
+    assert.equal(frame.ice_servers[0].username, TURN_USER);
+});
+
+test('handleVoiceServerUpdate never logs the raw gateway frame', () => {
+    const source = readFileSync(new URL('../../src/js/voice/session.js', import.meta.url), 'utf8');
+    const offenders = [];
+    source.split('\n').forEach((line, i) => {
+        if (/^\s*\/\//.test(line)) return;
+        if (/console\.(log|warn|error|debug)\s*\(/.test(line)
+            && /\bdata\b/.test(line)
+            && !/redactVoiceCredentialsForLog\(data\)/.test(line)) {
+            offenders.push(`${i + 1}: ${line.trim()}`);
+        }
+    });
+    assert.deepEqual(offenders, [], `raw voice gateway frame logged:\n${offenders.join('\n')}`);
+});
