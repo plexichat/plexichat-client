@@ -1819,6 +1819,46 @@ body.compact-mode .message-avatar {
   text-overflow: ellipsis;
 }
 
+/* Live slash-command autocomplete. listeners-composer.js emits
+   `.autocomplete-menu.slash-command-menu` with `.autocomplete-item` rows
+   (toggling `.selected`) and a `.slash-command-empty` row. None of those
+   classes had a CSS rule anywhere in the committed tree — the legacy
+   `.slash-autocomplete*` rules above are never emitted — so the popup
+   rendered as a bare, borderless, background-less list with no row padding
+   and no hover/selection cue. Style the classes that are actually emitted,
+   using only design tokens so every theme gets a distinct floating surface. */
+.slash-command-menu {
+  max-height: 240px;
+  overflow-y: auto;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-menu);
+  z-index: var(--z-dropdown);
+  padding: var(--space-1);
+}
+
+.slash-command-menu .autocomplete-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: background var(--transition);
+}
+
+.slash-command-menu .autocomplete-item:hover,
+.slash-command-menu .autocomplete-item.selected {
+  background: var(--bg-hover);
+}
+
+.slash-command-menu .slash-command-empty {
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
 /* OAuth consent modal */
 .oauth-scopes {
   display: flex;
