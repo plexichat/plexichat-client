@@ -6,7 +6,7 @@ import * as bookmarks from './bookmarks.js';
 import * as scheduled from './scheduled.js';
 import * as forward from './forward.js';
 import * as profile from './profile.js';
-import * as reports from './reports.js';
+import { reports } from './lazy-reports.js';
 import * as onboarding from './onboarding.js';
 import * as thread from './thread.js';
 import * as push from './push.js';
