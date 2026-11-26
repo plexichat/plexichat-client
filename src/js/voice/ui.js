@@ -127,6 +127,12 @@ _removePttListeners() {
 _showParticipantContextMenu(e, peerId) {
         e.preventDefault();
         this._hideParticipantContextMenu();
+        // Capture the invoking control before focus moves into the menu. A
+        // role="menu" is not in the tab order, so Escape is the way out; the
+        // hide path must hand focus back instead of dropping it on <body>.
+        const active = document.activeElement;
+        const opener = active && active !== document.body &&
+            typeof active.focus === 'function' ? active : null;
 
         const menu = document.createElement('div');
         menu.id = 'voice-context-menu';
@@ -236,6 +242,7 @@ _showParticipantContextMenu(e, peerId) {
         // and screen-reader users are left on the right-clicked participant and
         // have to tab through the rest of the page to reach these items.
         menu.querySelector('[role="menuitem"]')?.focus();
+        this._contextMenuPreviousFocus = opener;
 
         this._contextMenuDismissHandler = (ev) => {
             if (!menu.contains(ev.target)) {
@@ -263,6 +270,10 @@ _showParticipantContextMenu(e, peerId) {
     },
 
     _hideParticipantContextMenu() {
+        // Remember the opener before clearing state: Escape, outside-click and
+        // mute/profile dismissal must not leave focus on the removed menu node.
+        const previous = this._contextMenuPreviousFocus || null;
+        this._contextMenuPreviousFocus = null;
         // Cancel a pending bind first, otherwise it attaches a listener after
         // this cleanup has already run.
         if (this._contextMenuBindTimer) {
@@ -278,6 +289,12 @@ _showParticipantContextMenu(e, peerId) {
         if (this._contextMenuKeyHandler) {
             document.removeEventListener('keydown', this._contextMenuKeyHandler);
             this._contextMenuKeyHandler = null;
+        }
+        // Restore focus only while the opener is still connected: a reconnect
+        // can remove the participant row before hide() runs.
+        if (previous && typeof previous.focus === 'function' &&
+            typeof document.contains === 'function' && document.contains(previous)) {
+            previous.focus();
         }
     },
 
