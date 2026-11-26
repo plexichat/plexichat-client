@@ -5,6 +5,7 @@
 
 import { currentUser } from '../state.js';
 import { PlexiAPI } from '../../api.js';
+import { openModal, closeModal } from '../../ui/modal.js';
 
 /**
  * Sets up the delete account functionality
@@ -21,6 +22,12 @@ export function setupDeleteAccount() {
 
     if (!deleteBtn || !modal || !form) return;
 
+    // Cancel and backdrop dismissals must hand focus back to the opener too.
+    // The generic settings close handler only toggles .hidden, which drops
+    // keyboard users on <body> after a destructive confirmation.
+    modal.querySelector('.modal-overlay')?.addEventListener('click', () => closeModal('delete-account-modal'));
+    modal.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', () => closeModal('delete-account-modal')));
+
     deleteBtn.addEventListener('click', () => {
         form.reset();
         error.textContent = '';
@@ -29,7 +36,11 @@ export function setupDeleteAccount() {
             twofaGroup.style.display = currentUser?.totp_enabled ? 'block' : 'none';
         }
 
-        modal.classList.remove('hidden');
+        // Route the destructive confirmation through the shared modal stack so
+        // it is announced as a named dialog, receives initial focus and traps
+        // Tab. A raw .hidden toggle left focus stranded on <body>.
+        openModal('delete-account-modal');
+        document.getElementById('delete-password')?.focus();
     });
 
     form.addEventListener('submit', async (e) => {
@@ -62,7 +73,7 @@ export function setupDeleteAccount() {
                 submitBtn.textContent = 'Confirm Deletion';
             } else {
                 window.showToast('Account scheduled for deletion. Logging out...', 'success');
-                modal.classList.add('hidden');
+                closeModal('delete-account-modal');
 
                 setTimeout(() => {
                     try {

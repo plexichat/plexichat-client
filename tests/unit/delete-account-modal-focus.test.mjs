@@ -1,0 +1,56 @@
+/**
+ * A11y regression: the Delete Account dialog (#delete-account-modal, set up in
+ * settings/account/delete.js) used to open via a raw .hidden class toggle: no
+ * dialog role/name, no focus move into it and no focus restore on dismissal.
+ * Keyboard / screen-reader users were stranded on <body>. It now routes through
+ * the shared openModal/closeModal stack, which supplies dialog semantics,
+ * initial focus, a Tab trap and opener focus restore.
+ * Scalar / attribute assertions only; no happy-dom DOM deep-diff.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const SRC = new URL('../../src/js/settings/account/delete.js', import.meta.url);
+function code() { return readFileSync(SRC, 'utf8'); }
+
+function setupBody() {
+  const src = code();
+  const at = src.indexOf('export function setupDeleteAccount() {');
+  assert.notEqual(at, -1, 'setupDeleteAccount must be defined');
+  const brace = src.indexOf('{', at);
+  let depth = 0;
+  for (let i = brace; i < src.length; i++) {
+    if (src[i] === '{') depth++;
+    else if (src[i] === '}') {
+      depth--;
+      if (depth === 0) return src.slice(brace, i + 1);
+    }
+  }
+  assert.fail('unterminated setupDeleteAccount function');
+}
+
+test('delete.js imports the shared modal helpers', () => {
+  const src = code();
+  assert.match(src, /import\s*\{[^}]*\bopenModal\b[^}]*\}\s*from\s*['"][^'"]*ui\/modal\.js['"]/,
+    'openModal is imported from ui/modal.js');
+  assert.match(src, /import\s*\{[^}]*\bcloseModal\b[^}]*\}\s*from\s*['"][^'"]*ui\/modal\.js['"]/,
+    'closeModal is imported from ui/modal.js');
+});
+
+test('Delete Account dialog opens through openModal so focus enters the dialog', () => {
+  const body = setupBody();
+  assert.match(body, /openModal\(['"]delete-account-modal['"]\)/,
+    'open routes through openModal (role, aria-modal, name, initial focus)');
+  assert.doesNotMatch(body, /classList\.remove\(['"]hidden['"]\)/,
+    'no raw hidden toggle that skips focus management');
+});
+
+test('Delete Account dismissals restore focus via closeModal', () => {
+  const body = setupBody();
+  const closes = body.match(/closeModal\(['"]delete-account-modal['"]\)/g) || [];
+  assert.ok(closes.length >= 3,
+    'overlay, close buttons and successful-submit paths all route through closeModal');
+  assert.doesNotMatch(body, /classList\.add\(['"]hidden['"]\)/,
+    'no raw hidden toggle that drops focus to <body>');
+});
