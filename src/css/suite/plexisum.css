@@ -428,7 +428,7 @@
     padding: 2px 8px;
     border-radius: 999px;
     background: var(--accent-soft, var(--bg-hover));
-    color: var(--accent);
+    color: var(--accent-ink);
     border: 1px solid var(--border);
 }
 
