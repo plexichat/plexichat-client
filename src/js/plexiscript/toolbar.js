@@ -61,7 +61,7 @@ export function createToolbar(ctx) {
     }
 
     return (
-      '<div class="plexiscript-toolbar" id="' + MODAL_ID + '-toolbar">' +
+      '<div class="plexiscript-toolbar" id="' + MODAL_ID + '-toolbar" role="toolbar" aria-label="Editor toolbar">' +
         '<div class="plexiscript-toolbar-group">' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-undo" title="Undo (Ctrl+Z)" aria-label="Undo (Ctrl+Z)"><i class="ph ph-arrow-counter-clockwise"></i></button>' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo (Ctrl+Shift+Z)"><i class="ph ph-arrow-clockwise"></i></button>' +
