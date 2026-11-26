@@ -791,6 +791,8 @@
 }
 
 .plexiboard-template {
+    /* Anchor the Phosphor check glyph pinned to the active card corner. */
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -813,6 +815,23 @@
 .plexiboard-template.is-active {
     border-color: #b78bff;
     background: rgb(175 122 255 / 0.1);
+}
+
+/* WCAG 1.4.1: the chosen PlexiBoard template was marked only by its accent
+   border and background wash. Hover paints the same purple edge, and each
+   template's icon is identical whether active or not (aria-pressed only helps
+   assistive tech), so a greyscale or colour-blind reader could not tell which
+   template was selected. Pin a small Phosphor check glyph to the chosen card
+   as a shape cue; leave every original colour token intact. */
+.plexiboard-template.is-active::after {
+    content: "\f33e";
+    font-family: Phosphor, sans-serif;
+    position: absolute;
+    top: var(--space-xs);
+    right: var(--space-xs);
+    font-size: var(--text-xs);
+    color: var(--accent-ink);
+    line-height: 1;
 }
 
 .plexiboard-template:disabled {
