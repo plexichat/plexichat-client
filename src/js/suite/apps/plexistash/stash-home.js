@@ -757,6 +757,11 @@ export function renderStashDashboard({
     selectionBar.hidden = true;
     const selectionText = document.createElement('strong');
     selectionText.dataset.stashSelectionText = '';
+    // The retained "N selected" counter is a status indicator: give it a role
+    // and a polite live region so the update path in home-view.js announces
+    // selection changes instead of only repainting the number (WCAG 4.1.3).
+    selectionText.setAttribute('role', 'status');
+    selectionText.setAttribute('aria-live', 'polite');
     selectionText.textContent = `${selectedCount} selected`;
     const selectionActions = document.createElement('div');
     selectionActions.className = 'plexistash-selection-actions';
