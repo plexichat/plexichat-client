@@ -82,6 +82,13 @@ window.MessageScroller = window.MessageScroller || (function() {
                     if (withCount) {
                         const count = document.createElement("span");
                         count.className = "new-messages-count";
+                        // The pill is the only cue for how many new messages arrived while the
+                        // user scrolled up. Its parent button has a static aria-label that masks
+                        // its subtree, so give the count its own live status role and keep a
+                        // spoken label in sync (see MessageState.incrementUnreadBelow).
+                        count.setAttribute("role", "status");
+                        count.setAttribute("aria-live", "polite");
+                        count.setAttribute("aria-atomic", "true");
                         btn.appendChild(count);
                     }
                     container.appendChild(btn);
@@ -196,7 +203,16 @@ window.MessageScroller = window.MessageScroller || (function() {
                 const nearTop = container.scrollTop < 100;
 
                 if (nearBottom) {
-                    document.getElementById("scroll-to-bottom-btn")?.classList.add("hidden");
+                    const scrollBtn = document.getElementById("scroll-to-bottom-btn");
+                    if (scrollBtn) {
+                        scrollBtn.classList.add("hidden");
+                        const countEl = scrollBtn.querySelector(".new-messages-count");
+                        if (countEl) {
+                            countEl.textContent = "";
+                            countEl.removeAttribute("aria-label");
+                        }
+                        scrollBtn.setAttribute("aria-label", "Scroll to bottom");
+                    }
                     AppState.unreadBelowCount = 0;
                     
                     const channelId = AppState.currentChannel?.id;

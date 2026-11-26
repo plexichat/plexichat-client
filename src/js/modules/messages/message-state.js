@@ -1317,8 +1317,16 @@ window.MessageState = window.MessageState || (function() {
             if (!scrollBtn || scrollBtn.classList.contains("hidden")) return;
             AppState.unreadBelowCount = (AppState.unreadBelowCount || 0) + 1;
             const countEl = scrollBtn.querySelector(".new-messages-count");
-            if (countEl && AppState.unreadBelowCount > 0) {
-                countEl.textContent = AppState.unreadBelowCount > 99 ? "99+" : AppState.unreadBelowCount;
+            const count = AppState.unreadBelowCount;
+            if (countEl && count > 0) {
+                countEl.textContent = count > 99 ? "99+" : count;
+                // The button's static aria-label ("Scroll to bottom") masks its subtree,
+                // so the visual count was silent to assistive tech. Name the exact count
+                // on both the live status span and the focusable button, keeping each in
+                // step with the value shown on screen at every count change.
+                const label = `${count} new message${count === 1 ? "" : "s"} below`;
+                countEl.setAttribute("aria-label", label);
+                scrollBtn.setAttribute("aria-label", `Scroll to bottom, ${label}`);
             }
         }
     };
