@@ -140,6 +140,10 @@
     right: 16px;
     z-index: 30;
     width: 320px;
+    /* Right-anchored at `right: 16px`; a viewport narrower than the fixed
+       320px box pushes its left edge off-screen. `.plexisum-panel` caps its
+       own width, but this later-loaded rule overrides it, so cap it here. */
+    max-width: calc(100vw - 32px);
     max-height: 420px;
     overflow-y: auto;
     padding: 12px;
