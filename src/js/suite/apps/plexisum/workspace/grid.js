@@ -929,6 +929,7 @@ async function mountUniver() {
         retryHost.innerHTML = '';
         const retryContainer = document.createElement('div');
         retryContainer.className = 'plexisum-grid-loading';
+        retryContainer.setAttribute('role', 'alert');
         retryContainer.style.display = 'flex';
         retryContainer.style.flexDirection = 'column';
         retryContainer.style.alignItems = 'center';
