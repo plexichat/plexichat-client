@@ -955,7 +955,11 @@
 
 .data-export-intro-copy {
     margin: 0 0 var(--space-sm);
-    color: var(--text, #e5e7eb);
+    /* `--text` is not declared by any theme, so its fixed light-grey
+       fallback always won: the intro copy sat at ~1.3:1 on the light
+       theme's white card. Use the themed page ink so it clears AA in
+       every theme; all layout tokens and markup are untouched. */
+    color: var(--text-primary);
     font-size: var(--text-sm);
 }
 
