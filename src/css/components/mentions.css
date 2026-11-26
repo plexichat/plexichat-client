@@ -10,6 +10,11 @@
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-elevated);
     max-height: 300px;
+    /* mentions.js right-clamps this fixed dropdown with an 8px right
+       gutter but has no matching left floor, so a full-width composer
+       on a narrow viewport yields a negative left and clips the first
+       item. Cap the used width to the viewport minus both gutters. */
+    max-width: calc(100vw - 16px);
     overflow-y: auto;
     z-index: var(--z-dropdown);
     padding: 6px;
