@@ -1550,7 +1550,7 @@
     padding: 1px 6px;
     border-radius: 999px;
     background: var(--accent-soft);
-    color: var(--accent);
+    color: var(--accent-ink);
     font-size: var(--text-xs, 0.75rem);
 }
 
