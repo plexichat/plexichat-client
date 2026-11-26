@@ -931,6 +931,23 @@ window.MessageUI = window.MessageUI || (function () {
             // Bound the DOM this server-controlled response can create. The
             // escaping/sanitization of every surviving row is unchanged.
             const visible = Array.isArray(messages) ? messages.slice(0, MAX_SEARCH_RESULTS) : [];
+            // renderSearchResults is a hot path: the debounced search input and
+            // cached/deduped responses can repaint with an identical result set.
+            // The rows are a pure function of the visible fields below, so skip
+            // teardown/rebuild when the signature is unchanged and the rows are
+            // still mounted. Keep the key on the host so a rebuilt modal cannot
+            // reuse it; force a rebuild if the strip was externally cleared.
+            const renderKey = JSON.stringify(visible.map((msg) => [
+                msg.id ?? '', msg.channel_id ?? '', msg.server_id ?? '',
+                msg.author_username || msg.author_name || '',
+                (msg.content || msg.text || '').substring(0, 240),
+                msg.highlight || '',
+                msg.created_at || msg.timestamp || '',
+                msg.score,
+            ]));
+            if (renderKey === container._searchResultsRenderKey &&
+                container.querySelector('.search-result')) return;
+            container._searchResultsRenderKey = renderKey;
             setSafeInnerHtml(container, visible.map(msg => {
                 const channelLabel = msg.channel_id ? `#${escapeHtml(String(msg.channel_id).slice(-4))}` : "";
                 const serverLabel = msg.server_id ? `srv ${escapeHtml(String(msg.server_id).slice(-4))}` : "";
