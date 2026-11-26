@@ -449,6 +449,14 @@ body.theme-next .modal-header:has(.close-btn, .icon-btn, .modal-close) {
        black on the light fills of the dark themes and near-white on the
        darkened light-theme fill, clearing AA everywhere without a fill change. */
     color: var(--bg-primary);
+
+    /* WCAG 1.4.1 (Use of Color): the on state of the Push-to-Talk / Video /
+       Screen-share voice controls was marked only by the --error fill and the
+       themed ink. Their Phosphor glyphs and geometry are byte-identical in
+       either state, so a greyscale or colour-blind reader could not tell which
+       mode was active (aria-pressed only helps assistive tech). Add an inset
+       bottom bar as a shape cue; currentColor maps to the themed page ink. */
+    box-shadow: inset 0 -2px 0 currentColor;
 }
 
 .voice-btn.danger {
