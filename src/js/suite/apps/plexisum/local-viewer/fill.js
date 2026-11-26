@@ -1,5 +1,35 @@
 /** Fill-handle drag: preview the target rectangle and replicate the source cells. */
 import { MAX_ROWS, MAX_COLUMNS, cellKey } from '../sheet-coords.js';
+
+// mousemove can fire far above the paint rate. paintFillTarget() rewrites the
+// is-fill-target class on every cell of the preview rectangle, so coalesce a
+// drag burst into one preview paint per animation frame. The mouseup position
+// is still applied directly, so the committed fill always matches the drop.
+// Scalar frame state only; no DOM is retained between frames.
+function createFrameCoalescer(callback) {
+    let frame = 0;
+    return {
+        schedule() {
+            if (frame) return;
+            const raf = globalThis.requestAnimationFrame;
+            if (typeof raf !== 'function') {
+                callback();
+                return;
+            }
+            frame = raf(() => {
+                frame = 0;
+                callback();
+            });
+        },
+        cancel() {
+            if (frame && typeof globalThis.cancelAnimationFrame === 'function') {
+                globalThis.cancelAnimationFrame(frame);
+            }
+            frame = 0;
+        },
+    };
+}
+
 export function installFill(ctx) {
     const { state, cellEls, api, live } = ctx;
     // ── fill drag: replicate the selection into a dragged rectangle ──────
@@ -66,14 +96,25 @@ export function installFill(ctx) {
         if (writes.length) api.commitWrites(writes);
     }
 
-    function onFillMove(event) {
-        if (!live.fillDrag) return;
+    let lastFillEvent = null;
+    const fillFrame = createFrameCoalescer(() => {
+        const event = lastFillEvent;
+        lastFillEvent = null;
+        if (!event || !live.fillDrag) return;
         const position = api.cellFromEvent(event);
         if (position) api.paintFillTarget(api.fillTargetBounds(live.fillDrag.source, position));
+    });
+
+    function onFillMove(event) {
+        if (!live.fillDrag) return;
+        lastFillEvent = event;
+        fillFrame.schedule();
     }
 
     function onFillUp(event) {
         if (!live.fillDrag) return;
+        fillFrame.cancel();
+        lastFillEvent = null;
         const position = api.cellFromEvent(event);
         const source = live.fillDrag.source;
         live.fillDrag = null;
