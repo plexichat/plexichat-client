@@ -596,6 +596,14 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  /* The modal shell clips its content (overflow: hidden) and this bar mounts
+     two 160px inputs, a count and seven controls in one nowrap flex row. At a
+     320px viewport the row was wider than the clipped modal, so Replace All
+     and Close ran off the right edge (WCAG 1.4.10 reflow). Let the controls
+     wrap onto token-spaced rows while keeping the single-row layout when they
+     fit; the input sizes, action set and every colour token are unchanged. */
+  flex-wrap: wrap;
+  row-gap: var(--space-xs);
   padding: 6px 12px;
   background: var(--bg-tertiary);
   border-bottom: 1px solid var(--border-strong);
