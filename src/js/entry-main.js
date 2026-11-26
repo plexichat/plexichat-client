@@ -6,7 +6,10 @@ import './telemetry';
 import './crypto';
 import './state';
 import './ui';
-import './suite/launcher';
+// PlexiSuite is a rarely-used view. entry-suite.js (suite.html) still
+// imports it eagerly; the chat shell installs synchronous opener shims and
+// fetches the launcher graph only on a suite deep link or opener call.
+import './lazy-suite';
 import './live-update';
 import './websocket';
 import './servers';
