@@ -1838,6 +1838,17 @@ body.compact-mode .message-avatar {
   font-weight: 600;
   font-size: 0.9375rem;
   color: var(--text-primary);
+  /* Application names are user-authored (up to 100 chars) and may be a single
+     unbroken token. The Applications list card is a flex row with no overflow
+     clip, so a long name spilled past `.application-info` over the Edit /
+     Token / Delete actions and the card edge (WCAG 1.4.10). Give the name the
+     same single-line ellipsis as `.application-description` directly below;
+     `.application-info` already carries `min-width: 0`, so short names are
+     laid out exactly as before. Geometry only -- type, colour and content
+     tokens are untouched. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .application-description {
