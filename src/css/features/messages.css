@@ -2266,3 +2266,17 @@ body.compact-mode .message-avatar {
   background: var(--bg-secondary);
   color: var(--accent);
 }
+
+/* Discord-style embed descriptions are escaped verbatim into a plain
+   `<div class="embed-description">`, so an author-supplied newline reaches the
+   DOM as a literal line break rather than a `<br>` element. With the UA
+   default `white-space: normal` those breaks collapsed to spaces and a
+   multi-line description ("Line 1\nLine 2\nLine 3") rendered as one run-on
+   paragraph. Preserve the breaks without disabling wrapping: `pre-line`
+   honours newlines while still collapsing space runs, and the inherited
+   `overflow-wrap: anywhere` from `.embed-body` keeps long tokens inside the
+   clipped card. Only the description is affected; title, footer, fields,
+   thumbnails and images are unchanged. */
+.message-embed .embed-description {
+  white-space: pre-line;
+}
