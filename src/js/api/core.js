@@ -44,6 +44,26 @@ import {
 } from './request-dedup.js';
 
 /**
+ * Diagnostic logs must never echo a request target that carries a one-time
+ * credential. executeWebhook() sends the webhook token as the final path
+ * segment of `/webhooks/{id}/{token}`, and unregisterPushToken() puts a push
+ * token at `/features/push/tokens/{token}`; on a network error, 429 or auth
+ * refusal request() used to print that raw target to the browser console,
+ * handing the secret to any script or extension in the page (CWE-532).
+ * Strip query/fragment and mask the credential-bearing segment first.
+ * @param {string} endpoint
+ * @returns {string}
+ */
+function safeLogEndpoint(endpoint) {
+  const raw = String(endpoint ?? '');
+  const cut = raw.search(/[?#]/);
+  const path = cut === -1 ? raw : raw.slice(0, cut);
+  return path
+    .replace(/^(\/webhooks\/[^/]+\/)[^/]+/, '$1[REDACTED]')
+    .replace(/^(\/features\/push\/tokens\/)[^/]+/, '$1[REDACTED]');
+}
+
+/**
  * Pending requests for deduplication
  * @type {Map<string, Promise<ApiResponse>>}
  */
@@ -667,10 +687,10 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
         if (requestGeneration !== _sessionGeneration) {
           return { error: { code: 0, message: "Session ended" } };
         }
-        console.warn(`Fetch failed for ${endpoint}:`, fetchError);
+        console.warn(`Fetch failed for ${safeLogEndpoint(endpoint)}:`, fetchError);
 
         if (method === "GET" && retryCount < 2) {
-          console.log(`Retrying ${endpoint} due to network error (attempt ${retryCount + 1})...`);
+          console.log(`Retrying ${safeLogEndpoint(endpoint)} due to network error (attempt ${retryCount + 1})...`);
           await _sleep(1000 * (retryCount + 1));
           if (requestGeneration !== _sessionGeneration) {
             return { error: { code: 0, message: "Session ended" } };
@@ -713,7 +733,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
         _notifyRateLimit(endpoint, response, retryAfter);
 
         if (retryCount < 3 && retryAfter < 30) {
-          console.log(`Rate limited on ${endpoint}, retrying in ${retryAfter}s`);
+          console.log(`Rate limited on ${safeLogEndpoint(endpoint)}, retrying in ${retryAfter}s`);
           await _sleep(retryAfter * 1000);
           if (requestGeneration !== _sessionGeneration) {
             return { error: { code: 0, message: "Session ended" } };
@@ -741,7 +761,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
         (response.status === 401 || response.status === 403) &&
         !endpoint.startsWith("/auth/")
       ) {
-        console.warn(`Auth error on ${endpoint}: ${response.status}`);
+        console.warn(`Auth error on ${safeLogEndpoint(endpoint)}: ${response.status}`);
 
         const publicAuthPage = ["/", "/login", "/register", "/forgot-password", "/reset-password"]
           .some((path) => window.location.pathname === path || window.location.pathname === `${path}.html`);
@@ -1209,6 +1229,7 @@ export {
   getCacheStats,
   cleanupCache,
   request,
+  safeLogEndpoint,
   requestUpload,
   requestWithProgress,
   _parseRetryAfter,
