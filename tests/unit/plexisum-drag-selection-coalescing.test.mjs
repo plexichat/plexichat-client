@@ -106,9 +106,9 @@ test('drag selection last move wins after the coalesced frame', () => {
     move(point(7, 9));
     assert.equal(frames.length, 1, 'one frame for two moves');
     assert.equal(h.state.selectedRange.endRow, 7, 'state math stays per-event');
-    assert.equal(h.overlay.style.top, `${24 + 0 * 24}px`, 'overlay not written before the frame');
+    assert.equal(h.overlay.style.height, `${1 * 24}px`, 'overlay not written before the frame');
     flushFrames();
-    assert.equal(h.overlay.style.top, `${24 + 7 * 24}px`, 'final overlay uses the last move');
+    assert.equal(h.overlay.style.height, `${8 * 24}px`, 'final overlay uses the last move');
     up();
 });
 
@@ -120,7 +120,7 @@ test('mouseup cancels a pending selection frame and paints the final overlay onc
     assert.equal(frames.length, 1, 'one frame queued by the burst');
     up();
     assert.equal(frames.length, 0, 'pending frame canceled on mouseup');
-    assert.equal(h.overlay.style.left, `${48 + 2 * 96}px`, 'final overlay applied directly');
+    assert.equal(h.overlay.style.width, `${3 * 96}px`, 'final overlay applied directly');
 });
 
 test('a 25-event fill-preview burst queues one frame and defers the class write', () => {
