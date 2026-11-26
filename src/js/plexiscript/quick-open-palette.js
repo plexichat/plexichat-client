@@ -14,6 +14,7 @@ export function createQuickOpenPalette(ctx) {
   var entries = [];
   var activeIndex = 0;
   var globalKeyHandler = null;
+  var opener = null;
 
   function recent() {
     if (!Array.isArray(state.recentFiles)) state.recentFiles = [];
@@ -26,7 +27,15 @@ export function createQuickOpenPalette(ctx) {
   }
 
   function open() {
+    // Remember the control that opened the palette so dismissal can hand
+    // focus back instead of dropping it on <body>. A re-open while the
+    // palette still holds focus keeps the original opener.
+    var active = typeof document !== 'undefined' ? document.activeElement : null;
+    var inside = !!(panel && active && panel.contains && panel.contains(active));
+    var priorOpener = opener;
     close();
+    opener = inside ? priorOpener
+      : (active && active !== document.body && typeof active.focus === 'function' ? active : null);
     panel = document.createElement('div');
     panel.className = 'plexiscript-overlay plexiscript-quick-open';
     panel.id = 'plexiscript-quick-open-v2';
@@ -48,7 +57,7 @@ export function createQuickOpenPalette(ctx) {
     closeBtn.className = 'icon-btn';
     closeBtn.textContent = '\u00d7';
     closeBtn.title = 'Close (Esc)';
-    closeBtn.addEventListener('click', close);
+    closeBtn.addEventListener('click', () => close(true));
     head.appendChild(input);
     head.appendChild(closeBtn);
     panel.appendChild(head);
@@ -71,7 +80,7 @@ export function createQuickOpenPalette(ctx) {
     input.focus();
   }
 
-  function close() {
+  function close(restoreFocus = false) {
     if (panel) {
       if (input) {
         input.setAttribute('aria-expanded', 'false');
@@ -83,6 +92,16 @@ export function createQuickOpenPalette(ctx) {
     input = null;
     entries = [];
     activeIndex = 0;
+    // Removing the focused combobox drops focus to <body>. Escape and the
+    // explicit close button hand focus back to the invoking control; Tab
+    // and selection let focus move on naturally.
+    var previous = opener;
+    opener = null;
+    if (restoreFocus && previous && previous.isConnected !== false &&
+        typeof previous.focus === 'function' &&
+        (typeof document.contains !== 'function' || document.contains(previous))) {
+      previous.focus();
+    }
   }
 
   function render(query) {
@@ -176,7 +195,7 @@ row.setAttribute('aria-selected', index === activeIndex ? 'true' : 'false');
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      close();
+      close(true);
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
       setActive(activeIndex + 1);
