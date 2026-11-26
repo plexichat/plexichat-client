@@ -138,7 +138,7 @@ const CASES = [
   {
     "file": "src/js/plexiscript/toolbar.js",
     "line": 76,
-    "needle": "title=\"Print (Ctrl+P)\" aria-label=\"Print (Ctrl+P)\""
+    "needle": "title=\"Print\" aria-label=\"Print\""
   },
   {
     "file": "src/js/plexiscript/toolbar.js",
