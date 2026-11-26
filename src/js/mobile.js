@@ -136,31 +136,45 @@ var MobileManager = window.MobileManager || {
             return;
         }
 
+        // visualViewport resize/scroll fire far faster than paint. Each resize
+        // run reads layout (vv.height + window.innerHeight) and writes several
+        // element styles plus a deferred scroll; each scroll writes the window
+        // scroll offset. Coalesce a burst into one run per animation frame.
+        const scheduleFrame = (typeof globalThis.requestAnimationFrame === 'function')
+            ? globalThis.requestAnimationFrame.bind(globalThis)
+            : (cb) => setTimeout(cb, 0);
+        let resizeFrame = 0;
         vv.addEventListener('resize', () => {
-            if (!this.isMobile) return;
+            if (!this.isMobile || resizeFrame) return;
+            resizeFrame = scheduleFrame(() => {
+                resizeFrame = 0;
+                const currentHeight = vv.height;
+                const fullHeight = window.innerHeight;
+                const keyboardHeight = fullHeight - currentHeight;
 
-            const currentHeight = vv.height;
-            const fullHeight = window.innerHeight;
-            const keyboardHeight = fullHeight - currentHeight;
-
-            // Threshold to avoid false positives from URL bar hiding
-            if (keyboardHeight > 80) {
-                this._keyboardVisible = true;
-                this._keyboardHeight = keyboardHeight;
-                this._applyKeyboardAdjustments(keyboardHeight);
-            } else {
-                if (this._keyboardVisible) {
-                    this._keyboardVisible = false;
-                    this._keyboardHeight = 0;
-                    this._resetKeyboardAdjustments();
+                // Threshold to avoid false positives from URL bar hiding
+                if (keyboardHeight > 80) {
+                    this._keyboardVisible = true;
+                    this._keyboardHeight = keyboardHeight;
+                    this._applyKeyboardAdjustments(keyboardHeight);
+                } else {
+                    if (this._keyboardVisible) {
+                        this._keyboardVisible = false;
+                        this._keyboardHeight = 0;
+                        this._resetKeyboardAdjustments();
+                    }
                 }
-            }
+            });
         });
 
+        let scrollFrame = 0;
         vv.addEventListener('scroll', () => {
-            if (!this.isMobile || !this._keyboardVisible) return;
-            // Prevent the page from scrolling under the keyboard
-            window.scrollTo(0, 0);
+            if (!this.isMobile || !this._keyboardVisible || scrollFrame) return;
+            scrollFrame = scheduleFrame(() => {
+                scrollFrame = 0;
+                // Prevent the page from scrolling under the keyboard
+                window.scrollTo(0, 0);
+            });
         });
 
         // Also handle input focus/blur events for reliable keyboard detection
