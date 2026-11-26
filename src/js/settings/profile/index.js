@@ -7,6 +7,7 @@ import { currentUser } from '../state.js';
 import { PlexiAPI } from '../../api.js';
 import { refreshAvatarCache } from '../../ui.js';
 import { escapeAttribute } from '../../ui/sanitize.js';
+import { openModal, closeModal } from '../../ui/modal.js';
 
 /**
  * Accessible name for the icon-only dismiss button of the avatar preview
@@ -106,9 +107,11 @@ export function showAvatarPreviewModal(file) {
         `;
         document.body.appendChild(modal);
 
-        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
+        // Route dismissal through the shared modal stack so the opener gets
+        // focus back instead of falling to <body>.
+        modal.querySelector('.modal-overlay').addEventListener('click', () => closeModal('avatar-preview-modal'));
         modal.querySelectorAll('[data-close]').forEach(btn => {
-            btn.addEventListener('click', () => modal.classList.add('hidden'));
+            btn.addEventListener('click', () => closeModal('avatar-preview-modal'));
         });
     }
 
@@ -248,7 +251,7 @@ export function showAvatarPreviewModal(file) {
             }
 
             window.showToast('Avatar updated!', 'success');
-            modal.classList.add('hidden');
+            closeModal('avatar-preview-modal');
 
             if (result.avatar_url) {
                 currentUser.avatar_url = result.avatar_url;
@@ -270,7 +273,9 @@ export function showAvatarPreviewModal(file) {
         }
     };
 
-    modal.classList.remove('hidden');
+    // A modal dialog must expose dialog semantics and land focus inside.
+    // openModal also traps Tab and restores opener focus on close.
+    openModal('avatar-preview-modal');
 }
 
 /**
