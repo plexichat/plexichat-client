@@ -29,6 +29,18 @@
     justify-content: flex-start;
 }
 
+/* ==================== Bot Capabilities list ====================
+   The Applications form reuses the shared `.checkbox-group` flex row for
+   "Bot Capabilities", whose four labels are full sentences ("Interaction
+   Components (buttons, selects)" etc.). In one non-wrapping row they were
+   squeezed into narrow multi-line columns and pushed past the card on
+   narrower viewports, so the capabilities did not read as one aligned list.
+   Stack only this group; every other checkbox-group keeps its row layout. */
+#app-capabilities {
+    flex-direction: column;
+    align-items: flex-start;
+}
+
 /* ==================== Choice Cards (theme / accent / layout) ====================
    The native radio stays in the DOM and in the tab order; only its box is
    clipped. Hiding it with `display: none` made every appearance choice
