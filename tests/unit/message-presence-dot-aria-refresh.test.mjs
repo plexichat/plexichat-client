@@ -42,10 +42,12 @@ test('renderer paints the retained presence dot with a status-derived name', () 
 });
 
 test('renderer exposes that helper for the in-place refresh path', () => {
-    assert.ok(RENDERER.includes('presenceDotLabel(status) {'),
-        'the helper is reachable from MessageRenderer');
-    const body = functionBody(RENDERER, 'presenceDotLabel(status) {');
-    assert.ok(body.includes('return presenceDotLabel(status);'),
+    const objectAt = RENDERER.indexOf('const MessageRenderer = {');
+    assert.notEqual(objectAt, -1, 'MessageRenderer object exists');
+    const methodAt = RENDERER.indexOf('    presenceDotLabel(status) {', objectAt);
+    assert.notEqual(methodAt, -1, 'MessageRenderer exposes the helper as a method');
+    const snippet = RENDERER.slice(methodAt, methodAt + 120);
+    assert.ok(snippet.includes('return presenceDotLabel(status);'),
         'the method delegates to the canonical helper, not duplicate wording');
 });
 
