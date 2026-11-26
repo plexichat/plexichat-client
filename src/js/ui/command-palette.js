@@ -8,6 +8,7 @@
  */
 
 import { createDialog } from './dialog.js';
+import { createCommandPaletteDebouncer } from './command-palette-debounce.js';
 
 /**
  * Score a fuzzy subsequence match. Higher is better; -1 means no match.
@@ -84,6 +85,10 @@ export function createCommandPalette(options = {}) {
     let visible = [];
     let activeIndex = 0;
 
+    // Free-text typing is coalesced; opening the palette and keyboard
+    // navigation remain synchronous via setQuery().
+    const filterDebouncer = createCommandPaletteDebouncer((value) => setQuery(value));
+
     const dialog = createDialog({
         title,
         content,
@@ -92,6 +97,7 @@ export function createCommandPalette(options = {}) {
         showCloseButton: false,
         initialFocus: search,
         onClose: () => {
+            filterDebouncer.cancel();
             search.removeEventListener('keydown', onKeydown);
             search.setAttribute('aria-expanded', 'false');
             // The popup is gone: leave no active descendant pointing into it.
@@ -275,7 +281,7 @@ option.setAttribute('aria-selected', 'false');
         render(filter(query));
     }
 
-    search.addEventListener('input', () => setQuery(search.value));
+    search.addEventListener('input', () => filterDebouncer.schedule(search.value));
     search.addEventListener('keydown', onKeydown);
     document.addEventListener('keydown', onDocumentTab, true);
 
