@@ -159,6 +159,7 @@ export function openStashViewer(item, {
 
     const header = document.createElement('header');
     header.className = 'plexistash-viewer-head';
+    header.setAttribute('aria-label', 'File preview');
     const appIcon = icon(item.item_type === 'note' ? 'note' : item.item_type === 'link' ? 'link' : 'file');
     appIcon.classList.add('plexistash-viewer-appicon');
     const copy = document.createElement('div');
