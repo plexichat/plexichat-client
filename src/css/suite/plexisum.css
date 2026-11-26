@@ -561,7 +561,10 @@
 }
 
 .plexisum-comment-item.is-resolved {
-    opacity: 0.6;
+    /* Resolved comments are de-emphasised by the line-through below and the
+       tokenised ink, not by alpha dimming: at 0.6 the 12px --text-secondary
+       meta line fell to 3.29-4.34:1 on the dark surfaces (below WCAG AA
+       4.5:1). Keep the tokens at full opacity. */
     text-decoration: line-through;
 }
 
