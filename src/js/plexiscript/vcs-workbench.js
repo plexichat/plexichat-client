@@ -13,6 +13,7 @@ import {
 import {
   validateCommitMessage,
   commitCounter,
+  commitCounterLabel,
   isOverLimit,
   commitSummary,
 } from './commit-message-editor.js';
@@ -37,6 +38,10 @@ export function createVcsWorkbench(ctx) {
     panel = document.createElement('div');
     panel.className = 'plexiscript-overlay plexiscript-vcs-workbench';
     panel.id = 'plexiscript-vcs-workbench';
+    // The counter is a retained visual-only "N/200" span. Give it a named
+    // status role so assistive tech can read what is counted; aria-live=off
+    // keeps per-keystroke updates from spamming the live region. Its name is
+    // rewritten alongside the text in updateMessageUI().
     panel.innerHTML =
       '<div class="plexiscript-overlay-head">' +
         '<strong>Local version control</strong>' +
@@ -46,7 +51,7 @@ export function createVcsWorkbench(ctx) {
       '<div class="ps-vcs-message">' +
         '<textarea class="ps-vcs-message-input" rows="3" placeholder="Commit message" aria-label="Commit message"></textarea>' +
         '<div class="ps-vcs-message-foot">' +
-          '<span class="ps-vcs-counter">0/200</span>' +
+          '<span class="ps-vcs-counter" role="status" aria-live="off" aria-label="0 of 200 characters used">0/200</span>' +
           '<span class="ps-vcs-error" role="alert"></span>' +
           '<button type="button" class="btn btn-primary btn-sm ps-vcs-commit">Commit staged</button>' +
         '</div>' +
@@ -81,6 +86,7 @@ export function createVcsWorkbench(ctx) {
     var commitBtn = panel.querySelector('.ps-vcs-commit');
     if (counter) {
       counter.textContent = commitCounter(input.value);
+      counter.setAttribute('aria-label', commitCounterLabel(input.value));
       counter.classList.toggle('over-limit', isOverLimit(input.value));
     }
     if (errorEl) errorEl.textContent = input.value.trim() ? (validation.error || '') : '';
