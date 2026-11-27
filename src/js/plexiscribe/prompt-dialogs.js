@@ -84,7 +84,10 @@ export function openFormDialog(options) {
             input.className = 'plexiscribe-form-input';
             input.value = field.value == null ? '' : String(field.value);
             if (field.placeholder) input.placeholder = field.placeholder;
-            if (field.required) input.required = true;
+            if (field.required) {
+                input.required = true;
+                input.setAttribute('aria-required', 'true');
+            }
             if (field.help) {
                 input.setAttribute('aria-describedby', id + '-help');
             }
