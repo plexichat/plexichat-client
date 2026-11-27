@@ -163,6 +163,12 @@ export function createHistoryUi(ctx) {
       if (!visible.length) {
         const empty = document.createElement('p');
         empty.className = 'plexiscribe-history-empty';
+        // The filter's "no results" copy is rewritten on every keystroke via
+        // textContent. Give it live-region semantics so a filter outcome is
+        // announced instead of only repainted silently.
+        empty.setAttribute('role', 'status');
+        empty.setAttribute('aria-live', 'polite');
+        empty.setAttribute('aria-atomic', 'true');
         empty.textContent = versions.length
           ? 'No versions match that filter.'
           : 'No saved revisions yet. Edits are recorded as you type.';
