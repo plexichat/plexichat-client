@@ -16,6 +16,7 @@ export function createQuickOpenPalette(ctx) {
   var activeIndex = 0;
   var globalKeyHandler = null;
   var opener = null;
+  var count = null;
   // Free-text typing rescans every project file (rankQuickOpen) and rebuilds
   // up to 50 result rows. Coalesce keystroke bursts into one application;
   // opening the palette and arrow-key navigation stay synchronous.
@@ -74,6 +75,19 @@ export function createQuickOpenPalette(ctx) {
     list.setAttribute('aria-label', 'Quick open files');
     panel.appendChild(list);
 
+    // Dynamic result-count copy ("No matching files" / "N matching files")
+    // is a status message. Keep it in ONE polite live region created here,
+    // not inside render(), so assistive tech observes text changes across
+    // queries rather than a node torn down on every render.
+    count = document.createElement('div');
+    count.id = 'plexiscript-quick-open-v2-count';
+    count.className = 'plexiscript-quick-open-count pcx-sr-only';
+    count.setAttribute('role', 'status');
+    count.setAttribute('aria-live', 'polite');
+    count.setAttribute('aria-atomic', 'true');
+    count.textContent = '';
+    panel.appendChild(count);
+
     var hint = document.createElement('div');
     hint.className = 'plexiscript-quick-open-hint';
     hint.textContent = '\u2191\u2193 navigate \u00b7 Enter open \u00b7 Esc close';
@@ -97,6 +111,7 @@ export function createQuickOpenPalette(ctx) {
     }
     panel = null;
     input = null;
+    count = null;
     entries = [];
     activeIndex = 0;
     // Removing the focused combobox drops focus to <body>. Escape and the
@@ -119,6 +134,13 @@ export function createQuickOpenPalette(ctx) {
 var totalMatches = Number(entries.totalMatches) || entries.length;
 activeIndex = 0;
     list.innerHTML = '';
+
+    // Mirror the count into the persistent live region. Compare before
+    // writing so an unchanged query does not re-announce stale text.
+    var countText = entries.length === 0
+      ? 'No matching files'
+      : String(entries.length) + (entries.length === 1 ? ' matching file' : ' matching files');
+    if (count && count.textContent !== countText) count.textContent = countText;
 
     if (!entries.length) {
       var empty = document.createElement('div');
