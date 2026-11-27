@@ -476,3 +476,20 @@
     color: var(--text-muted);
     margin: 0;
 }
+
+/* Federated member rows in join.js paint `.status-indicator <presence>` with
+   online / idle / dnd / invisible / offline. Only online, offline and checking
+   had rules here, so an idle, dnd or invisible remote user rendered the bare
+   12px circle with no fill. Mirror the same presence ink the members sidebar
+   uses for `.presence-dot`; theme tokens only, no hard-coded colour. */
+.status-indicator.idle {
+    background: var(--warning);
+}
+
+.status-indicator.dnd {
+    background: var(--error);
+}
+
+.status-indicator.invisible {
+    background: var(--text-muted);
+}
