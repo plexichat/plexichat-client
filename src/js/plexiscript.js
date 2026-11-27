@@ -30,6 +30,7 @@ import { createVcsWorkbench } from './plexiscript/vcs-workbench.js';
 // the writable `window.escapeHtml` bridge can be replaced by a page script or
 // DOM-clobbering gadget, which used to turn the title into stored-XSS markup.
 import { escapeHtml } from './ui/sanitize.js';
+import { syncPresenceBadge } from './plexiscript/presence-badge-live-aria.js';
 
 /**
  * Plexiscript Code Editor Artifact
@@ -756,7 +757,7 @@ var PlexiscriptManager = (function () {
     }
     var names = [];
     state.remotePeers.forEach(function (p) { names.push(p.name); });
-    badge.textContent = count + " editing: " + names.slice(0, 3).join(", ") + (names.length > 3 ? "…" : "");
+    syncPresenceBadge(badge, count, names);
   }
 
   function flashRemoteEditBadge() {
