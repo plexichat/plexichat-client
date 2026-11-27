@@ -225,6 +225,9 @@ export function installFormattingPanels(ctx) {
             body.appendChild(previewHeading);
             const preview = document.createElement('div');
             preview.className = 'plexisum-cf-preview';
+            preview.setAttribute('tabindex', '0');
+            preview.setAttribute('role', 'region');
+            preview.setAttribute('aria-label', 'Conditional format preview');
             body.appendChild(preview);
             const renderPreview = () => {
                 const parts = String(rangeInput.value || '').split(':');
