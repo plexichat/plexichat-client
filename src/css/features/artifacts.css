@@ -426,11 +426,20 @@
     color: var(--text-muted);
 }
 
+/* WCAG 1.4.10: `message.artifact_title` is server-controlled and may be one
+   unbreakable token. `.message-artifact-card` is a flex row whose
+   `.message-artifact-body` shrinkable child had no line/clip rule on the
+   title, so a long token painted out over the trailing "Open in" action and
+   the badge row at the 320px CSS width produced by 400% zoom. Give the title
+   a shrinkable box and a wrap opportunity; short titles are laid out exactly
+   as before. Geometry only -- type, colour and spacing are untouched. */
 .message-artifact-title {
     font-size: var(--text-sm);
     font-weight: 600;
     color: var(--text-primary);
     margin-top: 2px;
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .message-artifact-badges {
