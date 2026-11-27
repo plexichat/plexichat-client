@@ -1188,7 +1188,18 @@
 .plexistash-viewer-head {
     display: flex;
     align-items: center;
-    gap: 10px;
+    /* WCAG 1.4.10 reflow: createFilePreview() mounts three segments here --
+       the file-type icon, the title/meta copy column and the actions cluster
+       ("Details" + "Download" icon+label buttons plus the close icon). The
+       viewer dialog (.plexistash-viewer) clips overflow and narrows toward
+       ~272px at a 320px viewport / 200% zoom, so the trailing actions were
+       pushed out of view with no way to scroll while the title collapsed.
+       Let both rows wrap onto token-spaced lines, keeping one row whenever
+       the segments fit; each labelled segment stays a single line.
+       Geometry only: colours, type, padding and the segment set are intact. */
+    flex-wrap: wrap;
+    column-gap: var(--space-3);
+    row-gap: var(--space-xs);
     padding: 10px 12px;
     border-bottom: 1px solid var(--border);
     background: var(--bg-secondary);
@@ -1227,8 +1238,17 @@
 .plexistash-viewer-actions {
     display: flex;
     align-items: center;
-    gap: 4px;
+    flex-wrap: wrap;
+    column-gap: var(--space-xs);
+    row-gap: var(--space-xs);
     margin-left: auto;
+}
+
+/* Keep each header segment atomic while the two rows wrap (geometry only). */
+.plexistash-viewer-head .plexistash-viewer-appicon,
+.plexistash-viewer-head .plexistash-viewer-copy strong,
+.plexistash-viewer-head .plexistash-viewer-actions > * {
+    white-space: nowrap;
 }
 
 .plexistash-viewer-close {
