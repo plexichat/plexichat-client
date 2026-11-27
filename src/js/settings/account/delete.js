@@ -6,6 +6,7 @@
 import { currentUser } from '../state.js';
 import { PlexiAPI } from '../../api.js';
 import { openModal, closeModal } from '../../ui/modal.js';
+import { flagFieldError, clearFieldError } from '../../app/form-field-errors.js';
 
 /**
  * Sets up the delete account functionality
@@ -31,6 +32,7 @@ export function setupDeleteAccount() {
     deleteBtn.addEventListener('click', () => {
         form.reset();
         error.textContent = '';
+        clearFieldError('delete-password', 'delete-account-error');
 
         if (twofaGroup) {
             twofaGroup.style.display = currentUser?.totp_enabled ? 'block' : 'none';
@@ -68,6 +70,9 @@ export function setupDeleteAccount() {
                 if (result.error.code === 401) errorMsg = 'Invalid password or 2FA code';
                 else if (result.error.code === 400) errorMsg = 'Validation failed: ' + result.error.message;
                 error.textContent = errorMsg;
+                // Validation failures belong to the credential field: flag it,
+                // link the alert via aria-describedby, announce and focus it.
+                flagFieldError('delete-password', 'delete-account-error', errorMsg);
                 submitBtn.disabled = false;
                 submitBtn.removeAttribute('aria-busy');
                 submitBtn.textContent = 'Confirm Deletion';
