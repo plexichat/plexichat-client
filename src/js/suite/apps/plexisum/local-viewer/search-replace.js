@@ -390,8 +390,19 @@ export function renderSearchReplacePanel({
 
     const status = document.createElement('div');
     status.className = 'psch-status';
+    // The match count is rewritten on every Find, Replace and Replace all.
+    // Keep ONE persistent polite status region so AT observes each change,
+    // and route the count write through setStatus() so an identical repaint
+    // cannot re-announce stale count text.
+    status.setAttribute('role', 'status');
     status.setAttribute('aria-live', 'polite');
+    status.setAttribute('aria-atomic', 'true');
     status.textContent = 'Enter a query and choose Find all.';
+
+    function setStatus(message) {
+        const text = message == null ? '' : String(message);
+        if (status.textContent !== text) status.textContent = text;
+    }
     dialog.appendChild(status);
 
     const matchWrap = document.createElement('div');
@@ -427,9 +438,9 @@ export function renderSearchReplacePanel({
         query = activeQuery;
         clearFieldError(find.id, findError.id);
         const count = matches.length;
-        status.textContent = count
+        setStatus(count
             ? `${count} match${count === 1 ? '' : 'es'} across ${new Set(matches.map((m) => String(m.sheetId))).size} sheet(s)`
-            : 'No matches found.';
+            : 'No matches found.');
         list.innerHTML = '';
         for (const match of matches.slice(0, MAX_PREVIEW)) {
             const item = document.createElement('li');
