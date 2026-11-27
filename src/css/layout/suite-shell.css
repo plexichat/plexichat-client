@@ -1244,3 +1244,15 @@
     height: 8px;
     border-radius: var(--radius-full);
 }
+
+/* ---------- JS-applied app-picker loading state ---------- */
+
+/* `setPickerLoading()` in suite/shared/picker-skeleton.js toggles `.is-loading`
+   on the suite app picker while its `.suite-picker-loading` skeleton overlay
+   is present. The base picker rule uses a neutral `--border` boundary, so the
+   busy state had no distinct visual cue of its own. Deepen the boundary with
+   an existing design token; the overlay and its shimmer remain the primary
+   loading signal. */
+.suite-app-picker.is-loading {
+    border-color: var(--border-strong);
+}
