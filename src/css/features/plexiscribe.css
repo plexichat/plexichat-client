@@ -560,7 +560,18 @@
 .plexiscribe-statusbar {
   display: flex;
   align-items: center;
-  gap: 16px;
+  /* WCAG 1.4.10 reflow: updateStatusBar() mounts six icon+label
+     segments (words, chars, page, language, save state, zoom)
+     in this one row. With a fixed 16px gap and no wrapping the
+     row over-constrains in the narrow artifact panel, shrinking
+     the segments until their labels wrap inside each one and
+     break the single-line alignment. Let segments wrap onto
+     token-spaced rows while keeping one row whenever they fit.
+     Geometry only: colours, sizes, padding and segment set are
+     unchanged. */
+  flex-wrap: wrap;
+  column-gap: var(--space-md);
+  row-gap: var(--space-xs);
   padding: 4px 16px;
   border-top: 1px solid var(--border-strong);
   background: var(--bg-secondary);
@@ -573,6 +584,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  white-space: nowrap;
 }
 
 .plexiscribe-statusbar i {
