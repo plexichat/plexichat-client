@@ -92,7 +92,7 @@ export function showAvatarPreviewModal(file) {
                     <div class="avatar-controls">
                         <div class="avatar-zoom-control">
                             <label for="avatar-zoom">Zoom</label>
-                            <input type="range" id="avatar-zoom" aria-label="Avatar zoom" min="1" max="3" step="0.1" value="1">
+                            <input type="range" id="avatar-zoom" aria-label="Avatar zoom" aria-describedby="avatar-position-hint" min="1" max="3" step="0.1" value="1">
                         </div>
                         <div class="avatar-position-controls">
                             <button type="button" class="avatar-position-btn" data-dir="up" title="Move up" aria-label="Move up"><i class="ph ph-arrow-up"></i></button>
@@ -100,7 +100,7 @@ export function showAvatarPreviewModal(file) {
                             <button type="button" class="avatar-position-btn" data-dir="right" title="Move right" aria-label="Move right"><i class="ph ph-arrow-right"></i></button>
                             <button type="button" class="avatar-position-btn" data-dir="down" title="Move down" aria-label="Move down"><i class="ph ph-arrow-down"></i></button>
                         </div>
-                        <p class="avatar-position-hint">
+                        <p class="avatar-position-hint" id="avatar-position-hint">
                             Drag the image or use arrows to position
                         </p>
                     </div>
