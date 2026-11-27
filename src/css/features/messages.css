@@ -2492,3 +2492,41 @@ body.compact-mode .message-avatar {
   background: var(--bg-hover);
   border-color: var(--accent);
 }
+
+/* ==================== Forward Message preview ==================== */
+/* forward.js paints the quoted source message in the Forward dialog with
+   .feature-forward-preview > .feature-forward-msg. Neither class had a rule
+   anywhere in the committed cascade, so the quote rendered as a bare
+   browser-default <strong>/<p> pair: UA paragraph margins, no themed plate,
+   and no height cap, so a long source message pushed the dialog actions off
+   screen. Present it as a token-backed quote plate with a themed left rule,
+   a scroll floor, and themed author/body ink. */
+.feature-forward-preview {
+    margin-bottom: var(--space-md);
+}
+
+.feature-forward-msg {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    padding: var(--space-sm) var(--space-md);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: var(--radius-md);
+    max-height: 8rem;
+    overflow-y: auto;
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+}
+
+.feature-forward-msg strong {
+    color: var(--text-primary);
+    font-weight: 600;
+}
+
+.feature-forward-msg p {
+    margin: 0;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
