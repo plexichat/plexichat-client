@@ -1793,3 +1793,38 @@ mark.plexisuite-search-match {
         grid-template-columns: 1fr;
     }
 }
+
+/* ----- Disabled launcher cards ----------------------------------------
+   Unavailable apps render these cards as real <button disabled> elements
+   (app-cards.js / home-view.js), but the base card rule sets an explicit
+   surface, ink and `cursor: pointer`. With no :disabled style the card
+   looked like an enabled, clickable one and even kept the hover lift.
+   Give the disabled state a token-backed muted surface, muted ink, a dashed
+   edge and a not-allowed cursor, then neutralise the hover affordance at
+   higher specificity. Enabled cards are untouched. */
+.plexisuite-app-card:disabled,
+.plexisuite-recent-card:disabled,
+.plexisuite-jump-card:disabled {
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    border-style: dashed;
+    border-color: var(--border-strong);
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+}
+
+.plexisuite-app-card:disabled:hover,
+.plexisuite-recent-card:disabled:hover,
+.plexisuite-jump-card:disabled:hover {
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    border-color: var(--border-strong);
+    transform: none;
+    box-shadow: none;
+}
+
+.plexisuite-app-card:disabled:hover .plexisuite-app-arrow {
+    color: var(--text-muted);
+    transform: none;
+}
