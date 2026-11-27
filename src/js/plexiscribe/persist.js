@@ -4,6 +4,11 @@
 import { serializeToPlexiscribe } from "../plexiscribe/document.js";
 import { updatePageCount } from "../plexiscribe/page-layout.js";
 import { announceSaveStatus } from "./save-live-status.js";
+import {
+  wordCountLabel,
+  charCountLabel,
+  announceCount,
+} from "./count-live-status.js";
 
 export function createPersistUi(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -92,6 +97,9 @@ export function createPersistUi(ctx) {
     // The innerHTML rebuild below destroys any inline aria-live node, so the
     // save-state copy is mirrored into a persistent region that survives it.
     announceSaveStatus(saveState, statusEl.ownerDocument || document, statusEl);
+    announceCount(state.wordCount, state.charCount, statusEl.ownerDocument || document, statusEl);
+    const wordLabel = wordCountLabel(state.wordCount);
+    const charLabel = charCountLabel(state.charCount);
     // Autosave, page-layout and editor ticks call updateStatusBar() after
     // passes that frequently leave every painted value byte-identical. The
     // strip is a pure function of the fields below, so skip teardown/rebuild
@@ -105,8 +113,8 @@ export function createPersistUi(ctx) {
     if (statusEl._plexiscribeStatusBarKey === statusBarKey && statusEl.childElementCount > 0) return;
     statusEl._plexiscribeStatusBarKey = statusBarKey;
     statusEl.innerHTML =
-      '<span data-status="words"><i class="ph ph-text-t"></i> ' + state.wordCount + ' words</span>' +
-      '<span data-status="chars"><i class="ph ph-scribble"></i> ' + state.charCount + ' chars</span>' +
+      '<span data-status="words" role="status" aria-live="off" aria-label="' + wordLabel + '"><i class="ph ph-text-t"></i> ' + state.wordCount + ' words</span>' +
+      '<span data-status="chars" role="status" aria-live="off" aria-label="' + charLabel + '"><i class="ph ph-scribble"></i> ' + state.charCount + ' chars</span>' +
       '<span data-status="page"><i class="ph ph-file"></i> Page ' + state.currentPage + ' of ' + (state.pageCount || 1) + '</span>' +
       '<span data-status="language"><i class="ph ph-translate"></i> ' + language + '</span>' +
       '<span data-status="save" class="save-' + saveKind + '" aria-live="polite"><i class="ph ' + saveIcon + '"></i> ' + saveState + '</span>' +
