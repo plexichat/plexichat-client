@@ -203,3 +203,84 @@
         animation: none;
     }
 }
+
+/* ==================== Dialog-backed command palette ==================== */
+/* createCommandPalette() (src/js/ui/command-palette.js) injects these nodes
+   into the .pcx-dialog-body of the shared dialog service. None of the
+   pcx-command-* classes had a CSS rule anywhere in the committed cascade: the
+   combobox rendered as a bare native input over unstyled block text, the
+   active option tracked by aria-activedescendant/.is-active had no visible
+   highlight, and the shortcut ran straight into the label. Give the palette a
+   token-backed layout that mirrors the shared .pcx-palette styles. No new
+   colours or magic values; the dialog chrome is untouched. */
+.pcx-command-palette-content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+}
+
+.pcx-command-search {
+    width: 100%;
+    padding: var(--space-sm) var(--space-md);
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+}
+
+.pcx-command-search:focus-visible {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: var(--focus-ring);
+}
+
+.pcx-command-list {
+    max-height: 320px;
+    overflow-y: auto;
+    border-radius: var(--radius);
+}
+
+.pcx-command-group-label {
+    padding: var(--space-xs) var(--space-sm);
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    text-transform: uppercase;
+}
+
+.pcx-command-option {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space-sm);
+    border-radius: var(--radius);
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.pcx-command-option:hover,
+.pcx-command-option.is-active,
+.pcx-command-option[aria-selected='true'] {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.pcx-command-option[aria-disabled='true'] {
+    cursor: default;
+    opacity: 0.6;
+}
+
+.pcx-command-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pcx-command-shortcut {
+    flex: 0 0 auto;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
