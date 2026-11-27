@@ -873,6 +873,21 @@
   white-space: nowrap;
 }
 
+/* The debug workbench breakpoint gutter (debug-workbench.js renderGutter())
+   emits .has-breakpoint and .is-current on each .plexiscript-debug-gutter-line,
+   but neither state had a CSS rule anywhere in the tree, so a set breakpoint
+   and the currently paused line looked identical to an ordinary gutter row.
+   Give each state a token-backed cue: error ink for a breakpoint, accent-soft
+   fill plus accent ink for the paused line. Cue-only: no layout or sizing. */
+.plexiscript-debug-gutter-line.has-breakpoint {
+  color: var(--error);
+}
+
+.plexiscript-debug-gutter-line.is-current {
+  background: var(--accent-soft, rgb(99 102 241 / 0.2));
+  color: var(--accent);
+}
+
 /* ==================== Responsive ==================== */
 @media (width <= 768px) {
   .plexiscript-toolbar {
