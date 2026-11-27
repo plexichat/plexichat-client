@@ -1204,7 +1204,7 @@
     cursor: pointer;
 }
 
-.suite-context-editor-apply { color: var(--accent) !important; }
+.suite-context-editor-apply { color: var(--accent-ink) !important; }
 
 .suite-picker-loading {
     position: absolute;
