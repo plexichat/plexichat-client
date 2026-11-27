@@ -196,3 +196,14 @@
 .artifact-editor-conflict {
     color: var(--warning);
 }
+
+/* ==================== Active-line state (theme-aware) ==================== */
+/* buildExtensions() in src/js/artifact-editor.js enables highlightActiveLine().
+   CodeMirror paints the emitted `.cm-activeLine` class with hard-coded
+   #cceeff44 / #99eeff33 washes tuned to its own presets, not to this app's
+   active theme; the committed tree had no rule for the state class at all.
+   Bind it to the existing theme-aware --surface-selected token. This is an
+   override only -- no JS, geometry or other editor surface changes. */
+.artifact-editor-body .cm-activeLine {
+    background: var(--surface-selected);
+}
