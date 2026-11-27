@@ -26,6 +26,29 @@ export const paletteCoreHaystackCache = new Map();
 /** Diagnostics: how many haystacks were actually built (cache misses). */
 export const paletteCoreHaystackComputes = { count: 0 };
 
+/**
+ * Bounded memo for the per-keystroke query token splitter.
+ *
+ * `input.addEventListener('input', render)` in `createCommandPalette` routes
+ * every keystroke through `rankCommands` -> `filterCommands` ->
+ * `searchTokens`, and scroll/selection repaints call it again with the exact
+ * same query. `searchTokens` used to allocate a fresh lowercased/split/filtered
+ * array on every one of those calls. Tokenization is a pure function of the
+ * query string and the emitted array is immutable to callers (`tokens.every`
+ * is the only consumer), so a bounded LRU keyed by the exact query string
+ * removes that repeated work without changing filtering behaviour. No command
+ * data or user identity is part of the key, so nothing cross-user can leak.
+ */
+export const PALETTE_CORE_TOKEN_CACHE_CAP = 128;
+export const paletteCoreTokenCache = new Map();
+export const paletteCoreTokenComputes = { count: 0 };
+
+/** Test/maintenance helper: drop every cached token array and reset diagnostics. */
+export function clearPaletteCoreTokenCache() {
+    paletteCoreTokenCache.clear();
+    paletteCoreTokenComputes.count = 0;
+}
+
 /** True when two arrays of values are element-for-element identical. */
 function sameParts(a, b) {
     if (a.length !== b.length) return false;
@@ -36,8 +59,23 @@ function sameParts(a, b) {
     return true;
 }
 
-function searchTokens(query) {
-    return String(query || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+export function searchTokens(query) {
+    const key = String(query || '');
+    const cached = paletteCoreTokenCache.get(key);
+    if (cached !== undefined) {
+        // Refresh LRU recency; the frozen token array is safe to share.
+        paletteCoreTokenCache.delete(key);
+        paletteCoreTokenCache.set(key, cached);
+        return cached;
+    }
+    const tokens = Object.freeze(key.toLowerCase().trim().split(/\s+/).filter(Boolean));
+    paletteCoreTokenComputes.count += 1;
+    if (paletteCoreTokenCache.size >= PALETTE_CORE_TOKEN_CACHE_CAP) {
+        const oldest = paletteCoreTokenCache.keys().next().value;
+        if (oldest !== undefined) paletteCoreTokenCache.delete(oldest);
+    }
+    paletteCoreTokenCache.set(key, tokens);
+    return tokens;
 }
 
 /**
