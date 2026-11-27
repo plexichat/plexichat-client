@@ -431,3 +431,17 @@
         transition: none;
     }
 }
+
+/* ---------- JS-applied sheet-tab renaming state ---------- */
+
+/* `startRenameSheet()` in workspace/panels-views.js adds `.is-renaming` to the
+   sheet tab while its inline editor replaces the label, and removes it once the
+   rename settles. The committed cascade had no rule for that state, so the
+   active tab carried no distinct cue of its own. Mark it with the themed accent
+   ink and a token-backed inset outline; both cues survive greyscale, matching
+   the sibling `.is-drop-target` / `.is-hidden` sheet-tab state rules here. */
+.plexisum-sheet-tab.is-renaming {
+    color: var(--color-primary);
+    outline: 1px solid var(--color-primary);
+    outline-offset: -1px;
+}
