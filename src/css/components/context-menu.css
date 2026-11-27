@@ -112,3 +112,12 @@
         background: CanvasText;
     }
 }
+
+/* ==================== Loading State ==================== */
+/* showLoading() emits aria-disabled rows tagged `loading-item` with no click
+   handler. Without this rule they inherit the pointer cursor and primary ink
+   of an actionable row, so a disabled "Loading..." row looks clickable. */
+.context-menu-item.loading-item {
+    cursor: default;
+    color: var(--text-muted);
+}
