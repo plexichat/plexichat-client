@@ -285,6 +285,7 @@ export function renderBoardSection({
 } = {}) {
     const section = el('section', 'plexiboard-section');
     section.dataset.section = id || '';
+    section.setAttribute('aria-label', label || 'Boards');
     const head = el('div', 'plexiboard-section-head');
     head.append(icon(iconName), el('h3', '', label || 'Boards'));
     const count = el('span', 'plexiboard-section-count');

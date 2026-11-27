@@ -139,6 +139,7 @@ export function renderTemplateGallery({
  */
 export function renderTemplateSection(options = {}) {
     const section = el('section', 'plexiboard-template-section');
+    section.setAttribute('aria-label', 'Start from a template');
     const head = el('div', 'plexiboard-template-head');
     head.append(icon('squares-four'), el('h3', '', 'Start from a template'));
     section.appendChild(head);
