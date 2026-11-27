@@ -457,6 +457,18 @@ body.theme-next .btn-primary:hover:not(:disabled) {
     box-shadow: 0 8px 28px color-mix(in oklch, var(--accent) 40%, transparent);
 }
 
+/* Keyboard focus on the Next theme's primary button. `.btn:focus-visible`
+   (components/buttons.css) suppresses the outline and relies solely on
+   `box-shadow: var(--focus-ring)`, but the elevation shadow above wins at
+   (0,2,1) vs (0,2,0), so keyboard focus had no visible indicator. Restore
+   the shared token-backed ring on keyboard focus only, including when the
+   focused button is also hovered (that hover rule wins at (0,4,1)). */
+body.theme-next .btn-primary:focus-visible,
+body.theme-next .btn-primary:hover:focus-visible:not(:disabled) {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
 /* ==================== Presence Dots ==================== */
 body.theme-next .presence-dot {
     width: 10px;
