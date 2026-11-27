@@ -285,6 +285,7 @@ export function installFormattingPanels(ctx) {
                 preview.innerHTML = '';
                 const table = document.createElement('table');
                 table.className = 'plexisum-data-table plexisum-cf-preview-table';
+                table.setAttribute('aria-label', 'Conditional formatting preview');
                 for (const row of result.cells) {
                     const tr = document.createElement('tr');
                     for (const cell of row) {
