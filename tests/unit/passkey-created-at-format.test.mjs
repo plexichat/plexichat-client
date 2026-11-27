@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
 import { Window } from 'happy-dom';
 
@@ -22,6 +23,8 @@ const { PlexiAPI } = await import('../../src/js/api.js');
 const { loadPasskeys, formatPasskeyCreatedAt } = await import(
     '../../src/js/settings/security/passkeys.js'
 );
+const { clearDateFormatterCache } = await import('../../src/js/ui/format.js');
+const passkeysUrl = new URL('../../src/js/settings/security/passkeys.js', import.meta.url);
 
 // 2024-01-01T00:00:00Z, the unit the passkey manager stamps (Unix milliseconds).
 const CREATED_AT_MS = 1704067200000;
@@ -120,4 +123,44 @@ test('escapes a quote-bearing id instead of breaking out of data-id', async () =
         '" onmouseover="window.__pwned=1',
         'the full id survives as a data value',
     );
+});
+
+test('passkey date rows reuse one bounded formatter across many rows/re-renders', () => {
+    clearDateFormatterCache();
+    const expected = new Date(CREATED_AT_MS).toLocaleDateString();
+    // Precompute expected cells before instrumenting: toLocaleDateString()
+    // itself constructs a formatter and would skew the construction count.
+    const expectedCells = Array.from({ length: 200 }, (_, i) =>
+        new Date(CREATED_AT_MS + i * 86400000).toLocaleDateString());
+    const RealDateTimeFormat = Intl.DateTimeFormat;
+    let constructed = 0;
+    globalThis.Intl.DateTimeFormat = class extends RealDateTimeFormat {
+        constructor(...args) {
+            super(...args);
+            constructed += 1;
+        }
+    };
+    try {
+        assert.equal(formatPasskeyCreatedAt(CREATED_AT_MS), expected,
+            'output remains byte-identical to Date#toLocaleDateString()');
+        assert.equal(formatPasskeyCreatedAt(CREATED_AT_MS), expected);
+        assert.equal(constructed, 1, 'two rows sharing an instant build one formatter');
+        for (let i = 0; i < 200; i += 1) {
+            assert.equal(
+                formatPasskeyCreatedAt(CREATED_AT_MS + i * 86400000),
+                expectedCells[i],
+                `row ${i} still formats its own instant`,
+            );
+        }
+        assert.equal(constructed, 1, '200 more row renders build no extra formatter');
+    } finally {
+        globalThis.Intl.DateTimeFormat = RealDateTimeFormat;
+        clearDateFormatterCache();
+    }
+});
+
+test('the per-row toLocaleDateString formatter construction is gone', () => {
+    const src = readFileSync(passkeysUrl, 'utf8');
+    assert.match(src, /getDateTimeFormatter\(PASSKEY_DATE_FORMAT_KIND, PASSKEY_DATE_FORMAT_OPTIONS\)/);
+    assert.doesNotMatch(src, /new Date\(ms\)\.toLocaleDateString\(\)/);
 });

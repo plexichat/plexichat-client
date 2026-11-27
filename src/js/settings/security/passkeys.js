@@ -7,6 +7,19 @@ import { currentPasskeys, setCurrentPasskeys } from '../state.js';
 import { settingsEscapeHtml, settingsEscapeAttribute, base64urlToBuffer, bufferToBase64url } from '../utils.js';
 import { PlexiAPI } from '../../api.js';
 import { flagFieldError, clearFieldError } from '../../app/form-field-errors.js';
+import { getDateTimeFormatter } from '../../ui/format.js';
+
+// Passkey rows format created_at with a bare Date#toLocaleDateString(), which
+// allocates a fresh Intl.DateTimeFormat per row, per render. The label is a pure
+// function of the instant plus the runtime locale, so reuse the shared bounded
+// formatter cache. Only the immutable formatter is shared: each row's own
+// timestamp is still passed to .format(), so no row can show another's date.
+const PASSKEY_DATE_FORMAT_KIND = 'settings-passkey-created-date';
+// ECMA-402 ToDateTimeOptions("date"): a bare toLocaleDateString() fills in
+// these three fields as "numeric", keeping output byte-identical in every locale.
+const PASSKEY_DATE_FORMAT_OPTIONS = Object.freeze({
+    year: 'numeric', month: 'numeric', day: 'numeric',
+});
 
 // Remember the control that opened the Add Passkey dialog so dismissal can
 // return keyboard focus to it instead of dropping focus back to <body>.
@@ -30,7 +43,9 @@ export function formatPasskeyCreatedAt(createdAt) {
     const value = Number(createdAt);
     if (!Number.isFinite(value) || value <= 0) return 'Unknown';
     const ms = value < 10000000000 ? value * 1000 : value;
-    return new Date(ms).toLocaleDateString();
+    const date = new Date(ms);
+    if (Number.isNaN(date.getTime())) return 'Invalid Date';
+    return getDateTimeFormatter(PASSKEY_DATE_FORMAT_KIND, PASSKEY_DATE_FORMAT_OPTIONS).format(date);
 }
 
 /**
