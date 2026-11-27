@@ -289,3 +289,16 @@
     border-radius: var(--sq-sm);
     corner-shape: var(--corner-smoothing);
 }
+
+/* ==================== Emoji-list empty state ==================== */
+/* loadServerEmoji() paints the "No custom emoji yet" state as a bare `.empty`
+   div. `.emoji-list` is an auto-fill minmax(80px, 1fr) grid, so with no rule of
+   its own the message was squeezed into a single 80px track in bare default
+   ink. Give it a full-width row and the same token-backed muted ink / centred
+   padding used by the picker's other empty state; no existing rule changes. */
+.emoji-list .empty {
+    grid-column: 1 / -1;
+    padding: var(--space-lg) var(--space-md);
+    color: var(--text-muted);
+    text-align: center;
+}
