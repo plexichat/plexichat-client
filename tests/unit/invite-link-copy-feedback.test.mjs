@@ -129,3 +129,17 @@ test('feedback state is scoped per button, not shared across renders/accounts', 
     assert.notEqual(first.button.textContent, 'Copy', 'the clicked button acknowledges the copy');
     assert.equal(second.button.textContent, 'Copy', 'a freshly wired button keeps the idle label');
 });
+
+test('the inline label flip is announced via a polite live region', async () => {
+    reset();
+    const { input, button } = makePair('https://x.test/invite/abc');
+    wireInviteCopy(button, input);
+
+    assert.equal(button.getAttribute('aria-live'), 'polite', 'label changes are announced politely');
+    assert.equal(button.getAttribute('aria-atomic'), 'true', 'the whole new label is announced');
+
+    button.dispatch('click');
+    await tick();
+
+    assert.equal(button.textContent, 'Copied!', 'the announced label is the confirmation text');
+});

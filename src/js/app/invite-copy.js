@@ -26,6 +26,13 @@ function inviteText(key, fallback) {
  */
 export function wireInviteCopy(button, input) {
     if (!button || !input) return;
+
+    // The label flip ("Copy" -> "Copied!") is the inline confirmation.
+    // Expose it as a polite live announcement so screen-reader users get
+    // the same feedback sighted users see. aria-live keeps the native
+    // button role intact; aria-atomic announces the whole new label.
+    button.setAttribute('aria-live', 'polite');
+    button.setAttribute('aria-atomic', 'true');
     const idleLabel = button.textContent || inviteText('copy', 'Copy');
     let resetTimer = null;
     button.addEventListener('click', () => {
