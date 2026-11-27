@@ -305,3 +305,16 @@
 .modal-danger .modal-header h2 {
     color: var(--danger);
 }
+
+/* ==================== Modal Body ==================== */
+/* Every JS-built dialog (showRateLimitModal, showForceUsernameChangeModal,
+   showAccountSuspendedModal, showAutoModAuditModal in src/js/ui/modal.js and
+   the feature dialogs) wraps its copy in a `.modal-body` container, but no
+   stylesheet in the committed tree declared the class. Body copy therefore
+   inherited ad-hoc colour from its mount point and sat flush against the
+   header/actions. Give it themed ink and token-backed rhythm; no new colours
+   or magic values, and the modal frame is untouched. */
+.modal-body {
+    color: var(--text-secondary);
+    padding-block: var(--space-sm);
+}
