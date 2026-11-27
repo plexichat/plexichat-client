@@ -6,6 +6,7 @@ import { upsertFile, removeFile } from "../plexiscript/project.js";
 import { openFileFromDisk } from "../plexiscript/file-handlers.js";
 import { sanitizePath, detectBinary, MAX_FILE_SIZE } from "../plexiscript/security.js";
 import { validateFileNameInput } from "../plexiscript/file-name.js";
+import { flagFieldError, clearFieldError } from "../app/form-field-errors.js";
 import { setFileDirty, clearAllDirty } from "../plexiscript/tabs.js";
 import { getStashItems, uploadStashFile, createStashDownloadTicket, redeemStashDownloadTicket } from "../api/stash.js";
 
@@ -175,9 +176,17 @@ export function createProjectFiles(ctx) {
     var input = document.createElement("input");
     input.type = "text";
     input.className = "plexiscript-file-tab-input";
+    input.id = "plexiscript-file-rename-input";
     input.value = file.name;
     input.setAttribute("aria-label", "File name");
+    // In-context error node for the shared field-error helper: the visible
+    // reason is linked to this control via aria-describedby/aria-invalid
+    // instead of living only in an unassociated toast.
+    var renameError = document.createElement("small");
+    renameError.id = "plexiscript-file-rename-error";
+    renameError.className = "plexiscript-file-tab-error";
     label.replaceWith(input);
+    input.parentNode.insertBefore(renameError, input.nextSibling);
     input.focus();
     input.select();
     var finished = false;
@@ -186,11 +195,15 @@ export function createProjectFiles(ctx) {
       if (!commit) { finished = true; renderFileTabs(); return; }
       var check = validateFileNameInput(input.value, state.files, id);
       if (!check.valid) {
-        if (typeof window.showToast === "function") window.showToast(check.error, "error");
-        input.focus();
+        // Toast-only feedback left the editor unflagged and unlinked. Reuse the
+        // shared helper: flag aria-invalid, link + announce the visible reason,
+        // focus the offending control, and clear on the first correction.
+        flagFieldError(input.id, renameError.id, check.error);
         input.select();
+        if (typeof window.showToast === "function") window.showToast(check.error, "error");
         return;
       }
+      clearFieldError(input.id, renameError.id);
       finished = true;
       applyRename(id, check.name);
     }

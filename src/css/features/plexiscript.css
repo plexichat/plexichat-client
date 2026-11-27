@@ -880,7 +880,19 @@
 }
 
 /* Inline file-name editor */
-.plexiscript-file-tab.renaming { border-color: var(--accent); }
+.plexiscript-file-tab.renaming { border-color: var(--accent); flex-wrap: wrap; }
+
+/* Inline rename field error: a wrapped second line inside the renamed tab so
+   the visible reason stays beside the control it describes. The state itself
+   (aria-invalid / aria-describedby / alert / focus) is owned by the shared
+   form-field-errors helper. */
+.plexiscript-file-tab-error {
+  flex-basis: 100%;
+  white-space: normal;
+  font-size: var(--text-xs);
+  color: var(--error);
+}
+.plexiscript-file-tab-error:empty { display: none; }
 
 .plexiscript-file-tab-input {
   width: 10rem;
