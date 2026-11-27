@@ -1,5 +1,6 @@
 import { escapeCssSelector, escapeHtml } from './sanitize.js';
 import { parseRetryAfterSeconds, formatCountdown } from '../cooldown-feedback.js';
+import { flagFieldError, clearFieldError } from '../app/form-field-errors.js';
 
 // Elements that can receive keyboard focus, used by the Tab trap below.
 const FOCUSABLE_SELECTOR = [
@@ -242,13 +243,13 @@ export function showForceUsernameChangeModal() {
         const submit = async () => {
             const newUsername = input.value.trim();
             if (!newUsername) {
-                errorDiv.textContent = 'Username is required';
+                flagFieldError(input.id, errorDiv.id, 'Username is required');
                 return;
             }
 
+            clearFieldError(input.id, errorDiv.id);
             submitBtn.disabled = true;
             submitBtn.textContent = 'Updating...';
-            errorDiv.textContent = '';
 
             try {
                 const result = await PlexiAPI.updateMe({ username: newUsername });
@@ -259,7 +260,7 @@ export function showForceUsernameChangeModal() {
 
                 window.location.reload();
             } catch (err) {
-                errorDiv.textContent = err.message || 'Failed to update username';
+                flagFieldError(input.id, errorDiv.id, err.message || 'Failed to update username');
                 submitBtn.disabled = false;
                 submitBtn.textContent = 'Update Username';
             }
