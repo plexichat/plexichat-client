@@ -85,7 +85,7 @@ export async function showForwardModal(message) {
 
     const preview = modal.querySelector('#forward-preview');
     preview.innerHTML = `
-        <div class="feature-forward-msg">
+        <div class="feature-forward-msg" tabindex="0" role="region" aria-label="Forwarded message preview">
             <strong>${escapeHtml(message.author_username || 'Unknown')}</strong>
             <p>${escapeHtml((message.content || '').substring(0, 200))}</p>
         </div>
