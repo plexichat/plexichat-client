@@ -203,3 +203,11 @@
         animation: none;
     }
 }
+
+/* palette-core.js toggles .is-open on the palette root while the dialog is
+ * visible; the committed stylesheet had no matching rule, leaving the open
+ * state without its own treatment. Strengthen the panel border with the
+ * existing border-strong token so the active overlay reads clearly. */
+.pcx-palette.is-open .pcx-palette-panel {
+    border-color: var(--border-strong, var(--border));
+}
