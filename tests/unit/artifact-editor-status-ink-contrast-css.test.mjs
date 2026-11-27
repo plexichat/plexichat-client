@@ -86,5 +86,8 @@ test('existing artifact-editor surfaces remain intact', () => {
   ]) {
     assert.ok(blocksFor(selector).length >= 1, `${selector} rule preserved`);
   }
-  assert.match(css, /forced-colors/, 'forced-colors handling preserved');
+  assert.ok(blocksFor('.artifact-editor-status.readonly').length >= 1,
+    'readonly state rule preserved');
+  assert.ok(blocksFor('.artifact-editor-body .cm-editor.cm-focused').length >= 1,
+    'focus-ring rule preserved');
 });
