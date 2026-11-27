@@ -195,7 +195,7 @@
 }
 
 .plexistash-link-value {
-    color: var(--accent, var(--text-accent));
+    color: var(--accent-ink);
     word-break: break-all;
 }
 
