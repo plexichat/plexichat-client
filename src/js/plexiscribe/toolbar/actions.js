@@ -230,7 +230,7 @@ export function wireRibbonActions() {
                     if (image) {
                         var safeUrl = sanitizeImageUrl(image.url);
                         if (safeUrl) {
-                            var alt = escapeHtml(image.caption || "");
+                            var alt = escapeHtml(String(image.caption || "").trim() || "Document image");
                             replaceSelectionHtml('<img src="' + escapeHtml(safeUrl) + '" alt="' + alt + '"/>');
                         } else {
                             if (typeof window.showToast === "function") {
