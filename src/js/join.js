@@ -988,6 +988,15 @@ var PlexiJoin = window.PlexiJoin || {
         const returnFocus = document.activeElement && document.activeElement !== document.body
             ? document.activeElement
             : null;
+
+        // The chip that opens this panel lives in the app header, before this
+        // body-appended panel in DOM order, so activation left focus outside
+        // the panel. Land focus on its Close control on open so keyboard users
+        // can reach the connections list and dismiss the panel without a Tab
+        // tour of the whole page. returnFocus (captured above) still restores
+        // focus to the opener on close.
+        panel.querySelector('.modal-close')?.focus?.();
+
         const closePanel = () => {
             panel.remove();
             if (returnFocus && returnFocus.isConnected && typeof returnFocus.focus === "function") {
