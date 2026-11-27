@@ -210,6 +210,9 @@ export function renderOfflineQueue({ queue, onRetryAll, onRetryOne, onReconnect,
 
     const list = document.createElement('ul');
     list.className = 'poff-list';
+    list.setAttribute('tabindex', '0');
+    list.setAttribute('role', 'region');
+    list.setAttribute('aria-label', 'Offline operation queue');
     panel.appendChild(list);
 
     const footer = document.createElement('div');
