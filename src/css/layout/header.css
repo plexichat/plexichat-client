@@ -134,6 +134,13 @@
 .notification-item {
     position: relative;
     display: flex;
+    /* The row is a flex box with a fixed-height 36px avatar beside a taller
+       three-line content column (title / preview / time). With the default
+       'align-items: stretch' the avatar keeps its definite 36px height but
+       sits at the row's cross-start, so its centre misses both the centred
+       unread dot ('top: 50%') and the text block's centre. Center the avatar
+       on the cross axis: no colours, sizes, padding or row geometry change. */
+    align-items: center;
     gap: var(--space-3);
     padding: 10px var(--space-5) 10px var(--space-3); /* right gutter reserves room for the unread dot */
     border-radius: var(--sq-sm);
