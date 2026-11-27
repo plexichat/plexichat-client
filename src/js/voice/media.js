@@ -57,7 +57,7 @@ _setupVoiceUI() {
                 <div id="voice-recording-indicator" class="recording-indicator hidden">
                     <span class="recording-dot"></span> Recording
                 </div>
-                <div class="voice-participants" id="voice-participants" role="list" aria-label="Voice participants"></div>
+                <div class="voice-participants" id="voice-participants" role="list" aria-label="Voice participants" tabindex="0"></div>
                 <div class="voice-controls">
                     <button class="voice-btn" id="voice-ptt-btn" title="Push to Talk" aria-label="Push to Talk" aria-pressed="false">
                         <i class="ph ph-keyboard"></i>
