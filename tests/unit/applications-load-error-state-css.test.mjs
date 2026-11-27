@@ -68,5 +68,7 @@ test('referenced tokens exist in the design system', () => {
 });
 
 test('no global bare .error visual rule was introduced', () => {
-    assert.doesNotMatch(css, /(^|[,{\s])\.error\s*\{/, 'bare .error must stay unstyled outside the scoped rule');
+    const errRules = (css.match(/[^\n]*\.error\s*\{/g) || []).map((s) => s.trim());
+    assert.deepEqual(errRules, ['#applications-list .error {'],
+        'the only .error rule is the scoped one; no global bare .error rule exists');
 });
