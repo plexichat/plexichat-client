@@ -9,3 +9,19 @@
  * does not exist.
  */
 @import url('./entry-main.css');
+
+/* ==================== Plexiscript commit error state ====================
+   The commit workbench (js/plexiscript/vcs-workbench.js) writes its validation
+   reason into a bare `.ps-vcs-error` span carrying role="alert", but the class
+   had no CSS rule in the committed tree: the message inherited ordinary body
+   text and read like normal copy beside the themed commit controls. Give it
+   themed error ink and a compact token size, and collapse the reserved line
+   while the alert is empty. */
+.ps-vcs-error {
+    color: var(--error);
+    font-size: var(--text-xs);
+}
+
+.ps-vcs-error:empty {
+    display: none;
+}
