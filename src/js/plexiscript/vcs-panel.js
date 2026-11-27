@@ -35,7 +35,7 @@ export function createVcsPanel(ctx) {
     var panel = makeOverlayPanel("plexiscript-commit-panel");
     var head = document.createElement("div");
     head.className = "plexiscript-overlay-head";
-    head.innerHTML = "<strong>Local version control</strong>";
+    head.innerHTML = '<strong role="heading" aria-level="2">Local version control</strong>';
     var closeBtn = document.createElement("button");
     closeBtn.type = "button";
     closeBtn.className = "icon-btn";
@@ -96,7 +96,7 @@ export function createVcsPanel(ctx) {
     var panel = makeOverlayPanel("plexiscript-diff-panel");
     var head = document.createElement("div");
     head.className = "plexiscript-overlay-head";
-    head.innerHTML = "<strong>Uncommitted changes</strong>";
+    head.innerHTML = '<strong role="heading" aria-level="2">Uncommitted changes</strong>';
     var closeBtn = document.createElement("button");
     closeBtn.type = "button";
     closeBtn.className = "icon-btn";
@@ -175,7 +175,7 @@ export function createVcsPanel(ctx) {
     var panel = makeOverlayPanel("plexiscript-diff-panel");
     var head = document.createElement("div");
     head.className = "plexiscript-overlay-head";
-    head.innerHTML = "<strong>Diff: " + escapeHtmlText(name || "") + "</strong>";
+    head.innerHTML = '<strong role="heading" aria-level="2">Diff: ' + escapeHtmlText(name || "") + "</strong>";
     var closeBtn = document.createElement("button");
     closeBtn.type = "button";
     closeBtn.className = "icon-btn";
