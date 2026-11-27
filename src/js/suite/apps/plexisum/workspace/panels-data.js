@@ -422,6 +422,7 @@ export function installDataPanels(ctx) {
     const objectiveCell = document.createElement('input');
     objectiveCell.type = 'text';
     objectiveCell.placeholder = 'Objective cell (formula)';
+    objectiveCell.setAttribute('aria-label', 'Objective cell');
     objectiveCell.value = cellAddress(state.selectedRow, state.selectedColumn);
     const direction = document.createElement('select');
     direction.setAttribute('aria-label', 'Optimize direction');
@@ -429,12 +430,15 @@ export function installDataPanels(ctx) {
     const variables = document.createElement('input');
     variables.type = 'text';
     variables.placeholder = 'Variable cells (comma separated, e.g. B1, B2)';
+    variables.setAttribute('aria-label', 'Variable cells');
     const lower = document.createElement('input');
     lower.type = 'text';
     lower.placeholder = 'Lower bounds (optional, comma separated)';
+    lower.setAttribute('aria-label', 'Lower bounds');
     const upper = document.createElement('input');
     upper.type = 'text';
     upper.placeholder = 'Upper bounds (optional, comma separated)';
+    upper.setAttribute('aria-label', 'Upper bounds');
     const run = document.createElement('button');
     run.type = 'button';
     run.className = 'btn btn-primary btn-sm';
