@@ -474,6 +474,12 @@ const MessageParser = {
             const optText = escapeHtml(opt.text || "");
             const isSelected = userVotes.has(optId);
             const badgeHtml = isSelected ? '<span class="poll-voted-badge"><i class="ph ph-check"></i> You voted</span>' : '';
+            // The interactive option needs an explicit accessible name: which
+            // option it is AND whether this viewer voted for it. A name from
+            // content alone names the option but leaves unselected options
+            // without any vote state. optText is already escapeHtml()'d, so it
+            // is safe to reuse inside an aria-label attribute value.
+            const optionAriaLabel = `${optText}, ${isSelected ? 'voted' : 'not voted'}`;
 
             if (showResults) {
                 const count = toVoteCount(resultsMap.get(optId)?.vote_count ?? 0);
@@ -507,7 +513,7 @@ const MessageParser = {
 
                 return `
                     <label class="poll-option-choice${disabledClass}${selectedClass}">
-                        <input type="checkbox" class="poll-option-checkbox" data-option-id="${escapeHtml(optId)}" ${checked} ${disabled}>
+                        <input type="checkbox" class="poll-option-checkbox" aria-label="${optionAriaLabel}" data-option-id="${escapeHtml(optId)}" ${checked} ${disabled}>
                         <span class="poll-option-text">${optText}${badgeHtml}</span>
                     </label>
                 `;
@@ -521,7 +527,7 @@ const MessageParser = {
             // (roving tabindex) so arrow keys can move between options.
             const checkedAttr = isSelected ? "true" : "false";
             const tabIndex = isSelected || index === 0 ? "0" : "-1";
-            return `<button class="poll-option-button${selectedClass}" role="radio" aria-checked="${checkedAttr}" tabindex="${tabIndex}" data-option-id="${escapeHtml(optId)}" ${disabled}>${optText}${badgeHtml}</button>`;
+            return `<button class="poll-option-button${selectedClass}" role="radio" aria-checked="${checkedAttr}" aria-label="${optionAriaLabel}" tabindex="${tabIndex}" data-option-id="${escapeHtml(optId)}" ${disabled}>${optText}${badgeHtml}</button>`;
         }).join('');
 
         const showResultsButton = !showResults && !message._forceVoteMode && (poll.results_visibility === "always" || poll.is_ended || userVoted);
