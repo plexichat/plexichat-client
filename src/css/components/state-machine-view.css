@@ -28,6 +28,10 @@
     text-align: left;
 }
 
+.pcx-state-idle {
+    color: var(--text-muted);
+}
+
 .pcx-state-loading {
     width: 100%;
     max-width: 420px;
