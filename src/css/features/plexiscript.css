@@ -888,6 +888,15 @@
   color: var(--accent);
 }
 
+/* The debug workbench watch strip (debug-workbench.js renderWatchStrip)
+   marks a failed evaluation with the .has-error state on .ps-wb-watch-row,
+   but no CSS rule for that state existed anywhere in the tree, so a failing
+   watch expression looked identical to a healthy one. Ink it with the
+   existing --error token; cue-only, no layout or sizing change. */
+.ps-wb-watch-row.has-error {
+  color: var(--error);
+}
+
 /* ==================== Responsive ==================== */
 @media (width <= 768px) {
   .plexiscript-toolbar {
