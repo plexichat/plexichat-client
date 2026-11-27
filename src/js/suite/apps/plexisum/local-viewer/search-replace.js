@@ -9,6 +9,8 @@
  * jump straight to its sheet and cell.
  */
 
+import { flagFieldError, clearFieldError } from '../../../../app/form-field-errors.js';
+
 const MAX_MATCHES = 2000;
 const MAX_PREVIEW = 100;
 
@@ -309,6 +311,7 @@ export function renderSearchReplacePanel({
     const find = document.createElement('input');
     find.type = 'text';
     find.className = 'psch-find';
+    find.id = 'psch-find-input';
     find.setAttribute('aria-label', 'Find');
     find.value = options.text || '';
     findLabel.appendChild(find);
@@ -322,6 +325,13 @@ export function renderSearchReplacePanel({
     replaceLabel.appendChild(replace);
     fields.append(findLabel, replaceLabel);
     dialog.appendChild(fields);
+    // In-context error node for the shared field-error helper: validation
+    // failures are linked to the Find control instead of only landing in
+    // the polite results status region.
+    const findError = document.createElement('div');
+    findError.id = 'psch-find-error';
+    findError.className = 'psch-find-error';
+    dialog.appendChild(findError);
 
     const optionsRow = document.createElement('div');
     optionsRow.className = 'psch-options';
@@ -415,6 +425,7 @@ export function renderSearchReplacePanel({
     function setMatches(matches, activeQuery = query) {
         currentMatches = matches;
         query = activeQuery;
+        clearFieldError(find.id, findError.id);
         const count = matches.length;
         status.textContent = count
             ? `${count} match${count === 1 ? '' : 'es'} across ${new Set(matches.map((m) => String(m.sheetId))).size} sheet(s)`
@@ -459,9 +470,17 @@ export function renderSearchReplacePanel({
         previewTable.appendChild(tbody);
     }
 
+    // Validation failures are announced on the offending control itself:
+    // aria-invalid, an aria-describedby link to this assertive inline error,
+    // and focus moved to the field; the first correction clears all of it.
+    function showFindError(message) {
+        flagFieldError(find.id, findError.id, message);
+    }
+
     findBtn.addEventListener('click', () => {
+        clearFieldError(find.id, findError.id);
         const result = onFind?.(getOptions());
-        if (result && result.error) status.textContent = result.error;
+        if (result && result.error) showFindError(result.error);
     });
     replaceOne.addEventListener('click', () => {
         onReplace?.(currentMatches.slice(0, 1), replace.value, getOptions(), { all: false });
@@ -482,7 +501,7 @@ export function renderSearchReplacePanel({
 
     panel.setMatches = setMatches;
     panel.getOptions = getOptions;
-    panel.setError = (message) => { status.textContent = message; };
+    panel.setError = (message) => { showFindError(message); };
     return panel;
 }
 
