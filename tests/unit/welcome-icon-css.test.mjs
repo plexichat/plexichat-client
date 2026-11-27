@@ -41,7 +41,7 @@ test('welcome-icon gets a themed badge layout', () => {
   assert.match(rule, /border-radius:\s*var\(--radius-xl\)\s*;/, 'token-backed radius');
   assert.match(rule, /margin-bottom:\s*var\(--space-md\)\s*;/, 'token-backed spacing');
   assert.match(rule, /font-size:\s*var\(--text-2xl\)\s*;/, 'token-backed glyph size');
-  assert.match(rule, /color:\s*var\(--accent\)\s*;/, 'themed glyph ink');
+  assert.match(rule, /color:\s*var\(--accent-ink\)\s*;/, 'theme-aware accent ink');
   assert.match(rule, /rgb\(var\(--accent-rgb\)/, 'themed accent wash');
 });
 
