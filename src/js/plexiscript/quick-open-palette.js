@@ -3,6 +3,21 @@
 import { rankQuickOpen, matchBadge } from './quick-open-rank.js';
 import { touchRecent, pruneRecent } from './recent-files.js';
 import { createQuickOpenDebouncer } from './quick-open-debounce.js';
+import { isEditableTarget } from '../app/shortcut-guard.js';
+
+/**
+ * True for the global Ctrl/Cmd+P quick-open chord, except when the event came
+ * from a text field or an editable region. open() focuses its own search
+ * input, so firing the chord there moved focus and dropped in-progress text.
+ * Shared with the document-level listener below so both agree on the guard.
+ *
+ * @param {KeyboardEvent} event
+ */
+export function isQuickOpenShortcut(event) {
+  if (!event || isEditableTarget(event.target)) return false;
+  return Boolean(event.ctrlKey || event.metaKey)
+    && String(event.key).toLowerCase() === 'p';
+}
 
 export function createQuickOpenPalette(ctx) {
   var MODAL_ID = ctx.MODAL_ID;
@@ -245,10 +260,9 @@ row.setAttribute('aria-selected', index === activeIndex ? 'true' : 'false');
   function bindGlobalShortcut() {
     if (globalKeyHandler) return;
     globalKeyHandler = function (e) {
-      if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'p') {
-        e.preventDefault();
-        open();
-      }
+      if (!isQuickOpenShortcut(e)) return;
+      e.preventDefault();
+      open();
     };
     document.addEventListener('keydown', globalKeyHandler);
   }
