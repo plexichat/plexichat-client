@@ -266,6 +266,19 @@
     color: var(--text-primary);
 }
 
+/* WCAG 1.4.1 (Use of Color): the keyboard-active option carried only the very
+   same --bg-hover fill and text ink as a hovered row, while every option keeps
+   the identical label/shortcut structure. A greyscale or colour-blind reader
+   could not tell which option the arrow keys had selected (aria-selected and
+   aria-activedescendant help assistive tech only). Pin an inset left bar on the
+   active option alone as a shape cue that survives hue loss; hover keeps only
+   the colour cue, so active stays distinguishable. currentColor maps to themed
+   ink (and to system text colour under forced-colors); no token changes. */
+.pcx-command-option.is-active,
+.pcx-command-option[aria-selected='true'] {
+    box-shadow: inset 2px 0 0 currentColor;
+}
+
 .pcx-command-option[aria-disabled='true'] {
     cursor: default;
     opacity: 0.6;

@@ -75,3 +75,16 @@ test('label and shortcut are laid out with themed ink and no hard-coded colours'
         assert.match(variables, new RegExp(`${token}\\s*:`), `${token} must be a declared token`);
     }
 });
+
+
+test('keyboard-active option has a non-colour cue distinct from hover', () => {
+    const activeBlocks = [...css.matchAll(/\.pcx-command-option\.is-active\s*,\s*\.pcx-command-option\[aria-selected='true'\]\s*\{([\s\S]*?)\}/g)];
+    assert.ok(activeBlocks.length > 0, 'active-option selectors must be styled');
+    assert.ok(
+        activeBlocks.some((m) => /box-shadow:\s*inset\s+2px\s+0\s+0\s+currentColor\s*;/.test(m[1])),
+        'active option carries an inset left bar that survives without colour',
+    );
+    const shared = blockFor(".pcx-command-option:hover,\n.pcx-command-option.is-active,\n.pcx-command-option[aria-selected='true']");
+    assert.match(shared, /background:\s*var\(--bg-hover\)\s*;/, 'shared colour cue remains unchanged');
+    assert.doesNotMatch(shared, /box-shadow/, 'hover must not gain the active-only bar');
+});
