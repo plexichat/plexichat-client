@@ -891,9 +891,28 @@
   color: var(--text-primary, var(--text-primary));
 }
 
+/* WCAG 1.4.10: the comments-panel meta row is a flex line of the
+   server-supplied author name (.plexiscribe-comment-author, from
+   artifact.payload.comments[].author_name) followed by the timestamp.
+   author_name is typically one unbreakable token; as a flex child with the
+   default min-width:auto it fixed the row's min-content width, so at the
+   320px CSS width produced by 400% zoom a long name widened the row and
+   pushed the timestamp out of the fixed-width panel. Let the name shrink
+   and ellipsize, and stop the timestamp from shrinking out. Geometry only
+   -- colours, type and spacing tokens are untouched. The reply-author span
+   shares the base class but is not a flex child, so the guard is scoped to
+   the meta row only and reply wrapping is unchanged. */
+.plexiscribe-comment-meta .plexiscribe-comment-author {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .plexiscribe-comment-time {
   font-size: var(--text-2xs);
   color: var(--text-muted, var(--text-muted));
+  flex-shrink: 0;
 }
 
 .plexiscribe-comment-body {
