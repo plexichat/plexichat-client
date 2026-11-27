@@ -393,6 +393,12 @@ const MessageActions = {
         modal.dataset.authorId = message.author_id;
         document.getElementById("submit-msg-report-btn").onclick = () => this.submitMessageReport(modal);
         modal.classList.remove("hidden");
+        // The "Report Message" context-menu action opens this dialog appended
+        // to document.body, far from the message row that triggered it. Focus
+        // used to stay on the trigger, so keyboard users had to Tab through the
+        // whole app behind the overlay to reach the form or its dismiss
+        // controls. Land focus on the first real control as soon as it opens.
+        modal.querySelector("#report-msg-category")?.focus?.();
     },
 
     async submitMessageReport(modal) {
