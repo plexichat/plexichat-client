@@ -325,7 +325,8 @@ export function getConvertUnitsTable() {
             'KBIT': ['data', 1000], 'KIBIT': ['data', 1024],
             'MBIT': ['data', 1000000], 'MIBIT': ['data', 1048576],
             'GBIT': ['data', 1000000000], 'GIBIT': ['data', 1073741824],
-            'TBIT': ['data', 1000000000000], 'TIBIT': ['data', 1099511627776];
+            'TBIT': ['data', 1000000000000], 'TIBIT': ['data', 1099511627776]
+        };
         _convertUnitsTable = Object.freeze(units);
         convertUnitsTableStats.builds += 1;
     }
