@@ -194,13 +194,45 @@ function reasonForCell(cell) {
  * @param {(row:number,column:number)=>Object} [context.getCell]
  * @returns {Array<{ref:string,row:?number,column:?number,reason:string}>}
  */
+/**
+ * findCauseRefs() builds the cause list for every error-cell explanation:
+ * hover, focus and keyboard traversal of any error cell in the grid, plus the
+ * client-formulas explainError() entry point. It used to compile up to four
+ * fresh /g expressions on each call. The scanners depend only on the error
+ * code, never on user, sheet or workbook data, so build the three distinct
+ * expressions once, lazily, and share them. Global regexes carry lastIndex
+ * state, so every use resets it before scanning; the bundle is created exactly
+ * once and can never grow.
+ */
+let _causeRefRegexes = null;
+export const causeRefRegexStats = { builds: 0 };
+
+export function getCauseRefRegexes() {
+    if (_causeRefRegexes === null) {
+        _causeRefRegexes = {
+            refError: /(?:'[^']+'|[A-Za-z_]\w*!)?([A-Za-z]{1,3}\d+)?#REF!/g,
+            divisor: /\/\s*(\$?[A-Za-z]{1,3}\$?\d+|0\b|\([^)]*\))/g,
+            cellRef: /\$?([A-Za-z]{1,3})\$?(\d+)/g,
+        };
+        causeRefRegexStats.builds += 1;
+    }
+    return _causeRefRegexes;
+}
+
+/** Diagnostics/maintenance seam: drop the shared regexes and reset the counter. */
+export function clearCauseRefRegexes() {
+    _causeRefRegexes = null;
+    causeRefRegexStats.builds = 0;
+}
+
 export function findCauseRefs(formula, code, context = {}) {
     const text = String(formula || '');
     const refs = [];
     const getCell = typeof context.getCell === 'function' ? context.getCell : null;
 
     if (code === '#REF!') {
-        const pattern = /(?:'[^']+'|[A-Za-z_]\w*!)?([A-Za-z]{1,3}\d+)?#REF!/g;
+        const pattern = getCauseRefRegexes().refError;
+        pattern.lastIndex = 0;
         let match;
         while ((match = pattern.exec(text)) !== null) {
             const parsed = match[1] ? parseCellRef(match[1]) : null;
@@ -218,7 +250,8 @@ export function findCauseRefs(formula, code, context = {}) {
     }
 
     if (code === '#DIV/0!') {
-        const pattern = /\/\s*(\$?[A-Za-z]{1,3}\$?\d+|0\b|\([^)]*\))/g;
+        const pattern = getCauseRefRegexes().divisor;
+        pattern.lastIndex = 0;
         let match;
         while ((match = pattern.exec(text)) !== null) {
             const parsed = parseCellRef(match[1]);
@@ -232,7 +265,8 @@ export function findCauseRefs(formula, code, context = {}) {
     }
 
     if (code === '#VALUE!') {
-        const pattern = /\$?([A-Za-z]{1,3})\$?(\d+)/g;
+        const pattern = getCauseRefRegexes().cellRef;
+        pattern.lastIndex = 0;
         let match;
         while ((match = pattern.exec(text)) !== null) {
             const row = Number(match[2]) - 1;
@@ -262,7 +296,8 @@ export function findCauseRefs(formula, code, context = {}) {
 
     // Other errors do not have a reliable single-cell cause; surface any refs
     // in the formula so the user still has a useful starting point.
-    const pattern = /\$?([A-Za-z]{1,3})\$?(\d+)/g;
+    const pattern = getCauseRefRegexes().cellRef;
+    pattern.lastIndex = 0;
     let match;
     while ((match = pattern.exec(text)) !== null) {
         const parsed = parseCellRef(match[0]);
