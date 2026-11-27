@@ -60,11 +60,28 @@
 .whiteboard-toolbar {
     display: flex;
     align-items: center;
-    gap: 12px;
+    /* WCAG 1.4.10 reflow: openWhiteboard() mounts ~20 icon+label segments in
+       this one row -- two field controls, the tool buttons, zoom readout,
+       live status, participant chips and the read-only badge. The modal shell
+       (.whiteboard-content) clips overflow and the embedded artifact host can
+       be ~195px wide, so the trailing status / participant / read-only
+       segments were pushed out of view with no way to scroll. Let them wrap
+       onto token-spaced rows while keeping one row whenever they fit; every
+       labelled segment stays a single line. Geometry only: colours, type,
+       padding and the segment set are unchanged. */
+    flex-wrap: wrap;
+    column-gap: var(--space-3);
+    row-gap: var(--space-xs);
     padding: 8px 12px;
     border-bottom: 1px solid var(--border, var(--bg-tertiary));
     flex-shrink: 0;
     background: var(--bg-tertiary, var(--bg-secondary));
+}
+
+.whiteboard-toolbar .whiteboard-zoom-level,
+.whiteboard-toolbar .whiteboard-hint,
+.whiteboard-toolbar .whiteboard-readonly-badge {
+    white-space: nowrap;
 }
 
 .whiteboard-field {
