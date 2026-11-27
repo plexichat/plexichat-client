@@ -1621,6 +1621,21 @@
     text-decoration: line-through;
 }
 
+/* ── failed upload state ─────────────────────────────────────────────────── */
+/* Both live queue-row renderers mark a terminal failure with the .is-error
+   class (upload.js addQueueRow) and/or data-status="failed" (upload-queue.js
+   createUploadTaskRow), swapping only the icon glyph and the status copy. The
+   state text inherited the same neutral ink as "Done"/"Uploading…", so a
+   failed transfer read like a routine state -- unlike the canceled row just
+   above, which already has its own treatment. Give the failure themed error
+   ink and a bolder weight as a non-colour cue. Tokens only; row geometry, the
+   shared state layout and the action buttons stay untouched. */
+.plexistash-upload-row.is-error .plexistash-upload-state,
+.plexistash-upload-row[data-status="failed"] .plexistash-upload-state {
+    color: var(--error);
+    font-weight: 600;
+}
+
 .plexistash-version-history {
     display: flex;
     flex-direction: column;
