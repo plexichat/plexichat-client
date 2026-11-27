@@ -7,6 +7,7 @@
 
 import { getAuthenticatedMediaUrl } from '../../../ui/media.js';
 import { setLimitHint } from './limit-hint-aria.js';
+import { flagFieldError, clearFieldError } from '../../../app/form-field-errors.js';
 // Static escaping/URL helpers, not the mutable `window.escapeHtml` /
 // `window.escapeAttribute` / `window.sanitizeUrl` bridges published by
 // ui/index.js. A page script, DOM-clobbering gadget or load-order race can
@@ -486,8 +487,14 @@ document.addEventListener('click', async function(e) {
 
     if (!appSelect || !appSelect.value) {
         if (resultDiv) resultDiv.textContent = 'Please select an application.';
+        // Keep the visible status copy, but also flag + link the offending
+        // select through the shared helper so the reason is announced, the
+        // field carries aria-invalid/aria-describedby, focus lands there and
+        // the state clears on the first correction.
+        flagFieldError('bot-request-app-select', 'bot-request-app-error', 'Please select an application.');
         return;
     }
+    clearFieldError('bot-request-app-select', 'bot-request-app-error');
 
     btn.disabled = true;
     btn.dataset.originalText = 'Request Bot';

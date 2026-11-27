@@ -325,6 +325,7 @@ function openServerSettings(server) {
                                         <select id="bot-request-app-select" class="form-select">
                                             <option value="">Select an application...</option>
                                         </select>
+                                        <small id="bot-request-app-error" class="field-error" role="alert" aria-live="assertive"></small>
                                     </div>
                                     <div class="form-group">
                                         <label for="bot-request-reason">Reason (optional)</label>
