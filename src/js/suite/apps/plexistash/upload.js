@@ -617,9 +617,29 @@ function ensureDropAnnouncer() {
     return dropAnnouncer;
 }
 
+/**
+ * Write a message into the persistent drop live region only when it changes.
+ *
+ * A file drag fires `dragenter` on every nested element it crosses, so
+ * showDropOverlay() runs repeatedly with the same copy. Rewriting identical
+ * text into a polite live region replaces the text node on each pass and makes
+ * assistive tech re-announce the same stale status (WCAG 4.1.3). Guard the
+ * write so the announcement fires once per actual state change. Pure and
+ * DOM-shallow: a stub with a `textContent` property is enough to test it.
+ *
+ * @returns {boolean} true when the region text actually changed
+ */
+export function setDropAnnouncement(region, text) {
+    if (!region) return false;
+    const message = typeof text === 'string' ? text : '';
+    if (region.textContent === message) return false;
+    region.textContent = message;
+    return true;
+}
+
 function showDropOverlay() {
     if (!stashHomeVisible()) return;
-    ensureDropAnnouncer().textContent = 'Drop files or folders to upload to Stash';
+    setDropAnnouncement(ensureDropAnnouncer(), 'Drop files or folders to upload to Stash');
     const home = document.querySelector('.plexisuite-stash-home');
     if (!home) return;
     if (dropOverlay && dropOverlay.isConnected) return;
@@ -642,7 +662,7 @@ function hideDropOverlay() {
     dropOverlay?.remove();
     dropOverlay = null;
     dragDepth = 0;
-    if (dropAnnouncer) dropAnnouncer.textContent = '';
+    setDropAnnouncement(dropAnnouncer, '');
 }
 
 // ---- Dropped folder traversal --------------------------------------------
