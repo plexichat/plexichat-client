@@ -68,6 +68,12 @@ export function createShortcutOverlay({
 
     const panel = doc.createElement('div');
     panel.className = 'suite-shortcuts-panel';
+    // The panel is a height-bounded scroll viewport whose shortcut rows
+    // have no focusable descendants. Make it a focusable, named region so
+    // keyboard and AT users can scroll to off-screen shortcuts.
+    panel.setAttribute('tabindex', '0');
+    panel.setAttribute('role', 'region');
+    panel.setAttribute('aria-label', 'Keyboard shortcuts');
     const head = doc.createElement('div');
     head.className = 'suite-shortcuts-head';
     const title = doc.createElement('h2');
