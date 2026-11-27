@@ -32,6 +32,7 @@ import { invalidateSearchCache, searchUsersGlobal } from '../../../api/search.js
 import { escapeHtml } from '../../../ui/sanitize.js';
 import { createDebounceGate } from '../../shared/search.js';
 import { renderStashItemPreview } from './preview.js';
+import { formatStashGrantExpiry } from './share-expiry-date.js';
 import { safeAvatarUrl } from './media-url.js';
 import { safeMediaUrl } from './media-url.js';
 import { createInlineRename, openDeleteDialog } from './dialogs.js';
@@ -968,7 +969,7 @@ if (event.key === 'Enter' || event.key === ' ') {
             what.className = 'plexistash-share-permslabel';
             what.textContent =
                 `${(grant.permissions || []).join(', ') || 'access'}` +
-                `${grant.expires_at ? ` · expires ${new Date(Number(grant.expires_at)).toLocaleString()}` : ''}`;
+                `${grant.expires_at ? ` · expires ${formatStashGrantExpiry(grant.expires_at)}` : ''}`;
             chip.append(who, what);
             const revoke = document.createElement('button');
             revoke.type = 'button';
