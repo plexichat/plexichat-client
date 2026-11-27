@@ -7,6 +7,10 @@ import { flagFieldError, clearFieldError } from '../app/form-field-errors.js';
 // listeners) per entry made opening the threads pane a DOM/CPU DoS. Exposes
 // window.BoundedList, which caps mounted rows regardless of list length.
 import '../ui/bounded-list.js';
+// The archived/active filter toggle mirrors its applied selection into
+// aria-pressed (see thread-archived-aria.js) so assistive tech can tell
+// which thread list is currently shown, including after a pane reopen.
+import { setArchivedPressed } from './thread-archived-aria.js';
 
 // Thread names, ids, states, author names, message bodies and API error
 // strings are all server-controlled and land in the innerHTML templates
@@ -356,7 +360,7 @@ export async function showThreadsPane() {
                 </div>
             </div>
             <div id="threads-list" class="threads-list" role="region" aria-label="Thread list" tabindex="0" aria-live="polite"></div>
-            <div class="threads-pane-footer"><button id="threads-archived-toggle" class="btn btn-secondary btn-sm">Show archived</button></div>
+            <div class="threads-pane-footer"><button id="threads-archived-toggle" class="btn btn-secondary btn-sm" aria-pressed="false">Show archived</button></div>
         `;
         document.querySelector('.app-container')?.appendChild(pane);
         pane.querySelector('#threads-close-btn').addEventListener('click', () => {
@@ -369,7 +373,7 @@ export async function showThreadsPane() {
         pane.querySelector('#threads-archived-toggle').addEventListener('click', async (e) => {
             const btn = e.currentTarget;
             const showingArchived = threadsShowArchived;
-            if (showingArchived) { threadsShowArchived = false; btn.dataset.mode=''; btn.textContent='Show archived'; renderThreadsList(getCachedThreads(channelId)); return; }
+            if (showingArchived) { threadsShowArchived = false; btn.dataset.mode=''; btn.textContent='Show archived'; setArchivedPressed(btn, false); renderThreadsList(getCachedThreads(channelId)); return; }
             const res = await PlexiAPI.listArchivedThreads(channelId);
             // Read the failure from the result before flipping the button, so a
             // refused request leaves the toggle (and the list) where they were.
@@ -380,6 +384,7 @@ export async function showThreadsPane() {
             threadsShowArchived = true;
             btn.dataset.mode='archived';
             btn.textContent='Show active';
+            setArchivedPressed(btn, true);
             const list = Array.isArray(res) ? res : (res.results||[]);
             renderThreadsList(list, true);
         });
@@ -404,7 +409,7 @@ export async function showThreadsPane() {
     // the visible toggle together so they cannot drift apart on reopen.
     threadsShowArchived = false;
     const archivedToggle = pane.querySelector('#threads-archived-toggle');
-    if (archivedToggle) { archivedToggle.dataset.mode=''; archivedToggle.textContent='Show archived'; }
+    if (archivedToggle) { archivedToggle.dataset.mode=''; archivedToggle.textContent='Show archived'; setArchivedPressed(archivedToggle, false); }
     const listEl = pane.querySelector('#threads-list');
     listEl.innerHTML = '<div class="empty-state"><p>Loading threads…</p></div>';
     const threads = await fetchThreadsForChannel(channelId);
