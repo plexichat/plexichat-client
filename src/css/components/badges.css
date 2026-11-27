@@ -85,6 +85,14 @@
     color: var(--text-secondary);
 }
 
+/* The server bot list emits `.status-active` for enabled bots; without a rule
+   here that label fell back to body ink and ran together with the bot name.
+   Match `.status-enabled` so an active bot reads as a distinct status badge. */
+.status-active {
+    color: var(--success);
+    font-weight: 500;
+}
+
 /* ==================== Profile Badges ==================== */
 .profile-badges {
     display: flex;
