@@ -654,6 +654,14 @@ var PlexiJoin = window.PlexiJoin || {
 
         document.body.appendChild(modal);
 
+        // Remember the trigger before the focus move below: removing the modal
+        // also removes its focused Close button, which would leave keyboard
+        // focus on <body> instead of the member row that opened this profile.
+        const activeBeforeProfile = typeof document.activeElement !== 'undefined'
+            ? document.activeElement : null;
+        const profileOpener = activeBeforeProfile && activeBeforeProfile !== document.body
+            && activeBeforeProfile !== document.documentElement ? activeBeforeProfile : null;
+
         // The federated member row that opens this profile sits far from
         // this body-appended modal in the Tab order. Land focus on the Close
         // control so keyboard users can read the profile and dismiss it
@@ -681,14 +689,21 @@ var PlexiJoin = window.PlexiJoin || {
                 this.startRemoteDM(user.id, user.instance_id);
             });
 
+        const closeProfile = () => {
+            modal.remove();
+            // The Close control held focus while the modal was open; removing it
+            // would otherwise drop focus to <body>. Hand focus back to the
+            // member row that opened this profile when it is still in the DOM.
+            if (profileOpener && document.contains(profileOpener)
+                && typeof profileOpener.focus === 'function') {
+                profileOpener.focus();
+            }
+        };
+
         // Close on backdrop click
-        modal.querySelector('.modal-backdrop').addEventListener('click', () => {
-            modal.remove();
-        });
-        
-        modal.querySelector('.modal-close').addEventListener('click', () => {
-            modal.remove();
-        });
+        modal.querySelector('.modal-backdrop').addEventListener('click', closeProfile);
+
+        modal.querySelector('.modal-close').addEventListener('click', closeProfile);
     },
     
     /**
