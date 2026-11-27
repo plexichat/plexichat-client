@@ -64,6 +64,9 @@ export function createErrorState(options = {}) {
         summary.textContent = 'Error details';
         const pre = document.createElement('pre');
         pre.textContent = errorDetailsText(error);
+        pre.setAttribute('tabindex', '0');
+        pre.setAttribute('role', 'region');
+        pre.setAttribute('aria-label', 'Error details');
         details.append(summary, pre);
         root.appendChild(details);
         detailsPre = pre;
