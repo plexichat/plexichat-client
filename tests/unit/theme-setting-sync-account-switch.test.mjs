@@ -23,9 +23,17 @@ const theme = await import('../../src/js/ui/theme.js');
 let currentAccount = 'none';
 const kvCalls = [];
 const messagingCalls = [];
+// Lets a single test hold the server's answer so a write can be 'in flight'
+// while the user changes something else.
+let holdNextWrite = false;
+let releaseHeldWrite = null;
 window.PlexiAPI = {
   setSetting: async (key, value) => {
     kvCalls.push({ account: currentAccount, key, value });
+    if (holdNextWrite) {
+      holdNextWrite = false;
+      await new Promise((resolve) => { releaseHeldWrite = resolve; });
+    }
     return { success: true };
   },
   updateMessagingSettings: async (data) => {
@@ -43,6 +51,8 @@ function reset() {
   theme.resetPendingSettingSyncs();
   kvCalls.length = 0;
   messagingCalls.length = 0;
+  holdNextWrite = false;
+  releaseHeldWrite = null;
 }
 
 const tick = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -86,6 +96,39 @@ test('user B writes still flush after an abandoned user A write was dropped', as
 
   assert.equal(result.ok, true);
   assert.deepEqual(kvCalls, [{ account: 'user-b', key: 'theme', value: 'b-theme' }]);
+});
+
+// The regression this pins: an appearance change was dispatched (debounce
+// fired, request outstanding) and the user then changed a second appearance
+// control. The flush deletes the queued value and its owner before the answer
+// arrives, so the second change's _dropStaleSettingSyncs pass saw owner
+// `undefined` on the in-flight key, read it as an account switch and settled
+// the write as cancelled. The handler that awaits that promise then reverted
+// the theme (or accent) the user had just picked.
+test('a change to one setting does not cancel a write already in flight for another', async () => {
+  reset();
+  signInAs('user-a');
+  holdNextWrite = true;
+  const themeOutcome = theme.syncSettingToCloud('theme', 'forest', 10);
+  // Let the debounce fire: the theme write is now dispatched and awaiting the
+  // server, with no queued value left to classify.
+  await tick(60);
+  assert.equal(kvCalls.length, 1, 'the theme write should be in flight');
+  assert.equal(typeof releaseHeldWrite, 'function');
+
+  const accentOutcome = theme.syncSettingToCloud('accent', '#f97316', 10);
+  await tick(60);
+  releaseHeldWrite();
+
+  const [themeResult, accentResult] = await Promise.all([themeOutcome, accentOutcome]);
+  assert.equal(themeResult.ok, true, 'the in-flight write must settle with its own outcome');
+  assert.equal(themeResult.refused, undefined);
+  assert.equal(accentResult.ok, true);
+  assert.deepEqual(
+    kvCalls.map((call) => [call.key, call.value]),
+    [['theme', 'forest'], ['accent', '#f97316']],
+    'both values must reach the server, in the order the user set them',
+  );
 });
 
 test('same-account writes still flush normally', async () => {

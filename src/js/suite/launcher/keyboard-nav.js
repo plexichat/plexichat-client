@@ -19,7 +19,7 @@ export function moveFocus(key, { index = -1, count = 0, columns = 1 } = {}) {
     if (count <= 0) return base;
     const cols = Number.isFinite(columns) && columns > 1 ? Math.floor(columns) : 1;
     const current = index < 0 ? -1 : Math.min(index, count - 1);
-    let next = current;
+    let next;
 
     switch (key) {
         case 'ArrowRight': next = current < 0 ? 0 : current + 1; break;

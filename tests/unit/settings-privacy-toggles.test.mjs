@@ -158,7 +158,9 @@ test('a refused allow-friend-requests update reverts the toggle without reportin
     let written = null;
     PlexiAPI.setSetting = async (key, value) => {
         written = { key, value };
-        return { error: { message: 'refused' } };
+        // A refusal is an authoritative 4xx on the value; without a status the
+        // writer cannot tell it apart from a transport failure.
+        return { error: { code: 422, message: 'refused' } };
     };
 
     setupPrivacyToggles();
@@ -170,6 +172,23 @@ test('a refused allow-friend-requests update reverts the toggle without reportin
     assert.deepEqual(written, { key: 'allow_friend_requests', value: 'true' });
     assert.equal(el.checked, false, 'the toggle reverts to the last saved state');
     assert.ok(toasts.some((t) => t.type === 'error'), 'the failure is surfaced');
+    assert.ok(!toasts.some((t) => t.type === 'success'), 'no false success toast');
+});
+
+test('a friend-requests update the server never received keeps the toggle and says so', async () => {
+    const el = makeToggle('allow-friend-requests', false);
+    const toasts = captureToasts();
+    win.PlexiAPI = PlexiAPI;
+    PlexiAPI.setSetting = async () => ({ error: { code: 0, message: 'offline' } });
+
+    setupPrivacyToggles();
+    el.checked = true;
+    el.dispatchEvent(new win.Event('change', { bubbles: true }));
+    flushPendingSettingSyncs();
+    await settle();
+
+    assert.equal(el.checked, true, 'the applied value survives a transport failure');
+    assert.ok(toasts.some((t) => t.type === 'info'), 'the unsynced state is surfaced');
     assert.ok(!toasts.some((t) => t.type === 'success'), 'no false success toast');
 });
 
@@ -205,7 +224,7 @@ test('a refused profile-visibility update restores the previous option', async (
     document.body.appendChild(sel);
     const toasts = captureToasts();
     win.PlexiAPI = PlexiAPI;
-    PlexiAPI.setSetting = async () => ({ error: { message: 'refused' } });
+    PlexiAPI.setSetting = async () => ({ error: { code: 422, message: 'refused' } });
 
     setupPrivacyToggles();
     sel.value = 'none';
@@ -242,7 +261,7 @@ test('a refused theme update reverts the applied theme and reports the failure',
     const ocean = makeThemeInputs('ocean');
     const toasts = captureToasts();
     win.PlexiAPI = PlexiAPI;
-    PlexiAPI.setSetting = async () => ({ error: { message: 'refused' } });
+    PlexiAPI.setSetting = async () => ({ error: { code: 422, message: 'refused' } });
     const { setupTheme } = await import('../../src/js/settings/appearance/index.js');
     setupTheme();
 
@@ -299,7 +318,7 @@ test('a refused default-dm-behavior update restores the previous option', async 
     document.body.appendChild(sel);
     const toasts = captureToasts();
     win.PlexiAPI = PlexiAPI;
-    PlexiAPI.setSetting = async () => ({ error: { message: 'refused' } });
+    PlexiAPI.setSetting = async () => ({ error: { code: 422, message: 'refused' } });
     const { setupDefaultDMSettings } = await import('../../src/js/settings/privacy/toggles.js');
     setupDefaultDMSettings();
 
