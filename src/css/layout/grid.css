@@ -146,3 +146,19 @@
 .gap-lg {
     gap: var(--space-lg);
 }
+
+/* ==================== JS-applied layout-mode body state ====================
+   src/js/ui/theme.js applyLayoutMode() and src/js/settings/utils.js
+   applyLayoutMode() put `.layout-<mode>` on <body> (layout-next /
+   layout-classic / layout-compact / layout-mobile) when the PlexiTheme bridge
+   is absent. None of those state classes had a matching rule anywhere in the
+   committed tree, so the fallback left the chosen layout mode with no shell
+   surface or ink of its own. Mirror the two theme tokens that already paint
+   the app chrome so every layout mode still renders a themed shell. */
+body.layout-next,
+body.layout-classic,
+body.layout-compact,
+body.layout-mobile {
+    background: var(--bg-primary);
+    color: var(--text-primary);
+}
