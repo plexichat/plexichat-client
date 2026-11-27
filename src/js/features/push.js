@@ -238,6 +238,11 @@ export async function showPushSettingsModal() {
     }
 
     const devicesEl = contentEl.querySelector('#push-devices-list');
+    // The devices list shows a spinner while the token request is in flight,
+    // but a visual spinner alone does not tell assistive tech that the region
+    // is updating. Mark the container busy until every settle path has painted
+    // the real rows (or the load error).
+    if (devicesEl) devicesEl.setAttribute('aria-busy', 'true');
     try {
         try {
             const result = await PlexiAPI.listPushTokens();
@@ -289,5 +294,7 @@ export async function showPushSettingsModal() {
         }
     } catch {
         devicesEl.innerHTML = '<p class="settings-description push-devices-load-error">Error loading devices.</p>';
+    } finally {
+        if (devicesEl) devicesEl.setAttribute('aria-busy', 'false');
     }
 }
