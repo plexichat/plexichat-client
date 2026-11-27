@@ -8,6 +8,21 @@
  */
 
 import { attachFocusTrap, focusFirst } from './focus-trap.js';
+import { getDateTimeFormatter } from '../../../ui/format.js';
+
+// Every version row formats its created_at cell with a bare
+// Date.prototype.toLocaleString(), which allocates a fresh Intl.DateTimeFormat
+// on each call -- one construction per cell, per render. The label is a pure
+// function of the instant plus the runtime locale, so reuse ui/format.js's
+// bounded formatter cache. Only the immutable formatter is shared: each row's
+// own timestamp is still passed to .format(), so no cell can show another's value.
+const VERSION_DATE_FORMAT_KIND = 'plexistash-version-date';
+// ECMA-402 ToDateTimeOptions("date", "any"): a bare toLocaleString() fills in
+// these seven fields as "numeric", keeping output byte-identical in every locale.
+const VERSION_DATE_FORMAT_OPTIONS = Object.freeze({
+    year: 'numeric', month: 'numeric', day: 'numeric',
+    hour: 'numeric', minute: 'numeric', second: 'numeric',
+});
 
 const COMPARED_FIELDS = [
     ['Version', 'id'],
@@ -22,7 +37,9 @@ function displayValue(key, value) {
     if (value === undefined || value === null || value === '') return '—';
     if (key === 'created_at' || key === 'createdAt') {
         const date = new Date(Number(value));
-        return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
+        return Number.isNaN(date.getTime())
+            ? String(value)
+            : getDateTimeFormatter(VERSION_DATE_FORMAT_KIND, VERSION_DATE_FORMAT_OPTIONS).format(date);
     }
     if (key === 'size_bytes' || key === 'size') {
         const n = Number(value);
