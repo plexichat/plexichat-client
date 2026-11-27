@@ -658,7 +658,7 @@ function clientSideExport(format) {
       switch (format) {
         case "html":
           downloadBlob(
-            '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>' + escapeHtmlText(title) + '</title></head><body>' + buildHeaderFooterHtml() + sanitizeExportedHtml(content) + "</body></html>",
+            '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>' + escapeHtmlText(title) + '</title></head><body><main>' + buildHeaderFooterHtml() + sanitizeExportedHtml(content) + "</main></body></html>",
             "document.html",
             "text/html"
           );
