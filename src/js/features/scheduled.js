@@ -96,7 +96,7 @@ export async function showScheduledMessagesModal() {
                 <div class="modal-body">
                     <button class="btn btn-primary btn-sm" id="create-scheduled-msg-btn" style="margin-bottom:12px;">+ Schedule a Message</button>
                     <div class="scheduled-timezone-hint" style="margin:-4px 0 12px;color:var(--text-muted);font-size:var(--text-xs);">Times are entered and shown in your local time zone (${escapeHtml(localTimeZoneLabel())}).</div>
-                    <div id="scheduled-messages-list" class="feature-list" aria-live="polite"></div>
+                    <div id="scheduled-messages-list" class="feature-list" aria-live="polite" tabindex="0" role="region" aria-label="Scheduled messages"></div>
                 </div>
             </div>
         `;
