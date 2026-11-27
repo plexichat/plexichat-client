@@ -269,7 +269,7 @@ function renderMarkdownUncached(text) {
         return inlineCode[+i] != null ? `<code class="md-inline-code">${inlineCode[+i]}</code>` : '';
     });
     html = html.replace(new RegExp(`${NS}B(\\d+)${NS}`, 'g'), (m, i) => {
-        return codeBlocks[+i] != null ? `<pre class="md-code-block"><code>${codeBlocks[+i]}</code></pre>` : '';
+        return codeBlocks[+i] != null ? `<pre class="md-code-block" tabindex="0"><code>${codeBlocks[+i]}</code></pre>` : '';
     });
     html = html.replace(new RegExp(`${NS}L(\\d+)${NS}`, 'g'), (m, i) => {
         const link = links[+i];
