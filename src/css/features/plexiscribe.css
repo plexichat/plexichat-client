@@ -551,6 +551,42 @@
   border-radius: 2px;
 }
 
+/* ---- Inline equations -------------------------------------------------- */
+
+/* renderEquation()/equationTokenHtml() insert contenteditable=false
+   .plexiscribe-equation spans into the paper-white editor page, carrying
+   .plexiscribe-equation-frac / .plexiscribe-equation-sqrt helpers. None of
+   those classes had a CSS rule anywhere in the tree, so a fraction painted
+   its numerator directly against its denominator with no bar, and a radical's
+   radicand ran into the surrounding body text. Stack the parts and draw the
+   conventional bars with the editor's existing ink token. */
+.plexiscribe-editor .plexiscribe-equation {
+  display: inline-block;
+  color: var(--bg-tertiary);
+  line-height: 1.2;
+}
+
+.plexiscribe-editor .plexiscribe-equation-frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+}
+
+.plexiscribe-editor .plexiscribe-equation-frac .num {
+  padding: 0 2px;
+  border-bottom: 1px solid var(--bg-tertiary);
+}
+
+.plexiscribe-editor .plexiscribe-equation-frac .den {
+  padding: 0 2px;
+}
+
+.plexiscribe-editor .plexiscribe-equation-sqrt .rad {
+  padding: 0 2px;
+  border-top: 1px solid var(--bg-tertiary);
+}
+
 .plexiscribe-editor[contenteditable="false"] {
   opacity: 0.85;
   cursor: default;
