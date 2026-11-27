@@ -246,9 +246,17 @@ export function createUploadTaskRow(task, handlers = {}) {
 
     const track = document.createElement('span');
     track.className = 'plexistash-upload-bar-track';
-    track.setAttribute('aria-hidden', 'true');
+    // The fill is visual only, but the bar represents real upload progress.
+    // Expose it as a named progressbar so assistive tech can report the value
+    // instead of encountering a hidden, silent bar.
+    track.setAttribute('role', 'progressbar');
+    track.setAttribute('aria-label', `Upload progress for ${task.name || 'file'}`);
+    track.setAttribute('aria-valuemin', '0');
+    track.setAttribute('aria-valuemax', '100');
+    track.setAttribute('aria-valuenow', String(clampPercent(task.progress)));
     const bar = document.createElement('span');
     bar.className = 'plexistash-upload-bar';
+    bar.setAttribute('aria-hidden', 'true');
     track.appendChild(bar);
 
     const actions = document.createElement('span');
@@ -288,7 +296,9 @@ export function createUploadTaskRow(task, handlers = {}) {
         const isTicking = t.status === UPLOAD_STATUS.uploading && t.progress > 0;
         stateMessage.textContent = isTicking ? '' : label;
         stateValue.textContent = isTicking ? label : '';
-        bar.style.width = `${clampPercent(t.progress)}%`;
+        const percent = clampPercent(t.progress);
+        bar.style.width = `${percent}%`;
+        track.setAttribute('aria-valuenow', String(percent));
 
         pause.hidden = t.status !== UPLOAD_STATUS.uploading && t.status !== UPLOAD_STATUS.queued;
         resume.hidden = t.status !== UPLOAD_STATUS.paused;
