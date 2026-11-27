@@ -325,16 +325,16 @@ export function showCreateScheduledMessageForm() {
     form.className = 'feature-inline-form';
     form.innerHTML = `
         <div class="form-group">
-            <label>Message Content</label>
+            <label for="sched-msg-content">Message Content</label>
             <textarea id="sched-msg-content" class="form-input" rows="3" maxlength="4000" aria-label="Message content" placeholder="Type your message..."></textarea>
         </div>
         <div class="form-row">
             <div class="form-group col">
-                <label>Date</label>
+                <label for="sched-msg-date">Date</label>
                 <input type="date" id="sched-msg-date" class="form-input" aria-label="Scheduled date" min="${localDateInputValue()}">
             </div>
             <div class="form-group col">
-                <label>Time</label>
+                <label for="sched-msg-time">Time</label>
                 <input type="time" id="sched-msg-time" class="form-input" aria-label="Scheduled time">
             </div>
         </div>
