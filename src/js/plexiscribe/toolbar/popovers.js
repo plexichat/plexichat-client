@@ -60,6 +60,15 @@ export function closePopover() {
         pop._previouslyFocused = null;
         if (pop._cleanup) pop._cleanup();
         if (pop.parentNode) pop.parentNode.removeChild(pop);
+        // The ribbon trigger is a popup control. Reset its expanded state on
+        // every close path so assistive tech never announces an open popover
+        // after Escape, an outside click, a selection, or another trigger took
+        // over. Keep no reference to a dismissed trigger.
+        var trigger = pop._trigger || null;
+        pop._trigger = null;
+        if (trigger && typeof trigger.setAttribute === "function") {
+            trigger.setAttribute("aria-expanded", "false");
+        }
         // Escape / outside-click dismissal used to leave focus on the removed
         // popover node (i.e. <body>), so keyboard users lost their place. Put
         // focus back on whichever control opened the popover, if it is still
@@ -103,6 +112,15 @@ export function showPopover(anchor, contentNode) {
     pop.className = "plexiscribe-popover";
     pop.setAttribute("role", "dialog");
     pop.appendChild(contentNode);
+    // The ribbon button that opened this popup must expose both the popup
+    // role and its live open state. showPopover() is the single open path;
+    // closePopover() is the single close path, so this pair stays in sync for
+    // every popover (symbol, equation, thesaurus, mail merge, date/time).
+    if (anchor && typeof anchor.setAttribute === "function") {
+        anchor.setAttribute("aria-haspopup", "dialog");
+        anchor.setAttribute("aria-expanded", "true");
+    }
+    pop._trigger = anchor && typeof anchor.setAttribute === "function" ? anchor : null;
     // Record the opener before the popover's own controls take focus (several
     // open* helpers focus an input via a deferred timer). Fall back to the
     // anchor when the opening click did not focus the trigger.
