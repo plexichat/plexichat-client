@@ -91,7 +91,7 @@ export function createToolbar(ctx) {
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-run" title="Run (sandboxed)" aria-label="Run (sandboxed)"><i class="ph ph-play"></i></button>' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-debug" title="Debug with breakpoints" aria-label="Debug with breakpoints"><i class="ph ph-bug"></i></button>' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-breakpoint" title="Toggle breakpoint (F9)" aria-label="Toggle breakpoint (F9)"><i class="ph ph-circle-dashed"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-terminal-toggle" title="Toggle terminal" aria-label="Toggle terminal"><i class="ph ph-terminal"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-terminal-toggle" title="Toggle terminal" aria-label="Toggle terminal" aria-controls="' + MODAL_ID + '-terminal" aria-expanded="false"><i class="ph ph-terminal"></i></button>' +
         '</div>' +
         '<div class="plexiscript-toolbar-group">' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-new-file" title="New file" aria-label="New file"><i class="ph ph-file-plus"></i></button>' +

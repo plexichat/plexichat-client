@@ -14,6 +14,7 @@ export function createDebugPanel(ctx) {
   function $(...a) { return ctx.$(...a); }
   function appendTerminalLine(...a) { return ctx.appendTerminalLine(...a); }
   function clearTerminal(...a) { return ctx.clearTerminal(...a); }
+  function syncTerminalDisclosure(...a) { return ctx.syncTerminalDisclosure(...a); }
 
   // ---- Debugger ----------------------------------------------------------
 
@@ -94,8 +95,9 @@ export function createDebugPanel(ctx) {
     state.debugRunning = true;
     state.debugSource = source;
     state.debugDepths = prepared.depths;
-    var term = $(MODAL_ID + "-terminal");
-    if (term) term.classList.remove("hidden");
+    // Debug runs reveal the same terminal region; paint the disclosure state
+    // through the shared path so the toolbar trigger stays announced correctly.
+    syncTerminalDisclosure(true);
     clearTerminal();
     appendTerminalLine("$ debug " + state.filename, "cmd");
     openDebugOverlay();

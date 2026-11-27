@@ -6,6 +6,7 @@ import { runCodeSandboxed, isRunnableInBrowser } from "../plexiscript/runtime.js
 import { suggestCompletions, expandSnippet } from "../plexiscript/intellisense.js";
 import { wordAt, hoverDocs, signatureHelp } from "../plexiscript/docs.js";
 import { filterOutput, appendOutputEntry } from "../plexiscript/output-filter.js";
+import { setTerminalExpanded } from "../plexiscript/terminal-expanded-aria.js";
 
 export function createRunPanel(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -62,9 +63,19 @@ export function createRunPanel(ctx) {
     rerenderTerminal();
   }
 
+  // Single paint path for the custom terminal disclosure. Both the toolbar
+  // toggle and the run/debug reveal routes go through here so the trigger's
+  // announced state can never drift from the region's visible state.
+  function syncTerminalDisclosure(open) {
+    var term = $(MODAL_ID + "-terminal");
+    if (term) term.classList.toggle("hidden", !open);
+    setTerminalExpanded($(MODAL_ID + "-terminal-toggle"), open, MODAL_ID + "-terminal");
+  }
+
   function toggleTerminal() {
     var term = $(MODAL_ID + "-terminal");
-    if (term) term.classList.toggle("hidden");
+    if (!term) return;
+    syncTerminalDisclosure(term.classList.contains("hidden"));
   }
 
   function clearTerminal() {
@@ -75,8 +86,7 @@ export function createRunPanel(ctx) {
   function runCode() {
     if (!state.editor) return;
     var source = getContentModule();
-    var term = $(MODAL_ID + "-terminal");
-    if (term) term.classList.remove("hidden");
+    syncTerminalDisclosure(true);
     clearTerminal();
     if (!isRunnableInBrowser(state.language)) {
       appendTerminalLine("In-browser execution supports JavaScript, TypeScript, and JSON only. " + state.language + " cannot run in the sandbox.", "error");
@@ -280,6 +290,7 @@ export function createRunPanel(ctx) {
     rerenderTerminal,
     setTerminalFilter,
     toggleTerminal,
+    syncTerminalDisclosure,
     clearTerminal,
     runCode,
     showCompletions,
