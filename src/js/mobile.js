@@ -1,11 +1,4 @@
-// Server-controlled names are interpolated into both text and quoted
-// attributes in renderMobileServersGrid(). Use the statically imported
-// escapers from ui/sanitize.js rather than the plain writable
-// `window.escapeHtml` / `window.escapeAttribute` bridges installed by the UI
-// barrel: any page script or DOM-clobbering gadget can replace those globals
-// with identity functions, which turns `title="${server.name}"` into an
-// attribute-breakout / stored-XSS sink.
-import { escapeHtml, escapeAttribute } from './ui/sanitize.js';
+import { buildMobileServerGridMarkup } from './ui/mobile-server-markup.js';
 
 /** True when the user asked the OS to minimise non-essential motion. */
 function prefersReducedMotion() {
@@ -875,27 +868,10 @@ var MobileManager = window.MobileManager || {
             return;
         }
 
-        grid.innerHTML = AppState.servers.map(server => {
-            const rawName = server.name || '';
-            const safeServerName = escapeHtml(rawName);
-            const safeServerNameAttr = escapeAttribute(rawName);
-            const safeServerId = escapeAttribute(String(server.id ?? ''));
-            const initialRaw = server.name ? server.name.charAt(0).toUpperCase() : '?';
-            const safeInitial = escapeHtml(initialRaw);
-            const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
+        grid.innerHTML = buildMobileServerGridMarkup(AppState.servers, () =>
+            getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
                 || (window.PlexiTheme && window.PlexiTheme.getDefaultAccent && window.PlexiTheme.getDefaultAccent())
-                || '#54a98c';
-            const bgColor = typeof getAvatarColor === 'function' ? getAvatarColor(server.id) : accent;
-
-            return `
-                <button class="mobile-server-item" data-server-id="${safeServerId}" title="${safeServerNameAttr}">
-                    <div class="mobile-server-icon" data-server-id="${safeServerId}" style="background: ${bgColor};">
-                        <span class="server-initial">${safeInitial}</span>
-                    </div>
-                    <span class="mobile-server-name">${safeServerName}</span>
-                </button>
-            `;
-        }).join('');
+                || '#54a98c');
 
         // Load server icons asynchronously
         grid.querySelectorAll('.mobile-server-icon[data-server-id]').forEach(iconEl => {
