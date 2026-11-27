@@ -134,6 +134,22 @@
     border-color: color-mix(in srgb, var(--danger) 40%, transparent);
 }
 
+/* createStatusChip() (src/js/ui/status-chip.js) puts the readable text in a
+   `.pcx-status-chip-label` span. The chip root and tone dot both had themed
+   rules, but the label had none anywhere in the committed cascade: multi-word
+   defaults ("Sync failed") and caller-supplied overrides wrapped inside the
+   inline-flex pill, breaking the single-line chip and nudging the dot off its
+   centre. Keep the label on one line with the chip's inherited, token-backed
+   typography and tone ink, and ellipsize an overlong custom label. */
+.pcx-status-chip-label {
+    color: inherit;
+    white-space: nowrap;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+
 .pcx-sr-only {
     position: absolute;
     width: 1px;
