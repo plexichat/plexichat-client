@@ -685,6 +685,10 @@ export function renderStashDashboard({
     const createRow = document.createElement('div');
     createRow.className = 'plexistash-command-row';
     const upload = commandButton('Upload', 'upload-simple', onUpload, true);
+    // The visible drop hint is the only in-context explanation of how
+    // files reach PlexiStash. Reference it from the Upload trigger so
+    // screen-reader users discover drag-and-drop on the same control.
+    upload.setAttribute('aria-describedby', 'plexistash-drop-hint');
     createRow.append(
         upload,
         commandButton('Folder', 'folder-plus', onNewFolder),
@@ -784,6 +788,7 @@ export function renderStashDashboard({
     main.appendChild(items);
 
     const dropHint = document.createElement('div');
+    dropHint.id = 'plexistash-drop-hint';
     dropHint.className = 'plexistash-drop-hint';
     dropHint.innerHTML = '<i class="ph ph-upload-simple" aria-hidden="true"></i><span>Drop files to upload</span>';
     main.appendChild(dropHint);
