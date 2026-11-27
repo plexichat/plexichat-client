@@ -679,6 +679,25 @@ body.theme-next :where(
     box-shadow: 0 0 0 2px color-mix(in oklch, var(--ring) 20%, transparent);
 }
 
+/* Keyboard focus: the :focus rule above sets `outline: none` at (0,2,1),
+   outranking the global :focus-visible outline in base/reset.css (0,1,0),
+   and its 20%-alpha --ring tint composites to near the field background in
+   both themes. Restore the shared double ring for keyboard users; the
+   composer keeps its own shell ring (higher-specificity override below). */
+body.theme-next :where(
+    .form-input,
+    input[type="text"],
+    input[type="password"],
+    input[type="email"],
+    input[type="number"],
+    input[type="search"],
+    select,
+    textarea
+):focus-visible {
+    box-shadow: var(--focus-ring);
+}
+
+
 /* The composer draws its own field shell (one squircle, focus ring on the
    shell). The generic field rule above was nesting a second bordered, filled
    textarea inside it, which read as a box-in-a-box on every theme and turned
