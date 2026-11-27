@@ -80,7 +80,7 @@ export function showAvatarPreviewModal(file) {
                     </div>
                     <div class="avatar-controls">
                         <div class="avatar-zoom-control">
-                            <label>Zoom</label>
+                            <label for="avatar-zoom">Zoom</label>
                             <input type="range" id="avatar-zoom" aria-label="Avatar zoom" min="1" max="3" step="0.1" value="1">
                         </div>
                         <div class="avatar-position-controls">
