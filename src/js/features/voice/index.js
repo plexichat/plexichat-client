@@ -26,7 +26,7 @@ export async function showVoiceRecorder() {
             <div class="voice-recorder-inner" role="region" aria-label="Voice recording">
                 <div class="voice-recorder-status" role="status" aria-live="polite">
                     <span class="voice-rec-dot"></span>
-                    <span id="voice-rec-timer" role="timer" aria-live="off">0:00</span>
+                    <span id="voice-rec-timer" role="timer" aria-live="off" aria-label="Recording duration: 0 seconds">0:00</span>
                 </div>
                 <div class="voice-recorder-actions">
                     <button class="btn btn-danger btn-sm" id="voice-rec-cancel-btn">Cancel</button>
@@ -71,11 +71,24 @@ export async function showVoiceRecorder() {
         const timerEl = recorder.querySelector('#voice-rec-timer');
         const sendBtn = recorder.querySelector('#voice-rec-send-btn');
         sendBtn.disabled = false;
+        let lastAnnouncedMinute = -1;
+        timerEl.setAttribute('aria-label', 'Recording duration: 0 seconds');
         _voiceTimerInterval = setInterval(() => {
             const elapsed = Math.floor((Date.now() - _voiceStartTime) / 1000);
             const min = Math.floor(elapsed / 60);
             const sec = elapsed % 60;
             timerEl.textContent = `${min}:${sec.toString().padStart(2, '0')}`;
+            // Expose a spoken, human-readable duration, but only at a
+            // meaningful transition (a minute boundary). Re labelling on
+            // every one-second tick would churn the accessible name.
+            if (min !== lastAnnouncedMinute) {
+                lastAnnouncedMinute = min;
+                const minLabel = min === 1 ? 'minute' : 'minutes';
+                timerEl.setAttribute(
+                    'aria-label',
+                    `Recording duration: ${min} ${minLabel}`,
+                );
+            }
         }, 1000);
 
     } catch {
