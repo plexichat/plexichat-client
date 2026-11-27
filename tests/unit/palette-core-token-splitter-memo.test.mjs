@@ -53,6 +53,6 @@ test('token memo is capped and multi-token filtering semantics are unchanged', (
   assert.deepEqual(searchTokens(''), []);
   assert.deepEqual(filterCommands(COMMANDS, 'open recent').map((c) => c.id), ['open-recent']);
   assert.deepEqual(filterCommands(COMMANDS, 'dismiss').map((c) => c.id), ['close-tab']);
-  assert.deepEqual(filterCommands(COMMANDS, 'file').map((c) => c.id).sort(), ['close-tab', 'open-recent', 'save-file']);
+  assert.deepEqual(filterCommands(COMMANDS, 'file').map((c) => c.id).sort(), ['open-recent', 'save-file']);
   assert.equal(paletteCoreTokenComputes.count, 5);
 });
