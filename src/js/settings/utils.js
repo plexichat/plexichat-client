@@ -4,6 +4,7 @@
  */
 
 import { writeLocalSetting } from './storage.js';
+import { formatSettingsDate } from './date-format-cache.js';
 // Bind the canonical escapers directly rather than reading the mutable
 // `window.escapeHtml` / `window.escapeAttribute` bridges. ui/index.js installs
 // those as plain writable globals; a page script or DOM clobbering that swaps
@@ -170,7 +171,7 @@ export function formatDate(timestamp) {
     if (date.getFullYear() < 2000) {
         return 'Unknown';
     }
-    return date.toLocaleString();
+    return formatSettingsDate(date);
 }
 
 /**

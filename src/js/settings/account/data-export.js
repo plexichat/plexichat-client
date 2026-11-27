@@ -12,6 +12,7 @@
 import { announceDataExportStatus, clearDataExportStatus, syncDataExportLiveOwner } from './data-export-live-status.js';
 import { openModal, closeModal } from '../../ui/modal.js';
 import { flagFieldError, clearFieldError } from '../../app/form-field-errors.js';
+import { formatSettingsDate } from '../date-format-cache.js';
 
 // One poll loop at a time; re-entering the panel must not stack intervals.
 let dataExportPollTimer = null;
@@ -65,7 +66,7 @@ function dataExportFormatBytes(bytes) {
 function dataExportFormatDate(unixSeconds) {
     if (!unixSeconds) return '—';
     try {
-        return new Date(unixSeconds * 1000).toLocaleString();
+        return formatSettingsDate(new Date(unixSeconds * 1000));
     } catch {
         return '—';
     }

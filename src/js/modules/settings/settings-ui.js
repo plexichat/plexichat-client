@@ -1,5 +1,6 @@
 import { showAvatarPreviewModal } from '../../settings/profile/index.js';
 import { readStorage, writeStorage, removeStorage } from '../../storage.js';
+import { formatSettingsDate } from '../../settings/date-format-cache.js';
 /**
  * Settings UI Module
  * Base settings modal tabs, event navigation, and form handlers.
@@ -361,7 +362,7 @@ function dataExportFormatBytes(bytes) {
 
 function dataExportFormatDate(unixSeconds) {
     if (!unixSeconds) return '\u2014';
-    try { return new Date(unixSeconds * 1000).toLocaleString(); } catch { return '\u2014'; }
+    try { return formatSettingsDate(new Date(unixSeconds * 1000)); } catch { return '\u2014'; }
 }
 
 function dataExportSaveBlob(blob, filename) {
