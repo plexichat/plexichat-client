@@ -151,3 +151,19 @@
     outline: 2px solid var(--accent);
     outline-offset: 1px;
 }
+
+/* ==================== Manager / toast-center severity accents ==================== */
+/* The promise-backed and action toasts carry severity in a `pcx-toast--<type>`
+   class (emitted by src/js/ui/toast-center.js and toast-manager.js), not in
+   the one-shot `.toast.<type>` classes above. `warning` and `info` were the
+   only emitted types with no rule anywhere in the stylesheet, so those toasts
+   fell back to the plain bar and were indistinguishable at a glance. Reuse the
+   same token-backed accents the one-shot toasts already use; geometry and all
+   existing rules are untouched. */
+.toast.pcx-toast--warning {
+    border-left: 4px solid var(--warning);
+}
+
+.toast.pcx-toast--info {
+    border-left: 4px solid var(--accent);
+}
