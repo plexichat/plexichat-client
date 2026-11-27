@@ -112,7 +112,7 @@
 .plexisuite-eyebrow,
 .plexisuite-kicker {
     margin: 0 0 3px;
-    color: var(--accent);
+    color: var(--accent-ink);
     font-size: var(--text-sm);
     font-weight: 600;
 }
