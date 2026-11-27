@@ -593,6 +593,11 @@ export function installIo(ctx) {
                 }),
             });
             document.body.appendChild(wizard);
+            // The toolbar "Import CSV" / "Import XLSX" controls that lead here
+            // sit far from this body-appended dialog in tab order. Move focus
+            // into the wizard on open so keyboard users can reach and dismiss
+            // it without a long Tab tour back through the toolbar.
+            wizard.querySelector('.piw-header-checkbox')?.focus?.();
         });
         fileInput.click();
     }
