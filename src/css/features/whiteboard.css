@@ -371,8 +371,12 @@
   gap: 5px;
   padding: 2px 8px 2px 6px;
   border-radius: 999px;
-  background: rgb(255 255 255 / 0.06);
-  border: 1px solid rgb(255 255 255 / 0.08);
+  /* Presence roster chips are emitted by collab.js into the theme-aware
+     toolbar. The old white-alpha wash/edge were tuned for the dark board
+     only and disappeared on light surfaces (below the 3:1 non-text floor).
+     Bind both to existing theme tokens; geometry and ink stay unchanged. */
+  background: var(--bg-hover, var(--bg-tertiary));
+  border: 1px solid var(--border-strong, var(--border));
   font-size: var(--text-2xs);
   color: var(--text-secondary);
   white-space: nowrap;
