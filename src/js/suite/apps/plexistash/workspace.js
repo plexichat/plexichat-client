@@ -33,6 +33,7 @@ import { escapeHtml } from '../../../ui/sanitize.js';
 import { createDebounceGate } from '../../shared/search.js';
 import { renderStashItemPreview } from './preview.js';
 import { formatStashGrantExpiry } from './share-expiry-date.js';
+import { flagFieldError, clearFieldError } from '../../../app/form-field-errors.js';
 import { safeAvatarUrl } from './media-url.js';
 import { safeMediaUrl } from './media-url.js';
 import { createInlineRename, openDeleteDialog } from './dialogs.js';
@@ -644,6 +645,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         const searchRow = document.createElement('div');
         searchRow.className = 'plexistash-share-searchrow';
         const searchInput = document.createElement('input');
+        searchInput.id = 'plexistash-share-search';
         searchInput.type = 'text';
         searchInput.className = 'form-input';
         searchInput.placeholder = 'Search users by name or username…';
@@ -670,6 +672,9 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         grantBtn.textContent = 'Grant access';
         searchRow.append(searchInput, perms, grantBtn);
         addSection.appendChild(searchRow);
+        const searchError = document.createElement('div');
+        searchError.id = 'plexistash-share-search-error';
+        addSection.appendChild(searchError);
 
         const resultsEl = document.createElement('ul');
         resultsEl.id = 'plexistash-share-results';
@@ -691,6 +696,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         addSection.appendChild(note);
 
         function setSelected(user) {
+            clearFieldError('plexistash-share-search', 'plexistash-share-search-error');
             pickerState.selected = user;
             resultsEl.classList.add('hidden');
             resultsEl.innerHTML = '';
@@ -864,6 +870,11 @@ if (event.key === 'Enter' || event.key === ' ') {
             const subject = pickerState.selected;
             if (!subject) {
                 window.showToast('Search for and select a user first', 'warning');
+                flagFieldError(
+                    'plexistash-share-search',
+                    'plexistash-share-search-error',
+                    'Search for and select a user first',
+                );
                 return;
             }
             setBusy(true, 'Sharing...');
