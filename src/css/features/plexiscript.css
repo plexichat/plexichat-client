@@ -433,6 +433,27 @@
   color: var(--text-primary);
 }
 
+/* ==================== Hover docs tooltip ==================== */
+/* runpanel.js renderHoverCard() appends a bare div carrying the
+   plexiscript-hover-docs class to <body> and positions it with inline
+   left/top. With no CSS the offsets are inert and the hover text falls into
+   normal document flow, running together with page text. Anchor the card and
+   give it a token-backed surface; all ink/surface values reuse design tokens. */
+.plexiscript-hover-docs {
+  position: fixed;
+  z-index: 100001;
+  max-width: 320px;
+  padding: var(--space-xs) var(--space-md);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-lg, 0 12px 32px rgb(0 0 0 / 0.5));
+  color: var(--text-primary);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  pointer-events: none;
+}
+
 /* ==================== Multi-file tabs ==================== */
 .plexiscript-file-tabs {
   display: flex;
