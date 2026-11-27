@@ -565,7 +565,7 @@
     border: 1px solid var(--border, #ccc);
     border-radius: 3px;
     background: var(--bg-tertiary, #f5f5f5);
-    color: var(--accent, #4a90e2);
+    color: var(--accent-ink);
     font-size: 0.85rem;
 }
 
