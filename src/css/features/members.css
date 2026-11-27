@@ -224,6 +224,23 @@
     gap: var(--space-sm);
 }
 
+/* The shared server-settings Roles list paints a terminal load failure as
+   `.error` (src/js/modules/servers/parts/server-roles.js), but that class had
+   no rule of its own: it shared one grouped block with `.empty` and `.loading`
+   above, so "Failed to load roles" inherited the same muted ink and centred
+   layout as the benign "No roles yet" empty state — an error with no distinct
+   treatment. Give it themed error ink plus a dashed outline as a non-colour
+   shape cue, and stack the retry action below the copy. Tokens only; the
+   shared loading/empty layout and button styling stay untouched. */
+.roles-list .error {
+    color: var(--error);
+    outline: 1px dashed color-mix(in srgb, var(--error) 45%, var(--border));
+    outline-offset: -1px;
+    border-radius: var(--radius);
+    flex-direction: column;
+    gap: var(--space-sm);
+}
+
 .role-item {
     display: flex;
     align-items: center;
