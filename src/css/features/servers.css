@@ -287,6 +287,26 @@
     opacity: 1;
 }
 
+/* WCAG 1.4.10: the sticker settings list reuses `.emoji-item` / `.emoji-name`
+   but is rooted at `#server-sticker-list`, so none of the
+   `#server-emoji-list`-scoped reflow rules above reach it. `sticker.name` is
+   server-controlled (loadServerStickersForSettings) and may be one unbreakable
+   token; as a flex child with the default `min-width: auto` it kept its
+   min-content width, so a long name widened the row and painted over the
+   trailing Delete button at the 320px CSS width produced by 400% zoom. Give
+   the row a shrink guard and the name the same single-line ellipsis its emoji
+   sibling uses. Geometry only -- colours, type and spacing are untouched. */
+#server-sticker-list .emoji-item {
+    min-width: 0;
+}
+
+#server-sticker-list .emoji-name {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 /* ==================== Channel Settings ==================== */
 .settings-hint {
     font-size: var(--text-sm);
