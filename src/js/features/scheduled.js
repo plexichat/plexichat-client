@@ -351,6 +351,13 @@ export function showCreateScheduledMessageForm() {
     const dateInput = form.querySelector('#sched-msg-date');
     const timeInput = form.querySelector('#sched-msg-time');
 
+    // The form is revealed by clicking "+ Schedule a Message" inside the
+    // Scheduled Messages dialog, but focus stayed on that trigger button.
+    // Keyboard users had no way into the newly inserted form or its Cancel
+    // control without a long Tab tour of the dialog. Land focus on the first
+    // field as soon as the form opens.
+    contentInput?.focus?.();
+
     form.querySelector('#cancel-sched-btn').addEventListener('click', () => form.remove());
     form.querySelector('#submit-sched-btn').addEventListener('click', async (e) => {
         const submitBtn = e.currentTarget;
