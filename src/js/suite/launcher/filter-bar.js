@@ -7,6 +7,38 @@
 export const FILTER_FIELDS = Object.freeze(['owner', 'type', 'date', 'collection', 'pinned']);
 export const DATE_OPTIONS = Object.freeze(['any', 'today', 'week', 'month']);
 
+/**
+ * Bounded, read-only lookup of filter date windows.
+ *
+ * matchesDate() runs once per item in the launcher's domain list on every
+ * filter render (`items.filter(item => matchesFilters(item, ...))`). The old
+ * body rebuilt this three-entry map from a constant day length for every item,
+ * even though neither the keys nor the spans ever vary. Build it once, lazily,
+ * and share the frozen table; a build counter and reset seam make reuse
+ * assertable without a DOM. No item data or user input is part of the table.
+ */
+const DAY_MS = 24 * 60 * 60 * 1000;
+let _dateWindows = null;
+export const dateWindowStats = { builds: 0 };
+
+export function getDateWindows() {
+    if (_dateWindows === null) {
+        _dateWindows = Object.freeze({
+            today: DAY_MS,
+            week: 7 * DAY_MS,
+            month: 30 * DAY_MS,
+        });
+        dateWindowStats.builds += 1;
+    }
+    return _dateWindows;
+}
+
+/** Test/maintenance helper: drop the shared table and reset the counter. */
+export function clearDateWindows() {
+    _dateWindows = null;
+    dateWindowStats.builds = 0;
+}
+
 /** Debounce window (ms) for the free-text owner filter input. */
 export const OWNER_FILTER_DEBOUNCE_MS = 200;
 
@@ -87,9 +119,7 @@ function matchesDate(item, range, now = Date.now()) {
     if (range === 'any') return true;
     const time = itemTime(item);
     if (!time) return false;
-    const day = 24 * 60 * 60 * 1000;
-    const windows = { today: day, week: 7 * day, month: 30 * day };
-    const span = windows[range];
+    const span = getDateWindows()[range];
     return span ? (now - time) <= span : true;
 }
 
