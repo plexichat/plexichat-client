@@ -54,6 +54,17 @@
     color: var(--danger);
 }
 
+.pcx-error-state-icon {
+    display: grid;
+    place-items: center;
+    width: var(--space-12);
+    height: var(--space-12);
+    border-radius: var(--radius-full);
+    background: color-mix(in srgb, var(--danger) 18%, transparent);
+    font-size: var(--text-2xl);
+    line-height: 1;
+}
+
 .pcx-error-state-details {
     width: 100%;
     max-width: 520px;
