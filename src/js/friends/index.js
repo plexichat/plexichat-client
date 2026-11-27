@@ -207,6 +207,20 @@ function renderFriendsListNow() {
         <span>Add Friend</span>
     `;
     addFriendBtn.title = 'Send a friend request';
+    // The row is the only in-sidebar trigger for the Add Friend dialog, but it
+    // used to be a plain <div> reachable only by pointer. Make it a labelled
+    // button in the Tab order and route Enter / Space through the same
+    // el.click() -> window.openModal path below. The row is never removed by
+    // activation, and the modal already restores focus to its opener on close,
+    // so keyboard focus is never stranded on a detached node.
+    addFriendBtn.setAttribute('role', 'button');
+    addFriendBtn.tabIndex = 0;
+    addFriendBtn.setAttribute('aria-label', 'Add Friend');
+    addFriendBtn.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        addFriendBtn.click();
+    });
     addFriendBtn.addEventListener('click', () => window.openModal('add-friend-modal'));
     list.appendChild(addFriendBtn);
 
