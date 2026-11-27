@@ -8,6 +8,11 @@
  * - Join indicator badges
  */
 
+import {
+  joinHeaderLabel,
+  syncJoinHeaderCount,
+} from './join-header-count-aria.js';
+
 /**
  * Scheme allow-list for remote-user media URLs (mirrors the
  * MessageRenderer._normalizeMediaUrl pattern). Returns '' when the URL is
@@ -410,6 +415,10 @@ var PlexiJoin = window.PlexiJoin || {
      * Add Join indicators to UI
      */
     addJoinIndicators() {
+        // The header chip is retained even after the last Join is broken:
+        // resync its count/name on every roster change before the empty guard.
+        const chip = document.querySelector('.app-header .Join-header-icon');
+        if (chip) syncJoinHeaderCount(chip, this.activeJoins.size);
         if (this.activeJoins.size === 0) return;
         
         // Add Join badge to server list
@@ -846,13 +855,22 @@ var PlexiJoin = window.PlexiJoin || {
      */
     addJoinHeaderIcon() {
         const header = document.querySelector('.app-header');
-        if (!header || header.querySelector('.Join-header-icon')) return;
-        
+        if (!header) return;
+
+        // The chip is a retained node: addJoinIndicators() runs on every
+        // roster change, so an existing icon is refreshed in place instead
+        // of bailing out with a stale count and a stale accessible name.
+        const existing = header.querySelector('.Join-header-icon');
+        if (existing) {
+            syncJoinHeaderCount(existing, this.activeJoins.size);
+            return;
+        }
+
         const icon = document.createElement('div');
         icon.className = 'Join-header-icon';
         icon.innerHTML = `
-            <i class="ph ph-sign-in" title="${this.activeJoins.size} active Joins"></i>
-            <span class="Join-count">${this.activeJoins.size}</span>
+            <i class="ph ph-sign-in"></i>
+            <span class="Join-count" role="status" aria-live="polite" aria-atomic="true"></span>
         `;
         
         // The active-Joins chip is a click-only <div> (cursor: pointer in
@@ -863,7 +881,7 @@ var PlexiJoin = window.PlexiJoin || {
         if (!icon.hasAttribute("role")) icon.setAttribute("role", "button");
         if (!icon.hasAttribute("tabindex")) icon.setAttribute("tabindex", "0");
         if (!icon.hasAttribute("aria-label")) {
-            icon.setAttribute("aria-label", `Open Join connections (${this.activeJoins.size} active)`);
+            icon.setAttribute("aria-label", joinHeaderLabel(this.activeJoins.size));
         }
         const openJoinPanel = () => this.showJoinPanel();
         icon.addEventListener("click", openJoinPanel);
@@ -874,6 +892,9 @@ var PlexiJoin = window.PlexiJoin || {
             openJoinPanel();
         });
         header.appendChild(icon);
+        // One write path for the painted count, glyph title and accessible
+        // name; reused by every later roster change.
+        syncJoinHeaderCount(icon, this.activeJoins.size);
     },
     
     /**
