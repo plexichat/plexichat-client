@@ -87,3 +87,24 @@ test('the PlexiScribe insert-image, insert-link and table-properties labels name
             `the visible "${text}" label must be associated with #${id}`);
     }
 });
+
+
+test('the Push settings modal group headings are associated with their groups', () => {
+    const SRC = readFileSync(new URL('../../src/js/features/push.js', import.meta.url), 'utf8');
+    for (const [text, id] of [
+        ['Browser Notifications', 'push-browser-notifications-label'],
+        ['Registered Devices', 'push-registered-devices-label'],
+    ]) {
+        const labelRe = new RegExp(
+            '<label\\b[^>]*\\bid="' + id + '"[^>]*>\\s*' + text + '\\s*<\\/label>', 'i'
+        );
+        assert.match(SRC, labelRe, `expected the visible "${text}" label to carry id="${id}"`);
+        const groupRe = new RegExp(
+            '<div\\b[^>]*\\brole="group"[^>]*\\baria-labelledby="' + id
+                + '"[^>]*>[\\s\\S]{0,400}?<label\\b[^>]*\\bid="' + id + '"',
+            'i'
+        );
+        assert.match(SRC, groupRe,
+            `the "${text}" group must be named by its visible label via aria-labelledby`);
+    }
+});

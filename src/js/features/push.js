@@ -158,8 +158,8 @@ export async function showPushSettingsModal() {
     contentEl.classList.remove('hidden');
 
     contentEl.innerHTML = `
-        <div class="form-group">
-            <label>Browser Notifications</label>
+        <div class="form-group" role="group" aria-labelledby="push-browser-notifications-label">
+            <label id="push-browser-notifications-label">Browser Notifications</label>
             <p class="settings-description">
                 ${supported
                     ? `Current status: <strong>${permission}</strong>. ${permission === 'default' ? 'Click below to request permission.' : permission === 'granted' ? 'Notifications are enabled.' : 'Notifications are blocked. Please enable in browser settings.'}`
@@ -168,8 +168,8 @@ export async function showPushSettingsModal() {
             ${supported && permission === 'default' ? '<button class="btn btn-primary" id="request-push-perm-btn">Enable Notifications</button>' : ''}
             ${supported && permission === 'granted' ? '<button class="btn btn-secondary" id="disable-push-btn">Disable Push Notifications</button>' : ''}
         </div>
-        <div class="form-group">
-            <label>Registered Devices</label>
+        <div class="form-group" role="group" aria-labelledby="push-registered-devices-label">
+            <label id="push-registered-devices-label">Registered Devices</label>
             <div id="push-devices-list" aria-live="polite">${renderLoadingBlock('Loading devices...')}</div>
         </div>
     `;
