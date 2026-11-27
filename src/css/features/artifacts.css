@@ -125,19 +125,21 @@
 
 .artifact-type-btn.active {
     background: rgb(var(--accent-rgb), 0.15);
-    color: var(--accent);
+    color: var(--accent-ink);
     border-color: rgb(var(--accent-rgb), 0.35);
 }
 
 /* WCAG 1.4.1 (Use of Color): the selected artifact type chip was marked
    by background / ink / border colour alone, with identical label text
    in both states. Append a Phosphor check glyph as a shape cue that
-   survives hue loss; every original colour token above is untouched. */
+   survives hue loss. Both the label and the glyph use --accent-ink, the
+   theme-aware ink counterpart of the --accent fill, so they clear AA on
+   the light tint wash. */
 .artifact-type-btn.active::after {
     content: "\f33e";
     font-family: Phosphor, sans-serif;
     margin-left: 4px;
-    color: var(--accent);
+    color: var(--accent-ink);
 }
 
 .artifacts-search-row {
