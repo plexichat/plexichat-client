@@ -1559,6 +1559,18 @@ body.compact-mode .message-avatar {
   gap: 8px;
 }
 
+/* The typing renderer emits the `.typing-dots` wrapper with three bare spans
+   and no whitespace between them. With no rule of its own, those inline-block
+   spans sit flush and read as one continuous bar. The canonical `.pcx-dots`
+   group keeps its dots apart with a token-based gap; give the wrapper the same
+   separated inline-flex row. Span geometry, the bounce animation and the
+   reduced-motion guard are untouched. */
+.typing-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
 .typing-dots span {
   width: 4px;
   height: 4px;
