@@ -4,8 +4,25 @@
 .plexistash-inline-rename {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-xs, 6px);
+    /* WCAG 1.4.10 reflow: beginRename() swaps the workspace toolbar title for
+       this inline editor -- a 12rem-minimum name input followed by two
+       icon+label command buttons (Save / Cancel) and a live validation hint.
+       The PlexiStash workspace pane narrows inside the 232px-sidebar grid and
+       the embedded suite lane at 320px / 200% zoom, so the fixed 6px gap and
+       nowrap row pushed the buttons past the pane edge and broke alignment
+       against the input. Let the segments wrap onto token-spaced lines while
+       keeping one row whenever they fit; each labelled segment stays a
+       single line. Geometry only: colours, type, padding and the segment set
+       are unchanged. */
+    flex-wrap: wrap;
+    column-gap: var(--space-xs, 6px);
+    row-gap: var(--space-xs, 6px);
     min-width: 0;
+}
+
+/* Keep each labelled command atomic while the row wraps (geometry only). */
+.plexistash-inline-rename .plexistash-dialog-btn {
+    white-space: nowrap;
 }
 
 .plexistash-inline-rename-input {
