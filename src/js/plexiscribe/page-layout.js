@@ -54,14 +54,37 @@ export function estimateSegmentPages(text, options = {}) {
     return Math.max(1, Math.ceil(length / charsPerPage));
 }
 
+// countPages() runs on every status-bar tick (updateStatusBar ->
+// updatePageCount -> countPages), so the /g page-break matcher used to be
+// compiled afresh on each pass. Build it once lazily and share it:
+// String.prototype.split() never consults lastIndex, but the getter resets it
+// anyway so an exec()-based caller can never observe leftover state. Only one
+// fixed expression is ever created, so the shared matcher is bounded.
+let _pageBreakRegex = null;
+export const pageBreakRegexStats = { builds: 0 };
+
+export function getPageBreakRegex() {
+    if (_pageBreakRegex === null) {
+        _pageBreakRegex = /<div[^>]*(?:data-page-break="true"|page-break-before:\s*always)[^>]*>/gi;
+        pageBreakRegexStats.builds += 1;
+    }
+    _pageBreakRegex.lastIndex = 0;
+    return _pageBreakRegex;
+}
+
+/** Diagnostics/maintenance seam: drop the shared matcher and reset its counter. */
+export function clearPageBreakRegex() {
+    _pageBreakRegex = null;
+    pageBreakRegexStats.builds = 0;
+}
+
 /**
  * Count the pages a document will print as, accounting for explicit page
  * breaks and the current paper size/orientation/margins.
  */
 export function countPages(html, options = {}) {
     const source = String(html == null ? '' : html);
-    const breakRe = /<div[^>]*(?:data-page-break="true"|page-break-before:\s*always)[^>]*>/gi;
-    const segments = source.split(breakRe);
+    const segments = source.split(getPageBreakRegex());
     let total = 0;
     segments.forEach((segment) => {
         total += estimateSegmentPages(htmlToText(segment) || ' ', options);
