@@ -23,7 +23,7 @@ const SOURCE = fs.readFileSync(
 
 /** Attribute list of the print-window snapshot <img>. */
 function printImageAttributes(source) {
-    const match = /<body><img([^>]*)>/.exec(source);
+    const match = /<body>(?:<main>)?<img([^>]*)>/.exec(source);
     assert.ok(match, 'expected a print-window <img> in whiteboard/io.js');
     return match[1];
 }

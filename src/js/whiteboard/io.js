@@ -58,7 +58,7 @@ export function createBoardIo(ctx) {
       // decorative flourish, so it needs an accessible name. escapeHtmlText
       // is the canonical five-character escaper and is safe in the
       // single-quoted alt attribute (a clobbered bridge cannot inject markup).
-      win.document.write("</head><body><img src='" + dataURL + "' alt='" + escapeHtmlText(title) + "'></body></html>");
+      win.document.write("</head><body><main><img src='" + dataURL + "' alt='" + escapeHtmlText(title) + "'></main></body></html>");
       win.document.close();
       win.print();
     };
