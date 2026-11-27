@@ -359,12 +359,35 @@ export class ClientFormulaRuntime {
  * @param {string} formula - Formula text
  * @returns {Array} Array of numeric dependency keys
  */
+// extractRefs() runs once per formula cell on every sheet load / repaint via
+// DependencyIndex.registerFormula, so this constant cell-reference pattern must
+// not be rebuilt per call. Build the global RegExp lazily once and share it.
+// A global regex carries lastIndex state, so every call resets it before the
+// exec loop; the pattern captures no cell/user state, making reuse safe.
+let _extractRefsRegex = null;
+export const extractRefsRegexStats = { builds: 0 };
+
+export function getExtractRefsRegex() {
+    if (_extractRefsRegex === null) {
+        _extractRefsRegex = /(?:'[^']*'|[A-Za-z_][A-Za-z0-9_]*!)?\$?([A-Za-z]+)\$?(\d+)(?::\$?([A-Za-z]+)\$?(\d+))?/g;
+        extractRefsRegexStats.builds += 1;
+    }
+    return _extractRefsRegex;
+}
+
+/** Diagnostics/maintenance seam: drop the cached regex and reset its counter. */
+export function clearExtractRefsRegex() {
+    _extractRefsRegex = null;
+    extractRefsRegexStats.builds = 0;
+}
+
 export function extractRefs(formula) {
     if (!formula) return [];
     const refs = [];
     // The range suffix is a capturing group so we can expand A1:B2 into every
     // cell it covers (single-cell refs leave it undefined).
-    const pattern = /(?:'[^']*'|[A-Za-z_][A-Za-z0-9_]*!)?\$?([A-Za-z]+)\$?(\d+)(?::\$?([A-Za-z]+)\$?(\d+))?/g;
+    const pattern = getExtractRefsRegex();
+    pattern.lastIndex = 0;
     let match;
     while ((match = pattern.exec(formula)) !== null) {
         const startCol = columnLabelToIndex(match[1]);
