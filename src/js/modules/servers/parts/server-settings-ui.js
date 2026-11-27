@@ -125,7 +125,7 @@ function openServerSettings(server) {
                                 <div class="settings-card">
                                     <div class="form-group">
                                         <label for="edit-server-name">Server Name</label>
-                                        <input type="text" id="edit-server-name" required minlength="2" maxlength="100" title="The name of your server">
+                                        <input type="text" id="edit-server-name" required aria-required="true" minlength="2" maxlength="100" title="The name of your server">
                                     </div>
                                     <div class="form-group">
                                         <label for="edit-server-description">Description</label>
