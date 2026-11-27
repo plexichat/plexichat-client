@@ -80,6 +80,18 @@
     height: 24px;
 }
 
+/* The Home rail tile's mark is a Phosphor glyph (<i class="ph ph-house"> in
+   renderServerList and the retained app.html tile), not a 24px inline SVG
+   like the other server icons. `.server-item svg` sizes those, but the
+   `home` modifier emitted by the sidebar JS had no rule of its own: the
+   glyph fell back to the tile's body-text metrics (--text-lg, 18px) and sat
+   visibly smaller than every other rail icon. Give just the Home glyph the
+   same icon scale and a single tight line box using existing type tokens. */
+.server-item.home i.ph {
+    font-size: var(--text-2xl);
+    line-height: 1;
+}
+
 .server-item.add-server {
     background: transparent;
     border: 1px dashed var(--border-strong, var(--border));
