@@ -82,6 +82,28 @@
   padding-left: 36px;
 }
 
+/* ==================== Read-only fields ====================
+   Read-only text inputs (the invite link, the custom-status emoji and the
+   generated PlexiStash share link) carry the very same box as editable
+   fields, so nothing tells a user that typing will do nothing. Mute the
+   surface and ink with existing theme tokens, drop the text cursor, and
+   switch the 1px edge to a dashed border so the state has a non-colour cue
+   as well. Scoped to text-entry types on purpose: the :read-only pseudo-class
+   also matches checkboxes, radios and buttons, which must not be restyled. */
+input[type="text"]:read-only,
+input[type="email"]:read-only,
+input[type="url"]:read-only,
+input[type="search"]:read-only,
+input[type="tel"]:read-only,
+input[type="password"]:read-only,
+input[type="number"]:read-only,
+textarea:read-only {
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    border-style: dashed;
+    cursor: default;
+}
+
 /* ==================== Hint Text ==================== */
 .form-group .hint {
     display: block;
