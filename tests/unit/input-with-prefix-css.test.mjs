@@ -58,7 +58,7 @@ test('the create-channel dialog emits the prefixed name field', () => {
 test('the sync handler swaps the glyph by channel type', () => {
     assert.match(
         LISTENERS_JS,
-        /querySelector\(\s*["']#create-channel-form \.input-prefix["']\s*\)/,
+        /querySelector\(\s*["']#create-channel-form \.input-prefix["']\s*,?\s*\)/,
     );
     assert.match(LISTENERS_JS, /namePrefix\.innerHTML\s*=\s*isTextual\s*\?/);
 });
