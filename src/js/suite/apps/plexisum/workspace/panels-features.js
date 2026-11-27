@@ -209,6 +209,9 @@ export function installFeaturePanels(ctx) {
     body.appendChild(builder);
     const preview = document.createElement('div');
     preview.className = 'plexisum-pivot-stage';
+    preview.setAttribute('tabindex', '0');
+    preview.setAttribute('role', 'region');
+    preview.setAttribute('aria-label', 'Pivot table preview');
     body.appendChild(preview);
 
     const engine = new PivotTableEngine();
@@ -428,6 +431,9 @@ export function installFeaturePanels(ctx) {
         });
     } else if (feature.feature_type === 'pivot' && data) {
         stage.className = 'plexisum-pivot-stage';
+        stage.setAttribute('tabindex', '0');
+        stage.setAttribute('role', 'region');
+        stage.setAttribute('aria-label', 'Pivot table preview');
         const config = {
             rows: definition.rows || [],
             columns: definition.columns || [],

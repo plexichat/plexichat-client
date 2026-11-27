@@ -704,6 +704,9 @@ export function installDataPanels(ctx) {
     body.appendChild(summary);
     const preview = document.createElement('div');
     preview.className = 'plexisum-builder-preview plexisum-pivot-stage';
+    preview.setAttribute('tabindex', '0');
+    preview.setAttribute('role', 'region');
+    preview.setAttribute('aria-label', 'Sort and filter preview');
     body.appendChild(preview);
 
     const render = () => {
