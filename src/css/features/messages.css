@@ -2530,3 +2530,19 @@ body.compact-mode .message-avatar {
     color: var(--text-secondary);
     overflow-wrap: anywhere;
 }
+
+
+/* ── applications list load-error state ───────────────────────────────────── */
+/* loadApplications() paints both async getMyApplications() failure branches
+   with a bare `.error` div — a class with no rule of its own — so a refused
+   fetch rendered as plain body text, visually identical to normal content and
+   with no error cue beside the themed loading placeholder and empty-state
+   panel. Scope a treatment to this state: themed error ink, a quiet token-
+   backed tint and a dashed outline as a non-colour shape cue. Tokens only. */
+#applications-list .error {
+    color: var(--error);
+    padding: var(--space-sm) var(--space-md);
+    border: 1px dashed color-mix(in srgb, var(--error) 45%, var(--border));
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--error) 6%, transparent);
+}
