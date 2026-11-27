@@ -9,6 +9,7 @@
 import { filterByText } from '../../shared/search.js';
 import { normalizeBoard } from './boards.js';
 import { el, icon } from './dom.js';
+import { syncBoardSearchStatus } from './search-count-aria.js';
 
 /** @type {{id: string, label: string}[]} Ownership filter options, in order. */
 export const BOARD_OWNERSHIP_FILTERS = Object.freeze([
@@ -111,7 +112,6 @@ export function renderBoardSearch({
 /** A polite result-count line for the search surface. */
 export function renderBoardSearchStatus(count = 0) {
     const status = el('span', 'plexiboard-search-status');
-    status.setAttribute('aria-live', 'polite');
-    status.textContent = `${count} board${count === 1 ? '' : 's'}`;
+    syncBoardSearchStatus(status, count);
     return status;
 }
