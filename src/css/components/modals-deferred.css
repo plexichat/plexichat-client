@@ -328,6 +328,22 @@
     flex-shrink: 0;
 }
 
+/* WCAG 1.4.10: the Report User modal pins a non-shrinking 48px avatar beside
+   `.report-user-name` in the `.report-user-info` flex row. context-menu.js
+   writes `username` (server-controlled) into that name with no line/clip rule,
+   so one unbreakable token kept the flex child's automatic min-width at the
+   full token width, widening the row past the modal's 480px content box and
+   clipping the tail with no horizontal scroll. Let the name shrink below its
+   min-content width and end in an ellipsis at one line. Geometry only -- the
+   shared font/ink/margin rule, avatar size and markup are untouched; the
+   `.report-preview-author` sibling is intentionally not changed. */
+.report-user-name {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 #report-image-preview {
     margin-bottom: var(--space-md);
 }
