@@ -466,3 +466,17 @@
 .tier-limits-list::-webkit-scrollbar-thumb:hover {
     background: var(--text-muted);
 }
+
+/* The friends profile UI emits this state as `profile-status invisible`
+   (src/js/friends/lists/render-safety.js whitelists `invisible` and
+   formatStatusText() renders the label "Invisible"). The committed cascade
+   styled only the online / idle / dnd states, so this one fell back to the
+   bare base ink. Worse, the shared `.invisible { visibility: hidden; }`
+   helper is imported AFTER this file, so the label vanished entirely. Keep
+   the label visible and use the same muted ink as the offline/invisible
+   presence dot. Only this state is touched: sibling status rules and the
+   base pill are unchanged. */
+.profile-status.invisible {
+    visibility: visible;
+    color: var(--text-muted);
+}
