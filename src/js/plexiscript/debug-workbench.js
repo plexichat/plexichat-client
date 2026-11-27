@@ -4,6 +4,43 @@ import { toggleBreakpoint, breakpointSummary, gutterRows, lineFromGutterOffset, 
 import { framesForDisplay, formatFrame, selectFrame, canStep, stepLabel, STEP_MODE, applyStep } from './callstack.js';
 import { evaluateWatchList, addWatch, removeWatch } from './watch-expr.js';
 
+/**
+ * Keyboard affordances for the PlexiScript breakpoint-gutter rows.
+ *
+ * The gutter overlay is a clickable <div>: pointer users hit a line to toggle
+ * its breakpoint, but the rows had no tab stop, button role or key handler, so
+ * keyboard and screen-reader users could not set breakpoints at all. These
+ * DOM-light helpers give each row button semantics, the Enter/Space activation
+ * predicate shared with the pointer path's state writer, and focus restoration
+ * after a toggle repaints the gutter.
+ */
+export function breakpointGutterKeyActivates(key) {
+  return key === 'Enter' || key === ' ' || key === 'Spacebar';
+}
+
+export function labelBreakpointGutterLine(cell, line, hasBreakpoint) {
+  var attrs = {
+    role: 'button',
+    tabindex: '0',
+    'aria-label': 'Toggle breakpoint on line ' + line,
+    'aria-pressed': hasBreakpoint ? 'true' : 'false',
+  };
+  if (cell && typeof cell.setAttribute === 'function') {
+    Object.keys(attrs).forEach(function (name) { cell.setAttribute(name, attrs[name]); });
+  }
+  return attrs;
+}
+
+export function restoreBreakpointGutterFocus(gutter, line) {
+  if (!gutter || typeof gutter.querySelector !== 'function' || line == null) return null;
+  var cell = gutter.querySelector('.plexiscript-debug-gutter-line[data-line="' + String(line) + '"]');
+  if (cell && typeof cell.focus === 'function') {
+    cell.focus();
+    return cell;
+  }
+  return null;
+}
+
 export function createDebugWorkbench(ctx) {
   var MODAL_ID = ctx.MODAL_ID;
   var state = ctx.state;
@@ -107,6 +144,15 @@ export function createDebugWorkbench(ctx) {
       });
       container.appendChild(gutterEl);
     }
+    // toggleLine() repaints the gutter. A keyboard activation would otherwise
+    // drop focus to <body> when the focused row is replaced, so remember its
+    // line before the rebuild and hand focus back to the same row afterwards.
+    var focusedLine = null;
+    if (gutterEl && document.activeElement &&
+        document.activeElement.classList &&
+        document.activeElement.classList.contains('plexiscript-debug-gutter-line')) {
+      focusedLine = document.activeElement.getAttribute('data-line');
+    }
     var rows = gutterRows(documentLineCount(), state.breakpoints, currentLine());
     gutterEl.innerHTML = '';
     rows.forEach(function (row) {
@@ -116,8 +162,18 @@ export function createDebugWorkbench(ctx) {
         (row.current ? ' is-current' : '');
       cell.setAttribute('data-line', String(row.line));
       cell.textContent = row.glyph;
+      labelBreakpointGutterLine(cell, row.line, row.breakpoint);
+      // One state writer for both paths: pointer clicks resolve the line from
+      // the click offset in the container handler above; Enter/Space on the
+      // focused row writes the row's own line through the same toggleLine().
+      cell.addEventListener('keydown', function (event) {
+        if (!breakpointGutterKeyActivates(event.key)) return;
+        event.preventDefault();
+        toggleLine(row.line);
+      });
       gutterEl.appendChild(cell);
     });
+    if (focusedLine !== null) restoreBreakpointGutterFocus(gutterEl, focusedLine);
   }
 
   function renderStepControls() {
