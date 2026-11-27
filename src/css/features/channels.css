@@ -327,3 +327,40 @@
     flex: none;
     color: var(--text-muted);
 }
+
+/* ==================== Thread detail reply rows ==================== */
+/* refreshThreadMessages() in src/js/features/thread.js paints each reply as
+   `.thread-msg` with `.thread-msg-author`, `.thread-msg-content` and
+   `.thread-msg-time` children. None of those classes had a rule anywhere in
+   the committed cascade (only the thread-list `.thread-row` did), so replies
+   rendered as bare block boxes: author, body and timestamp ran together with
+   no grouping, themed ink or safe wrapping. Lay them out as a token-spaced
+   column with themed author/body/time ink. */
+.thread-msg {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3xs);
+    padding: var(--space-sm) var(--space-md);
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+}
+
+.thread-msg-author {
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    overflow-wrap: anywhere;
+}
+
+.thread-msg-content {
+    margin: 0;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
+
+.thread-msg-time {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
