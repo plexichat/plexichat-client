@@ -33,6 +33,7 @@ import { html } from "@codemirror/lang-html";
 import { css } from "@codemirror/lang-css";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { inertDialogSiblings } from "./ui/dialog-inert.js";
+import { setEditorModalHidden } from "./artifact-editor-modal-aria.js";
 
 var ArtifactEditor = (function () {
     "use strict";
@@ -701,7 +702,7 @@ var ArtifactEditor = (function () {
             live.className = "artifact-editor-live";
         }
 
-        modal.classList.remove("hidden");
+        setEditorModalHidden(modal, false);
         restoreInert = inertDialogSiblings(modal);
 
         // Subscribe to live ops for this artifact.
@@ -746,10 +747,7 @@ var ArtifactEditor = (function () {
         state.conflictCopy = null;
         hideConflictBar();
         const modal = $(MODAL_ID);
-        if (modal) {
-            modal.classList.add("hidden");
-            modal.setAttribute("aria-hidden", "true");
-        }
+        if (modal) setEditorModalHidden(modal, true);
         restoreInert();
         restoreInert = () => {};
         document.removeEventListener("keydown", onKeydown);
