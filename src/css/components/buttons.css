@@ -110,6 +110,24 @@
     filter: none;
 }
 
+/* Three surfaces paint a positive-confirmation action with `.btn-success`
+   beside a themed `.btn-danger` counterpart: the Join-request notification
+   Approve/Reject pair, the bot-request Approve/Deny row, and the "Already
+   Joined" state of a server-invite embed. Unlike `.btn-primary` / `.btn-danger`,
+   this variant had no rule anywhere in the cascade, so those buttons fell back
+   to the UA default button face and read as neutral instead of positive. Give
+   it the same token-backed fill/ink treatment as `.btn-accept` (theme-aware
+   page ink on the success fill) plus a hover affordance. No markup, token
+   values or sibling surfaces change. */
+.btn-success {
+    background: var(--color-success);
+    color: var(--bg-primary);
+}
+
+.btn-success:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--color-success) 85%, var(--bg-primary));
+}
+
 /* Danger intent rendered on a secondary/ghost button (e.g. artifact Delete). */
 .btn.plexisuite-danger,
 .btn-danger.btn-secondary,
