@@ -207,6 +207,11 @@ export function installFormattingPanels(ctx) {
                 state.formatRulesPanel = null;
             });
             root.appendChild(panel);
+            // The "Format rules" toolbar button opens this panel by click,
+            // but focus stayed on the trigger: keyboard users could not reach
+            // the Close control or any rule field without a long Tab tour of
+            // the workspace. Land focus on Close as soon as the panel opens.
+            close.focus?.();
             state.formatRulesPanel = panel;
 
             const listEl = panel.querySelector('.plexisum-format-rules-list');
@@ -628,6 +633,11 @@ export function installFormattingPanels(ctx) {
                 state.validationPanel = null;
             });
             root.appendChild(panel);
+            // The "Validation" toolbar button opens this panel by click,
+            // but focus stayed on the trigger: keyboard users could not reach
+            // the Close control or any validation field without a long Tab
+            // tour of the workspace. Land focus on Close as soon as it opens.
+            close.focus?.();
             state.validationPanel = panel;
 
             const listEl = panel.querySelector('.plexisum-validation-list');
