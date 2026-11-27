@@ -346,6 +346,27 @@
     white-space: nowrap;
 }
 
+
+/* Known-devices `(trusted)` marker. devices.js emits this span inside
+   `.session-device`, which paints the name in --text-primary at 500 weight
+   with nowrap/ellipsis. With no rule of its own the "(trusted)" marker read
+   as part of the device name instead of a distinct status. Give it a quiet
+   themed pill with real spacing, matching the other settings badges.
+   Geometry + theme tokens only -- no hard-coded colour. */
+.device-trusted {
+    display: inline-block;
+    margin-left: var(--space-xs);
+    padding: 1px 6px;
+    border-radius: var(--radius-sm);
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-normal);
+    line-height: var(--leading-tight);
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
 .session-details {
     display: flex;
     flex-wrap: wrap;
