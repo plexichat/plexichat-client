@@ -888,8 +888,10 @@
                             class="form-input"
                             placeholder="Enter User ID or Username"
                             required
+                            aria-required="true"
+                            aria-describedby="friend-identifier-hint"
                         />
-                        <p class="form-help">
+                        <p id="friend-identifier-hint" class="form-help">
                             Enter a 64-bit Snowflake ID or a unique username.
                         </p>
                     </div>
