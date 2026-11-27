@@ -89,6 +89,9 @@ export function createVcsPanel(ctx) {
 
     var list = document.createElement("div");
     list.className = "plexiscript-commit-list";
+    list.setAttribute("tabindex", "0");
+    list.setAttribute("role", "region");
+    list.setAttribute("aria-label", "Local version control commit history");
     panel.appendChild(list);
     renderCommitList(panel);
   }
