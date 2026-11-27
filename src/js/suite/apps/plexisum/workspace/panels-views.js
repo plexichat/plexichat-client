@@ -442,6 +442,7 @@ export function installViewPanels(ctx) {
                     const remove = document.createElement('button');
                     remove.type = 'button';
                     remove.className = 'btn btn-danger btn-sm';
+                    remove.setAttribute('aria-label', `Remove filter ${api.filterDescription(criterion)}`);
                     remove.textContent = 'Remove';
                     remove.addEventListener('click', async () => {
                         state.filters = filters.filter((_, i) => i !== index);
