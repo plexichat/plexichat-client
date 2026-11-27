@@ -3,6 +3,7 @@
 import { FILTER_OPERATORS, cellAddress, columnLabel, filterOperatorOptionsHtml } from './helpers.js';
 import { addSumComment, deleteSumComment, deleteSumSheet, listSumComments, renameSumSheet, resolveSumComment, setSumFreeze } from '../../../../api/sum.js';
 import { MAX_COLUMNS, MAX_ROWS, parseCellAddress } from './helpers.js';
+import { flagFieldError, clearFieldError } from '../../../../app/form-field-errors.js';
 
 /** Normalise an inline rename; empty and unchanged names are not submitted. */
 export function normalizeSheetName(raw, current = '') {
@@ -57,17 +58,29 @@ export async function beginInlineSheetRename(ctx, sheet, { rename = renameSumShe
     const input = document.createElement('input');
     input.type = 'text';
     input.className = 'plexisum-inline-rename';
+    input.id = `plexisum-inline-sheet-rename-${sheet.id}`;
     input.value = original;
     input.setAttribute('aria-label', 'Rename sheet');
+    // A rejected name used to be announced only as a toast: keep a visible,
+    // assertive inline error tied to the editor so the failing field is
+    // identified in text (WCAG 3.3.1 / 3.3.2 / 4.1.3).
+    const errorId = `${input.id}-error`;
+    const errorEl = document.createElement('small');
+    errorEl.id = errorId;
+    errorEl.className = 'plexisum-inline-rename-error';
+    errorEl.setAttribute('role', 'alert');
     tab.classList.add('is-renaming');
     tab.style.display = 'none';
     tab.parentNode.insertBefore(input, tab);
+    input.parentNode.insertBefore(errorEl, input.nextSibling);
     input.focus();
     input.select?.();
 
     return new Promise((resolve) => {
         let finished = false;
         const restore = () => {
+            clearFieldError(input.id, errorId);
+            errorEl.remove();
             input.remove();
             tab.classList.remove('is-renaming');
             tab.style.display = '';
@@ -75,16 +88,24 @@ export async function beginInlineSheetRename(ctx, sheet, { rename = renameSumShe
         };
         const finish = async (commit) => {
             if (finished) return;
-            finished = true;
-            let ok = false;
+            let nameToCommit = null;
             if (commit) {
                 const validated = normalizeSheetName(input.value, original);
                 if (!validated.ok) {
-                    if (validated.reason) window.showToast(validated.reason, 'warning');
+                    if (validated.reason) {
+                        // Keep the editor open and link + announce + focus the
+                        // message through the shared helper; it clears on the
+                        // first correction.
+                        flagFieldError(input.id, errorId, validated.reason);
+                        return;
+                    }
                 } else {
-                    ok = await commitName(validated.name);
+                    clearFieldError(input.id, errorId);
+                    nameToCommit = validated.name;
                 }
             }
+            finished = true;
+            const ok = nameToCommit !== null ? await commitName(nameToCommit) : false;
             restore();
             resolve(ok);
         };
@@ -97,7 +118,11 @@ export async function beginInlineSheetRename(ctx, sheet, { rename = renameSumShe
                 void finish(false);
             }
         });
-        input.addEventListener('blur', () => void finish(true), { once: true });
+        // Not a one-shot listener: after a corrected rejection the user can
+        // commit by blurring again. `finished` guards the teardown blur.
+        input.addEventListener('blur', () => {
+            if (!finished) void finish(true);
+        });
     });
 }
 
