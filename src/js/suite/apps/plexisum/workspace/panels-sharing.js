@@ -7,6 +7,7 @@ import { createShareLinkCopyButton } from './share-copy.js';
 import { validateShareExpiryDays, SHARE_EXPIRY_MAX_DAYS } from './validate-share-expiry.js';
 import { inertDialogSiblings } from '../../../../ui/dialog-inert.js';
 import { getDateTimeFormatter } from '../../../../ui/format.js';
+import { flagFieldError, clearFieldError } from '../../../../app/form-field-errors.js';
 
 // Each sharing panel instance needs its own title id so stacked dialogs never
 // share an aria-labelledby target.
@@ -181,6 +182,11 @@ export function installSharingPanels(ctx) {
             userId.inputMode = 'numeric';
             userId.placeholder = 'User ID';
             userId.setAttribute('aria-label', 'User ID to share with');
+            userId.id = 'plexisum-grant-user-id';
+            const userIdError = document.createElement('small');
+            userIdError.id = 'plexisum-grant-user-id-error';
+            userIdError.className = 'plexisum-grant-form-error';
+            userIdError.setAttribute('role', 'alert');
             const perms = document.createElement('select');
             perms.setAttribute('aria-label', 'Permission level');
             perms.innerHTML = '<option value="view">View</option><option value="edit">Edit</option>';
@@ -191,6 +197,7 @@ export function installSharingPanels(ctx) {
             share.addEventListener('click', async () => {
                 const subjectId = String(userId.value).trim();
                 if (!/^\d+$/.test(subjectId) || BigInt(subjectId) < 1n) {
+                    flagFieldError(userId.id, userIdError.id, 'Enter a valid user ID');
                     window.showToast('Enter a valid user ID', 'warning');
                     return;
                 }
@@ -203,11 +210,12 @@ export function installSharingPanels(ctx) {
                     window.showToast(`Could not share: ${result.error.message || 'request failed'}`, 'error');
                     return;
                 }
+                clearFieldError(userId.id, userIdError.id);
                 window.showToast('Workbook shared', 'success');
                 await api.loadGrants();
                 api.renderGrantList(body);
             });
-            form.append(userId, perms, share);
+            form.append(userId, perms, share, userIdError);
             body.appendChild(form);
 
             const list = document.createElement('ul');
@@ -275,6 +283,11 @@ export function installSharingPanels(ctx) {
             range.type = 'text';
             range.placeholder = 'e.g. A1:C10';
             range.setAttribute('aria-label', 'Range to protect');
+            range.id = 'plexisum-range-permission-input';
+            const rangeError = document.createElement('small');
+            rangeError.id = 'plexisum-range-permission-error';
+            rangeError.className = 'plexisum-grant-form-error';
+            rangeError.setAttribute('role', 'alert');
             const perm = document.createElement('select');
             perm.setAttribute('aria-label', 'Permission');
             perm.innerHTML = '<option value="read_only">Read only</option><option value="editable">Editable</option>';
@@ -285,6 +298,7 @@ export function installSharingPanels(ctx) {
             apply.addEventListener('click', async () => {
                 const bounds = api.parseRangeBounds(range.value);
                 if (!bounds) {
+                    flagFieldError(range.id, rangeError.id, 'Enter a valid range like A1:C10');
                     window.showToast('Enter a valid range like A1:C10', 'warning');
                     return;
                 }
@@ -299,11 +313,12 @@ export function installSharingPanels(ctx) {
                     window.showToast(`Could not protect range: ${result.error.message || 'request failed'}`, 'error');
                     return;
                 }
+                clearFieldError(range.id, rangeError.id);
                 window.showToast('Range permission saved', 'success');
                 await api.loadRanges();
                 api.renderRangeList(body);
             });
-            form.append(range, perm, apply);
+            form.append(range, perm, apply, rangeError);
             body.appendChild(form);
 
             // Sheet-level protection: protect or unprotect the entire sheet by
@@ -553,11 +568,14 @@ export function installSharingPanels(ctx) {
     expiry.max = String(SHARE_EXPIRY_MAX_DAYS);
     expiry.value = '7';
     expiry.setAttribute('aria-label', 'Link expiry in days');
+    expiry.id = 'plexisum-share-expiry-days';
     // The error lives only on this dialog instance, which is built fresh each
     // time the panel opens, so a stale message cannot survive an account or
-    // workbook switch. aria-live announces it without moving focus.
+    // workbook switch. The shared field-error helper links it to the input,
+    // announces it and moves focus there; it clears on the first correction.
     const expiryError = document.createElement('div');
     expiryError.className = 'error-message';
+    expiryError.id = 'plexisum-share-expiry-error';
     expiryError.setAttribute('aria-live', 'polite');
     const create = document.createElement('button');
     create.type = 'button';
@@ -603,10 +621,10 @@ export function installSharingPanels(ctx) {
     create.addEventListener('click', () => {
         // Clear any previous message first so a corrected re-submit cannot
         // leave a stale inline error behind.
-        expiryError.textContent = '';
+        clearFieldError(expiry.id, expiryError.id);
         const validation = validateShareExpiryDays(expiry.value);
         if (!validation.ok) {
-            expiryError.textContent = validation.error;
+            flagFieldError(expiry.id, expiryError.id, validation.error);
             return;
         }
         const days = validation.value;
