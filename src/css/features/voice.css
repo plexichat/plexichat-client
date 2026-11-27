@@ -147,11 +147,23 @@
     font-weight: 600;
     color: var(--text-primary);
     font-size: 0.8125rem;
+
+    /* WCAG 1.4.10: author_username is server-controlled and is typically one
+       unbreakable token. As a flex child of `.pinned-message-header` its
+       default `min-width: auto` kept that whole token as the row's min-content
+       width, widening the header past `.modal-content` (which clips paint via
+       `contain: paint`) and pushing the sibling `.pinned-time` off the visible
+       area at the 320px CSS width produced by 400% zoom. Let the author shrink
+       and give the token a wrap opportunity, and pin the timestamp so it stays
+       in the row. Geometry only -- colours, type and spacing are untouched. */
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .pinned-time {
     font-size: var(--text-2xs);
     color: var(--text-muted);
+    flex-shrink: 0;
 }
 
 .pinned-content {
