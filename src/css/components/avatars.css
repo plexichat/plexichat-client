@@ -259,7 +259,9 @@
     align-items: center;
     justify-content: center;
     font-weight: bold;
-    color: white;
+    /* Bare white ink fails AA on the --accent fallback fill (~1.9:1); use
+       the same label-on-accent token as .avatar-initials for any child text. */
+    color: var(--color-primary-contrast);
     background-size: cover;
     background-position: center;
 }
