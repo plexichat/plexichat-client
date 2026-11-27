@@ -343,9 +343,20 @@
 }
 
 .voice-recorder-inner {
+    /* WCAG 1.4.10 reflow: showVoiceRecorder() mounts two labelled segments in
+       this one flex row -- the recording-state group (live dot + timer) and
+       the Cancel/Send action cluster pinned right with `margin-left: auto`.
+       The composer narrows at 320px / 200% zoom; with a fixed `gap` and no
+       wrapping the action cluster could not stack beneath the state, so the
+       buttons lost alignment and were pushed out of view. Let the segments
+       wrap onto token-spaced rows while keeping one row whenever they fit;
+       each labelled segment stays a single line. Geometry only: colours,
+       type, padding and the segment set are unchanged. */
     display: flex;
     align-items: center;
-    gap: var(--space-3);
+    flex-wrap: wrap;
+    column-gap: var(--space-3);
+    row-gap: var(--space-xs);
     min-width: 0;
 }
 
@@ -371,6 +382,12 @@
     align-items: center;
     gap: var(--space-2);
     margin-left: auto;
+}
+
+/* Keep each labelled segment atomic while the row wraps (geometry only). */
+.voice-recorder-status,
+.voice-recorder-actions > * {
+    white-space: nowrap;
 }
 
 @media (forced-colors: active) {
