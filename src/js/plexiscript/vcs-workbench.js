@@ -60,6 +60,9 @@ export function createVcsWorkbench(ctx) {
     panel.querySelector('.ps-vcs-message-input').addEventListener('input', updateMessageUI);
     panel.querySelector('.ps-vcs-commit').addEventListener('click', commit);
     render();
+    // Opened from the toolbar / Ctrl+Shift+G: land focus inside the panel so
+    // keyboard users can work the commit editor and reach the Close control.
+    panel.querySelector('.ps-vcs-message-input')?.focus?.();
   }
 
   function close() {
@@ -185,6 +188,9 @@ export function createVcsWorkbench(ctx) {
     pre.textContent = text;
     diffPanel.appendChild(pre);
     document.body.appendChild(diffPanel);
+    // The diff panel is opened by a Diff button click; move focus to Close
+    // after mounting so keyboard users can reach and dismiss the panel.
+    closeBtn.focus();
   }
 
   function closeDiff() {

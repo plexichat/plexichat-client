@@ -81,6 +81,10 @@ export function createVcsPanel(ctx) {
     form.appendChild(previewBtn);
     form.appendChild(commitBtn);
     panel.appendChild(form);
+    // The Commit trigger lives in the toolbar, far from this overlay in
+    // DOM order. Land focus on the message field on open so keyboard users
+    // can type and dismiss the panel without a long Tab tour.
+    input.focus();
 
     var list = document.createElement("div");
     list.className = "plexiscript-commit-list";
@@ -101,6 +105,9 @@ export function createVcsPanel(ctx) {
     closeBtn.addEventListener("click", function () { panel.remove(); });
     head.appendChild(closeBtn);
     panel.appendChild(head);
+    // Diff panels are opened by a click on a commit/restore row. Move focus
+    // to the Close control so the new panel is reachable and dismissable.
+    closeBtn.focus();
     var pre = document.createElement("pre");
     pre.className = "plexiscript-diff-view";
     pre.textContent = renderDiffText(ops || []) || "(no changes since the last commit)";
@@ -177,6 +184,9 @@ export function createVcsPanel(ctx) {
     closeBtn.addEventListener("click", function () { panel.remove(); });
     head.appendChild(closeBtn);
     panel.appendChild(head);
+    // Diff panels are opened by a click on a commit/restore row. Move focus
+    // to the Close control so the new panel is reachable and dismissable.
+    closeBtn.focus();
     var pre = document.createElement("pre");
     pre.className = "plexiscript-diff-view";
     pre.textContent = renderDiffText(ops);
