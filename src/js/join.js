@@ -638,6 +638,12 @@ var PlexiJoin = window.PlexiJoin || {
 
         document.body.appendChild(modal);
 
+        // The federated member row that opens this profile sits far from
+        // this body-appended modal in the Tab order. Land focus on the Close
+        // control so keyboard users can read the profile and dismiss it
+        // without a long Tab tour back through the member list.
+        modal.querySelector('.modal-close')?.focus?.();
+
         // SECURITY: the avatar URL is federated input. Set it via the DOM
         // property, never an interpolated HTML attribute — see the method
         // docstring.
