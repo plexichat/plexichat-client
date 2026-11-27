@@ -394,6 +394,19 @@
     border-color: var(--accent);
 }
 
+/* WCAG 1.4.1 (Use of Color): the active role row was marked only by a
+   background wash and a 1px accent border, so losing hue erased the
+   selection. Pin a Phosphor check glyph before the role name as a shape
+   cue; every original colour token and the row geometry stay untouched. */
+.role-selection-item.active::before {
+    content: "\f33e";
+    font-family: Phosphor, sans-serif;
+    color: var(--accent-ink);
+    font-size: var(--text-sm);
+    line-height: 1;
+    margin-right: 2px;
+}
+
 .role-selection-item span {
     flex: 1;
     min-width: 0;
