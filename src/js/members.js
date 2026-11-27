@@ -386,7 +386,7 @@ function renderMembersList(serverId) {
     // never leave another roster's message behind.
     if (rows.length === 0) {
         window.BoundedList.dispose(list);
-        list.innerHTML = '<div class="empty-state">No members in this server yet.</div>';
+        list.innerHTML = '<div class="empty-state" role="status" aria-live="polite" aria-atomic="true">No members in this server yet.</div>';
     } else {
         const viewportContainer = list.closest('.members-sidebar') || list;
         window.BoundedList.render(list, rows, {
