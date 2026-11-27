@@ -805,6 +805,7 @@ var ArtifactsPane = (function () {
     all.setAttribute("role", "tab");
     all.setAttribute("aria-selected", "true");
     all.setAttribute("aria-controls", "artifacts-list");
+    all.setAttribute("tabindex", "0");
     all.type = "button";
     all.dataset.type = "all";
     all.innerHTML = '<i class="ph ph-squares-four"></i>All';
@@ -819,6 +820,7 @@ var ArtifactsPane = (function () {
       btn.setAttribute("role", "tab");
       btn.setAttribute("aria-selected", "false");
       btn.setAttribute("aria-controls", "artifacts-list");
+      btn.setAttribute("tabindex", "-1");
       btn.type = "button";
       btn.dataset.type = t;
       btn.innerHTML = `<i class="ph ${meta.icon}"></i>${escapeHtmlText(meta.label)}`;
@@ -831,12 +833,46 @@ var ArtifactsPane = (function () {
         typeSeg.querySelectorAll("[data-type]").forEach((b) => {
           b.classList.remove("active");
           b.setAttribute("aria-selected", "false");
+          b.setAttribute("tabindex", "-1");
         });
         btn.classList.add("active");
         btn.setAttribute("aria-selected", "true");
+        btn.setAttribute("tabindex", "0");
         const panel = $("artifacts-list");
         if (panel) panel.setAttribute("aria-labelledby", btn.id);
         renderList();
+      });
+
+      // A tablist is a single Tab stop: arrows (and Home/End) move focus and
+      // activate with automatic activation. .click() runs the shared
+      // selection path above so aria-selected and the tabpanel label stay in
+      // sync with the newly selected tab.
+      btn.addEventListener("keydown", (event) => {
+        const tabs = Array.from(typeSeg.querySelectorAll(".artifact-type-btn"));
+        const index = tabs.indexOf(btn);
+        if (index < 0) return;
+        let next;
+        switch (event.key) {
+          case "ArrowRight":
+          case "ArrowDown":
+            next = (index + 1) % tabs.length;
+            break;
+          case "ArrowLeft":
+          case "ArrowUp":
+            next = (index - 1 + tabs.length) % tabs.length;
+            break;
+          case "Home":
+            next = 0;
+            break;
+          case "End":
+            next = tabs.length - 1;
+            break;
+          default:
+            return;
+        }
+        event.preventDefault();
+        tabs[next].focus();
+        tabs[next].click();
       });
     });
   }
