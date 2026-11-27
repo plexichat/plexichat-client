@@ -701,6 +701,13 @@ export function installDataPanels(ctx) {
 
     const summary = document.createElement('p');
     summary.className = 'plexisum-panel-hint';
+    // "N of M rows shown" is a dynamic filter result count rewritten on every
+    // filter/sort edit. Keep it as ONE polite status region mounted before
+    // editing begins so AT observes each count change; the guard below stops
+    // an identical preview from re-announcing stale text.
+    summary.setAttribute('role', 'status');
+    summary.setAttribute('aria-live', 'polite');
+    summary.setAttribute('aria-atomic', 'true');
     body.appendChild(summary);
     const preview = document.createElement('div');
     preview.className = 'plexisum-builder-preview plexisum-pivot-stage';
@@ -759,7 +766,8 @@ export function installDataPanels(ctx) {
         }
 
         const result = buildSortFilterPreview(source, builder);
-        summary.textContent = `${result.rows.length} of ${result.total} rows shown${result.hidden ? ` · ${result.hidden} hidden` : ''}.`;
+        const summaryText = `${result.rows.length} of ${result.total} rows shown${result.hidden ? ` · ${result.hidden} hidden` : ''}.`;
+        if (summary.textContent !== summaryText) summary.textContent = summaryText;
         preview.replaceChildren(api.renderTable([result.headers, ...result.rows]));
     };
 
