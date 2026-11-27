@@ -43,13 +43,16 @@ function blockFor(selector) {
     assert.fail(`missing CSS rule: ${selector}`);
 }
 
-function blockContaining(needle) {
+function blockWithNowrap(selector) {
     const re = /([^{}]+)\{([^{}]*)\}/g;
     let match;
     while ((match = re.exec(plain)) !== null) {
-        if (match[1].includes(needle)) return match[2];
+        const sels = match[1].split(',').map(s => s.trim().replace(/\s+/g, ' '));
+        if (sels.includes(selector) && /white-space:\s*nowrap\b/.test(match[2])) {
+            return match[2];
+        }
     }
-    assert.fail(`missing CSS rule containing: ${needle}`);
+    assert.fail(`missing nowrap rule for: ${selector}`);
 }
 
 test('source recorder row stays a token-spaced flex row', () => {
@@ -69,10 +72,8 @@ test('recorder row reflows its segments onto token-spaced rows', () => {
 });
 
 test('each labelled recorder segment stays a single line when wrapped', () => {
-    const seg = blockContaining('.voice-recorder-actions > *');
-    assert.match(seg, /white-space:\s*nowrap\b/, 'Cancel / Send buttons stay atomic');
-    const state = blockContaining('.voice-recorder-status');
-    assert.match(state, /white-space:\s*nowrap\b/, 'dot + timer state stays atomic');
+    blockWithNowrap('.voice-recorder-status');
+    blockWithNowrap('.voice-recorder-actions > *');
 });
 
 test('spacing tokens resolve to the old column gap and the new row gap', () => {
