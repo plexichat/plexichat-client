@@ -6,6 +6,38 @@
 
 import { escapeHtml, sanitizeCssColor, setSafeInnerHtml, stripDangerousMarkup, sanitizeMessageHtml } from './message-sanitize.js';
 
+// renderMessageContent() is a hot path: it runs for every message on each
+// virtual-list scroll, reconnect re-render, thread open and quote. These four
+// constant, state-free patterns were inline literals, so every render allocated
+// four fresh RegExp objects -- including the two heavy tempered-token /
+// lookbehind link matchers. Build them lazily once and share them; the getter
+// resets lastIndex so a global regex never carries exec state between calls.
+let _messageParserRegexes = null;
+export const messageParserRegexStats = { builds: 0 };
+
+export function getMessageParserRegexes() {
+    if (_messageParserRegexes === null) {
+        _messageParserRegexes = {
+            customEmoji: /&lt;(a)?:([a-zA-Z0-9_]+):(\d+)&gt;/g,
+            attachment: /\[Attachment: ([^[\]]+)\]\(([^)\s[]+)\)/g,
+            inlineImage: /(?<!href=["']|src=["']|data-[^=]*=["']|">|=['"])(https?:\/\/(?:(?!https?:\/\/)[^\s<"'])+\.(jpg|jpeg|png|gif|webp))/gi,
+            url: /(?<!href=["']|src=["']|data-[^=]*=["']|">|=['"])(https?:\/\/[^\s<"']+)/gi,
+        };
+        messageParserRegexStats.builds += 1;
+    }
+    // String.prototype.replace resets lastIndex for global regexes itself;
+    // reset here too so the shared objects never leak exec state to any other
+    // consumer (e.g. a future exec()-based caller).
+    for (const rx of Object.values(_messageParserRegexes)) rx.lastIndex = 0;
+    return _messageParserRegexes;
+}
+
+/** Diagnostics/maintenance seam: drop the shared regexes and reset the counter. */
+export function clearMessageParserRegexes() {
+    _messageParserRegexes = null;
+    messageParserRegexStats.builds = 0;
+}
+
 const MessageParser = {
     _emojiLookupMap: null,
     _emojiLookupServerId: null,
@@ -178,9 +210,11 @@ const MessageParser = {
     renderMessageContent(content) {
         if (!content) return "";
         let html = typeof renderMarkdown === 'function' ? renderMarkdown(content) : escapeHtml(content);
+        // Hoisted shared global regexes (built once; lastIndex reset on access).
+        const rx = getMessageParserRegexes();
 
         // Custom emoji replacement
-        html = html.replace(/&lt;(a)?:([a-zA-Z0-9_]+):(\d+)&gt;/g, (match, animated, name, id) => {
+        html = html.replace(rx.customEmoji, (match, animated, name, id) => {
             const serverEmoji = this._getEmojiLookupMap().get(id);
             if (serverEmoji && serverEmoji.url) {
                 const safeUrl = this._isSafeUrl(serverEmoji.url)
@@ -203,7 +237,7 @@ const MessageParser = {
         // contains `[` or whitespace, so refusing to consume those stops the
         // body at the next marker and keeps the whole pass linear. The URL
         // scheme gate below remains the authoritative safety check.
-        html = html.replace(/\[Attachment: ([^[\]]+)\]\(([^)\s[]+)\)/g, (match, filename, url) => {
+        html = html.replace(rx.attachment, (match, filename, url) => {
             let resolvedUrl = url;
             const apiBase = (window.PLEXICHAT_API_URL || "").replace(/\/api\/v1\/?$/, "");
             if (url.includes('supabase.co') && url.includes('/s3/')) {
@@ -227,7 +261,7 @@ const MessageParser = {
         // is linear overall. Normal image URLs (including those with a query
         // string containing another URL after the extension) still match, and
         // _normalizeMediaUrl() below remains the authoritative scheme gate.
-        html = html.replace(/(?<!href=["']|src=["']|data-[^=]*=["']|">|=['"])(https?:\/\/(?:(?!https?:\/\/)[^\s<"'])+\.(jpg|jpeg|png|gif|webp))/gi, (match, url) => {
+        html = html.replace(rx.inlineImage, (match, url) => {
             const resolvedUrl = this._normalizeMediaUrl(url);
             const uniqueId = "inline-" + Math.random().toString(36).substr(2, 9);
             setTimeout(() => this.loadSecureMedia(uniqueId, resolvedUrl, 'img'), 0);
@@ -235,7 +269,7 @@ const MessageParser = {
         });
 
         // General URLs
-        html = html.replace(/(?<!href=["']|src=["']|data-[^=]*=["']|">|=['"])(https?:\/\/[^\s<"']+)/gi, (match, url) => {
+        html = html.replace(rx.url, (match, url) => {
             if (url.includes('/invite/')) {
                 const inviteCode = url.split('/invite/').pop().split(/[?#]/)[0];
                 if (inviteCode && inviteCode.length >= 4) {
