@@ -166,6 +166,12 @@ export function createCommandPalette({
     footer.className = 'suite-palette-footer';
     const count = doc.createElement('span');
     count.className = 'suite-palette-count';
+    // The count is a dynamic status message (N commands / No matching
+    // commands). Expose it as a polite live region so a screen reader
+    // learns when a query matched nothing.
+    count.setAttribute('role', 'status');
+    count.setAttribute('aria-live', 'polite');
+    count.setAttribute('aria-atomic', 'true');
     const help = doc.createElement('span');
     help.textContent = '↑↓ navigate · Enter run';
     footer.append(count, help);
