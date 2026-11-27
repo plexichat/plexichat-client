@@ -879,3 +879,29 @@
         animation: none;
     }
 }
+
+/* ── 11. Shared workspace header reflow in a narrow suite pane ───────────
+ * renderWorkspaceHeader() (src/js/suite/shared/workspace-header.js) mounts
+ * several icon+label segments in this one flex row: the Back button, the app
+ * chip, the title/subtitle copy, the status badge and the Rename/Delete/Export
+ * action bar. launcher.css gives the row a fixed `gap: var(--space-md)` and no
+ * wrapping. Inside a narrow suite pane (the embedded artifact host can be
+ * ~195px wide and the workspace lane narrows further at 320px / 200% zoom)
+ * the action bar could not stack beneath the title: its buttons lost alignment
+ * with the badge and were pushed out of view. Let the segments wrap onto
+ * token-spaced rows while keeping one row whenever they fit; each labelled
+ * segment stays a single line. Geometry only: colours, type, padding and the
+ * segment set are unchanged. Doubled class outranks launcher.css regardless
+ * of stylesheet injection order. */
+.plexisuite-workspace-heading.plexisuite-workspace-heading {
+    flex-wrap: wrap;
+    column-gap: var(--space-md);
+    row-gap: var(--space-xs);
+}
+
+.plexisuite-workspace-heading > .btn,
+.plexisuite-workspace-heading > .plexisuite-status-badge,
+.plexisuite-workspace-heading .plexisuite-workspace-app-chip,
+.plexisuite-workspace-heading .plexisuite-workspace-actions > * {
+    white-space: nowrap;
+}
