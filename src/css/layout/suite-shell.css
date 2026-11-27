@@ -666,7 +666,7 @@
 .suite-app-picker-footer button {
     border: 0;
     background: transparent;
-    color: var(--accent);
+    color: var(--accent-ink);
     font: inherit;
     cursor: pointer;
 }
@@ -678,7 +678,7 @@
 
 .suite-app-picker-footer a:hover,
 .suite-app-picker-footer button:hover {
-    color: var(--accent);
+    color: var(--accent-ink-hover);
 }
 
 @media (width <= 900px) {
