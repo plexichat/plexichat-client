@@ -1807,7 +1807,7 @@
   margin: 0 3px 0 0;
   padding: 0 4px;
   border-radius: 8px;
-  background: rgba(99, 102, 241, 0.22);
+  background: rgb(99, 102, 241, 0.22);
   color: var(--text-primary);
   font-size: 10px;
   line-height: 1.5;
@@ -1815,16 +1815,16 @@
 }
 
 .plexiscribe-editor mark.plexiscribe-comment-marker.resolved {
-  background: rgba(100, 116, 139, 0.25);
+  background: rgb(100, 116, 139, 0.25);
 }
 
 .plexiscribe-editor [data-block-id].plexiscribe-has-comments {
-  border-left: 3px solid rgba(99, 102, 241, 0.6);
+  border-left: 3px solid rgb(99, 102, 241, 0.6);
   padding-left: 6px;
 }
 
 .plexiscribe-editor [data-block-id].plexiscribe-anchor-active {
-  background: rgba(99, 102, 241, 0.12);
+  background: rgb(99, 102, 241, 0.12);
   /* WCAG 1.4.1 - the active comment anchor was marked only by a faint author
      background tint. Every commented block already shares the same
      `.plexiscribe-has-comments` left border, so in greyscale the block
@@ -2007,7 +2007,6 @@
   height: 0;
   margin: 14px 0;
   border-top: 1px dashed var(--border-strong);
-  page-break-before: always;
   break-before: page;
   cursor: default;
 }
