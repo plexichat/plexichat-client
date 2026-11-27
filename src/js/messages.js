@@ -224,10 +224,21 @@ import { bindMediaTranscriptButtons } from './ui/media-transcript.js';
             }
         }));
 
-        element.querySelectorAll(".clickable-pdf").forEach(card => card.addEventListener("click", (e) => {
-            e.stopPropagation();
-            window.openPdfPreview(card.dataset.url, card.dataset.filename);
-        }));
+        element.querySelectorAll(".clickable-pdf").forEach(card => {
+            // One activation path shared by pointer and keyboard so Enter/Space
+            // open the very same preview a click does. openModal() records the
+            // focused tile and closeModal() restores focus back to it.
+            const openPreview = (e) => {
+                e.stopPropagation();
+                window.openPdfPreview(card.dataset.url, card.dataset.filename);
+            };
+            card.addEventListener("click", openPreview);
+            card.addEventListener("keydown", (e) => {
+                if (e.key !== "Enter" && e.key !== " ") return;
+                e.preventDefault();
+                openPreview(e);
+            });
+        });
 
         element.querySelector(".message-reply-ref")?.addEventListener("click", (e) => {
             e.stopPropagation();
