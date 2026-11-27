@@ -1562,3 +1562,23 @@
         width: 100%;
     }
 }
+
+/* ── PlexiSum builder form-error states ─────────────────────────────────── */
+/* The Validation builder (panels-formatting.js) and the Filter builder
+   (panels-views.js) each render an empty role="alert" node that is filled
+   with the rejected rule/column reason. Neither selector had a rule anywhere
+   in the committed cascade, so the reason rendered in the panel's ordinary
+   text ink with no error cue. Give both states themed error ink, a token-
+   backed tint and a dashed outline as a non-colour shape cue. Tokens only;
+   :not(:empty) keeps the settled no-error state free of a stray border box. */
+.plexisum-val-form-error:not(:empty),
+.plexisum-filter-form-error:not(:empty) {
+    color: var(--error);
+    margin-top: var(--space-2xs);
+    padding: var(--space-xs) var(--space-sm);
+    border: 1px dashed color-mix(in srgb, var(--error) 45%, var(--border));
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--error) 6%, transparent);
+    font-size: var(--text-xs);
+    line-height: var(--leading-normal);
+}
