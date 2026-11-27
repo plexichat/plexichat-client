@@ -126,6 +126,38 @@ const _etagCache = new Map();
 let _saveTimeout = null;
 
 /**
+ * Lazily built, frozen snapshot of the non-default `_cacheTTL` prefix entries.
+ *
+ * `_getCacheTTL()` is a hot lookup: it runs once per warmCache() call and once
+ * for every entry restored by _loadPersistentCache() (up to MAX_CACHE_ENTRIES
+ * times on a page load). The old body rebuilt `Object.entries(_cacheTTL)` on
+ * every one of those calls, even though the table only changes when
+ * configureCacheTTL() writes a key. Build the prefix list once and reuse it;
+ * configureCacheTTL() invalidates the snapshot on any real change so runtime
+ * configuration stays byte-for-byte equivalent.
+ */
+let _ttlPrefixEntries = null;
+const _ttlEntriesStats = { builds: 0 };
+
+/** @returns {ReadonlyArray<[string, number]>} cached non-default TTL prefix entries. */
+function getTtlPrefixEntries() {
+    if (_ttlPrefixEntries) return _ttlPrefixEntries;
+    const entries = [];
+    for (const [key, ttl] of Object.entries(_cacheTTL)) {
+        if (key !== "default" && typeof key === 'string') entries.push([key, ttl]);
+    }
+    _ttlPrefixEntries = Object.freeze(entries);
+    _ttlEntriesStats.builds += 1;
+    return _ttlPrefixEntries;
+}
+
+/** Test/debug hook: drop the snapshot and reset the build counter. */
+function _resetTtlEntryCache() {
+    _ttlPrefixEntries = null;
+    _ttlEntriesStats.builds = 0;
+}
+
+/**
  * Get cache TTL for an endpoint.
  * @param {string} endpoint
  * @returns {number}
@@ -140,8 +172,8 @@ function _getCacheTTL(endpoint) {
         const own = _cacheTTL[endpoint];
         return _isValidTtl(own) ? own : DEFAULT_TTL_MS;
     }
-    for (const [key, ttl] of Object.entries(_cacheTTL)) {
-        if (key !== "default" && typeof key === 'string' && endpoint.startsWith(key)) {
+    for (const [key, ttl] of getTtlPrefixEntries()) {
+        if (endpoint.startsWith(key)) {
             return _isValidTtl(ttl) ? ttl : DEFAULT_TTL_MS;
         }
     }
@@ -161,11 +193,14 @@ function _getCacheTTL(endpoint) {
  */
 function configureCacheTTL(config) {
     if (!config || typeof config !== 'object' || Array.isArray(config)) return;
+    let changed = false;
     for (const [key, value] of Object.entries(config)) {
         if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
         if (!_isValidTtl(value)) continue;
         _cacheTTL[key] = value;
+        changed = true;
     }
+    if (changed) _ttlPrefixEntries = null;
 }
 
 /**
@@ -570,6 +605,9 @@ export {
     cancelScheduledPersistentSave,
     clearResponseCache,
     _getCacheTTL,
+    getTtlPrefixEntries,
+    _ttlEntriesStats,
+    _resetTtlEntryCache,
     configureCacheTTL,
     _getCached,
     _peekCached,
