@@ -44,6 +44,15 @@ import {
 } from './request-dedup.js';
 
 /**
+ * HTTP verbs treated as mutations. request() rebuilds its header set on
+ * every call and requestWithProgress() mirrors the check; the verb list is
+ * byte-identical on all of them, so it is built once here instead of a fresh
+ * array literal per request. Frozen so no caller can grow the shared list.
+ * @type {readonly string[]}
+ */
+export const MUTATING_METHODS = Object.freeze(["POST", "PUT", "PATCH", "DELETE"]);
+
+/**
  * Diagnostic logs must never echo a request target that carries a one-time
  * credential. executeWebhook() sends the webhook token as the final path
  * segment of `/webhooks/{id}/{token}`, and unregisterPushToken() puts a push
@@ -706,8 +715,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
     headers["X-API-Access-Token"] = accessToken;
   }
 
-  const mutatingMethods = ["POST", "PUT", "PATCH", "DELETE"];
-  if (mutatingMethods.includes(method)) {
+  if (MUTATING_METHODS.includes(method)) {
     headers["X-Plexichat-Request"] = "1";
   }
 
@@ -1087,7 +1095,7 @@ function requestWithProgress(method, endpoint, data = null, { onProgress = null,
       if (accessToken) {
         headers["X-API-Access-Token"] = accessToken;
       }
-      if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
+      if (MUTATING_METHODS.includes(method)) {
         headers["X-Plexichat-Request"] = "1";
       }
 
