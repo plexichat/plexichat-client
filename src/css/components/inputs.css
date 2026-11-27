@@ -741,3 +741,27 @@ input[type="range"]::-moz-range-thumb {
 .composer .send-btn:active {
     transform: scale(0.94);
 }
+
+/* ==================== Password-confirmation match state ====================
+   register.js's validatePasswordMatch() toggles `.match` / `.mismatch` on the
+   confirm field's `.form-group` while the user types. Those two state classes
+   had NO rule anywhere in the committed tree: the only cue was the low-contrast
+   `.hint` text swap ("Passwords match" / "Passwords do not match"), so the
+   field chrome looked identical in both states. Reuse the existing success /
+   error ink tokens to give the control a themed edge and promote the hint, so
+   the outcome stays legible without relying on the words alone. */
+.form-group.match input {
+    border-color: var(--success);
+}
+
+.form-group.match .hint {
+    color: var(--success);
+}
+
+.form-group.mismatch input {
+    border-color: var(--error);
+}
+
+.form-group.mismatch .hint {
+    color: var(--error);
+}
