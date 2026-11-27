@@ -688,7 +688,7 @@ window.MessageUI = window.MessageUI || (function () {
                 modal = document.createElement("div");
                 modal.id = "search-modal";
                 modal.className = "modal hidden";
-                modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content search-modal-content"><div class="modal-header"><h2>Search Messages</h2><span id="search-backend-badge" class="search-backend-badge" title="Search backend"></span><button class="close-btn" data-close aria-label="Close message search dialog" title="Close message search dialog">&times;</button></div><div class="search-container"><div class="search-scope"><button class="scope-btn active" data-scope="channel" aria-pressed="true">This channel</button><button class="scope-btn" data-scope="server" aria-pressed="false">This server</button><button class="scope-btn" data-scope="global" aria-pressed="false">Everywhere</button></div><div class="form-group search-input-group"><input type="text" id="search-input" aria-label="Search messages" placeholder='Search messages... (try: from:alice has:image "exact phrase")' autocomplete="off"><button type="button" id="search-clear" class="icon-btn search-clear" aria-label="Clear message search" title="Clear search" hidden>&times;</button><div id="search-suggestions" class="search-suggestions hidden"></div></div><div class="search-hint">Filters: <code>from:user</code> <code>in:#channel</code> <code>has:image</code> <code>before:2024-01-01</code> <code>mentions:me</code></div><div id="search-health-note" class="search-health-note hidden" role="status" aria-live="polite"></div><div class="search-results" id="search-results"></div></div></div>`;
+                modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content search-modal-content"><div class="modal-header"><h2>Search Messages</h2><span id="search-backend-badge" class="search-backend-badge" title="Search backend"></span><button class="close-btn" data-close aria-label="Close message search dialog" title="Close message search dialog">&times;</button></div><div class="search-container"><div class="search-scope"><button class="scope-btn active" data-scope="channel" aria-pressed="true">This channel</button><button class="scope-btn" data-scope="server" aria-pressed="false">This server</button><button class="scope-btn" data-scope="global" aria-pressed="false">Everywhere</button></div><div class="form-group search-input-group"><input type="text" id="search-input" aria-label="Search messages" role="combobox" aria-autocomplete="list" aria-controls="search-suggestions" aria-expanded="false" placeholder='Search messages... (try: from:alice has:image "exact phrase")' autocomplete="off"><button type="button" id="search-clear" class="icon-btn search-clear" aria-label="Clear message search" title="Clear search" hidden>&times;</button><div id="search-suggestions" class="search-suggestions hidden" role="listbox" aria-label="Search suggestions"></div></div><div class="search-hint">Filters: <code>from:user</code> <code>in:#channel</code> <code>has:image</code> <code>before:2024-01-01</code> <code>mentions:me</code></div><div id="search-health-note" class="search-health-note hidden" role="status" aria-live="polite"></div><div class="search-results" id="search-results"></div></div></div>`;
                 document.body.appendChild(modal);
                 modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
                 modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => modal.classList.add("hidden")));
@@ -712,6 +712,14 @@ window.MessageUI = window.MessageUI || (function () {
                 };
                 const input = modal.querySelector("#search-input");
                 const suggEl = modal.querySelector("#search-suggestions");
+                // The suggestion strip is the search combobox's popup listbox.
+                // Keep aria-expanded in lockstep with visibility on every
+                // show/hide path so assistive tech never sees an "expanded"
+                // combobox pointing at a hidden listbox (or vice versa).
+                const setSearchSuggestionsExpanded = (open) => {
+                    input.setAttribute('aria-expanded', open ? 'true' : 'false');
+                    suggEl.classList.toggle('hidden', !open);
+                };
                 modal.querySelectorAll(".scope-btn").forEach(btn => btn.addEventListener("click", () => {
                     modal.querySelectorAll(".scope-btn").forEach(b => {
                         b.classList.remove("active");
@@ -723,19 +731,28 @@ window.MessageUI = window.MessageUI || (function () {
                     if (input.value.trim().length >= 2) updateResults();
                 }));
                 const renderSuggestions = (items) => {
-                    if (!items || items.length === 0) { suggEl.classList.add("hidden"); suggEl.innerHTML = ""; return; }
+                    if (!items || items.length === 0) { setSearchSuggestionsExpanded(false); suggEl.innerHTML = ""; return; }
                     const escAttr = typeof escapeAttribute === 'function' ? escapeAttribute : (typeof window.escapeAttribute === 'function' ? window.escapeAttribute : escapeHtml);
-                    setSafeInnerHtml(suggEl, items.map(s => `<button class="sugg-item" data-sugg="${escAttr(String(s ?? ''))}">${escapeHtml(String(s ?? ''))}</button>`).join(""));
-                    suggEl.classList.remove("hidden");
-                    suggEl.querySelectorAll(".sugg-item").forEach(b => b.addEventListener("click", () => {
-                        input.value = b.dataset.sugg;
-                        suggEl.classList.add("hidden");
-                        updateResults();
-                    }));
+                    // Each hint is an option of the combobox's listbox with an
+                    // explicit selected state, so a screen reader can enumerate
+                    // the active suggestions instead of seeing anonymous buttons.
+                    setSafeInnerHtml(suggEl, items.map(s => `<button type="button" class="sugg-item" role="option" data-sugg="${escAttr(String(s ?? ''))}">${escapeHtml(String(s ?? ''))}</button>`).join(""));
+                    setSearchSuggestionsExpanded(true);
+                    suggEl.querySelectorAll(".sugg-item").forEach(b => {
+                        // aria-selected is applied after the sanitized render
+                        // (the message HTML allowlist has no use for it), the
+                        // same way the search-result options expose their state.
+                        b.setAttribute('aria-selected', 'false');
+                        b.addEventListener("click", () => {
+                            input.value = b.dataset.sugg;
+                            setSearchSuggestionsExpanded(false);
+                            updateResults();
+                        });
+                    });
                 };
                 const updateSuggestions = async () => {
                     const q = input.value;
-                    if (!q || q.length < 1) { suggEl.classList.add("hidden"); return; }
+                    if (!q || q.length < 1) { setSearchSuggestionsExpanded(false); return; }
                     if (typeof PlexiAPI.getSearchSuggestions === "function") {
                         try {
                             const res = await PlexiAPI.getSearchSuggestions(q, 6);
@@ -781,7 +798,7 @@ window.MessageUI = window.MessageUI || (function () {
                         hideElementLoading(container);
                         container.setAttribute('aria-busy', 'false');
                         this.renderSearchResults(results);
-                        suggEl.classList.add("hidden");
+                        setSearchSuggestionsExpanded(false);
                     } catch {
                         if (!isCurrent()) return;
                         hideElementLoading(container);
@@ -790,7 +807,7 @@ window.MessageUI = window.MessageUI || (function () {
                         // No result count to announce on failure; drop any
                         // stale count so it is never read out with the error.
                         clearSearchResultsStatus();
-                        suggEl.classList.add("hidden");
+                        setSearchSuggestionsExpanded(false);
                     }
                 };
                 const container = modal.querySelector("#search-results");
@@ -809,7 +826,7 @@ window.MessageUI = window.MessageUI || (function () {
                     suggWaitSeq += 1;
                     searchGeneration += 1;
                     input.value = "";
-                    suggEl.classList.add("hidden");
+                    setSearchSuggestionsExpanded(false);
                     suggEl.innerHTML = "";
                     if (clearBtn) clearBtn.hidden = true;
                     hideElementLoading(container);
@@ -835,7 +852,7 @@ window.MessageUI = window.MessageUI || (function () {
                             e.preventDefault();
                             clearSearch();
                         } else {
-                            suggEl.classList.add("hidden");
+                            setSearchSuggestionsExpanded(false);
                         }
                         return;
                     }
@@ -846,7 +863,7 @@ window.MessageUI = window.MessageUI || (function () {
                         suggGate.cancel();
                         resultsWaitSeq += 1;
                         suggWaitSeq += 1;
-                        suggEl.classList.add("hidden");
+                        setSearchSuggestionsExpanded(false);
                         void updateResults();
                     }
                 });
@@ -854,7 +871,7 @@ window.MessageUI = window.MessageUI || (function () {
                     clearBtn.addEventListener("click", clearSearch);
                     clearBtn.hidden = !input.value;
                 }
-                input.addEventListener("blur", () => setTimeout(() => suggEl.classList.add("hidden"), 200));
+                input.addEventListener("blur", () => setTimeout(() => setSearchSuggestionsExpanded(false), 200));
             }
             const searchResultsEl = modal.querySelector("#search-results");
             const searchInputEl = modal.querySelector("#search-input");
@@ -1030,6 +1047,7 @@ window.MessageUI = window.MessageUI || (function () {
                         event.stopPropagation();
                         document.getElementById("search-input")?.focus();
                         document.getElementById("search-suggestions")?.classList.add("hidden");
+                        document.getElementById("search-input")?.setAttribute("aria-expanded", "false");
                         return;
                     }
                     // Tab keeps native behaviour so users can leave the list.
