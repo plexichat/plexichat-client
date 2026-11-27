@@ -74,7 +74,7 @@ function openRegexBuilder() {
                         <label class="checkbox-label"><input type="checkbox" id="test-regex-case"> Case Sensitive</label>
                         <label class="checkbox-label"><input type="checkbox" id="test-regex-multiline"> Multiline</label>
                     </div>
-                    <div id="regex-test-result" class="settings-card hidden" style="margin-top: 15px; padding: 10px;">
+                    <div id="regex-test-result" class="settings-card hidden" role="status" aria-live="polite" aria-atomic="true" style="margin-top: 15px; padding: 10px;">
                         <strong>Result:</strong> <span id="regex-test-status"></span>
                         <div id="regex-test-match" style="margin-top: 5px; font-family: monospace; font-size: 0.9em; word-break: break-all;"></div>
                     </div>
@@ -107,6 +107,8 @@ function openRegexBuilder() {
     }
     
     document.getElementById('regex-test-result').classList.add('hidden');
+    document.getElementById('regex-test-status').textContent = '';
+    document.getElementById('regex-test-match').textContent = '';
 
     // Remember the opener and move focus into the dialog so keyboard users
     // do not land behind the overlay; close() hands focus back on dismissal.
