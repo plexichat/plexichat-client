@@ -16,6 +16,30 @@ import { escapeHtml } from '../ui/sanitize.js';
 
 const FIELD_RE = /\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g;
 
+// extractFields() runs on every mail-merge preview render -- twice per render
+// (once directly, once again inside missingFields()). The exec() loop needs its
+// own lastIndex cursor, so the old code compiled a brand-new global RegExp on
+// every call. Build that scanner lazily once and share it; lastIndex is reset
+// on every access so one call's scan can never leak into the next. FIELD_RE
+// itself stays untouched for applyRecord()'s String.replace() path.
+let _fieldScannerRegex = null;
+export const mergeFieldRegexStats = { builds: 0 };
+
+export function getMergeFieldRegex() {
+  if (_fieldScannerRegex === null) {
+    _fieldScannerRegex = new RegExp(FIELD_RE.source, "g");
+    mergeFieldRegexStats.builds += 1;
+  }
+  _fieldScannerRegex.lastIndex = 0;
+  return _fieldScannerRegex;
+}
+
+/** Diagnostics/maintenance seam: drop the shared scanner and reset its counter. */
+export function clearMergeFieldRegex() {
+  _fieldScannerRegex = null;
+  mergeFieldRegexStats.builds = 0;
+}
+
 /**
  * Parse a CSV string into an array of row objects (first row = headers).
  * Handles quoted fields, embedded commas, and embedded newlines.
@@ -100,7 +124,7 @@ export function parseJson(json) {
  */
 export function extractFields(text) {
   const out = [];
-  const re = new RegExp(FIELD_RE.source, "g");
+  const re = getMergeFieldRegex();
   let m;
   while ((m = re.exec(String(text == null ? "" : text))) !== null) {
     if (out.indexOf(m[1]) === -1) out.push(m[1]);
