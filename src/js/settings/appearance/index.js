@@ -62,7 +62,10 @@ async function persistNotificationPreference(input, baseKey, settingKey, label) 
         return;
     }
     const outcome = await syncSettingToCloud(settingKey, requested.toString());
-    if (outcome && outcome.ok === false) {
+    // Notification preferences are account settings, not local appearance:
+    // anything the server did not accept (including an unsynced 5xx) must be
+    // reverted so the switch never claims a value the account did not store.
+    if (outcome && (outcome.ok === false || outcome.unsynced)) {
         writeNotificationPreference(baseKey, previous);
         input.checked = previous;
         window.showToast(`Failed to update ${label.toLowerCase()}`, 'error');
@@ -99,6 +102,10 @@ export function setupTheme() {
                 window.showToast('Failed to update theme', 'error');
                 return;
             }
+            if (outcome && outcome.unsynced) {
+                window.showToast('Theme applied on this device but not synced', 'info');
+                return;
+            }
             window.showToast('Theme updated', 'success');
         });
     });
@@ -116,6 +123,10 @@ export function setupTheme() {
                     if (prevInput) prevInput.checked = true;
                 }
                 window.showToast('Failed to update accent color', 'error');
+                return;
+            }
+            if (outcome && outcome.unsynced) {
+                window.showToast('Accent color applied on this device but not synced', 'info');
                 return;
             }
             window.showToast('Accent color updated', 'success');
@@ -157,6 +168,10 @@ export function setupTheme() {
             return;
         }
         if (fontSizeInput) lastSavedFontSize = normalizeFontSize(fontSizeInput.value);
+        if (outcome && outcome.unsynced) {
+            window.showToast('Font size applied on this device but not synced', 'info');
+            return;
+        }
         window.showToast('Font size updated', 'success');
     });
 
@@ -172,6 +187,10 @@ export function setupTheme() {
         }
         document.body.classList.toggle('compact-mode', requested);
         writeLocalSetting('plexichat-compact', requested.toString());
+        if (outcome && outcome.unsynced) {
+            window.showToast('Compact mode applied on this device but not synced', 'info');
+            return;
+        }
         window.showToast('Compact mode ' + (requested ? 'enabled' : 'disabled'), 'success');
     });
 
@@ -261,6 +280,10 @@ export function setupTheme() {
         }
         document.body.classList.toggle('hide-timestamps', !requested);
         writeLocalSetting('plexichat-hide-timestamps', (!requested).toString());
+        if (outcome && outcome.unsynced) {
+            window.showToast('Timestamp visibility applied on this device but not synced', 'info');
+            return;
+        }
         window.showToast('Timestamp visibility updated', 'success');
     });
 
@@ -279,6 +302,10 @@ export function setupTheme() {
             return;
         }
         writeLocalSetting('plexichat-collapsible-sidebar', requested.toString());
+        if (outcome && outcome.unsynced) {
+            window.showToast('Sidebar toggle applied on this device but not synced', 'info');
+            return;
+        }
         window.showToast(
             'Sidebar toggle ' + (requested ? 'enabled' : 'disabled') + '. Refresh to apply.',
             'success',
@@ -304,9 +331,26 @@ export function setupTheme() {
                 window.showToast('Failed to update layout mode', 'error');
                 return;
             }
+            if (outcome && outcome.unsynced) {
+                window.showToast('Layout mode applied on this device but not synced', 'info');
+                return;
+            }
             window.showToast('Layout mode updated', 'success');
         });
     });
+
+    // Any change to an appearance control is the user's decision. Cloud
+    // settings are applied over the controls after first paint, so without
+    // this a change made in that window was silently overwritten minutes
+    // later by the hydration pass (or immediately, for a fast reader).
+    const appearanceSection = document.getElementById('appearance-section');
+    if (appearanceSection) {
+        const markAppearanceDirty = () => {
+            window.PLEXICHAT_APPEARANCE_DIRTY = true;
+        };
+        appearanceSection.addEventListener('change', markAppearanceDirty);
+        appearanceSection.addEventListener('input', markAppearanceDirty);
+    }
 
     const layoutMode = readLocalSetting('plexichat-layout-mode', 'next');
     const layoutModeInput = findInputByValue('layout-mode', layoutMode);

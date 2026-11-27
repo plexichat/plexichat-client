@@ -31,8 +31,13 @@ export async function loadCloudSettingsForSettingsPage() {
         }
 
         const settings = result?.settings || {};
+        // The hydration pass finishes after first paint. A control the user has
+        // already changed is not overwritten here: their change is newer than
+        // the value this request fetched, and copying the fetched value over it
+        // is what silently undid it.
+        const appearanceTouched = window.PLEXICHAT_APPEARANCE_DIRTY === true;
 
-        if (settings.theme) {
+        if (!appearanceTouched && settings.theme) {
             // The apply* bridge already persists the value to localStorage; an
             // extra writeStorage here was a redundant synchronous round-trip.
             applyTheme(settings.theme);
@@ -40,13 +45,13 @@ export async function loadCloudSettingsForSettingsPage() {
             if (themeInput) themeInput.checked = true;
         }
 
-        if (settings.accent_color) {
+        if (!appearanceTouched && settings.accent_color) {
             applyAccentColor(settings.accent_color);
             const accentInput = findInputByValue('accent', settings.accent_color);
             if (accentInput) accentInput.checked = true;
         }
 
-        if (settings.font_size) {
+        if (!appearanceTouched && settings.font_size) {
             const fontSizeInput = document.getElementById('font-size');
             const fontSizeValue = document.getElementById('font-size-value');
             if (fontSizeInput) {
@@ -61,7 +66,7 @@ export async function loadCloudSettingsForSettingsPage() {
             }
         }
 
-        if (settings.compact_mode !== undefined) {
+        if (!appearanceTouched && settings.compact_mode !== undefined) {
             const isCompact = settingFlag(settings.compact_mode);
             document.body.classList.toggle('compact-mode', isCompact);
             writeStorage('plexichat-compact', isCompact);
@@ -69,7 +74,7 @@ export async function loadCloudSettingsForSettingsPage() {
             if (compactInput) compactInput.checked = isCompact;
         }
 
-        if (settings.always_show_timestamps !== undefined) {
+        if (!appearanceTouched && settings.always_show_timestamps !== undefined) {
             const showTimestamps = settingFlag(settings.always_show_timestamps);
             document.body.classList.toggle('hide-timestamps', !showTimestamps);
             writeStorage('plexichat-hide-timestamps', (!showTimestamps).toString());
@@ -77,14 +82,14 @@ export async function loadCloudSettingsForSettingsPage() {
             if (timestampInput) timestampInput.checked = showTimestamps;
         }
 
-        if (settings.collapsible_sidebar !== undefined) {
+        if (!appearanceTouched && settings.collapsible_sidebar !== undefined) {
             const collapsible = settingFlag(settings.collapsible_sidebar);
             writeStorage('plexichat-collapsible-sidebar', collapsible);
             const sidebarInput = document.getElementById('collapsible-sidebar');
             if (sidebarInput) sidebarInput.checked = collapsible;
         }
 
-        if (settings.layout_mode) {
+        if (!appearanceTouched && settings.layout_mode) {
             applyLayoutMode(settings.layout_mode);
             const layoutModeInput = findInputByValue('layout-mode', settings.layout_mode);
             if (layoutModeInput) layoutModeInput.checked = true;

@@ -147,22 +147,11 @@ function setupTheme() {
         window.showToast('Font size updated', 'success');
     });
 
-    document.getElementById('compact-mode')?.addEventListener('change', (e) => {
-        const requested = e.target.checked;
-        document.body.classList.toggle('compact-mode', requested);
-        writeStorage('plexichat-compact', requested);
-        void persistSetting(
-            'compact_mode',
-            requested.toString(),
-            'Compact mode ' + (requested ? 'enabled' : 'disabled'),
-            'Failed to update compact mode',
-            () => {
-                document.body.classList.toggle('compact-mode', !requested);
-                writeStorage('plexichat-compact', (!requested).toString());
-                e.target.checked = !requested;
-            },
-        );
-    });
+    // Compact mode is owned by ``settings/appearance/index.js``, which binds
+    // this same control on the settings page. A second listener here made the
+    // control's outcome depend on which handler settled last: both wrote the
+    // class, and this one reverted it when its own write failed, undoing a
+    // change the other had just applied.
 
     // Notification settings. These are browser-wide preferences; keep the
     // live NotificationManager in step with them so the change takes effect

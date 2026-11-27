@@ -340,14 +340,22 @@ const _pendingSyncResolvers = {};
  */
 const _pendingSyncOwners = {};
 
+// Owner used while no user is known yet. A write queued in that window belongs
+// to nobody in particular, so the first account that appears adopts it; a
+// write owned by a *different concrete* account is a real account switch and
+// must never be applied.
+const ANONYMOUS_SYNC_OWNER = 'anonymous';
+
 /** Identity that owns a setting write; 'anonymous' before a user is known. */
 function settingsSyncOwner() {
     try {
         const state = globalThis.AppState || (globalThis.window && globalThis.window.AppState);
         const id = state && state.currentUser ? state.currentUser.id : null;
-        return id === null || id === undefined || id === '' ? 'anonymous' : String(id);
+        return id === null || id === undefined || id === ''
+            ? ANONYMOUS_SYNC_OWNER
+            : String(id);
     } catch {
-        return 'anonymous';
+        return ANONYMOUS_SYNC_OWNER;
     }
 }
 
@@ -376,7 +384,21 @@ function _dropStaleSettingSyncs(owner) {
         ...Object.keys(_pendingSyncResolvers),
     ]);
     for (const key of keys) {
-        if (_pendingSyncOwners[key] === owner) continue;
+        // Only a write that is still waiting to be sent can be classified as
+        // stale. A key that is already in flight has had its queued value and
+        // owner cleared, so its response will settle the waiters with the real
+        // outcome; cancelling it here reverted a setting the user had just
+        // changed whenever they touched another control during the request.
+        if (!(key in _pendingSyncValues)) continue;
+        const queuedOwner = _pendingSyncOwners[key];
+        if (queuedOwner === owner) continue;
+        if (queuedOwner === ANONYMOUS_SYNC_OWNER) {
+            // Queued before the session resolved: nobody owned it, so the
+            // account that just appeared adopts it. Dropping these reverted a
+            // setting the user changed in the first second after page load.
+            _pendingSyncOwners[key] = owner;
+            continue;
+        }
         if (_settingSyncTimers[key]) {
             clearTimeout(_settingSyncTimers[key]);
             delete _settingSyncTimers[key];
@@ -399,14 +421,43 @@ function _dropStaleSettingSyncs(owner) {
  * @returns {Promise<{ok: boolean, error?: *}>}
  */
 function _runSettingSync(key, value) {
+    // A write that lands before the API finished initialising was sent into a
+    // half-built client and rejected, and the caller then reverted a change the
+    // user had just made. Wait for readiness first; if initialisation failed,
+    // still attempt the write rather than dropping the user's setting.
+    const ready = typeof window !== 'undefined' ? window.PLEXICHAT_API_READY : null;
+    if (ready && typeof ready.then === 'function') {
+        return ready.then(
+            () => _sendSettingSync(key, value),
+            () => _sendSettingSync(key, value),
+        );
+    }
+    return _sendSettingSync(key, value);
+}
+
+/** Perform one setting write against a ready client. */
+function _sendSettingSync(key, value) {
     const api = typeof window !== 'undefined' ? window.PlexiAPI : null;
     if (!api) return Promise.resolve({ ok: true });
 
-    const outcomeOf = (result) =>
-        result && result.error ? { ok: false, error: result.error } : { ok: true };
+    // Only a server *refusal* of the value may revert the control. `error.code`
+    // carries the HTTP status for a server answer and 0 for a transport
+    // failure, so an offline moment, a timeout, a 5xx or a rate limit says
+    // nothing about the value the user chose -- reverting on those undid a
+    // change that had actually been applied locally. Those outcomes are marked
+    // `unsynced` instead: the local value stays, and the next change re-sends.
+    const outcomeOf = (result) => {
+        if (!result || !result.error) return { ok: true };
+        const status = Number(result.error.code);
+        const refused =
+            Number.isFinite(status) && status >= 400 && status < 500 && status !== 408 && status !== 429;
+        if (refused) return { ok: false, refused: true, error: result.error };
+        console.warn(`Setting ${key} could not reach the server:`, result.error);
+        return { ok: true, unsynced: true, error: result.error };
+    };
     const failed = (err) => {
         console.warn(`Failed to sync ${key} to cloud:`, err);
-        return { ok: false, error: err };
+        return { ok: true, unsynced: true, error: err };
     };
 
     // Messaging settings have their own structured API.
@@ -448,7 +499,8 @@ function _flushSettingSync(key) {
     // A late timer (or an unload flush) must not apply a value that was queued
     // while a different account was signed in — window.PlexiAPI now points at
     // the new account's session, so doing so would leak A's setting to B.
-    if (_pendingSyncOwners[key] !== settingsSyncOwner()) {
+    const queuedOwner = _pendingSyncOwners[key];
+    if (queuedOwner !== settingsSyncOwner() && queuedOwner !== ANONYMOUS_SYNC_OWNER) {
         delete _pendingSyncValues[key];
         delete _pendingSyncOwners[key];
         _settleSettingSync(key, { ok: false, error: _accountSwitchSyncError() });
