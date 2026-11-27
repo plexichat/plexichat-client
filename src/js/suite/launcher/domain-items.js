@@ -802,6 +802,9 @@ export function renderArtifactDomainView(appId, items, query, hasMore = false, o
         // cards is mounted, bracketed by spacers that preserve scroll height.
         const viewport = document.createElement('div');
         viewport.className = 'plexisuite-artifact-viewport';
+        viewport.setAttribute('tabindex', '0');
+        viewport.setAttribute('role', 'region');
+        viewport.setAttribute('aria-label', 'Artifact documents');
         list.appendChild(viewport);
         const estimatedColumns = Math.max(1, Math.floor((viewport.clientWidth || 900) / 220));
         mountVirtualList(viewport, items, (item) => renderArtifactDomainCard(item, appId), {
