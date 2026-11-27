@@ -606,7 +606,7 @@ async function openMemberRolesModal(member) {
             <div class="modal-content">
                 <div class="modal-header">
                     <h2 id="role-modal-title">Manage Roles</h2>
-                    <button class="close-btn" data-close>&times;</button>
+                    <button class="close-btn" data-close aria-label="Close manage roles dialog" title="Close manage roles dialog">&times;</button>
                 </div>
                 <div class="member-info-brief">
                     <span id="role-modal-username"></span>
