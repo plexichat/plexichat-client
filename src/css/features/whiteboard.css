@@ -39,9 +39,12 @@
     gap: 10px;
 }
 
+/* Phosphor glyphs are ink, not fills. The bare --accent fill token drops to
+   ~2-3:1 against the light surface (below the 3:1 non-text floor); the
+   theme-aware --accent-ink token is deepened in the light theme for ink. */
 .whiteboard-title-wrap i {
     font-size: var(--text-xl);
-    color: var(--accent);
+    color: var(--accent-ink);
 }
 
 .whiteboard-title-wrap h2 {
@@ -411,5 +414,5 @@
 
 .whiteboard-template-btn i {
   font-size: var(--text-base);
-  color: var(--accent);
+  color: var(--accent-ink);
 }
