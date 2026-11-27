@@ -658,6 +658,9 @@ export function installFormattingPanels(ctx) {
             const body = panel.querySelector('.plexisum-panel-body');
             const preview = document.createElement('div');
             preview.className = 'plexisum-val-preview';
+            preview.setAttribute('tabindex', '0');
+            preview.setAttribute('role', 'region');
+            preview.setAttribute('aria-label', 'Validation preview');
             const testLabel = document.createElement('label');
             testLabel.className = 'plexisum-val-test';
             testLabel.textContent = 'Test value ';
