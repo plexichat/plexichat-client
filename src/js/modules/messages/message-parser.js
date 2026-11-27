@@ -445,12 +445,20 @@ const MessageParser = {
                 const count = toVoteCount(resultsMap.get(optId)?.vote_count ?? 0);
                 const percent = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
                 const selectedClass = isSelected ? " poll-option-selected" : "";
+                // The result tally renders as a bare numeral with no
+                // accessible name: a screen reader announces "Alpha 5"
+                // without learning the number is a vote count. role="status"
+                // plus an aria-label derived from this same coerced count
+                // expose it as "N votes" (mirrors the plexiscript find-count
+                // counter). escapeHtml is defence in depth; count is already
+                // a finite non-negative integer from toVoteCount above.
+                const countLabel = escapeHtml(`${count} vote${count === 1 ? '' : 's'}`);
 
                 return `
                     <div class="poll-option-results${selectedClass}">
                         <div class="poll-option-header">
                             <span class="poll-option-text">${optText}${badgeHtml}</span>
-                            <span class="poll-option-count">${escapeHtml(String(count))}</span>
+                            <span class="poll-option-count" role="status" aria-label="${countLabel}">${escapeHtml(String(count))}</span>
                         </div>
                         <div class="poll-bar"><div class="poll-bar-fill" style="width: ${percent}%"></div></div>
                     </div>
