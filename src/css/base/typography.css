@@ -103,3 +103,18 @@ pre code {
     background: var(--accent);
     color: var(--color-primary-contrast);
 }
+
+
+/* ==================== Dimmed text token ==================== */
+/* showAccountSuspendedModal() (src/js/ui/modal.js) paints the
+   "If you believe this is a mistake, please contact support." follow-up with
+   an inline `color: var(--text-dim)`. --text-dim was never declared by the
+   design system, so that declaration was invalid at computed-value time and
+   the line fell back to whatever ink its container happened to supply -- a
+   bare, low-contrast inherited colour in themed dialogs. Alias it to the
+   existing --text-muted token so the state resolves to theme-aware, WCAG-AA
+   ink in every theme. The three existing consumers that already spell
+   `var(--text-dim, var(--text-muted))` keep resolving to the same tone. */
+:root {
+    --text-dim: var(--text-muted);
+}
