@@ -84,6 +84,38 @@ function inspectOperand(value) {
     return cells[0];
 }
 
+// ERROR.TYPE() maps a normalized error string to Excel's 1..8 code. It is
+// evaluated once per rendered cell that uses the function. The old body built
+// this eight-entry lookup object on every call; every key is a fixed
+// ErrorCodes constant and the table is read only, so one frozen table is
+// reused. Only the argument value read on each call varies. Exposed as a lazy
+// factory with a build counter so reuse is assertable without a DOM.
+let _errorTypeMap = null;
+export const errorTypeMapStats = { builds: 0 };
+
+export function getErrorTypeMap() {
+    if (_errorTypeMap === null) {
+        _errorTypeMap = Object.freeze({
+            [ErrorCodes.NULL]: 1,
+            [ErrorCodes.DIV_ZERO]: 2,
+            [ErrorCodes.VALUE]: 3,
+            [ErrorCodes.REF]: 4,
+            [ErrorCodes.NAME]: 5,
+            [ErrorCodes.NUM]: 6,
+            [ErrorCodes.NA]: 7,
+            [ErrorCodes.CYCLE]: 8,
+        });
+        errorTypeMapStats.builds += 1;
+    }
+    return _errorTypeMap;
+}
+
+/** Diagnostics/maintenance seam: drop the cached table and reset its counter. */
+export function clearErrorTypeMap() {
+    _errorTypeMap = null;
+    errorTypeMapStats.builds = 0;
+}
+
 export const InformationFunctions = {
     /**
      * ISBLANK(value)
@@ -185,17 +217,7 @@ export const InformationFunctions = {
      */
     'ERROR.TYPE': (args, ctx = {}) => {
         const { ok, error, value } = inspectArgument(args, ctx);
-        const errorMap = {
-            [ErrorCodes.NULL]: 1,
-            [ErrorCodes.DIV_ZERO]: 2,
-            [ErrorCodes.VALUE]: 3,
-            [ErrorCodes.REF]: 4,
-            [ErrorCodes.NAME]: 5,
-            [ErrorCodes.NUM]: 6,
-            [ErrorCodes.NA]: 7,
-            [ErrorCodes.CYCLE]: 8
-        };
-        return errorMap[ok ? value : error] || ErrorCodes.NA;
+        return getErrorTypeMap()[ok ? value : error] || ErrorCodes.NA;
     },
     
     /**
