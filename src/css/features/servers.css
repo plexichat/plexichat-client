@@ -264,6 +264,16 @@
     display: block;
     font-size: var(--text-xs);
     color: var(--text-muted);
+    /* WCAG 1.4.10: uploader_username is server-controlled and may be one
+       unbreakable token. `.emoji-info` shrinks with `min-width: 0`, but this
+       bare block child had no line/clip rule, so a long name painted out of
+       the column and over the sibling Copy/Delete buttons at 400% zoom. Give
+       it the same single-line ellipsis as `.emoji-name`. Geometry only --
+       colours, type and spacing are untouched. */
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 #server-emoji-list .emoji-actions {
