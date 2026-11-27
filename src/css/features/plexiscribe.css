@@ -817,6 +817,18 @@
 .plexiscribe-history-actor {
   font-size: var(--text-2xs);
   color: var(--text-muted, var(--text-muted));
+  /* WCAG 1.4.10: `version.actor` is server-controlled and may arrive as a
+     single unbreakable token. This bare block child of the shrinkable
+     `.plexiscribe-history-meta` column had no line/clip rule, so a long actor
+     painted out of the column and over the sibling Preview/Restore buttons at
+     the 320px CSS width produced by 400% zoom (the panel is `overflow: hidden`,
+     so the tail was clipped with no way to scroll to the actions). Give it the
+     same single-line ellipsis as `.plexiscribe-history-label` above. Geometry
+     only -- colours, type, spacing and the element set are untouched. */
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ==================== Comments panel ==================== */
