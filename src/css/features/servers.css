@@ -695,3 +695,23 @@
     background: transparent;
     border: 1px solid var(--text-muted);
 }
+
+/* ==================== Bot-request list status state ==================== */
+/* renderBotRequests() in src/js/modules/servers/parts/server-extras.js emits a
+   bare `<span class="request-status">` carrying the approval state (pending /
+   approved / denied) inside each `.bot-request-item`. That class had no rule
+   anywhere in the committed cascade, so the state read as ordinary body text
+   beside the request reason with no visual cue that it is a status. Give it a
+   quiet themed pill with token-backed geometry and ink, matching the other
+   server settings badges. Tokens only; no hardcoded colours. */
+.request-status {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    line-height: var(--leading-tight);
+    vertical-align: middle;
+    white-space: nowrap;
+}
