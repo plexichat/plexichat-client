@@ -1885,6 +1885,20 @@
   background: rgb(100, 116, 139, 0.25);
 }
 
+/* ---- Open comment markers ---------------------------------------------
+   attachCommentAnchors() in comment-nav.js appends `.open` to the count
+   badge whenever a block still has unresolved threads. Only the neutral
+   base and the `.resolved` variant had CSS rules, so an open marker painted
+   exactly like an unclassified badge - no distinct ink or weight cue
+   (WCAG 1.4.1). Give the open state the same accent-ink-on-tint treatment
+   used by other pressed/active chips in this file, plus a bold weight, so
+   live threads read clearly and stay distinct from resolved ones. */
+.plexiscribe-editor mark.plexiscribe-comment-marker.open {
+  background: rgb(99 102 241 / 0.32);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
 .plexiscribe-editor [data-block-id].plexiscribe-has-comments {
   border-left: 3px solid rgb(99, 102, 241, 0.6);
   padding-left: 6px;
