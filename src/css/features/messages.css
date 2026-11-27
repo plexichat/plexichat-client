@@ -1169,6 +1169,37 @@ body.compact-mode .message-avatar {
   background: var(--bg-hover);
 }
 
+/* Media attachments (image/video/audio) put a label-only download <a> in the
+   `.attachment-footer`, beside `.attachment-name` and (for video/audio) the
+   `.attachment-transcript-btn`. This icon-only control had no rule anywhere in
+   the cascade, so it inherited the global link ink (--accent-ink, underline on
+   hover) instead of the muted icon styling of its sibling transcript button,
+   its inline SVG sat on the text baseline rather than centred, and it had no
+   flex floor so a long filename could squeeze it. Give it the same token-backed,
+   non-shrinking centred icon-control treatment as `.attachment-transcript-btn`.
+   No markup, token values or sibling surfaces change. */
+.attachment-download-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.attachment-download-btn:hover,
+.attachment-download-btn:focus-visible {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
 .poll-option-choice {
   display: flex;
   align-items: center;
