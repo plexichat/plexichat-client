@@ -103,9 +103,13 @@
 }
 
 /* Highlight when you're mentioned */
+/* Self-mentions carry a stronger accent wash than an ordinary @user ping.
+   Bare white ink collapsed to ~1.4:1 on the 0.5 wash in the light theme;
+   bind the ink to the theme's primary text token (dark ink on light
+   washes, light ink on dark washes) instead. Geometry and wash unchanged. */
 .mention.mention-me {
     background: rgb(var(--accent-rgb), 0.5);
-    color: white;
+    color: var(--text-primary);
 }
 
 .mention.mention-me:hover {
