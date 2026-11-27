@@ -167,6 +167,9 @@ activeIndex = visible.findIndex(isSelectable);
         if (visible.length === 0) {
             const empty = document.createElement('div');
             empty.className = 'empty-state';
+            empty.setAttribute('role', 'status');
+            empty.setAttribute('aria-live', 'polite');
+            empty.setAttribute('aria-atomic', 'true');
             empty.textContent = 'No matching commands. Try a different search.';
             list.appendChild(empty);
             renderActiveState();
