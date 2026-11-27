@@ -1258,11 +1258,28 @@
 .plexistash-preview-controls {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    /* WCAG 1.4.10 reflow: createPreviewControls() mounts ten segments in this
+       one row -- eight 32px icon buttons plus the zoom and navigation
+       readouts ("100%", "1 / 12"). The viewer dialog (.plexistash-viewer)
+       clips overflow and shrinks toward ~272px at a 320px viewport / 200%
+       zoom, so the trailing fullscreen / previous / next segments were pushed
+       out of view with no way to scroll. Let them wrap onto token-spaced rows
+       while keeping one row whenever they fit; every labelled segment stays
+       a single line. Geometry only: colours, type, padding and the segment
+       set are unchanged. */
+    flex-wrap: wrap;
+    column-gap: var(--space-xs);
+    row-gap: var(--space-xs);
     padding: 3px;
     border: 1px solid var(--border);
     border-radius: 999px;
     background: var(--bg-primary);
+}
+
+.plexistash-preview-controls .plexistash-preview-ctrl,
+.plexistash-preview-controls .plexistash-preview-zoom-readout,
+.plexistash-preview-controls .plexistash-preview-nav-readout {
+    white-space: nowrap;
 }
 
 .plexistash-preview-ctrl {
