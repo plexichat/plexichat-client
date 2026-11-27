@@ -64,6 +64,18 @@
 .mention-username {
     font-size: var(--text-sm);
     font-weight: 500;
+    /* WCAG 1.4.10: @mention suggestions render server-supplied usernames
+       (server members / DM participants). A handle is normally one
+       unbreakable token, and as a flex item of `.mention-item` this span had
+       the default `min-width: auto`, so its min-content width widened the
+       row past the viewport-clamped, paint-clipped `.mention-autocomplete`.
+       The tail was unreachable at the 320px CSS width produced by 400% zoom.
+       Let the name shrink and ellipsize like the other list labels. Geometry
+       only -- type, ink and spacing are untouched. */
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .mention-empty {
