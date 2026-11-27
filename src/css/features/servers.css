@@ -664,3 +664,34 @@
 .feature-preset-card .feature-apply-preset-btn {
     margin-top: auto;
 }
+
+/* ==================== AutoMod rules status dot ==================== */
+/* renderAutomodRules() in src/js/modules/servers/parts/server-automod.js
+   paints each rule's enabled state as an empty
+   `<span class="status-dot active|inactive">` in the Status column of the
+   `.settings-table`. `.status-dot` had no rule anywhere in the committed
+   cascade (the similarly named `.server-status-dot` belongs to the login
+   server probe and is unrelated), so the span was a zero-size inline box:
+   the state cue disappeared entirely and only the adjacent "Enabled" /
+   "Disabled" word was left, with no shape cue for colour-blind users.
+   Give it a token-sized circular ink dot plus a hollow variant for the
+   disabled state, so the two states differ by shape as well as colour.
+   Tokens only; no hardcoded colours. */
+.status-dot {
+    display: inline-block;
+    width: var(--space-sm);
+    height: var(--space-sm);
+    margin-right: var(--space-xs);
+    border-radius: 50%;
+    background: var(--text-muted);
+    vertical-align: middle;
+}
+
+.status-dot.active {
+    background: var(--success);
+}
+
+.status-dot.inactive {
+    background: transparent;
+    border: 1px solid var(--text-muted);
+}
