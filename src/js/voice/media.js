@@ -187,6 +187,14 @@ _updateLocalSpeakingUI(rms) {
             localParticipant.classList.toggle('speaking', this.isSpeaking);
             const fill = localParticipant.querySelector('.voice-volume-fill');
             if (fill && rms !== undefined) {
+                // The mic-level meter repaints on every frame: keep the
+                // decorative bar hidden from assistive tech rather than
+                // exposing a value that would flood announcements.
+                const bar = fill.parentElement;
+                if (bar && bar.classList.contains('voice-volume-bar') &&
+                    bar.getAttribute('aria-hidden') !== 'true') {
+                    bar.setAttribute('aria-hidden', 'true');
+                }
                 const pct = Math.min(100, Math.round(rms * 100));
                 fill.style.width = pct + '%';
             }
@@ -247,7 +255,7 @@ _updateVoiceParticipants() {
                 ${this._pttMode ? '<span class="voice-participant-ptt-hint">Hold V to speak</span>' : ''}
                 ${this.isMuted ? '<span class="voice-participant-muted"><i class="ph ph-speaker-x"></i></span>' : ''}
                 <span class="voice-quality-dot" role="img" aria-label="Connection quality: Good" title="Connection quality: Good" style="background:green"></span>
-                <div class="voice-volume-bar"><div class="voice-volume-fill" style="width:0%"></div></div>
+                <div class="voice-volume-bar" aria-hidden="true"><div class="voice-volume-fill" style="width:0%"></div></div>
             `;
             localEl.querySelector('.voice-participant-name').textContent = AppState.currentUser?.username || 'You';
             container.appendChild(localEl);
@@ -270,7 +278,7 @@ _updateVoiceParticipants() {
                 <div class="voice-participant-avatar" aria-hidden="true" style="background: ${getAvatarColor(safePeerId)}"></div>
                 <span class="voice-participant-name">User</span>
                 <span class="voice-quality-dot" role="img" aria-label="Connection quality: Good" title="Connection quality: Good" style="background:green"></span>
-                <div class="voice-volume-bar"><div class="voice-volume-fill" style="width:0%"></div></div>
+                <div class="voice-volume-bar" aria-hidden="true"><div class="voice-volume-fill" style="width:0%"></div></div>
             `;
             // A keyboard invocation reports clientX/clientY as 0,0, which would
             // pin the menu to the viewport corner. Anchor it to the focused row

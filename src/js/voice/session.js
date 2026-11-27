@@ -139,6 +139,14 @@ handleSpeakingUpdate(data) {
             participantEl.classList.toggle('speaking', speaking);
             const fill = participantEl.querySelector('.voice-volume-fill');
             if (fill && data.volume !== undefined) {
+                // The mic-level meter repaints on every frame: keep the
+                // decorative bar hidden from assistive tech rather than
+                // exposing a value that would flood announcements.
+                const bar = fill.parentElement;
+                if (bar && bar.classList.contains('voice-volume-bar') &&
+                    bar.getAttribute('aria-hidden') !== 'true') {
+                    bar.setAttribute('aria-hidden', 'true');
+                }
                 const volume = clampVoiceNumber(data.volume, 0, 1);
                 const pct = Math.round(volume * 100);
                 fill.style.width = pct + '%';
