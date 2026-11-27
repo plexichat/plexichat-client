@@ -5,6 +5,9 @@
 // Windowed rendering for large rosters. Exposes window.BoundedList; the member
 // list uses it to cap mounted rows instead of building a node per member.
 import './ui/bounded-list.js';
+// The members sidebar header is retained from app.html; its painted count
+// and accessible name/live semantics are rewritten together on every render.
+import { syncMembersHeaderCount } from './members-header-count-aria.js';
 // Bounded LRU memoization of the pure per-row render derivations (presence
 // token, escaped initials/name, sanitized avatar colour). The guards still run
 // on every miss; see ui/member-render-safety.js for the full rationale.
@@ -414,7 +417,9 @@ function renderMembersList(serverId) {
     // Update the sidebar header to a single, informative title (e.g. "Members — N")
     const total = members.length;
     const headerEl = document.querySelector('#members-sidebar .members-header h3');
-    if (headerEl) headerEl.textContent = `Members — ${total}`;
+    // Keep the retained header's visible count and its accessible name in
+    // sync on every roster update path (WCAG 4.1.2 / 4.1.3).
+    syncMembersHeaderCount(headerEl, total);
     const subEl = document.getElementById('members-sidebar-subtitle');
     if (subEl) subEl.textContent = '';
 }
