@@ -294,6 +294,7 @@ export function renderConflictResolver({ conflicts = [], onResolve, onCancel, au
     const headRow = document.createElement('tr');
     for (const label of ['Cell', 'Yours (local)', 'Server', 'Keep']) {
         const th = document.createElement('th');
+        th.scope = 'col';
         th.textContent = label;
         headRow.appendChild(th);
     }

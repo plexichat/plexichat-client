@@ -35,3 +35,19 @@ test('conflict resolver data table has an accessible name', () => {
     assert.ok(tableIsNamed(table),
         'conflict resolver data table must expose an accessible name (aria-label, aria-labelledby, or caption)');
 });
+
+/** Scalar/boolean probe: every <th> declares a col/row scope. No DOM deep-diff. */
+function headersAreScoped(table) {
+    const headers = Array.from(table?.querySelectorAll('th') || []);
+    return headers.length > 0 && headers.every(
+        (th) => ['col', 'row'].includes((th.getAttribute('scope') || '').toLowerCase()),
+    );
+}
+
+test('conflict resolver data table declares column scope on every header cell', () => {
+    const overlay = renderConflictResolver({ conflicts: conflicts(), onResolve: () => {} });
+    const table = overlay.querySelector('table');
+    const headers = table.querySelectorAll('th');
+    assert.equal(headers.length, 4, 'resolver renders four column headers');
+    assert.ok(headersAreScoped(table), 'every conflict resolver <th> must declare scope="col"');
+});
