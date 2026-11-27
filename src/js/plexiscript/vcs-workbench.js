@@ -17,10 +17,13 @@ import {
   isOverLimit,
   commitSummary,
 } from './commit-message-editor.js';
+import { flagFieldError, clearFieldError } from '../app/form-field-errors.js';
 
 export function createVcsWorkbench(ctx) {
   var MODAL_ID = ctx.MODAL_ID;
   var state = ctx.state;
+  var MESSAGE_INPUT_ID = 'ps-vcs-commit-message';
+  var MESSAGE_ERROR_ID = 'ps-vcs-commit-error';
   function $(...a) { return ctx.$(...a); }
 
   var panel = null;
@@ -49,10 +52,10 @@ export function createVcsWorkbench(ctx) {
         '<button type="button" class="icon-btn ps-vcs-close" aria-label="Close VCS workbench">\u00d7</button>' +
       '</div>' +
       '<div class="ps-vcs-message">' +
-        '<textarea class="ps-vcs-message-input" rows="3" placeholder="Commit message" aria-label="Commit message"></textarea>' +
+        '<textarea class="ps-vcs-message-input" id="ps-vcs-commit-message" rows="3" placeholder="Commit message" aria-label="Commit message"></textarea>' +
         '<div class="ps-vcs-message-foot">' +
           '<span class="ps-vcs-counter" role="status" aria-live="off" aria-label="0 of 200 characters used">0/200</span>' +
-          '<span class="ps-vcs-error" role="alert"></span>' +
+          '<span class="ps-vcs-error" id="ps-vcs-commit-error" role="alert"></span>' +
           '<button type="button" class="btn btn-primary btn-sm ps-vcs-commit">Commit staged</button>' +
         '</div>' +
       '</div>' +
@@ -89,7 +92,16 @@ export function createVcsWorkbench(ctx) {
       counter.setAttribute('aria-label', commitCounterLabel(input.value));
       counter.classList.toggle('over-limit', isOverLimit(input.value));
     }
-    if (errorEl) errorEl.textContent = input.value.trim() ? (validation.error || '') : '';
+    // Route the visible reason through the shared field-error helper:
+    // flag aria-invalid, link it via aria-describedby, announce it and
+    // focus the editor; the first correction clears the whole state.
+    var message = input.value.trim() ? (validation.error || '') : '';
+    if (message) {
+      flagFieldError(MESSAGE_INPUT_ID, MESSAGE_ERROR_ID, message);
+    } else {
+      clearFieldError(MESSAGE_INPUT_ID, MESSAGE_ERROR_ID);
+      if (errorEl) errorEl.textContent = '';
+    }
     if (commitBtn) commitBtn.disabled = !validation.valid;
   }
 
@@ -243,13 +255,13 @@ export function createVcsWorkbench(ctx) {
     var input = panel.querySelector('.ps-vcs-message-input');
     var validation = validateCommitMessage(input ? input.value : '');
     if (!validation.valid) {
-      var errorEl = panel.querySelector('.ps-vcs-error');
-      if (errorEl) errorEl.textContent = validation.error;
+      flagFieldError(MESSAGE_INPUT_ID, MESSAGE_ERROR_ID, validation.error);
       return false;
     }
     flush();
     var targets = commitTargetFiles(state.files || [], stagedIds());
     if (!targets.length) {
+      clearFieldError(MESSAGE_INPUT_ID, MESSAGE_ERROR_ID);
       var errorEl2 = panel.querySelector('.ps-vcs-error');
       if (errorEl2) errorEl2.textContent = 'Nothing to commit.';
       return false;
