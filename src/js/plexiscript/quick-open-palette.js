@@ -76,6 +76,7 @@ export function createQuickOpenPalette(ctx) {
     var closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'icon-btn';
+    closeBtn.setAttribute('aria-label', 'Close quick open');
     closeBtn.textContent = '\u00d7';
     closeBtn.title = 'Close (Esc)';
     closeBtn.addEventListener('click', () => close(true));
