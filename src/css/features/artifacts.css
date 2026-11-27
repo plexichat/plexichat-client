@@ -1057,6 +1057,21 @@
     background: rgb(175 122 255 / 0.12);
 }
 
+/* WCAG 1.4.1 (Use of Color): the active canvas tool was marked only by its
+   purple ink / border / fill, while hover paints the same neutral wash and the
+   caption, icon and shortcut are byte-identical in either state. A greyscale or
+   colour-blind sighted reader could not tell which tool was active (the JS
+   aria-pressed only helps assistive tech). Pin a small Phosphor check glyph
+   after the shortcut as a shape cue; leave every colour token and the tool
+   geometry untouched. */
+.plexiboard-tool.is-active::after {
+    content: "\f33e";
+    font-family: Phosphor, sans-serif;
+    font-size: var(--text-2xs);
+    color: #b78bff;
+    margin-left: 2px;
+}
+
 .plexiboard-tool:disabled {
     opacity: 0.45;
     cursor: not-allowed;
