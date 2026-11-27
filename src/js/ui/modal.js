@@ -343,7 +343,7 @@ export function showRateLimitModal(info = {}) {
             </div>
             <div class="modal-body">
                 <p>You're sending requests a little too quickly, so the server is rate limiting you. We'll automatically back off and retry shortly.</p>
-                <p class="rate-limit-countdown" id="rate-limit-countdown">Try again in ${escapeHtml(formatCountdown(cooldownSeconds))}</p>
+                <p class="rate-limit-countdown" id="rate-limit-countdown" role="timer" aria-live="off">Try again in ${escapeHtml(formatCountdown(cooldownSeconds))}</p>
                 <dl class="rate-limit-details">
                     <div><dt>Type</dt><dd>${escapeHtml(endpoint)}</dd></div>
                     <div><dt>Bucket</dt><dd>${escapeHtml(bucket)}</dd></div>
