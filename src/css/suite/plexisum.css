@@ -502,6 +502,15 @@
     color: var(--text-primary);
 }
 
+/* The JS adds .is-editing to the conditional-format rule row currently being
+   edited (panels-formatting.js), but that state had no CSS rule at all. Give
+   it the same themed accent edge/fill used by the other PlexiSum active
+   states so the state is visible without relying on a colour-only cue. */
+.plexisum-format-rule-row.is-editing {
+    border-color: var(--accent);
+    background: var(--accent-soft, var(--bg-hover));
+}
+
 /* ── data validation panel ─────────────────────────────────────────────── */
 
 .plexisum-validation-list {
