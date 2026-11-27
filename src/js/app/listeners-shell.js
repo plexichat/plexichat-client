@@ -65,11 +65,38 @@ export function setupShellListeners() {
     window.location.href = "/settings";
   });
 
-  // User avatar click - show status menu
-  document.getElementById("user-avatar")?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    showStatusMenu(e);
-  });
+  // User avatar opens the status menu. It is a bare <div> in app.html, so it
+  // had button-like behaviour for pointer users only. Give it button semantics
+  // and a keyboard path that anchors the menu to the focused avatar instead of
+  // the viewport corner; the shared ContextMenu restores focus to its opener
+  // on dismissal, so the new tab stop is never stranded.
+  const userAvatar = document.getElementById("user-avatar");
+  if (userAvatar) {
+    userAvatar.setAttribute("role", "button");
+    userAvatar.setAttribute("tabindex", "0");
+    userAvatar.setAttribute("aria-label", "Change your status");
+    userAvatar.setAttribute("aria-haspopup", "menu");
+
+    const openStatusMenu = (e) => {
+      e.stopPropagation();
+      showStatusMenu(e);
+    };
+    userAvatar.addEventListener("click", openStatusMenu);
+    userAvatar.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " " &&
+          e.key !== "ContextMenu" && !(e.key === "F10" && e.shiftKey)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      // Keyboard activation has no pointer coordinates. Anchor the menu to the
+      // focused avatar, matching the channel/member context-menu behaviour.
+      const rect = typeof userAvatar.getBoundingClientRect === "function"
+        ? userAvatar.getBoundingClientRect()
+        : null;
+      const x = rect ? rect.left : e.clientX;
+      const y = rect ? rect.top + Math.min(rect.height || 0, 20) : e.clientY;
+      openStatusMenu({ clientX: x, clientY: y, stopPropagation() {} });
+    });
+  }
 
   // Search and pinned messages
   document.getElementById("search-btn")?.addEventListener("click", () => {
