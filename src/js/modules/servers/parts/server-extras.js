@@ -62,11 +62,11 @@ function openRegexBuilder() {
                 </div>
                 <div class="modal-body">
                     <div class="form-group">
-                        <label>Regex Pattern</label>
+                        <label for="test-regex-pattern">Regex Pattern</label>
                         <input type="text" id="test-regex-pattern" class="form-input" placeholder="^hello.*">
                     </div>
                     <div class="form-group">
-                        <label>Test Content</label>
+                        <label for="test-regex-content">Test Content</label>
                         <textarea id="test-regex-content" class="form-input" rows="3" placeholder="Type something to test..."></textarea>
                     </div>
                     <div class="form-row">
