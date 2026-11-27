@@ -391,5 +391,10 @@ export async function openStashCreator({ initialType = null } = {}) {
 
     overlay.appendChild(dialog);
     document.body.appendChild(overlay);
+    // The launcher controls that open this dialog ("+ New", "New note" /
+    // "New link", "Upload") sit far from the body-appended overlay. Land
+    // focus on the Title field so keyboard users can fill in or dismiss the
+    // dialog without a long Tab tour back through the launcher.
+    dialog.querySelector('[data-field="title"]')?.focus?.();
 }
 
