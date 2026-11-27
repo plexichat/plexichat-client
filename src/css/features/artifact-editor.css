@@ -171,3 +171,28 @@
     box-shadow: 0 0 0 2px var(--ring);
     border-radius: var(--radius-sm);
 }
+
+/* ==================== State ink (theme-aware) ==================== */
+/* markDirty()/markSaved()/markLive() in src/js/artifact-editor.js paint the
+   status and live badges with `.dirty`, `.saved` and `.active`, and the 409
+   recovery path reveals `.artifact-editor-conflict`. Their inks were bare hex
+   literals (#ffd166 amber, #29d99b green, #36c5ff cyan) that only suit a dark
+   surface: on the light theme's --bg-tertiary chip they fall to roughly
+   1.3-1.8:1, far under WCAG AA, and none tracks the active theme. Bind each
+   state to the existing warning / success / accent-ink design tokens. This is
+   an override block only -- no JS, geometry or other editor surface changes. */
+.artifact-editor-status.dirty {
+    color: var(--warning);
+}
+
+.artifact-editor-status.saved {
+    color: var(--success);
+}
+
+.artifact-editor-live.active {
+    color: var(--accent-ink);
+}
+
+.artifact-editor-conflict {
+    color: var(--warning);
+}
