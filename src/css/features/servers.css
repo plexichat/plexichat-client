@@ -614,3 +614,53 @@
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
 }
+
+/* ==================== Onboarding presets modal ==================== */
+/* showOnboardingPresets() in src/js/features/onboarding.js emits a grid of
+   preset tiles (icon, name, description, Apply button) but none of those
+   classes had a rule anywhere in the committed cascade. The tiles therefore
+   rendered as one full-width, unspaced block and the icon/name/description
+   ran together with the button, so the preset list read as plain body text.
+   Give the grid token-spaced responsive columns and each tile a compact
+   token-spaced column with themed chrome; tokens throughout, no colours. */
+.feature-presets-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+    gap: var(--space-md);
+    margin: 0;
+}
+
+.feature-preset-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-sm);
+    min-width: 0;
+    padding: var(--space-md);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+}
+
+.feature-preset-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--accent);
+    font-size: var(--text-xl);
+}
+
+.feature-preset-name {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.feature-preset-desc {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+.feature-preset-card .feature-apply-preset-btn {
+    margin-top: auto;
+}
