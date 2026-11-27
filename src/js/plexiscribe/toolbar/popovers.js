@@ -530,6 +530,9 @@ export function openMailMergePopover(anchor, editor) {
 
     var result = document.createElement("div");
     result.className = "plexiscribe-mailmerge-result";
+    result.setAttribute("tabindex", "0");
+    result.setAttribute("role", "region");
+    result.setAttribute("aria-label", "Mail merge results");
     container.appendChild(result);
 
     function parseSource(raw) {
