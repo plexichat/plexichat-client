@@ -50,3 +50,36 @@
     overflow-wrap: anywhere;
     pointer-events: none;
 }
+
+/* ==================== Placement carets ====================
+   tooltip.js:attachTooltip() writes
+     tooltip.className = `pcx-tooltip pcx-tooltip--${placement}`;
+   with placement 'top' or 'bottom'. resolveTooltipPosition() supplies the
+   viewport-clamped left/top inline, but neither placement modifier had a
+   rule, so the floating surface gave no cue about which trigger it belonged
+   to. A small token-backed caret on the anchor-facing edge ties the two
+   together. No markup, JS or token values change. */
+.pcx-tooltip--top::after,
+.pcx-tooltip--bottom::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    width: 6px;
+    height: 6px;
+    margin-left: -3px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    transform: rotate(45deg);
+}
+
+.pcx-tooltip--top::after {
+    bottom: -4px;
+    border-top: 0;
+    border-left: 0;
+}
+
+.pcx-tooltip--bottom::after {
+    top: -4px;
+    border-bottom: 0;
+    border-right: 0;
+}
