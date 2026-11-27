@@ -61,6 +61,46 @@ function cachedFormatTimestamp(createdAt) {
     return cachedDerived('time', `${tsKey}:${clockBucket}`, () => formatTimestamp(createdAt));
 }
 
+// Link parsing is the other pure derivation in the same list hot path: the
+// inbox loader calls `_channelFromLink` / `_messageFromLink` for every server
+// row and gateway dispatch does the same for every frame. Both helpers used
+// to allocate their RegExp literals on each call. Hoist the patterns and
+// memoize the primitive results by the string link, so a burst of rows that
+// share a link parses it once instead of once per row. Non-string inputs
+// bypass the cache entirely: exotic `toString` / `match` side effects keep
+// exactly their original call-by-call semantics.
+const NOTIFICATION_LINK_RE = /\/channels\/([^/]+)\/([^/]+)\/[^/]+\/?$/;
+const NOTIFICATION_LINK_QUERY_RE = /[?#]/;
+const LINK_DERIVATION_CACHE_LIMIT = 256;
+const _linkDerivationCache = new Map();
+
+/** Diagnostics seam: how many real link derivations ran (perf regression tests). */
+export const notificationLinkStats = { derivations: 0 };
+
+/** Reset link derivation counters and the bounded memo (test seam). */
+export function resetNotificationLinkStats() {
+    notificationLinkStats.derivations = 0;
+    _linkDerivationCache.clear();
+}
+
+function cachedLinkDerivation(kind, link, compute) {
+    if (typeof link !== 'string') {
+        notificationLinkStats.derivations += 1;
+        return compute();
+    }
+    const key = `${kind}\u0000${link}`;
+    const cached = _linkDerivationCache.get(key);
+    if (cached !== undefined) return cached;
+    const value = compute();
+    notificationLinkStats.derivations += 1;
+    if (_linkDerivationCache.size >= LINK_DERIVATION_CACHE_LIMIT) {
+        const oldest = _linkDerivationCache.keys().next().value;
+        if (oldest !== undefined) _linkDerivationCache.delete(oldest);
+    }
+    _linkDerivationCache.set(key, value);
+    return value;
+}
+
 // The in-memory inbox is private per-user content (titles, content previews,
 // sender ids). Its localStorage keys are namespaced by user id, but this
 // singleton — the feed array, the badge count, the mute set and the live OS
@@ -415,28 +455,31 @@ var NotificationManager = window.NotificationManager || {
     },
 
     _channelFromLink(link) {
-        if (!link) return null;
-        // `/channels/{server_id}/{channel_id}/{message_id}` — the channel is
-        // the second segment. The server also emits a channel-less
-        // `/channels/{server_id}/{message_id}` form, whose second segment is
-        // the *message*: returning it as a channel would navigate the click
-        // to a bogus channel (and pop a "Failed to load channel" toast), so
-        // require the full three-segment shape and treat the rest as
-        // non-navigable.
-        const m = link.match(/\/channels\/([^/]+)\/([^/]+)\/[^/]+\/?$/);
-        if (!m) return null;
-        return m[2];
+        return cachedLinkDerivation('channel', link, () => {
+            if (!link) return null;
+            // `/channels/{server_id}/{channel_id}/{message_id}` — the channel
+            // is the second segment. The server also emits a channel-less
+            // `/channels/{server_id}/{message_id}` form, whose second segment
+            // is the *message*: returning it as a channel would navigate the
+            // click to a bogus channel, so require the full three-segment
+            // shape and treat the rest as non-navigable.
+            const m = link.match(NOTIFICATION_LINK_RE);
+            if (!m) return null;
+            return m[2];
+        });
     },
 
     _messageFromLink(link) {
-        if (!link) return null;
-        // `/channels/{server}/{channel}/{message}` ends in the message id.
-        // The channel-less `/channels/{server}/{channel}` form ends in a
-        // *channel* id, and returning that as the message id scrolled to
-        // nothing (or to an unrelated message that happened to share the id).
-        const parts = String(link).split(/[?#]/)[0].split('/').filter(Boolean);
-        if (parts.length !== 4 || parts[0] !== 'channels') return null;
-        return parts[3];
+        return cachedLinkDerivation('message', link, () => {
+            if (!link) return null;
+            // `/channels/{server}/{channel}/{message}` ends in the message id.
+            // The channel-less `/channels/{server}/{channel}` form ends in a
+            // *channel* id, and returning that as the message id scrolled to
+            // nothing (or to an unrelated message with the same id).
+            const parts = String(link).split(NOTIFICATION_LINK_QUERY_RE)[0].split('/').filter(Boolean);
+            if (parts.length !== 4 || parts[0] !== 'channels') return null;
+            return parts[3];
+        });
     },
 
     addServerNotification(notif) {
