@@ -449,6 +449,21 @@
     margin-top: 6px;
 }
 
+/* WCAG 1.4.10: `message-artifact-preview-text` is server-controlled preview
+   copy emitted by renderInlineArtifactCard() as a flex child of the
+   `.message-artifact-card` row. With the default `min-width: auto` a single
+   unbreakable token in the preview pins the row's min-content width and
+   pushes the trailing badges / "Open in" action past the 320px CSS width
+   produced by 400% zoom. Let the preview shrink and break, and read as
+   supporting copy in the existing secondary ink. Geometry + existing theme
+   tokens only; the surrounding card, head and title rules are unchanged. */
+.message-artifact-preview-text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+}
+
 .artifact-inline-badge {
     display: inline-flex;
     align-items: center;
