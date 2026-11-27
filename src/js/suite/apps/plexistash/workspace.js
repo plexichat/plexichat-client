@@ -775,6 +775,13 @@ const total = Number(result?.total ?? result?.count ?? result?.pagination?.total
                     }
                     const none = document.createElement('li');
                     none.className = 'plexistash-share-result-empty';
+                    // This global user-search result list is a combobox listbox;
+                    // the no-match row is repainted on every keystroke but was
+                    // only shown visually. Live-region semantics at the paint
+                    // path make the outcome announced instead of silent.
+                    none.setAttribute('role', 'status');
+                    none.setAttribute('aria-live', 'polite');
+                    none.setAttribute('aria-atomic', 'true');
                     none.textContent = 'No matching users found.';
                     resultsEl.appendChild(none);
                     resultsEl.classList.remove('hidden');
