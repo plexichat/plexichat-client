@@ -320,7 +320,16 @@ export async function setupDataExport() {
             meta.appendChild(makeSmall(`Completed: ${dataExportFormatDate(req.completed_at)}`));
         }
         if (req.expires_at && ['ready', 'downloaded'].includes(statusKey)) {
-            meta.appendChild(makeSmall(`Expires: ${dataExportFormatDate(req.expires_at)} · ${dataExportTimeLeft(req.expires_at)}`));
+            const expires = makeSmall(`Expires: ${dataExportFormatDate(req.expires_at)} · ${dataExportTimeLeft(req.expires_at)}`);
+            // This line repaints with a shorter "time left" on every refresh,
+            // inside the polite #data-export-list live region. A ticking
+            // due-time is an ARIA timer whose live value is opt-in: keep the
+            // ticks out of announcements while the surrounding list still
+            // announces the real status transitions.
+            expires.className = 'data-export-expiry';
+            expires.setAttribute('role', 'timer');
+            expires.setAttribute('aria-live', 'off');
+            meta.appendChild(expires);
         }
         if (req.file_size_bytes) {
             meta.appendChild(makeSmall(`Size: ${dataExportFormatBytes(req.file_size_bytes)}`));
