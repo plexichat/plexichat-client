@@ -31,6 +31,36 @@ import { bindMediaTranscriptButtons } from './ui/media-transcript.js';
     };
     window.findMessageElement = findMessageElement;
 
+    // Deleting a message detaches the focused row (or its Delete button),
+    // which otherwise drops keyboard focus onto <body>. Move focus to the
+    // adjacent message row -- the row that slid into the removed slot, or the
+    // next row when the last message went away -- and to the list container
+    // when the channel is empty. Only react when focus was inside the removed
+    // row so remote deletes never steal focus from the composer.
+    const removeMessageElement = (el) => {
+        if (!el) return;
+        const hadFocus = el.contains(document.activeElement);
+        const list = el.parentElement;
+        const adjacent = (step) => {
+            let sibling = step < 0 ? el.previousElementSibling : el.nextElementSibling;
+            while (sibling) {
+                if (sibling.matches?.('.message[tabindex]')) return sibling;
+                sibling = step < 0 ? sibling.previousElementSibling : sibling.nextElementSibling;
+            }
+            return null;
+        };
+        const nextRow = hadFocus ? (adjacent(-1) || adjacent(1)) : null;
+        el.remove();
+        if (!hadFocus) return;
+        if (nextRow?.isConnected && typeof nextRow.focus === 'function') {
+            nextRow.focus();
+        } else if (list?.isConnected) {
+            if (!list.hasAttribute('tabindex')) list.setAttribute('tabindex', '-1');
+            list.focus();
+        }
+    };
+
+
     const state = window.MessageState;
     const ui = window.MessageUI;
     const scroller = window.MessageScroller;
@@ -63,7 +93,7 @@ import { bindMediaTranscriptButtons } from './ui/media-transcript.js';
             if (activeChannelId && (String(activeChannelId) === String(eventChannelId) || !eventChannelId)) {
                 // SECURITY: Targeted DOM removal instead of full rerender
                 const el = findMessageElement(data.id || data.message_id);
-                if (el) el.remove();
+                removeMessageElement(el);
             }
         }
     });
@@ -120,7 +150,7 @@ import { bindMediaTranscriptButtons } from './ui/media-transcript.js';
                 // SECURITY: Targeted DOM removal instead of full rerender
                 const msgId = data.id || data.message_id;
                 const el = findMessageElement(msgId);
-                if (el) el.remove();
+                removeMessageElement(el);
                 
                 // Update AppState
                 if (AppState.messages[eventChannelId]) {
