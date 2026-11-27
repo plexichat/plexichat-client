@@ -123,8 +123,16 @@
     flex-shrink: 0;
 }
 
+/* WCAG 1.4.10: an audit row is a flex row of `.audit-info` (server-controlled
+   username / action / target name) beside a sibling `.audit-time`. The username
+   and target name may arrive as one unbreakable token; with the default
+   `min-width: auto` the info column's automatic minimum size was that whole
+   token, widening the row past the settings pane and clipping the sibling time
+   text. Let the column shrink and give its text a wrap opportunity. Geometry
+   only: colours, type and spacing are untouched. */
 .audit-info {
     flex: 1;
+    min-width: 0;
 }
 
 .audit-action,
@@ -132,6 +140,12 @@
     font-weight: 500;
     color: var(--text-primary);
     margin-bottom: 4px;
+}
+
+.audit-user,
+.audit-action,
+.audit-target {
+    overflow-wrap: anywhere;
 }
 
 .audit-details {
