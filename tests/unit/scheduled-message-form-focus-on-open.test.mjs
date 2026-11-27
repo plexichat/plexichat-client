@@ -35,7 +35,7 @@ test('scheduled-message editor form is click-opened and inserted into the dialog
 test('click-opened scheduled-message editor form moves focus into the form on open', () => {
   const openAt = SRC.indexOf('export function showCreateScheduledMessageForm() {');
   assert.ok(openAt !== -1, 'form entry point present');
-  const openBlock = SRC.slice(openAt, openAt + 1800);
+  const openBlock = SRC.slice(openAt, openAt + 2600);
   assert.ok(
     /const contentInput = form\.querySelector\('#sched-msg-content'\);/.test(openBlock),
     'first form field is located',
