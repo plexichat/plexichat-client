@@ -4,6 +4,7 @@
 import {
     parseSuiteHash,
 } from '../suite/shared/navigation.js';
+import { flagFieldError, clearFieldError } from './form-field-errors.js';
 import { showProvisionalLicenseBanner } from './bootstrap.js';
 import { setupEventListeners } from '../app.js';
 import { reconcileUserScopedCache } from './lifecycle.js';
@@ -174,6 +175,29 @@ export async function init() {
   const pollOptionsList = document.getElementById("poll-options");
   const pollAddOptionBtn = document.getElementById("poll-add-option-btn");
   const pollError = document.getElementById("create-poll-error");
+  const POLL_ERROR_ID = pollError?.id || "create-poll-error";
+
+  // The inline error was announced (role=alert) but never tied to the control
+  // that failed: no aria-invalid, no aria-describedby and focus stayed on the
+  // submit button. Route each failure through the shared field-error helper so
+  // the offending control is flagged, described and focused, and clears on
+  // correction. Toast/form copy and the live-region semantics are unchanged.
+  const clearPollFieldErrors = () => {
+    clearFieldError("poll-question", POLL_ERROR_ID);
+    clearFieldError("poll-duration", POLL_ERROR_ID);
+    pollOptionsList?.querySelectorAll(".poll-option-input").forEach((input, index) => {
+      if (!input.id) input.id = `poll-option-${index}`;
+      clearFieldError(input.id, POLL_ERROR_ID);
+    });
+    if (pollAddOptionBtn?.id) clearFieldError(pollAddOptionBtn.id, POLL_ERROR_ID);
+  };
+
+  const flagPollOptionsError = (message) => {
+    const first = pollOptionsList?.querySelector(".poll-option-input") || pollAddOptionBtn;
+    if (!first) return;
+    if (!first.id) first.id = "poll-option-0";
+    flagFieldError(first.id, POLL_ERROR_ID, message);
+  };
 
   const addPollOptionRow = () => {
     if (!pollOptionsList) return;
@@ -227,7 +251,7 @@ export async function init() {
       return;
     }
 
-    if (pollError) pollError.textContent = "";
+    clearPollFieldErrors();
     const message = document.getElementById("poll-message")?.value.trim() || "";
     const question =
       document.getElementById("poll-question")?.value.trim() || "";
@@ -245,10 +269,12 @@ export async function init() {
 
     if (!question) {
       if (pollError) pollError.textContent = "Question is required";
+      flagFieldError("poll-question", POLL_ERROR_ID, "Question is required");
       return;
     }
     if (options.length < 2) {
       if (pollError) pollError.textContent = "Add at least 2 options";
+      flagPollOptionsError("Add at least 2 options");
       return;
     }
 
@@ -258,6 +284,7 @@ export async function init() {
       if (!Number.isInteger(parsed) || parsed < 1 || parsed > 168) {
         if (pollError)
           pollError.textContent = "Duration must be between 1 and 168 hours";
+        flagFieldError("poll-duration", POLL_ERROR_ID, "Duration must be between 1 and 168 hours");
         return;
       }
       durationHours = parsed;
