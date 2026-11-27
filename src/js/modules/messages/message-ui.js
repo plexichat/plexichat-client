@@ -1182,6 +1182,13 @@ window.MessageUI = window.MessageUI || (function () {
             this.updateReportPreview(modal);
             document.getElementById("submit-report-btn").onclick = () => this.submitContentReport(modal, message);
             modal.classList.remove("hidden");
+            // The "Report Attachment" context-menu action opens this dialog
+            // appended to document.body, far from the message row that
+            // triggered it. Focus used to stay on the trigger, so keyboard
+            // users had to Tab through the whole app behind the overlay to
+            // reach the form or its dismiss controls. Land focus on the
+            // first real control as soon as the dialog opens.
+            modal.querySelector("#report-attachment")?.focus?.();
         },
 
         updateReportPreview() {
