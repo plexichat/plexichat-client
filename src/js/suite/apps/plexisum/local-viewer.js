@@ -200,6 +200,12 @@ export function mountLocalPlexisum(container, {
 
     const gridWrap = document.createElement('div');
     gridWrap.className = 'plexisum-local-grid';
+    // The grid is a height-bounded scroll viewport (overflow:auto; max-height:70vh).
+    // Off-screen rows are reachable only by scrolling, so make the region
+    // keyboard-focusable and give it an accessible name for assistive tech.
+    gridWrap.setAttribute('tabindex', '0');
+    gridWrap.setAttribute('role', 'region');
+    gridWrap.setAttribute('aria-label', 'Spreadsheet grid');
     root.appendChild(gridWrap);
     // Fill-handle scroll listener now lives in installRender(), coalesced.
 
