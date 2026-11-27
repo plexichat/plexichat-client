@@ -10,6 +10,7 @@
 
 import { el, icon } from './dom.js';
 import { isTypingTarget } from './tools.js';
+import { syncHistoryCount } from './history-count-aria.js';
 
 const DEFAULT_LOG_LIMIT = 100;
 
@@ -112,7 +113,11 @@ export function renderHistoryPanel({ log = createOperationLog(), onSelect, disab
 
     const head = el('div', 'plexiboard-history-head');
     head.append(icon('clock-counter-clockwise'), el('strong', '', 'History'));
-    const count = el('span', 'plexiboard-history-count', `${Math.max(0, log?.cursor ?? -1) + 1}/${log?.entries?.length ?? 0}`);
+    const count = el('span', 'plexiboard-history-count');
+    // The retained "N/M" step counter is status information: paint its text,
+    // accessible name and polite live semantics together so every render path
+    // announces the same step the sighted user sees (WCAG 4.1.2 / 4.1.3).
+    syncHistoryCount(count, log?.cursor ?? -1, log?.entries?.length ?? 0);
     head.appendChild(count);
     root.appendChild(head);
 
@@ -146,7 +151,7 @@ export function renderHistoryPanel({ log = createOperationLog(), onSelect, disab
 export function updateHistoryPanel(root, log) {
     if (!root || !log) return;
     const count = root.querySelector('.plexiboard-history-count');
-    if (count) count.textContent = `${Math.max(0, log.cursor) + 1}/${log.entries.length}`;
+    syncHistoryCount(count, log.cursor, log.entries.length);
     root.querySelectorAll('.plexiboard-history-entry').forEach((row, index) => {
         const isCurrent = index === log.cursor;
         row.classList.toggle('is-current', isCurrent);
