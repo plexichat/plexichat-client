@@ -192,14 +192,14 @@ function renderTable(jobEntries, gate, project, baseUrl, label = 'Test duration 
     // history recorded before the ceiling was written down.
     const ceilingOf = (entry) => toFloat(entry && entry.ceiling_seconds, gate);
     if (rows.length === 0) {
-        return '<table aria-label="' + label + '"><thead><tr><th>No data</th></tr></thead><tbody><tr><td>\u2014</td></tr></tbody></table>';
+        return '<table aria-label="' + label + '"><thead><tr><th scope="col">No data</th></tr></thead><tbody><tr><td>\u2014</td></tr></tbody></table>';
     }
     const maxTotal = Math.max(...rows.map((e) => toFloat(e && e.total_seconds)), 1.0);
 
     const parts = [
         '<table aria-label="' + label + '"><thead><tr>',
-        '<th>Run</th><th>Pipeline</th><th>Total time</th><th>vs prev</th>',
-        '<th>Worst test</th><th>Tests</th><th>Slow (&gt; ceiling)</th>',
+        '<th scope="col">Run</th><th scope="col">Pipeline</th><th scope="col">Total time</th><th scope="col">vs prev</th>',
+        '<th scope="col">Worst test</th><th scope="col">Tests</th><th scope="col">Slow (&gt; ceiling)</th>',
         '</tr></thead><tbody>',
     ];
     rows.forEach((entry, index) => {

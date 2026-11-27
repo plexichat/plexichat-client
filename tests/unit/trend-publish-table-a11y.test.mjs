@@ -30,6 +30,12 @@ function everyTableIsNamed(html) {
     });
 }
 
+/** Scalar/attribute-only probe: every generated <th> must declare a scope. */
+function everyHeaderIsScoped(html) {
+    const tags = html.match(/<th\b[^>]*>/gi) || [];
+    return tags.length > 0 && tags.every((tag) => /\bscope="(col|row)"/i.test(tag));
+}
+
 function renderReport(entries) {
     const dir = mkdtempSync(join(tmpdir(), 'trend-a11y-'));
     const history = join(dir, 'ci-metrics.jsonl');
@@ -62,8 +68,8 @@ test('trend report data tables expose an accessible name', async () => {
         'generated table markup must not emit a bare <table> with no accessible name',
     );
     assert.ok(
-        source.includes("<table aria-label=\"' + label + '\"><thead><tr><th>No data</th>"),
-        'the no-data placeholder table must also expose an accessible name',
+        source.includes("<table aria-label=\"' + label + '\"><thead><tr><th scope=\"col\">No data</th>"),
+        'the no-data placeholder table must expose an accessible name and scoped header',
     );
 
     const populated = renderReport([RUN]);
@@ -76,5 +82,23 @@ test('trend report data tables expose an accessible name', async () => {
     assert.ok(
         /aria-label="unit test duration history"/.test(populated),
         'the table accessible name must identify its job',
+    );
+});
+
+test('trend report data tables declare column scope on every header cell', async () => {
+    const source = await readFile(SOURCE, 'utf8');
+    const sourceHeaders = source.match(/<th\b[^>]*>/g) || [];
+    assert.ok(sourceHeaders.length >= 8, 'generated markup must contain the header cells');
+    assert.ok(
+        everyHeaderIsScoped(source),
+        'every generated <th> must declare scope="col" (including the no-data placeholder)',
+    );
+
+    const populated = renderReport([RUN]);
+    const renderedHeaders = populated.match(/<th\b[^>]*>/gi) || [];
+    assert.equal(renderedHeaders.length, 7, 'a populated report renders seven column headers');
+    assert.ok(
+        everyHeaderIsScoped(populated),
+        'every rendered column header must declare scope="col"',
     );
 });
