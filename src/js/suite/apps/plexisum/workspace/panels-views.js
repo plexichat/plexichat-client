@@ -382,6 +382,12 @@ export function installViewPanels(ctx) {
             });
             root.appendChild(panel);
             state.filterPanel = panel;
+            // The toolbar Filter button / column-header filter button that
+            // opens this dialog lives outside it in DOM order, so focus used
+            // to stay on the trigger and keyboard users could neither reach
+            // the panel controls nor dismiss it without a long Tab tour.
+            // Land focus on the Close control on open.
+            close.focus();
 
             const listEl = panel.querySelector('.plexisum-filter-list');
             const columnInput = panel.querySelector('.filter-column');
