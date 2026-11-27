@@ -33,7 +33,7 @@ export function createLifecycle(ctx) {
            '<span>Terminal</span>' +
            '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-terminal-clear" title="Clear" aria-label="Clear"><i class="ph ph-trash"></i></button>' +
          '</div>' +
-         '<div class="plexiscript-terminal-out" id="' + MODAL_ID + '-terminal-out"></div>' +
+         '<div class="plexiscript-terminal-out" id="' + MODAL_ID + '-terminal-out" tabindex="0" role="region" aria-label="Terminal output"></div>' +
          '<div class="plexiscript-terminal-inputrow">' +
            '<span class="plexiscript-terminal-prompt">&gt;</span>' +
            '<input type="text" class="plexiscript-terminal-input" id="' + MODAL_ID + '-terminal-input" placeholder="Evaluate a JS expression…" aria-label="Evaluate a JS expression" />' +
