@@ -118,7 +118,7 @@ function openServerSettings(server) {
                             ESC
                         </button>
                     </aside>
-                    <main class="server-settings-main">
+                    <div class="server-settings-main" role="region" aria-label="Server settings content" tabindex="-1">
                         <div class="settings-panel active" id="panel-overview">
                             <h2>Server Overview</h2>
                             <form id="server-settings-form">
