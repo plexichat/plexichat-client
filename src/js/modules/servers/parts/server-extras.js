@@ -6,6 +6,7 @@
  */
 
 import { getAuthenticatedMediaUrl } from '../../../ui/media.js';
+import { setLimitHint } from './limit-hint-aria.js';
 // Static escaping/URL helpers, not the mutable `window.escapeHtml` /
 // `window.escapeAttribute` / `window.sanitizeUrl` bridges published by
 // ui/index.js. A page script, DOM-clobbering gadget or load-order race can
@@ -196,9 +197,7 @@ async function loadServerStickersForSettings(serverId) {
         }
     });
     
-    if (limitHint) {
-        limitHint.textContent = `${stickers.length} / 50 slots used`;
-    }
+    setLimitHint(limitHint, stickers.length);
     
     if (stickers.length === 0) {
         list.innerHTML = '<div class="empty-state">No custom stickers yet</div>';

@@ -214,7 +214,7 @@ function openServerSettings(server) {
                                     <i class="ph ph-plus"></i>
                                     Upload Emoji
                                 </button>
-                                <span class="emoji-limit-hint" id="emoji-limit-hint">0 / 50 slots used</span>
+                                <span class="emoji-limit-hint" id="emoji-limit-hint" role="status" aria-live="polite" aria-label="0 / 50 slots used">0 / 50 slots used</span>
                             </div>
                             <div class="error-message" id="emoji-upload-error" role="alert" aria-live="assertive"></div>
                             <div class="emoji-list" id="server-emoji-list">
@@ -230,7 +230,7 @@ function openServerSettings(server) {
                                     <i class="ph ph-plus"></i>
                                     Upload Sticker
                                 </button>
-                                <span class="emoji-limit-hint" id="sticker-limit-hint">0 / 50 slots used</span>
+                                <span class="emoji-limit-hint" id="sticker-limit-hint" role="status" aria-live="polite" aria-label="0 / 50 slots used">0 / 50 slots used</span>
                             </div>
                             <div class="error-message" id="sticker-upload-error" role="alert" aria-live="assertive"></div>
                             <div class="emoji-list" id="server-sticker-list">

@@ -6,6 +6,7 @@
  */
 
 import { getAuthenticatedMediaUrl } from '../../../ui/media.js';
+import { setLimitHint } from './limit-hint-aria.js';
 // The webhook-secret dialog joins the shared modal stack: openModal moves
 // focus into it, adds dialog semantics and traps Tab; closeModal restores
 // focus to the control that opened it instead of dropping it on <body>.
@@ -126,9 +127,7 @@ async function loadServerEmoji(serverId) {
     const emoji = Array.isArray(result) ? result : [];
 
     // Update limit hint
-    if (limitHint) {
-        limitHint.textContent = `${emoji.length} / 50 slots used`;
-    }
+    setLimitHint(limitHint, emoji.length);
 
     if (emoji.length === 0) {
         list.innerHTML = '<div class="empty">No custom emoji yet. Upload some!</div>';
