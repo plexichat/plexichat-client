@@ -12,6 +12,62 @@
 const MAX_MATCHES = 2000;
 const MAX_PREVIEW = 100;
 
+/**
+ * Bounded cache of the working RegExp used by the regex-mode match/replace
+ * paths. `findMatches()` calls `matchPositions()` once per cell, and the old
+ * code compiled a brand-new RegExp from `matcher.regex.source` for every one
+ * of those rows (and again for every match in `planReplacements()`). The query
+ * text is fixed for a whole find/replace pass, so the compiled expression is
+ * shared by source+flags and its lastIndex is reset before each exec/replace.
+ * FIFO-bounded so a stream of unique patterns cannot grow it without limit.
+ * Exposed as a factory so reuse and the bound can be asserted deterministically
+ * under bare Node, mirroring suite/launcher/highlight.js.
+ */
+export const DEFAULT_REGEX_CACHE_LIMIT = 16;
+
+export function createSearchRegexCache(limit = DEFAULT_REGEX_CACHE_LIMIT) {
+    const max = Math.max(1, Math.floor(Number(limit) || DEFAULT_REGEX_CACHE_LIMIT));
+    const map = new Map();
+    let hits = 0;
+    let misses = 0;
+    let evictions = 0;
+
+    return {
+        regexFor(matcher) {
+            const source = matcher && matcher.regex ? String(matcher.regex.source) : '';
+            const flags = matcher && matcher.regex ? String(matcher.regex.flags) : '';
+            const key = JSON.stringify([source, flags]);
+            let expression = map.get(key);
+            if (expression !== undefined) {
+                hits += 1;
+                return expression;
+            }
+            misses += 1;
+            expression = new RegExp(source, flags.includes('g') ? flags : `${flags}g`);
+            map.set(key, expression);
+            while (map.size > max) {
+                map.delete(map.keys().next().value);
+                evictions += 1;
+            }
+            return expression;
+        },
+        clear() {
+            map.clear();
+            hits = 0;
+            misses = 0;
+            evictions = 0;
+        },
+        get size() { return map.size; },
+        get stats() { return { hits, misses, evictions, size: map.size, limit: max }; },
+    };
+}
+
+let sharedRegexCache = null;
+export function getSearchRegexCache() {
+    if (!sharedRegexCache) sharedRegexCache = createSearchRegexCache();
+    return sharedRegexCache;
+}
+
 /** Normalize user options and compile the matcher, reporting regex errors. */
 export function buildMatcher(options = {}) {
     const text = String(options.text ?? '');
@@ -36,9 +92,8 @@ export function matchPositions(value, matcher) {
     const text = String(value ?? '');
     if (!text) return [];
     if (matcher.useRegex) {
-        const regex = new RegExp(matcher.regex.source, matcher.regex.flags.includes('g')
-            ? matcher.regex.flags
-            : `${matcher.regex.flags}g`);
+        const regex = getSearchRegexCache().regexFor(matcher);
+        regex.lastIndex = 0;
         const positions = [];
         let match;
         let guard = 0;
@@ -160,9 +215,8 @@ export function replaceText(value, replacement, query) {
     const text = String(value ?? '');
     const to = String(replacement ?? '');
     if (!query.error && query.useRegex) {
-        const regex = new RegExp(query.regex.source, query.regex.flags.includes('g')
-            ? query.regex.flags
-            : `${query.regex.flags}g`);
+        const regex = getSearchRegexCache().regexFor(query);
+        regex.lastIndex = 0;
         return text.replace(regex, to);
     }
     if (!query.error && query.wholeWord) {
