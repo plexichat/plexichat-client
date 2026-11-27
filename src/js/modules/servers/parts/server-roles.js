@@ -367,19 +367,29 @@ async function loadServerRoles(serverId) {
         && accountId === String(globalThis.AppState?.currentUser?.id ?? '');
 
     showElementLoading(list, 'Loading roles...');
+    // The overlay is purely visual; mark the list itself busy so assistive tech
+    // knows the roles request is in flight. The flag is released for both the
+    // success and failure settles below, and for a thrown request.
+    list.setAttribute('aria-busy', 'true');
 
-    const result = await PlexiAPI.getRoles(serverId);
-    if (!isCurrent()) return;
-    if (result.error) {
-        list.innerHTML = '<div class="error" role="alert">Failed to load roles <button type="button" class="btn btn-secondary roles-list-retry" aria-label="Retry loading roles">Retry</button></div>';
-        list.querySelector('.roles-list-retry')?.addEventListener('click', () => { void loadServerRoles(serverId); });
-        return;
+    try {
+        const result = await PlexiAPI.getRoles(serverId);
+        if (!isCurrent()) return;
+        if (result.error) {
+            list.innerHTML = '<div class="error" role="alert">Failed to load roles <button type="button" class="btn btn-secondary roles-list-retry" aria-label="Retry loading roles">Retry</button></div>';
+            list.querySelector('.roles-list-retry')?.addEventListener('click', () => { void loadServerRoles(serverId); });
+            return;
+        }
+
+        const roles = Array.isArray(result) ? result : (result.roles || []);
+        AppState.roles = AppState.roles || {};
+        AppState.roles[serverId] = roles;
+        renderRolesList(serverId, roles);
+    } finally {
+        // A superseded load no longer owns the shared list: leave the busy
+        // flag to the newest request so a stale response cannot clear it.
+        if (isCurrent()) list.setAttribute('aria-busy', 'false');
     }
-
-    const roles = Array.isArray(result) ? result : (result.roles || []);
-    AppState.roles = AppState.roles || {};
-    AppState.roles[serverId] = roles;
-    renderRolesList(serverId, roles);
 }
 
 // Role colours arrive from the API and are interpolated into a `style`
