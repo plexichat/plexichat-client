@@ -2,6 +2,7 @@
 import { escapeHtml } from '../ui/sanitize.js';
 import { buildForwardTargetOptions } from './forward-options.js';
 import { openModal, closeModal } from '../ui/modal.js';
+import { flagFieldError } from '../app/form-field-errors.js';
 
 // Server-controlled author names, message bodies and channel/recipient names
 // land in the innerHTML templates below. Use the statically imported escaper,
@@ -115,7 +116,14 @@ export async function showForwardModal(message) {
     forwardBtn.onclick = async () => {
         if (forwarding) return;
         const targetId = select.value;
-        if (!targetId) { window.showToast('Select a target', 'error'); return; }
+        if (!targetId) {
+            // Validation failures must identify the offending control, not
+            // just raise a toast: flag it aria-invalid, link + announce the
+            // inline message via aria-describedby, and move focus there.
+            flagFieldError('forward-target', 'forward-error', 'Select a target conversation before forwarding.');
+            window.showToast('Select a target', 'error');
+            return;
+        }
 
         forwarding = true;
         forwardBtn.disabled = true;
@@ -123,7 +131,7 @@ export async function showForwardModal(message) {
         try {
             const result = await PlexiAPI.forwardMessage(message.id, targetId);
             if (result.error) {
-                modal.querySelector('#forward-error').textContent = result.error.message;
+                flagFieldError('forward-target', 'forward-error', result.error.message);
             } else {
                 window.showToast('Message forwarded!', 'success');
                 modal._close();
