@@ -98,9 +98,11 @@ function updateStatus() {
     const status = panel.querySelector('.plexiscribe-proof-status');
     if (!status) return;
     const total = issueSpans.length;
-    status.textContent = total
+    const message = total
         ? (currentIndex + 1) + ' of ' + total + ' occurrences · ' + issues.length + ' distinct'
         : 'No issues found';
+    status.textContent = message;
+    status.setAttribute('aria-label', message);
 }
 
 function clearPanel() {
@@ -132,6 +134,12 @@ function render() {
 
     const status = document.createElement('div');
     status.className = 'plexiscribe-proof-status';
+    // The retained occurrence counter used to be visual-only: give it a named
+    // status role and a polite live region so stepping through occurrences or
+    // applying a fix announces instead of only repainting. updateStatus()
+    // rewrites the name in lockstep on every update path.
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
     panel.appendChild(status);
 
     const stats = document.createElement('div');
