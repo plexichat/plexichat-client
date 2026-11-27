@@ -1932,3 +1932,21 @@
         transition: none;
     }
 }
+
+/* PlexiStash upload rows mount the Phosphor `ph-spinner` glyph as their
+   in-flight cue (aria-busy on the row in upload.js, .is-working in the queue
+   renderer). Phosphor only ships the glyph -- a `::before` content rule -- and
+   no spin loop, so a busy row read as a frozen icon while every shared PCX
+   loader animates. Reuse the existing `pcx-morph-spin` keyframe (defined in
+   utilities/animations.css, imported before this sheet) so the busy state has
+   a real visual spinner, and cancel that loop under reduced motion. No layout
+   property and no colour literal is introduced. */
+.plexistash-upload-row .ph-spinner {
+    animation: pcx-morph-spin 1.1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .plexistash-upload-row .ph-spinner {
+        animation: none !important;
+    }
+}
