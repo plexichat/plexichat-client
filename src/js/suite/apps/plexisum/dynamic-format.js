@@ -5,6 +5,38 @@
  * The format adapts dynamically based on cell content to improve readability.
  */
 
+// detectContentType() runs once per rendered cell (smartDisplayValue,
+// cellAlignment, autoFitColumn, analyzeColumnForImprovement) and its string
+// branch used to compile seven fresh RegExp literals on every call. These
+// patterns are pure constants -- no flags, no state, nothing captured -- so
+// build them lazily once and share the single set across every cell. Only seven
+// fixed expressions are ever created, so the shared set is bounded. None of
+// them is global, so there is no exec lastIndex to reset between cells.
+let _contentTypeRegexes = null;
+export const contentTypeRegexStats = { builds: 0 };
+
+export function getContentTypeRegexes() {
+    if (_contentTypeRegexes === null) {
+        _contentTypeRegexes = Object.freeze({
+            integer: /^-?\d+$/,
+            decimal: /^-?\d+\.\d+$/,
+            currency: /^\$[\d,.]+$/,
+            percent: /^-?\d+(\.\d+)?%$/,
+            isoDate: /^\d{4}-\d{2}-\d{2}$/,
+            usDate: /^\d{1,2}\/\d{1,2}\/\d{2,4}$/,
+            time: /^\d{1,2}:\d{2}(:\d{2})?$/,
+        });
+        contentTypeRegexStats.builds += 1;
+    }
+    return _contentTypeRegexes;
+}
+
+/** Diagnostics/maintenance seam: drop the shared regexes and reset the counter. */
+export function clearContentTypeRegexes() {
+    _contentTypeRegexes = null;
+    contentTypeRegexStats.builds = 0;
+}
+
 /**
  * Detect the content type of a cell value
  * @param {*} value - The cell value
@@ -35,38 +67,40 @@ export function detectContentType(value) {
             return 'blank';
         }
         
+        const rx = getContentTypeRegexes();
+        
         // Numeric string
-        if (/^-?\d+$/.test(text)) {
+        if (rx.integer.test(text)) {
             return 'number';
         }
         
         // Decimal string
-        if (/^-?\d+\.\d+$/.test(text)) {
+        if (rx.decimal.test(text)) {
             return 'number';
         }
         
         // Currency string
-        if (/^\$[\d,.]+$/.test(text)) {
+        if (rx.currency.test(text)) {
             return 'currency';
         }
         
         // Percentage string
-        if (/^-?\d+(\.\d+)?%$/.test(text)) {
+        if (rx.percent.test(text)) {
             return 'percent';
         }
         
         // Date string (ISO format)
-        if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+        if (rx.isoDate.test(text)) {
             return 'date';
         }
         
         // Date string (US format)
-        if (/^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(text)) {
+        if (rx.usDate.test(text)) {
             return 'date';
         }
         
         // Time string
-        if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(text)) {
+        if (rx.time.test(text)) {
             return 'time';
         }
         
