@@ -171,6 +171,11 @@ export function createPreviewControls(handlers = {}) {
     nav.className = 'plexistash-preview-nav-readout';
     nav.setAttribute('aria-live', 'polite');
 
+    // Fullscreen is a toggle: its icon-only label cannot tell assistive tech
+    // whether the viewer is currently fullscreen, so expose the pressed state.
+    const fullscreenBtn = controlButton('arrows-out', 'Toggle fullscreen', () => handlers.onFullscreen?.(), 'plexistash-preview-ctrl-fullscreen', 'F');
+    fullscreenBtn.setAttribute('aria-pressed', 'false');
+
     bar.append(
         controlButton('magnifying-glass-minus', 'Zoom out', () => handlers.onZoomOut?.(), 'plexistash-preview-ctrl-zoomout', '-'),
         readout,
@@ -178,7 +183,7 @@ export function createPreviewControls(handlers = {}) {
         controlButton('arrows-counter-clockwise', 'Reset zoom and rotation', () => handlers.onZoomReset?.(), 'plexistash-preview-ctrl-reset', '0'),
         controlButton('arrow-counter-clockwise', 'Rotate left', () => handlers.onRotateLeft?.(), 'plexistash-preview-ctrl-rotleft', 'Q'),
         controlButton('arrow-clockwise', 'Rotate right', () => handlers.onRotateRight?.(), 'plexistash-preview-ctrl-rotright', 'E'),
-        controlButton('arrows-out', 'Toggle fullscreen', () => handlers.onFullscreen?.(), 'plexistash-preview-ctrl-fullscreen', 'F'),
+        fullscreenBtn,
         controlButton('caret-left', 'Previous file', () => handlers.onPrevious?.(), 'plexistash-preview-ctrl-prev', 'ArrowLeft'),
         nav,
         controlButton('caret-right', 'Next file', () => handlers.onNext?.(), 'plexistash-preview-ctrl-next', 'ArrowRight'),

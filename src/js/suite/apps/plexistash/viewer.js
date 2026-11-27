@@ -211,6 +211,7 @@ export function openStashViewer(item, {
     const isFile = item.item_type === 'file' || item.item_type === 'shortcut';
     let transformer = null;
     let controls = null;
+    let fullscreenBtn = null;
     let stage = null;
     let clearBusy = () => {};
     if (isFile) {
@@ -241,10 +242,13 @@ export function openStashViewer(item, {
             onZoomReset: () => syncZoom(transformer.reset().zoom),
             onRotateLeft: () => transformer.rotateLeft(),
             onRotateRight: () => transformer.rotateRight(),
-            onFullscreen: () => toggleFullscreen(body),
+            onFullscreen: () => { void toggleFullscreen(body); syncFullscreen(); },
             onPrevious: () => navigate(-1),
             onNext: () => navigate(1),
         });
+        fullscreenBtn = controls.element.querySelector('.plexistash-preview-ctrl-fullscreen');
+        document.addEventListener('fullscreenchange', syncFullscreen);
+        syncFullscreen();
         controls.setNavigation(navigationIndex, navigationTotal);
         controlsWrap.appendChild(controls.element);
         body.append(controlsWrap, stage);
@@ -252,6 +256,15 @@ export function openStashViewer(item, {
 
     function syncZoom(zoom) {
         controls?.setZoom(zoom);
+    }
+
+    // Keep the fullscreen toggle's pressed state in lockstep with the real
+    // fullscreen element, including exits via Esc or the browser UI.
+    function syncFullscreen() {
+        fullscreenBtn?.setAttribute(
+            'aria-pressed',
+            String(Boolean(document.fullscreenElement && body.contains(document.fullscreenElement))),
+        );
     }
 
     /** Ask the host to show the adjacent item (direction: -1 previous, +1 next). */
@@ -269,6 +282,7 @@ export function openStashViewer(item, {
         releaseTrap();
         restoreInert();
         document.removeEventListener('keydown', onKeydown, true);
+        document.removeEventListener('fullscreenchange', syncFullscreen);
         if (stage && activePreviewStage === stage) activePreviewStage = null;
         if (document.fullscreenElement && body.contains(document.fullscreenElement)) {
             void document.exitFullscreen?.().catch?.(() => {});
