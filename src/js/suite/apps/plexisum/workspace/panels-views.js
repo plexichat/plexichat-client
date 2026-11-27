@@ -393,6 +393,7 @@ export function installViewPanels(ctx) {
                             </select>
                         </label>
                         <label>Value <input class="filter-value" type="text" placeholder="Match value"></label>
+                        <div class="plexisum-filter-form-error" role="alert" aria-live="assertive"></div>
                         <button type="button" class="btn btn-primary btn-sm filter-add">Add filter</button>
                     </div>
                     <div class="plexisum-filter-actions">
@@ -416,6 +417,10 @@ export function installViewPanels(ctx) {
 
             const listEl = panel.querySelector('.plexisum-filter-list');
             const columnInput = panel.querySelector('.filter-column');
+            const columnError = panel.querySelector('.plexisum-filter-form-error');
+            const FILTER_ERROR_ID = 'plexisum-filter-column-error';
+            columnError.id = FILTER_ERROR_ID;
+            columnInput.id = 'plexisum-filter-column';
             const operatorSelect = panel.querySelector('.filter-operator');
             const valueInput = panel.querySelector('.filter-value');
             const valueLabel = valueInput.closest('label');
@@ -461,9 +466,17 @@ export function installViewPanels(ctx) {
             panel.querySelector('.filter-add').addEventListener('click', async () => {
                 const column = api.parseFilterColumn(columnInput.value);
                 if (column == null) {
-                    window.showToast('Enter a valid column (e.g. B or 2)', 'warning');
+                    // Toast-only feedback left the offending Column control
+                    // unflagged, unlinked and unfocused. Reuse the shared
+                    // field-error helper (aria-invalid, aria-describedby,
+                    // announcement, focus and clear-on-correction) while
+                    // keeping the toast copy unchanged for parity.
+                    const message = 'Enter a valid column (e.g. B or 2)';
+                    flagFieldError(columnInput.id, FILTER_ERROR_ID, message);
+                    window.showToast(message, 'warning');
                     return;
                 }
+                clearFieldError(columnInput.id, FILTER_ERROR_ID);
                 const operator = operatorSelect.value;
                 let value = valueInput.value;
                 if (['gt', 'gte', 'lt', 'lte'].includes(operator)) {
