@@ -297,3 +297,15 @@
     color: var(--text-muted);
     font-size: var(--text-xs);
 }
+
+/* createCommandPalette() passes className: 'pcx-command-palette' to the shared
+ * dialog service, so the dialog root carries that modifier alongside
+ * .pcx-dialog. The committed cascade had no rule for it: the command-palette
+ * dialog kept the quiet edge of a generic confirm dialog instead of reading as
+ * the active palette surface. Give its panel the same token-backed edge as the
+ * shared .pcx-palette-panel. Existing tokens only; the dialog chrome (header,
+ * footer, backdrop) and every other palette rule are left untouched. */
+.pcx-command-palette .pcx-dialog-panel {
+    border-color: var(--border-strong, var(--border));
+    border-radius: var(--sq-lg, var(--radius-lg));
+}
