@@ -449,7 +449,7 @@
 .pserr-jump:hover,
 .pserr-jump:focus-visible {
     border-color: var(--accent, #4a90e2);
-    color: var(--accent, #4a90e2);
+    color: var(--accent-ink);
 }
 
 /* Cross-sheet find & replace panel in the local PlexiSum viewer. */
