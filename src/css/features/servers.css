@@ -421,6 +421,16 @@
 .webhook-item-name {
     font-weight: 600;
     color: var(--text-primary);
+    /* Webhook names are user-authored (80-char field) and may be one
+       unbroken token. `.webhook-item-main` already shrinks with
+       `min-width: 0`, but without a clip the name paints out of its box and
+       over the adjacent action buttons at the 320px width produced by 400%
+       zoom (WCAG 1.4.10 reflow). Shrink and ellipsize it like the other list
+       labels; ordinary names are laid out exactly as before. */
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 /* Signed-delivery flag is appended inside .webhook-item-name as a bare span.
