@@ -8,6 +8,37 @@
  */
 
 /**
+ * Constant character-class regexes used by fuzzyScore()'s boundary scan.
+ *
+ * fuzzyScore() runs once per candidate on every Quick Open keystroke (and
+ * again from rankQuickOpen), and the boundary loop below used to evaluate
+ * three regex literals for every character of every candidate name. Build the
+ * three state-free patterns lazily once and share them; a build counter makes
+ * the one-build-across-many-scans invariant assertable. None carries the `g`
+ * flag, so no exec state can leak between calls.
+ */
+let _boundaryRegexes = null;
+export const fuzzyBoundaryRegexStats = { builds: 0 };
+
+export function getBoundaryRegexes() {
+  if (_boundaryRegexes === null) {
+    _boundaryRegexes = {
+      separator: /[_\-./\\ ]/,
+      lower: /[a-z]/,
+      upper: /[A-Z]/,
+    };
+    fuzzyBoundaryRegexStats.builds += 1;
+  }
+  return _boundaryRegexes;
+}
+
+/** Diagnostics/maintenance seam: drop the shared regexes and reset the counter. */
+export function clearBoundaryRegexes() {
+  _boundaryRegexes = null;
+  fuzzyBoundaryRegexStats.builds = 0;
+}
+
+/**
  * Score a single candidate against a query.
  * @returns {number} score (>= 0 for a match, -1 for no match).
  */
@@ -28,9 +59,10 @@ export function fuzzyScore(query, text) {
     var prevMatch = -2;
     var bonusAt = [];
     // Word-boundary positions (start, after separators, and camelCase humps).
+    var boundaryRx = getBoundaryRegexes();
     for (var b = 0; b < t.length; b++) {
-        if (b === 0 || /[_\-./\\ ]/.test(t[b - 1])) bonusAt.push(b);
-        else if (t[b] !== t[b - 1] && /[a-z]/.test(t[b - 1]) && /[A-Z]/.test(String(text)[b])) bonusAt.push(b);
+        if (b === 0 || boundaryRx.separator.test(t[b - 1])) bonusAt.push(b);
+        else if (t[b] !== t[b - 1] && boundaryRx.lower.test(t[b - 1]) && boundaryRx.upper.test(String(text)[b])) bonusAt.push(b);
     }
     for (var i = 0; i < t.length && qi < q.length; i++) {
         if (t[i] !== q[qi]) continue;
