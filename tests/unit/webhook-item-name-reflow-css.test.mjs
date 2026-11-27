@@ -64,5 +64,5 @@ test('a long webhook name ellipsizes inside its column instead of covering the a
 test('the fix is geometry-only: name typography is unchanged', () => {
     const name = blockFor('.webhook-item-name');
     assert.match(name, /font-weight:\s*600\b/);
-    assert.match(name, /color:\s*var\(--text-primary\)\b/);
+    assert.match(name, /color:\s*var\(--text-primary\)\s*;/);
 });
