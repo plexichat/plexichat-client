@@ -106,6 +106,9 @@ export function createHistoryUi(ctx) {
     const preview = document.createElement('div');
     preview.className = 'plexiscribe-history-preview hidden';
     preview.setAttribute('aria-live', 'polite');
+    preview.setAttribute('tabindex', '0');
+    preview.setAttribute('role', 'region');
+    preview.setAttribute('aria-label', 'Version preview');
     panel.appendChild(preview);
 
     function showPreview(version) {
