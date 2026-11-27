@@ -17,6 +17,12 @@ import { PlexiAPI } from '../../api.js';
  */
 const FEEDBACK_FIELD_ERROR_HANDLER = Symbol('pcxFeedbackFieldErrorHandler');
 
+/** Accessible name for the feedback character counter; mirrors the visible count. */
+export function feedbackCounterLabel(raw) {
+    const length = String(raw == null ? '' : raw).length;
+    return length + ' of 2000 characters used';
+}
+
 function clearFeedbackFieldError(field, error) {
     if (field?.[FEEDBACK_FIELD_ERROR_HANDLER]) {
         field.removeEventListener('input', field[FEEDBACK_FIELD_ERROR_HANDLER]);
@@ -87,7 +93,12 @@ export function setupFeedbackForm() {
     }
 
     content?.addEventListener('input', () => {
-        if (charCount) charCount.textContent = content.value.length;
+        if (charCount) {
+            charCount.textContent = content.value.length;
+            // The counter node is retained: rewrite its accessible name
+            // alongside the visible text so a markup-only name never goes stale.
+            charCount.setAttribute('aria-label', feedbackCounterLabel(content.value));
+        }
     });
 
     // Keep the visual `.active` state and the announced pressed state in sync
@@ -168,7 +179,10 @@ export function setupFeedbackForm() {
                 clearFeedbackFieldError(content, error);
                 window.showToast('Thank you for your feedback!', 'success');
                 form.reset();
-                if (charCount) charCount.textContent = '0';
+                if (charCount) {
+                    charCount.textContent = '0';
+                    charCount.setAttribute('aria-label', feedbackCounterLabel(''));
+                }
                 applyRating(0);
 
                 loadFeedbackStatus();
