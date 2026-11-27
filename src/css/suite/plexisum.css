@@ -1073,7 +1073,7 @@
 
 .plexisum-wizard-step-chip.is-active {
     border-color: var(--accent);
-    color: var(--accent);
+    color: var(--accent-ink);
     font-weight: 600;
 }
 
