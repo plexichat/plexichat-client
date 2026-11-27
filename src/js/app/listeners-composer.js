@@ -99,19 +99,30 @@ export function setupComposerListeners() {
       window.openModal("add-server-modal");
     });
 
-  document
-    .getElementById("create-server-option")
-    ?.addEventListener("click", () => {
-      window.closeModal("add-server-modal");
-      window.openModal("create-server-modal");
-    });
+  // The add-server choice tiles are <div>s, so give pointer and keyboard
+  // callers one activation path: Enter/Space run the same modal state change
+  // as a click. Pin the opened dialog's opener to the chosen tile so the
+  // shared modal stack returns focus there when that dialog closes.
+  const activateServerOption = (tile, modalId) => {
+    window.closeModal("add-server-modal");
+    window.openModal(modalId);
+    const opened = document.getElementById(modalId);
+    if (opened && tile) opened._previouslyFocused = tile;
+  };
 
-  document
-    .getElementById("join-server-option")
-    ?.addEventListener("click", () => {
-      window.closeModal("add-server-modal");
-      window.openModal("join-server-modal");
+  for (const [id, modalId] of [
+    ["create-server-option", "create-server-modal"],
+    ["join-server-option", "join-server-modal"],
+  ]) {
+    const tile = document.getElementById(id);
+    if (!tile) continue;
+    tile.addEventListener("click", () => activateServerOption(tile, modalId));
+    tile.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      activateServerOption(tile, modalId);
     });
+  }
 
   document
     .getElementById("create-server-form")
