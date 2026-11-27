@@ -1407,12 +1407,12 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
     background: var(--bg-primary);
-    color: var(--accent);
+    color: var(--accent-ink);
 }
 
 .plexistash-viewer-link a {
     overflow: hidden;
-    color: var(--accent);
+    color: var(--accent-ink);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
