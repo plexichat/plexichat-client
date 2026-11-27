@@ -79,14 +79,18 @@ function buildImageBlockEl(block) {
 function buildTableBlockEl(block) {
     var table = document.createElement("table");
     table.className = "plexiscribe-table-block";
+    table.setAttribute("aria-label", "Document table");
     var rows = Array.isArray(block.rows) ? block.rows.slice(0, 200) : [];
-    rows.forEach(function (row) {
+    rows.forEach(function (row, rowIndex) {
         var tr = document.createElement("tr");
         (Array.isArray(row) ? row.slice(0, 50) : []).forEach(function (cell) {
-            var td = document.createElement("td");
-            td.contentEditable = "true";
-            td.textContent = String(cell == null ? "" : cell).slice(0, 5000);
-            tr.appendChild(td);
+            // The first row is authored as the header row by the insert-table
+            // dialog; keep that contract when the block is rendered again.
+            var cellEl = document.createElement(rowIndex === 0 ? "th" : "td");
+            if (rowIndex === 0) cellEl.setAttribute("scope", "col");
+            cellEl.contentEditable = "true";
+            cellEl.textContent = String(cell == null ? "" : cell).slice(0, 5000);
+            tr.appendChild(cellEl);
         });
         table.appendChild(tr);
     });
