@@ -1,6 +1,7 @@
 
 import { escapeAttribute, escapeHtml } from '../ui/sanitize.js';
 import { openModal, closeModal } from '../ui/modal.js';
+import { flagFieldError, clearFieldError } from '../app/form-field-errors.js';
 // Windowed rendering for the server-controlled thread list. A channel can
 // accumulate an arbitrary number of threads; mounting one row (and two
 // listeners) per entry made opening the threads pane a DOM/CPU DoS. Exposes
@@ -470,7 +471,7 @@ export async function showCreateThreadModal(parentMessageId=null) {
     if (!modal) {
         modal = document.createElement('div');
         modal.id='create-thread-modal'; modal.className='modal hidden';
-        modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="create-thread-modal-title"><div class="modal-header"><h2 id="create-thread-modal-title">New Thread</h2><button class="close-btn" data-close aria-label="Close">&times;</button></div><div class="modal-body"><div class="form-group"><label for="thread-name-input">Thread name</label><input id="thread-name-input" class="form-input" maxlength="100" placeholder="Discussion topic"></div><div class="form-group"><label for="thread-type-select">Type</label><select id="thread-type-select" class="form-input"><option value="public">Public (everyone in channel)</option><option value="private">Private (invite only)</option></select></div></div><div class="modal-actions"><button class="btn btn-secondary" data-close aria-label="Close">Cancel</button><button id="thread-create-confirm" class="btn btn-primary">Create</button></div></div>`;
+        modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="create-thread-modal-title"><div class="modal-header"><h2 id="create-thread-modal-title">New Thread</h2><button class="close-btn" data-close aria-label="Close">&times;</button></div><div class="modal-body"><div class="form-group"><label for="thread-name-input">Thread name</label><input id="thread-name-input" class="form-input" maxlength="100" placeholder="Discussion topic"><small id="thread-name-error" class="field-error" role="alert" aria-live="assertive"></small></div><div class="form-group"><label for="thread-type-select">Type</label><select id="thread-type-select" class="form-input"><option value="public">Public (everyone in channel)</option><option value="private">Private (invite only)</option></select></div></div><div class="modal-actions"><button class="btn btn-secondary" data-close aria-label="Close">Cancel</button><button id="thread-create-confirm" class="btn btn-primary">Create</button></div></div>`;
         document.body.appendChild(modal);
 
         // The dialog is routed through the shared openModal/closeModal stack,
@@ -497,6 +498,7 @@ export async function showCreateThreadModal(parentMessageId=null) {
         modal.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click', close));
     }
     modal.querySelector('#thread-name-input').value = '';
+    clearFieldError('thread-name-input', 'thread-name-error');
     openModal('create-thread-modal');
     // openModal focuses the first focusable control (the X button). The name
     // input is this dialog's primary control, so focus it explicitly.
@@ -504,7 +506,11 @@ export async function showCreateThreadModal(parentMessageId=null) {
     const confirm = modal.querySelector('#thread-create-confirm');
     const handler = async () => {
         const name = modal.querySelector('#thread-name-input').value.trim();
-        if (!name) { window.showToast('Name required','error'); return; }
+        if (!name) {
+            flagFieldError('thread-name-input', 'thread-name-error', 'Name required');
+            window.showToast('Name required', 'error');
+            return;
+        }
         const type = modal.querySelector('#thread-type-select').value;
         confirm.disabled=true; confirm.textContent='Creating…';
         try {
