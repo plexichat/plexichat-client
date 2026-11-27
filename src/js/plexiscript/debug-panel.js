@@ -5,6 +5,7 @@ import { getContent as getContentModule, getCursorPosition as getCursorPositionM
 import { isRunnableInBrowser } from "../plexiscript/runtime.js";
 import { instrumentForDebug, buildDebugWorkerSource, supportsPausing } from "../plexiscript/debugger.js";
 import { evaluateWatchExpression, formatWatchValue } from "../plexiscript/watch.js";
+import { syncBreakpointCount } from "./breakpoint-count-aria.js";
 
 export function createDebugPanel(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -40,7 +41,7 @@ export function createDebugPanel(ctx) {
         chip.className = "breakpoint-chip";
         statusEl.appendChild(chip);
       }
-      chip.textContent = state.breakpoints.length + " breakpoint" + (state.breakpoints.length === 1 ? "" : "s");
+      syncBreakpointCount(chip, state.breakpoints.length);
     } else if (chip) {
       chip.remove();
     }
