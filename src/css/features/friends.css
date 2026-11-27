@@ -298,3 +298,26 @@
     color: var(--text-muted);
     margin-top: var(--space-sm);
 }
+
+/* Friends sections cap the visible rows and append a `.friend-section-show-more`
+   button to reveal the rest (src/js/friends/index.js). That button had no rule
+   anywhere in the committed cascade, and the base `button` reset strips its
+   background and border, so it rendered as flat inherited text with no cue that
+   it was an action. Give it a token-backed compact accent control; every other
+   surface is untouched. */
+.friend-section-show-more {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: var(--space-sm);
+    padding: var(--space-xs) var(--space-md);
+    border-radius: var(--sq-sm);
+    background: rgb(var(--accent-rgb), 0.12);
+    color: var(--accent);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+}
+
+.friend-section-show-more:hover {
+    background: rgb(var(--accent-rgb), 0.2);
+}
