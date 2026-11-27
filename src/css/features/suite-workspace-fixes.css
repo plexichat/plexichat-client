@@ -948,3 +948,25 @@
 .plexisuite-workspace-heading .plexisuite-workspace-actions > * {
     white-space: nowrap;
 }
+
+/* ── PlexiSum local viewer: find/replace inline error ──────────────────── */
+/* openFindReplace() (src/js/suite/apps/plexisum/local-viewer/search-replace.js)
+   creates `#psch-find-error.psch-find-error` and flagFieldError() fills it with
+   validation copy. This was the only `.psch-*` class with no CSS rule: the
+   message inherited the dialog's normal primary ink, so a rejected regex or a
+   bad range read exactly like ordinary dialog copy. Give it the same
+   token-backed error ink as the shell's other inline field errors, plus a
+   dashed left border as a non-colour shape cue. `:empty` keeps the idle node
+   out of the layout. Tokens only; the dialog layout is untouched. */
+.psch-find-error {
+    min-height: 1em;
+    margin-top: var(--space-2xs);
+    padding-left: var(--space-sm);
+    border-left: 2px dashed var(--error);
+    color: var(--error);
+    font-size: var(--text-xs);
+}
+
+.psch-find-error:empty {
+    display: none;
+}
