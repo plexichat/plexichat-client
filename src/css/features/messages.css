@@ -2558,3 +2558,19 @@ body.compact-mode .message-avatar {
     border-radius: var(--radius);
     background: color-mix(in srgb, var(--error) 6%, transparent);
 }
+
+/* ==================== Tombstone state caption ==================== */
+/* `renderTombstoneHTML()` (src/js/modules/messages/message-renderer.js) paints
+   the state caption in a bare `<span class="tombstone-label">` — "Message
+   deleted by user" / "Message removed by Automod". The class had no CSS rule
+   anywhere in the committed tree, so the caption inherited the row's normal
+   body weight and read at the same emphasis as its timestamp while the
+   optional `.automod-audit-link` beside it carried accent ink and an
+   underline: the state message read as secondary to its own audit link. Give
+   the caption a semibold weight from the existing type-scale token so it
+   leads the tombstone. Colour and font-style are deliberately untouched —
+   the deleted (muted) and AutoMod (warning) ink states stay exactly as
+   authored, and no other tombstone surface changes. */
+.tombstone-label {
+  font-weight: var(--weight-semibold);
+}
