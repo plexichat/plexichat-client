@@ -18,8 +18,13 @@
 }
 
 .friend-item.friend-request {
+    /* The accented friend rows share #channel-list with plain .friend-item /
+       .channel-item rows. A 3px border-left consumed the first 3px of the
+       content box (global box-sizing:border-box), indenting this row's avatar
+       3px from every sibling row's icon. Paint the same var(--accent) bar as a
+       layout-neutral inset shadow so all rows start at the same x. */
     background: var(--bg-tertiary);
-    border-left: 3px solid var(--accent);
+    box-shadow: inset 3px 0 0 var(--accent);
 }
 
 /* ==================== Friend Info ==================== */
@@ -128,7 +133,8 @@
 /* ==================== Self Item (Personal Notes) ==================== */
 .self-item {
     background: linear-gradient(135deg, var(--bg-tertiary), var(--bg-secondary));
-    border-left: 3px solid var(--accent);
+    /* Layout-neutral accent bar (see .friend-item.friend-request above). */
+    box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .self-indicator {
