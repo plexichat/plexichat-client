@@ -1257,3 +1257,22 @@ body.settings-page .onetime-hint {
     gap: var(--space-xs);
     flex-shrink: 0;
 }
+
+/* ==================== Passkey row icon ====================
+   Security > Passkeys emits `<div class="passkey-icon">` at the head of every
+   `.passkey-info` row (src/js/settings/security/passkeys.js and the mirrored
+   src/js/modules/settings/settings-sessions.js). The passkey row fix above
+   styled the name, metadata and actions but left this wrapper with no rule
+   anywhere in the cascade: a plain block in a shrinking flex row let a long
+   device name crumple the lock glyph, and it inherited ordinary body ink
+   instead of themed accent ink. Centre it as a fixed cell and paint it with
+   existing ink/type tokens; layout, markup and every other passkey rule stay
+   untouched. */
+.passkey-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: var(--text-lg);
+    color: var(--accent-ink);
+}
