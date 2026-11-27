@@ -174,6 +174,8 @@ function ensureQueuePanel() {
     const head = document.createElement('div');
     head.className = 'plexistash-upload-queue-head';
     const title = document.createElement('strong');
+    title.setAttribute('role', 'heading');
+    title.setAttribute('aria-level', '2');
     title.textContent = 'Uploads';
     queueCountEl = document.createElement('span');
     queueCountEl.className = 'plexistash-upload-queue-count';
