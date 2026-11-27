@@ -589,3 +589,28 @@
         color: HighlightText;
     }
 }
+
+/* ==================== Server-settings list load-error state ==================== */
+/* Six server-settings lists paint a terminal fetch failure into a bare
+   `<div class="error">` (bots, emoji, invites, webhooks, bans, audit log). A
+   bare `.error` has no rule anywhere in the committed cascade, so "Failed to
+   load ..." read as ordinary body text beside the honest empty state, with
+   no visual cue that the request failed. Scope one treatment to those six
+   list containers: themed error ink, a token-backed tint and a dashed
+   outline as a non-colour shape cue. Tokens only; no global bare `.error`
+   rule, and the shared loading/empty layout and buttons stay untouched. */
+#server-bots-list > .error,
+#server-emoji-list > .error,
+#server-invites-list > .error,
+#server-webhooks-list > .error,
+#bans-list > .error,
+#audit-log-list > .error {
+    display: block;
+    padding: var(--space-md);
+    color: var(--error);
+    border: 1px dashed color-mix(in srgb, var(--error) 45%, var(--border));
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--error) 6%, transparent);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+}
