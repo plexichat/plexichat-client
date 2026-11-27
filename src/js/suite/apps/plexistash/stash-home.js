@@ -12,6 +12,7 @@ import { renderStorageBreakdown } from './storage-breakdown.js';
 import { bindFileManagerKeyboard } from './file-manager-keys.js';
 import { formatStorageBytes, getStorageQuota } from '../../../api/storage-quota.js';
 import { safeMediaUrl } from './media-url.js';
+import { formatStashItemDate } from './item-date-format.js';
 
 // Activate drag-and-drop upload for the Stash home as soon as this module is
 // loaded in a browser context (no-op outside the DOM, idempotent).
@@ -466,7 +467,7 @@ export function stashItemMetaLine(item) {
     const modifiedAt = Number(item.updated_at || item.modified_at || 0);
     if (modifiedAt > 0) {
         try {
-            parts.push(new Date(modifiedAt).toLocaleDateString());
+            parts.push(formatStashItemDate(modifiedAt));
         } catch {
             /* malformed timestamps are skipped */
         }
