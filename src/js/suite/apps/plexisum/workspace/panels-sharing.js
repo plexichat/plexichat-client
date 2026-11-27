@@ -97,6 +97,7 @@ export function installSharingPanels(ctx) {
             const body = panel.querySelector('.plexisum-panel-body');
             body.innerHTML = window.renderSpinner('md', 'sweep');
             root.appendChild(panel);
+            close.focus?.();
             const result = await listSumSnapshots(state.workbookId);
             body.innerHTML = '';
             if (result?.error) {
@@ -170,6 +171,7 @@ export function installSharingPanels(ctx) {
             matrixBtn.addEventListener('click', () => api.openPermissionMatrixPanel());
             body.appendChild(matrixBtn);
             root.appendChild(panel);
+            close.focus?.();
         }
 
     function renderGrantList(body) {
@@ -273,6 +275,7 @@ export function installSharingPanels(ctx) {
             const body = panel.querySelector('.plexisum-panel-body');
             api.renderRangeList(body);
             root.appendChild(panel);
+            close.focus?.();
         }
 
     function renderRangeList(body) {
