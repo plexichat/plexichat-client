@@ -203,6 +203,13 @@
     --border-subtle: var(--border);
     --border-strong: oklch(38% 0.005 240deg);
 
+    /* Legacy --border-color alias consumed with no fallback by inline
+       styles in websocket.js / message-ui.js and the injected
+       slash-command-menu CSS. Alias it to the existing --border so
+       those borders resolve to the theme-aware, visible border
+       instead of collapsing to nothing. */
+    --border-color: var(--border);
+
     /* Ring / focus
        Aliased to --accent rather than pinned to a literal. It used to be a
        fixed teal oklch() that no theme overrode and that theme-init.js never
