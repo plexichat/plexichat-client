@@ -566,6 +566,11 @@ var ArtifactPanel = (function () {
         existingRecord.element.classList.add("artifact-panel-embedded");
         existingRecord.element.classList.remove("hidden");
         existingRecord.element.removeAttribute("aria-hidden");
+        // A panel record created for the floating chat modal carries
+        // aria-modal="true". Re-homing that retained node inline makes it a
+        // non-modal dialog, so mirror the semantic change into ARIA exactly
+        // as the freshly-embedded creation branch below does.
+        existingRecord.element.setAttribute("aria-modal", "false");
         config.attachTo.appendChild(existingRecord.element);
       }
       return existingRecord;
