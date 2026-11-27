@@ -575,6 +575,43 @@ async function _trySilentTokenRefresh() {
   }
 }
 
+/** How long a request waits for a page boot to publish the API base URL. */
+const API_BASE_URL_BOOT_WAIT_MS = 5000;
+
+/**
+ * True while a real page boot has not published the API base URL yet.
+ *
+ * A unit test drives this module against a bare happy-dom Window: it lives on
+ * about:blank and installs no config object, so nothing is pending there. A
+ * served page is http(s) and always carries config.js's
+ * window.PLEXICHAT_CONFIG (or the API handshake the shell publishes).
+ * @returns {boolean}
+ */
+function _apiBootPending() {
+  if (state.baseUrl) return false;
+  if (typeof window === "undefined" || typeof document === "undefined") return false;
+  const protocol = window.location?.protocol;
+  return (
+    (protocol === "http:" || protocol === "https:")
+    && !!(window.PLEXICHAT_CONFIG || window.PLEXICHAT_API_READY)
+  );
+}
+
+/**
+ * Wait for a page boot to publish state.baseUrl, bounded so a boot that never
+ * runs cannot hang the request.
+ * @param {number} [timeoutMs=API_BASE_URL_BOOT_WAIT_MS]
+ * @returns {Promise<void>}
+ */
+async function _waitForApiBaseUrl(timeoutMs = API_BASE_URL_BOOT_WAIT_MS) {
+  const deadline = Date.now() + timeoutMs;
+  while (!state.baseUrl && Date.now() < deadline) {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 10);
+    });
+  }
+}
+
 /**
  * Core HTTP request method.
  * @param {string} method - HTTP method
@@ -586,6 +623,19 @@ async function _trySilentTokenRefresh() {
  * @returns {Promise<ApiResponse>}
  */
 async function request(method, endpoint, data = null, useCache = true, retryCount = 0, timeout = 30000) {
+  // The suite launcher renders, and loads its catalog, from its DOMContentLoaded
+  // handler, which can run before app/init.js has called PlexiAPI.init(). With
+  // no base URL the endpoint resolves against the page origin (`/suite/apps`),
+  // which the dev server and every reverse proxy answer with the HTML app
+  // shell: the body fails to parse, the caller reports "Request failed (200)",
+  // and the suite degrades to its offline catalog in which every app is
+  // unavailable, so a deep link gets refused. Yield until the boot publishes a
+  // base URL: both handlers listen on the same DOMContentLoaded event, so the
+  // yield is what lets init() run. The origin + /api/v1 fallback init() applies
+  // when no server URL is configured stays as the last resort. state.baseUrl
+  // itself is left alone so init() still owns it.
+  if (_apiBootPending()) await _waitForApiBaseUrl();
+  const baseUrl = state.baseUrl || normalizeApiBaseUrl('');
   const cacheKey = `${method}:${endpoint}`;
   const requestGeneration = _sessionGeneration;
   const mutationGeneration = _mutationGeneration;
@@ -602,7 +652,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
     _pendingRequests.clear();
   }
   const dedupKey = method === "GET"
-    ? createDedupKey(method, `${state.baseUrl}${endpoint}`, credentialScope)
+    ? createDedupKey(method, `${baseUrl}${endpoint}`, credentialScope)
     : null;
 
   // Capture what the conditional path needs BEFORE the fresh-cache check
