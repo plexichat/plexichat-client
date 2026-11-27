@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 
 const SRC = new URL('../../src/js/settings-page.js', import.meta.url);
 const SHIPPED = new URL('../../public/js/settings-page.js', import.meta.url);
-const HTML = new URL('../../settings.html', import.meta.url);
+const HTML = new URL('../../src/settings.html', import.meta.url);
 
 function src(url) {
     return readFileSync(url, 'utf8');
