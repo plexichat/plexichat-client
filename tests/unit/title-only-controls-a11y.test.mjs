@@ -18,12 +18,12 @@ const CASES = [
   {
     "file": "src/js/friends/lists/requests.js",
     "line": 25,
-    "needle": "title=\"Accept\" aria-label=\"Accept\""
+    "needle": "title=\"Accept\" aria-label=\"Accept friend request from ${safeHtmlText(displayName)}\""
   },
   {
     "file": "src/js/friends/lists/requests.js",
     "line": 26,
-    "needle": "title=\"Decline\" aria-label=\"Decline\""
+    "needle": "title=\"Decline\" aria-label=\"Decline friend request from ${safeHtmlText(displayName)}\""
   },
   {
     "file": "src/js/modules/messages/message-renderer.js",

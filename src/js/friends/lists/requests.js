@@ -22,8 +22,8 @@ export function createFriendRequestItem(rel) {
             ${messageHtml}
         </div>
         <div class="friend-actions">
-            <button class="btn-accept" title="Accept" aria-label="Accept"><i class="ph ph-check"></i></button>
-            <button class="btn-decline" title="Decline" aria-label="Decline"><i class="ph ph-x"></i></button>
+            <button class="btn-accept" title="Accept" aria-label="Accept friend request from ${safeHtmlText(displayName)}"><i class="ph ph-check"></i></button>
+            <button class="btn-decline" title="Decline" aria-label="Decline friend request from ${safeHtmlText(displayName)}"><i class="ph ph-x"></i></button>
         </div>
     `;
 
@@ -83,7 +83,7 @@ export function createOutgoingRequestItem(rel) {
             <span class="friend-status">Outgoing friend request</span>
         </div>
         <div class="friend-buttons">
-            <button class="icon-btn cancel-btn" title="Cancel Request" aria-label="Cancel request"><i class="ph ph-x"></i></button>
+            <button class="icon-btn cancel-btn" title="Cancel Request" aria-label="Cancel friend request to ${safeHtmlText(displayName)}"><i class="ph ph-x"></i></button>
         </div>
     `;
 
