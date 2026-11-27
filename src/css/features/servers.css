@@ -366,6 +366,24 @@
     color: var(--text-muted);
 }
 
+/* AutoMod role-selector pills. server-automod.js renders each applied role
+   name in a `.role-pill-mini` span with a per-role colour on the left border.
+   With no rule of its own the name sat as bare inline text and the colour cue
+   had no pill to sit in, unlike the other settings badges. Give it a quiet
+   themed pill with real spacing and token-backed geometry/ink; the role
+   colour stays inline, so no hard-coded colour is introduced here. */
+.role-pill-mini {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    font-size: var(--text-xs);
+    line-height: var(--leading-tight);
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
 /* ==================== Webhooks ==================== */
 .webhooks-list {
     display: grid;
