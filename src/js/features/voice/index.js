@@ -46,6 +46,11 @@ export async function showVoiceRecorder() {
     }
 
     recorder.classList.remove('hidden');
+    // The voice-message button that opens this panel lives in the
+    // composer, far from the recorder in DOM order. Land focus on
+    // Cancel so keyboard users can act on (or dismiss) the panel
+    // without a long Tab tour back through the composer.
+    recorder.querySelector('#voice-rec-cancel-btn')?.focus?.();
     _voiceStartTime = Date.now();
     _voiceChunks = [];
 
