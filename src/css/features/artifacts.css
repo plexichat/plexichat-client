@@ -1287,3 +1287,17 @@
     border-radius: var(--radius);
     background: color-mix(in srgb, var(--error) 6%, transparent);
 }
+
+/* ==================== Inline artifact action wrapper ==================== */
+/* renderInlineArtifactCard() emits `.message-artifact-actions` only when the
+   artifact maps to a Suite app, i.e. it is a conditional state of the inline
+   card. The wrapper had no cascade rule at all: as a bare flex child of the
+   `.message-artifact-card` row the "Open in …" action could not trail the
+   icon/title body cleanly. Pin it to the trailing edge with existing spacing
+   tokens and keep its intrinsic width; the icon, title, preview and badge
+   rules are untouched. Geometry + theme tokens only. */
+.message-artifact-actions {
+    margin-left: auto;
+    padding-left: var(--space-sm);
+    flex-shrink: 0;
+}
