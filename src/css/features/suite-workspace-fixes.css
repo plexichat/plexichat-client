@@ -390,8 +390,27 @@
 .poff-item {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    /* WCAG 1.4.10 reflow: renderOfflineQueue() mounts three labelled
+       segments in this one row -- the operation type, the detail /
+       last-error copy (margin-right: auto) and the per-operation Retry
+       button. This row sits in the same offline panel as the header,
+       which narrows inside the 232px-sidebar grid at 320px / 200% zoom;
+       with a fixed 0.5rem gap and no wrapping the trailing Retry button
+       could not stack beneath the type / detail, so it lost alignment
+       and was pushed out of view. Let the segments wrap onto token-spaced
+       rows while keeping one row whenever they fit; each labelled
+       segment stays a single line. Geometry only: colours, type, padding
+       and the segment set are unchanged. */
+    flex-wrap: wrap;
+    column-gap: 0.5rem;
+    row-gap: var(--space-xs);
     padding: 0.2rem 0;
+}
+
+.poff-type,
+.poff-detail,
+.poff-retry-one {
+    white-space: nowrap;
 }
 
 .poff-item.is-failed .poff-detail {
