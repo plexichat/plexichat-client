@@ -351,6 +351,19 @@
     font-size: var(--text-2xl);
 }
 
+/* The Join-request toast is a fixed-position flex row (icon / text / actions).
+   `.notification-text` is emitted by `showJoinRequestNotification` (join.js)
+   with the server-supplied federated instance id inside its `<p>`. The wrapper
+   had no rule of its own, so as a flex item it kept `min-width: auto` -- its
+   min-content width is the full, unbroken hostname/URL. A long id refused to
+   shrink and pushed the Approve/Deny actions off the toast. Let the child shrink
+   and clip the id line with the standard ellipsis pattern (the same guard the
+   active-Join `.Join-info` row uses); normal-length ids render unchanged. */
+.Join-request-notification .notification-text {
+    flex: 1;
+    min-width: 0;
+}
+
 .Join-request-notification .notification-text h4 {
     margin: 0 0 4px;
     color: var(--text-normal);
@@ -361,6 +374,9 @@
     margin: 0;
     color: var(--text-muted);
     font-size: 0.8125rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .Join-request-notification .notification-actions {
