@@ -31,6 +31,7 @@ import { createVcsWorkbench } from './plexiscript/vcs-workbench.js';
 // DOM-clobbering gadget, which used to turn the title into stored-XSS markup.
 import { escapeHtml } from './ui/sanitize.js';
 import { syncPresenceBadge } from './plexiscript/presence-badge-live-aria.js';
+import { syncStatusBarCounts } from './plexiscript/status-bar-count-aria.js';
 
 /**
  * Plexiscript Code Editor Artifact
@@ -436,12 +437,18 @@ var PlexiscriptManager = (function () {
     var lines = (text || "").split("\n").length;
     var size = new Blob([text || ""]).size;
     var sizeKB = (size / 1024).toFixed(1);
-    statusEl.innerHTML =
-      '<span><i class="ph ph-file-code"></i> ' + escapeHtmlText(state.filename) + '</span>' +
-      '<span><i class="ph ph-code"></i> ' + escapeHtmlText(state.language) + '</span>' +
-      '<span><i class="ph ph-cursor"></i> Ln ' + state.currentLine + ', Col ' + state.currentCol + '</span>' +
-      '<span><i class="ph ph-text-align-left"></i> ' + lines + ' lines</span>' +
-      '<span><i class="ph ph-database"></i> ' + sizeKB + ' KB</span>';
+    // Paint the retained status strip through one helper so the cursor,
+    // line and size counters keep their status names/live semantics on every
+    // rebuild (cursor moves, edits, file switches, reopen -- see
+    // status-bar-count-aria.js for the rationale).
+    syncStatusBarCounts(statusEl, {
+      filename: escapeHtmlText(state.filename),
+      language: escapeHtmlText(state.language),
+      line: state.currentLine,
+      col: state.currentCol,
+      lines: lines,
+      sizeKB: sizeKB,
+    });
   }
 
 
