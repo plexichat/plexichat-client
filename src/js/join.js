@@ -12,6 +12,11 @@ import {
   joinHeaderLabel,
   syncJoinHeaderCount,
 } from './join-header-count-aria.js';
+import {
+  joinedMembersLabel,
+  normalizeJoinMemberCount,
+  syncJoinedMembersCount,
+} from './join-member-count-aria.js';
 
 /**
  * Scheme allow-list for remote-user media URLs (mirrors the
@@ -419,6 +424,11 @@ var PlexiJoin = window.PlexiJoin || {
         // resync its count/name on every roster change before the empty guard.
         const chip = document.querySelector('.app-header .Join-header-icon');
         if (chip) syncJoinHeaderCount(chip, this.activeJoins.size);
+        // The Joined-members section header is retained too. Resync its painted
+        // count and accessible name before the empty guard so the last-Join-
+        // broken path cannot leave a stale number behind.
+        const joinedSection = document.querySelector('.Joined-members-section');
+        if (joinedSection) syncJoinedMembersCount(joinedSection, this.remoteUsers.size);
         if (this.activeJoins.size === 0) return;
         
         // Add Join badge to server list
@@ -460,8 +470,14 @@ var PlexiJoin = window.PlexiJoin || {
         const memberList = document.querySelector('.member-list');
         if (!memberList) return;
         
-        // Check if Joined section already exists
-        if (memberList.querySelector('.Joined-members-section')) return;
+        // The section is retained across roster changes. Resync the painted
+        // count and its accessible name in place instead of returning with a
+        // numeral frozen at first render (which assistive tech never heard).
+        const existingSection = memberList.querySelector('.Joined-members-section');
+        if (existingSection) {
+            syncJoinedMembersCount(existingSection, this.remoteUsers.size);
+            return;
+        }
         
         // Add Joined members section
         const JoinedSection = document.createElement('div');
@@ -469,7 +485,7 @@ var PlexiJoin = window.PlexiJoin || {
         JoinedSection.innerHTML = `
             <h3 class="member-category">
                 <i class="ph ph-sign-in"></i> Joined Members
-                <span class="count">${this.remoteUsers.size}</span>
+                <span class="count Joined-members-count" role="status" aria-live="polite" aria-atomic="true" aria-label="${joinedMembersLabel(this.remoteUsers.size)}">${normalizeJoinMemberCount(this.remoteUsers.size)}</span>
             </h3>
             <div class="Joined-members-list"></div>
         `;
