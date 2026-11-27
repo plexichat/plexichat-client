@@ -8,6 +8,7 @@ import { PlexiAPI } from '../../api.js';
 import { refreshAvatarCache } from '../../ui.js';
 import { escapeAttribute } from '../../ui/sanitize.js';
 import { openModal, closeModal } from '../../ui/modal.js';
+import { flagFieldError, clearFieldError } from '../../app/form-field-errors.js';
 
 /**
  * Accessible name for the icon-only dismiss button of the avatar preview
@@ -36,14 +37,24 @@ export function setupAvatar() {
     avatarInput?.addEventListener('change', async (e) => {
         const file = e.target.files[0];
         if (!file) return;
+        // A fresh pick clears any stale invalid state left by a rejected file.
+        clearFieldError('avatar-input', 'avatar-input-error');
 
         if (file.size > 5 * 1024 * 1024) {
-            window.showToast('Avatar must be less than 5MB', 'error');
+            const message = 'Avatar must be less than 5MB';
+            flagFieldError('avatar-input', 'avatar-input-error', message);
+            // The picker input is visually hidden: focus the visible button
+            // that proxies it so keyboard users land on the failing field.
+            avatarBtn?.focus();
+            window.showToast(message, 'error');
             return;
         }
 
         if (!file.type.startsWith('image/')) {
-            window.showToast('Please select an image file', 'error');
+            const message = 'Please select an image file';
+            flagFieldError('avatar-input', 'avatar-input-error', message);
+            avatarBtn?.focus();
+            window.showToast(message, 'error');
             return;
         }
 
