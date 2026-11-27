@@ -50,7 +50,7 @@ test('thread panels emit every chrome class (non-vacuity)', () => {
 
 test('every emitted panel class has a CSS rule', () => {
   for (const c of PANEL_CLASSES) {
-    assert.match(css, new RegExp(`\\.${c}\\s*\\{`), `.${c} must have a CSS rule`);
+    assert.match(css, new RegExp(`\\.${c}\\s*(,|\\{`), `.${c} must have a CSS rule`);
   }
 });
 
