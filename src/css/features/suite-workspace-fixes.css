@@ -320,11 +320,35 @@
     font-size: 0.85rem;
 }
 
-.poff-header,
 .poff-footer {
     display: flex;
     align-items: center;
     gap: 0.6rem;
+}
+
+.poff-header {
+    display: flex;
+    align-items: center;
+    /* WCAG 1.4.10 reflow: renderOfflineQueue() mounts four labelled segments
+       in this one row pinned under the PlexiSum toolbar -- the connection
+       status, the "N operations queued" counter (margin-right: auto), the
+       "Reconnect now" button and the dismiss button. The workspace pane
+       narrows inside the 232px-sidebar grid at 320px / 200% zoom; with a
+       fixed 0.6rem gap and no wrapping the trailing buttons could not stack
+       beneath the status/counter, so they lost alignment and were pushed out
+       of view. Let the segments wrap onto token-spaced rows while keeping one
+       row whenever they fit; each labelled segment stays a single line.
+       Geometry only: colours, type, padding and the segment set are unchanged. */
+    flex-wrap: wrap;
+    column-gap: 0.6rem;
+    row-gap: var(--space-xs);
+}
+
+.poff-status,
+.poff-count,
+.poff-reconnect,
+.poff-dismiss {
+    white-space: nowrap;
 }
 
 .poff-status {
