@@ -1002,7 +1002,7 @@
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    color: var(--accent);
+    color: var(--accent-ink);
     font-size: 9px;
     font-weight: 600;
     text-transform: uppercase;
