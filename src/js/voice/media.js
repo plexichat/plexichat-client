@@ -588,6 +588,14 @@ _showRecordingIndicator() {
                 participants.parentNode.insertBefore(indicator, participants);
             }
         }
+        // "Recording" is a call-state status message: sighted users see it
+        // appear on this paint path. The indicator can come from the voice
+        // panel template or be created here, so attach live-region semantics
+        // to whichever node is mounted. Idempotent writes keep repeated
+        // recording frames from re-announcing.
+        if (indicator.getAttribute('role') !== 'status') indicator.setAttribute('role', 'status');
+        if (indicator.getAttribute('aria-live') !== 'polite') indicator.setAttribute('aria-live', 'polite');
+        if (indicator.getAttribute('aria-atomic') !== 'true') indicator.setAttribute('aria-atomic', 'true');
         indicator.classList.remove('hidden');
     }
     };
