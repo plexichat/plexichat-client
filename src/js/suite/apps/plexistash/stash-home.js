@@ -143,7 +143,9 @@ export function createStashCardPreview(item, resolveUrl) {
     const thumb = document.createElement('div');
     thumb.className = 'plexisuite-card-thumb';
     thumb.dataset.previewKind = kind;
-    thumb.setAttribute('aria-hidden', 'true');
+    // Native audio controls are focusable; an aria-hidden wrapper would leave
+    // a keyboard-operable player unreachable by assistive tech.
+    if (kind !== 'audio') thumb.setAttribute('aria-hidden', 'true');
 
     const removeOnError = () => thumb.remove();
     let media;
