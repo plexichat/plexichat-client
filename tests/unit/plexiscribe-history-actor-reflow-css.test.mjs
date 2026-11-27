@@ -66,13 +66,13 @@ test('fix is geometry-only: existing type and ink are untouched', () => {
     assert.match(actor, /font-size:\s*var\(--text-2xs\)/, 'font-size token unchanged');
     assert.match(actor, /color:\s*var\(--text-muted,/, 'muted ink token unchanged');
     assert.doesNotMatch(actor, /#[0-9a-fA-F]{3,8}\b/, 'no literal colour introduced');
-    assert.doesNotMatch(actor, /font-|padding:|margin:/, 'no type or spacing property touched');
+    assert.doesNotMatch(actor, /\bpadding\s*:|\bmargin\s*:/, 'no spacing property introduced');
 });
 
 test('live markup mounts the server-controlled actor beside the row actions', () => {
     assert.match(js, /actor\.className = 'plexiscribe-history-actor'/, 'actor node is mounted in live JS');
     assert.match(js, /actor\.textContent = 'by user ' \+ version\.actor/, 'server actor value is the row content');
-    assert.match(js, /meta\.appendChild\(actor\)/, 'actor lives inside the shrinkable meta column');
+    assert.match(js, /meta\.append\(label, actor\)/, 'actor lives inside the shrinkable meta column');
     assert.match(js, /row\.appendChild\(meta\)/, 'meta column is in the flex row');
     assert.match(js, /actions\.className = 'plexiscribe-history-actions'/, 'actions sibling exists');
     assert.match(js, /previewBtn\.textContent = 'Preview'/, 'Preview control is a sibling in the same row');
