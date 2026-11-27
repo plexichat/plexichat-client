@@ -205,6 +205,10 @@ export function renderFilterBar({ filters, collections = [], onChange } = {}) {
     ownerTitle.textContent = 'Owner';
     const ownerInput = document.createElement('input');
     ownerInput.type = 'search';
+    // Give the search input its own programmatic accessible name. A wrapping
+    // <label> is only a visual association here; an explicit aria-label keeps
+    // the field announced as "Filter by owner" when it receives focus.
+    ownerInput.setAttribute('aria-label', 'Filter by owner');
     ownerInput.placeholder = 'Any owner';
     ownerInput.value = current.owner;
     // The owner field is a search input: debounce its onChange so the
