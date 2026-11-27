@@ -355,6 +355,23 @@
     color: var(--text-muted);
 }
 
+/* WCAG 1.4.10: `artifact.author_username` is server-controlled and may be a
+   single unbreakable token. `.artifact-card-footer` is a space-between flex
+   row, so the author span's automatic `min-width: auto` kept the whole token
+   as the footer's min-content width: at the 320px CSS width produced by 400%
+   zoom the row outgrew `.artifact-card-body` (which paints inside the card)
+   and pushed the sibling `.artifact-card-time` out of the visible area. Let
+   the author shrink and break anywhere, and pin the timestamp so it stays in
+   the row. Geometry only -- colours, type and spacing are untouched. */
+.artifact-card-author {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.artifact-card-time {
+    flex-shrink: 0;
+}
+
 /* ==================== Inline Message Card ==================== */
 .message-artifact-card {
     display: flex;
