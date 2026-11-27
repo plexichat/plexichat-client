@@ -95,6 +95,7 @@ export function createLifecycle(ctx) {
 
      var closeBtnEl = document.createElement('button');
      closeBtnEl.style.cssText = 'background:none;border:none;color:#fff;cursor:pointer;font-size:18px;padding:4px 8px;';
+     closeBtnEl.setAttribute('aria-label', 'Close Plexiscript modal');
      closeBtnEl.textContent = '\u00d7';
      closeBtnEl.addEventListener('click', closePlexiscript);
      header.appendChild(closeBtnEl);
