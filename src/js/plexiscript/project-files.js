@@ -488,7 +488,7 @@ export function createProjectFiles(ctx) {
     panel.id = "plexiscript-stash-picker";
     var head = document.createElement("div");
     head.className = "plexiscript-overlay-head";
-    head.innerHTML = "<span>Open from PlexiStash</span>";
+    head.innerHTML = '<span role="heading" aria-level="2">Open from PlexiStash</span>';
     var closeBtn = document.createElement("button");
     closeBtn.type = "button";
     closeBtn.className = "icon-btn";
