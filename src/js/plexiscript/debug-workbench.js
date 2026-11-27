@@ -239,7 +239,7 @@ export function createDebugWorkbench(ctx) {
     panel.id = 'plexiscript-debug-workbench';
     panel.innerHTML =
       '<div class="plexiscript-overlay-head">' +
-        '<strong>Debug workbench</strong>' +
+        '<strong role="heading" aria-level="2">Debug workbench</strong>' +
         '<span class="ps-wb-summary"></span>' +
         '<button type="button" class="icon-btn ps-wb-close" aria-label="Close debug workbench">\u00d7</button>' +
       '</div>' +
