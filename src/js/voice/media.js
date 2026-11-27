@@ -68,7 +68,7 @@ _setupVoiceUI() {
                     <button class="voice-btn" id="voice-screen-btn" title="Share Screen" aria-label="Share Screen" aria-pressed="false">
                         <i class="ph ph-monitor"></i>
                     </button>
-                    <button class="voice-btn" id="voice-fullscreen-btn" title="Fullscreen Video" aria-label="Fullscreen Video">
+                    <button class="voice-btn" id="voice-fullscreen-btn" title="Fullscreen Video" aria-label="Fullscreen Video" aria-pressed="false">
                         <i class="ph ph-arrows-out"></i>
                     </button>
                     <button class="voice-btn danger" id="voice-disconnect-btn" title="Disconnect" aria-label="Disconnect">
@@ -88,6 +88,10 @@ _setupVoiceUI() {
             document.getElementById('voice-disconnect-btn')?.addEventListener('click', () => this.leaveChannel());
             document.getElementById('voice-ptt-btn')?.addEventListener('click', () => this.togglePttMode());
             document.getElementById('voice-fullscreen-btn')?.addEventListener('click', () => this.toggleVideoFullscreen());
+            // Fullscreen is a toggle: keep its pressed state (and icon-only
+            // name) in sync with the real fullscreen element, including exits
+            // via Esc or the browser UI, not just clicks on this button.
+            document.addEventListener('fullscreenchange', () => this._syncVoiceFullscreenBtn());
         }
 
         // Video container
@@ -98,6 +102,19 @@ _setupVoiceUI() {
             videoContainer.className = 'voice-video-container hidden';
             document.querySelector('.content-area')?.appendChild(videoContainer);
         }
+    },
+
+_syncVoiceFullscreenBtn() {
+        const btn = document.getElementById('voice-fullscreen-btn');
+        if (!btn) return;
+        const container = document.getElementById('voice-video-container');
+        const active = Boolean(container && document.fullscreenElement && document.fullscreenElement === container);
+        btn.setAttribute('aria-pressed', String(active));
+        // Keep the icon-only accessible name in sync so a pressed toggle does
+        // not keep announcing the action that starts fullscreen again.
+        const label = active ? 'Exit fullscreen video' : 'Fullscreen Video';
+        btn.setAttribute('aria-label', label);
+        btn.title = label;
     },
 
 _emitVoiceState() {
