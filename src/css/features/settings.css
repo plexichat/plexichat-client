@@ -1239,3 +1239,21 @@ body.settings-page .onetime-hint {
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
 }
+
+/* ==================== Known Devices action group ====================
+   Settings > Sessions renders each known device with
+   `<div class="device-actions">` wrapping the Rename / Forget buttons
+   (src/js/settings/sessions/devices.js). Every other hook on that row
+   (`.session-item`, `.session-info`, `.session-device`, `.session-details`,
+   `.device-trusted`) had a committed rule, but `.device-actions` did not:
+   the two buttons sat as loose inline-blocks with no gap and were shoved
+   around by a long, user-renamed device name instead of staying one pinned
+   group. Mirror the passkey action group already in this file: a
+   shrink-proof flex row with a token gap. Geometry only -- no new colour
+   or hard-coded token. */
+.device-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    flex-shrink: 0;
+}
