@@ -34,6 +34,7 @@ import { css } from "@codemirror/lang-css";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { inertDialogSiblings } from "./ui/dialog-inert.js";
 import { setEditorModalHidden } from "./artifact-editor-modal-aria.js";
+import { syncEditorLiveStatus } from "./artifact-editor-live-aria.js";
 
 var ArtifactEditor = (function () {
     "use strict";
@@ -309,13 +310,13 @@ var ArtifactEditor = (function () {
         const who = actorId != null && String(actorId) !== String(me && me.id)
             ? "Remote edit received"
             : "Saved locally";
-        badge.textContent = who;
+        syncEditorLiveStatus(badge, who);
         badge.className = "artifact-editor-live active";
         // Auto-fade the live indicator.
         if (badge._timer) clearTimeout(badge._timer);
         badge._timer = setTimeout(() => {
             badge.className = "artifact-editor-live";
-            badge.textContent = "";
+            syncEditorLiveStatus(badge, "");
         }, 2500);
     }
 
@@ -698,7 +699,7 @@ var ArtifactEditor = (function () {
         }
         const live = $(MODAL_ID + "-live");
         if (live) {
-            live.textContent = "";
+            syncEditorLiveStatus(live, "");
             live.className = "artifact-editor-live";
         }
 
