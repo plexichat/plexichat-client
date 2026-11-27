@@ -11,6 +11,7 @@
 
 import { announceDataExportStatus, clearDataExportStatus, syncDataExportLiveOwner } from './data-export-live-status.js';
 import { openModal, closeModal } from '../../ui/modal.js';
+import { flagFieldError, clearFieldError } from '../../app/form-field-errors.js';
 
 // One poll loop at a time; re-entering the panel must not stack intervals.
 let dataExportPollTimer = null;
@@ -440,6 +441,9 @@ export async function setupDataExport() {
         // a repeated failed attempt is announced again rather than deduped.
         syncDataExportLiveOwner();
         clearDataExportStatus();
+        // A retry must not keep the password flagged invalid or described by
+        // a stale error from the previous failed attempt.
+        clearFieldError('data-export-password', 'data-export-error');
         const password = document.getElementById('data-export-password')?.value;
         const format = document.getElementById('data-export-format')?.value || 'json';
         const submitBtn = form.querySelector('button[type="submit"]');
@@ -459,7 +463,17 @@ export async function setupDataExport() {
                 } else if (result.error.code === 403) {
                     msg = 'Incorrect password. Please try again.';
                 }
-                if (error) error.textContent = msg;
+                if (result.error.code === 403) {
+                    // Wrong password is a field-level validation failure. The
+                    // old code wrote straight to #data-export-error, leaving
+                    // #data-export-password unflagged, undescribed and focused
+                    // on Submit. Go through the shared helper so the error is
+                    // linked + announced + focused; keep the polite mirror
+                    // below for parity with the other async error paths.
+                    flagFieldError('data-export-password', 'data-export-error', msg);
+                } else {
+                    if (error) error.textContent = msg;
+                }
                 // The visible error element has no live region; mirror the
                 // same localizable copy into the persistent polite region so
                 // assistive tech learns the request failed.
