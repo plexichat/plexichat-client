@@ -533,6 +533,7 @@ export function openMailMergePopover(anchor, editor) {
     result.setAttribute("tabindex", "0");
     result.setAttribute("role", "region");
     result.setAttribute("aria-label", "Mail merge results");
+    result.setAttribute("aria-live", "polite");
     container.appendChild(result);
 
     function parseSource(raw) {
