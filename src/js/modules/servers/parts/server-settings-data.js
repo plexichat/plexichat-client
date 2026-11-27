@@ -46,6 +46,7 @@ import {
 // every unban. Importing this installs window.BoundedList (same pattern as the
 // audit-log, bot-directory and scheduled-message lists).
 import '../../../ui/bounded-list.js';
+import { getDateTimeFormatter } from '../../../ui/format.js';
 
 // In-flight server moderation mutations (currently unban), keyed to the
 // signed-in account so a same-tab account switch cannot inherit another
@@ -196,6 +197,32 @@ function inviteExpiryMs(value) {
     return Number.isFinite(parsed) ? parsed : 0;
 }
 
+/**
+ * Shared, bounded formatter for the invite-list expiry label.
+ *
+ * Each invite row used to call Date#toLocaleString() for its expiry, which
+ * allocates a fresh Intl.DateTimeFormat per row, per render. Reloading the
+ * tab (or revoking one invite) rebuilt the whole list, so N rows paid for N
+ * formatter builds even when the labels were identical. The label is a pure
+ * function of the instant plus the page-lifetime locale/timezone, so only
+ * the immutable formatter is shared: every row still passes its own value to
+ * .format(), and the bounded cache (ui/format.js) caps retention.
+ */
+const INVITE_EXPIRY_FORMAT_KIND = 'server-invite-expiry';
+// ECMA-402 ToDateTimeOptions("date", "any"): a bare toLocaleString() fills in
+// these seven fields as "numeric", keeping output byte-identical in every locale.
+const INVITE_EXPIRY_FORMAT_OPTIONS = Object.freeze({
+    year: 'numeric', month: 'numeric', day: 'numeric',
+    hour: 'numeric', minute: 'numeric', second: 'numeric',
+});
+
+/** Format an invite expiry (epoch ms) exactly as the old per-row call did. */
+export function formatInviteExpiry(expiryMs) {
+    const date = new Date(expiryMs);
+    if (Number.isNaN(date.getTime())) return 'Invalid Date';
+    return getDateTimeFormatter(INVITE_EXPIRY_FORMAT_KIND, INVITE_EXPIRY_FORMAT_OPTIONS).format(date);
+}
+
 async function loadServerInvites(serverId) {
     const list = document.getElementById('server-invites-list');
     if (!list) return;
@@ -240,7 +267,7 @@ async function loadServerInvites(serverId) {
         // Support the boolean flag, the timestamp form and the legacy alias.
         const isRevoked = Boolean(invite.revoked ?? invite.revoked_at ?? invite.is_revoked);
         const expiryText = expiryMs
-            ? `Expires: ${new Date(expiryMs).toLocaleString()}`
+            ? `Expires: ${formatInviteExpiry(expiryMs)}`
             : 'No expiry';
         const stateLabel = isRevoked ? 'Revoked' : (isExpired ? 'Expired' : '');
         return `
