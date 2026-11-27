@@ -112,6 +112,8 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
 
     const title = document.createElement('strong');
     title.className = 'plexistash-title';
+    title.setAttribute('role', 'heading');
+    title.setAttribute('aria-level', '2');
     title.textContent = item.title || 'Untitled item';
     toolbar.appendChild(title);
 
