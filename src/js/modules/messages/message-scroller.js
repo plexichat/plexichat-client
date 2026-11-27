@@ -136,7 +136,23 @@ window.MessageScroller = window.MessageScroller || (function() {
                     }
                 });
             }
+            // Both controls are born with `.hidden` (opacity:0 / pointer-events:none).
+            // A class-only suppression still reads as an actionable button to assistive
+            // tech, so mirror that initial visual state into the accessibility tree.
+            this.setAffordanceHidden(bottom, bottom.classList.contains("hidden"));
+            this.setAffordanceHidden(jump, jump.classList.contains("hidden"));
             return { bottom, jump };
+        },
+
+        // Keep the CSS-only `.hidden` suppression and the accessibility tree in step.
+        // Native disabled removes the invisible control from the tab order; the
+        // mirrored aria-disabled states the reason explicitly for screen readers.
+        setAffordanceHidden(btn, hidden) {
+            if (!btn) return;
+            btn.classList.toggle("hidden", hidden);
+            btn.disabled = hidden;
+            if (hidden) btn.setAttribute("aria-disabled", "true");
+            else btn.removeAttribute("aria-disabled");
         },
 
         // Pure derivation of the "first unread" anchor from live state. Nothing is
@@ -171,10 +187,10 @@ window.MessageScroller = window.MessageScroller || (function() {
                 )
                 : null;
             if (target) {
-                affordances.jump.classList.remove("hidden");
+                this.setAffordanceHidden(affordances.jump, false);
                 return true;
             }
-            affordances.jump.classList.add("hidden");
+            this.setAffordanceHidden(affordances.jump, true);
             return false;
         },
 
@@ -205,7 +221,7 @@ window.MessageScroller = window.MessageScroller || (function() {
                 if (nearBottom) {
                     const scrollBtn = document.getElementById("scroll-to-bottom-btn");
                     if (scrollBtn) {
-                        scrollBtn.classList.add("hidden");
+                        this.setAffordanceHidden(scrollBtn, true);
                         const countEl = scrollBtn.querySelector(".new-messages-count");
                         if (countEl) {
                             countEl.textContent = "";
@@ -226,7 +242,7 @@ window.MessageScroller = window.MessageScroller || (function() {
                         }
                     }
                 } else {
-                    document.getElementById("scroll-to-bottom-btn")?.classList.remove("hidden");
+                    this.setAffordanceHidden(document.getElementById("scroll-to-bottom-btn"), false);
                 }
 
                 // Keep the jump-to-unread control in step with the live read marker
