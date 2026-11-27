@@ -342,3 +342,34 @@
     font-weight: var(--weight-medium);
     line-height: var(--leading-snug);
 }
+
+/* ==================== Active Self / Personal Notes Row ==================== */
+/* src/js/friends/index.js adds `.active` to the Personal Notes row built by
+   createSelfItem() — a `.friend-item.self-item` — whenever
+   `AppState.currentChannel?.channel_type === 'notes'` (via
+   `selfItem.classList.add('active')`). That selected state had no rule anywhere
+   in the committed cascade: `.channel-item.active` does not match this row and
+   there is no bare `.active` rule, so the active row rendered identically to an
+   inactive one. Give it a token-backed selected wash plus a bold friend name —
+   a non-colour cue that survives greyscale — while the layout-neutral inset
+   accent bar from `.self-item` stays untouched. The three-class selector keeps
+   this above `body.theme-next .friend-item` in the cascade. */
+.friend-item.self-item.active {
+    background: var(--surface-selected);
+    color: var(--text-primary);
+}
+
+.friend-item.self-item.active .friend-name {
+    font-weight: var(--weight-bold);
+}
+
+/* forced-colors collapses the author `--surface-selected` wash to Canvas, so
+   redraw the selection with system colours and a HighlightText edge. */
+@media (forced-colors: active) {
+    .friend-item.self-item.active {
+        background: Highlight;
+        color: HighlightText;
+        outline: 2px solid HighlightText;
+        outline-offset: -2px;
+    }
+}
