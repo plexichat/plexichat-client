@@ -111,6 +111,9 @@ export function createVcsPanel(ctx) {
     closeBtn.focus();
     var pre = document.createElement("pre");
     pre.className = "plexiscript-diff-view";
+    pre.setAttribute("tabindex", "0");
+    pre.setAttribute("role", "region");
+    pre.setAttribute("aria-label", "Uncommitted changes diff");
     pre.textContent = renderDiffText(ops || []) || "(no changes since the last commit)";
     panel.appendChild(pre);
   }
@@ -190,6 +193,9 @@ export function createVcsPanel(ctx) {
     closeBtn.focus();
     var pre = document.createElement("pre");
     pre.className = "plexiscript-diff-view";
+    pre.setAttribute("tabindex", "0");
+    pre.setAttribute("role", "region");
+    pre.setAttribute("aria-label", "Commit diff");
     pre.textContent = renderDiffText(ops);
     panel.appendChild(pre);
   }
