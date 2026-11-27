@@ -861,7 +861,19 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    /* WCAG 1.4.10 reflow: the selection bar is a header variant of the
+       file-manager collection pane. createStashHome() mounts the "N selected"
+       counter beside .plexistash-selection-actions, which holds four
+       icon+label command buttons (Download / Pin / Delete / Clear). The main
+       pane narrows to ~76px inside the 232px-sidebar grid at 320px / 200%
+       zoom; with a fixed 10px gap and no wrapping the counter and the action
+       cluster could not stack, so the buttons broke alignment against the
+       counter. Let both rows wrap onto token-spaced lines, keeping one row
+       whenever they fit; each labelled segment stays a single line. Geometry
+       only: colours, type, padding and the segment set are unchanged. */
+    flex-wrap: wrap;
+    column-gap: var(--space-3);
+    row-gap: var(--space-xs);
     padding: 6px 12px;
     border-bottom: 1px solid var(--border);
     background: var(--accent-soft);
@@ -876,8 +888,15 @@
 .plexistash-selection-actions {
     display: flex;
     align-items: center;
-    gap: 2px;
     flex-wrap: wrap;
+    column-gap: var(--space-3xs);
+    row-gap: var(--space-3xs);
+}
+
+/* Keep each header segment atomic while the two rows wrap (geometry only). */
+.plexistash-selectionbar [data-stash-selection-text],
+.plexistash-selectionbar .plexistash-selection-actions > * {
+    white-space: nowrap;
 }
 
 .plexistash-items {
