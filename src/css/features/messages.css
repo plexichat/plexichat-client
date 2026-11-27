@@ -534,6 +534,9 @@ body.compact-mode .message-avatar {
   font-weight: 600;
   color: var(--accent);
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .reply-content {
