@@ -9,6 +9,7 @@ import { removeFriend } from './actions/friendship.js';
 import { blockUser } from './actions/blocking.js';
 import { showUserProfile } from './profile/index.js';
 import { openModal, closeModal } from '../ui/modal.js';
+import { flagFieldError, clearFieldError } from '../app/form-field-errors.js';
 
 /**
  * Show context menu for a friend/relationship item
@@ -73,6 +74,7 @@ export function showReportUserModal(userId, username = null) {
                     <div class="form-group">
                         <label for="report-user-reason">Reason</label>
                         <input type="text" id="report-user-reason" class="form-input" placeholder="Brief reason for report" maxlength="500">
+                        <small id="report-user-reason-error" class="field-error" role="alert" aria-live="assertive"></small>
                     </div>
                     <div class="form-group">
                         <label for="report-user-details">Additional Details (optional)</label>
@@ -107,6 +109,7 @@ export function showReportUserModal(userId, username = null) {
     document.getElementById("report-user-category").value = "harassment";
     document.getElementById("report-user-reason").value = "";
     document.getElementById("report-user-details").value = "";
+    clearFieldError('report-user-reason', 'report-user-reason-error');
 
     const submitBtn = document.getElementById("submit-user-report-btn");
     submitBtn.onclick = () => submitUserReport(modal);
@@ -119,12 +122,14 @@ export function showReportUserModal(userId, username = null) {
  * @param {HTMLElement} modal - Report modal element
  */
 export async function submitUserReport(modal) {
+    clearFieldError('report-user-reason', 'report-user-reason-error');
     const userId = modal.dataset.userId;
     const category = document.getElementById("report-user-category").value;
     const reason = document.getElementById("report-user-reason").value.trim();
     const details = document.getElementById("report-user-details").value.trim();
 
     if (!reason) {
+        flagFieldError('report-user-reason', 'report-user-reason-error', 'Please provide a reason for the report');
         window.showToast("Please provide a reason for the report", "error");
         return;
     }
