@@ -248,3 +248,16 @@
 .notification-error p {
     margin: 0;
 }
+
+/* The fetch-error row rendered by notifications.js carries a
+   `.notification-retry` button alongside the error copy. This file owns every
+   other notification-dropdown rule, but the retry action had no rule of its
+   own: it fell back to generic button styling with no notification-specific
+   treatment, so in the 360px dropdown it could squeeze against the error copy.
+   Keep it a compact, centred, non-shrinking control using design tokens; the
+   shared `.btn.btn-secondary` look stays untouched. */
+.notification-retry {
+    align-self: center;
+    flex-shrink: 0;
+    min-width: var(--space-12);
+}
