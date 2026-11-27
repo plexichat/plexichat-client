@@ -652,15 +652,15 @@ var PlexiJoin = window.PlexiJoin || {
             </div>
         `;
 
-        document.body.appendChild(modal);
-
-        // Remember the trigger before the focus move below: removing the modal
-        // also removes its focused Close button, which would leave keyboard
-        // focus on <body> instead of the member row that opened this profile.
+        // Remember the trigger before focus moves into the modal: removing the
+        // modal also removes its focused Close button, which would otherwise
+        // leave keyboard focus on <body> instead of the opening member row.
         const activeBeforeProfile = typeof document.activeElement !== 'undefined'
             ? document.activeElement : null;
         const profileOpener = activeBeforeProfile && activeBeforeProfile !== document.body
             && activeBeforeProfile !== document.documentElement ? activeBeforeProfile : null;
+
+        document.body.appendChild(modal);
 
         // The federated member row that opens this profile sits far from
         // this body-appended modal in the Tab order. Land focus on the Close
