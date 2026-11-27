@@ -458,3 +458,17 @@
     flex: 1 1 auto;
     min-width: 0;
 }
+
+/* ==================== Inactive invite rows ==================== */
+/* renderInvites() and the revoke handler in
+   src/js/modules/servers/parts/server-settings-data.js tag revoked / expired
+   invites with `.is-inactive` on the `.invite-item` row. The committed cascade
+   styled `.invite-item`, `.invite-state.is-revoked` and `.invite-state.is-expired`
+   but had no rule for `.is-inactive`, so an inactive row kept the same surface
+   and weight as an active invite and read as still-live at a glance. Give it a
+   token-backed quiet surface plus a dashed outline as a non-colour shape cue;
+   the row geometry and the small status chip stay untouched. */
+.invite-item.is-inactive {
+    background: var(--bg-tertiary);
+    border: 1px dashed var(--border);
+}
