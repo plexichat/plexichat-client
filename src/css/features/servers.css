@@ -384,6 +384,19 @@
     white-space: nowrap;
 }
 
+/* ==================== AutoMod rules table reflow ==================== */
+/* WCAG 1.4.10: `rule.name` is server-controlled and may arrive as a single
+   unbreakable token. The rules table had no CSS of its own, so the default
+   auto table layout used that token as the Name column's min-content width:
+   the table grew past the settings pane and the Edit/Delete controls in the
+   Actions column were pushed off the visible area, forcing two-dimensional
+   scrolling to reach them. Give long names a wrap opportunity inside their
+   cell so the table stays within its pane and the row actions stay reachable.
+   Geometry only -- colours, type and spacing are untouched. */
+.settings-table td {
+    overflow-wrap: anywhere;
+}
+
 /* ==================== Webhooks ==================== */
 .webhooks-list {
     display: grid;
