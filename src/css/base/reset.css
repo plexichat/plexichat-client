@@ -108,6 +108,19 @@ h1, h2, h3, h4, h5, h6 {
     }
 }
 
+
+/* ----- JS-applied "unavailable" state ---------------------------------
+   Suite app tiles (app-cards.js / home-view.js) and permission-matrix
+   cells (sharing.js) receive `.is-unavailable` from JS when the item
+   cannot be activated. The reset above forces `color: inherit` on form
+   controls, so these elements had no intrinsic disabled ink in normal
+   themes. Mute their ink and boundary with existing tokens; the
+   forced-colors blocks below still win for genuinely disabled controls. */
+.is-unavailable {
+    color: var(--text-muted);
+    border-color: var(--border-strong);
+}
+
 /* ----- Forced-colors focus for visually-hidden native controls ----------
    Settings switches and the theme/accent/layout choice cards keep their
    native checkbox/radio in the tab order but clip it to 1px, drawing the
