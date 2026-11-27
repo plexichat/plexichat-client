@@ -9,6 +9,7 @@
  */
 
 import { button, el, icon } from './dom.js';
+import { syncSectionCount } from './section-count-aria.js';
 
 /**
  * @typedef {Object} Board
@@ -286,7 +287,8 @@ export function renderBoardSection({
     section.dataset.section = id || '';
     const head = el('div', 'plexiboard-section-head');
     head.append(icon(iconName), el('h3', '', label || 'Boards'));
-    const count = el('span', 'plexiboard-section-count', String(boards.length));
+    const count = el('span', 'plexiboard-section-count');
+    syncSectionCount(count, label || 'Boards', boards.length);
     head.appendChild(count);
     section.appendChild(head);
 
