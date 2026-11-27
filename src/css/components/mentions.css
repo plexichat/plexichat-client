@@ -79,7 +79,7 @@
     padding: 0 4px;
     border-radius: 4px;
     background: rgb(var(--accent-rgb), 0.3);
-    color: var(--accent);
+    color: var(--accent-ink);
     font-weight: 500;
     cursor: pointer;
     transition: var(--transition);
