@@ -87,6 +87,23 @@ export function normalizePresenceStatus(status) {
 }
 
 /**
+ * Accessible name for the avatar presence dot in a member row. The dot is an
+ * otherwise empty <span> whose state is carried only by colour (plus a CSS
+ * shape cue), so assistive tech announces nothing. Derive the text alternative
+ * solely from the already-allowlisted presence class, never from raw input.
+ * @param {string} status one of PRESENCE_STATUSES
+ * @returns {string} readable status label
+ */
+export function presenceDotLabel(status) {
+    switch (status) {
+        case 'online': return 'Online';
+        case 'idle': return 'Idle';
+        case 'dnd': return 'Do Not Disturb';
+        default: return 'Offline';
+    }
+}
+
+/**
  * Derive (with guards) the escaped / validated values a member row needs.
  * Memoized as one row per distinct (displayName, status, rawColor) triple so a
  * burst of re-renders over an unchanged roster computes each row once.

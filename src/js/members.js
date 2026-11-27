@@ -13,6 +13,7 @@ import { syncMembersHeaderCount } from './members-header-count-aria.js';
 // on every miss; see ui/member-render-safety.js for the full rationale.
 import {
     normalizePresenceStatus,
+    presenceDotLabel,
     safeMemberRow,
 } from './ui/member-render-safety.js';
 // Statically imported escapers: `window.escapeHtml`, `window.escapeAttribute`
@@ -444,7 +445,7 @@ function createMemberItem(member, roleColorIndex) {
     item.innerHTML = `
         <div class="member-avatar" style="background: ${row.avatarColor}">
             <span class="avatar-initials">${row.initials}</span>
-            <span class="presence-dot ${row.presenceClass}"></span>
+            <span class="presence-dot ${row.presenceClass}" role="img" aria-label="${escapeAttribute(presenceDotLabel(row.presenceClass))}"></span>
         </div>
     `;
 
