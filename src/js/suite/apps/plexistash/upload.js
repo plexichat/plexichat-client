@@ -19,6 +19,7 @@
 
 import { uploadStashFile, uploadStashFileWithProgress } from '../../../api/stash.js';
 import { createUploadQueue, formatUploadSummary } from './upload-queue.js';
+import { syncUploadQueueCount } from './upload-count-aria.js';
 import { safeUploadFilename, safeUploadRelativePath } from './upload-path.js';
 
 export { safeUploadFilename, safeUploadRelativePath } from './upload-path.js';
@@ -151,7 +152,7 @@ function updateQueueCount() {
     if (!queueCountEl || !queueList) return;
     const rows = queueList.querySelectorAll('.plexistash-upload-row');
     const done = queueList.querySelectorAll('.plexistash-upload-row.is-done').length;
-    queueCountEl.textContent = rows.length ? `${done} of ${rows.length}` : '';
+    syncUploadQueueCount(queueCountEl, done, rows.length);
 }
 
 /**
