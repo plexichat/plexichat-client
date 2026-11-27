@@ -28,6 +28,36 @@ const SYSTEM_EVENT_ICONS = {
 const DEFAULT_SYSTEM_ICON = "ph-info";
 
 /**
+ * Attachment extension tables used by renderAttachment().
+ *
+ * Every message render maps over its attachments and calls renderAttachment()
+ * once per file (virtual-list scroll, reconnect, thread open). The five
+ * constant arrays used to be rebuilt on every call. Build them once, lazily,
+ * and share the read-only tables across calls: only .includes() reads them,
+ * so sharing cannot leak per-account state. A build counter is exposed so one
+ * build across many renders can be asserted deterministically.
+ */
+let _attachmentExtSets = null;
+export const attachmentExtSetsStats = { builds: 0 };
+export function getAttachmentExtSets() {
+    if (_attachmentExtSets === null) {
+        _attachmentExtSets = {
+            image: ["jpg", "jpeg", "png", "gif", "webp", "svg"],
+            video: ["mp4", "webm", "mov", "avi"],
+            audio: ["mp3", "wav", "ogg", "flac", "m4a"],
+            text: ["txt", "md", "json", "xml", "csv", "log", "ini", "cfg", "yaml", "yml", "html", "css", "js", "ts", "py", "java", "c", "cpp", "h", "hpp", "sh", "bat", "ps1", "sql", "rb", "go", "rs", "php"],
+            pdf: ["pdf"],
+        };
+        attachmentExtSetsStats.builds += 1;
+    }
+    return _attachmentExtSets;
+}
+export function clearAttachmentExtSets() {
+    _attachmentExtSets = null;
+    attachmentExtSetsStats.builds = 0;
+}
+
+/**
  * Build an id -> message lookup for reply references, once per render pass.
  *
  * Every row with `reply_to_id` used to run its own linear `.find()` over the
@@ -730,11 +760,7 @@ const MessageRenderer = {
      */
     renderAttachment(filename, url, hash = null, size = null) {
         const ext = filename.split(".").pop().toLowerCase();
-        const imageExts = ["jpg", "jpeg", "png", "gif", "webp", "svg"];
-        const videoExts = ["mp4", "webm", "mov", "avi"];
-        const audioExts = ["mp3", "wav", "ogg", "flac", "m4a"];
-        const textExts = ["txt", "md", "json", "xml", "csv", "log", "ini", "cfg", "yaml", "yml", "html", "css", "js", "ts", "py", "java", "c", "cpp", "h", "hpp", "sh", "bat", "ps1", "sql", "rb", "go", "rs", "php"];
-        const pdfExts = ["pdf"];
+        const { image: imageExts, video: videoExts, audio: audioExts, text: textExts, pdf: pdfExts } = getAttachmentExtSets();
         const resolvedUrl = this._normalizeMediaUrl(url);
 
         const downloadUrl = resolvedUrl + (resolvedUrl.includes("?") ? "&" : "?") + "download=1";
