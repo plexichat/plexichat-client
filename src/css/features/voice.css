@@ -398,3 +398,27 @@
         border: 1px solid CanvasText;
     }
 }
+
+
+/* ==================== Voice connection-quality states (theme tokens) ====== */
+/* `_updateParticipantQuality()` (src/js/voice/ui.js) paints each peer's
+   connection quality by writing bare CSS colour keywords -- `green`, `yellow`,
+   `red` -- straight into the dot's inline style, and the initial local/remote
+   participant rows in src/js/voice/media.js mount with `style="background:green"`.
+   `green` (#008000) is about 2.4:1 on the voice panel surface, under the 3:1
+   WCAG 1.4.11 non-text floor, and none of the three buckets tracks the active
+   theme. Bind every announced quality state (the `aria-label` the renderer
+   already keeps in sync with the bucket) to the existing success / warning /
+   danger tokens. `!important` is needed only to outrank the renderer's inline
+   fill; no JS, markup, geometry or other voice surface is changed. */
+.voice-quality-dot[aria-label="Connection quality: Good"] {
+    background: var(--success) !important;
+}
+
+.voice-quality-dot[aria-label="Connection quality: Fair"] {
+    background: var(--warning) !important;
+}
+
+.voice-quality-dot[aria-label="Connection quality: Poor"] {
+    background: var(--danger) !important;
+}
