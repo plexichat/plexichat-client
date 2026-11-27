@@ -26,6 +26,20 @@
     z-index: var(--z-modal-backdrop);
 }
 
+/* The federated Join panels (src/js/join.js) build the remote-profile modal
+   and the instance panel with a `.modal-backdrop` child and wire a click-to-
+   dismiss handler on it. Without a matching rule the backdrop collapsed to an
+   empty block, so the page behind the dialog stayed bright and the dialog text
+   lost contrast. Give it the same themed, token-backed scrim as .modal-overlay. */
+.modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgb(0, 0, 0, 0.55);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    z-index: var(--z-modal-backdrop);
+}
+
 /* ==================== Modal Content ==================== */
 .modal-content {
     position: relative;
