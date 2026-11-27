@@ -33,6 +33,13 @@ default:
   interruptible: true
 
 variables:
+  # Every artifact this pipeline stores expires after 30 days. Nothing consumes
+  # an artifact older than the run that produced it: the release links point at
+  # jobs/artifacts/<tag>/..., which rebuilds from the tagged commit, and the OTS
+  # proofs are pushed to the ci-output branch rather than read back from here
+  # (they used to sit at ``never``). Anything that still needs the bytes a month
+  # later is a release, and a release lives in the registry and the GitLab
+  # release, not in a job artifact.
   # Use direct Docker Hub image to avoid dependency proxy pull failures.
   NODE_IMAGE: node:22-slim
   # The musl twin, for every job whose work is node, apk and nothing glibc:
@@ -264,7 +271,7 @@ lint:pre-commit:
   artifacts:
     paths:
       - .cache/pre-commit
-    expire_in: 1 day
+    expire_in: 30 days
   needs: []
   # Blocking. This job was advisory, so the repository's only lint gate -- and,
   # because the hooks include detect-secrets, one of its two secret scanners --
@@ -449,7 +456,24 @@ security:checksums:
 # TEST STAGE (unit + bench + Playwright e2e)
 # =============================================================================
 
-# The four test jobs below share a resource group, so they never co-run.
+# The test jobs below fall into two resource groups, and the split is what keeps
+# a release tag from serialising its whole tail behind one job.
+#
+# e2e and bench share ``node-test-suite`` and still never co-run: those are the
+# two a busy box actually breaks (bench read 337s beside lint and sast against
+# 105s alone; e2e 737s beside the stage against 406s alone), and both are judged
+# by per-test/per-case budgets that measure the machine as much as the code.
+#
+# unit and formula_parity share ``node-test-suite-light`` instead. They used to
+# queue behind e2e, which is this pipeline's critical path: on tag #2753 e2e ran
+# 15:17:09-15:39:21 (1332s) while unit sat waiting for the lock, and then unit
+# (433s) and formula_parity (62s) ran one after the other, so the duration gate
+# could not start until 15:47:44 and the release ended at 15:49:18 -- nine and a
+# half minutes of test work whose only cost was waiting for e2e to finish.
+# Running them beside e2e leaves the gate waiting on e2e alone. The gate scales
+# each ceiling by that job's own calibration *and* its /proc/loadavg samples (see
+# performance:no_slow_tests), which is a measurement of the contention rather
+# than a rule against it.
 #
 # performance:no_slow_tests judges per-test wall clock against scaled ceilings,
 # and pipeline #2042 redded on
@@ -495,16 +519,12 @@ test:unit:
   extends: .alpine_node_base
   stage: test
   timeout: 30m
-  resource_group: node-test-suite
-  # Locked with the other three test jobs on purpose (``node-test-suite``)
-  # so a duration gate never measured a neighbour's load, and the cost was
-  # serialisation: pipeline #2501 ran unit 117s, formula 35s and bench 105s one
-  # after another before e2e could even start, so 257s of the pipeline was
-  # queueing. The gate scales each ceiling by that job's own calibration *and*
-  # its /proc/loadavg samples (see performance:no_slow_tests), which is a
-  # measurement of the contention rather than a rule against it. test:e2e and
-  # test:bench do take it again (see test:e2e): those two are the ones a busy box
-  # actually breaks, and only they serialise.
+  resource_group: node-test-suite-light
+  # Serialised with test:formula_parity, not with test:e2e (see the note above
+  # this stage). These two each run one or two node processes, so they fit
+  # beside e2e's two browser workers; queueing them behind the 22-minute job is
+  # what cost the release its tail. This job's own load samples still reach the
+  # gate, so a contended runner raises its ceilings instead of reddening a test.
   script:
     # Run the unit suite. The glob is left unquoted so the shell expands it
     # (Node 20's test runner does not expand globs itself); the spec reporter
@@ -540,12 +560,13 @@ test:unit:
     # four against 37.1s at two, wall clock 31s against 44s), so the cap trades
     # 13s of a job that takes minutes for a gate that tracks the code.
     #
-    # The cap is four now that the runner itself is capped (concurrent = 4 in
-    # the runner's config.toml). The reds above were the suite sharing the box
-    # with five other jobs; four files on a box carrying four jobs is the load
-    # the gate's calibration and load sampling are written for, and four is
-    # also the faster configuration on an otherwise idle box (wall clock 31s
-    # against 44s at two).
+    # The cap is two, for memory. Four files is the faster configuration on an
+    # idle box (wall clock 31s against 44s at two), but each co-resident file
+    # adds its entire resident set to the job and the ceilings above are CPU
+    # probes, so they cannot see it: a 13 GB box running the suite at node's
+    # default nine concurrent files swapped 24 GB and had to be starved by hand.
+    # Measured on six mid-weight files: 146 MB peak at one file, 350 MB at six,
+    # so two caps the job near twice a single file instead of nine times it.
     - mkdir -p test-results
     - |
       # nproc, not getconf: nproc respects the CPU affinity mask a container is
@@ -567,7 +588,7 @@ test:unit:
       # Plain ``if``s, not ``[ ... ] && X=``: a false test as the last command
       # of a script line returns non-zero and fails the job.
       if [ "$BUDGET" -gt "$CORES" ]; then BUDGET="$CORES"; fi
-      if [ "$BUDGET" -gt 4 ]; then BUDGET=4; fi
+      if [ "$BUDGET" -gt 2 ]; then BUDGET=2; fi
       if [ "$BUDGET" -lt 1 ]; then BUDGET=1; fi
       echo "unit suite: $CORES visible core(s), running --test-concurrency=$BUDGET"
       # Sample the box's load while the suite runs, one "<load> <cores>" line
@@ -593,7 +614,7 @@ test:unit:
     paths:
       - test-results/unit-junit.xml
       - test-results/unit-load.log
-    expire_in: 1 week
+    expire_in: 30 days
   needs: []
   allow_failure: false
 
@@ -674,8 +695,9 @@ test:formula_parity:
   stage: test
   image: ${ALPINE_NODE_IMAGE}
   timeout: 15m
-  # Same lock as test:unit: see the note there.
-  resource_group: node-test-suite
+  # Same lock as test:unit: the two lightweight jobs serialise with each other
+  # and run beside test:e2e.
+  resource_group: node-test-suite-light
   variables:
     PLEXICHAT_REQUIRE_SERVER: "1"
   before_script:
@@ -704,7 +726,7 @@ test:formula_parity:
     when: always
     paths:
       - test-results/formula-parity-junit.xml
-    expire_in: 1 week
+    expire_in: 30 days
   needs: []
   allow_failure: false
 
@@ -712,7 +734,7 @@ test:bench:
   extends: .alpine_node_base
   stage: test
   timeout: 1h
-  # Its junit report is judged by the same gate. Same lock as test:unit: a
+  # Its junit report is judged by the same gate. Same lock as test:e2e: a
   # per-case budget measures the machine as much as the code, and this job read
   # 337s beside lint and sast against 105s alone. The budget is also scaled by
   # the load it measured (budgetFactor), for the case where the box is busy.
@@ -726,7 +748,7 @@ test:bench:
     when: always
     paths:
       - test-results/bench-junit.xml
-    expire_in: 1 week
+    expire_in: 30 days
   needs: []
   allow_failure: false
 
@@ -740,8 +762,10 @@ test:e2e:
   # The lock is what keeps this job honest, and it is the only thing that ever
   # did: 406s with the box to itself (#2501), 737s beside the rest of the stage
   # (#2511), 752s with the whole stage up (#2509), 755s with only lint and sast
-  # still running (#2510). The four test jobs share node-test-suite, so they run
-  # one at a time and each pays its solo cost -- 663s of the 690s pipeline.
+  # still running (#2510). test:bench shares this lock, so the two still run one
+  # at a time and each pays its solo cost; test:unit and test:formula_parity left
+  # it for node-test-suite-light, so they run beside this job instead of waiting
+  # for it to finish.
   #
   # Five attempts to overlap them all measured worse, because these jobs are
   # CPU-bound on an 8-core runner: the overlap inflates each one by more than it
@@ -878,7 +902,7 @@ test:e2e:
     when: always
     paths:
       - test-results/
-    expire_in: 7 days
+    expire_in: 30 days
   needs: []
   allow_failure: false
 
@@ -979,7 +1003,7 @@ performance:no_slow_tests:
     when: always
     paths:
       - test-durations.json
-    expire_in: 1 week
+    expire_in: 30 days
   allow_failure: false
 
 # =============================================================================
@@ -1052,7 +1076,7 @@ metrics:trend:
     paths:
       - index.html
       - ci-metrics.jsonl
-    expire_in: 1 year
+    expire_in: 30 days
   allow_failure: true
 
 # =============================================================================
@@ -1089,7 +1113,7 @@ build:vite:
       - dist/
       - dist.zip
       - dist.zip.sha256
-    expire_in: 90 days
+    expire_in: 30 days
   needs: []
   allow_failure: false
 
@@ -1155,7 +1179,7 @@ ots:timestamp_commit:
   artifacts:
     paths:
       - ots-proofs/
-    expire_in: never
+    expire_in: 30 days
   rules:
     - if: $CI_COMMIT_BRANCH == "master"
     - if: '$CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+(?:(a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?(?:\+.+)?$/'
@@ -1340,6 +1364,11 @@ docker:cleanup_old_images:
     # Without this override the script died on "fetch failed" before it could
     # even try to authenticate, so the retention job never deleted anything.
     CI_API_V4_URL: "http://gitlab.plexichat.com/api/v4"
+  # Housekeeping reads the registry, not a job result: left to stage ordering it
+  # waited for the whole test stage and ran last (pipeline #2753 started it at
+  # 15:48:29, after the duration gate), so it added its 21s to the tail of the
+  # release for no ordering reason at all.
+  needs: []
   rules:
     - if: '$CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+(?:(a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?(?:\+.+)?$/'
   script:
@@ -1359,7 +1388,12 @@ release:create_release:
   interruptible: false
   stage: release
   timeout: 30m
-  image: curlimages/curl:latest
+  # node, because the checksum verifier that decides what this release
+  # publishes is a node script, and curl, because the release is created
+  # through the API. This job was a curl-only image, where `node` is not on
+  # PATH: the verifier exited 127 and the release was never created -- the
+  # tag pipeline failed, so nothing shipped unverified, but nothing shipped.
+  image: ${ALPINE_NODE_IMAGE}
   variables:
     CI_API_V4_URL: "http://gitlab.plexichat.com/api/v4"
   rules:
@@ -1371,6 +1405,8 @@ release:create_release:
   # and the tag would still ship. Verify scripts/ before trusting the verifier.
   before_script:
     - !reference [.script_guard, script]
+    # The alpine node image carries node and busybox, not curl.
+    - apk add --no-cache curl
   script:
     # dist.zip arrives from build:vite; verify its sha256 sidecar before
     # putting it in a release users download.
@@ -1414,6 +1450,12 @@ create_merge_request:
   stage: request-merge
   timeout: 20m
   image: alpine:latest
+  # The job decides everything from the tag and the API -- it reads no artifact
+  # from the tests -- yet with no needs it waited for the whole pipeline and
+  # opened the merge request in its final 25 seconds. Auto-merge still waits for
+  # this pipeline to succeed, so opening it at the start merges nothing that has
+  # not passed.
+  needs: []
   variables:
     # The runner reaches this GitLab over the LAN on http -- that is what its
     # clone_url is set to, and why every job can clone -- while https:// is
@@ -1471,8 +1513,28 @@ create_merge_request:
         echo "FATAL: could not read the tags on ${CI_COMMIT_SHA}" >&2
         exit 1
       }
-      RELEASE_TAG=$(echo "$TAGS" | jq -r '.[].name' \
-        | grep -E '^\d+\.\d+\.\d+(?:(a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?(?:\+.+)?$' | head -n 1 || true)
+      # BusyBox grep rejects the non-capturing groups this pattern used to
+      # carry: it answered "Repetition not preceded by valid expression",
+      # RELEASE_TAG came out empty, and this job printed "Nothing to release"
+      # and exited 0 on every tag pipeline after it moved to alpine:latest -- so
+      # dev was never merged into master (629 commits behind at the time of
+      # writing). jq's regex engine takes the pattern as written, and jq is
+      # already a dependency here.
+      RELEASE_TAG=$(echo "$TAGS" | jq -r '
+        [.[].name]
+        | map(select(test("^[0-9]+\\.[0-9]+\\.[0-9]+([abrc][0-9]+)?((\\.post|\\.dev)[0-9]+)*(\\+.+)?$")))
+        | first // empty')
+      # The silent-skip arm below is what hid the broken filter for weeks. A tag
+      # that starts like a release, on a commit the filter then rejected, means
+      # the filter is broken again: fail by name instead of reporting a release
+      # that does not exist.
+      if [ -z "$RELEASE_TAG" ] \
+         && echo "$TAGS" | jq -r '.[].name' | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+'; then
+        echo "FATAL: ${CI_COMMIT_SHA} carries release-shaped tags but none matched" >&2
+        echo "the release pattern; the tag filter in this job is broken." >&2
+        echo "Tags on this commit: $(echo "$TAGS" | jq -r '[.[].name] | join(", ")')" >&2
+        exit 1
+      fi
       if [ -z "$RELEASE_TAG" ]; then
         echo "No release tag <stage>.<major>.<minor>-<build> on ${CI_COMMIT_SHA}."
         echo "Tags on this commit: $(echo "$TAGS" | jq -r '[.[].name] | join(", ")')"
