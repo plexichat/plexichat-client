@@ -1172,3 +1172,25 @@ body.settings-page .onetime-hint {
     background: var(--bg-tertiary);
     color: var(--text-primary);
 }
+
+/* ==================== Passkeys list load-error state ==================== */
+/* loadPasskeys() (src/js/settings/security/passkeys.js and the mirrored
+   src/js/modules/settings/settings-sessions.js) paints a refused fetch into
+   `<p class="text-danger">Failed to load passkeys.</p>`. `.text-danger` had no
+   rule anywhere in the committed cascade, so the failure rendered as plain
+   body text inside #passkey-list -- visually indistinguishable from the
+   honest "No passkeys registered yet" empty state beside it. Scope one
+   treatment to that panel: themed error ink, a token-backed tint and a
+   dashed outline as a non-colour shape cue. Tokens only; the shared empty
+   state and unsupported-browser copy stay untouched. */
+#passkey-list .text-danger {
+    display: block;
+    margin: 0;
+    padding: var(--space-sm) var(--space-md);
+    color: var(--error);
+    border: 1px dashed color-mix(in srgb, var(--error) 45%, var(--border));
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--error) 6%, transparent);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+}
