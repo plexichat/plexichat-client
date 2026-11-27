@@ -450,7 +450,7 @@ var ArtifactsPane = (function () {
       const result = await window.PlexiAPI.getArtifacts(filters);
       if (result && result.error) {
         if (listEl) {
-          listEl.innerHTML = `<div class="artifacts-empty">Failed to load: ${escapeHtmlText(result.error.message || "error")}</div>`;
+          listEl.innerHTML = `<div class="artifacts-empty artifacts-load-error">Failed to load: ${escapeHtmlText(result.error.message || "error")}</div>`;
         }
         uiState.loading = false;
         return;
@@ -463,7 +463,7 @@ var ArtifactsPane = (function () {
       renderList();
     } catch {
       if (listEl) {
-        listEl.innerHTML = '<div class="artifacts-empty">Failed to load artifacts.</div>';
+        listEl.innerHTML = '<div class="artifacts-empty artifacts-load-error">Failed to load artifacts.</div>';
       }
     } finally {
       uiState.loading = false;

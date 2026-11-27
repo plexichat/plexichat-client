@@ -1231,3 +1231,19 @@
         border: 2px solid CanvasText;
     }
 }
+
+
+/* ── artifacts panel load-error state ───────────────────────────────────── */
+/* loadArtifacts() painted the refused (`result.error`) and thrown-error
+   branches with the same bare `.artifacts-empty` class as "Loading artifacts…"
+   and the quiet empty panel, so a failed backend read exactly like a transient
+   or empty pane. Both failure branches now emit `.artifacts-load-error`; give
+   it themed error ink, a quiet token-backed error surface and a dashed outline
+   as a non-colour shape cue. Tokens only, and two-class specificity so the
+   shared empty-panel layout in utilities/helpers.css cannot override the ink. */
+.artifacts-empty.artifacts-load-error {
+    color: var(--error);
+    border: 1px dashed color-mix(in srgb, var(--error) 45%, var(--border));
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--error) 6%, transparent);
+}
