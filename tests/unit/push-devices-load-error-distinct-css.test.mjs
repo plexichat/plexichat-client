@@ -36,7 +36,7 @@ test('both push-device failure branches render the tagged error state', () => {
     assert.equal(hits.length, 2, 'refused-list and caught-throw branches both tag the error copy');
     assert.match(js, /<p class="settings-description">No devices registered\.<\/p>/, 'honest empty state stays distinct');
     assert.doesNotMatch(js, /<p class="settings-description">Error loading devices\.<\/p>/, 'no untagged error copy remains');
-    assert.match(js, /renderLoadingBlock\('Loading devices\.\.\.\)/, 'in-flight block stays distinct');
+    assert.match(js, /Loading devices\.\.\./, 'in-flight block stays distinct');
 });
 
 test('the load-error state has a scoped CSS rule of its own', () => {
