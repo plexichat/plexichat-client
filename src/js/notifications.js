@@ -649,6 +649,22 @@ var NotificationManager = window.NotificationManager || {
         // path, including the hidden/zero state, so the accessible name can
         // never go stale while the visible chip still shows a count.
         const unread = this.unreadCount;
+        // loadNotifications() re-runs on reconnect/focus/poll and duplicate
+        // gateway frames re-enter addServerNotification(); both repaint this
+        // badge with an identical unread count. The chip is a pure function of
+        // that count, so skip all three writes when an identical repaint finds
+        // the live node still painted. The key lives on the element so a
+        // rebuilt badge cannot reuse it; cleared text, a cleared label or a
+        // flipped hidden class forces a full repaint.
+        const visibleText = unread > 0 ? (unread > 99 ? '99+' : unread) : '0';
+        const label = `${unread} unread notification${unread === 1 ? '' : 's'}`;
+        const hidden = unread <= 0;
+        const signature = JSON.stringify([String(visibleText), label, hidden]);
+        if (badge._badgeRenderKey === signature
+            && badge.textContent === String(visibleText)
+            && badge.getAttribute('aria-label') === label
+            && badge.classList.contains('hidden') === hidden) return;
+        badge._badgeRenderKey = signature;
         badge.setAttribute('aria-label', `${unread} unread notification${unread === 1 ? '' : 's'}`);
         if (unread > 0) {
             badge.textContent = unread > 99 ? '99+' : unread;
