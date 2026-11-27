@@ -448,3 +448,31 @@
     font-size: 0.8125rem;
     color: var(--text-muted);
 }
+
+/* ==================== Onboarding preset-card info ==================== */
+/* loadOnboardingPresets() in server-settings-data.js wraps each preset's name
+   and blurb in `.feature-preset-info`, while the onboarding-grid render path
+   uses `.feature-preset-name` / `.feature-preset-desc`. The info wrapper had no
+   CSS rule anywhere in the committed cascade, so its <h4>/<p> fell back to UA
+   defaults and the preset name/blurb ran together with body text instead of
+   matching the compact, token-styled sibling cards. Give it the same themed
+   type scale and a shrinkable column; tokens only, no hard-coded colour. */
+.feature-preset-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.feature-preset-info h4 {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 0;
+}
+
+.feature-preset-info p {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    margin: 0;
+}
