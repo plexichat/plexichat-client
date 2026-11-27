@@ -412,6 +412,16 @@ export function installDataPanels(ctx) {
     run.textContent = 'Goal Seek';
     const stage = document.createElement('div');
     stage.className = 'plexisum-solver-stage';
+    // The stage is rewritten with a failure reason or a computed result on
+    // every run. Keep ONE polite status region mounted before the first run
+    // so AT hears each outcome; the writes below compare text first so an
+    // identical re-run cannot re-announce stale copy.
+    const outcome = document.createElement('p');
+    outcome.className = 'plexisum-panel-hint';
+    outcome.setAttribute('role', 'status');
+    outcome.setAttribute('aria-live', 'polite');
+    outcome.setAttribute('aria-atomic', 'true');
+    stage.appendChild(outcome);
     body.append(setCell, toValue, byCell, run, stage);
 
     let lastResult = null;
@@ -439,16 +449,15 @@ export function installDataPanels(ctx) {
             guess: Number.isFinite(guess) ? guess : 0,
         });
         if (result.error) {
-            stage.textContent = result.error;
+            stage.replaceChildren(outcome);
+            if (outcome.textContent !== result.error) outcome.textContent = result.error;
             lastResult = null;
             return;
         }
         lastResult = { ...result, inputRow: inputAddr.row, inputColumn: inputAddr.column };
-        stage.innerHTML = '';
-        const summary = document.createElement('p');
-        summary.className = 'plexisum-panel-hint';
-        summary.textContent = `${byCell.value} → ${Number(result.value).toPrecision(12)} · result ${Number(result.residual + Number(toValue.value)).toPrecision(12)} · ${result.iterations} iteration${result.iterations === 1 ? '' : 's'}`;
-        stage.appendChild(summary);
+        stage.replaceChildren(outcome);
+        const summaryText = `${byCell.value} → ${Number(result.value).toPrecision(12)} · result ${Number(result.residual + Number(toValue.value)).toPrecision(12)} · ${result.iterations} iteration${result.iterations === 1 ? '' : 's'}`;
+        if (outcome.textContent !== summaryText) outcome.textContent = summaryText;
         const apply = document.createElement('button');
         apply.type = 'button';
         apply.className = 'btn btn-secondary btn-sm';
@@ -488,6 +497,16 @@ export function installDataPanels(ctx) {
     run.textContent = 'Solve';
     const stage = document.createElement('div');
     stage.className = 'plexisum-solver-stage';
+    // The stage is rewritten with a failure reason or a computed result on
+    // every run. Keep ONE polite status region mounted before the first run
+    // so AT hears each outcome; the writes below compare text first so an
+    // identical re-run cannot re-announce stale copy.
+    const outcome = document.createElement('p');
+    outcome.className = 'plexisum-panel-hint';
+    outcome.setAttribute('role', 'status');
+    outcome.setAttribute('aria-live', 'polite');
+    outcome.setAttribute('aria-atomic', 'true');
+    stage.appendChild(outcome);
     body.append(objectiveCell, direction, variables, lower, upper, run, stage);
 
     let lastResult = null;
@@ -525,16 +544,15 @@ export function installDataPanels(ctx) {
             upper: parseBounds(upper.value),
         });
         if (result.error) {
-            stage.textContent = result.error;
+            stage.replaceChildren(outcome);
+            if (outcome.textContent !== result.error) outcome.textContent = result.error;
             return;
         }
         lastResult = { ...result, variableAddrs, maximize };
-        stage.innerHTML = '';
-        const summary = document.createElement('p');
-        summary.className = 'plexisum-panel-hint';
+        stage.replaceChildren(outcome);
         const best = maximize ? -result.value : result.value;
-        summary.textContent = `${maximize ? 'Maximum' : 'Minimum'} ${Number(best).toPrecision(12)} after ${result.iterations} iteration${result.iterations === 1 ? '' : 's'}`;
-        stage.appendChild(summary);
+        const summaryText = `${maximize ? 'Maximum' : 'Minimum'} ${Number(best).toPrecision(12)} after ${result.iterations} iteration${result.iterations === 1 ? '' : 's'}`;
+        if (outcome.textContent !== summaryText) outcome.textContent = summaryText;
         const list = document.createElement('ul');
         list.className = 'plexisum-grant-list';
         result.point.forEach((value, i) => {
@@ -590,6 +608,16 @@ export function installDataPanels(ctx) {
     run.textContent = 'Compute';
     const stage = document.createElement('div');
     stage.className = 'plexisum-data-table-stage';
+    // The stage is rewritten with a failure reason or a computed result on
+    // every run. Keep ONE polite status region mounted before the first run
+    // so AT hears each outcome; the writes below compare text first so an
+    // identical re-run cannot re-announce stale copy.
+    const outcome = document.createElement('p');
+    outcome.className = 'plexisum-panel-hint';
+    outcome.setAttribute('role', 'status');
+    outcome.setAttribute('aria-live', 'polite');
+    outcome.setAttribute('aria-atomic', 'true');
+    stage.appendChild(outcome);
     body.append(mode, formulaCell, inputCell, rowInput, colInput, values, run, stage);
 
     const syncVisibility = () => {
@@ -652,14 +680,15 @@ export function installDataPanels(ctx) {
             });
         }
         if (result.error) {
-            stage.textContent = result.error;
+            stage.replaceChildren(outcome);
+            if (outcome.textContent !== result.error) outcome.textContent = result.error;
     _lastGrid = null;
             return;
         }
         const grid = result.headers ? [result.headers, ...result.rows] : result.rows;
         _lastGrid = grid;
-        stage.innerHTML = '';
-        stage.appendChild(api.renderTable(grid));
+        outcome.textContent = '';
+        stage.replaceChildren(outcome, api.renderTable(grid));
         const insert = document.createElement('button');
         insert.type = 'button';
         insert.className = 'btn btn-secondary btn-sm';
