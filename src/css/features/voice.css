@@ -300,6 +300,22 @@
 
 .search-health-note.hidden { display: none; }
 
+/* Message-search failure state. The error branch in
+   src/js/modules/messages/message-ui.js paints "Search is unavailable" with
+   the shared `.empty-state` layout, so without this modifier its muted ink
+   read exactly like the ordinary "No messages found." empty state -- a failed
+   backend was visually indistinguishable from zero results. Themed error ink
+   and a quiet, token-backed error surface; the shared layout is untouched. */
+.search-error-state {
+    border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--border));
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--danger) 6%, transparent);
+}
+
+.search-error-state p {
+    color: var(--danger);
+}
+
 /* ==================== Voice recorder status row (composer) ============ */
 /* showVoiceRecorder() (src/js/features/voice/index.js) appends this panel to
    #message-input-container. Its five classes had no CSS rule anywhere: the

@@ -786,7 +786,7 @@ window.MessageUI = window.MessageUI || (function () {
                         if (!isCurrent()) return;
                         hideElementLoading(container);
                         container.setAttribute('aria-busy', 'false');
-                        setSafeInnerHtml(container, `<div class="empty-state"><p>${escapeHtml(SEARCH_ERROR_MESSAGE)}</p></div>`);
+                        setSafeInnerHtml(container, `<div class="empty-state search-error-state"><p>${escapeHtml(SEARCH_ERROR_MESSAGE)}</p></div>`);
                         // No result count to announce on failure; drop any
                         // stale count so it is never read out with the error.
                         clearSearchResultsStatus();
