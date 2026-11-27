@@ -143,7 +143,7 @@ export function renderConflictDialog({
     dialog.setAttribute('role', 'alertdialog');
     dialog.setAttribute('aria-modal', 'true');
     dialog.setAttribute('aria-labelledby', 'plexisuite-conflict-title');
-    const title = document.createElement('h4');
+    const title = document.createElement('h2');
     title.id = 'plexisuite-conflict-title';
     title.textContent = 'Move conflict';
     const message = document.createElement('p');

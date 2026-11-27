@@ -93,7 +93,7 @@ test('describeConflict and renderConflictDialog expose an accessible alertdialog
     assert.equal(labelId, 'plexisuite-conflict-title');
     const title = dialog.querySelector('#' + labelId);
     assert.ok(title, 'aria-labelledby target is rendered');
-    assert.equal(title.tagName.toLowerCase(), 'h4');
+    assert.equal(title.tagName.toLowerCase(), 'h2');
     assert.match(title.textContent, /Move conflict/);
     assert.match(dialog.querySelector('p').textContent, /Duplicate/);
     const buttons = [...dialog.querySelectorAll('button')];
