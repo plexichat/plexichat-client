@@ -226,12 +226,14 @@ export async function setupDataExport() {
     async function refreshList() {
         if (!list) return;
         list.innerHTML = `<div class="data-export-hint">${renderMenuLoading('Loading your exports...')}</div>`;
+        hint?.classList.remove('data-export-load-error');
         try {
             const result = await PlexiAPI.getDataExports();
             if (result?.error) {
                 list.innerHTML = '';
                 if (hint) {
                     hint.textContent = result.error.message || 'Failed to load exports.';
+                    hint.classList.add('data-export-load-error');
                 }
                 return;
             }
@@ -240,13 +242,17 @@ export async function setupDataExport() {
             updateRateLimitHint(requests);
         } catch (err) {
             list.innerHTML = '';
-            if (hint) hint.textContent = 'Failed to load exports.';
+            if (hint) {
+                hint.textContent = 'Failed to load exports.';
+                hint.classList.add('data-export-load-error');
+            }
             console.error('Failed to refresh data exports:', err);
         }
     }
 
     function updateRateLimitHint(requests) {
         if (!hint) return;
+        hint.classList.remove('data-export-load-error');
         const nowSec = Math.floor(Date.now() / 1000);
         const oneDayAgo = nowSec - 86400;
         const recent = requests.find(

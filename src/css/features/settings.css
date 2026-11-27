@@ -1216,3 +1216,26 @@ body.settings-page .onetime-hint {
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
 }
+
+/* ==================== Data-export list load-error state ==================== */
+/* setupDataExport()/refreshList() (src/js/settings/account/data-export.js)
+   writes a failed getDataExports() request into #data-export-rate-limit-info,
+   the same node that carries the benign rate-limit guidance and the
+   "no exports yet" copy. With no class of its own, "Failed to load exports."
+   rendered in the same muted ink and layout as ordinary copy -- an error
+   state with no distinct treatment. Both the API-refusal and throw branches
+   now tag that node with `.data-export-load-error`; give it themed error ink,
+   a token-backed tint and a dashed outline as a non-colour shape cue. Tokens
+   only; the in-flight loading hint, the honest empty state and settled export
+   rows stay untouched. */
+#data-export-rate-limit-info.data-export-load-error {
+    display: block;
+    margin-top: var(--space-xs);
+    padding: var(--space-sm) var(--space-md);
+    color: var(--error);
+    border: 1px dashed color-mix(in srgb, var(--error) 45%, var(--border));
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--error) 6%, transparent);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+}
