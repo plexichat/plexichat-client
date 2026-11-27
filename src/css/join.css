@@ -294,9 +294,13 @@
     border-radius: 50%;
 }
 
+/* The bare amber (#faa61a) on a 15% amber wash measured ~1.6:1 in the
+   light theme, so a pending Join read as inert text. Route the ink
+   through the theme-aware warning token (the same in-progress ink the
+   voice status row uses); dark theme keeps its bright amber. */
 .Join-status.pending {
     background: rgb(250, 166, 26, 0.15);
-    color: #faa61a;
+    color: var(--warning);
 }
 
 .Join-status.broken {
