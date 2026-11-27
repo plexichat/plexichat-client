@@ -233,6 +233,16 @@ export function createUploadTaskRow(task, handlers = {}) {
     state.className = 'plexistash-upload-state';
     state.setAttribute('role', 'status');
     state.setAttribute('aria-live', 'polite');
+    // The percentage advances on every progress event. Keep it in a child
+    // with role=timer / aria-live=off so the parent status region announces
+    // the stable label once instead of re-reading "1%", "2%", ... per tick.
+    const stateMessage = document.createElement('span');
+    stateMessage.className = 'plexistash-upload-state-message';
+    const stateValue = document.createElement('span');
+    stateValue.className = 'plexistash-upload-state-value';
+    stateValue.setAttribute('role', 'timer');
+    stateValue.setAttribute('aria-live', 'off');
+    state.append(stateMessage, stateValue);
 
     const track = document.createElement('span');
     track.className = 'plexistash-upload-bar-track';
@@ -271,7 +281,13 @@ export function createUploadTaskRow(task, handlers = {}) {
         const failed = t.status === UPLOAD_STATUS.failed;
         state.setAttribute('role', failed ? 'alert' : 'status');
         state.setAttribute('aria-live', failed ? 'assertive' : 'polite');
-        state.textContent = uploadStatusLabel(t);
+        const label = uploadStatusLabel(t);
+        // Only the in-flight percentage changes rapidly. Route it into the
+        // aria-live=off timer child; the parent's live text stays the stable
+        // "Uploading…" label, announced once instead of on every percent.
+        const isTicking = t.status === UPLOAD_STATUS.uploading && t.progress > 0;
+        stateMessage.textContent = isTicking ? '' : label;
+        stateValue.textContent = isTicking ? label : '';
         bar.style.width = `${clampPercent(t.progress)}%`;
 
         pause.hidden = t.status !== UPLOAD_STATUS.uploading && t.status !== UPLOAD_STATUS.queued;
