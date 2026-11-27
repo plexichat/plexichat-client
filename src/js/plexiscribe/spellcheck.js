@@ -50,9 +50,36 @@ export function clearSpellcheckCache() {
 
 /**
  * Normalize a word for dictionary lookup.
+ *
+ * normalize() runs once for every token of every spellcheckText() call (proofing
+ * panel scans and popover spell-check passes). The /[^a-z']/g literal used to
+ * compile a fresh RegExp on each token. Build it lazily once and share it: the
+ * pattern is a pure constant keyed on nothing, and the raw word is still
+ * normalized on every call. String.replace() with a global expression always
+ * starts at offset zero; lastIndex is reset on access too so no exec state can
+ * leak to any other consumer. This is a separate pattern from the already
+ * hoisted word-token regex (getTokenizerRegex).
  */
-function normalize(word) {
-    return String(word).toLowerCase().replace(/[^a-z']/g, '');
+let _normalizeRegex = null;
+export const normalizeRegexStats = { builds: 0 };
+
+export function getNormalizeRegex() {
+    if (_normalizeRegex === null) {
+        _normalizeRegex = /[^a-z']/g;
+        normalizeRegexStats.builds += 1;
+    }
+    _normalizeRegex.lastIndex = 0;
+    return _normalizeRegex;
+}
+
+/** Diagnostics/maintenance seam: drop the shared regex and reset its counter. */
+export function clearNormalizeRegex() {
+    _normalizeRegex = null;
+    normalizeRegexStats.builds = 0;
+}
+
+export function normalize(word) {
+    return String(word).toLowerCase().replace(getNormalizeRegex(), '');
 }
 
 /**
