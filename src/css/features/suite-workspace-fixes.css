@@ -970,3 +970,55 @@
 .psch-find-error:empty {
     display: none;
 }
+
+/* ── 12. Full-page suite workspace export menu ──────────────────────────
+ * renderExportDropdown() in src/js/suite/shared/workspace-header.js mounts
+ * this markup in the header of every full-page suite workspace (Scribe /
+ * Script / Board). None of `.plexisuite-export-dropdown`,
+ * `.plexisuite-export-menu` or `.plexisuite-export-item` had a rule anywhere
+ * in the committed cascade: the format buttons were bare native buttons with
+ * no theme surface or ink, and the role="menu" row expanded the header inline
+ * instead of overlaying its trigger. Theme tokens only; the existing `.hidden`
+ * utility remains the single open/closed switch (hence the :not(.hidden)
+ * guard on display). */
+.plexisuite-export-dropdown {
+    position: relative;
+}
+
+.plexisuite-export-menu {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    z-index: var(--z-dropdown);
+    min-width: max-content;
+    margin-top: var(--space-2xs);
+    padding: var(--space-2xs);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-secondary);
+    box-shadow: var(--shadow-menu);
+}
+
+.plexisuite-export-menu:not(.hidden) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2xs);
+}
+
+.plexisuite-export-item {
+    width: 100%;
+    padding: var(--space-2xs) var(--space-sm);
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    font-size: var(--text-xs);
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.plexisuite-export-item:is(:hover, :focus-visible) {
+    border-color: var(--accent);
+    color: var(--accent-ink);
+}
