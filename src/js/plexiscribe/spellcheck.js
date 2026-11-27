@@ -71,9 +71,33 @@ function skipToken(word) {
  * Tokenize text into words with positions.
  * @returns {Array<{word:string, start:number, end:number}>}
  */
+// tokenize() runs for every text node on each proofing-panel scan and every
+// popover spell-check pass, so the same word-token pattern used to be compiled
+// anew on every call. Build the /g expression lazily once and share it; reset
+// lastIndex on every access so the exec() loop below never carries scan state
+// into the next call. No user data is captured by the regex itself, and the
+// word guards/suggestion memo still run on the raw tokens as before.
+let _tokenizeRegex = null;
+export const tokenizerRegexStats = { builds: 0 };
+
+export function getTokenizerRegex() {
+    if (_tokenizeRegex === null) {
+        _tokenizeRegex = /[A-Za-z]+(?:'[A-Za-z]+)?/g;
+        tokenizerRegexStats.builds += 1;
+    }
+    _tokenizeRegex.lastIndex = 0;
+    return _tokenizeRegex;
+}
+
+/** Diagnostics/maintenance seam: drop the shared regex and reset the counter. */
+export function clearTokenizerRegex() {
+    _tokenizeRegex = null;
+    tokenizerRegexStats.builds = 0;
+}
+
 export function tokenize(text) {
     const out = [];
-    const re = /[A-Za-z]+(?:'[A-Za-z]+)?/g;
+    const re = getTokenizerRegex();
     let m;
     while ((m = re.exec(String(text == null ? '' : text))) !== null) {
         out.push({ word: m[0], start: m.index, end: m.index + m[0].length });
