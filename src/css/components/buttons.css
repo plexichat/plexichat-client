@@ -608,3 +608,17 @@ body.theme-next .modal-header:has(.close-btn, .icon-btn, .modal-close) {
 .toggle-password .hidden {
     display: none;
 }
+
+/* ==================== Join-server button: success state ====================
+   The in-message "Join Server" action (`.btn.btn-primary.btn-sm.join-server-btn`,
+   rendered by MessageParser.renderServerInviteEmbed) gets `.success` added at
+   runtime by messages.js / message-parser.js once `joinServer()` resolves and
+   its label becomes "Joined!". No rule in the cascade targeted that state, so
+   the completed action kept the primary accent fill and still read as an
+   actionable invite. Give the state the same token-backed success fill/ink as
+   the `.btn-success` variant. Selector specificity (two classes) outranks
+   `.btn-primary`, so the base and sibling variants are untouched. */
+.join-server-btn.success {
+    background: var(--color-success);
+    color: var(--bg-primary);
+}
