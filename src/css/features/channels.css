@@ -381,3 +381,80 @@
 .thread-load-error p {
     color: var(--error);
 }
+
+/* ==================== Threads pane / thread detail drawer ====================
+   showThreadsPane()/openThread() in src/js/features/thread.js mount
+   `<aside class="threads-pane">` / `<aside class="thread-drawer">` into
+   `.app-container` and toggle `.open` to show/hide them. None of those panel
+   classes — nor their header/list/messages/form/action-bar children — had a
+   rule anywhere in the committed cascade, and no `.open` state existed, so
+   both sat as unpositioned boxes in the app flex row and the JS show/hide
+   toggle was a no-op. Give them a fixed, token-styled right-hand panel with an
+   explicit hidden/open state. Reply-row (.thread-msg*) and load-error
+   (.thread-load-error) styling stay in their own, already-scoped section. */
+.threads-pane, .thread-drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: var(--z-sidebar);
+    display: none;
+    flex-direction: column;
+    width: min(360px, 100vw);
+    background: var(--bg-secondary);
+    border-left: 1px solid var(--border);
+    box-shadow: var(--shadow-lg);
+    overflow: hidden;
+}
+
+.threads-pane.open, .thread-drawer.open {
+    display: flex;
+}
+
+.threads-pane-header, .thread-drawer-header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    flex: 0 0 auto;
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--border);
+    color: var(--text-primary);
+}
+
+.threads-pane-header h3, .thread-drawer-header h3 {
+    margin: 0;
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    overflow-wrap: anywhere;
+}
+
+.threads-list, .thread-messages {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.threads-pane-footer, .thread-actions-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    flex: 0 0 auto;
+    padding: var(--space-3) var(--space-4);
+    border-top: 1px solid var(--border);
+}
+
+.thread-form {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex: 0 0 auto;
+    padding: var(--space-3) var(--space-4);
+    border-top: 1px solid var(--border);
+}
+
+.thread-form .form-input {
+    flex: 1 1 auto;
+    min-width: 0;
+}
