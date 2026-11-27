@@ -44,7 +44,7 @@ export function createVcsWorkbench(ctx) {
     // rewritten alongside the text in updateMessageUI().
     panel.innerHTML =
       '<div class="plexiscript-overlay-head">' +
-        '<strong>Local version control</strong>' +
+        '<strong role="heading" aria-level="2">Local version control</strong>' +
         '<span class="ps-vcs-summary"></span>' +
         '<button type="button" class="icon-btn ps-vcs-close" aria-label="Close VCS workbench">\u00d7</button>' +
       '</div>' +
@@ -56,9 +56,9 @@ export function createVcsWorkbench(ctx) {
           '<button type="button" class="btn btn-primary btn-sm ps-vcs-commit">Commit staged</button>' +
         '</div>' +
       '</div>' +
-      '<div class="ps-vcs-section ps-vcs-staged"><h4>Staged changes</h4><div class="ps-vcs-file-list"></div></div>' +
-      '<div class="ps-vcs-section ps-vcs-unstaged"><h4>Unstaged changes</h4><div class="ps-vcs-file-list"></div></div>' +
-      '<div class="ps-vcs-section ps-vcs-history"><h4>History</h4><div class="ps-vcs-history-list"></div></div>';
+      '<div class="ps-vcs-section ps-vcs-staged"><h3>Staged changes</h3><div class="ps-vcs-file-list"></div></div>' +
+      '<div class="ps-vcs-section ps-vcs-unstaged"><h3>Unstaged changes</h3><div class="ps-vcs-file-list"></div></div>' +
+      '<div class="ps-vcs-section ps-vcs-history"><h3>History</h3><div class="ps-vcs-history-list"></div></div>';
     document.body.appendChild(panel);
 
     panel.querySelector('.ps-vcs-close').addEventListener('click', close);
@@ -174,6 +174,8 @@ export function createVcsWorkbench(ctx) {
     head.className = 'plexiscript-overlay-head';
     var heading = document.createElement('strong');
     heading.textContent = title;
+    heading.setAttribute('role', 'heading');
+    heading.setAttribute('aria-level', '2');
     head.appendChild(heading);
     if (subtitle) {
       var sub = document.createElement('span');
