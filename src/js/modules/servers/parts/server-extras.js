@@ -225,6 +225,7 @@ async function loadServerStickersForSettings(serverId) {
         deleteBtn.className = 'delete-emoji-btn';
         deleteBtn.innerHTML = '<i class="ph ph-trash"></i>';
         deleteBtn.title = 'Delete Sticker';
+        deleteBtn.setAttribute('aria-label', 'Delete sticker');
         deleteBtn.onclick = async (e) => {
             e.stopPropagation();
             if (confirm(`Delete sticker "${sticker.name}"?`)) {
