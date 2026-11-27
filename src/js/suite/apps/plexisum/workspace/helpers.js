@@ -111,20 +111,51 @@ function columnIndexFromLabel(letters) {
 }
 
 /**
+ * buildFillSeries() -> shiftFormulaReferences() -> formulaReferences() runs
+ * once per filled row, and formulaDelta() scans both seed formulas to infer
+ * the step. formulaReferences() used to compile a fresh /g cell-reference
+ * scanner -- plus two more expressions for the identifier guards -- on every
+ * one of those calls. Build the three fixed expressions once, lazily, and
+ * share them. The getter resets the global scanner's lastIndex so no exec
+ * state can leak between calls; only one bounded bundle is ever created.
+ */
+let _formulaRefRegexes = null;
+export const formulaRefRegexStats = { builds: 0 };
+
+export function getFormulaRefRegexes() {
+    if (_formulaRefRegexes === null) {
+        _formulaRefRegexes = {
+            refs: /(\$?)([A-Za-z]{1,3})(\$?)(\d+)/g,
+            badBefore: /[A-Za-z0-9_.$]/,
+            badAfter: /[A-Za-z0-9_.]/,
+        };
+        formulaRefRegexStats.builds += 1;
+    }
+    _formulaRefRegexes.refs.lastIndex = 0;
+    return _formulaRefRegexes;
+}
+
+/** Diagnostics/maintenance seam: drop the shared regexes and reset the counter. */
+export function clearFormulaRefRegexes() {
+    _formulaRefRegexes = null;
+    formulaRefRegexStats.builds = 0;
+}
+
+/**
  * Locate A1-style references in a formula (including Sheet!A1 and ranges).
  * References embedded in identifiers such as LOG10 are skipped.
  */
 function formulaReferences(formula) {
     const text = String(formula);
     const refs = [];
-    const pattern = /(\$?)([A-Za-z]{1,3})(\$?)(\d+)/g;
+    const { refs: pattern, badBefore, badAfter } = getFormulaRefRegexes();
     let match;
     while ((match = pattern.exec(text)) !== null) {
         const before = match.index > 0 ? text[match.index - 1] : '';
         const after = text[match.index + match[0].length] || '';
         // A name directly followed by "(" is a function (e.g. LOG10), not a
         // cell reference; identifiers/numbers around it are not refs either.
-        if (/[A-Za-z0-9_.$]/.test(before) || /[A-Za-z0-9_.]/.test(after) || after === '(') continue;
+        if (badBefore.test(before) || badAfter.test(after) || after === '(') continue;
         refs.push({
             index: match.index,
             length: match[0].length,
