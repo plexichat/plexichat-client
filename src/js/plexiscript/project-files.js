@@ -151,6 +151,19 @@ export function createProjectFiles(ctx) {
             if (moved) moved.focus();
           }
         });
+        // The clickable label span has no keyboard equivalent of its own, so
+        // expose Enter/Space activation on the focusable tab host. This runs
+        // the same switchActiveFile() state path as a pointer click, then
+        // restores focus to the freshly re-rendered tab (renderFileTabs
+        // replaces every tab node on each render).
+        tab.addEventListener("keydown", function (activateEvent) {
+          if (activateEvent.key !== "Enter" && activateEvent.key !== " ") return;
+          activateEvent.preventDefault();
+          activateEvent.stopPropagation();
+          switchActiveFile(file.id);
+          var activated = tabs.querySelector('[data-file-id="' + file.id + '"]');
+          if (activated) activated.focus();
+        });
         var dirty = document.createElement("span");
         dirty.className = "plexiscript-file-tab-dirty" + (file.dirty ? " visible" : "");
         dirty.title = "Unsaved changes";
