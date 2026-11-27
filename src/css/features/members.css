@@ -463,3 +463,18 @@
 .member-list-retry {
     align-self: flex-start;
 }
+
+/* ==================== Profile status: offline ==================== */
+/* openProfileModal() in src/js/members.js paints the presence label as
+   `profile-status ${status}`; normalizePresenceStatus() can yield `offline`
+   (and does for any unknown or absent presence value), but the cascade only
+   carried .profile-status.online / .idle / .dnd rules. An offline user's
+   label therefore kept the base `--text-secondary` ink — the same as
+   ordinary text — with no de-emphasis, unlike every other offline surface in
+   this stylesheet (offline presence dot, offline member name) which uses
+   `--text-muted`. Supply the one missing state rule with that same existing
+   token so offline reads consistently as an inactive state. All other
+   presence colours and the label's layout are untouched. */
+.profile-status.offline {
+    color: var(--text-muted);
+}
