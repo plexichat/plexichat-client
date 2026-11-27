@@ -790,6 +790,16 @@ var ArtifactPanel = (function () {
     if (record.state === PANEL_STATE.MINIMIZED) {
       restorePanel(panelId);
     }
+    // The artifact card / Suite "open in window" trigger that opens this
+    // body-appended dialog lives outside it in DOM order. Without an explicit
+    // move, focus stays on the trigger and keyboard users cannot reach the
+    // dialog's controls or dismiss it. Land focus on the named Close control
+    // when a floating (non-embedded) panel opens; embedded panels keep their
+    // host's focus model.
+    if (!record.embedded) {
+      var closeBtn = record.element.querySelector(".artifact-panel-close");
+      if (closeBtn && typeof closeBtn.focus === "function") closeBtn.focus();
+    }
   }
 
   function closePanel(panelId) {
