@@ -59,6 +59,43 @@ export function clearMarkdownCache() {
     markdownCache.clear();
 }
 
+/**
+ * Placeholder-restoration regexes for renderMarkdownUncached(). Every
+ * uncached render (each new message, every virtual-list scroll pass that
+ * evicted the memo, reconnect, thread reopen, quote) compiled three fresh
+ * global RegExp objects from the sentinel namespace. The namespace and the
+ * three patterns are pure constants, so build them lazily exactly once and
+ * share the single set. Only three fixed expressions are ever created, so
+ * the set is bounded; no user value is ever stored as a key. The sentinel
+ * is generated once per session (never emitted in finished HTML), so this
+ * cannot weaken the escaping guards that run on every render.
+ */
+const MARKDOWN_NS = 'MDSENT' + Math.random().toString(36).slice(2) + '_';
+let _markdownPlaceholderRegexes = null;
+export const markdownPlaceholderRegexStats = { builds: 0 };
+
+export function getMarkdownPlaceholderRegexes() {
+    if (_markdownPlaceholderRegexes === null) {
+        _markdownPlaceholderRegexes = Object.freeze({
+            inline: new RegExp(`${MARKDOWN_NS}I(\\d+)${MARKDOWN_NS}`, 'g'),
+            block: new RegExp(`${MARKDOWN_NS}B(\\d+)${MARKDOWN_NS}`, 'g'),
+            link: new RegExp(`${MARKDOWN_NS}L(\\d+)${MARKDOWN_NS}`, 'g'),
+        });
+        markdownPlaceholderRegexStats.builds += 1;
+    }
+    // These are global regexes. String.prototype.replace resets lastIndex
+    // itself, but reset here too so the shared objects never carry exec
+    // state into any other consumer.
+    for (const rx of Object.values(_markdownPlaceholderRegexes)) rx.lastIndex = 0;
+    return _markdownPlaceholderRegexes;
+}
+
+/** Diagnostics/maintenance seam: drop the shared regexes and reset the counter. */
+export function clearMarkdownPlaceholderRegexes() {
+    _markdownPlaceholderRegexes = null;
+    markdownPlaceholderRegexStats.builds = 0;
+}
+
 /** True when the user asked the OS to minimise non-essential motion. */
 function prefersReducedMotion() {
     return typeof window !== 'undefined'
@@ -119,7 +156,8 @@ export function renderMarkdown(text, options) {
  * HTML escaping and markdown pass below; only the final HTML is memoized.
  */
 function renderMarkdownUncached(text) {
-    const NS = 'MDSENT' + Math.random().toString(36).slice(2) + '_';
+    const NS = MARKDOWN_NS;
+    const ph = getMarkdownPlaceholderRegexes();
 
     // Extract links before HTML escaping to avoid double-escaping URLs
     // and to prevent bold/italic/strikethrough from corrupting URLs.
@@ -265,13 +303,13 @@ function renderMarkdownUncached(text) {
     flushList();
 
     let html = out.join("");
-    html = html.replace(new RegExp(`${NS}I(\\d+)${NS}`, 'g'), (m, i) => {
+    html = html.replace(ph.inline, (m, i) => {
         return inlineCode[+i] != null ? `<code class="md-inline-code">${inlineCode[+i]}</code>` : '';
     });
-    html = html.replace(new RegExp(`${NS}B(\\d+)${NS}`, 'g'), (m, i) => {
+    html = html.replace(ph.block, (m, i) => {
         return codeBlocks[+i] != null ? `<pre class="md-code-block" tabindex="0"><code>${codeBlocks[+i]}</code></pre>` : '';
     });
-    html = html.replace(new RegExp(`${NS}L(\\d+)${NS}`, 'g'), (m, i) => {
+    html = html.replace(ph.link, (m, i) => {
         const link = links[+i];
         if (!link) return '';
         return `<a href="${escapeAttribute(link.url)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(link.label)} (opens in a new tab)">${escapeHtml(link.label)}</a>`;
