@@ -426,6 +426,30 @@ window.MessageState = window.MessageState || (function() {
                 const olderMessages = result;
                 olderMessages.sort((a, b) => a.created_at - b.created_at);
 
+                // A re-render rebuilds #messages-list from scratch, destroying the
+                // node the reader had focused. Capture it before the paint so
+                // keyboard/screen-reader users keep their place after older
+                // messages are prepended.
+                const list = document.getElementById("messages-list");
+                const active = document.activeElement;
+                const focusedRow = active && list && typeof list.contains === 'function' && list.contains(active)
+                    ? active : null;
+                const focusedMsgId = focusedRow
+                    ? (focusedRow.dataset?.messageId
+                        || (typeof focusedRow.closest === 'function'
+                            ? focusedRow.closest('.message')?.dataset?.messageId
+                            : null))
+                    : null;
+                const firstNewId = olderMessages[0]?.id;
+                const findRow = (id) => {
+                    if (id == null || !list || typeof list.querySelectorAll !== 'function') return null;
+                    const rows = list.querySelectorAll('.message');
+                    for (const row of rows) {
+                        if (String(row.dataset?.messageId) === String(id)) return row;
+                    }
+                    return null;
+                };
+
                 // Merge and update state
                 const combined = [...olderMessages, ...messages];
                 AppState.messages[channelId] = combined;
@@ -457,6 +481,21 @@ window.MessageState = window.MessageState || (function() {
                         if (grew || frames >= MAX_ANCHOR_FRAMES) {
                             container.scrollTop =
                                 scrollTopBefore + (container.scrollHeight - scrollHeightBefore);
+
+                            // Move focus back into the freshly built list. Keep the
+                            // reader on the same message when possible; if the
+                            // trigger was not a row (e.g. the Load-older button),
+                            // land on the first newly loaded message instead.
+                            // preventScroll preserves the anchor applied above.
+                            if (focusedRow) {
+                                const target = findRow(focusedMsgId) || findRow(firstNewId);
+                                if (target && typeof target.focus === 'function') {
+                                    if (typeof target.hasAttribute === 'function' && !target.hasAttribute('tabindex')) {
+                                        target.setAttribute?.('tabindex', '-1');
+                                    }
+                                    target.focus({ preventScroll: true });
+                                }
+                            }
                             return;
                         }
                         frames += 1;
