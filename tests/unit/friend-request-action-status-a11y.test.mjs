@@ -79,9 +79,16 @@ test('the shared status node is created once with polite atomic semantics', () =
 
 test('announcing a result writes to the shared node', () => {
   const doc = stubDoc();
-  const node = getFriendActionStatusNode(doc);
-  assert.equal(announceFriendActionResult('Friend request accepted!'), true);
-  assert.equal(node.textContent, 'Friend request accepted!');
+  const previous = globalThis.document;
+  globalThis.document = doc;
+  try {
+    const node = getFriendActionStatusNode(doc);
+    assert.equal(announceFriendActionResult('Friend request accepted!'), true);
+    assert.equal(node.textContent, 'Friend request accepted!');
+  } finally {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  }
 });
 
 test('every friend action result handler announces through the shared node', () => {
