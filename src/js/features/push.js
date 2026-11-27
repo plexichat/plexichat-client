@@ -285,9 +285,9 @@ export async function showPushSettingsModal() {
                 });
             }
         } catch {
-            devicesEl.innerHTML = '<p class="settings-description">Error loading devices.</p>';
+            devicesEl.innerHTML = '<p class="settings-description push-devices-load-error">Error loading devices.</p>';
         }
     } catch {
-        devicesEl.innerHTML = '<p class="settings-description">Error loading devices.</p>';
+        devicesEl.innerHTML = '<p class="settings-description push-devices-load-error">Error loading devices.</p>';
     }
 }
