@@ -863,6 +863,13 @@ export function installDataPanels(ctx) {
     body.appendChild(nav);
     const preview = document.createElement('div');
     preview.className = 'plexisum-print-preview';
+    // The print preview is a height-bounded scroll viewport (overflow:auto;
+    // max-height:280px). Off-screen page content is reachable only by
+    // scrolling, so make the region keyboard-focusable and give it an
+    // accessible name for assistive tech.
+    preview.setAttribute('tabindex', '0');
+    preview.setAttribute('role', 'region');
+    preview.setAttribute('aria-label', 'Print preview');
     body.appendChild(preview);
 
     const hiddenRows = state.hiddenRows instanceof Set ? state.hiddenRows : new Set();
