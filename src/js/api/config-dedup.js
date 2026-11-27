@@ -30,35 +30,74 @@ export const CONFIG_CACHE_TTL_MS = 30_000;
 /** Hard cap on distinct (server, credential) config scopes retained. */
 export const CONFIG_CACHE_CAP = 8;
 
+/** Hard cap on distinct normalized base URLs retained by the key builder. */
+export const CONFIG_KEY_BASE_CAP = 64;
+
+/** Hoisted trailing-slash normalizer: one RegExp shared by every scope build. */
+const TRAILING_SLASH_RE = /\/+$/;
+
+/** raw base URL -> normalized base URL (pure derivation, bounded MRU). */
+const _baseUrlKeys = new Map();
+
 /** scope -> Promise of a currently in-flight load (single winner). */
 const _inflight = new Map();
 /** scope -> { value, expiresAt }; MRU order (oldest first). */
 const _cache = new Map();
 
 /** Diagnostics seam for tests: how many real loads actually ran. */
-export const configStats = { fetches: 0, hits: 0 };
+export const configStats = { fetches: 0, hits: 0, keyBuilds: 0 };
 
 /** Drop every memoized config and in-flight marker (logout / test seam). */
 export function clearConfigCache() {
     _cache.clear();
     _inflight.clear();
+    _baseUrlKeys.clear();
 }
 
 /** Reset only the diagnostic counters. */
 export function resetConfigStats() {
     configStats.fetches = 0;
     configStats.hits = 0;
+    configStats.keyBuilds = 0;
+}
+
+/**
+ * Normalize the API origin once per distinct base URL. configCacheKey() is
+ * called for every Stash item/server scope in config/list paths, so the
+ * trailing-slash RegExp and the stripped string used to be rebuilt per item.
+ * The derivation is pure; only primitive string inputs are cached so exotic
+ * toString side effects keep their original semantics.
+ * @param {*} baseUrl
+ * @returns {string}
+ */
+function normalizedConfigBaseUrl(baseUrl) {
+    const raw = baseUrl == null ? '' : String(baseUrl);
+    if (typeof baseUrl === 'string') {
+        const cached = _baseUrlKeys.get(raw);
+        if (cached !== undefined) return cached;
+    }
+    const normalized = raw.replace(TRAILING_SLASH_RE, '');
+    configStats.keyBuilds += 1;
+    if (typeof baseUrl === 'string') {
+        if (_baseUrlKeys.size >= CONFIG_KEY_BASE_CAP) {
+            const oldest = _baseUrlKeys.keys().next().value;
+            if (oldest !== undefined) _baseUrlKeys.delete(oldest);
+        }
+        _baseUrlKeys.set(raw, normalized);
+    }
+    return normalized;
 }
 
 /**
  * Build a non-reversible cache scope from the API base URL and an already
- * fingerprinted credential. The raw token never enters either map.
+ * fingerprinted credential. The base normalization is hoisted/bounded.
+ * The raw token never enters either map.
  * @param {string} baseUrl
  * @param {string} credentialScope - one-way fingerprint of the active identity
  * @returns {string}
  */
 export function configCacheKey(baseUrl, credentialScope) {
-    return `${String(baseUrl ?? '').replace(/\/+$/, '')}|u:${String(credentialScope ?? '')}`;
+    return `${normalizedConfigBaseUrl(baseUrl)}|u:${String(credentialScope ?? '')}`;
 }
 
 /** Only a successful, error-free object response may be memoized. */
