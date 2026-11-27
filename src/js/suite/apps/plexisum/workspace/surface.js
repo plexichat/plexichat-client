@@ -264,10 +264,25 @@ export function createWorkspaceSurface(container, deps) {
 
     function updatePermissionUi() {
         const canEdit = state.canEdit && !state.busy;
-        readOnlyBanner.style.display = state.canEdit ? 'none' : 'block';
-        readOnlyBanner.textContent = state.canEdit
+        // loadViewport() re-runs after presence/sync/remote-delta frames and
+        // re-enters here with an unchanged permission model. The read-only
+        // banner strip is a pure function of state.canEdit, so skip rewriting
+        // it when an identical repaint finds the live node still painted. The
+        // key lives on the element so a rebuilt surface cannot reuse it; an
+        // externally blanked banner forces a repaint. Button/engine state
+        // below is still synced on every call (busy toggles affect it).
+        const bannerText = state.canEdit
             ? ''
             : 'This workbook is view-only. Ask the owner for edit access to make changes.';
+        const bannerDisplay = state.canEdit ? 'none' : 'block';
+        const signature = JSON.stringify([bannerText, bannerDisplay]);
+        if (readOnlyBanner._readonlyBannerKey !== signature
+            || readOnlyBanner.textContent !== bannerText
+            || readOnlyBanner.style.display !== bannerDisplay) {
+            readOnlyBanner._readonlyBannerKey = signature;
+            readOnlyBanner.style.display = bannerDisplay;
+            readOnlyBanner.textContent = bannerText;
+        }
         // Edit-surface actions are disabled for view-only viewers. The server
         // enforces permissions regardless; this is purely cosmetic.
         const editActions = [
