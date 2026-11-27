@@ -159,7 +159,7 @@ function createRoleModal() {
             <form id="role-form">
                 <div class="form-group">
                     <label for="role-name">Role Name</label>
-                    <input type="text" id="role-name" required minlength="1" maxlength="100" value="New Role" aria-describedby="role-error">
+                    <input type="text" id="role-name" required minlength="1" maxlength="100" value="New Role" aria-describedby="role-error role-name-hint">
                     <div class="input-hint" id="role-name-hint"></div>
                 </div>
                 <div class="form-group">
