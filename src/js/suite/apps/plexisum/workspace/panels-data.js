@@ -6,6 +6,7 @@ import { validateNamedRange, validateScenario } from '../presets.js';
 import { goalSeek, minimize } from '../solver.js';
 import { oneVariableDataTable, twoVariableDataTable, parseValueList } from '../datatables.js';
 import { openSafePrintWindow } from '../../../../ui/safe-popup.js';
+import { clearFieldError, flagFieldError } from '../../../../app/form-field-errors.js';
 // HTML escaping here must come from the statically imported, immutable helper.
 // The old code read the mutable `window.escapeHtml` bridge, which DOM
 // clobbering or another script can replace with an identity function; both the
@@ -157,6 +158,31 @@ header, footer { font-size: 11px; color: #555; padding: 4px 0; }
 </body></html>`;
 }
 
+// Validation failures in the named-range and scenario forms used to be
+// toast-only: the offending control was never flagged, had no linked message
+// and kept focus on the Add/Capture button. Route field-mappable failures
+// through the shared form-field-errors helper (flag + aria-describedby +
+// assertive alert + focus + clear on correction); keep the toast for parity.
+// Ids are unique per panel instance because several data panels can be open.
+let nextDataFormId = 0;
+function dataFormIds(prefix) {
+    nextDataFormId += 1;
+    const suffix = nextDataFormId;
+    return {
+        name: `plexisum-${prefix}-name-${suffix}`,
+        range: `plexisum-${prefix}-range-${suffix}`,
+        error: `plexisum-${prefix}-error-${suffix}`,
+    };
+}
+
+function addFormError(form, id) {
+    const error = document.createElement('small');
+    error.id = id;
+    error.className = 'plexisum-grant-form-error';
+    form.appendChild(error);
+    return error;
+}
+
 export function installDataPanels(ctx) {
     const { state, api } = ctx;
 
@@ -204,6 +230,10 @@ export function installDataPanels(ctx) {
     range.type = 'text';
     range.placeholder = 'Range (e.g. A1:B10)';
     range.setAttribute('aria-label', 'Named range reference');
+    const ids = dataFormIds('named-range');
+    name.id = ids.name;
+    range.id = ids.range;
+    addFormError(form, ids.error);
     const add = document.createElement('button');
     add.type = 'button';
     add.className = 'btn btn-primary btn-sm';
@@ -211,9 +241,13 @@ export function installDataPanels(ctx) {
     add.addEventListener('click', async () => {
         const validated = validateNamedRange(name.value, range.value);
         if (validated.error) {
+            const offendingId = validated.error.startsWith('Names must') ? ids.name : ids.range;
+            flagFieldError(offendingId, ids.error, validated.error);
             window.showToast(validated.error, 'warning');
             return;
         }
+        clearFieldError(ids.name, ids.error);
+        clearFieldError(ids.range, ids.error);
         await api.saveFeature('named_range', { name: validated.name, range: validated.range });
         name.value = '';
         range.value = '';
@@ -271,6 +305,9 @@ export function installDataPanels(ctx) {
     name.type = 'text';
     name.placeholder = 'Scenario name';
     name.setAttribute('aria-label', 'Scenario name');
+    const ids = dataFormIds('scenario');
+    name.id = ids.name;
+    addFormError(form, ids.error);
     const capture = document.createElement('button');
     capture.type = 'button';
     capture.className = 'btn btn-primary btn-sm';
@@ -287,9 +324,15 @@ export function installDataPanels(ctx) {
         }
         const validated = validateScenario(name.value, cells);
         if (validated.error) {
+            // A bad name maps to a control; selection-level failures (no cells,
+            // too many cells) have no single control to flag.
+            if (validated.error.startsWith('Scenario name')) {
+                flagFieldError(ids.name, ids.error, validated.error);
+            }
             window.showToast(validated.error, 'warning');
             return;
         }
+        clearFieldError(ids.name, ids.error);
         await api.saveFeature('scenario', { name: validated.name, cells: validated.cells });
         name.value = '';
         api.renderScenarioList(list);

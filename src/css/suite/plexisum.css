@@ -285,6 +285,16 @@
     min-width: 120px;
 }
 
+/* Field-level validation feedback for the named-range and scenario forms.
+   The shared form-field-errors helper links this message to its control via
+   aria-describedby; keep it legible as an error and on its own row. */
+.plexisum-grant-form-error {
+    flex: 0 0 100%;
+    min-height: 1em;
+    color: var(--error);
+    font-size: var(--text-xs);
+}
+
 .plexisum-grant-list {
     list-style: none;
     margin: 0;
