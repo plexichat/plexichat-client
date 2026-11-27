@@ -330,8 +330,30 @@ import { bindMediaTranscriptButtons } from './ui/media-transcript.js';
             submitPollVote(btn, pollId, selectedOptions);
         }));
 
-        element.querySelector(".clickable-author")?.addEventListener("click", openProfile);
-        element.querySelector(".clickable-avatar")?.addEventListener("click", openProfile);
+        // The author name and avatar open the member profile on click, but were
+        // bare <span>/<div> nodes with no keyboard path. Make both labelled button
+        // tab stops and route Enter / Space through the same openProfile handler
+        // a pointer click uses. The profile dialog remembers its opener and
+        // restores focus on close, so activation never strands keyboard focus.
+        const profileOpenerLabel = `View profile of ${message.author_username || "user"}`;
+        const wireProfileTrigger = (selector) => {
+            const trigger = element.querySelector(selector);
+            if (!trigger) return;
+            if (!trigger.hasAttribute("role")) trigger.setAttribute("role", "button");
+            if (!trigger.hasAttribute("tabindex")) trigger.setAttribute("tabindex", "0");
+            if (!trigger.hasAttribute("aria-label")) trigger.setAttribute("aria-label", profileOpenerLabel);
+            if (trigger.dataset.profileKeybound === "1") return;
+            trigger.dataset.profileKeybound = "1";
+            trigger.addEventListener("click", openProfile);
+            trigger.addEventListener("keydown", (event) => {
+                if (event.key !== "Enter" && event.key !== " ") return;
+                event.preventDefault();
+                event.stopPropagation();
+                openProfile();
+            });
+        };
+        wireProfileTrigger(".clickable-author");
+        wireProfileTrigger(".clickable-avatar");
         // The message row is the only trigger for its actions menu (Reply /
         // React / Copy / Pin / Edit / Delete / Report ...). The renderer already
         // makes it a focusable tab stop; add the standard Shift+F10 /
