@@ -524,6 +524,21 @@ var PlexiJoin = window.PlexiJoin || {
         el.appendChild(avatarWrap);
         el.appendChild(info);
 
+        // The row is the only trigger that opens the remote user's profile,
+        // but it used to be a plain <div> reachable only by pointer. Make it
+        // a labelled button in the Tab order and route Enter / Space through
+        // the same el.click() path below, so keyboard users reach the exact
+        // profile a mouse click opens. Activation never removes this row, so
+        // focus stays on the persistent opener across the modal's open/close
+        // instead of being stranded on a detached node.
+        el.setAttribute('role', 'button');
+        el.tabIndex = 0;
+        el.setAttribute('aria-label', `View profile for ${user.username || 'remote user'}`);
+        el.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            e.preventDefault();
+            el.click();
+        });
         el.addEventListener('click', () => this.showRemoteUserProfile(user));
 
         return el;
