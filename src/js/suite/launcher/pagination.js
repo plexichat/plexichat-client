@@ -45,6 +45,7 @@ export function renderPagination({ page = 0, pageCount = 1, onPage } = {}) {
     const label = document.createElement('span');
     label.className = 'plexisuite-page-label';
     label.setAttribute('aria-live', 'polite');
+    label.setAttribute('aria-current', 'page');
     label.textContent = `Page ${page + 1} of ${pageCount}`;
     nav.appendChild(label);
 
