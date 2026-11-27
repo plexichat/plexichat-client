@@ -191,6 +191,7 @@ export async function init() {
     input.className = "form-input poll-option-input";
     input.maxLength = 120;
     input.placeholder = `Option ${currentCount + 1}`;
+    input.setAttribute("aria-label", `Poll option ${currentCount + 1}`);
     const removeBtn = document.createElement("button");
     removeBtn.type = "button";
     removeBtn.className = "icon-btn poll-option-remove";
@@ -201,8 +202,10 @@ export async function init() {
       const rows = pollOptionsList.querySelectorAll(".poll-option-row");
       rows.forEach((r, idx) => {
         const inputEl = r.querySelector("input");
-        if (inputEl && !inputEl.value)
+        if (inputEl && !inputEl.value) {
           inputEl.placeholder = `Option ${idx + 1}`;
+          inputEl.setAttribute("aria-label", `Poll option ${idx + 1}`);
+        }
       });
     });
     row.appendChild(input);
