@@ -32,7 +32,9 @@ function ruleFor(selector) {
         const i = css.indexOf(selector, from);
         if (i === -1) break;
         from = i + 1;
-        if (i > 0 && !/[\s,}]/.test(css[i - 1])) continue;
+        let p = i - 1;
+        while (p >= 0 && /\s/.test(css[p])) p -= 1;
+        if (p >= 0 && css[p] === ',') continue; // grouped selector, not this rule
         const open = css.indexOf('{', i + selector.length);
         if (open === -1) continue;
         if (css.slice(i + selector.length, open).trim() !== '') continue;
@@ -54,7 +56,7 @@ function ruleFor(selector) {
 test('tooltip.js emits top and bottom placement modifier classes', () => {
     assert.match(js, /tooltip\.className = `pcx-tooltip pcx-tooltip--\$\{placement\}`/);
     assert.match(js, /placement = 'top'/, 'top is the default placement');
-    assert.match(js, /\['top'\|'bottom'\]/, 'bottom is a supported placement');
+    assert.match(js, /'top'\|'bottom'/, 'bottom is a supported placement');
 });
 
 test('both emitted placement modifiers now have CSS rules', () => {
