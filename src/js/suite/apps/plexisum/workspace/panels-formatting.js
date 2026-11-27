@@ -222,6 +222,14 @@ export function installFormattingPanels(ctx) {
             const body = panel.querySelector('.plexisum-panel-body');
             const previewHeading = document.createElement('p');
             previewHeading.className = 'plexisum-panel-hint';
+            // "N matching cells in the preview range" is a dynamic result
+            // count rewritten on every rule/range edit. Keep it as ONE
+            // polite status region mounted before editing begins, so AT
+            // observes each count change. The guard below stops an identical
+            // repaint from re-announcing stale text.
+            previewHeading.setAttribute('role', 'status');
+            previewHeading.setAttribute('aria-live', 'polite');
+            previewHeading.setAttribute('aria-atomic', 'true');
             body.appendChild(previewHeading);
             const preview = document.createElement('div');
             preview.className = 'plexisum-cf-preview';
@@ -267,7 +275,8 @@ export function installFormattingPanels(ctx) {
                         : { operator: operator.value, value: Number(valueInput.value) },
                 };
                 const result = buildConditionalPreview(grid, rule);
-                previewHeading.textContent = `${result.matched} matching cell${result.matched === 1 ? '' : 's'} in the preview range.`;
+                const matchText = `${result.matched} matching cell${result.matched === 1 ? '' : 's'} in the preview range.`;
+                if (previewHeading.textContent !== matchText) previewHeading.textContent = matchText;
                 preview.innerHTML = '';
                 const table = document.createElement('table');
                 table.className = 'plexisum-data-table plexisum-cf-preview-table';
