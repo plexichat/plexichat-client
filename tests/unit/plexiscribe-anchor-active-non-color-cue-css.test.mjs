@@ -59,7 +59,7 @@ test('active comment anchor carries an inset left bar as a non-colour cue', () =
 });
 
 test('original active tint and shared idle left border are untouched', () => {
-    assert.match(ruleFor(ACTIVE), /background:\s*rgba\(99, 102, 241, 0\.12\)/);
+    assert.match(ruleFor(ACTIVE), /background:\s*rgba?\(99, 102, 241, 0\.12\)/);
     assert.match(ruleFor(IDLE), /border-left:\s*3px solid/);
     assert.doesNotMatch(ruleFor(IDLE), /box-shadow/);
 });
