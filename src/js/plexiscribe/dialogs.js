@@ -112,7 +112,7 @@ export function showFindReplace(editor, _onFind, _onReplace) {
         '<div class="find-replace-actions">' +
         '<button id="plexiscribe-find-prev" class="ribbon-btn">Previous</button>' +
         '<button id="plexiscribe-find-next" class="ribbon-btn">Next</button>' +
-        '<button id="plexiscribe-find-count" class="ribbon-btn" disabled>0 matches</button>' +
+        '<span id="plexiscribe-find-count" class="ribbon-btn" role="status" aria-live="polite" aria-atomic="true">0 matches</span>' +
         '</div>' +
         '<div class="find-replace-actions">' +
         '<button id="plexiscribe-replace" class="ribbon-btn">Replace</button>' +
