@@ -79,18 +79,46 @@ function bytesToBase64(bytes) {
  * Best-effort content type from the filename when the browser supplies none
  * (dragged files from some sources arrive with an empty ``type``).
  */
-function guessContentType(filename) {
-    const ext = String(filename || '').toLowerCase().match(/\.([a-z0-9]+)$/);
-    const map = {
-        txt: 'text/plain', md: 'text/markdown', csv: 'text/csv',
-        json: 'application/json', pdf: 'application/pdf',
-        png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
-        gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml',
-        mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg',
-        mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime',
-        zip: 'application/zip',
-    };
-    return ext ? (map[ext[1]] || '') : '';
+/**
+ * Extension -> MIME table used by guessContentType().
+ *
+ * guessContentType() runs once per file in an upload batch (uploadStashFiles
+ * loops over every picked/dropped file), and this table plus its extension
+ * RegExp used to be rebuilt on every call. Build the read-only table once and
+ * share it: lookups are the only use, so sharing cannot leak per-account
+ * state. A build counter is exposed so one build across many files can be
+ * asserted deterministically.
+ */
+const CONTENT_TYPE_EXT_RE = /\.([a-z0-9]+)$/;
+let _contentTypeByExt = null;
+export const contentTypeMapStats = { builds: 0 };
+export function getContentTypeMap() {
+    if (_contentTypeByExt === null) {
+        _contentTypeByExt = Object.freeze({
+            txt: 'text/plain', md: 'text/markdown', csv: 'text/csv',
+            json: 'application/json', pdf: 'application/pdf',
+            png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
+            gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml',
+            mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg',
+            mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime',
+            zip: 'application/zip',
+        });
+        contentTypeMapStats.builds += 1;
+    }
+    return _contentTypeByExt;
+}
+export function clearContentTypeMap() {
+    _contentTypeByExt = null;
+    contentTypeMapStats.builds = 0;
+}
+
+/**
+ * Best-effort content type from the filename when the browser supplies none
+ * (dragged files from some sources arrive with an empty ``type``).
+ */
+export function guessContentType(filename) {
+    const ext = String(filename || '').toLowerCase().match(CONTENT_TYPE_EXT_RE);
+    return ext ? (getContentTypeMap()[ext[1]] || '') : '';
 }
 
 /**
