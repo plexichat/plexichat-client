@@ -530,6 +530,12 @@ export function createProjectFiles(ctx) {
     });
     panel.appendChild(list);
     document.body.appendChild(panel);
+    // The "Open from PlexiStash" toolbar button is in the editor chrome, far
+    // from this body-appended overlay in DOM order. Land focus on the named
+    // Close control on open so keyboard users can reach the Stash rows and
+    // dismiss the picker without tabbing through the whole page. The opener
+    // captured above is still restored on close.
+    if (closeBtn && typeof closeBtn.focus === "function") closeBtn.focus();
   }
 
   function closeStashPicker(restoreFocus = false) {
