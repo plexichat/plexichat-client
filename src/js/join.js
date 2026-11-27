@@ -854,8 +854,25 @@ var PlexiJoin = window.PlexiJoin || {
             <i class="ph ph-sign-in" title="${this.activeJoins.size} active Joins"></i>
             <span class="Join-count">${this.activeJoins.size}</span>
         `;
-        icon.addEventListener('click', () => this.showJoinPanel());
         
+        // The active-Joins chip is a click-only <div> (cursor: pointer in
+        // join.css). Keyboard and screen-reader users had no way to open the
+        // Join panel from it. Make it a labelled button tab stop and route
+        // Enter / Space through the exact same showJoinPanel path a pointer
+        // click uses. showJoinPanel restores focus to the opener on close.
+        if (!icon.hasAttribute("role")) icon.setAttribute("role", "button");
+        if (!icon.hasAttribute("tabindex")) icon.setAttribute("tabindex", "0");
+        if (!icon.hasAttribute("aria-label")) {
+            icon.setAttribute("aria-label", `Open Join connections (${this.activeJoins.size} active)`);
+        }
+        const openJoinPanel = () => this.showJoinPanel();
+        icon.addEventListener("click", openJoinPanel);
+        icon.addEventListener("keydown", (event) => {
+            if (event.key !== "Enter" && event.key !== " ") return;
+            event.preventDefault();
+            event.stopPropagation();
+            openJoinPanel();
+        });
         header.appendChild(icon);
     },
     
@@ -937,8 +954,21 @@ var PlexiJoin = window.PlexiJoin || {
 
         document.body.appendChild(panel);
 
-        panel.querySelector('.modal-backdrop').addEventListener('click', () => panel.remove());
-        panel.querySelector('.modal-close').addEventListener('click', () => panel.remove());
+        // The header chip is the only opener. Remember whatever had focus when
+        // the panel opened (the chip for both pointer and keyboard activation)
+        // and return focus there on close, so Enter/Space never strands keyboard
+        // users on a detached node.
+        const returnFocus = document.activeElement && document.activeElement !== document.body
+            ? document.activeElement
+            : null;
+        const closePanel = () => {
+            panel.remove();
+            if (returnFocus && returnFocus.isConnected && typeof returnFocus.focus === "function") {
+                returnFocus.focus();
+            }
+        };
+        panel.querySelector('.modal-backdrop').addEventListener('click', closePanel);
+        panel.querySelector('.modal-close').addEventListener('click', closePanel);
     },
     
     /**
