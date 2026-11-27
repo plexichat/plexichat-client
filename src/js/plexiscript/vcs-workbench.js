@@ -8,8 +8,8 @@ import {
   commitTargetFiles,
   diffStats,
   diffStatsLabel,
-  stagingSummary,
 } from './staging.js';
+import { syncStagingSummary } from './staging-summary-aria.js';
 import {
   validateCommitMessage,
   commitCounter,
@@ -48,7 +48,7 @@ export function createVcsWorkbench(ctx) {
     panel.innerHTML =
       '<div class="plexiscript-overlay-head">' +
         '<strong role="heading" aria-level="2">Local version control</strong>' +
-        '<span class="ps-vcs-summary"></span>' +
+        '<span class="ps-vcs-summary" role="status" aria-live="polite" aria-label="0 staged \u00b7 0 unstaged"></span>' +
         '<button type="button" class="icon-btn ps-vcs-close" aria-label="Close VCS workbench">\u00d7</button>' +
       '</div>' +
       '<div class="ps-vcs-message">' +
@@ -109,7 +109,7 @@ export function createVcsWorkbench(ctx) {
     if (!panel) return;
     var parts = partitionFiles(state.files || [], stagedIds());
     var summary = panel.querySelector('.ps-vcs-summary');
-    if (summary) summary.textContent = stagingSummary(state.files || [], stagedIds());
+    syncStagingSummary(summary, state.files || [], stagedIds());
     renderFileSection(panel.querySelector('.ps-vcs-staged .ps-vcs-file-list'), parts.staged, true);
     renderFileSection(panel.querySelector('.ps-vcs-unstaged .ps-vcs-file-list'), parts.unstaged, false);
     renderHistory();
