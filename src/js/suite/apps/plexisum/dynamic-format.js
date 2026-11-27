@@ -207,6 +207,33 @@ export function clearSmartFormatterCache() {
     smartFormatterCache.clear();
 }
 
+// formatSmartValue() runs once per rendered cell, and PlexiSum grids can hold
+// thousands of cells. The currency/percent scrubbers below were inline /g
+// literals, so every string cell compiled fresh RegExp objects. Build each
+// pattern lazily once and share it; the getter resets lastIndex so a global
+// regex never carries exec state between cells. Only two fixed expressions
+// are ever created, so the shared set is bounded.
+let _smartValueRegexes = null;
+export const smartValueRegexStats = { builds: 0 };
+
+export function getSmartValueRegexes() {
+    if (_smartValueRegexes === null) {
+        _smartValueRegexes = {
+            currency: /[$,\s]/g,
+            percent: /[%\s]/g,
+        };
+        smartValueRegexStats.builds += 1;
+    }
+    for (const rx of Object.values(_smartValueRegexes)) rx.lastIndex = 0;
+    return _smartValueRegexes;
+}
+
+/** Diagnostics/maintenance seam: drop the shared regexes and reset the counter. */
+export function clearSmartValueRegexes() {
+    _smartValueRegexes = null;
+    smartValueRegexStats.builds = 0;
+}
+
 /**
  * Format a number based on its content type
  * @param {*} value - The cell value
@@ -231,7 +258,7 @@ export function formatSmartValue(value, type = null) {
             return String(value);
             
         case 'currency': {
-            const num = typeof value === 'number' ? value : parseFloat(String(value).replace(/[$,\s]/g, ''));
+            const num = typeof value === 'number' ? value : parseFloat(String(value).replace(getSmartValueRegexes().currency, ''));
             if (!isNaN(num)) {
                 return _getFormatter('number', 'en-US', {
                     style: 'currency',
@@ -243,7 +270,7 @@ export function formatSmartValue(value, type = null) {
         }
             
         case 'percent': {
-            const pct = typeof value === 'number' ? value : parseFloat(String(value).replace(/[%\s]/g, ''));
+            const pct = typeof value === 'number' ? value : parseFloat(String(value).replace(getSmartValueRegexes().percent, ''));
             if (!isNaN(pct)) {
                 return _getFormatter('number', 'en-US', {
                     style: 'percent',
