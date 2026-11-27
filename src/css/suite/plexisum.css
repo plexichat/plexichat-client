@@ -963,13 +963,20 @@
     font-size: var(--text-sm);
 }
 
+/* Validation verdicts share one status region with the border-free neutral
+   state above. A 3px `border-left` on the verdict states consumed the first
+   3px of the content box (global box-sizing:border-box), so verdict text
+   jumped 3px right of the "Test value" label it answers as soon as a result
+   appeared. Paint the identical themed bar as a layout-neutral inset shadow:
+   success/error ink stays token-backed and text keeps its column in every
+   state. */
 .plexisum-val-result.is-valid {
-    border-left: 3px solid var(--success);
+    box-shadow: inset 3px 0 0 var(--success);
     color: var(--success);
 }
 
 .plexisum-val-result.is-invalid {
-    border-left: 3px solid var(--error);
+    box-shadow: inset 3px 0 0 var(--error);
     color: var(--error);
 }
 
