@@ -70,3 +70,16 @@
         transition: none;
     }
 }
+
+/* Form-level validation summary (createFormSummary in validated-fields.js).
+   The region is always present but empty until a submit fails; gate the
+   visual treatment on :empty so a clean form shows no stray box. */
+.pcx-vform-summary:not(:empty) {
+    margin-bottom: var(--space-md);
+    padding: 10px 12px;
+    border: 1px solid var(--danger);
+    border-radius: var(--radius);
+    background: var(--bg-primary);
+    color: var(--danger);
+    font-size: var(--text-sm);
+}
