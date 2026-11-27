@@ -71,8 +71,21 @@ export function installGrid(ctx) {
     }
 
     function updateRevisionLabel() {
-        revision.textContent = `Rev ${state.revision}`;
-        revision.setAttribute('aria-label', `Revision ${state.revision}`);
+        const text = `Rev ${state.revision}`;
+        const label = `Revision ${state.revision}`;
+        // loadViewport() runs after presence/sync/remote deltas and repaints
+        // this toolbar revision strip even when the watermark has not moved.
+        // The strip is a pure function of state.revision, so skip both writes
+        // when an identical repaint finds the live node still painted. The key
+        // lives on the element so a rebuilt toolbar cannot reuse it; cleared
+        // text or a cleared label forces a full repaint.
+        const signature = JSON.stringify([text, label]);
+        if (revision._revisionStripKey === signature
+            && revision.textContent === text
+            && revision.getAttribute('aria-label') === label) return;
+        revision._revisionStripKey = signature;
+        revision.textContent = text;
+        revision.setAttribute('aria-label', label);
     }
 
     function surfaceConflict(message) {
