@@ -897,6 +897,21 @@
     color: var(--text-on-accent, #fff);
 }
 
+/* WCAG 1.4.1 (Use of Color): the picked cell was marked only by its accent
+   fill / border / ink, while hover paints the very same accent edge and the
+   A1 address label is byte-identical in either state. A greyscale or
+   colour-blind sighted reader could not tell which cell was picked (the JS
+   aria-selected / aria-pressed only help assistive tech). Pin a small Phosphor
+   check glyph before the address as a shape cue; leave every colour token and
+   the cell geometry untouched. */
+.plexisum-cellpicker-cell.is-selected::before {
+    content: "\f33e";
+    font-family: Phosphor, sans-serif;
+    font-size: var(--text-2xs);
+    color: var(--text-on-accent, #fff);
+    margin-right: 2px;
+}
+
 
 /* ── conditional-format / validation builders ─────────────────────────── */
 
