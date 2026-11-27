@@ -188,3 +188,21 @@
     font-size: var(--text-2xs);
     white-space: nowrap;
 }
+
+/* Removing a bookmark is an async DELETE. The delegated handler disables the
+   remove button and sets aria-busy="true" while the request is in flight, yet
+   no rule styled that state in normal themes: only reset.css's forced-colors
+   fallback existed, so the busy control kept its enabled pointer and its bare
+   red :hover ink (#ef4444 / rgb(...) literals). Mirror the token-backed
+   disabled treatment used by .composer .send-btn: muted surface, a dashed
+   border (a non-colour cue) and a not-allowed cursor. The :hover companions
+   keep this authoritative over the base red hover rule. */
+#bookmarks-list .feature-item-remove:disabled,
+#bookmarks-list .feature-item-remove:disabled:hover,
+#bookmarks-list .feature-item-remove[aria-busy='true'],
+#bookmarks-list .feature-item-remove[aria-busy='true']:hover {
+    background: var(--bg-tertiary);
+    border: 1px dashed var(--border-strong);
+    color: var(--text-muted);
+    cursor: not-allowed;
+}
