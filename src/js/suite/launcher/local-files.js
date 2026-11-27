@@ -195,6 +195,12 @@ export function askUploadToStash(filename) {
         });
         overlay.appendChild(dialog);
         document.body.appendChild(overlay);
+        // The launcher "Open local file" control that leads here sits far
+        // from this body-appended overlay in DOM order, so focus used to
+        // stay on the trigger and keyboard users could neither reach the
+        // choices nor dismiss the dialog without a long Tab tour. Land
+        // focus on the first choice when the dialog opens.
+        dialog.querySelector('[data-choice="open"]')?.focus?.();
     });
 }
 
