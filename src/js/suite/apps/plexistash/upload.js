@@ -223,7 +223,22 @@ export function addQueueRow(filename, size) {
 
     const state = document.createElement('span');
     state.className = 'plexistash-upload-state';
-    state.textContent = 'Uploading…';
+    // The row lives inside the queue panel's polite live region. Advance the
+    // percent in an aria-live=off role=timer child so the parent status region
+    // does not re-announce every tick; the stable label stays in the live
+    // message child and is announced once.
+    const stateMessage = document.createElement('span');
+    stateMessage.className = 'plexistash-upload-state-message';
+    const stateValue = document.createElement('span');
+    stateValue.className = 'plexistash-upload-state-value';
+    stateValue.setAttribute('role', 'timer');
+    stateValue.setAttribute('aria-live', 'off');
+    state.append(stateMessage, stateValue);
+    function setUploadState(text, ticking = false) {
+        stateMessage.textContent = ticking ? '' : text;
+        stateValue.textContent = ticking ? text : '';
+    }
+    setUploadState('Uploading…');
 
     // Recovery controls. Cancel is available while a transfer is in flight;
     // Retry reappears after a failure or a cancellation. Both are labelled
@@ -269,10 +284,10 @@ export function addQueueRow(filename, size) {
         paused = !paused;
         if (paused) {
             uploadQueue.pause(queueTask.id);
-            state.textContent = 'Paused';
+            setUploadState('Paused');
         } else {
             uploadQueue.resume(queueTask.id);
-            state.textContent = 'Uploading…';
+            setUploadState('Uploading…');
         }
         syncPauseControl();
     });
@@ -319,7 +334,7 @@ export function addQueueRow(filename, size) {
         row.classList.remove('is-done', 'is-error', 'is-cancelled');
         row.classList.add('is-working');
         icon.className = 'ph ph-spinner';
-        state.textContent = 'Uploading…';
+        setUploadState('Uploading…');
         bar.style.background = 'var(--accent-color, #4f8cff)';
         bar.style.width = '0%';
         barTrack.setAttribute('aria-valuenow', '0');
@@ -339,7 +354,7 @@ export function addQueueRow(filename, size) {
         row.classList.remove('is-working', 'is-error', 'is-done');
         row.classList.add('is-cancelled');
         icon.className = 'ph ph-prohibit';
-        state.textContent = 'Cancelled';
+        setUploadState('Cancelled');
         cancel.hidden = true;
         row.setAttribute('aria-busy', 'false');
         retry.hidden = false;
@@ -363,13 +378,13 @@ export function addQueueRow(filename, size) {
             barTrack.setAttribute('aria-valuenow', String(value));
             if (value > 0 && value < 100) {
                 icon.className = 'ph ph-upload-simple';
-                state.textContent = `${value}%`;
+                setUploadState(`${value}%`, true);
             } else if (value === 100) {
                 // Bytes are all on the wire, but the server is still decoding
                 // and storing the item. Keep the spinner up and say so instead
                 // of leaving a stale percent next to a full progress bar.
                 icon.className = 'ph ph-spinner';
-                state.textContent = UPLOAD_PROCESSING_LABEL;
+                setUploadState(UPLOAD_PROCESSING_LABEL);
             }
         },
         markDone(message = 'Done') {
@@ -382,7 +397,7 @@ export function addQueueRow(filename, size) {
             row.classList.remove('is-working', 'is-error', 'is-cancelled');
             row.classList.add('is-done');
             icon.className = 'ph ph-check-circle';
-            state.textContent = message;
+            setUploadState(message);
             bar.style.width = '100%';
             barTrack.setAttribute('aria-valuenow', '100');
             barTrack.style.display = 'none';
@@ -401,7 +416,7 @@ export function addQueueRow(filename, size) {
             row.classList.remove('is-working', 'is-done', 'is-cancelled');
             row.classList.add('is-error');
             icon.className = 'ph ph-warning-circle';
-            state.textContent = message;
+            setUploadState(message);
             bar.style.background = 'var(--danger-color, #e5484d)';
             row.setAttribute('aria-busy', 'false');
             cancel.hidden = true;
