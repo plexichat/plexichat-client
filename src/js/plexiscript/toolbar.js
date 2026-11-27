@@ -147,7 +147,7 @@ export function createToolbar(ctx) {
       if (!Number.isFinite(safeFontSize)) safeFontSize = 13;
       safeFontSize = Math.max(8, Math.min(40, Math.round(safeFontSize)));
       win.document.write("<style>body{font-family:'Fira Code',Consolas,monospace;font-size:" + safeFontSize + "px;line-height:1.5;padding:20px;white-space:pre-wrap}pre{background:#1e1e2e;color:#d4d4d4;padding:16px;border-radius:6px;overflow-x:auto}@media print{body{color:#000;background:#fff}}</style>");
-      win.document.write("</head><body><pre>" + escapeHtmlText(content) + "</pre></body></html>");
+      win.document.write("</head><body><main><pre>" + escapeHtmlText(content) + "</pre></main></body></html>");
       win.document.close();
       win.focus();
       win.print();
