@@ -297,6 +297,26 @@
     font-size: var(--text-sm);
 }
 
+/* The bootstrap-failure alert reuses .empty-state for layout, but its
+   modifier class had no rule anywhere in the cascade: the "could not finish
+   loading" <h2> escaped the `.empty-state strong, .empty-state h3` heading rule
+   and inherited the muted empty-state ink, so a hard failure read like an
+   ordinary "nothing here" state with no error affordance. Give it themed error
+   ink and a quiet, token-backed error surface. Tokens only; the shared
+   empty-state layout and button styling stay untouched. */
+.app-bootstrap-error {
+    border: 1px solid color-mix(in srgb, var(--error) 30%, var(--border));
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--error) 6%, transparent);
+}
+
+.app-bootstrap-error h2 {
+    margin: 0;
+    color: var(--error);
+    font-size: var(--text-base);
+    font-weight: 600;
+}
+
 /* ==================== Loading State ==================== */
 .loading {
     display: flex;
