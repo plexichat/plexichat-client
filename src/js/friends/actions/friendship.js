@@ -2,6 +2,8 @@
  * Friendship actions
  */
 
+import { announceFriendActionResult } from './action-status.js';
+
 /**
  * Remove a friend
  * @param {string|number} userId - User ID
@@ -13,10 +15,12 @@ export async function removeFriend(userId) {
     const result = await PlexiAPI.removeRelationship(userId);
     if (result.error) {
         window.showToast('Failed to remove friend: ' + result.error.message, 'error');
+        announceFriendActionResult('Failed to remove friend: ' + result.error.message);
         return null;
     }
 
     window.showToast('Friend removed', 'success');
+    announceFriendActionResult('Friend removed');
     await loadFriendsList();
     return true;
 }

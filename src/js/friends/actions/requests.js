@@ -2,6 +2,8 @@
  * Friend request actions
  */
 
+import { announceFriendActionResult } from './action-status.js';
+
 // In-flight friend-request mutations, keyed to the signed-in account so a
 // same-tab account switch cannot inherit another account's guard. A rapid
 // double-click on Send/Decline/Cancel must not fire the same mutation twice;
@@ -49,8 +51,10 @@ export async function sendFriendRequest(identifier, message = null) {
             if (lookup.error || !lookup.id) {
                 if (lookup.error && lookup.error.code === 404) {
                     window.showToast(`No user found with username "${cleaned}".`, 'error');
+                    announceFriendActionResult(`No user found with username "${cleaned}".`);
                 } else {
                     window.showToast('User not found.', 'error');
+                    announceFriendActionResult('User not found.');
                 }
                 return null;
             }
@@ -60,6 +64,7 @@ export async function sendFriendRequest(identifier, message = null) {
         userId = String(userId).trim();
         if (!/^\d{1,20}$/.test(userId)) {
             window.showToast('Invalid user ID.', 'error');
+            announceFriendActionResult('Invalid user ID.');
             return null;
         }
 
@@ -72,10 +77,12 @@ export async function sendFriendRequest(identifier, message = null) {
             else if (result.error.code === 409) errorMsg = 'Friend request already sent or already friends';
 
             window.showToast(errorMsg, 'error');
+            announceFriendActionResult(errorMsg);
             return null;
         }
 
         window.showToast('Friend request sent!', 'success');
+        announceFriendActionResult('Friend request sent!');
         await loadFriendsList();
         return true;
     } finally {
@@ -92,10 +99,12 @@ export async function acceptFriendRequest(userId) {
     const result = await PlexiAPI.acceptFriendRequest(userId);
     if (result.error) {
         window.showToast('Failed to accept friend request: ' + result.error.message, 'error');
+        announceFriendActionResult('Failed to accept friend request: ' + result.error.message);
         return null;
     }
 
     window.showToast('Friend request accepted!', 'success');
+    announceFriendActionResult('Friend request accepted!');
     await loadFriendsList();
     return true;
 }
@@ -113,10 +122,12 @@ export async function declineFriendRequest(userId) {
         const result = await PlexiAPI.removeRelationship(userId);
         if (result.error) {
             window.showToast('Failed to decline friend request: ' + result.error.message, 'error');
+            announceFriendActionResult('Failed to decline friend request: ' + result.error.message);
             return null;
         }
 
         window.showToast('Friend request declined', 'success');
+        announceFriendActionResult('Friend request declined');
         await loadFriendsList();
         return true;
     } finally {
@@ -168,10 +179,12 @@ export async function cancelFriendRequest(userId) {
         const result = await PlexiAPI.removeRelationship(userId);
         if (result.error) {
             window.showToast('Failed to cancel friend request: ' + result.error.message, 'error');
+            announceFriendActionResult('Failed to cancel friend request: ' + result.error.message);
             return null;
         }
 
         window.showToast('Friend request cancelled', 'success');
+        announceFriendActionResult('Friend request cancelled');
         await loadFriendsList();
         requestAnimationFrame(() => refocusCancelAction(focus.list, focus.hadFocus, focus.slot));
         return true;

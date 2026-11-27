@@ -2,6 +2,8 @@
  * Blocking actions
  */
 
+import { announceFriendActionResult } from './action-status.js';
+
 // In-flight relationship mutations (block/unblock), keyed to the signed-in
 // account so a same-tab account switch cannot inherit another account's guard.
 // A rapid double-click on Block/Unblock must not fire the same mutation twice;
@@ -42,10 +44,12 @@ export async function blockUser(userId) {
             else if (result.error.code === 409) errorMsg = 'User already blocked';
 
             window.showToast(errorMsg, 'error');
+            announceFriendActionResult(errorMsg);
             return null;
         }
 
         window.showToast('User blocked', 'success');
+        announceFriendActionResult('User blocked');
         await loadFriendsList();
         return true;
     } finally {
@@ -66,10 +70,12 @@ export async function unblockUser(userId) {
         const result = await PlexiAPI.removeRelationship(userId);
         if (result.error) {
             window.showToast('Failed to unblock user: ' + result.error.message, 'error');
+            announceFriendActionResult('Failed to unblock user: ' + result.error.message);
             return null;
         }
 
         window.showToast('User unblocked', 'success');
+        announceFriendActionResult('User unblocked');
         await loadFriendsList();
         return true;
     } finally {
