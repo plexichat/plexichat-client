@@ -201,6 +201,8 @@ export function createDebugPanel(ctx) {
     var header = document.createElement("div");
     header.className = "plexiscript-debug-header";
     var title = document.createElement("strong");
+    title.setAttribute("role", "heading");
+    title.setAttribute("aria-level", "2");
     title.textContent = "Debugging";
     header.appendChild(title);
     panel.appendChild(header);
