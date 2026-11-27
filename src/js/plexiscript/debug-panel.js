@@ -239,6 +239,14 @@ export function createDebugPanel(ctx) {
     panel.appendChild(grid);
 
     document.body.appendChild(panel);
+
+    // The Debug button in the PlexiScript toolbar opens this overlay through
+    // runDebug(), but focus stayed on that trigger: keyboard users could not
+    // reach the Step/Resume/Stop controls or the watch-expression field, nor
+    // dismiss the overlay, without a long Tab tour of the editor. Land focus
+    // on the first control as soon as the overlay opens.
+    panel.querySelector('button')?.focus?.();
+
     updateDebugOverlay();
   }
 
