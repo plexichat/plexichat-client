@@ -603,11 +603,16 @@ async function sendWebhookTestMessage() {
     const contentInput = document.getElementById('webhook-test-content');
     if (!idInput || !tokenInput || !contentInput) return;
 
+    clearFieldError('webhook-test-id', 'webhook-test-id-error');
+    clearFieldError('webhook-test-token', 'webhook-test-token-error');
+
     const webhookId = (idInput.value || '').trim();
     const token = (tokenInput.value || '').trim();
     const content = (contentInput.value || '').trim();
 
     if (!webhookId || !token) {
+        if (!token) flagFieldError('webhook-test-token', 'webhook-test-token-error', 'Webhook token is required');
+        if (!webhookId) flagFieldError('webhook-test-id', 'webhook-test-id-error', 'Webhook ID is required');
         window.showToast('Webhook ID and token are required', 'error');
         return;
     }

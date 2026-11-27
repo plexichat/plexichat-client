@@ -289,11 +289,13 @@ function openServerSettings(server) {
                                 <div class="form-row">
                                     <div class="form-group">
                                         <label for="webhook-test-id">Webhook ID</label>
-                                        <input id="webhook-test-id" type="text" class="form-input" placeholder="123456789012345678">
+                                        <input id="webhook-test-id" type="text" class="form-input" placeholder="123456789012345678" aria-describedby="webhook-test-id-error">
+                                        <div id="webhook-test-id-error" class="error-message field-error" role="alert" aria-live="assertive"></div>
                                     </div>
                                     <div class="form-group">
                                         <label for="webhook-test-token">Webhook Token</label>
-                                        <input id="webhook-test-token" type="text" class="form-input" placeholder="webhook.123... or secret">
+                                        <input id="webhook-test-token" type="text" class="form-input" placeholder="webhook.123... or secret" aria-describedby="webhook-test-token-error">
+                                        <div id="webhook-test-token-error" class="error-message field-error" role="alert" aria-live="assertive"></div>
                                     </div>
                                 </div>
                                 <div class="form-group">
