@@ -22,6 +22,58 @@ function escapeFieldName(value) {
 /** Stable step labels for the chart wizard; exported for tests and a11y. */
 export const CHART_WIZARD_STEPS = ['Data', 'Style', 'Preview'];
 
+/**
+ * Saved-feature labels are built once, not once per card. openFeaturesPanel()
+ * used to construct this five-entry map (and, for unknown types, run two regex
+ * replacements) inside featureLabel() for every row of the saved-features list,
+ * even though every row draws from the same handful of type strings. Build the
+ * map lazily on first lookup and memoize fallback labels in a bounded Map.
+ * Both are pure functions of their input, so a hit can never return stale or
+ * cross-workbook data; unique server-supplied types cannot grow the memo past
+ * the cap.
+ */
+export const FEATURE_LABEL_MEMO_CAP = 256;
+export const featureLabelStats = { builds: 0, misses: 0, hits: 0 };
+let _featureLabels = null;
+const _featureLabelMemo = new Map();
+
+/** Diagnostic/maintenance seam: drop the hoisted table + memo, reset counters. */
+export function resetFeatureLabelStats() {
+    _featureLabels = null;
+    _featureLabelMemo.clear();
+    featureLabelStats.builds = 0;
+    featureLabelStats.misses = 0;
+    featureLabelStats.hits = 0;
+}
+
+function _buildFeatureLabels() {
+    featureLabelStats.builds += 1;
+    return Object.freeze({
+        chart: 'Chart',
+        pivot: 'Pivot table',
+        sparkline: 'Sparklines',
+        named_range: 'Named range',
+        scenario: 'Scenario',
+    });
+}
+
+/** Human-readable label for one saved-feature type. */
+export function featureLabel(type) {
+    if (_featureLabels === null) _featureLabels = _buildFeatureLabels();
+    const key = String(type || 'Feature');
+    if (Object.prototype.hasOwnProperty.call(_featureLabels, key)) return _featureLabels[key];
+    const hit = _featureLabelMemo.get(key);
+    if (hit !== undefined) {
+        featureLabelStats.hits += 1;
+        return hit;
+    }
+    featureLabelStats.misses += 1;
+    const label = key.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
+    if (_featureLabelMemo.size >= FEATURE_LABEL_MEMO_CAP) _featureLabelMemo.clear();
+    _featureLabelMemo.set(key, label);
+    return label;
+}
+
 
 /** Extract the header field names from a header-first data grid. */
 export function pivotFields(data) {
@@ -480,19 +532,6 @@ export function installFeaturePanels(ctx) {
     card.appendChild(stage);
     }
 
-    function featureLabel(type) {
-    const labels = {
-        chart: 'Chart',
-        pivot: 'Pivot table',
-        sparkline: 'Sparklines',
-        named_range: 'Named range',
-        scenario: 'Scenario',
-    };
-    if (labels[type]) return labels[type];
-    return String(type || 'Feature')
-        .replace(/_/g, ' ')
-        .replace(/\b\w/g, (char) => char.toUpperCase());
-    }
 
     async function saveFeature(featureType, definition) {
     try {
