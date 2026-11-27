@@ -229,13 +229,13 @@ export function createDebugPanel(ctx) {
     var grid = document.createElement("div");
     grid.className = "plexiscript-debug-grid";
     grid.innerHTML =
-      '<div class="plexiscript-debug-col"><h4>Breakpoints</h4><div class="plexiscript-debug-bps"></div></div>' +
-      '<div class="plexiscript-debug-col"><h4>Call stack</h4><div class="plexiscript-debug-stack"></div></div>' +
-      '<div class="plexiscript-debug-col"><h4>Locals</h4><div class="plexiscript-debug-vars"></div></div>' +
+      '<div class="plexiscript-debug-col"><h4>Breakpoints</h4><div class="plexiscript-debug-bps" tabindex="0" role="region" aria-label="Breakpoints"></div></div>' +
+      '<div class="plexiscript-debug-col"><h4>Call stack</h4><div class="plexiscript-debug-stack" tabindex="0" role="region" aria-label="Call stack"></div></div>' +
+      '<div class="plexiscript-debug-col"><h4>Locals</h4><div class="plexiscript-debug-vars" tabindex="0" role="region" aria-label="Locals"></div></div>' +
       '<div class="plexiscript-debug-col plexiscript-debug-watch-col"><h4>Watch</h4><div class="plexiscript-debug-watch"></div>' +
         '<div class="plexiscript-debug-watch-add"><input type="text" class="plexiscript-debug-watch-input" aria-label="Watch expression" placeholder="expression" />' +
         '<button type="button" class="btn btn-sm btn-secondary plexiscript-debug-watch-btn">Add</button></div></div>' +
-      '<div class="plexiscript-debug-col plexiscript-debug-source"><h4>Source</h4><pre class="plexiscript-debug-code"></pre></div>';
+      '<div class="plexiscript-debug-col plexiscript-debug-source"><h4>Source</h4><pre class="plexiscript-debug-code" tabindex="0" role="region" aria-label="Debug source"></pre></div>';
     panel.appendChild(grid);
 
     document.body.appendChild(panel);
