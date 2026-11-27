@@ -428,6 +428,37 @@
     white-space: nowrap;
 }
 
+/* ==================== AutoMod rules load-error state ==================== */
+/* loadServerAutomod() paints a terminal rules-fetch failure as
+   `.error.automod-rules-error` with an `.automod-rules-retry` button. `.error`
+   has no rule anywhere in the committed cascade, so "Failed to load automod
+   rules" read as plain body text beside the honest empty state with no error
+   cue. Give the panel themed error ink, a token-backed tint and a dashed
+   outline as a non-colour shape cue, and stack the copy above its retry
+   action. Tokens only; the shared loading/empty layout and button styling stay
+   untouched. */
+.automod-rules-error {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-sm);
+    padding: var(--space-md);
+    color: var(--error);
+    border: 1px dashed color-mix(in srgb, var(--error) 45%, var(--border));
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--error) 6%, transparent);
+}
+
+.automod-rules-error p {
+    margin: 0;
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+}
+
+.automod-rules-retry {
+    align-self: flex-start;
+}
+
 /* ==================== AutoMod rules table reflow ==================== */
 /* WCAG 1.4.10: `rule.name` is server-controlled and may arrive as a single
    unbreakable token. The rules table had no CSS of its own, so the default
