@@ -336,7 +336,7 @@
 }
 
 .poff-status.is-reconnecting {
-    color: var(--accent, #4a90e2);
+    color: var(--accent-ink);
 }
 
 .poff-status.is-online {
