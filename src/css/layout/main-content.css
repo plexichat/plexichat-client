@@ -358,3 +358,20 @@
     font-size: var(--text-sm);
     line-height: 1.4;
 }
+
+/* src/js/app/init.js seeds the pre-load empty state with a `.welcome-icon`
+   sparkle glyph while the static welcome screen uses `.welcome-logo`. That
+   class had no CSS rule anywhere in the committed cascade, so the warm-up
+   glyph rendered bare instead of as the themed accent badge. */
+.welcome-icon {
+    width: var(--space-12);
+    height: var(--space-12);
+    border-radius: var(--radius-xl);
+    display: grid;
+    place-items: center;
+    margin-bottom: var(--space-md);
+    font-size: var(--text-2xl);
+    color: var(--accent);
+    background: rgb(var(--accent-rgb), 0.12);
+    box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb), 0.16);
+}
