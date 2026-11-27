@@ -458,6 +458,17 @@
     height: 180px;
 }
 
+/* src/js/voice/session.js `_showRemoteVideo()` mounts each peer camera tile
+   with `.voice-video remote`. The committed tree had the generic `.voice-video`
+   base and the mirrored `.local` / enlarged `.screen-share` variants, but no
+   rule for the `.remote` state: a peer tile carried no edge of its own and
+   merged into the container while its stream was still loading. Give the
+   state the shell's existing token-backed border so every participant frame
+   stays delineated in every theme. */
+.voice-video.remote {
+    border: 1px solid var(--border);
+}
+
 /* Fullscreen video mode. toggleVideoFullscreen() (src/js/voice/ui.js)
    enters the native Fullscreen API, so :fullscreen is the state the
    browser actually applies. Keep the legacy .fullscreen hook and share
