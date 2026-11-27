@@ -717,6 +717,32 @@ function criteriaOperator(op, value, target) {
     }
 }
 
+/**
+ * Excel comparison operators, longest first so the two-character operators
+ * (">=", "<=", "<>") are matched before their single-character prefixes.
+ * compileCriteria() runs once per SUMIF / COUNTIF / AVERAGEIF cell and once
+ * per criteria pair in the *IFS forms -- i.e. once per rendered cell. The old
+ * body rebuilt this six-string array on every call. It is a pure constant
+ * keyed on nothing (no cell/user state): the values never vary and only the
+ * criteria text being tested changes, so a single frozen table is reused.
+ */
+let _criteriaOps = null;
+export const criteriaOpsStats = { builds: 0 };
+
+export function getCriteriaOps() {
+    if (_criteriaOps === null) {
+        _criteriaOps = Object.freeze(['>=', '<=', '<>', '>', '<', '=']);
+        criteriaOpsStats.builds += 1;
+    }
+    return _criteriaOps;
+}
+
+/** Diagnostics/maintenance seam: drop the cached table and reset its counter. */
+export function clearCriteriaOps() {
+    _criteriaOps = null;
+    criteriaOpsStats.builds = 0;
+}
+
 function compileCriteria(criteria, ctx) {
     // The criteria arrives unevaluated (SUMIF/COUNTIF are range functions), so
     // a criterion written as a reference -- COUNTIF(A1:A3, A1) -- has to be
@@ -728,8 +754,7 @@ function compileCriteria(criteria, ctx) {
     criteria = scalarize(resolveArgument(criteria, ctx));
     let test;
     if (typeof criteria === 'string') {
-        const ops = ['>=', '<=', '<>', '>', '<', '='];
-        for (const op of ops) {
+        for (const op of getCriteriaOps()) {
             // A lone operator ("<") is a plain text criteria, not a comparison
             // against an empty operand.
             if (criteria.length > op.length && criteria.startsWith(op)) {
