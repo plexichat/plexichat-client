@@ -9,6 +9,7 @@
 
 import { attachFocusTrap, focusFirst } from './focus-trap.js';
 import { inertDialogSiblings } from '../../../ui/dialog-inert.js';
+import { flagFieldError, clearFieldError } from '../../../app/form-field-errors.js';
 
 function icon(name) {
     const node = document.createElement('i');
@@ -51,6 +52,7 @@ export function createInlineRename({
     const input = document.createElement('input');
     input.type = 'text';
     input.className = 'form-input plexistash-inline-rename-input';
+    input.id = 'plexistash-file-rename-input';
     input.value = String(value ?? '');
     input.maxLength = Math.max(1, Number(maxLength) || 255);
     input.setAttribute('aria-label', label);
@@ -62,6 +64,7 @@ export function createInlineRename({
     const cancel = button('Cancel', 'x');
 
     const hint = document.createElement('span');
+    hint.id = 'plexistash-file-rename-error';
     hint.className = 'plexistash-inline-rename-hint';
     hint.setAttribute('role', 'status');
     hint.setAttribute('aria-live', 'polite');
@@ -72,16 +75,22 @@ export function createInlineRename({
         event.preventDefault();
         const name = input.value.trim();
         if (!name) {
-            input.setAttribute('aria-invalid', 'true');
-            hint.textContent = 'Enter a name before saving.';
-            input.focus();
+            // Route the visible reason through the shared field-error
+            // helper: flag aria-invalid, link it via aria-describedby,
+            // announce it as an assertive alert, focus the editor and
+            // clear everything on the first correction. This was a
+            // polite, unlinked hint that screen-reader users could miss.
+            flagFieldError(input.id, hint.id, 'Enter a name before saving.');
             return;
         }
+        clearFieldError(input.id, hint.id);
         input.setAttribute('aria-invalid', 'false');
         hint.textContent = '';
         void onCommit?.(name);
     });
     cancel.addEventListener('click', () => {
+        clearFieldError(input.id, hint.id);
+        input.setAttribute('aria-invalid', 'false');
         hint.textContent = '';
         onCancel?.();
     });

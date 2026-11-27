@@ -51,6 +51,10 @@ test('createInlineRename commits a trimmed non-empty name on Enter/submit', () =
 test('createInlineRename rejects an empty name and recovers after valid input', () => {
     const committed = [];
     const form = createInlineRename({ value: 'old', onCommit: (name) => committed.push(name) });
+    // The editor is always inserted into the toolbar before a user can
+    // submit it (see workspace.js beginRename); attach it realistically so
+    // the shared field-error helper can resolve its nodes by id.
+    document.body.appendChild(form);
     const input = form.querySelector('input');
     const hint = form.querySelector('.plexistash-inline-rename-hint');
     input.value = '   ';
@@ -62,6 +66,7 @@ test('createInlineRename rejects an empty name and recovers after valid input', 
     submit(form);
     assert.deepEqual(committed, ['valid.txt']);
     assert.equal(input.getAttribute('aria-invalid'), 'false');
+    form.remove();
 });
 
 test('createInlineRename cancels via Escape and via the Cancel button', () => {
