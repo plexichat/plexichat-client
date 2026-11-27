@@ -224,6 +224,23 @@
     min-width: 0;
 }
 
+/* WCAG 1.4.10: `.invite-item` is a space-between flex row whose `.invite-info`
+   column paints the server-supplied inviter username in `.invite-creator`.
+   That column had the default `min-width: auto`, so one unbreakable username
+   became its min-content width, widening the row past the settings pane and
+   clipping the sibling Delete button. Let the column shrink and give the
+   username the standard ellipsis pattern. Geometry only -- colours, type and
+   spacing untouched. */
+.invite-info {
+    min-width: 0;
+}
+
+.invite-creator {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .invite-code {
     font-family: var(--font-mono);
     font-weight: 600;
