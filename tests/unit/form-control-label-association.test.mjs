@@ -64,3 +64,26 @@ test('the Find/Replace dialog labels name their inputs via for/id', () => {
     assert.match(replaceLabel[0], /\bfor="plexiscribe-replace-input"/,
         'the Replace label must be associated with #plexiscribe-replace-input');
 });
+
+
+test('the PlexiScribe insert-image, insert-link and table-properties labels name their inputs', () => {
+    const SRC = readFileSync(new URL('../../src/js/plexiscribe/dialogs.js', import.meta.url), 'utf8');
+    const pairs = [
+        ['URL:', 'plexiscribe-image-url'],
+        ['Caption:', 'plexiscribe-image-caption'],
+        ['URL:', 'plexiscribe-link-url'],
+        ['Text:', 'plexiscribe-link-text'],
+        ['Table ID:', 'plexiscribe-table-id'],
+        ['Rows:', 'plexiscribe-table-rows'],
+        ['Cols:', 'plexiscribe-table-cols'],
+        ['Border Width:', 'plexiscribe-table-border'],
+        ['Cell Padding:', 'plexiscribe-table-padding'],
+    ];
+    for (const [text, id] of pairs) {
+        const re = new RegExp('<label\\b([^>]*)>\\s*' + text + '\\s*</label>[\\s\\S]{0,240}?\\bid="' + id + '"', 'i');
+        const match = SRC.match(re);
+        assert.ok(match, `expected the "${text}" label adjacent to #${id}`);
+        assert.ok(new RegExp('\\bfor="' + id + '"').test(match[1]),
+            `the visible "${text}" label must be associated with #${id}`);
+    }
+});

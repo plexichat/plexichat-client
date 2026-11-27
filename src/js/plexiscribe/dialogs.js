@@ -385,9 +385,9 @@ export function showInsertImage(editor, url, caption) {
     modal.innerHTML =
         '<div class="plexiscribe-insert-image-dialog">' +
         '<h3 id="plexiscribe-dialog-title">Insert Image</h3>' +
-        '<div class="find-replace-row"><label>URL:</label>' +
+        '<div class="find-replace-row"><label for="plexiscribe-image-url">URL:</label>' +
         '<input type="text" id="plexiscribe-image-url" class="plexiscribe-dialog-input" value="' + escapeAttr(url) + '" /></div>' +
-        '<div class="find-replace-row"><label>Caption:</label>' +
+        '<div class="find-replace-row"><label for="plexiscribe-image-caption">Caption:</label>' +
         '<input type="text" id="plexiscribe-image-caption" class="plexiscribe-dialog-input" value="' + escapeAttr(caption) + '" /></div>' +
         '<div class="find-replace-actions">' +
         '<button id="plexiscribe-image-insert" class="ribbon-btn">Insert</button>' +
@@ -434,9 +434,9 @@ export function showInsertLink(editor, url, text) {
     modal.innerHTML =
         '<div class="plexiscribe-insert-link-dialog">' +
         '<h3 id="plexiscribe-dialog-title">Insert Link</h3>' +
-        '<div class="find-replace-row"><label>URL:</label>' +
+        '<div class="find-replace-row"><label for="plexiscribe-link-url">URL:</label>' +
         '<input type="text" id="plexiscribe-link-url" class="plexiscribe-dialog-input" value="' + escapeAttr(url) + '" /></div>' +
-        '<div class="find-replace-row"><label>Text:</label>' +
+        '<div class="find-replace-row"><label for="plexiscribe-link-text">Text:</label>' +
         '<input type="text" id="plexiscribe-link-text" class="plexiscribe-dialog-input" value="' + escapeAttr(text) + '" /></div>' +
         '<div class="find-replace-actions">' +
         '<button id="plexiscribe-link-insert" class="ribbon-btn">Insert</button>' +
@@ -494,15 +494,15 @@ export function showTableProperties(editor, tableId) {
     modal.innerHTML =
         '<div class="plexiscribe-table-properties-dialog">' +
         '<h3 id="plexiscribe-dialog-title">Table Properties</h3>' +
-        '<div class="find-replace-row"><label>Table ID:</label>' +
+        '<div class="find-replace-row"><label for="plexiscribe-table-id">Table ID:</label>' +
         '<input type="text" id="plexiscribe-table-id" class="plexiscribe-dialog-input" value="' + escapeAttr(tableId) + '" /></div>' +
-        '<div class="find-replace-row"><label>Rows:</label>' +
+        '<div class="find-replace-row"><label for="plexiscribe-table-rows">Rows:</label>' +
         '<input type="number" id="plexiscribe-table-rows" class="plexiscribe-dialog-input" value="1" min="1" /></div>' +
-        '<div class="find-replace-row"><label>Cols:</label>' +
+        '<div class="find-replace-row"><label for="plexiscribe-table-cols">Cols:</label>' +
         '<input type="number" id="plexiscribe-table-cols" class="plexiscribe-dialog-input" value="1" min="1" /></div>' +
-        '<div class="find-replace-row"><label>Border Width:</label>' +
+        '<div class="find-replace-row"><label for="plexiscribe-table-border">Border Width:</label>' +
         '<input type="number" id="plexiscribe-table-border" class="plexiscribe-dialog-input" value="1" min="0" max="10" /></div>' +
-        '<div class="find-replace-row"><label>Cell Padding:</label>' +
+        '<div class="find-replace-row"><label for="plexiscribe-table-padding">Cell Padding:</label>' +
         '<input type="number" id="plexiscribe-table-padding" class="plexiscribe-dialog-input" value="8" min="0" /></div>' +
         '<div class="find-replace-actions">' +
         '<button id="plexiscribe-table-apply" class="ribbon-btn">Apply</button>' +
