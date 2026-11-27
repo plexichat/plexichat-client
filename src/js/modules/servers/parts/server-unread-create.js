@@ -75,6 +75,20 @@ function updateUnreadUI() {
                 // as a hover title and accessible name (same as the canonical
                 // getUnreadBadgeHtml badge) for screen-reader users.
                 const label = `${version} unread message${version === 1 ? '' : 's'}`;
+                // The badge is repainted in place on every unread event. Give
+                // it status/live semantics before the text mutation so a
+                // screen reader announces the new count; badges mounted from
+                // the canonical getUnreadBadgeHtml() markup pass through here
+                // too. Guard each write so a no-op repaint stays a no-op.
+                if (badge.getAttribute('role') !== 'status') {
+                    badge.setAttribute('role', 'status');
+                }
+                if (badge.getAttribute('aria-live') !== 'polite') {
+                    badge.setAttribute('aria-live', 'polite');
+                }
+                if (badge.getAttribute('aria-atomic') !== 'true') {
+                    badge.setAttribute('aria-atomic', 'true');
+                }
                 badge.textContent = version > 99 ? '99+' : version;
                 badge.title = label;
                 badge.setAttribute('aria-label', label);
