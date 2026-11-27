@@ -345,3 +345,65 @@
         animation: none !important;
     }
 }
+
+/* ==================== Legacy spinner / loading block ====================
+   renderSpinner() and renderLoadingBlock() (src/js/features/utils.js) and the
+   export-progress modal (app.html) emit `.spinner`, `.spinner-<size>` and
+   `.loading-block`. None of those classes had a rule anywhere in the committed
+   tree, so the indicator was an empty zero-size box and the wrapper flowed at
+   the browser default. Paint them from the same theme tokens as the canonical
+   PCX loaders without touching any `.pcx-*` visual. Only pcx-morph-spin is
+   borrowed: its 100% frame equals its resting style, so reduced-motion
+   clamping in base/reset.css needs no override here. */
+.spinner {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  border: 2.5px solid transparent;
+  border-top-color: var(--pcx-loader-teal);
+  border-right-color: var(--pcx-loader-purple);
+  border-radius: 50%;
+  vertical-align: middle;
+  animation: pcx-morph-spin 1.1s linear infinite;
+}
+
+.spinner-xs {
+  width: 14px;
+  height: 14px;
+  border-width: 2px;
+}
+
+.spinner-sm {
+  width: 18px;
+  height: 18px;
+  border-width: 2px;
+}
+
+.spinner-md {
+  width: 28px;
+  height: 28px;
+}
+
+.spinner-lg {
+  width: 40px;
+  height: 40px;
+  border-width: 3px;
+}
+
+.loading-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.loading-block p {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
