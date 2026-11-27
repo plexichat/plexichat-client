@@ -1288,7 +1288,7 @@ window.MessageUI = window.MessageUI || (function () {
                         <h2>Message Read By</h2>
                         <button class="close-btn" data-close>&times;</button>
                     </div>
-                    <div class="readers-list" id="readers-list-content"></div>
+                    <div class="readers-list" id="readers-list-content" tabindex="0" role="region" aria-label="Message readers"></div>
                 </div>`;
                 document.body.appendChild(modal);
                 modal.querySelector('.modal-overlay').addEventListener('click', () => closeModal('readers-modal'));
