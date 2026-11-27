@@ -39,8 +39,8 @@ test('conditional-format match-count hint is a persistent polite status region',
 
 test('exactly one role and one aria-live are configured for the preview hint', () => {
   const setup = hintSetup();
-  assert.equal((setup.match(/\baria-live\s*=/g) || []).length, 1);
-  assert.equal((setup.match(/\brole\s*=/g) || []).length, 1);
+  assert.equal((setup.match(/setAttribute\('role',\s*'status'\)/g) || []).length, 1);
+  assert.equal((setup.match(/setAttribute\('aria-live',\s*'polite'\)/g) || []).length, 1);
 });
 
 test('the dynamic match count is written into the announced node with a stale guard', () => {
