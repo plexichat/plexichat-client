@@ -50,11 +50,32 @@ function setOneTimeHintVisible(visible) {
 function maskTokenDisplay() {
     var tokenDisplay = document.getElementById('bot-token-value');
     if (!tokenDisplay) return;
+    // The span doubles as the masked secret / loading placeholder / one-time
+    // info copy. Strip assertive alert semantics on every reset so a previous
+    // failure is never re-announced as a fresh one.
+    tokenDisplay.removeAttribute('role');
+    tokenDisplay.removeAttribute('aria-live');
     delete tokenDisplay.dataset.token;
     delete tokenDisplay.dataset.revealed;
     tokenDisplay.textContent = MASKED_TOKEN_DISPLAY;
     tokenRevealed = false;
     setOneTimeHintVisible(false);
+}
+
+/**
+ * Paint a failed async token fetch into #bot-token-value as an assertive
+ * alert. The span normally holds the masked secret, the loading placeholder
+ * or the one-time info copy, so alert semantics belong only to this error
+ * paint path; maskTokenDisplay() removes them again on reset. Screen readers
+ * otherwise never learn that the API/permission/network round-trip failed.
+ * @param {string} message
+ */
+function showTokenError(message) {
+    var tokenDisplay = document.getElementById('bot-token-value');
+    if (!tokenDisplay) return;
+    tokenDisplay.setAttribute('role', 'alert');
+    tokenDisplay.setAttribute('aria-live', 'assertive');
+    tokenDisplay.textContent = message;
 }
 
 /**
@@ -311,10 +332,10 @@ export async function showBotToken(appId) {
             tokenDisplay.textContent = 'Token was shown only when the bot was created. Use Regenerate Token to issue a new one.';
             window.showToast('Bot already exists — use Regenerate Token to get a new token', 'info');
         } else {
-            tokenDisplay.textContent = 'Failed to load token';
+            showTokenError('Failed to load token');
         }
     } catch {
-        tokenDisplay.textContent = 'Failed to load token';
+        showTokenError('Failed to load token');
     }
 }
 
