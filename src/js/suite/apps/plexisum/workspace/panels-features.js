@@ -585,6 +585,11 @@ export function installFeaturePanels(ctx) {
     body.className = 'plexisum-panel-body';
     panel.append(head, body);
     root.appendChild(panel);
+    // Toolbar buttons (Chart, Data tools, ...) open these panels by
+    // click, but focus stayed on the trigger: keyboard users could not
+    // reach the Close control or any panel field without a long Tab tour
+    // of the workspace. Land focus on Close as soon as a panel opens.
+    close.focus?.();
     return { panel, body };
     }
 
