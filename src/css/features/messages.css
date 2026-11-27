@@ -98,6 +98,14 @@
   box-shadow: inset 2px 0 0 var(--accent);
 }
 
+/* Artifact message state: createMessageHTML() tags the row with
+   `.message-artifact` when the inline rich card is rendered. Mark that row
+   with the selected-surface token so the artifact state reads distinctly
+   from an ordinary message; hover/focus rules keep their existing ink. */
+.message-artifact {
+  background: var(--surface-selected);
+}
+
 /* ==================== System Events ====================
    Service events (joins, leaves, renames) are centered notes rather than
    author rows: there is no user behind them and no actions to offer. */
