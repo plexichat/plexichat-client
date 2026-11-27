@@ -160,7 +160,7 @@ function openServerSettings(server) {
                                     <h3>Server Icon</h3>
                                     <div class="server-icon-upload">
                                         <div class="server-icon-preview" id="server-icon-preview"></div>
-                                        <input type="file" id="server-icon-input" accept="image/*" hidden>
+                                        <input type="file" id="server-icon-input" accept="image/*" aria-label="Server icon" hidden>
                                         <button type="button" class="btn btn-secondary" id="change-server-icon-btn" title="Upload a new server icon">Change Icon</button>
                                     </div>
                                 </div>
