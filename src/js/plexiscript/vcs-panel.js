@@ -4,6 +4,7 @@
 import { setContent as setContentModule, setLanguage as setLanguageModule } from "../plexiscript/editor.js";
 import { createCommit, pushCommit, sanitizeCommits, renderDiffText, diffFileBetween } from "../plexiscript/vcs.js";
 import { validateCommitMessage } from "../plexiscript/commit-message.js";
+import { formatVcsCommitTimestamp } from "./vcs-commit-date.js";
 
 export function createVcsPanel(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -146,7 +147,7 @@ export function createVcsPanel(ctx) {
         var message = document.createElement("strong");
         message.textContent = commit.message || "Commit";
         var stamp = document.createElement("span");
-        stamp.textContent = when.toLocaleString();
+        stamp.textContent = formatVcsCommitTimestamp(when.getTime());
         meta.appendChild(message);
         meta.appendChild(stamp);
         row.appendChild(meta);
