@@ -388,6 +388,20 @@
     margin: 4px 0;
 }
 
+/* Inline artifact card head: the 40px icon and the text body are emitted
+   as siblings, but `.message-artifact-body` carries `flex: 1` with no
+   flex parent because this wrapper had no rule in the cascade. The icon
+   therefore stacked above the label/title instead of sitting beside it.
+   Make the head a token-spaced flex row so the body's flex declaration
+   takes effect and the icon stays pinned to the leading edge. */
+.message-artifact-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-width: 0;
+    flex: 1;
+}
+
 .message-artifact-icon {
     flex-shrink: 0;
     width: 40px;
