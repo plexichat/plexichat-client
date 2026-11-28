@@ -7,6 +7,7 @@
  * adding another cross-section hook to the manager.
  */
 import { buildTocHtml, extractHeadings } from './toc.js';
+import { applyOutlineRovingTabindex } from './outline-roving-tabindex.js';
 
 const PANEL_ID = 'plexiscribe-outline-panel';
 
@@ -83,6 +84,9 @@ function setActive(index, scroll) {
         if (i === index) row.setAttribute('aria-current', 'location');
         else row.removeAttribute('aria-current');
     });
+    // The active row is the group's only Tab stop; keep it that way when a
+    // caret move / navigation re-runs setActive over the rebuilt rows.
+    applyOutlineRovingTabindex(Array.from(rows), index);
     activeIndex = index;
     if (!scroll || !headings[index]) return;
     const editor = editorRoot();
@@ -170,8 +174,12 @@ export function renderOutline() {
         list.appendChild(empty);
     } else {
         list.innerHTML = buildTocHtml(headings);
-        list.querySelectorAll('.plexiscribe-toc-row').forEach((row, i) => {
-            row.tabIndex = 0;
+        const rows = Array.from(list.querySelectorAll('.plexiscribe-toc-row'));
+        // A re-render used to leave every heading row in the tab order (or,
+        // if all were demoted, none). Derive the sole tab stop from the
+        // active index so exactly one row survives the rebuild.
+        applyOutlineRovingTabindex(rows, activeIndex);
+        rows.forEach((row, i) => {
             row.setAttribute('role', 'button');
             row.setAttribute('aria-label', 'Jump to ' + headings[i].text);
             const go = (event) => {
