@@ -478,6 +478,16 @@ function createMemberItem(member, roleColorIndex) {
     item.setAttribute('aria-haspopup', 'menu');
     item.addEventListener('contextmenu', (e) => showMemberContextMenu(e, member));
     item.addEventListener('keydown', (e) => {
+        // Enter / Space activate the row's primary action (open the profile)
+        // through the same item.click() -> showMemberProfile path as a pointer
+        // click. A focusable div has no implicit activation, so without this a
+        // keyboard or screen-reader user had to hunt through the actions menu
+        // just to open the row they were already focused on.
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            item.click();
+            return;
+        }
         if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return;
         e.preventDefault();
         showMemberContextMenu(e, member);
