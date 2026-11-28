@@ -46,6 +46,8 @@ import {
   restoreServerRailFocus,
 } from './server-rail-keyboard.js';
 
+import { applyChannelRovingTabindex } from './channel-roving-tabindex.js';
+
 // A server switch performs several parallel requests (permissions, channels,
 // members) before the default channel paints. The rail items stayed clickable
 // throughout, so a rapid second click fired a full duplicate round of requests
@@ -623,6 +625,14 @@ function renderChannelList(serverId) {
             list.appendChild(createChannelItem(channel));
         });
     });
+    // A re-render rebuilds every channel row. Derive the sole tab stop
+    // from the active channel so the list keeps exactly one Tab stop and
+    // the row Tab reaches is the one marked active.
+    const channelRows = Array.from(list.querySelectorAll('.channel-item'));
+    const activeIndex = channelRows.findIndex(
+        (row) => String(row.dataset.channelId) === String(AppState.currentChannel?.id));
+    applyChannelRovingTabindex(channelRows, activeIndex);
+
 }
 
 function createChannelItem(channel) {
@@ -630,7 +640,6 @@ function createChannelItem(channel) {
     item.className = 'channel-item';
     item.dataset.channelId = channel.id;
     item.setAttribute('role', 'button');
-    item.tabIndex = 0;
     item.setAttribute('aria-label', `${channel.channel_type} channel ${channel.name}`);
     
     const isVoice = channel.channel_type === 'voice' || channel.channel_type === 'stage';

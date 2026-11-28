@@ -22,6 +22,7 @@ import { readStorage, readJsonStorage, writeStorage, removeStorage } from '../..
 import { swapDraft } from '../../../app/composer-drafts.js';
 import { focusAfterChannelSwitch, isRailTrigger } from '../../../app/channel-switch-focus.js';
 import { setStartupPressed } from '../../../app/startup-dm-aria.js';
+import { applyChannelRovingTabindex } from './channel-roving-tabindex.js';
 import { announceChannelSwitch, channelMentionCount } from '../../../app/channel-switch-announce.js';
 
 const PREFETCH_QUEUE = [];
@@ -68,6 +69,9 @@ async function selectChannel(channelId) {
     console.log('[selectChannel] Selecting channel:', channelId);
     document.querySelectorAll('.channel-item').forEach(el => el.classList.remove('active'));
     document.querySelector(`[data-channel-id="${escapeCssSelector(channelId)}"]`)?.classList.add('active');
+    const channelRows = Array.from(document.querySelectorAll('.channel-item'));
+    applyChannelRovingTabindex(channelRows,
+        channelRows.findIndex((row) => String(row.dataset.channelId) === String(channelId)));
     
     const serverId = AppState.currentServer?.id;
     const channel = serverId ? AppState.channels[serverId]?.find(c => String(c.id) === String(channelId)) : null;
