@@ -21,7 +21,7 @@
 
 .pcx-toast-message {
     display: block;
-    line-height: 1.4;
+    line-height: var(--leading-snug);
 }
 
 .pcx-toast--high {
