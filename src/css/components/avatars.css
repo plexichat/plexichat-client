@@ -373,3 +373,27 @@
     background: var(--bg-secondary);
     box-shadow: inset 0 0 0 2px var(--text-muted);
 }
+
+
+/* Windows High Contrast / `forced-colors: active`: the generic presence dot
+   used in the user panel, friend/member rows and message headers marks its
+   state only with an author `background` token. Its sibling indicators
+   (`.profile-presence-dot`, `.member-status`, `.status-indicator`) already
+   remap those states to system colours, but this dot did not: forced-colors
+   collapses every fill to Canvas and drops the inset `box-shadow` that drew
+   the offline ring, so online / idle / dnd / offline / invisible all render
+   as the same plain disc and presence is lost. Apply the same distinct system
+   colours and a CanvasText edge; the normal theme and the `::after` shape
+   cues stay exactly as authored. */
+@media (forced-colors: active) {
+    .presence-dot {
+        border: 1px solid CanvasText;
+        background: Canvas;
+    }
+
+    .presence-dot.online { background: Highlight; }
+    .presence-dot.idle { background: LinkText; }
+    .presence-dot.dnd { background: ButtonText; }
+    .presence-dot.offline,
+    .presence-dot.invisible { background: GrayText; }
+}
