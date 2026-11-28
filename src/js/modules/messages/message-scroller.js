@@ -111,6 +111,7 @@ window.MessageScroller = window.MessageScroller || (function() {
             if (!jump._wired) {
                 jump._wired = true;
                 jump.addEventListener("click", () => {
+                    if (this.isAffordanceDisabled(jump)) return;
                     const currentList = document.getElementById("messages-list");
                     const currentContainer = currentList
                         ? (currentList.closest(".messages-container") || currentList.parentElement)
@@ -145,6 +146,7 @@ window.MessageScroller = window.MessageScroller || (function() {
             if (!bottom._wired) {
                 bottom._wired = true;
                 bottom.addEventListener("click", () => {
+                    if (this.isAffordanceDisabled(bottom)) return;
                     this.scrollToBottom(true);
                     if (typeof AppState !== "undefined" && AppState) {
                         AppState.unreadBelowCount = 0;
@@ -175,6 +177,17 @@ window.MessageScroller = window.MessageScroller || (function() {
             btn.disabled = hidden;
             if (hidden) btn.setAttribute("aria-disabled", "true");
             else btn.removeAttribute("aria-disabled");
+        },
+
+        // Fail closed at the activation boundary: a control announced as
+        // disabled (or natively disabled) must never run its action, even
+        // when a synthesized click reaches it from assistive tech or a test
+        // DOM that does not honour the native disabled flag.
+        isAffordanceDisabled(btn) {
+            if (!btn) return true;
+            if (btn.disabled === true) return true;
+            if (typeof btn.getAttribute !== "function") return false;
+            return btn.getAttribute("aria-disabled") === "true";
         },
 
         // Pure derivation of the "first unread" anchor from live state. Nothing is
