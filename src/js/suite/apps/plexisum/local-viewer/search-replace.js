@@ -286,6 +286,7 @@ export function renderSearchReplacePanel({
     const panel = document.createElement('div');
     panel.className = 'plexisum-search-replace';
     panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
     panel.setAttribute('aria-label', 'Find and replace across sheets');
 
     const dialog = document.createElement('div');
