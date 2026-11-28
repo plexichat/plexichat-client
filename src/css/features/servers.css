@@ -287,6 +287,14 @@
     opacity: 1;
 }
 
+/* Keyboard focus must reveal this toolbar too: the Copy/Delete buttons stay
+   tabbable while the row is at opacity: 0, so tabbing into one used to focus
+   an invisible control with an invisible outline. Reveal on :focus-within so
+   keyboard users get a visible target; the hover design is unchanged. */
+#server-emoji-list .emoji-item:focus-within .emoji-actions {
+    opacity: 1;
+}
+
 /* WCAG 1.4.10: the sticker settings list reuses `.emoji-item` / `.emoji-name`
    but is rooted at `#server-sticker-list`, so none of the
    `#server-emoji-list`-scoped reflow rules above reach it. `sticker.name` is
