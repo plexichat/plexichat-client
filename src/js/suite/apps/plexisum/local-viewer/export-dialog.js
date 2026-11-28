@@ -7,6 +7,7 @@
  */
 
 import { safeDownloadFilename } from '../../../shared/download-filename.js';
+import { inertDialogSiblings } from '../../../../ui/dialog-inert.js';
 
 export const EXPORT_FORMATS = [
     { value: 'csv', label: 'CSV (.csv)', hint: 'Plain text, one sheet per file.' },
@@ -75,6 +76,7 @@ function radioGroup(doc, { name, legend, options, selected, onchange }) {
  * @param {Function} [options.onExport] - receives {format, scope, filename}
  * @param {Function} [options.onCancel]
  * @param {Function} [options.onDone] - always called after confirm/cancel
+ * @param {Document} [options.doc] - document to build into (defaults to globalThis.document)
  * @returns {HTMLElement} a focusable ``role=dialog`` panel
  */
 export function renderExportDialog({
@@ -85,8 +87,8 @@ export function renderExportDialog({
     onExport,
     onCancel,
     onDone,
+    doc = globalThis.document,
 } = {}) {
-    const doc = globalThis.document;
     const overlay = doc.createElement('div');
     overlay.className = 'plexisum-export-overlay';
     const panel = doc.createElement('div');
@@ -171,6 +173,7 @@ export function renderExportDialog({
     overlay.appendChild(panel);
 
     let settled = false;
+    let restoreInert = () => {};
     // Remember the control that opened the dialog so dismissing it does not
     // drop keyboard focus to <body>. The caller appends `overlay` after this
     // factory returns, so capture the opener here, before deferred autofocus.
@@ -178,6 +181,12 @@ export function renderExportDialog({
     function finish(exporting) {
         if (settled) return;
         settled = true;
+        // Release the background inert state on every close path (Cancel,
+        // Export, Escape) before focus returns to the opener. The shared
+        // setter's restore is idempotent; the reset guard keeps repeated
+        // finish() calls a no-op as well.
+        restoreInert();
+        restoreInert = () => {};
         overlay.remove();
         if (opener && typeof opener.focus === 'function' && opener.isConnected !== false) {
             opener.focus();
@@ -202,6 +211,14 @@ export function renderExportDialog({
         }
     });
     updateFilename();
-    Promise.resolve().then(() => panel.querySelector('[data-autofocus]')?.focus?.());
+    // Callers append `overlay` synchronously after this factory returns, so
+    // this microtask runs once the dialog is attached. Move focus into the
+    // dialog before inerting its siblings: inerting first would strand the
+    // still-focused opener inside inert + aria-hidden content.
+    Promise.resolve().then(() => {
+        if (settled) return;
+        panel.querySelector('[data-autofocus]')?.focus?.();
+        restoreInert = inertDialogSiblings(overlay);
+    });
     return overlay;
 }

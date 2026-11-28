@@ -92,6 +92,7 @@ test('every self-managed dialog module routes through the shared inert helper', 
         'src/js/modules/messages/message-actions.js',
         'src/js/voice/ui.js',
         'src/js/suite/launcher/drag-drop.js',
+        'src/js/suite/apps/plexisum/local-viewer/export-dialog.js',
     ];
     for (const rel of files) {
         const source = fs.readFileSync(new URL('../../' + rel, import.meta.url), 'utf8');
