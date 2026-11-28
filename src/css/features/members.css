@@ -137,6 +137,21 @@
     }
 }
 
+/* Windows High Contrast / `forced-colors: active`: the sibling presence dots
+   above are remapped to distinct system colours, but an offline member's
+   avatar is de-emphasised only with an author `filter`/`opacity`. A parent
+   filter also desaturates the system-colour dot nested inside that avatar, so
+   drop the filter here and keep the inactive cue as a dashed system-colour
+   edge - a shape rather than a colour. The normal-theme filter and opacity
+   above are untouched. */
+@media (forced-colors: active) {
+    .member-item:has(.presence-dot.offline) .member-avatar {
+        filter: none;
+        outline: 1px dashed GrayText;
+        outline-offset: 1px;
+    }
+}
+
 /* ==================== Member List in Modal ==================== */
 .member-list-modal {
     max-height: 400px;
