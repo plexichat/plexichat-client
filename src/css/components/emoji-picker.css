@@ -231,7 +231,7 @@
     border: 2px dashed var(--border);
     border-radius: var(--sq);
     corner-shape: var(--corner-smoothing);
-    padding: 32px;
+    padding: var(--space-8);
     text-align: center;
     cursor: pointer;
     transition: var(--transition);
