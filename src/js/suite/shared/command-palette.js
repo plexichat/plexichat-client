@@ -18,6 +18,7 @@
 
 import { listSuiteActions } from './actions.js';
 import { isEditableTarget } from '../../app/shortcut-guard.js';
+import { inertDialogSiblings } from '../../ui/dialog-inert.js';
 
 /** Human-readable shortcut shown in the cheatsheet and the palette footer. */
 export const SUITE_PALETTE_SHORTCUT = 'Ctrl/Cmd+K';
@@ -132,6 +133,9 @@ export function createCommandPalette({
     let matches = [];
     let activeIndex = 0;
     let previousFocus = null;
+    // Shared background-inert release handle. Reset to a no-op on every close
+    // so repeated dismissals restore the page exactly once.
+    let restoreInert = () => {};
 
     root.classList.add('suite-command-palette');
     root.classList.add('hidden');
@@ -282,6 +286,10 @@ export function createCommandPalette({
         root.classList.add('hidden');
         input.setAttribute('aria-expanded', 'false');
         input.removeAttribute('aria-activedescendant');
+        // Every dismissal path funnels through close(); the isOpen guard above
+        // plus the no-op reset make the inert release exactly-once.
+        restoreInert();
+        restoreInert = () => {};
         if (restoreFocus && previousFocus && typeof previousFocus.focus === 'function') {
             previousFocus.focus();
         }
@@ -303,6 +311,9 @@ export function createCommandPalette({
         activeIndex = 0;
         render('');
         input.focus();
+        // Focus must be inside the dialog before its background is made inert:
+        // hiding the focused opener first would strand it behind aria-hidden.
+        restoreInert = inertDialogSiblings(root);
     };
 
     const runActive = () => {
