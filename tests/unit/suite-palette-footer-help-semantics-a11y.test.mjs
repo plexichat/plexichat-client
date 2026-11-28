@@ -48,7 +48,7 @@ function buildFooter() {
 test('command palette footer help is a named description list, not bare text', () => {
     const footer = buildFooter();
     assert.equal(footer.tagName, 'DIV');
-    assert.equal(footer.children.length, 2, 'footer keeps the count and help nodes');
+    assert.equal(footer.children.length, 3, 'footer keeps the count, help and shortcuts trigger');
     const help = footer.children[1];
     assert.equal(help.tagName, 'DL', 'keyboard help uses a semantic description list');
     assert.equal(help.getAttribute('aria-label'), 'Command palette keyboard shortcuts',

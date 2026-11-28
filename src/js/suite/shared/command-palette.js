@@ -113,12 +113,13 @@ export function isPaletteShortcut(event) {
  * Build the palette inside `root` and return its controls.
  *
  * @param {{root: HTMLElement, commands?: Function, onRun?: Function,
- *   doc?: Document}} options
+ *   onShowShortcuts?: Function, doc?: Document}} options
  */
 export function createCommandPalette({
     root,
     commands = listSuiteActions,
     onRun = () => {},
+    onShowShortcuts = () => {},
     doc = typeof document !== 'undefined' ? document : null,
 } = {}) {
     const empty = {
@@ -188,7 +189,21 @@ export function createCommandPalette({
         description.textContent = action;
         help.append(key, description);
     }
-    footer.append(count, help);
+    // The footer hints name only two navigation keys; the full `?` cheatsheet
+    // used to be discoverable only through a bare key. Offer a labelled button
+    // on the same surface so pointer users can reach the help, and name it for
+    // the action it performs rather than for the key itself.
+    const shortcutsButton = doc.createElement('button');
+    shortcutsButton.type = 'button';
+    shortcutsButton.className = 'suite-palette-help-button';
+    shortcutsButton.setAttribute('aria-label', 'Show keyboard shortcuts');
+    shortcutsButton.setAttribute('aria-keyshortcuts', 'Shift+Slash');
+    shortcutsButton.textContent = 'Keyboard shortcuts';
+    shortcutsButton.addEventListener('click', () => {
+        close();
+        onShowShortcuts();
+    });
+    footer.append(count, help, shortcutsButton);
 
     root.append(inputWrap, list, footer);
     input.setAttribute('aria-controls', list.id);

@@ -850,6 +850,23 @@
 }
 .suite-palette-help dd:last-of-type::after { content: none; }
 
+/* Pointer trigger for the same `?` cheatsheet the key hints summarize. */
+.suite-palette-help-button {
+    align-self: center;
+    padding: 2px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-secondary, transparent);
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: var(--text-2xs);
+    cursor: pointer;
+}
+.suite-palette-help-button:focus-visible {
+    outline: var(--suite-focus-ring-size, 2px) solid var(--accent, #6366f1);
+    outline-offset: 2px;
+}
+
 /* ---------- Recent items quick switch (app picker) ---------- */
 
 .suite-app-picker-recent {

@@ -485,6 +485,7 @@ function wireCommandPalette() {
             suiteStatus(`Running ${command.label}`);
             command.run();
         },
+        onShowShortcuts: () => shortcutOverlay?.open(),
     });
     document.addEventListener('keydown', (event) => {
         if (!isPaletteShortcut(event)) return;
