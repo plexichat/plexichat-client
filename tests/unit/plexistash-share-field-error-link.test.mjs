@@ -23,20 +23,20 @@ test('the share grant validation reuses the shared field-error helper', () => {
     'workspace.js must import the shared field-error helper',
   );
   assert.ok(
-    workspaceSrc.includes("searchInput.id = 'plexistash-share-search';"),
+    workspaceSrc.includes('searchInput.id = ids.search;'),
     'the user-search control needs a stable id',
   );
   assert.ok(
-    workspaceSrc.includes("searchError.id = 'plexistash-share-search-error';"),
+    workspaceSrc.includes('searchError.id = ids.error;'),
     'the visible reason needs a stable id',
   );
   assert.ok(
-    workspaceSrc.includes("clearFieldError('plexistash-share-search', 'plexistash-share-search-error');"),
+    workspaceSrc.includes('clearFieldError(ids.search, ids.error);'),
     'a picked/corrected user must clear stale invalid state',
   );
   assert.match(
     workspaceSrc,
-    /flagFieldError\(\s*'plexistash-share-search',\s*'plexistash-share-search-error',\s*'Search for and select a user first',/,
+    /flagFieldError\(\s*ids\.search,\s*ids\.error,\s*'Search for and select a user first',/,
     'the invalid grant must flag + link the search field to its visible reason',
   );
   assert.ok(

@@ -34,6 +34,7 @@ import { createDebounceGate } from '../../shared/search.js';
 import { renderStashItemPreview } from './preview.js';
 import { formatStashGrantExpiry } from './share-expiry-date.js';
 import { flagFieldError, clearFieldError } from '../../../app/form-field-errors.js';
+import { sharePanelIds } from './share-panel-ids.js';
 import { safeAvatarUrl } from './media-url.js';
 import { safeMediaUrl } from './media-url.js';
 import { createInlineRename, openDeleteDialog } from './dialogs.js';
@@ -572,7 +573,9 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
     }
 
     async function openSharePanel() {
-        const shareTitleId = `plexistash-share-title-${++sharePanelTitleSeq}`;
+        const instanceKey = ++sharePanelTitleSeq;
+        const ids = sharePanelIds(instanceKey);
+        const shareTitleId = ids.title;
         const panel = document.createElement('div');
         panel.className = 'plexistash-panel plexistash-share-panel';
         panel.setAttribute('role', 'dialog');
@@ -605,10 +608,10 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         restoreInert = inertDialogSiblings(panel);
         focusFirst(panel);
         const body = panel.querySelector('.plexistash-panel-body');
-        void renderShareBody(body);
+        void renderShareBody(body, ids);
     }
 
-    async function renderShareBody(body) {
+    async function renderShareBody(body, ids) {
         body.innerHTML = '';
 
         // ---- "Shared with" section ----------------------------------------
@@ -645,7 +648,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         const searchRow = document.createElement('div');
         searchRow.className = 'plexistash-share-searchrow';
         const searchInput = document.createElement('input');
-        searchInput.id = 'plexistash-share-search';
+        searchInput.id = ids.search;
         searchInput.type = 'text';
         searchInput.className = 'form-input';
         searchInput.placeholder = 'Search users by name or username…';
@@ -673,15 +676,15 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         searchRow.append(searchInput, perms, grantBtn);
         addSection.appendChild(searchRow);
         const searchError = document.createElement('div');
-        searchError.id = 'plexistash-share-search-error';
+        searchError.id = ids.error;
         addSection.appendChild(searchError);
 
         const resultsEl = document.createElement('ul');
-        resultsEl.id = 'plexistash-share-results';
+        resultsEl.id = ids.results;
         resultsEl.className = 'plexistash-share-results hidden';
         resultsEl.setAttribute('role', 'listbox');
         resultsEl.setAttribute('aria-label', 'User search results');
-        searchInput.setAttribute('aria-controls', resultsEl.id);
+        searchInput.setAttribute('aria-controls', ids.results);
         addSection.appendChild(resultsEl);
 
         const selectedChip = document.createElement('div');
@@ -696,7 +699,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         addSection.appendChild(note);
 
         function setSelected(user) {
-            clearFieldError('plexistash-share-search', 'plexistash-share-search-error');
+            clearFieldError(ids.search, ids.error);
             pickerState.selected = user;
             resultsEl.classList.add('hidden');
             resultsEl.innerHTML = '';
@@ -878,8 +881,8 @@ if (event.key === 'Enter' || event.key === ' ') {
             if (!subject) {
                 window.showToast('Search for and select a user first', 'warning');
                 flagFieldError(
-                    'plexistash-share-search',
-                    'plexistash-share-search-error',
+                    ids.search,
+                    ids.error,
                     'Search for and select a user first',
                 );
                 return;
@@ -896,7 +899,7 @@ if (event.key === 'Enter' || event.key === ' ') {
             }
             window.showToast(`Shared with @${subject.username}`, 'success');
             setSelected(null);
-            await renderShareBody(body);
+            await renderShareBody(body, ids);
         });
 
         // ---- Share link + permission matrix --------------------------------
@@ -1001,7 +1004,7 @@ if (event.key === 'Enter' || event.key === ' ') {
                     return;
                 }
                 window.showToast('Grant revoked', 'success');
-                await renderShareBody(body);
+                await renderShareBody(body, ids);
             });
             entry.append(chip, revoke);
             list.appendChild(entry);
