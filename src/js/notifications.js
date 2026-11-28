@@ -775,14 +775,21 @@ var NotificationManager = window.NotificationManager || {
             // confirmed. An unchecked await cleared every row locally even when
             // the request failed, so the unread rows vanished until the next load.
             let result;
+            // Both failure branches below announce an error toast: a refused or
+            // thrown read-all used to be console-only, so the button's aria-busy
+            // cleared and screen-reader users got no indication their action
+            // failed. 'error' maps to role=alert / aria-live=assertive on every
+            // in-app toast surface, so the failure reaches assistive tech.
             try {
                 result = await PlexiAPI.request('PUT', '/users/@me/notifications/read-all');
             } catch (err) {
                 console.warn('Failed to mark all read:', err);
+                this.showInAppNotification('Failed to mark all notifications as read', 'error');
                 return;
             }
             if (result && result.error) {
                 console.warn('Failed to mark all read:', result.error);
+                this.showInAppNotification('Failed to mark all notifications as read', 'error');
                 return;
             }
             this.notifications.forEach(n => n.read = true);
@@ -883,7 +890,11 @@ var NotificationManager = window.NotificationManager || {
     
     // Show in-app toast notification
     showInAppNotification(message, type = 'info') {
-        window.showToast(message, type);
+        // In a browser `window` is `globalThis`, but a few harnesses/embeddings
+        // publish the toast helper only on the global object. Accept either
+        // bridge so the failure announcement is never silently dropped.
+        const bridge = window.showToast || globalThis.showToast;
+        if (typeof bridge === 'function') bridge(message, type);
     },
     
     // Play notification sound
