@@ -140,7 +140,7 @@ export function createLifecycle(ctx) {
      modal.style.cssText = "position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:9999;display:flex;flex-direction:column;background:#16161f;border:1px solid #2a2a36;border-radius:16px;box-shadow:0 8px 32px rgba(0,0,0,0.5);width:min(92vw,1100px);height:min(88vh,760px);overflow:hidden;";
      modal.innerHTML =
        '<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid #2a2a36;cursor:grab;user-select:none;" id="' + MODAL_ID + '-header">' +
-         '<span style="font-weight:600;color:#e6e6f0;">' + escapeHtmlText(state.artifact && state.artifact.title ? state.artifact.title : "Whiteboard") + '</span>' +
+         '<span style="font-weight:600;color:#e6e6f0;user-select:text;">' + escapeHtmlText(state.artifact && state.artifact.title ? state.artifact.title : "Whiteboard") + '</span>' +
          '<button id="' + MODAL_ID + '-close" aria-label="Close whiteboard" title="Close whiteboard" style="background:none;border:none;color:#b6b6c2;cursor:pointer;font-size:18px;padding:0 4px;">&times;</button>' +
        '</div>' +
        '<div style="flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden;" id="' + MODAL_ID + '-body">' +
