@@ -739,6 +739,22 @@
   background: rgb(99 102 241 / 0.2);
 }
 
+/* `appearance: none`, `border: 0` and a transparent fill strip the native
+   button chrome (and its focus ring); the hover wash is a colour-only cue
+   shared with pointer input. Give keyboard focus a token-backed ring like the
+   other borderless buttons, and keep it visible in forced-colors where author
+   colours collapse to the system palette. */
+.plexiscribe-table-menu button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+@media (forced-colors: active) {
+  .plexiscribe-table-menu button:focus-visible {
+    outline: 2px solid CanvasText;
+  }
+}
+
 /* Page-number field marker in the header/footer dialogs. */
 .plexiscribe-page-field {
   color: var(--accent);
