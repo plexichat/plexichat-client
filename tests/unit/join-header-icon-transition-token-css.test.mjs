@@ -9,17 +9,23 @@
  * list is unchanged, the pulse hover animation is untouched, and the global
  * prefers-reduced-motion clamp in base/reset.css is preserved.
  *
+ * Stylesheets are read from the committed tree (HEAD), so a concurrently
+ * staged/stale working-tree copy cannot mask the audited change.
  * String/scalar stylesheet assertions only -- no happy-dom DOM deep diffs.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
-const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
-const cssRaw = read('../../src/css/join.css');
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const readHead = (p) => execFileSync('git', ['show', `HEAD:${p}`], {
+    cwd: ROOT, encoding: 'utf8', maxBuffer: 20 * 1024 * 1024,
+});
+const cssRaw = readHead('src/css/join.css');
 const css = cssRaw.replace(/\/\*[\s\S]*?\*\//g, '');
-const tokens = read('../../src/css/base/variables.css');
-const reset = read('../../src/css/base/reset.css');
+const tokens = readHead('src/css/base/variables.css');
+const reset = readHead('src/css/base/reset.css');
 const SELECTOR = '.Join-header-icon';
 
 function ruleBody(source, selector) {
@@ -45,7 +51,7 @@ test('the audited literal duplicated the --transition token (non-vacuity)', () =
         '--transition is exactly 0.2s ease, the replaced literal');
     assert.doesNotMatch(cssRaw,
         /transition:\s*background-color,\s*border-color,\s*color,\s*box-shadow,\s*transform,\s*opacity 0\.2s ease\s*;/,
-        'the hard-coded duplicate is gone from the stylesheet');
+        'the hard-coded duplicate is gone from the committed stylesheet');
 });
 
 test('.Join-header-icon binds its six-property tween to --transition', () => {
