@@ -2,6 +2,26 @@
 // UI-only; ranking lives in the DOM-free fuzzy.js module.
 import { fuzzySearch } from './fuzzy.js';
 
+/**
+ * Paint the Quick Open combobox's disclosure state onto aria-expanded. The v1
+ * palette announced `aria-expanded="true"` on open but never collapsed it, so
+ * assistive tech kept reporting an open popup after Escape, selection or the
+ * close button. Every paint path (open, list re-render, close) goes through
+ * this one helper so the attribute never goes stale. Plain-object safe, so
+ * the contract stays testable without a layout engine.
+ *
+ * @param {{setAttribute?: Function}} [input] Combobox input to paint.
+ * @param {boolean} expanded Whether the result popup is visible.
+ * @returns {'true'|'false'} The applied ARIA value.
+ */
+export function setQuickOpenExpanded(input, expanded) {
+  var value = expanded ? 'true' : 'false';
+  if (input && typeof input.setAttribute === 'function') {
+    input.setAttribute('aria-expanded', value);
+  }
+  return value;
+}
+
 export function createQuickOpen(ctx) {
   const state = ctx.state;
   function switchActiveFile(...a) { return ctx.switchActiveFile(...a); }
@@ -12,7 +32,15 @@ export function createQuickOpen(ctx) {
   var activeIndex = 0;
 
   function closeQuickOpen() {
-    if (panel) panel.remove();
+    if (panel) {
+      // Every dismissal path funnels here. Collapse the combobox before it is
+      // torn down so no stale expanded state survives the close.
+      setQuickOpenExpanded(input, false);
+      if (input && typeof input.removeAttribute === 'function') {
+        input.removeAttribute('aria-activedescendant');
+      }
+      panel.remove();
+    }
     panel = null;
     input = null;
     currentMatches = [];
@@ -34,7 +62,7 @@ export function createQuickOpen(ctx) {
     input.setAttribute('aria-label', 'Quick open file');
     input.setAttribute('role', 'combobox');
     input.setAttribute('aria-autocomplete', 'list');
-    input.setAttribute('aria-expanded', 'true');
+    setQuickOpenExpanded(input, true);
     input.setAttribute('aria-controls', 'plexiscript-quick-open-list');
     input.addEventListener('input', function () { renderResults(input.value); });
     var closeBtn = document.createElement('button');
@@ -69,6 +97,9 @@ export function createQuickOpen(ctx) {
     if (!panel) return;
     var list = panel.querySelector('.plexiscript-quick-open-list');
     if (!list) return;
+    // Repainting the result list does not close the palette: keep the
+    // announced disclosure state in lockstep with the still-visible popup.
+    setQuickOpenExpanded(input, true);
     currentMatches = fuzzySearch(query || '', state.files || [], 50);
     activeIndex = 0;
     list.innerHTML = '';
