@@ -52,8 +52,6 @@ function ruleBody(source, selector) {
 }
 
 const commandbar = ruleBody(stashCss, '.plexistash-commandbar');
-const sumRibbon = ruleBody(sumCss, '.plexisum-ribbon');
-const scribeRibbon = ruleBody(scribeCss, '.plexiscribe-ribbon-tabs');
 
 test('the Stash command ribbon is still a horizontal scroll container', () => {
     assert.match(commandbar, /overflow-x:\s*auto\s*;/);
@@ -63,14 +61,19 @@ test('the Stash ribbon contains overscroll like its sibling ribbons', () => {
     assert.match(commandbar, /overscroll-behavior:\s*contain\s*;/, 'Stash ribbon contains');
     assert.equal((commandbar.match(/overscroll-behavior\s*:/g) || []).length, 1,
         'exactly one overscroll declaration');
-    assert.match(sumRibbon, /overscroll-behavior-x:\s*contain\s*;/, 'PlexiSum ribbon contains');
-    assert.match(scribeRibbon, /overscroll-behavior-x:\s*contain\s*;/, 'PlexiScribe ribbon contains');
+    // PlexiSum's containment lives in its narrow-viewport rule; PlexiScribe's
+    // in the ribbon rule itself. Match the declaration in either case.
+    assert.match(sumCss, /\.plexisum-ribbon\s*\{[^}]*overscroll-behavior-x:\s*contain\s*;/,
+        'PlexiSum sibling ribbon contains');
+    assert.match(scribeCss, /\.plexiscribe-ribbon-tabs\s*\{[^}]*overscroll-behavior-x:\s*contain\s*;/,
+        'PlexiScribe sibling ribbon contains');
 });
 
 test('the fix is appearance-neutral: visual declarations are unchanged', () => {
     assert.match(commandbar, /display:\s*flex\s*;/);
     assert.match(commandbar, /padding:\s*7px 10px\s*;/);
     assert.match(commandbar, /border-bottom:\s*1px solid var\(--border\)\s*;/);
-    assert.doesNotMatch(commandbar, /overscroll-behavior:\s*(?!contain)/,
-        'overscroll value is contain');
+    const decl = /overscroll-behavior:\s*([^;]+);/.exec(commandbar);
+    assert.ok(decl, 'overscroll declaration present');
+    assert.equal(decl[1].trim(), 'contain', 'overscroll value is contain');
 });
