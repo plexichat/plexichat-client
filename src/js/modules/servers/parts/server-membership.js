@@ -16,6 +16,7 @@ import {
 } from './server-join-ui.js';
 
 import { describeInviteError, setLastJoinError } from '../invite-error.js';
+import { markInviteConfirmationLive } from './invite-sent-live.js';
 
 function openServerProfile() {
     const currentUserId = AppState.currentUser?.id;
@@ -248,7 +249,11 @@ async function loadFriendsForInvite(serverId) {
             }
         }
 
-        item.querySelector('.invite-friend-btn').addEventListener('click', async (e) => {
+        const inviteBtn = item.querySelector('.invite-friend-btn');
+        // Mark the label-swap node as a live region BEFORE the swap so screen
+        // readers announce the visual-only "Invite" -> "Sent!" confirmation.
+        markInviteConfirmationLive(inviteBtn);
+        inviteBtn.addEventListener('click', async (e) => {
             e.stopPropagation();
             await sendInviteToFriend(friend.user_id, displayName, serverId);
             e.target.textContent = 'Sent!';
