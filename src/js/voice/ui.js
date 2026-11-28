@@ -2,6 +2,7 @@
 // Voice UI, recording and participant menus.
 import { inertDialogSiblings } from '../ui/dialog-inert.js';
 import { fetchIceConfig } from './ice-fetch.js';
+import { createVoiceQualityAnnouncer, VOICE_QUALITY_LIVE_REGION_ID } from './media-permission.js';
 
 export function createUiMethods() {
     return {
@@ -367,7 +368,54 @@ async _pollConnectionStats() {
         }
     },
 
+ _getVoiceQualityAnnouncer() {
+         if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return null;
+         let region = document.getElementById(VOICE_QUALITY_LIVE_REGION_ID);
+         if (!region && typeof document.createElement === 'function' && document.body) {
+             region = document.createElement('span');
+             region.id = VOICE_QUALITY_LIVE_REGION_ID;
+             region.className = 'pcx-sr-only';
+             document.body.appendChild(region);
+         }
+         if (!region) return null;
+         if (!this._voiceQualityAnnouncer || this._voiceQualityAnnouncerRegion !== region) {
+             this._voiceQualityAnnouncer = createVoiceQualityAnnouncer(region);
+             this._voiceQualityAnnouncerRegion = region;
+         }
+         return this._voiceQualityAnnouncer;
+     },
+
+_worstVoiceQuality() {
+         // One announcement for the call, not one per peer: the worst tracked
+         // level wins so a recovering good peer cannot clear another peer's
+         // degraded message.
+         let worst = 'Good';
+         if (!this._connectionQuality) return worst;
+         for (const q of this._connectionQuality.values()) {
+             if (!q) continue;
+             if (q.rtt > 150 || q.packetLoss > 5) return 'Poor';
+             if (q.rtt > 50 || q.packetLoss > 2) worst = 'Fair';
+         }
+         return worst;
+     },
+
+_noteVoiceQuality(label) {
+         const announcer = this._getVoiceQualityAnnouncer();
+         if (announcer) announcer.noteQuality(label);
+     },
+
+_resetVoiceQualityAnnouncer() {
+         if (this._voiceQualityAnnouncer) this._voiceQualityAnnouncer.reset();
+     },
+
 _updateParticipantQuality(peerId) {
+        // A screen reader is not told when a dot it is not focused on changes
+        // its aria-label. Mirror the worst tracked quality into one polite live
+        // region instead. This runs BEFORE the dot's repaint-dedup return so a
+        // steady frame still re-evaluates the aggregate; the announcer itself
+        // dedupes, so continuous frames cannot flood assistive tech, and a
+        // return to Good clears the text.
+        this._noteVoiceQuality(this._worstVoiceQuality());
         const quality = this._connectionQuality.get(peerId);
         if (!quality) return;
         let color = 'green';

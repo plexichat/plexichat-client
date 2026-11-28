@@ -135,3 +135,53 @@ export function createVoiceDropAnnouncer(region, notify) {
         },
     };
 }
+
+/**
+ * Voice connection-quality announcements for assistive technology.
+ *
+ * The quality dot already carries a text alternative, but mutating the
+ * aria-label of a dot the user is not focused on is silent to a screen reader.
+ * A degraded connection must instead surface a discrete text message in one
+ * persistent polite live region. Quality frames (and the 5s local stats poll)
+ * arrive continuously, so the announcer writes ONLY on a level change:
+ * repeated frames at the same degraded level emit nothing (no per-frame
+ * live-region flooding), and a return to Good clears the last message.
+ *
+ * Pure helper: the region is injected, so this is testable with plain stubs
+ * and scalar/attribute assertions (no DOM APIs, no happy-dom).
+ */
+export const VOICE_QUALITY_LIVE_REGION_ID = 'voice-quality-live-region';
+
+export const VOICE_QUALITY_MESSAGE = Object.freeze({
+    Poor: 'Voice connection quality is poor. Audio may be intermittent.',
+    Fair: 'Voice connection quality is fair.',
+});
+
+export function createVoiceQualityAnnouncer(region) {
+    let level = 'Good';
+
+    function write(text) {
+        if (!region) return;
+        if (region.textContent !== text) region.textContent = text;
+        if (typeof region.setAttribute === 'function') {
+            if (region.getAttribute('role') !== 'status') region.setAttribute('role', 'status');
+            if (region.getAttribute('aria-live') !== 'polite') region.setAttribute('aria-live', 'polite');
+            if (region.getAttribute('aria-atomic') !== 'true') region.setAttribute('aria-atomic', 'true');
+        }
+    }
+
+    return {
+        noteQuality(label) {
+            const next = (label === 'Poor' || label === 'Fair') ? label : 'Good';
+            if (next === level) return false; // steady state: never write per frame
+            level = next;
+            write(next === 'Good' ? '' : VOICE_QUALITY_MESSAGE[next]);
+            return true;
+        },
+        reset() {
+            level = 'Good';
+            write('');
+        },
+    };
+}
+

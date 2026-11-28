@@ -435,6 +435,7 @@ _cleanup() {
         // torn down; leaving it armed would fire against the next join.
         this._clearConnectWatchdog();
         this._resetVoiceDropAnnouncer();
+        if (typeof this._resetVoiceQualityAnnouncer === 'function') this._resetVoiceQualityAnnouncer();
 
         // Stop speaking detection
         if (this.speakingCheckInterval) {
