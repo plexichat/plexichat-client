@@ -515,6 +515,19 @@
   font-size: var(--text-sm);
   line-height: 1;
   padding: 0 2px;
+
+  /* WCAG 2.5.8: this icon-only "x" close control used to be sized by its
+     14px glyph plus 2px side padding, an ~18x14 CSS-px pointer target.
+     Grow the invisible hit box to the 24x24 floor with the existing
+     --space-6 token (the same min-width/min-height pattern used by
+     .add-channel-btn and the toast/dialog close controls). Flex centring
+     keeps the glyph in place; the transparent fill, borderless chrome,
+     inherited ink, glyph size, padding and hover styling are untouched. */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--space-6);
+  min-height: var(--space-6);
   cursor: pointer;
   opacity: 0.6;
 }
