@@ -55,6 +55,14 @@ test('form-group textarea resting layout is preserved', () => {
 });
 
 test('sibling dialog textareas also allow vertical resize', () => {
-    const block = blockFor(modalCss, '#report-message-modal textarea.form-input');
+    // The sibling rule is a comma-separated selector list, so locate the
+    // selector then read from the following brace to the closing brace.
+    const plain = modalCss.replace(/\/\*[\s\S]*?\*\//g, '');
+    const idx = plain.indexOf('#report-message-modal textarea.form-input');
+    assert.notEqual(idx, -1, 'sibling report textarea rule must exist');
+    const open = plain.indexOf('{', idx);
+    const close = plain.indexOf('}', open);
+    assert.notEqual(close, -1, 'unbalanced sibling CSS block');
+    const block = plain.slice(open, close);
     assert.match(block, /resize:\s*vertical\s*;/, 'sibling report textarea stays vertically resizable');
 });
