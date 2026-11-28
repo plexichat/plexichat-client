@@ -707,6 +707,7 @@ body.settings-page.mobile-layout .backup-codes-grid {
         min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
+        white-space: nowrap;
     }
 }
 
