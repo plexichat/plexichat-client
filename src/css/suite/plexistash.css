@@ -1112,7 +1112,7 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
     background: var(--bg-elevated);
-    box-shadow: var(--shadow-md, 0 8px 24px rgb(0 0 0 / 0.3));
+    box-shadow: var(--shadow-md, var(--shadow-elevated));
 }
 
 .plexistash-card-menu[hidden] {
