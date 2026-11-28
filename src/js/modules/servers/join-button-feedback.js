@@ -32,6 +32,10 @@ export async function runJoinRequest(button, join, reportError) {
   // redeem while the first one is in flight.
   button.disabled = true;
   button.textContent = JOIN_BUTTON_LABELS.busy;
+  // A disabled control with a busy label is silent to assistive tech.
+  // Mirror the sibling in-message action handlers: expose the pending
+  // redeem as busy on the live button until every path settles.
+  button.setAttribute?.('aria-busy', 'true');
 
   try {
     const result = await join();
@@ -52,5 +56,9 @@ export async function runJoinRequest(button, join, reportError) {
       reportError(JOIN_NETWORK_ERROR_MESSAGE);
     }
     return 'network-error';
+  } finally {
+    // Joined, refused and rejected requests all settle here: drop the
+    // busy flag even when the joined state keeps the button disabled.
+    button.removeAttribute?.('aria-busy');
   }
 }
