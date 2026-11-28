@@ -616,7 +616,7 @@ function renderChannelList(serverId) {
     categories.forEach(category => {
         const catEl = document.createElement('div');
         catEl.className = 'channel-category';
-        catEl.innerHTML = `<span>${escapeHtml(category.name)}</span>`;
+        catEl.innerHTML = `<span class="channel-category-name">${escapeHtml(category.name)}</span>`;
         list.appendChild(catEl);
         
         (byCategory.get(category.id) || emptyChannelBucket()).forEach(channel => {

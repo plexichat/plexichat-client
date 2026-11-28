@@ -478,6 +478,14 @@
     text-overflow: ellipsis;
 }
 
+/* Category names are server-controlled user text. The header keeps its caps
+   treatment for genuine UI labels (the static "Channels" row and the friend
+   section headings); the typed name must render exactly as authored so
+   selection/copy preserves the original case. */
+.channel-category > span.channel-category-name {
+    text-transform: none;
+}
+
 .channel-category .add-channel-btn {
     opacity: 0;
     transition: var(--transition);
