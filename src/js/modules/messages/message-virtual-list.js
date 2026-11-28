@@ -158,6 +158,8 @@
                 if (!dividerInserted && lastReadIndex >= 0 && i > lastReadIndex) {
                     const divider = document.createElement('div');
                     divider.className = 'last-read-divider';
+                    divider.setAttribute('role', 'separator');
+                    divider.setAttribute('aria-label', 'New messages');
                     divider.innerHTML = '<span class="last-read-label">— New —</span>';
                     fragment.appendChild(divider);
                     dividerInserted = true;

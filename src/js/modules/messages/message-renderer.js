@@ -328,6 +328,8 @@ const MessageRenderer = {
             if (!dividerInserted && lastReadIndex >= 0 && globalIndex > lastReadIndex) {
                 const divider = document.createElement("div");
                 divider.className = "last-read-divider";
+                divider.setAttribute("role", "separator");
+                divider.setAttribute("aria-label", "New messages");
                 setSafeInnerHtml(divider, '<span class="last-read-label">— New —</span>');
                 fragment.appendChild(divider);
                 dividerInserted = true;
@@ -366,7 +368,7 @@ const MessageRenderer = {
         messages.forEach((msg, i) => {
             // Insert last-read divider before the first unread message
             if (lastReadIndex >= 0 && i === lastReadIndex + 1) {
-                html.push('<div class="last-read-divider"><span class="last-read-label">— New —</span></div>');
+                html.push('<div class="last-read-divider" role="separator" aria-label="New messages"><span class="last-read-label">— New —</span></div>');
             }
             let shouldCompact = false;
             if (compactEnabled && i > 0) {
