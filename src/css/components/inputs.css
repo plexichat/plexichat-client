@@ -765,3 +765,15 @@ input[type="range"]::-moz-range-thumb {
 .form-group.mismatch .hint {
     color: var(--error);
 }
+
+/* Windows High Contrast / `forced-colors: active`: the switch thumb is drawn
+   only by `background: white`, an author colour. forced-colors replaces author
+   backgrounds with the system Canvas colour - the same colour the slider track
+   collapses to - so the thumb vanished and the switch had no visible position
+   cue. Repaint the thumb with the CanvasText system colour, which contrasts with
+   Canvas; normal themes keep the white fill. */
+@media (forced-colors: active) {
+    .toggle-slider::after {
+        background: CanvasText;
+    }
+}
