@@ -31,6 +31,9 @@ import { openModal, closeModal } from '../../ui/modal.js';
 // Search scope chips mirror their selected value into `aria-pressed` as
 // well as the visual `.active` class (see search-scope-aria.js).
 import { setScopePressed } from './search-scope-aria.js';
+// Scope chips are a segmented control: exactly one Tab stop, derived from
+// the active scope on render, selection and reset (UX-127).
+import { applyScopeRovingTabindex } from './search-scope-tabindex.js';
 // Typing announcement policy (stable polite-region semantics + per-frame dedupe)
 // is a dependency-free helper so it is verifiable with plain object stubs.
 import { TYPING_LIVE_REGION_ID, typingStatusText, ensureTypingLiveRegionSemantics, needsTypingAnnouncement } from './typing-live-region.js';
@@ -690,6 +693,7 @@ window.MessageUI = window.MessageUI || (function () {
                 modal.className = "modal hidden";
                 modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content search-modal-content"><div class="modal-header"><h2>Search Messages</h2><span id="search-backend-badge" class="search-backend-badge" title="Search backend"></span><button class="close-btn" data-close aria-label="Close message search dialog" title="Close message search dialog">&times;</button></div><div class="search-container"><div class="search-scope"><button class="scope-btn active" data-scope="channel" aria-pressed="true">This channel</button><button class="scope-btn" data-scope="server" aria-pressed="false">This server</button><button class="scope-btn" data-scope="global" aria-pressed="false">Everywhere</button></div><div class="form-group search-input-group"><input type="text" id="search-input" aria-label="Search messages" role="combobox" aria-autocomplete="list" aria-controls="search-suggestions" aria-expanded="false" placeholder='Search messages... (try: from:alice has:image "exact phrase")' autocomplete="off"><button type="button" id="search-clear" class="icon-btn search-clear" aria-label="Clear message search" title="Clear search" hidden>&times;</button><div id="search-suggestions" class="search-suggestions hidden" role="listbox" aria-label="Search suggestions"></div></div><div class="search-hint">Filters: <code>from:user</code> <code>in:#channel</code> <code>has:image</code> <code>before:2024-01-01</code> <code>mentions:me</code></div><div id="search-health-note" class="search-health-note hidden" role="status" aria-live="polite"></div><div class="search-results" id="search-results"></div></div></div>`;
                 document.body.appendChild(modal);
+                applyScopeRovingTabindex(modal.querySelectorAll('.scope-btn'), searchActiveScope);
                 modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
                 modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => modal.classList.add("hidden")));
                 // Shared debounce gates (suite/shared/search.js): one for the
@@ -728,6 +732,7 @@ window.MessageUI = window.MessageUI || (function () {
                     btn.classList.add("active");
                     setScopePressed(btn, true);
                     searchActiveScope = btn.dataset.scope;
+                    applyScopeRovingTabindex(modal.querySelectorAll('.scope-btn'), searchActiveScope);
                     if (input.value.trim().length >= 2) updateResults();
                 }));
                 const renderSuggestions = (items) => {
@@ -892,6 +897,7 @@ window.MessageUI = window.MessageUI || (function () {
             // Otherwise the strip shows "This channel" while searches still
             // run with the scope picked on the previous open (e.g. server-wide).
             searchActiveScope = "channel";
+            applyScopeRovingTabindex(modal.querySelectorAll('.scope-btn'), searchActiveScope);
             modal.querySelector("#search-suggestions")?.classList.add("hidden");
             // The modal element is reused across opens, so the combobox state
             // must be reset with the popup it describes. Without this, a
