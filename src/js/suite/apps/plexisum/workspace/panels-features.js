@@ -11,6 +11,7 @@ import { createSparkline } from '../sparklines.js';
 // clobbering or another page script can replace with an identity function and
 // turn the field picker into a stored-XSS sink.
 import { escapeHtml } from '../../../../ui/sanitize.js';
+import { captureRebuildFocus, restoreRebuildFocus } from '../../../../ui/rebuild-focus.js';
 
 
 /** Escape a field name before it is interpolated into picker markup. */
@@ -268,6 +269,11 @@ export function installFeaturePanels(ctx) {
 
     const engine = new PivotTableEngine();
     const render = () => {
+        // render() clears builder.innerHTML on every state change (add/remove
+        // field, aggregation edit). The filter-value inputs live inside that
+        // host, so rebuild them from the model and then hand focus + caret
+        // back to the same logical filter instead of dropping them to <body>.
+        const focusState = captureRebuildFocus(document);
         builder.innerHTML = '';
         const bucketDefs = [
             { key: 'rows', label: 'Rows' },
@@ -301,6 +307,9 @@ export function installFeaturePanels(ctx) {
                         control.placeholder = 'value';
                         control.value = entry.value || '';
                         control.setAttribute('aria-label', `Filter value for ${entry.field}`);
+                        // Stable identity: the rebuilt input must be found by
+                        // restoreRebuildFocus() even though the node is new.
+                        control.setAttribute('data-rebuild-key', `pivot-filter-value-${def.key}-${index}`);
                         control.addEventListener('input', () => {
                             buckets.filters[index].value = control.value;
                             renderPreview();
@@ -333,6 +342,7 @@ export function installFeaturePanels(ctx) {
             row.appendChild(select);
             builder.appendChild(row);
         }
+        restoreRebuildFocus(focusState, document, builder);
         renderPreview();
     };
 
