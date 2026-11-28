@@ -121,3 +121,17 @@
     cursor: default;
     color: var(--text-muted);
 }
+
+/* ==================== Reduced motion ==================== */
+/* `.context-menu` is a transient, non-essential popover whose only motion is
+   the one-shot `context-menu-in` slide/fade. The comparable dialog and
+   palette entrances (`.pcx-dialog-panel` in modals.css, `.pcx-palette-panel`
+   in command-palette.css / palette-core.css) already carry local
+   prefers-reduced-motion guards, but this popover did not. Cancel just that
+   entrance: the keyframe `to` frame is the authored resting style, so every
+   paint and geometry declaration on the menu stays exactly as authored. */
+@media (prefers-reduced-motion: reduce) {
+    .context-menu {
+        animation: none;
+    }
+}
