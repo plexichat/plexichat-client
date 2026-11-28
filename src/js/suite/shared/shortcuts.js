@@ -5,6 +5,9 @@
  * documentation surface stay in sync. Activation is kept separate from the
  * shell so the trigger rules can be unit-tested.
  */
+
+import { inertDialogSiblings } from '../../ui/dialog-inert.js';
+
 // ---- Focus return ---------------------------------------------------------
 //
 // The shortcut overlay is a dialog: dismissing it must never strand keyboard
@@ -118,6 +121,7 @@ export function createShortcutOverlay({
 
     let isOpen = false;
     let previousFocus = null;
+    let restoreInert = () => {};
 
     root.classList.add('suite-shortcuts-overlay');
     root.classList.add('hidden');
@@ -171,6 +175,10 @@ export function createShortcutOverlay({
         if (!isOpen) return;
         isOpen = false;
         root.classList.add('hidden');
+        // Release the page behind the overlay on every dismissal path.
+        // The handle is reset so a repeated close can never double-restore.
+        restoreInert();
+        restoreInert = () => {};
         if (restoreFocus) {
             // Validate the opener: a detached / disabled / inert / hidden node
             // cannot receive focus. Fall back to a still-connected visible
@@ -188,6 +196,10 @@ export function createShortcutOverlay({
         previousFocus = doc.activeElement || null;
         root.classList.remove('hidden');
         close.focus();
+        // Move focus into the dialog before hiding the page behind it.
+        // The opener is a sibling of this overlay, so inerting first would
+        // leave the still-focused opener inside inert + aria-hidden content.
+        restoreInert = inertDialogSiblings(root);
     };
 
     close.addEventListener('click', () => doClose(true));
