@@ -171,6 +171,19 @@
     background: var(--bg-hover);
 }
 
+/* Keyboard focus ring for the friend-modal tabs. Each `.friend-tab` is a
+   focusable custom control (role="tab", roving tabindex set in
+   friends/index.js) with a `cursor: pointer` base and a `:hover` ink/background
+   cue. friends.css had no component-level `:focus-visible` rule, so the
+   token-backed, layout-neutral ring used by the other button-like controls was
+   missing. `outline: none` overrides the normal-theme global outline at
+   component specificity; the global forced-colors `:focus-visible` rule
+   (!important, CanvasText) still wins once box-shadows are stripped. */
+.friend-tab:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
 .friend-tab.active {
     background: var(--bg-secondary);
     color: var(--text-primary);
