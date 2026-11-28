@@ -108,3 +108,15 @@ test('the Push settings modal group headings are associated with their groups', 
             `the "${text}" group must be named by its visible label via aria-labelledby`);
     }
 });
+
+test('the Forward dialog target label names its select via for/id', () => {
+    const SRC = readFileSync(new URL('../../src/js/features/forward.js', import.meta.url), 'utf8');
+    const group = SRC.match(
+        /<label\b[^>]*>\s*Select Target Conversation\s*<\/label>[\s\S]{0,200}?<select\b[^>]*\bid="forward-target"[^>]*>/i,
+    );
+    assert.ok(group, 'expected the visible target label and select in forward.js');
+    const label = group[0].match(/<label\b[^>]*>/i)[0];
+    assert.match(label, /\bfor="forward-target"/,
+        'the visible label must be associated with #forward-target');
+    assert.ok(controlTag(SRC, 'forward-target'), 'the select must keep its id');
+});
