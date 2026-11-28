@@ -31,6 +31,9 @@ import { openModal, closeModal } from '../../ui/modal.js';
 // Search scope chips mirror their selected value into `aria-pressed` as
 // well as the visual `.active` class (see search-scope-aria.js).
 import { setScopePressed } from './search-scope-aria.js';
+// Typing announcement policy (stable polite-region semantics + per-frame dedupe)
+// is a dependency-free helper so it is verifiable with plain object stubs.
+import { TYPING_LIVE_REGION_ID, typingStatusText, ensureTypingLiveRegionSemantics, needsTypingAnnouncement } from './typing-live-region.js';
 
 /**
  * Hard ceiling on how many search-result rows a single render may mount.
@@ -73,30 +76,25 @@ let searchActiveScope = "channel";
  * typing preserves account-switch isolation: a previous account's or channel's
  * typist label can never be read out after a switch.
  */
-const TYPING_LIVE_REGION_ID = 'typing-live-region';
-
-/** Localizable status copy for the visible indicator and the live region. */
-function typingStatusText(names) {
-    if (names.length === 1) return `${names[0]} is typing`;
-    if (names.length === 2) return `${names[0]} and ${names[1]} are typing`;
-    return `${names.length} people are typing`;
-}
 
 /** Find or create the single, persistent visually-hidden typing live region. */
 function ensureTypingLiveRegion() {
     if (typeof document === 'undefined') return null;
     let region = document.getElementById(TYPING_LIVE_REGION_ID);
-    if (region) return region;
+    if (region) {
+        // A stale or clobbered node with this id is reused rather than replaced.
+        // Re-assert the polite semantics so typing status is never written into
+        // an element that assistive tech will not announce.
+        ensureTypingLiveRegionSemantics(region);
+        return region;
+    }
     const inputContainer = document.getElementById('message-input-container');
     if (!inputContainer || !inputContainer.parentNode) return null;
     region = document.createElement('div');
     region.id = TYPING_LIVE_REGION_ID;
-    // Existing sr-only utility: visually hidden, no layout/style changes.
-    region.className = 'pcx-sr-only';
-    region.setAttribute('role', 'status');
-    region.setAttribute('aria-live', 'polite');
-    region.setAttribute('aria-atomic', 'true');
     region.textContent = '';
+    // Existing sr-only utility: visually hidden, no layout/style changes.
+    ensureTypingLiveRegionSemantics(region);
     inputContainer.parentNode.insertBefore(region, inputContainer);
     return region;
 }
@@ -1073,7 +1071,7 @@ window.MessageUI = window.MessageUI || (function () {
                 indicator?.remove();
                 // Clear the announcement too, so a prior account/channel's
                 // typist label is never read out after a switch.
-                if (liveRegion && liveRegion.textContent !== '') liveRegion.textContent = '';
+                if (liveRegion && needsTypingAnnouncement(liveRegion, '')) liveRegion.textContent = '';
                 return;
             }
             const names = typingUsers.map(u => u.username);
@@ -1088,7 +1086,7 @@ window.MessageUI = window.MessageUI || (function () {
             const text = typingStatusText(names);
             // Mirror into the persistent polite region; comparing textContent
             // avoids re-announcing an unchanged typist list.
-            if (liveRegion && liveRegion.textContent !== text) liveRegion.textContent = text;
+            if (liveRegion && needsTypingAnnouncement(liveRegion, text)) liveRegion.textContent = text;
             if (indicator && indicator._typingRenderKey === renderKey) return;
             if (!indicator) {
                 indicator = document.createElement("div");
