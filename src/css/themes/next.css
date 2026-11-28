@@ -287,7 +287,6 @@ body.theme-next .message-avatar {
 
 body.theme-next .message-actions {
     opacity: 0;
-    transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur) var(--ease-spring);
     background: var(--bg-elevated);
     border-radius: var(--sq);
     corner-shape: var(--corner-smoothing);
