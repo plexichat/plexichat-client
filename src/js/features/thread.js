@@ -528,6 +528,11 @@ export async function showCreateThreadModal(parentMessageId=null) {
         }
         const type = modal.querySelector('#thread-type-select').value;
         confirm.disabled=true; confirm.textContent='Creating…';
+        // UX-142: a disabled button with a busy label is silent to assistive
+        // tech. Mirror the sibling Join/Leave and reply-send handlers: mark
+        // the live button and the create dialog busy for the whole round trip.
+        confirm.setAttribute('aria-busy', 'true');
+        modal?.setAttribute?.('aria-busy', 'true');
         try {
             const res = await PlexiAPI.createThread(channelId, { name, thread_type:type, parent_message_id: parentMessageId });
             if (res.error) throw new Error(res.error.message);
@@ -537,7 +542,13 @@ export async function showCreateThreadModal(parentMessageId=null) {
             renderThreadsList(getCachedThreads(channelId));
             if (res.id) openThread(res.id);
         } catch(e){ window.showToast('Failed: '+e.message,'error'); }
-        finally { confirm.disabled=false; confirm.textContent='Create'; }
+        finally {
+            confirm.disabled=false; confirm.textContent='Create';
+            // Settle both flags on every completion path, including the
+            // resolved-error and thrown-error paths as well as success.
+            confirm.removeAttribute('aria-busy');
+            modal?.removeAttribute?.('aria-busy');
+        }
     };
     confirm.addEventListener('click', handler);
 }
