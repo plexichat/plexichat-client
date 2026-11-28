@@ -598,7 +598,15 @@ export async function openThread(threadId) {
             // show a sending label, then restore the original label in the
             // finally below on both success and failure.
             const previousLabel = sendBtn ? sendBtn.textContent : null;
-            if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = 'Sending…'; }
+            if (sendBtn) {
+                sendBtn.disabled = true;
+                sendBtn.textContent = 'Sending…';
+                // Match the Join/Leave follow-toggle handlers above: mark the
+                // in-flight control and the thread panel busy for the whole
+                // round trip so assistive tech never sees a stale Send button.
+                sendBtn.setAttribute('aria-busy', 'true');
+                drawer.setAttribute('aria-busy', 'true');
+            }
             inp.value='';
             try {
                 const res = await PlexiAPI.sendThreadMessage(_activeThreadId, text);
@@ -608,12 +616,24 @@ export async function openThread(threadId) {
                 if (res && res.error) {
                     window.showToast('Send failed: ' + res.error.message, 'error');
                     inp.value = text;
+                    if (sendBtn) sendBtn.removeAttribute('aria-busy');
+                    drawer.removeAttribute('aria-busy');
                     return;
                 }
                 await refreshThreadMessages();
-            } catch(err){ window.showToast('Send failed: '+err.message,'error'); inp.value = text; }
+            } catch(err){
+                window.showToast('Send failed: '+err.message,'error');
+                inp.value = text;
+                if (sendBtn) sendBtn.removeAttribute('aria-busy');
+                drawer.removeAttribute('aria-busy');
+            }
             finally {
-                if (sendBtn) { sendBtn.disabled = false; sendBtn.textContent = previousLabel; }
+                if (sendBtn) {
+                    sendBtn.disabled = false;
+                    sendBtn.textContent = previousLabel;
+                    sendBtn.removeAttribute('aria-busy');
+                }
+                drawer.removeAttribute('aria-busy');
                 // A reply is sent from the composer; after a click on Send the
                 // focus sat on the button and the user had to click back into
                 // the now-empty field to write another reply. On both success
