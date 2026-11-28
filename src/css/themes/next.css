@@ -622,7 +622,7 @@ body.theme-next .input-wrapper {
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
     border: 1px solid var(--text-muted);
-    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    transition: border-color var(--transition), box-shadow var(--transition);
 }
 
 body.theme-next .input-wrapper:focus-within {
