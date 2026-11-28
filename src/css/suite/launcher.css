@@ -400,9 +400,7 @@
 }
 
 .plexisuite-app-card:hover,
-.plexisuite-recent-card:hover,
-.plexisuite-app-card:focus-visible,
-.plexisuite-recent-card:focus-within {
+.plexisuite-recent-card:hover {
     transform: translateY(-2px);
     border-color: rgb(var(--accent-rgb), 0.5);
     background: var(--surface-hover);
@@ -410,22 +408,21 @@
     outline: none;
 }
 
-/* App cards are real <button>s. The combined rule above strips the outline at
-   (0,2,0) - higher than the global :focus-visible (0,1,0) in base/reset.css -
-   and supplied only --shadow-xs elevation plus a border tint, so keyboard
-   focus had no ring. Restore the documented token-based indicator without
-   restyling the card's resting appearance. */
-.plexisuite-app-card:focus-visible {
+/* UI-191: app/recent cards are focusable buttons (a recent card can also hold
+   a focusable control). Their keyboard ring used to share the hover rule's
+   --shadow-xs elevation token - a weak indicator next to the sibling launcher
+   controls that use --focus-ring. Keep the card's hover/resting appearance,
+   but draw the keyboard ring with the shared token. box-shadow is
+   layout-neutral, and forced-colors still supplies the global !important
+   CanvasText :focus-visible outline once shadows are stripped. */
+.plexisuite-app-card:focus-visible,
+.plexisuite-recent-card:focus-visible,
+.plexisuite-recent-card:focus-within {
+    transform: translateY(-2px);
+    border-color: rgb(var(--accent-rgb), 0.5);
+    background: var(--surface-hover);
     box-shadow: var(--focus-ring);
-}
-
-/* Recent-item cards are real <button>s sharing the combined rule above. Its
-   `:focus-within` selector also strips the outline at (0,2,0) - higher than
-   the global :focus-visible (0,1,0) - while supplying only --shadow-xs
-   elevation plus a border tint, and there was no scoped ring of its own.
-   Restore the documented token-based indicator on keyboard focus only. */
-.plexisuite-recent-card:focus-visible {
-    box-shadow: var(--focus-ring);
+    outline: none;
 }
 
 .plexisuite-app-icon {
