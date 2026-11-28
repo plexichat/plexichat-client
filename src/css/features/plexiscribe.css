@@ -1016,7 +1016,7 @@
   max-height: 60vh;
   overflow-y: auto;
   padding: 12px;
-  border: 1px solid var(--border-subtle, rgb(255 255 255 / 0.08));
+  border: 1px solid var(--border-subtle);
   border-radius: 10px;
   background: var(--surface-1, #1c1c24);
   color: var(--text-primary, var(--text-primary));
