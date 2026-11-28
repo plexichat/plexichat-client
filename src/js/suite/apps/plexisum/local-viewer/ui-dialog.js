@@ -113,8 +113,11 @@ export function createDialog({
         // overlay-scoped listener.
         docRef.addEventListener('keydown', onKeydown);
         opened = true;
-        restoreInert = inertDialogSiblings(overlay);
+        // Move focus into the dialog before hiding the page behind it. The
+        // opener is a sibling of the overlay, so inerting first would leave
+        // the still-focused opener inside inert + aria-hidden content.
         focusFirst();
+        restoreInert = inertDialogSiblings(overlay);
     }
 
     function close() {
