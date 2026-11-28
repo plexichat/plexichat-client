@@ -979,7 +979,7 @@
 
 /* ---- Data Export: intuitive guidance + lifecycle ---- */
 .data-export-intro {
-    border: 1px solid var(--border, rgb(255, 255, 255, 0.08));
+    border: 1px solid var(--border);
     border-radius: var(--radius, 8px);
     background: var(--bg-elevated, rgb(255, 255, 255, 0.02));
     padding: var(--space-md);
