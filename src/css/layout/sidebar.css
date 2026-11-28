@@ -411,6 +411,14 @@
     font-size: 0.8125rem;
     color: var(--text-primary);
     flex: 1;
+    /* This name is a `flex: 1` child of the `.voice-channel-participant` row
+       inside the 250px-capped participants popover. Without a zero floor its
+       automatic minimum size pins it to the full min-content width of a long,
+       unbroken username, so it refuses to shrink and overflows the popover
+       instead of ellipsizing. Sibling flex text children (`.channel-item > span`,
+       `.voice-participant-name`) already set `min-width: 0`; match them.
+       Geometry only -- colours, type and spacing are untouched. */
+    min-width: 0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
