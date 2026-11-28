@@ -690,7 +690,10 @@
 
 .suite-app-picker-footer a {
     color: var(--text-secondary);
-    text-decoration: none;
+    /* Dotted hairline in the link's own ink gives these body-text links a
+       persistent non-colour cue; the tint, type and layout stay as before. */
+    text-decoration: underline dotted currentcolor;
+    text-underline-offset: var(--space-3xs);
 }
 
 .suite-app-picker-footer a:hover,
