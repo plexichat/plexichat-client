@@ -846,7 +846,7 @@
     justify-content: space-between;
     gap: var(--space-md);
     padding: var(--space-sm) var(--space-md);
-    border: 1px solid var(--border, rgb(255, 255, 255, 0.08));
+    border: 1px solid var(--border);
     border-radius: var(--radius, 8px);
     background: var(--bg-elevated, rgb(255, 255, 255, 0.02));
     flex-wrap: wrap;
