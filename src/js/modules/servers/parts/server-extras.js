@@ -147,6 +147,18 @@ function openRegexBuilder() {
     }
     if (!modal.hasAttribute('role')) modal.setAttribute('role', 'dialog');
     if (!modal.hasAttribute('aria-modal')) modal.setAttribute('aria-modal', 'true');
+    // A modal dialog must expose an accessible name. The tester opens directly
+    // (it does not go through openModal()), so name it from its visible <h2>
+    // title here, mirroring the shared modal helper used by other dialogs.
+    if (!modal.hasAttribute('aria-label') && !modal.hasAttribute('aria-labelledby')) {
+        const heading = modal.querySelector('h1, h2, h3, h4, h5, h6, [role="heading"]');
+        if (heading) {
+            if (!heading.id) heading.id = 'regex-builder-title';
+            modal.setAttribute('aria-labelledby', heading.id);
+        } else {
+            modal.setAttribute('aria-label', 'Regex Tester');
+        }
+    }
     modal.classList.remove('hidden');
     modal.querySelector('#test-regex-pattern')?.focus();
 }
