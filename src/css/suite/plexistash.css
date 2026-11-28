@@ -1464,7 +1464,14 @@
     color: var(--accent-ink);
 }
 
+/* viewer.js linkNode() writes the full href verbatim into this anchor, which
+   is a flex child of the 90%-capped `.plexistash-viewer-link` row. A URL is one
+   unbreakable token, so the anchor's default `min-width: auto` kept its
+   min-content width and the row spilled past the cap instead of ellipsizing.
+   Let it shrink below that floor, matching `.plexistash-upload-name` in this
+   file. */
 .plexistash-viewer-link a {
+    min-width: 0;
     overflow: hidden;
     color: var(--accent-ink);
     text-overflow: ellipsis;
