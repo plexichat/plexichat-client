@@ -12,6 +12,8 @@ import { getUnreadView, invalidateUnreadView } from '../../../unread-view.js';
 import { buildChannelItemIndex } from '../../../channel-item-index.js';
 
 import { normalizeUnreadCount } from '../../../unread-badge.js';
+import { channelMentionCount } from '../../../app/channel-switch-announce.js';
+import { setChannelRowAccessibleLabel } from '../../../channel-row-accessible-label.js';
 
 import {
   markServerActivity,
@@ -60,9 +62,17 @@ function updateUnreadUI() {
     //    this call, so it is bounded by the rendered rows and can never serve a
     //    stale element after a re-render or an account switch.
     const channelItems = buildChannelItemIndex(document);
+    // A channel row is role=button with a static aria-label that overrides
+    // the badge's own name for assistive tech. Rebuild the full row name
+    // (unread plus unread mentions) from the canonical notification feed.
+    // Mentions stay in the static name, not an aria-live region, so a burst
+    // of messages does not re-announce them on every repaint.
+    const notificationRows = (typeof NotificationManager !== 'undefined' &&
+        Array.isArray(NotificationManager.notifications)) ? NotificationManager.notifications : [];
     Object.entries(AppState.unreadCounts).forEach(([channelId, count]) => {
         const item = channelItems.get(String(channelId));
         if (item) {
+            setChannelRowAccessibleLabel(item, count, channelMentionCount(channelId, notificationRows));
             let badge = item.querySelector('.unread-count-badge');
             const version = normalizeUnreadCount(count);
             if (version > 0) {
@@ -108,6 +118,7 @@ function updateUnreadUI() {
     channelItems.forEach((item, channelId) => {
         if (Object.prototype.hasOwnProperty.call(AppState.unreadCounts, channelId)) return;
         item.querySelector('.unread-count-badge')?.remove();
+        setChannelRowAccessibleLabel(item, 0, channelMentionCount(channelId, notificationRows));
     });
 
     // 2. Update server icons based on their channels' unread counts.
