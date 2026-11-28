@@ -4,6 +4,7 @@
  */
 
 import { PlexiAPI } from '../../api.js';
+import { applyRatingRovingTabindex } from './rating-roving-tabindex.js';
 
 /**
  * Field-level validation feedback for the feedback form.
@@ -112,6 +113,9 @@ export function setupFeedbackForm() {
             s.classList.toggle('active', selected);
             s.setAttribute('aria-pressed', selected ? 'true' : 'false');
         });
+        // Selection path: the chosen star becomes the sole Tab stop. Without
+        // this the five stars stayed at tabindex 0 after every rating change.
+        applyRatingRovingTabindex(stars, rating);
     }
 
     stars.forEach(star => {
@@ -119,7 +123,6 @@ export function setupFeedbackForm() {
         // The stars are pointer-only <span>s: expose them as named, focusable
         // buttons so keyboard and screen-reader users can set a rating too.
         star.setAttribute('role', 'button');
-        star.setAttribute('tabindex', '0');
         star.setAttribute('aria-label', `Rate ${starRating} out of 5`);
         star.setAttribute('aria-pressed', 'false');
 
@@ -145,6 +148,10 @@ export function setupFeedbackForm() {
             stars.forEach(s => s.classList.remove('hover'));
         });
     });
+
+    // Render path: derive the single Tab stop from the rating already present
+    // in the markup instead of making every star a document Tab stop.
+    applyRatingRovingTabindex(stars, parseInt(ratingInput?.value, 10) || 0);
 
     form?.addEventListener('submit', async (e) => {
         e.preventDefault();
