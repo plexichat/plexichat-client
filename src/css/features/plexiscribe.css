@@ -822,7 +822,7 @@
 .plexiscribe-history-head h3 {
   margin: 0;
   font-size: var(--text-sm);
-  color: var(--text-primary, var(--text-primary));
+  color: var(--text-primary);
 }
 
 .plexiscribe-history-list {
