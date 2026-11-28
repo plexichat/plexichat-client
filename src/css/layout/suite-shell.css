@@ -581,7 +581,7 @@
     position: absolute;
     top: 14px;
     left: 84px;
-    z-index: var(--z-dropdown, 1000);
+    z-index: var(--z-modal);
     display: flex;
     flex-direction: column;
     width: min(580px, calc(100vw - 100px));
