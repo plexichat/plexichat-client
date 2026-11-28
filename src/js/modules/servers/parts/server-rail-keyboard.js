@@ -56,13 +56,41 @@ export function labelServerRailItem(item, options = {}) {
  * @param {string|number} [serverId]
  * @returns {*} the focused element or null
  */
-export function restoreServerRailFocus(doc, serverId) {
+/**
+ * Stable focus target for the server rail. The rail container is a labelled
+ * region that already carries a tab stop (see app.html), so it is safe to
+ * receive programmatic focus when the activated row disappears.
+ */
+const SERVER_RAIL_FALLBACK_SELECTOR = '#server-list';
+
+/**
+ * Refocus the server rail row after an activation re-renders the list. Kept
+ * DOM-light so it is testable with plain object stubs. Returns the focused
+ * element, or null when neither the row nor a live stable container exists.
+ *
+ * @param {{querySelector?: Function}} [doc]
+ * @param {string|number} [serverId]
+ * @param {string} [fallbackSelector]
+ * @returns {*} the focused element or null
+ */
+export function restoreServerRailFocus(doc, serverId, fallbackSelector = SERVER_RAIL_FALLBACK_SELECTOR) {
   if (!doc || typeof doc.querySelector !== 'function' || serverId == null || serverId === '') return null;
   const selector = `[data-server-id="${String(serverId).replace(/["\\]/g, '')}"]`;
   const item = doc.querySelector(selector);
-  if (item && typeof item.focus === 'function') {
+  if (item && item.isConnected !== false && typeof item.focus === 'function') {
     item.focus({ preventScroll: true });
     return item;
   }
-  return null;
+  // Deterministic fallback: the activation can remove the very row it came
+  // from. Hand focus to the rail container instead of leaving it on a
+  // detached node / <body>, and make the container focusable if needed.
+  if (!fallbackSelector) return null;
+  const container = doc.querySelector(fallbackSelector);
+  if (!container || container.isConnected === false || typeof container.focus !== 'function') return null;
+  if (typeof container.hasAttribute === 'function' && typeof container.setAttribute === 'function' &&
+      !container.hasAttribute('tabindex')) {
+    container.setAttribute('tabindex', '-1');
+  }
+  container.focus({ preventScroll: true });
+  return container;
 }
