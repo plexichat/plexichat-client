@@ -104,7 +104,17 @@ function createDialog(ctx, { title, label, className = '' }) {
     (ctx.root || document.body).appendChild(backdrop);
 
     const releaseTrap = trapFocus(dialog);
-    const restoreInert = inertDialogSiblings(backdrop);
+    // The opener is a sibling of the backdrop. Inerting the page before focus
+    // enters the dialog drops the focused opener to <body> and strands keyboard
+    // users in hidden content. Callers activate the shared setter once their
+    // initial focus target is focused; closeDialog restores it exactly once.
+    let restoreInert = () => {};
+    let inertActivated = false;
+    const activateInert = () => {
+        if (inertActivated) return;
+        inertActivated = true;
+        restoreInert = inertDialogSiblings(backdrop);
+    };
     let closed = false;
     const closeDialog = () => {
         if (closed) return;
@@ -119,7 +129,7 @@ function createDialog(ctx, { title, label, className = '' }) {
         if (event.target === backdrop) dialog.__onCancel?.();
     });
 
-    return { backdrop, dialog, body, actions, closeDialog, setCancel: (fn) => { dialog.__onCancel = fn; } };
+    return { backdrop, dialog, body, actions, closeDialog, activateInert, setCancel: (fn) => { dialog.__onCancel = fn; } };
 }
 
 function addActions(view, { confirmLabel = 'OK', cancelLabel = 'Cancel', danger = false, onConfirm, onCancel }) {
@@ -210,6 +220,7 @@ export function showPrompt(ctx, options = {}) {
         });
         input.focus();
         input.select?.();
+        view.activateInert();
     });
 }
 
@@ -242,6 +253,7 @@ export function showConfirm(ctx, options = {}) {
         // focus outside the dialog; Enter must never accept a destructive
         // dialog by accident.
         cancel.focus();
+        view.activateInert();
     });
 }
 
@@ -340,6 +352,7 @@ export function showCellPicker(ctx, options = {}) {
         });
         field.focus();
         field.select?.();
+        view.activateInert();
     });
 }
 
