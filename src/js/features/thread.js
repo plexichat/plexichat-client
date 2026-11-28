@@ -11,6 +11,10 @@ import '../ui/bounded-list.js';
 // aria-pressed (see thread-archived-aria.js) so assistive tech can tell
 // which thread list is currently shown, including after a pane reopen.
 import { setArchivedPressed } from './thread-archived-aria.js';
+// UX-148: BoundedList only re-derives tab stops for role="option" rows,
+// so windowed thread rows (role="button") must derive theirs from the
+// active thread id on both render and selection.
+import { threadItemTabIndex, setThreadListTabStops } from './thread-roving-tabindex.js';
 
 // Thread names, ids, states, author names, message bodies and API error
 // strings are all server-controlled and land in the innerHTML templates
@@ -440,16 +444,25 @@ export function renderThreadsList(threads, archived=false) {
             const rawCount = Number(t.message_count);
             const count = Number.isFinite(rawCount) ? Math.max(0, Math.floor(rawCount)) : 0;
             const template = document.createElement('template');
-            template.innerHTML = `<div class="thread-row" data-thread-id="${escapeAttribute(String(t.id))}" role="button" tabindex="0" aria-label="Open thread ${escapeAttribute(t.name || "Untitled")}">
+            template.innerHTML = `<div class="thread-row" data-thread-id="${escapeAttribute(String(t.id))}" role="button" aria-label="Open thread ${escapeAttribute(t.name || "Untitled")}">
             <div class="thread-row-main">
                 <span class="thread-name">${escapeHtml(t.name||'Untitled')}</span>
                 <span class="thread-meta">${escapeHtml(state)} · ${count} msgs</span>
             </div>
             <span class="thread-chevron"><i class="ph ph-caret-right"></i></span>
         </div>`;
-            return template.content.firstElementChild;
+            const row = template.content.firstElementChild;
+            // Render path: derive the row stop from the active thread flag.
+            row.tabIndex = threadItemTabIndex(String(t.id) === String(_activeThreadId));
+            return row;
         },
     });
+    // Window swaps keep keyed nodes, so a newly mounted row has no derived
+    // stop; an off-screen active thread must still leave one visible stop.
+    setThreadListTabStops(
+        [...el.querySelectorAll('.thread-row[data-thread-id]')],
+        _activeThreadId,
+    );
     // Delegate open from the stable container: O(1) listeners instead of two
     // per thread, and they keep working across window swaps because they are
     // bound to the container, not to individual rows.
@@ -556,6 +569,14 @@ export async function showCreateThreadModal(parentMessageId=null) {
 export async function openThread(threadId) {
     syncThreadCacheOwner();
     _activeThreadId = String(threadId);
+    // Selection path: move the single Tab stop to the newly active thread.
+    const threadListEl = document.getElementById('threads-list');
+    if (threadListEl) {
+        setThreadListTabStops(
+            [...threadListEl.querySelectorAll('.thread-row[data-thread-id]')],
+            _activeThreadId,
+        );
+    }
     // Capture the opener before we build/focus the drawer so closing it can put
     // the user back where they were instead of on a hidden control.
     const previousFocus = document.activeElement;
