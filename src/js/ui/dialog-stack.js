@@ -4,7 +4,9 @@
  * A small, framework-free primitive for modal dialogs. It owns the behaviours
  * that make a modal actually usable with a keyboard and a screen reader: a
  * labelled `role="dialog"` with `aria-modal`, a focus trap, Escape dismissal,
- * and focus restoration to the element that opened the dialog.
+ * and focus restoration to the element that opened the dialog. The page behind
+ * the topmost dialog is inerted through the shared ``ui/dialog-inert.js``
+ * setter, so screen readers cannot reach content the user cannot see.
  *
  * Dialogs form an explicit stack. Only the topmost dialog reacts to Escape /
  * Tab, the underlying dialogs are marked `inert` + `aria-hidden`, depth is
@@ -15,6 +17,8 @@
  * Every listener added on `open()` is removed on `close()`, so a dialog can be
  * opened and closed repeatedly without leaking document-level key handlers.
  */
+
+import { inertDialogSiblings } from './dialog-inert.js';
 
 const FOCUSABLE_SELECTOR = [
     'a[href]',
@@ -157,6 +161,7 @@ export function createDialog(options = {}) {
     panel.append(header, body, footer);
     element.append(backdrop, panel);
 
+    let restoreBackgroundInert = () => {};
     let resolveClosed;
     const closed = new Promise((resolve) => {
         resolveClosed = resolve;
@@ -238,9 +243,10 @@ export function createDialog(options = {}) {
         handle.isOpen = true;
         refreshDepths();
 
-        // Move focus into the new dialog before hiding its parent, so no
-        // aria-hidden ancestor ever contains the active element.
+        // Move focus into the new dialog before hiding anything behind it, so
+        // no inert / aria-hidden ancestor ever contains the active element.
         focus();
+        restoreBackgroundInert = inertDialogSiblings(element);
         if (handle.parentDialog && handle.parentDialog.isOpen) {
             setAncestorHidden(handle.parentDialog, true);
         }
@@ -270,6 +276,11 @@ export function createDialog(options = {}) {
 
         refreshDepths();
 
+        // Release the background inert state on every close path, before focus
+        // returns to the opener so no focused node is left inert. The shared
+        // setter's restore is idempotent; the no-op assignment guards re-entry.
+        restoreBackgroundInert();
+        restoreBackgroundInert = () => {};
         const parent = handle.parentDialog;
         if (parent && parent.isOpen) setAncestorHidden(parent, false);
 
