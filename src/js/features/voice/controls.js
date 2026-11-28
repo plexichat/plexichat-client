@@ -2,6 +2,28 @@
  * Wire voice controls (mic, deafen, tools menu) in the user panel
  * @module features/voice/controls
  */
+import { createVoiceSelfStateAnnouncer, VOICE_SELF_STATE_LIVE_REGION_ID } from '../../voice/self-state-announcer.js';
+
+let _selfStateAnnouncer = null;
+let _selfStateRegion = null;
+
+function announceSelfState(muted, deafened) {
+    if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
+    let region = document.getElementById(VOICE_SELF_STATE_LIVE_REGION_ID);
+    if (!region && typeof document.createElement === 'function' && document.body
+        && typeof document.body.appendChild === 'function') {
+        region = document.createElement('span');
+        region.id = VOICE_SELF_STATE_LIVE_REGION_ID;
+        region.className = 'pcx-sr-only';
+        document.body.appendChild(region);
+    }
+    if (!region) return;
+    if (!_selfStateAnnouncer || _selfStateRegion !== region) {
+        _selfStateAnnouncer = createVoiceSelfStateAnnouncer(region);
+        _selfStateRegion = region;
+    }
+    _selfStateAnnouncer.noteState(muted, deafened);
+}
 
 function refreshVoiceUI() {
     const vm = window.VoiceManager;
@@ -33,6 +55,7 @@ function refreshVoiceUI() {
         deafenBtn.title = deafenName;
         deafenBtn.setAttribute('aria-label', deafenName);
     }
+    if (vm) announceSelfState(!!vm.isMuted, !!vm.isDeafened);
 }
 
 export function wireVoiceControls() {
