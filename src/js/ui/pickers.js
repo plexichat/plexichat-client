@@ -76,6 +76,20 @@ export function capPickerItems(items) {
 }
 
 /**
+ * Mirror the picker's open state onto the control that opened it. The composer
+ * emoji/sticker buttons are plain <button>s: without aria-haspopup / aria-expanded
+ * a screen reader cannot tell that they open a popup, or whether it is still
+ * open. The opener is captured on show() as the focus-return target, so it is
+ * also the element every close path (Escape, selection, outside click) updates
+ * here.
+ */
+function setPickerTriggerExpanded(opener, expanded) {
+    if (!opener || typeof opener.setAttribute !== 'function') return;
+    opener.setAttribute('aria-haspopup', 'dialog');
+    opener.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+}
+
+/**
  * Roving-tabindex keyboard navigation for a flat picker-item grid.
  *
  * The emoji items are plain <div>s (one per emoji), so they get a single tab
@@ -149,6 +163,12 @@ export const EmojiPicker = {
     init() {
         this.element = document.getElementById('emoji-picker');
         if (!this.element) return;
+
+        // The panel is a popup, not part of the composer's reading order.
+        // Give it a dialog role and a name so focus landing here on open is
+        // announced instead of reading as an unlabelled <div>.
+        this.element.setAttribute('role', 'dialog');
+        this.element.setAttribute('aria-label', 'Emoji picker');
 
         // Ensure proper HTML structure
         this.element.innerHTML = `
@@ -403,6 +423,7 @@ export const EmojiPicker = {
         // Ignore a focus already inside the picker (a re-open while visible).
         const active = typeof document !== 'undefined' ? document.activeElement : null;
         this._returnFocus = active && (!this.element.contains || !this.element.contains(active)) ? active : null;
+        setPickerTriggerExpanded(this._returnFocus, true);
 
         // Load server emojis if server changed
         if (serverId) {
@@ -465,6 +486,7 @@ export const EmojiPicker = {
     _restoreFocus() {
         const opener = this._returnFocus;
         this._returnFocus = null;
+        setPickerTriggerExpanded(opener, false);
         if (opener && opener.isConnected !== false && typeof opener.focus === 'function') {
             opener.focus();
         }
@@ -537,6 +559,10 @@ export const StickerPicker = {
              document.body.appendChild(container);
              this.element = container;
         }
+
+        // Same dialog semantics as the emoji panel (see EmojiPicker.init()).
+        this.element.setAttribute('role', 'dialog');
+        this.element.setAttribute('aria-label', 'Sticker picker');
 
         this.element.innerHTML = `
             <div class="emoji-picker-header">
@@ -760,6 +786,7 @@ export const StickerPicker = {
         this.callback = callback;
         const active = typeof document !== 'undefined' ? document.activeElement : null;
         this._returnFocus = active && (!this.element.contains || !this.element.contains(active)) ? active : null;
+        setPickerTriggerExpanded(this._returnFocus, true);
 
         if (serverId) {
             this.loadServerStickers(serverId);
@@ -797,6 +824,7 @@ export const StickerPicker = {
     _restoreFocus() {
         const opener = this._returnFocus;
         this._returnFocus = null;
+        setPickerTriggerExpanded(opener, false);
         if (opener && opener.isConnected !== false && typeof opener.focus === 'function') {
             opener.focus();
         }
