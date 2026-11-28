@@ -10,6 +10,7 @@ import { ClientWAL } from '../../../shared/client-wal.js';
 import { extractRefs } from '../client-formulas.js';
 import { cellInReadOnlyRanges } from '../protection.js';
 import { setFormatPressed } from './format-aria.js';
+import { syncFormulaActiveDescendant } from './formula-activedescendant.js';
 
 /**
  * Clamp a fixed-position context menu so its measured box stays inside the
@@ -706,7 +707,7 @@ option.setAttribute('aria-posinset', String(index + 1));
             input.setAttribute('aria-autocomplete', 'list');
             input.setAttribute('aria-expanded', 'true');
             input.setAttribute('aria-controls', list.id);
-            input.setAttribute('aria-activedescendant', 'plexisum-formula-suggest-0');
+            syncFormulaActiveDescendant(input, list, 0);
         }
     }
 
@@ -718,7 +719,7 @@ option.setAttribute('aria-posinset', String(index + 1));
             option.setAttribute('aria-selected', index === suggestState.active ? 'true' : 'false');
         });
         const input = formulaInputEl();
-        if (input) input.setAttribute('aria-activedescendant', `plexisum-formula-suggest-${suggestState.active}`);
+        if (input) syncFormulaActiveDescendant(input, suggestState.element, suggestState.active);
     }
 
     function applyFormulaSuggestion(index) {
