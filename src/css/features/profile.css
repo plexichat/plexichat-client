@@ -248,6 +248,17 @@
     transform: translateY(-1px);
 }
 
+/* UI-169: tier-limit .profile-badge is a keyboard-focusable custom control
+   (role=button / tabindex=0 in members.js). The :hover cue above is pointer-
+   only; draw the shared token-backed, layout-neutral ring on keyboard focus.
+   The forced-colors global :focus-visible rule (CanvasText !important) still
+   wins once box-shadows are stripped. */
+.profile-badge:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
+
 .badge-icon {
     font-size: var(--text-sm);
 }
