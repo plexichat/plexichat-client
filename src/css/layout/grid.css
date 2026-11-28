@@ -13,7 +13,8 @@
     display: flex;
     flex-direction: column;
     height: 100dvh;
-    overflow: hidden;
+    overflow-x: auto;
+    overflow-y: hidden;
 }
 
 .app-container {
