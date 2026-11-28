@@ -719,4 +719,14 @@ body.settings-page.mobile-layout .backup-codes-grid {
     body.settings-page.mobile-layout .settings-sidebar {
         transition-duration: 0.01ms !important;
     }
+
+    /* The dimming backdrop is toggled in lockstep with that drawer
+       (settings-page.js and settings/navigation.js add/remove .active on both)
+       and carries the same 0.25s tween in this sheet. The guard above covered
+       only the drawer, so reduced-motion users got an instant panel behind a
+       still-fading overlay. Clamp the backdrop the same way; its .active end
+       state and every paint/geometry declaration stay exactly as authored. */
+    body.settings-page.mobile-layout .mobile-overlay {
+        transition-duration: 0.01ms !important;
+    }
 }
