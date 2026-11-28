@@ -148,6 +148,11 @@ export function attachDragReorder(container, { itemSelector, onReorder, after = 
             if (!sibling) return;
             event.preventDefault?.();
             applyMove(node, id, sibling, placeAfter);
+            // before()/after() detach and re-insert the focused node, which
+            // drops keyboard focus to <body>. The file-tab and sheet-tab
+            // reorders restore focus to the moved item; do the same here so a
+            // second Alt+Arrow press keeps moving the same item.
+            if (typeof node.focus === 'function') node.focus();
         };
 
         node.addEventListener('dragstart', onDragStart);
