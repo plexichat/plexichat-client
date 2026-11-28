@@ -16,6 +16,10 @@ import { wireInviteCopy } from './invite-copy.js';
 import { saveDraft, clearDraft } from './composer-drafts.js';
 import { describeInviteError, takeJoinError } from '../modules/servers/invite-error.js';
 import { flagFieldError, clearFieldError } from './form-field-errors.js';
+import {
+  announceCreateChannelError,
+  clearCreateChannelAnnouncement,
+} from './create-channel-error-announcer.js';
 import { createCreationDraftGuard } from './creation-draft.js';
 
 
@@ -264,6 +268,7 @@ export function setupComposerListeners() {
 
       if (!AppState.currentServer) {
         error.textContent = "No server selected";
+        announceCreateChannelError("No server selected");
         return;
       }
 
@@ -295,6 +300,7 @@ export function setupComposerListeners() {
 
       if (result) {
         document.getElementById("create-channel-modal")?._creationDraftGuard?.clear();
+        clearCreateChannelAnnouncement();
         window.closeModal("create-channel-modal");
       }
     });
@@ -383,6 +389,7 @@ export function setupComposerListeners() {
     if (error) {
       error.textContent = "";
     }
+    clearCreateChannelAnnouncement();
     clearFieldError("channel-name", "create-channel-error");
     clearFieldError("channel-slowmode", "create-channel-error");
 
