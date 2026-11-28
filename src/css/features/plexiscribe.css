@@ -1324,7 +1324,7 @@
   border-bottom: 1px solid transparent;
   transition: border-color 0.15s ease;
   white-space: pre-wrap;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .plexiscribe-note-item-body:focus {
