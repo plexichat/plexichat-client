@@ -1047,7 +1047,7 @@
 .plexistash-file-copy span {
     overflow: hidden;
     color: var(--text-muted);
-    font-size: 10px;
+    font-size: var(--text-xs);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
