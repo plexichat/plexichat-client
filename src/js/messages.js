@@ -301,7 +301,19 @@ import { bindMediaTranscriptButtons } from './ui/media-transcript.js';
                 : window.voteOnPoll(message.id, pollId, optionIds);
             Promise.resolve(voteRequest).then((ok) => {
                 if (ok !== false) message._forceVoteMode = false;
-            }).catch(() => {}).finally(() => {
+            }).catch((error) => {
+                // A rejected request (network/transport failure) never reaches
+                // MessageState's error toast -- that path only handles a
+                // resolved { error } response. Without an announced failure
+                // here the control simply reverts to idle and the vote looks
+                // like it silently vanished. Surface an assertive error so AT
+                // hears it, and keep _forceVoteMode set so a failed change
+                // vote retries as a change (PUT), not a first vote (POST).
+                if (typeof window.showToast === "function") {
+                    const detail = error && error.message ? error.message : "network error";
+                    window.showToast("Failed to vote: " + detail, "error");
+                }
+            }).finally(() => {
                 // Restore so a failed vote can be retried; on success the
                 // results re-render replaces this element anyway.
                 pollVoteInFlight = false;
