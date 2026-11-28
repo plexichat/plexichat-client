@@ -17,6 +17,7 @@ import {
 
 import { describeInviteError, setLastJoinError } from '../invite-error.js';
 import { markInviteConfirmationLive } from './invite-sent-live.js';
+import { applyInviteTabSemantics } from './invite-tab-semantics.js';
 
 function openServerProfile() {
     const currentUserId = AppState.currentUser?.id;
@@ -170,13 +171,11 @@ function setupInviteModalTabs(serverId) {
     // Home/End jump to the first/last tab.
     const liveTabs = Array.from(document.querySelectorAll('.invite-tab'));
     const tablist = liveTabs[0]?.parentElement;
-    if (tablist) {
-        tablist.setAttribute('role', 'tablist');
-        tablist.setAttribute('aria-label', 'Invite options');
-    }
-    tabContents.forEach(panel => panel.setAttribute('role', 'tabpanel'));
+    // Re-apply on every setup: the modal re-clones its tabs each time it
+    // opens, so stable ids and panel labels must be (re)assigned to the live
+    // nodes. Keeping this in the shared helper keeps ids and labels in sync.
+    applyInviteTabSemantics({ tablist, tabs: liveTabs, panels: tabContents });
     liveTabs.forEach(tab => {
-        tab.setAttribute('role', 'tab');
         tab.addEventListener('keydown', (event) => {
             const keys = ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
             if (!keys.includes(event.key)) return;
