@@ -463,11 +463,17 @@ export async function setupDataExport() {
         const password = document.getElementById('data-export-password')?.value;
         const format = document.getElementById('data-export-format')?.value || 'json';
         const submitBtn = form.querySelector('button[type="submit"]');
+        const exportModal = document.getElementById('data-export-modal');
         if (submitBtn) {
             submitBtn.disabled = true;
             submitBtn.dataset.originalText = 'Submit Request';
             submitBtn.innerHTML = window.renderSpinner('sm') + ' Submitting…';
+            // A disabled button with a busy label is silent to assistive tech.
+            // Sibling settings submit handlers expose aria-busy on the control
+            // and its dialog region, clearing it on every completion path.
+            submitBtn.setAttribute('aria-busy', 'true');
         }
+        exportModal?.setAttribute?.('aria-busy', 'true');
         // The spinner lives inside a disabled button and is aria-hidden, so the
         // in-progress state is otherwise purely visual. Mirror it into the
         // polite live region so assistive tech knows the request is underway.
@@ -501,7 +507,9 @@ export async function setupDataExport() {
                 if (submitBtn) {
                     submitBtn.disabled = false;
                     submitBtn.textContent = 'Submit Request';
+                    submitBtn.removeAttribute('aria-busy');
                 }
+                exportModal?.removeAttribute?.('aria-busy');
                 return;
             }
             if (typeof showToast === 'function') {
@@ -515,12 +523,16 @@ export async function setupDataExport() {
             if (submitBtn) {
                 submitBtn.disabled = false;
                 submitBtn.textContent = 'Submit Request';
+                submitBtn.removeAttribute('aria-busy');
             }
+            exportModal?.removeAttribute?.('aria-busy');
         } finally {
             if (submitBtn) {
                 submitBtn.disabled = false;
                 submitBtn.textContent = 'Submit Request';
+                submitBtn.removeAttribute('aria-busy');
             }
+            exportModal?.removeAttribute?.('aria-busy');
         }
     });
 
