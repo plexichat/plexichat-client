@@ -26,6 +26,12 @@ export function createShareLinkCopyButton(linkUrl) {
     copy.className = 'btn btn-secondary btn-sm plexisum-link-action';
     const idleLabel = sumShareText('copy', 'Copy link');
     copy.textContent = idleLabel;
+    // The label flip ("Copy link" -> "Copied!") is the inline
+    // confirmation. Expose it as a polite live announcement so screen-reader
+    // users get the same feedback sighted users see. aria-live keeps the
+    // native button role intact; aria-atomic announces the whole new label.
+    copy.setAttribute('aria-live', 'polite');
+    copy.setAttribute('aria-atomic', 'true');
     let resetTimer = null;
     copy.addEventListener('click', () => {
         // Route through the shared helper: it awaits the write and reports the
