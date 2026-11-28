@@ -289,12 +289,17 @@ export function createPreviewControls(handlers = {}) {
         element: bar,
         stripElement: stripHost,
         setZoom(value) {
-            readout.textContent = `${Math.round(Number(value) * 100)}%`;
+            const zoomText = `${Math.round(Number(value) * 100)}%`;
+            // Both readouts are polite live regions that stay mounted for the
+            // life of the toolbar. Rewriting identical text re-announces it, so
+            // only touch the node when the painted value actually changes.
+            if (readout.textContent !== zoomText) readout.textContent = zoomText;
         },
         setNavigation(index, total) {
             const count = Math.max(0, Number(total) || 0);
             const position = Math.min(count, Math.max(1, Number(index) || 0));
-            nav.textContent = count > 0 ? `${position} / ${count}` : '';
+            const navText = count > 0 ? `${position} / ${count}` : '';
+            if (nav.textContent !== navText) nav.textContent = navText;
             const prev = bar.querySelector('.plexistash-preview-ctrl-prev');
             const next = bar.querySelector('.plexistash-preview-ctrl-next');
             if (prev) prev.disabled = count === 0 || position <= 1;
