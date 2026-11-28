@@ -323,9 +323,13 @@ export function createCommandPalette({
             });
             list.appendChild(option);
         });
-        count.textContent = matches.length
+        const countText = matches.length
             ? `${matches.length} command${matches.length === 1 ? '' : 's'}`
             : 'No matching commands';
+        // The count is a persistent polite live region and render() runs on
+        // every keystroke. Writing an unchanged message makes assistive tech
+        // re-announce the same count, so only touch the text when it changes.
+        if (count.textContent !== countText) count.textContent = countText;
         syncActive();
     };
 
