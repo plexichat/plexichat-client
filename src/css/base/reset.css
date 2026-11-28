@@ -90,6 +90,10 @@ h1, h2, h3, h4, h5, h6 {
     transition: transform var(--transition-fast);
 }
 
+/* Reveal on any focus, not just :focus-visible: a link focused
+   programmatically (or in a browser without :focus-visible) would otherwise
+   stay off-screen forever. transform keeps the reveal out of layout. */
+.skip-link:focus,
 .skip-link:focus-visible {
     transform: translateY(0);
     outline: 2px solid var(--ring);
