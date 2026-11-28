@@ -949,6 +949,21 @@
     outline-offset: 2px;
 }
 
+/* ==================== Help tooltip portal ====================
+   The help bubble was painted by `.setting-tooltip::after` with
+   `position: absolute` inside `.settings-main`. That scroller clips paint
+   (`overflow-y: auto`, plus `contain: layout paint` on mobile), so when the
+   "?" icon sat near the top edge of the scroller the bubble's text was cut
+   off with no way to reveal it. Opt-in triggers now render through the shared
+   accessible tooltip system, which portals a `position: fixed`, viewport-
+   clamped bubble to <body>. Suppress the legacy pseudo bubble only for those
+   opt-in triggers so the two never paint together; the original rule stays
+   intact as the no-JS fallback. Badge, colours and geometry are unchanged. */
+.setting-tooltip[data-tooltip-portal]:hover::after,
+.setting-tooltip[data-tooltip-portal]:focus-visible::after {
+    content: none;
+}
+
 /* ---- Data Export: intuitive guidance + lifecycle ---- */
 .data-export-intro {
     border: 1px solid var(--border, rgb(255, 255, 255, 0.08));
