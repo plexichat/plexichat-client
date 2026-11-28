@@ -1061,7 +1061,6 @@
     }
 
     .suite-topbar-search {
-        order: 3;
         flex: 1 1 100%;
         max-width: none;
     }
