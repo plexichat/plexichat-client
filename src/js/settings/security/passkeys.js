@@ -190,6 +190,13 @@ export async function handleAddPasskey(e) {
     submitBtn.disabled = true;
     submitBtn.dataset.originalText = 'Continue';
     submitBtn.innerHTML = window.renderSpinner('sm') + ' Registering...';
+    // The spinner is aria-hidden and the button is disabled while the WebAuthn
+    // ceremony and registration POST are in flight. Mirror that purely visual
+    // busy state into aria-busy on both the control and its dialog region, as
+    // the sibling async submit handlers do, so assistive tech knows the
+    // submission has not finished.
+    submitBtn.setAttribute('aria-busy', 'true');
+    document.getElementById('add-passkey-modal')?.setAttribute?.('aria-busy', 'true');
 
     try {
         const optionsResult = await PlexiAPI.getPasskeyRegisterOptions(deviceName);
@@ -252,6 +259,8 @@ export async function handleAddPasskey(e) {
     } finally {
         submitBtn.disabled = false;
         submitBtn.textContent = 'Continue';
+        submitBtn.removeAttribute('aria-busy');
+        document.getElementById('add-passkey-modal')?.removeAttribute?.('aria-busy');
     }
 }
 
