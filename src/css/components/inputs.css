@@ -459,6 +459,24 @@ input[type="range"]::-moz-range-thumb {
     border: none;
 }
 
+/* `appearance: none` strips the UA's disabled dimming, so a disabled range
+   was pixel-identical to an enabled one even though its sibling toggle switch
+   mutes and marks every disabled control. Mute the track and thumb with
+   existing tokens and drop the pointer affordance. Only colours and the
+   cursor change: the 6px track, 3px radius and 16px thumb keep their geometry. */
+input[type="range"]:disabled {
+    background: var(--bg-secondary);
+    cursor: not-allowed;
+}
+
+input[type="range"]:disabled::-webkit-slider-thumb {
+    background: var(--text-muted);
+}
+
+input[type="range"]:disabled::-moz-range-thumb {
+    background: var(--text-muted);
+}
+
 /* ==================== Message Input ==================== */
 .input-wrapper {
     display: flex;
