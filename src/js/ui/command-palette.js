@@ -84,6 +84,10 @@ export function createCommandPalette(options = {}) {
 
     let visible = [];
     let activeIndex = 0;
+    // Grouped rendering can put options in a different DOM order than the
+    // ranked `visible` list. Keep an index-aligned array so aria-selected and
+    // aria-activedescendant always describe the command Enter will run.
+    let optionElements = [];
 
     // Free-text typing is coalesced; opening the palette and keyboard
     // navigation remain synchronous via setQuery().
@@ -136,13 +140,12 @@ return capped;
     }
 
     function renderActiveState() {
-        const options = list.querySelectorAll('.pcx-command-option');
-        options.forEach((option, index) => {
+        optionElements.forEach((option, index) => {
             const selected = index === activeIndex;
             option.setAttribute('aria-selected', selected ? 'true' : 'false');
             option.classList.toggle('is-active', selected);
         });
-        const activeOption = options[activeIndex];
+        const activeOption = optionElements[activeIndex];
         if (activeOption) {
             search.setAttribute('aria-activedescendant', activeOption.id);
             activeOption.scrollIntoView?.({ block: 'nearest' });
@@ -157,6 +160,7 @@ var totalMatches = Number(visible.totalMatches) || visible.length;
 activeIndex = visible.findIndex(isSelectable);
         if (activeIndex < 0) activeIndex = 0;
         list.textContent = '';
+        optionElements = [];
 
         // An unmatched query used to clear the listbox and render nothing at
         // all, leaving the palette blank with no explanation. Show a localizable
@@ -224,6 +228,7 @@ option.setAttribute('aria-selected', 'false');
                     });
                 }
                 list.appendChild(option);
+                optionElements[visible.indexOf(command)] = option;
             }
         }
         renderActiveState();
