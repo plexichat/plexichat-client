@@ -249,6 +249,11 @@ export function showAvatarPreviewModal(file) {
         uploadBtn.disabled = true;
         uploadBtn.dataset.originalText = 'Upload Avatar';
         uploadBtn.innerHTML = window.renderSpinner('sm') + ' Uploading...';
+        // A disabled button with a spinner label is silent to assistive tech.
+        // Sibling profile submit handlers already expose aria-busy; do the same
+        // on the control and its #avatar-preview-modal dialog region.
+        uploadBtn.setAttribute('aria-busy', 'true');
+        modal?.setAttribute?.('aria-busy', 'true');
         clearFieldError('avatar-input', 'avatar-error');
         error.textContent = '';
 
@@ -261,6 +266,8 @@ export function showAvatarPreviewModal(file) {
                 // hand focus to the visible proxy of the hidden file input.
                 flagFieldError('avatar-input', 'avatar-error', error.textContent);
                 document.getElementById('change-avatar-btn')?.focus();
+                uploadBtn.removeAttribute('aria-busy');
+                modal?.removeAttribute?.('aria-busy');
                 return;
             }
 
@@ -296,8 +303,12 @@ export function showAvatarPreviewModal(file) {
             if (reason) error.textContent += ` Reason: ${reason}`;
             flagFieldError('avatar-input', 'avatar-error', error.textContent);
             document.getElementById('change-avatar-btn')?.focus();
+            uploadBtn.removeAttribute('aria-busy');
+            modal?.removeAttribute?.('aria-busy');
         } finally {
             uploadBtn.disabled = false;
+            uploadBtn.removeAttribute('aria-busy');
+            modal?.removeAttribute?.('aria-busy');
             uploadBtn.textContent = 'Upload Avatar';
         }
     };
