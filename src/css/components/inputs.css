@@ -359,6 +359,17 @@ textarea:read-only {
 
 .toggle:has(input:disabled) {
     cursor: not-allowed;
+
+    /* Opacity on the sibling slider was a literal, not a token-backed ink
+       change, and this label only advertised the disabled state through its
+       cursor: the text still read as enabled. Mute the label with a theme
+       token and add a dashed outline, a non-colour cue that takes no layout
+       space so the 44x24 slider and the label box keep their geometry.
+       Scoped to :has(input:disabled), so enabled toggles are untouched, and
+       reset.css's forced-colors GrayText mapping still applies. */
+    color: var(--text-muted);
+    outline: 1px dashed var(--border-strong);
+    outline-offset: -1px;
 }
 
 /* ==================== Checkbox Group ==================== */
