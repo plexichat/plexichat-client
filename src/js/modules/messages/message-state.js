@@ -714,6 +714,16 @@ window.MessageState = window.MessageState || (function() {
                     if (typeof showToast === 'function') {
                         window.showToast("Failed to update reaction: " + result.error.message, "error");
                     }
+                } else if (typeof showToast === 'function') {
+                    // The optimistic repaint moves aria-pressed and the chip's
+                    // accessible name, but used to announce nothing on success:
+                    // screen readers only heard failures. Route the successful
+                    // outcome through the same announcer (pin/unpin already do),
+                    // naming the emoji and what happened.
+                    window.showToast(
+                        `Reaction ${isRemoving ? "removed" : "added"}: ${emoji}`,
+                        "success"
+                    );
                 }
             } finally {
                 // Release on success, refusal, or a thrown call so a later
