@@ -192,6 +192,18 @@ function showEditModal(field) {
     if (!modal || !input) return;
 
     input.dataset.field = field;
+    // WCAG 1.3.5: this single input is reused for several kinds of personal
+    // data, so its autocomplete token must follow the field being edited.
+    // settings/profile/edit.js drives the same #edit-input and already does
+    // this -- keep both paths in sync so no entry point leaves a bare field.
+    const autocompleteByField = {
+        username: 'username',
+        email: 'email',
+        password: 'new-password',
+        '2fa-password': 'current-password',
+    };
+    const autocompleteToken = autocompleteByField[field];
+    if (autocompleteToken) input.setAttribute('autocomplete', autocompleteToken);
     // A previous attempt's error must not follow the user into a different
     // field: clear the visible message and both controls' invalid state.
     clearEditError(input);
