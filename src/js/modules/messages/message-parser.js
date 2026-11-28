@@ -6,6 +6,7 @@
 
 import { escapeHtml, sanitizeCssColor, setSafeInnerHtml, stripDangerousMarkup, sanitizeMessageHtml } from './message-sanitize.js';
 import { runJoinRequest } from '../servers/join-button-feedback.js';
+import { pollOptionTabStop } from './poll-roving-tabindex.js';
 
 // renderMessageContent() is a hot path: it runs for every message on each
 // virtual-list scroll, reconnect re-render, thread open and quote. These four
@@ -467,6 +468,10 @@ const MessageParser = {
         const statusText = poll.is_ended ? "Closed" : (poll.ends_at ? `Ends ${formatTimestamp(poll.ends_at, false, true)}` : "No end");
         const votesText = `${totalVotes} vote${totalVotes === 1 ? "" : "s"}`;
         const metaText = `${typeText} · ${statusText} · ${votesText}`;
+        // Single-choice options are a radiogroup: derive the sole tab stop
+        // from the voted option (or the first when nothing is voted).
+        const selectedIndex = poll.options.findIndex((opt) => userVotes.has(String(opt.id)));
+        const optionTabStop = pollOptionTabStop(poll.options.length, selectedIndex);
         const optionsHtml = poll.options.map((opt, index) => {
             const optId = String(opt.id);
             const optText = escapeHtml(opt.text || "");
@@ -524,7 +529,7 @@ const MessageParser = {
             // "You voted" badge text. Keep one option in the tab order
             // (roving tabindex) so arrow keys can move between options.
             const checkedAttr = isSelected ? "true" : "false";
-            const tabIndex = isSelected || index === 0 ? "0" : "-1";
+            const tabIndex = index === optionTabStop ? "0" : "-1";
             return `<button class="poll-option-button${selectedClass}" role="radio" aria-checked="${checkedAttr}" aria-label="${optionAriaLabel}" tabindex="${tabIndex}" data-option-id="${escapeHtml(optId)}" ${disabled}>${optText}${badgeHtml}</button>`;
         }).join('');
 

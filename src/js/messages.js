@@ -6,6 +6,7 @@
 import { escapeHtml } from './ui/sanitize.js';
 import { bindMediaTranscriptButtons } from './ui/media-transcript.js';
 import { runJoinRequest } from './modules/servers/join-button-feedback.js';
+import { applyPollOptionTabindex } from './modules/messages/poll-roving-tabindex.js';
 
 (function() {
     // Focus target captured when an edit starts. Cancel (button, Escape or a
@@ -346,9 +347,8 @@ import { runJoinRequest } from './modules/servers/join-button-feedback.js';
                 if (e.key === "Home") next = 0;
                 else if (e.key === "End") next = pollOptionButtons.length - 1;
                 else next = (index + (forward ? 1 : -1) + pollOptionButtons.length) % pollOptionButtons.length;
-                pollOptionButtons.forEach(other => other.setAttribute?.("tabindex", "-1"));
+                applyPollOptionTabindex(pollOptionButtons, next);
                 const target = pollOptionButtons[next];
-                target.setAttribute?.("tabindex", "0");
                 target.focus?.();
             }));
 
