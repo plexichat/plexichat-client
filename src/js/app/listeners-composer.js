@@ -483,6 +483,11 @@ export function setupComposerListeners() {
           const el = document.createElement('div');
           el.id = 'attachment-upload-status';
           el.className = 'inline-loading';
+          // Announce the transient progress to assistive tech: without a live
+          // region "Uploading N file(s)..." was purely visual.
+          el.setAttribute('role', 'status');
+          el.setAttribute('aria-live', 'polite');
+          el.setAttribute('aria-atomic', 'true');
           document.getElementById('attachment-preview-container')?.appendChild(el);
           return el;
         })();
