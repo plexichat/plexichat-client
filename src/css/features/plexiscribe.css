@@ -107,6 +107,18 @@
   background: rgb(255, 255, 255, 0.04);
 }
 
+/* Keyboard focus for the ribbon tablist. wireRibbonActions() in
+   plexiscribe/toolbar/actions.js gives each tab `role="tab"` and a roving
+   tabindex, while the `:hover` rule above is the pointer-only cue. This file
+   had no component-level `:focus-visible` rule for the tabs. Draw the shared
+   `--focus-ring` token as a box-shadow so the tab keeps its geometry; no
+   `!important` outline is declared here, so the global forced-colors
+   `:focus-visible { outline: 2px solid CanvasText !important }` still wins. */
+.plexiscribe-ribbon-tab:focus-visible {
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+
 .plexiscribe-ribbon-tab.active {
   color: var(--accent);
   border-bottom-color: var(--accent);
