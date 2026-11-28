@@ -418,6 +418,11 @@ function showFieldError(inputId, message) {
     if (group) group.appendChild(error);
     else if (input.parentNode) input.parentNode.insertBefore(error, input.nextSibling);
   }
+  // A linked error still needs to be announced when it appears. Without
+  // role=alert / aria-live=assertive the inline text changes silently and a
+  // screen reader is not told that validation failed (matches login.js).
+  error.setAttribute("role", "alert");
+  error.setAttribute("aria-live", "assertive");
   error.textContent = message;
   input.setAttribute("aria-invalid", "true");
   const describedBy = (input.getAttribute("aria-describedby") || "")
