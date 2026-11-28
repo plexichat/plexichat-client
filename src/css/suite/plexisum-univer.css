@@ -229,7 +229,17 @@
 .plexisum-sheet-actions:hover,
 .plexisum-sheet-actions:focus-visible {
     color: var(--text-primary);
-    outline: 1px solid var(--primary, #6c5ce7);
+}
+
+/* The "..." sheet-actions trigger is a role=button / tabindex=0 span, so its
+   keyboard ring must match the token-backed 2px ring used by the sibling
+   sheet controls. The old 1px outline was too thin; the shared box-shadow
+   token is layout-neutral. `outline: none` clears the author outline while
+   the forced-colors CanvasText !important outline in base/reset.css still
+   wins there. */
+.plexisum-sheet-actions:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
 }
 
 .plexisum-sheet-rename {
