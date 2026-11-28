@@ -1175,7 +1175,7 @@
 
 @media (width <= 600px) {
     .suite-rail-toggle { display: inline-flex; }
-    .suite-rail { transition: width 180ms ease, padding 180ms ease; }
+    .suite-rail { transition: width var(--dur) ease, padding var(--dur) ease; }
 
     .suite-frame.suite-rail-collapsed .suite-rail {
         width: 0;
