@@ -514,7 +514,22 @@ window.MessageState = window.MessageState || (function() {
             if (!AppState.currentChannel) return null;
             if (typeof window.stopTypingIndicator === 'function') window.stopTypingIndicator();
 
-            const result = await PlexiAPI.sendMessage(AppState.currentChannel.id, content, replyToId, attachments, embeds, poll);
+            let result;
+            try {
+                result = await PlexiAPI.sendMessage(AppState.currentChannel.id, content, replyToId, attachments, embeds, poll);
+            } catch (err) {
+                // A transport failure rejects instead of resolving to an {error}
+                // envelope. The rejection used to escape every caller's `sent ===
+                // null` guard: no path-specific error was announced (only the
+                // generic global handler, when installed) and the send looked
+                // like it vanished. Mirror the refused-send path: announce an
+                // assertive error toast and return the same null sentinel so the
+                // composer keeps the draft and the user can retry.
+                if (typeof window.showToast === 'function') {
+                    window.showToast("Failed to send message: " + (err?.message || 'network error'), "error");
+                }
+                return null;
+            }
             if (result.error) {
                 if (typeof showToast === 'function') window.showToast("Failed to send message: " + result.error.message, "error");
                 // Explicit failure signal. Resolving with no value made a
