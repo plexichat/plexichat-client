@@ -239,10 +239,20 @@ function createRoleModal() {
         }
         
         let result;
-        if (roleId) {
-            result = await PlexiAPI.updateRole(serverId, roleId, data);
-        } else {
-            result = await PlexiAPI.createRole(serverId, data);
+        try {
+            if (roleId) {
+                result = await PlexiAPI.updateRole(serverId, roleId, data);
+            } else {
+                result = await PlexiAPI.createRole(serverId, data);
+            }
+        } catch (err) {
+            // A network failure rejects the request. Without this branch the
+            // rejection escapes the submit handler and #role-error (the
+            // assertive alert region) stays empty, so screen-reader users get
+            // no feedback that the save failed. Route it through the same
+            // announced node used for a resolved {error} response.
+            showRoleError((err && err.message) || 'Failed to save role');
+            return;
         }
         
         if (result.error) {
