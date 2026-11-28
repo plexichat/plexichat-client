@@ -3,6 +3,7 @@
  */
 
 import { bumpChannelStateVersion } from './modules/servers/channels-list-memo.js';
+import { showConfirm } from './ui/confirm.js';
 
 // Gateway payload fields (`server_id`) are used as keys into the plain-object
 // maps below (AppState.channels). A hostile server_id equal to one of these
@@ -141,7 +142,15 @@ async function updateChannel(channelId, data) {
 }
 
 async function deleteChannel(channelId) {
-    if (!confirm('Are you sure you want to delete this channel? This action cannot be undone.')) return;
+    const confirmed = await showConfirm({
+        title: 'Delete channel',
+        message: 'Are you sure you want to delete this channel? This action cannot be undone.',
+        confirmLabel: 'Delete channel',
+        cancelLabel: 'Cancel',
+        destructive: true,
+        focusConfirm: true,
+    });
+    if (!confirmed) return;
     
     const result = await PlexiAPI.deleteChannel(channelId);
     if (result.error) {
