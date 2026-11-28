@@ -321,7 +321,7 @@ export function showInsertTable(editor, rows, cols) {
     modal.innerHTML =
         '<div class="plexiscribe-insert-table-dialog">' +
         '<h3 id="plexiscribe-dialog-title">Insert Table</h3>' +
-        '<div class="table-grid" role="grid" aria-label="Table size: choose rows and columns">' + gridHtml + '</div>' +
+        '<div class="table-grid" role="grid" aria-multiselectable="true" aria-label="Table size: choose rows and columns">' + gridHtml + '</div>' +
         '<div class="find-replace-actions">' +
         '<button id="plexiscribe-table-insert" class="ribbon-btn">Insert ' + rows + '&times;' + cols + '</button>' +
         '<button id="plexiscribe-dialog-close" class="ribbon-btn">Cancel</button>' +
