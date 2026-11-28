@@ -206,21 +206,19 @@ const MessageActions = {
         // (re)open the shared pinned modal with stale rows. Require both the
         // still-active channel and the newest request before painting.
         if (generation !== this._pinnedLoadGeneration || channelId !== AppState.currentChannel?.id) return;
-        if (result?.error) { if (typeof showToast === 'function') window.showToast("Failed to load pinned messages: " + result.error.message, "error"); return; }
+        if (result?.error) {
+            // A failed fetch is not "no pins": a toast vanishes and leaves the
+            // user with nothing to act on. Paint an announced, retryable panel
+            // in the shared modal; keep the toast for parity with other lists.
+            this.showPinnedLoadError();
+            if (typeof showToast === 'function') window.showToast("Failed to load pinned messages: " + result.error.message, "error");
+            return;
+        }
         this.showPinnedMessagesModal(Array.isArray(result) ? result : []);
     },
 
     showPinnedMessagesModal(messages) {
-        let modal = document.getElementById("pinned-messages-modal");
-        if (!modal) {
-            modal = document.createElement("div");
-            modal.id = "pinned-messages-modal";
-            modal.className = "modal hidden";
-            modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content"><div class="modal-header"><h2>Pinned Messages</h2><button class="close-btn" data-close aria-label="${escapeAttribute(pinnedMessagesCloseLabel())}" title="${escapeAttribute(pinnedMessagesCloseLabel())}">&times;</button></div><div class="pinned-messages-list" id="pinned-messages-list" tabindex="0" role="region" aria-label="Pinned messages"></div></div>`;
-            document.body.appendChild(modal);
-            modal.querySelector(".modal-overlay").addEventListener("click", () => closeModal("pinned-messages-modal"));
-            modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => closeModal("pinned-messages-modal")));
-        }
+        const modal = this._getPinnedModal();
         const list = modal.querySelector("#pinned-messages-list");
         const all = Array.isArray(messages) ? messages : [];
         // CHANNEL_PINS_UPDATE (including replayed/duplicate frames) and a
@@ -252,6 +250,35 @@ const MessageActions = {
             }
             list._pinnedRenderKey = signature;
         }
+        this._setupPinnedDelegation(list, modal);
+        openModal("pinned-messages-modal");
+    },
+
+    /** Lazily build the shared pinned modal for both success and error paint. */
+    _getPinnedModal() {
+        let modal = document.getElementById("pinned-messages-modal");
+        if (!modal) {
+            modal = document.createElement("div");
+            modal.id = "pinned-messages-modal";
+            modal.className = "modal hidden";
+            modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content"><div class="modal-header"><h2>Pinned Messages</h2><button class="close-btn" data-close aria-label="${escapeAttribute(pinnedMessagesCloseLabel())}" title="${escapeAttribute(pinnedMessagesCloseLabel())}">&times;</button></div><div class="pinned-messages-list" id="pinned-messages-list" tabindex="0" role="region" aria-label="Pinned messages"></div></div>`;
+            document.body.appendChild(modal);
+            modal.querySelector(".modal-overlay").addEventListener("click", () => closeModal("pinned-messages-modal"));
+            modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => closeModal("pinned-messages-modal")));
+        }
+        return modal;
+    },
+
+    /** A failed pinned fetch gets an announced panel with a working retry. */
+    showPinnedLoadError() {
+        const modal = this._getPinnedModal();
+        const list = modal.querySelector("#pinned-messages-list");
+        // Drop cached success signatures so the next successful load cannot be
+        // mistaken for an unchanged strip and skip its rebuild.
+        delete list._pinnedRenderKey;
+        delete list._pinned;
+        setSafeInnerHtml(list, '<div class="empty-state pinned-list-error" role="alert"><p>Could not load pinned messages.</p><button type="button" class="btn btn-secondary pinned-list-retry" aria-label="Retry loading pinned messages">Retry</button></div>');
+        list.querySelector('.pinned-list-retry')?.addEventListener('click', () => { void this.showPinnedMessages(); });
         this._setupPinnedDelegation(list, modal);
         openModal("pinned-messages-modal");
     },
