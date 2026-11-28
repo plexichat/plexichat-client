@@ -2304,6 +2304,7 @@ body.compact-mode .message-avatar {
   cursor: pointer;
   font-style: normal;
   font-size: 0.8rem;
+  padding: 0;
   margin-left: 4px;
 }
 

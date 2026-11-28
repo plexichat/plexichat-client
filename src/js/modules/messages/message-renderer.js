@@ -711,7 +711,7 @@ const MessageRenderer = {
         if (isAutoMod && this._canViewAutoModAudit()) {
             const violationId = message.metadata?.automod_violation_id;
             if (violationId) {
-                auditLink = `<a href="#" class="automod-audit-link" data-violation-id="${escapeAttribute(String(violationId))}">View audit log</a>`;
+                auditLink = `<button type="button" class="automod-audit-link" data-violation-id="${escapeAttribute(String(violationId))}">View audit log</button>`;
             }
         }
 
