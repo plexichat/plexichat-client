@@ -10,6 +10,7 @@
 import { AVAILABLE_PERMISSIONS } from '../permissions.js';
 import { showElementLoading } from '../../../ui/dom-loading.js';
 import { openModal, closeModal } from '../../../ui/modal.js';
+import { showConfirm } from '../../../ui/confirm.js';
 // Role names/ids are server-controlled. The window.* escapers are plain writable
 // globals installed by ui/index.js; a page script, DOM-clobbering gadget or
 // load-order race can replace them with identity functions and turn every
@@ -296,7 +297,15 @@ function createRoleModal() {
 }
 
 async function deleteRole(serverId, roleId, roleName) {
-    if (!confirm(`Are you sure you want to delete the role "${roleName}"?`)) return;
+    const confirmed = await showConfirm({
+        title: 'Delete role',
+        message: `Are you sure you want to delete the role "${roleName}"? This cannot be undone.`,
+        confirmLabel: 'Delete role',
+        cancelLabel: 'Cancel',
+        destructive: true,
+        focusConfirm: true,
+    });
+    if (!confirmed) return;
     
     const result = await PlexiAPI.deleteRole(serverId, roleId);
     if (result.error) {

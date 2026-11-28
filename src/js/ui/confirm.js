@@ -19,6 +19,7 @@ import { createDialog } from './dialog.js';
  * @param {string} [options.confirmLabel='Confirm'] - Accept button text.
  * @param {string} [options.cancelLabel='Cancel'] - Cancel button text.
  * @param {boolean} [options.destructive=false] - Style as a dangerous action and focus Cancel.
+ * @param {boolean} [options.focusConfirm=false] - Focus the confirm button instead (destructive dialogs focus Cancel by default).
  * @param {string} [options.className=''] - Extra dialog class.
  * @returns {Promise<boolean>} True when confirmed, false when dismissed.
  *   The returned promise also has a `.dialog` handle for advanced control.
@@ -30,6 +31,7 @@ export function showConfirm(options = {}) {
         confirmLabel = 'Confirm',
         cancelLabel = 'Cancel',
         destructive = false,
+        focusConfirm = false,
         className = '',
     } = options;
 
@@ -51,7 +53,7 @@ export function showConfirm(options = {}) {
         title,
         description: message,
         className: dialogClasses.filter(Boolean).join(' '),
-        initialFocus: destructive ? cancelButton : confirmButton,
+        initialFocus: focusConfirm ? confirmButton : (destructive ? cancelButton : confirmButton),
         onClose: () => {
             cancelButton.removeEventListener('click', onCancel);
             confirmButton.removeEventListener('click', onConfirm);
