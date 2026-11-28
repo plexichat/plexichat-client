@@ -408,6 +408,14 @@
     background: var(--warning);
     animation: pulse 1s infinite;
 }
+/* Reduced motion: cancel the checking pulse locally. The dot keeps its
+   themed amber fill; only the looping opacity animation is suppressed. */
+@media (prefers-reduced-motion: reduce) {
+    .status-indicator.checking {
+        animation: none !important;
+    }
+}
+
 
 /* ==================== Server Invite Preview ==================== */
 .server-invite-preview {
