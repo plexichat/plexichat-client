@@ -596,19 +596,19 @@ export function setupComposerListeners() {
     } else {
       sendTypingIndicator();
     }
-    // Check for @ mentions
-    window.handleMentionInput(e.target);
-
-    // Slash-command autocomplete. Only a single slash-prefixed token is a
-    // command query: once the user types whitespace they are writing command
-    // arguments (or ordinary text), so the popup closes and command execution
-    // is unchanged. This is the missing call that makes the popup - including
-    // its "No commands found" empty state - reachable from the composer.
+    // Both suggestion popups share the composer input as their combobox and
+    // both write role=combobox, aria-expanded, aria-controls and
+    // aria-activedescendant to it. Drive exactly one of them per keystroke so
+    // the idle popup cannot overwrite the state of the popup that is actually
+    // visible: a leading "/" and a leading "@" are mutually exclusive query
+    // forms, so hide the idle popup before the active one opens.
     const slashValue = e.target.value;
     if (/^\/\S*$/.test(slashValue)) {
+      window.MentionAutocomplete?.hide();
       SlashCommands.show(slashValue, e.target);
     } else {
       SlashCommands.hide();
+      window.handleMentionInput(e.target);
     }
   });
 
