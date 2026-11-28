@@ -551,6 +551,11 @@ async function setupDataExport() {
         const submitBtn = form.querySelector('button[type="submit"]');
         submitBtn.disabled = true;
         submitBtn.textContent = 'Submitting…';
+        // A disabled control with a busy label is still silent to assistive
+        // tech. Mirror the sibling submit handlers: mark the in-flight button
+        // and its dialog region busy, then settle both on every completion path.
+        submitBtn.setAttribute('aria-busy', 'true');
+        modal?.setAttribute?.('aria-busy', 'true');
         if (error) error.textContent = '';
         clearFieldError('data-export-password', 'data-export-error');
 
@@ -562,6 +567,8 @@ async function setupDataExport() {
                 else if (result.error.code === 403) msg = 'Incorrect password. Please try again.';
                 flagFieldError('data-export-password', 'data-export-error', msg);
                 submitBtn.disabled = false;
+                submitBtn.removeAttribute('aria-busy');
+                modal?.removeAttribute?.('aria-busy');
                 submitBtn.textContent = 'Submit Request';
                 return;
             }
@@ -571,9 +578,13 @@ async function setupDataExport() {
         } catch {
             flagFieldError('data-export-password', 'data-export-error', 'Failed to submit request');
             submitBtn.disabled = false;
+            submitBtn.removeAttribute('aria-busy');
+            modal?.removeAttribute?.('aria-busy');
             submitBtn.textContent = 'Submit Request';
         } finally {
             submitBtn.disabled = false;
+            submitBtn.removeAttribute('aria-busy');
+            modal?.removeAttribute?.('aria-busy');
             submitBtn.textContent = 'Submit Request';
         }
     });
