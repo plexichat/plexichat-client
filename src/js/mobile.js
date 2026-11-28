@@ -671,6 +671,7 @@ var MobileManager = window.MobileManager || {
         overlay?.classList.add('active');
         document.body.classList.add('sidebar-open');
         this.setMembersButtonState(false);
+        this.setMenuButtonState(true);
         this.focusSidebarOnOpen(channelSidebar);
     },
 
@@ -720,6 +721,18 @@ var MobileManager = window.MobileManager || {
     },
 
     /**
+     * The hamburger is a disclosure control for the channel sidebar too.
+     * Mirror the panel state onto aria-expanded on every open/close path so
+     * assistive tech can tell whether the navigation panel is visible.
+     */
+    setMenuButtonState(isOpen) {
+        const btn = document.getElementById('mobile-menu-btn');
+        if (btn) {
+            btn.setAttribute('aria-expanded', String(Boolean(isOpen)));
+        }
+    },
+
+    /**
      * Check if channel sidebar is open
      */
     isChannelSidebarOpen() {
@@ -743,7 +756,8 @@ var MobileManager = window.MobileManager || {
         document.querySelector('.mobile-overlay')?.classList.remove('active');
         document.body.classList.remove('sidebar-open');
         this.setMembersButtonState(false);
-    },
+        this.setMenuButtonState(false);
+    }
 
     /**
      * Setup listeners to close sidebars when selecting items
