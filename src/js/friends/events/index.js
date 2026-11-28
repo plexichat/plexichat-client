@@ -119,6 +119,7 @@ export function handlePresenceUpdate(data) {
         const presenceDot = friendItem.querySelector('.presence-dot');
         if (presenceDot) {
             presenceDot.className = `presence-dot ${safePresence(data.status)}`;
+            setFriendPresenceDotAccessibleName(presenceDot, data.status);
         }
     }
 
@@ -210,6 +211,7 @@ export function updateFriendPresence(userId, status) {
         const presenceDot = friendItem.querySelector('.presence-dot');
         if (presenceDot) {
             presenceDot.className = `presence-dot ${safePresence(status)}`;
+            setFriendPresenceDotAccessibleName(presenceDot, status);
         }
     }
 
@@ -225,3 +227,4 @@ export function updateFriendPresence(userId, status) {
 
 // Import dependencies (external modules are exposed as window globals)
 import { safePresence } from '../lists/render-safety.js';
+import { setFriendPresenceDotAccessibleName } from '../lists/presence-dot-accessible-name.js';

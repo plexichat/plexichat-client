@@ -41,6 +41,10 @@ export function createFriendItem(rel) {
         </div>
     `;
 
+    // The avatar dot is otherwise an empty span; name it from the
+    // allowlisted status so the row's accessible name carries presence state.
+    setFriendPresenceDotAccessibleName(item.querySelector('.presence-dot'), presenceStatus);
+
     // Try to load avatar by user ID
     const avatarEl = item.querySelector('.friend-avatar');
     loadAvatarByUserId(avatarEl, rel.user_id);
@@ -98,3 +102,4 @@ import { openDM } from '../actions/dm.js';
 import { showFriendContextMenu } from '../context-menu.js';
 import { loadUserInfo } from '../profile/index.js';
 import { safeAvatarColor, safeHtmlText, safeInitials, safePresence } from './render-safety.js';
+import { setFriendPresenceDotAccessibleName } from './presence-dot-accessible-name.js';
