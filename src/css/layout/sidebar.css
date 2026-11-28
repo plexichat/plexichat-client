@@ -495,6 +495,13 @@
     opacity: 1;
 }
 
+/* Keyboard users tab into the Create Channel button too: keep the hover
+   reveal and add the matching focus reveal so the button (and its
+   focus outline) is never invisible under a focused pointerless row. */
+.channel-category:focus-within .add-channel-btn {
+    opacity: 1;
+}
+
 
 /* ==================== Members Sidebar ==================== */
 .members-sidebar {
