@@ -1007,13 +1007,20 @@ window.MessageUI = window.MessageUI || (function () {
                 if (!el) return;
                 const chanId = el.dataset.channelId;
                 const msgId = el.dataset.messageId;
-                document.getElementById("search-modal").classList.add("hidden");
                 if (chanId && String(chanId) !== String(window.AppState?.currentChannel?.id)) {
                     if (typeof window.selectChannel === 'function') {
                         try { await window.selectChannel(chanId); } catch {}
                     }
                 }
-                setTimeout(() => window.scrollToMessage(msgId), 250);
+                // UX-56: focus the matched message BEFORE hiding the dialog.
+                // Hiding a modal while one of its result rows owns focus drops
+                // focus to <body>. Jumping first lets scrollToMessage() focus
+                // the message row while the dialog is still visible, so the
+                // close cannot strand keyboard/screen-reader focus on <body>.
+                if (typeof window.scrollToMessage === 'function') {
+                    window.scrollToMessage(msgId);
+                }
+                document.getElementById("search-modal")?.classList.add("hidden");
             };
             // Composite-widget keyboard model: the list is one tab stop; Up/Down
             // move between rows, Home/End jump, Enter/Space opens. createRovingFocus
