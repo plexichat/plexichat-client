@@ -432,8 +432,13 @@ function renderRolesList(serverId, roles) {
         const roleColor = safeRoleColor(role.color);
         const color = roleColor ? `style="color:${roleColor}"` : '';
         const permCount = Object.keys(role.permissions || {}).filter(k => role.permissions[k]).length;
+        // A bare, non-focusable row gave keyboard users no tab stop and screen
+        // readers no combined name. Label the focusable row with the role name
+        // and the count shown inside it; escapeAttribute keeps server-controlled
+        // role names from breaking out of the aria-label attribute.
+        const roleLabel = `${role.name}, ${permCount} permissions`;
         return `
-            <div class="role-item" data-role-id="${escapeAttribute(String(role.id))}">
+            <div class="role-item" role="group" tabindex="0" aria-label="${escapeAttribute(roleLabel)}" data-role-id="${escapeAttribute(String(role.id))}">
                 <div class="role-info">
                     <span class="role-dot" ${color}></span>
                     <span class="role-name" ${color}>${escapeHtml(role.name)}</span>
