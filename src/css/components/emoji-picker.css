@@ -182,6 +182,20 @@
 .emoji-item:active {
     transform: scale(0.92);
 }
+/* Keyboard focus for the emoji grid tiles. In ui/pickers.js each `.emoji-item`
+   is a focusable custom control (role="button", roving tabindex) whose pointer
+   affordance is the `:hover` background plus inset ring and `cursor: pointer`.
+   There was no component-level `:focus-visible` rule, so the token-backed
+   layered ring used by the other button-like controls was absent.
+   `box-shadow: var(--focus-ring)` is layout-neutral (the 36px tile keeps its
+   geometry); `outline: none` overrides the normal-theme global outline at this
+   specificity, while the global forced-colors `:focus-visible` rule
+   (!important, CanvasText) still wins once box-shadows are stripped. */
+.emoji-item:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
 
 .emoji-item.custom-emoji img {
     width: 28px;
