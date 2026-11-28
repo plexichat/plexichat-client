@@ -962,35 +962,80 @@ var NotificationManager = window.NotificationManager || {
                 this._mutedStorageKey(),
                 JSON.stringify([...this.mutedChannels].slice(-200))
             );
+            return true;
         } catch (e) {
             console.warn('Failed to save muted channels:', e);
+            return false;
         }
     },
-    
+
+    /** Announce a mute-toggle outcome through the shared toast bridge. */
+    _announceChannelMute(channelId, muted, ok) {
+        const bridge = (typeof window !== 'undefined' && window.showToast)
+            ? window.showToast
+            : (typeof globalThis.showToast === 'function' ? globalThis.showToast : null);
+        if (typeof bridge !== 'function') return;
+        const label = `Channel ${channelId} notifications`;
+        if (!ok) {
+            bridge(`${label} could not be saved on this device`, 'error');
+            return;
+        }
+        bridge(`${label} ${muted ? 'muted' : 'unmuted'}`, 'success');
+    },
+
+    /** Mirror the stored mute state onto a control's AT-visible state. */
+    syncChannelMuteControl(control, channelId) {
+        if (!control || typeof control.setAttribute !== 'function') return false;
+        const muted = this.isChannelMuted(channelId);
+        control.setAttribute('aria-pressed', String(muted));
+        control.setAttribute('aria-label', `${muted ? 'Unmute' : 'Mute'} channel ${channelId} notifications`);
+        return muted;
+    },
+
     muteChannel(channelId) {
-        this.mutedChannels.add(String(channelId));
-        this.saveMutedChannels();
+        const id = String(channelId);
+        const previous = this.isChannelMuted(id);
+        this.mutedChannels.add(id);
+        if (!this.saveMutedChannels()) {
+            // A refused write must not leave a switch showing a value that was
+            // never stored, and the revert must be announced, not silent.
+            if (!previous) this.mutedChannels.delete(id);
+            this._announceChannelMute(id, previous, false);
+            return previous;
+        }
+        this._announceChannelMute(id, true, true);
+        return true;
     },
-    
+
     unmuteChannel(channelId) {
-        this.mutedChannels.delete(String(channelId));
-        this.saveMutedChannels();
+        const id = String(channelId);
+        const previous = this.isChannelMuted(id);
+        this.mutedChannels.delete(id);
+        if (!this.saveMutedChannels()) {
+            if (previous) this.mutedChannels.add(id);
+            this._announceChannelMute(id, previous, false);
+            return previous;
+        }
+        this._announceChannelMute(id, false, true);
+        return false;
     },
-    
+
     isChannelMuted(channelId) {
         return this.mutedChannels.has(String(channelId));
     },
-    
-    toggleChannelMute(channelId) {
-        if (this.isChannelMuted(channelId)) {
-            this.unmuteChannel(channelId);
-            return false;
+
+    toggleChannelMute(channelId, control) {
+        const id = String(channelId);
+        if (this.isChannelMuted(id)) {
+            this.unmuteChannel(id);
         } else {
-            this.muteChannel(channelId);
-            return true;
+            this.muteChannel(id);
         }
+        const applied = this.isChannelMuted(id);
+        this.syncChannelMuteControl(control, id);
+        return applied;
     },
-    
+
     // Handle new message notification
     onNewMessage(message) {
         // Don't notify for own messages (String() coerce: the READY user
