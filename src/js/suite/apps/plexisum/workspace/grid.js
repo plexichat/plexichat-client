@@ -35,6 +35,26 @@ export function installGrid(ctx) {
     let columnHeaderKey = null;
     let sheetTabsKey = null;
 
+    // Sheet-tab reordering (drop and Alt+Arrow) used to report only a generic
+    // "Sheet order updated" status, so screen-reader users could not tell which
+    // sheet moved or where it landed. Mirror the PlexiScript file-tab and
+    // launcher announcers: one polite region reused across re-renders, with
+    // identical consecutive messages suppressed so both move paths stay quiet
+    // when they report the same result.
+    const sheetReorderLive = typeof document !== 'undefined' ? document.createElement('div') : null;
+    if (sheetReorderLive) {
+        sheetReorderLive.className = 'suite-sr-only plexisum-sheet-tab-announcer';
+        sheetReorderLive.setAttribute('role', 'status');
+        sheetReorderLive.setAttribute('aria-live', 'polite');
+        sheetReorderLive.setAttribute('aria-atomic', 'true');
+    }
+    let lastSheetReorderAnnouncement = '';
+    function announceSheetReorder(message) {
+        if (!sheetReorderLive || message === lastSheetReorderAnnouncement) return;
+        lastSheetReorderAnnouncement = message;
+        sheetReorderLive.textContent = message;
+    }
+
     function setBusy(busy, message) {
         state.busy = busy;
         gridHostEl.setAttribute('aria-busy', String(busy));
@@ -373,11 +393,17 @@ function reorderSheet(from, to) {
     if (!Number.isInteger(from) || !Number.isInteger(to)
         || from === to || from < 0 || to < 0
         || from >= state.sheets.length || to >= state.sheets.length) return false;
+    const forward = to > from;
     const [moved] = state.sheets.splice(from, 1);
     state.sheets.splice(to, 0, moved);
     state.activeSheetId = moved.id;
     saveSheetPrefs();
     api.renderSheetTabs();
+    // Derive the destination from the resulting order so the spoken text
+    // matches what the user sees for both the drop and Alt+Arrow paths.
+    const neighbour = state.sheets[forward ? to - 1 : to + 1];
+    const neighbourName = neighbour ? (neighbour.name || neighbour.id) : ('position ' + (to + 1));
+    announceSheetReorder('Moved ' + (moved.name || moved.id) + ' ' + (forward ? 'after' : 'before') + ' ' + neighbourName);
     api.setStatus('Sheet order updated', 'success');
     return true;
 }
@@ -521,12 +547,14 @@ function renderSheetTabs() {
     if (key === sheetTabsKey) return;
     sheetTabsKey = key;
     sheetTabs.innerHTML = '';
+    if (sheetReorderLive && !sheetReorderLive.parentNode) sheetTabs.appendChild(sheetReorderLive);
     state.sheets.forEach((sheet, index) => {
         const tab = document.createElement('button');
         tab.type = 'button';
         tab.className = 'plexisum-sheet-tab';
         tab.draggable = true;
         tab.setAttribute('data-sheet-id', String(sheet.id));
+        tab.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowLeft Alt+ArrowDown Alt+ArrowRight');
         tab.title = 'Drag or Alt+Arrow to reorder · double-click to rename · click the dot to change colour';
         if (sheet.hidden) {
             tab.classList.add('is-hidden');
