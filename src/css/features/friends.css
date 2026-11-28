@@ -27,6 +27,28 @@
     box-shadow: inset 3px 0 0 var(--accent);
 }
 
+/* Keyboard focus ring for friend-list rows. `createFriendItem` and
+   `createSelfItem` (friends/lists/*.js) render each row as a role="button",
+   tabindex="0" div with a `cursor: pointer` base and a `:hover` background
+   cue. This component-level `:focus-visible` rule restores the shared
+   token-backed ring; `outline: none` only suppresses the normal-theme global
+   outline, and the global forced-colors `!important` CanvasText outline still
+   wins. box-shadow is layout-neutral: row geometry is unchanged. */
+.friend-item:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
+/* Accented rows paint their left bar as an inset shadow; keep that cue beside
+   the focus ring instead of letting the ring replace it. */
+.friend-item.friend-request:focus-visible {
+    box-shadow: var(--focus-ring), inset 3px 0 0 var(--accent);
+}
+
+.friend-item.self-item:focus-visible {
+    box-shadow: var(--focus-ring), inset 3px 0 0 var(--accent);
+}
+
 /* ==================== Friend Info ==================== */
 .friend-info {
     flex: 1;
