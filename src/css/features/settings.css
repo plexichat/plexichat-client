@@ -1049,7 +1049,7 @@
     font-size: var(--text-xs);
     padding: 2px 8px;
     border-radius: 999px;
-    border: 1px solid var(--border, rgb(255, 255, 255, 0.1));
+    border: 1px solid var(--border);
     color: var(--text-muted, #9ca3af);
 }
 
