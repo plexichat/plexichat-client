@@ -50,7 +50,7 @@
 /* ==================== Avatar Initials ==================== */
 .avatar-initials {
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
 
     /* White on the --accent fill is only ~1.9:1 (fails AA even for large
        text). The design system's label-on-accent ink is black, which lands at
