@@ -1027,7 +1027,7 @@ body.compact-mode .message-avatar {
   display: flex;
   gap: var(--space-1);
   opacity: 0;
-  transition: opacity 0.2s ease;
+  transition: opacity var(--transition);
   z-index: 2;
 }
 
