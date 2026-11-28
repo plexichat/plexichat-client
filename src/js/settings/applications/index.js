@@ -403,9 +403,14 @@ export function setupApplicationHandlers() {
                 loadApplications();
             } else {
                 error.textContent = result?.error?.message || 'Failed to save application';
+                // Mirror the accepted settings field-error contract: a failed
+                // async save must flag, link, announce and focus the offending
+                // control just like the client-side empty-name path above.
+                flagFieldError('app-name', 'app-form-error', error.textContent);
             }
         } catch {
             error.textContent = 'Failed to save application';
+            flagFieldError('app-name', 'app-form-error', error.textContent);
         } finally {
             btn.disabled = false;
             btn.innerHTML = btn.dataset.originalText || 'Save';
