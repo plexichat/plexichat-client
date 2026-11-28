@@ -49,7 +49,7 @@ export function buildFontPicker() {
         className: "ribbon-select ribbon-font-select",
         dataset: { action: "font" },
         title: "Font",
-        aria-label: "Font",
+        "aria-label": "Font",
     });
     FONTS.forEach(function (f) {
         var opt = document.createElement("option");
