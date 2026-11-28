@@ -53,7 +53,7 @@
     background: rgb(0, 184, 148, 0.1);
     border-radius: 8px;
     cursor: pointer;
-    transition: background-color, border-color, color, box-shadow, transform, opacity 0.2s ease;
+    transition: background-color, border-color, color, box-shadow, transform, opacity var(--transition);
     border: 1px solid rgb(0, 184, 148, 0.2);
 }
 
