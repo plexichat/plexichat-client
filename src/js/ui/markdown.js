@@ -103,6 +103,38 @@ function prefersReducedMotion() {
         && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+/** Persistent polite status region used when a message jump cannot find its target. */
+const MESSAGE_JUMP_STATUS_ID = 'message-jump-live-region';
+const MESSAGE_NOT_FOUND_TEXT = 'Message not found.';
+
+/**
+ * Announce a failed message jump to assistive tech. A target that is not in
+ * the loaded window cannot be focused, and callers such as search-result
+ * activation hide their dialog after the jump -- without feedback that drops
+ * focus to <body>. Mirror the failure into one visually-hidden polite region,
+ * following the other *-live-status helpers. Defensive no-op when the
+ * document stub does not expose the required DOM APIs.
+ */
+function announceMessageNotFound() {
+    if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return false;
+    let region = document.getElementById(MESSAGE_JUMP_STATUS_ID);
+    if (!region) {
+        if (typeof document.createElement !== 'function') return false;
+        region = document.createElement('div');
+        region.id = MESSAGE_JUMP_STATUS_ID;
+        region.className = 'pcx-sr-only';
+        region.setAttribute('role', 'status');
+        region.setAttribute('aria-live', 'polite');
+        region.setAttribute('aria-atomic', 'true');
+        region.textContent = '';
+        const parent = document.body || document.documentElement;
+        if (!parent || typeof parent.appendChild !== 'function') return false;
+        parent.appendChild(region);
+    }
+    region.textContent = MESSAGE_NOT_FOUND_TEXT;
+    return true;
+}
+
 /**
  * Scroll to a rendered message by id and flash-highlight it.
  * Reused by the pinned-messages "Jump to Message", search results,
@@ -140,7 +172,12 @@ export function scrollToMessage(messageId) {
     if (attempt()) return;
     // Message may not be rendered yet (e.g. we just switched channel and
     // the async render hasn't flushed).  Give it a tick and retry.
-    setTimeout(attempt, 200);
+    setTimeout(() => {
+        // Still absent after the render-settle tick: the target is outside
+        // the loaded window. Tell screen-reader users instead of silently
+        // dropping focus (callers may hide a dialog on return).
+        if (!attempt()) announceMessageNotFound();
+    }, 200);
 }
 
 export function renderMarkdown(text, options) {
