@@ -1014,7 +1014,7 @@
     flex-wrap: wrap;
     gap: var(--space-xs);
     align-items: center;
-    min-height: 24px;
+    min-height: var(--space-6);
 }
 
 .plexisum-builder-chip {
