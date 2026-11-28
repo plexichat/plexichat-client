@@ -10,6 +10,22 @@ import { isValidBootServerUrl } from './app/boot-config.js';
 const OAUTH_PROVIDERS = new Set(['google', 'github', 'gitlab', 'microsoft']);
 
 /**
+ * A failed / denied / expired OAuth flow must surface an announced,
+ * actionable error instead of a blank page or a silent redirect. Assigning
+ * role=alert announces the failure assertively; focus() moves keyboard and
+ * screen-reader users onto the message so they can act on it before the page
+ * navigates away.
+ * @param {HTMLElement|null} statusEl
+ * @param {string} message
+ */
+function showOAuthError(statusEl, message) {
+    if (!statusEl) return;
+    statusEl.textContent = message;
+    statusEl.setAttribute('role', 'alert');
+    statusEl.focus();
+}
+
+/**
  * `resolveSafeNavigationTarget()` returns a normalized *path*, which is safe
  * to assign to `location.href` on this origin. It is not, by itself, safe to
  * hand to the OAuth server: a same-origin URL whose pathname begins with a
@@ -55,7 +71,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const statusEl = document.getElementById('oauth-status');
 
     if (!code || !state || !provider || !OAUTH_PROVIDERS.has(String(provider).toLowerCase())) {
-        if (statusEl) statusEl.textContent = 'OAuth error: unknown or missing provider.';
+        showOAuthError(statusEl, 'OAuth error: unknown or missing provider.');
         setTimeout(() => { window.location.href = '/index.html'; }, 3000);
         return;
     }
@@ -89,7 +105,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             { credentials: 'include', headers: oauthHeaders },
         );
         if (!prepared) {
-            if (statusEl) statusEl.textContent = 'Sign-in failed: unsafe server address.';
+            showOAuthError(statusEl, 'Sign-in failed: unsafe server address.');
             setTimeout(() => { window.location.href = '/index.html'; }, 3000);
             return;
         }
@@ -113,7 +129,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         removeSessionStorage('plexichat_oauth_code_verifier');
 
         if (result.error) {
-            if (statusEl) statusEl.textContent = 'Sign-in failed: ' + (result.error.message || 'Unknown error');
+            showOAuthError(statusEl, 'Sign-in failed: ' + (result.error.message || 'Unknown error'));
             setTimeout(() => { window.location.href = '/index.html'; }, 3000);
             return;
         }
@@ -128,7 +144,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 // cannot finish the 2FA step, so do not navigate away.
                 const parked = writeSessionStorage('plexichat_oauth_challenge_token', result.challenge_token);
                 if (!parked) {
-                    if (statusEl) statusEl.textContent = 'Sign-in failed: unable to keep the 2FA challenge.';
+                    showOAuthError(statusEl, 'Sign-in failed: unable to keep the 2FA challenge.');
                     return;
                 }
             }
@@ -152,7 +168,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         window.location.href = '/app.html';
     } catch (err) {
-        if (statusEl) statusEl.textContent = 'Sign-in failed: ' + err.message;
+        showOAuthError(statusEl, 'Sign-in failed: ' + err.message);
         setTimeout(() => { window.location.href = '/index.html'; }, 3000);
     }
 });
