@@ -39,6 +39,9 @@ export function setupAvatar() {
         if (!file) return;
         // A fresh pick clears any stale invalid state left by a rejected file.
         clearFieldError('avatar-input', 'avatar-input-error');
+        // An upload rejection leaves the same picker linked to #avatar-error;
+        // a new file must clear that state too, per the shared contract.
+        clearFieldError('avatar-input', 'avatar-error');
 
         if (file.size > 5 * 1024 * 1024) {
             const message = 'Avatar must be less than 5MB';
@@ -246,15 +249,22 @@ export function showAvatarPreviewModal(file) {
         uploadBtn.disabled = true;
         uploadBtn.dataset.originalText = 'Upload Avatar';
         uploadBtn.innerHTML = window.renderSpinner('sm') + ' Uploading...';
+        clearFieldError('avatar-input', 'avatar-error');
         error.textContent = '';
 
         try {
             const result = await PlexiAPI.uploadAvatar(file);
             if (result.error) {
                 error.textContent = result.error.message || 'Failed to upload avatar';
+                // Mirror the accepted picker-validation contract: flag the
+                // offending picker, link + announce the visible reason and
+                // hand focus to the visible proxy of the hidden file input.
+                flagFieldError('avatar-input', 'avatar-error', error.textContent);
+                document.getElementById('change-avatar-btn')?.focus();
                 return;
             }
 
+            clearFieldError('avatar-input', 'avatar-error');
             PlexiAPI.invalidateCache('/users/@me');
 
             if (typeof refreshAvatarCache === 'function') {
@@ -284,6 +294,8 @@ export function showAvatarPreviewModal(file) {
             // #avatar-error live region tells the user why the upload failed.
             const reason = typeof err?.message === 'string' ? err.message.trim() : '';
             if (reason) error.textContent += ` Reason: ${reason}`;
+            flagFieldError('avatar-input', 'avatar-error', error.textContent);
+            document.getElementById('change-avatar-btn')?.focus();
         } finally {
             uploadBtn.disabled = false;
             uploadBtn.textContent = 'Upload Avatar';
