@@ -15,6 +15,7 @@ import fs from 'node:fs';
 
 const MODULES = [
     'voice/ids.js',
+    'voice/media-permission.js',
     'voice/state.js',
     'voice/ui.js',
     'voice/session.js',

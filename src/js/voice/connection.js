@@ -1,6 +1,7 @@
 import { } from '../app/init.js';
 import { readStorage } from '../storage.js';
 import { fetchIceConfig } from './ice-fetch.js';
+import { reportVoiceMediaFailure } from './media-permission.js';
 // Voice state and the method groups merged onto VoiceManager by voice.js.
 // Peer connections and the SFU session.
 
@@ -301,11 +302,12 @@ async toggleVideo() {
 
         } catch (err) {
             console.error('Failed to toggle video:', err);
-            if (err.name === 'NotAllowedError') {
-                window.showToast('Camera access denied', 'error');
-            } else {
-                window.showToast('Failed to access camera: ' + err.message, 'error');
-            }
+            // A denied or missing camera must be announced with a next step,
+            // and the toggle must fall back to the real (off) state.
+            this.isVideoEnabled = false;
+            reportVoiceMediaFailure('camera', err,
+                (message, type) => window.showToast(message, type),
+                document.getElementById('voice-video-btn'));
         }
     },
 
@@ -357,11 +359,14 @@ async toggleScreenShare() {
 
         } catch (err) {
             console.error('Failed to toggle screen share:', err);
-            if (err.name === 'NotAllowedError') {
-                // User cancelled - not an error
-            } else {
-                window.showToast('Failed to share screen: ' + err.message, 'error');
-            }
+            // getDisplayMedia rejects with NotAllowedError both when the user
+            // cancels and when permission is denied. Silence left the toggle
+            // looking as if nothing had happened, so always announce an
+            // actionable error and restore the true pressed state.
+            this.isScreenSharing = false;
+            reportVoiceMediaFailure('screen share', err,
+                (message, type) => window.showToast(message, type),
+                document.getElementById('voice-screen-btn'));
         }
     },
 

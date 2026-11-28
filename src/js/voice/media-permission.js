@@ -1,0 +1,79 @@
+/**
+ * Voice media permission failures (microphone, camera, screen share).
+ *
+ * A denied permission or a missing device used to either disappear entirely
+ * (screen sharing rejected with NotAllowedError was treated as a silent user
+ * cancel) or surface a bare "Camera access denied" toast with no next step.
+ * Every failure now maps to an actionable message, routed through showToast
+ * (the app's announced error channel), and the toggle that triggered it is
+ * put back into its real, unpressed state.
+ *
+ * Pure helpers: no DOM APIs here, so the behaviour is testable with plain
+ * stubs and scalar/attribute assertions.
+ */
+
+const VOICE_MEDIA_COPY = Object.freeze({
+    microphone: {
+        label: 'Microphone',
+        denied: "Microphone access denied. Allow microphone access in your browser's site settings, then try again.",
+        missing: 'No microphone found. Connect a microphone, then try again.',
+    },
+    camera: {
+        label: 'Camera',
+        denied: "Camera access denied. Allow camera access in your browser's site settings, then try again.",
+        missing: 'No camera found. Connect a camera, then try again.',
+    },
+    'screen share': {
+        label: 'Screen sharing',
+        denied: 'Screen sharing access denied. Allow screen sharing for this site in your browser, then try again.',
+        missing: 'No screen was available to share. Check your display connection, then try again.',
+    },
+});
+
+const VOICE_MEDIA_FALLBACK = Object.freeze({
+    label: 'Media device',
+    denied: "Media access denied. Check this site's permissions in your browser settings, then try again.",
+    missing: 'No media device found. Connect a device, then try again.',
+});
+
+const VOICE_MEDIA_DENIED = new Set(['NotAllowedError', 'PermissionDeniedError', 'SecurityError']);
+const VOICE_MEDIA_MISSING = new Set(['NotFoundError', 'DevicesNotFoundError', 'OverconstrainedError']);
+
+/** @returns {string} an announced error message carrying a recovery hint. */
+export function voiceMediaErrorMessage(device, err) {
+    const copy = Object.prototype.hasOwnProperty.call(VOICE_MEDIA_COPY, device)
+        ? VOICE_MEDIA_COPY[device]
+        : VOICE_MEDIA_FALLBACK;
+    const error = err && typeof err === 'object' ? err : null;
+    const name = error && typeof error.name === 'string' ? error.name : '';
+    if (VOICE_MEDIA_DENIED.has(name)) return copy.denied;
+    if (VOICE_MEDIA_MISSING.has(name)) return copy.missing;
+    const detail = error && typeof error.message === 'string'
+        && error.message.length > 0 && error.message.length <= 160
+        ? ` (${error.message})`
+        : '';
+    return `${copy.label} unavailable. Check this site's permissions in your browser settings, then try again.${detail}`;
+}
+
+/** Reflect the real toggle state on an icon-only button. */
+export function setVoiceTogglePressed(btn, active) {
+    if (!btn || typeof btn.setAttribute !== 'function') return false;
+    const pressed = Boolean(active);
+    btn.setAttribute('aria-pressed', String(pressed));
+    if (btn.classList && typeof btn.classList.toggle === 'function') {
+        btn.classList.toggle('active', pressed);
+    }
+    return true;
+}
+
+/**
+ * Report a failed media permission request and roll the toggle back.
+ * `notify` is the announced-error sink (window.showToast in the app), called
+ * with (message, 'error') so the toast centre announces it assertively.
+ */
+export function reportVoiceMediaFailure(device, err, notify, btn) {
+    const message = voiceMediaErrorMessage(device, err);
+    if (typeof notify === 'function') notify(message, 'error');
+    setVoiceTogglePressed(btn, false);
+    return message;
+}
