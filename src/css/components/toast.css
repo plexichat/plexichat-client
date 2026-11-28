@@ -148,7 +148,12 @@
 }
 
 .pcx-toast-close:focus-visible {
-    outline: 2px solid var(--accent);
+    /* The toast is an opaque --bg-elevated surface (near-white in the light
+       theme), but --accent is the pale mint *fill* token: it stayed ~1.86:1
+       there, below the 3:1 non-text floor for a keyboard indicator. --ring
+       aliases --accent in the dark themes and deepens to --accent-ink in the
+       light theme, so both appearances keep a visible ring. */
+    outline: 2px solid var(--ring);
     outline-offset: 1px;
 }
 
