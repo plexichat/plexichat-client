@@ -184,6 +184,9 @@ export function createDialog(options = {}) {
         if (event.key === 'Escape') {
             if (!closeOnEscape) return;
             event.preventDefault();
+            // Consume the key so an outer handler (e.g. the shared modal stack)
+            // does not dismiss the dialog behind this one on the same press.
+            event.stopPropagation();
             close(undefined);
             return;
         }
