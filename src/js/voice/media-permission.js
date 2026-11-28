@@ -77,3 +77,61 @@ export function reportVoiceMediaFailure(device, err, notify, btn) {
     setVoiceTogglePressed(btn, false);
     return message;
 }
+
+/**
+ * Voice connection-drop feedback.
+ *
+ * The peer reconnect loop used to give up with nothing but a console warning:
+ * the user was left in a panel that still looked connected while that peer's
+ * audio was gone for good. The terminal drop now surfaces one actionable
+ * message through the voice status live region and the announced-error toast.
+ *
+ * Auto-reconnect attempts are progress, not a state change: noteAttempt()
+ * deliberately leaves the live region untouched so a flapping peer cannot
+ * flood assistive tech. Only the terminal drop is announced, and only once --
+ * repeated callbacks from several failed peers (or repeated state-change
+ * frames) are deduped.
+ *
+ * Pure helper: the region and notify sink are injected, so this is testable
+ * with plain stubs and scalar/attribute assertions.
+ */
+export const VOICE_DROP_MESSAGE =
+    'Voice connection lost. Rejoin the channel to try again.';
+
+export function createVoiceDropAnnouncer(region, notify) {
+    let announced = false;
+
+    function announce() {
+        if (!region) return;
+        if (region.textContent !== VOICE_DROP_MESSAGE) {
+            region.textContent = VOICE_DROP_MESSAGE;
+        }
+        if (typeof region.setAttribute === 'function') {
+            if (region.getAttribute('role') !== 'status') region.setAttribute('role', 'status');
+            if (region.getAttribute('aria-live') !== 'polite') region.setAttribute('aria-live', 'polite');
+            if (region.getAttribute('aria-atomic') !== 'true') region.setAttribute('aria-atomic', 'true');
+        }
+        if (typeof region.className === 'string' && region.className.indexOf('failed') === -1) {
+            region.className = 'voice-status failed';
+        }
+    }
+
+    return {
+        noteAttempt() {
+            // Intentionally silent: retries must not spam the live region.
+        },
+        announceDrop() {
+            if (announced) return false;
+            announced = true;
+            announce();
+            if (typeof notify === 'function') notify(VOICE_DROP_MESSAGE, 'error');
+            return true;
+        },
+        reset() {
+            announced = false;
+            if (region && region.textContent === VOICE_DROP_MESSAGE) {
+                region.textContent = '';
+            }
+        },
+    };
+}

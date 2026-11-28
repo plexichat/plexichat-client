@@ -85,6 +85,9 @@ handleVoiceServerUpdate(data) {
         // The join is acknowledged: stop the watchdog that would otherwise
         // tear the channel down on a slow but working connection.
         this._clearConnectWatchdog();
+        // A new acknowledgement means the session is healthy again. Clear the
+        // one-shot drop announcement so a later drop can be surfaced anew.
+        this._resetVoiceDropAnnouncer();
 
         // Update ICE servers if provided, after bounding the list.
         const normalizedIce = normalizeIceServers(data.ice_servers);

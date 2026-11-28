@@ -2,6 +2,7 @@
 // Media capture, video surfaces and device controls.
 import { readStorage, writeStorage } from '../storage.js';
 import { openModal, closeModal } from '../ui/modal.js';
+import { createVoiceDropAnnouncer } from './media-permission.js';
 
 // The participant strip is windowed: signalling already caps peers opened per
 // update (session.js MAX_PEERS_PER_UPDATE), but frames from several updates can
@@ -299,6 +300,32 @@ _updateVoiceParticipants() {
         }
     },
 
+ _getVoiceDropAnnouncer() {
+         const region = document.getElementById('voice-connection-status');
+         if (!this._voiceDropAnnouncer || this._voiceDropAnnouncerRegion !== region) {
+             this._voiceDropAnnouncer = createVoiceDropAnnouncer(
+                 region,
+                 (message, kind) => {
+                     if (typeof window.showToast === 'function') window.showToast(message, kind);
+                 },
+             );
+             this._voiceDropAnnouncerRegion = region;
+         }
+         return this._voiceDropAnnouncer;
+     },
+
+     _noteVoiceReconnectAttempt() {
+         this._getVoiceDropAnnouncer().noteAttempt();
+     },
+
+     _announceVoiceDrop() {
+         this._getVoiceDropAnnouncer().announceDrop();
+     },
+
+     _resetVoiceDropAnnouncer() {
+         if (this._voiceDropAnnouncer) this._voiceDropAnnouncer.reset();
+     },
+
 async _attemptReconnect() {
         const channelId = this.currentChannelId;
         if (!channelId) return;
@@ -308,8 +335,14 @@ async _attemptReconnect() {
                 if (attempts >= 3) {
                     console.warn('Max reconnect attempts reached for', peerId);
                     this._removePeer(peerId);
+                    // The peer is gone for good. Without this the panel kept its
+                    // "Connected" label while that peer's audio was silently gone.
+                    this._announceVoiceDrop();
                     continue;
                 }
+                // A retry is progress, not a state change: keep it out of the
+                // live region so repeated frames cannot spam assistive tech.
+                this._noteVoiceReconnectAttempt();
                 this._peerReconnectAttempts.set(peerId, attempts + 1);
                 try { pc.close(); } catch { /* ignore */ }
                 this.peerConnections.delete(peerId);
@@ -401,6 +434,7 @@ _cleanup() {
         // Any pending "Connecting..." deadline belongs to the session being
         // torn down; leaving it armed would fire against the next join.
         this._clearConnectWatchdog();
+        this._resetVoiceDropAnnouncer();
 
         // Stop speaking detection
         if (this.speakingCheckInterval) {
