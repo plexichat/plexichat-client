@@ -201,6 +201,9 @@ function setupDeleteAccount() {
         const submitBtn = form.querySelector('button[type="submit"]');
 
         submitBtn.disabled = true;
+        // A disabled control alone is silent to assistive tech; mark the
+        // button busy for the in-flight deletion and clear it on hand-back.
+        submitBtn.setAttribute('aria-busy', 'true');
         submitBtn.textContent = 'Scheduling Deletion...';
         if (error) error.textContent = '';
 
@@ -212,6 +215,7 @@ function setupDeleteAccount() {
                 else if (result.error.code === 400) errorMsg = 'Validation failed: ' + result.error.message;
                 if (error) error.textContent = errorMsg;
                 submitBtn.disabled = false;
+                submitBtn.removeAttribute('aria-busy');
                 submitBtn.textContent = 'Confirm Deletion';
             } else {
                 window.showToast('Account scheduled for deletion. Logging out...', 'success');
@@ -224,6 +228,7 @@ function setupDeleteAccount() {
         } catch {
             if (error) error.textContent = 'Failed to schedule deletion.';
             submitBtn.disabled = false;
+            submitBtn.removeAttribute('aria-busy');
             submitBtn.textContent = 'Confirm Deletion';
         }
     });
