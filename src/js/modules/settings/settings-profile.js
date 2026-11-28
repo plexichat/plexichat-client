@@ -12,6 +12,29 @@
 // into innerHTML whenever the bridge was absent. That is stored XSS via a
 // poisoned enable-2FA response.
 import { settingsEscapeHtml, sanitizeUrl } from '../../settings/utils.js';
+import { clearFieldError, flagFieldError } from '../../app/form-field-errors.js';
+
+// ─── field-level error association ─────────────────────────────────────────────
+// The visible validation error lives in #edit-error at the bottom of the form.
+// On its own it does not tell a keyboard or screen-reader user which control is
+// wrong. Route it through the shared helper so the message is also an assertive
+// alert (role=alert, aria-live=assertive): the offending control is flagged with
+// aria-invalid, linked via aria-describedby, focused, and cleared on the first
+// correction. The visible copy is left untouched. This mirrors the sibling
+// settings/profile/edit.js surface.
+const EDIT_ERROR_ID = 'edit-error';
+
+function clearEditError(input) {
+    clearFieldError(input?.id, EDIT_ERROR_ID);
+}
+
+function showEditError(input, message) {
+    if (!message) {
+        clearEditError(input);
+        return;
+    }
+    flagFieldError(input?.id, EDIT_ERROR_ID, message);
+}
 
 let currentUser = null;
 let twoFASecret = null;
@@ -165,12 +188,14 @@ function showEditModal(field) {
     const label = document.getElementById('edit-label');
     const input = document.getElementById('edit-input');
     const passwordGroup = document.getElementById('password-confirm-group');
-    const error = document.getElementById('edit-error');
 
     if (!modal || !input) return;
 
     input.dataset.field = field;
-    error.textContent = '';
+    // A previous attempt's error must not follow the user into a different
+    // field: clear the visible message and both controls' invalid state.
+    clearEditError(input);
+    clearEditError(document.getElementById('current-password'));
 
     switch (field) {
         case 'username':
@@ -217,16 +242,15 @@ async function handleEditSubmit(e) {
     const input = document.getElementById('edit-input');
     const field = input?.dataset.field;
     const value = input?.value.trim();
-    const error = document.getElementById('edit-error');
 
     if (!value) {
-        error.textContent = 'This field is required.';
+        showEditError(input, 'This field is required.');
         return;
     }
 
     if (field === '2fa-password') {
         document.getElementById('edit-modal')?.classList.add('hidden');
-        error.textContent = '';
+        clearEditError(input);
         doEnable2FA(value);
         return;
     }
@@ -235,7 +259,7 @@ async function handleEditSubmit(e) {
     if (field === 'password') {
         const currentPassword = document.getElementById('current-password')?.value;
         if (!currentPassword) {
-            error.textContent = 'Current password is required.';
+            showEditError(document.getElementById('current-password'), 'Current password is required.');
             return;
         }
         data.password = value;
@@ -244,19 +268,31 @@ async function handleEditSubmit(e) {
         data[field] = value;
     }
 
-    const result = await PlexiAPI.updateMe(data);
+    let result;
+    try {
+        result = await PlexiAPI.updateMe(data);
+    } catch (err) {
+        console.error('Failed to save settings:', err);
+        showEditError(input, 'Could not save. Check your connection and try again.');
+        return;
+    }
 
     if (result.error) {
         let errorMsg = result.error.message;
         if (result.error.code === 401) errorMsg = 'Invalid current password';
         else if (result.error.code === 409) errorMsg = 'Username or email already taken';
         else if (result.error.code === 400) errorMsg = 'Invalid input';
-        error.textContent = errorMsg;
+        let invalidInput = field === 'password'
+            ? document.getElementById('current-password')
+            : input;
+        if (result.error.code === 401) invalidInput = document.getElementById('current-password');
+        showEditError(invalidInput, errorMsg);
         return;
     }
 
     document.getElementById('edit-modal')?.classList.add('hidden');
-    error.textContent = '';
+    clearEditError(input);
+    clearEditError(document.getElementById('current-password'));
     await loadUser();
     window.showToast('Settings updated!', 'success');
 }
