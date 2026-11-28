@@ -500,24 +500,40 @@ export function renderStashBreadcrumb({
     nav.className = 'plexistash-breadcrumb';
     nav.setAttribute('aria-label', 'Collection path');
 
+    // Ordered-list semantics so assistive tech announces an ordered trail,
+    // with the visual separator hidden from the accessibility tree.
+    const list = document.createElement('ol');
+    list.className = 'plexistash-breadcrumb-list';
+    nav.appendChild(list);
+
+    const rootItem = document.createElement('li');
+    rootItem.className = 'plexistash-breadcrumb-item';
     const root = document.createElement('button');
     root.type = 'button';
     root.className = 'plexistash-breadcrumb-root';
     root.textContent = 'All collections';
     root.addEventListener('click', () => onSelectCollection?.(null));
-    nav.appendChild(root);
+    rootItem.appendChild(root);
+    list.appendChild(rootItem);
 
+    const separatorItem = document.createElement('li');
+    separatorItem.className = 'plexistash-breadcrumb-item';
+    separatorItem.setAttribute('aria-hidden', 'true');
     const separator = document.createElement('span');
     separator.className = 'plexistash-breadcrumb-separator';
     separator.textContent = '/';
     separator.setAttribute('aria-hidden', 'true');
-    nav.appendChild(separator);
+    separatorItem.appendChild(separator);
+    list.appendChild(separatorItem);
 
+    const currentItem = document.createElement('li');
+    currentItem.className = 'plexistash-breadcrumb-item';
     const current = document.createElement('span');
     current.className = 'plexistash-breadcrumb-current';
-    current.setAttribute('aria-current', 'location');
+    current.setAttribute('aria-current', 'page');
     current.textContent = active?.name || `Collection ${activeCollectionId}`;
-    nav.appendChild(current);
+    currentItem.appendChild(current);
+    list.appendChild(currentItem);
 
     return nav;
 }
