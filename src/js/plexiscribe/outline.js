@@ -13,6 +13,31 @@ const PANEL_ID = 'plexiscribe-outline-panel';
 
 let activeIndex = -1;
 let headings = [];
+// The ribbon "Document map" trigger sits far from the docked side panel in
+// DOM order. renderOutline() moves focus into the panel's Close control, so
+// dismissing it used to remove the focused node and drop focus to <body>.
+// Remember the opener on open and hand focus back on every close path.
+let panelOpener = null;
+
+function rememberPanelOpener() {
+    const active = typeof document.activeElement !== 'undefined' ? document.activeElement : null;
+    const existing = document.getElementById(PANEL_ID);
+    // A re-render triggered from inside an open panel must not adopt its
+    // about-to-be-removed Close control as the opener; keep the real trigger.
+    if (existing && existing.contains(active)) return;
+    if (!active || active === document.body || active === document.documentElement ||
+        typeof active.focus !== 'function') {
+        panelOpener = null;
+        return;
+    }
+    panelOpener = active;
+}
+
+function removeOutlinePanel() {
+    const panel = document.getElementById(PANEL_ID);
+    if (panel && panel.parentNode) panel.parentNode.removeChild(panel);
+    activeIndex = -1;
+}
 
 function editorRoot() {
     return document.querySelector('.plexiscribe-editor');
@@ -138,13 +163,19 @@ export function syncOutline() {
 }
 
 export function closeOutline() {
-    const panel = document.getElementById(PANEL_ID);
-    if (panel && panel.parentNode) panel.parentNode.removeChild(panel);
-    activeIndex = -1;
+    removeOutlinePanel();
+    const opener = panelOpener;
+    panelOpener = null;
+    if (opener && document.contains(opener) && typeof opener.focus === 'function') {
+        opener.focus();
+    }
 }
 
 export function renderOutline() {
-    closeOutline();
+    rememberPanelOpener();
+    // Remove the old markup without invoking closeOutline()'s focus handoff:
+    // the opener was just captured and should only receive focus on dismissal.
+    removeOutlinePanel();
     headings = collectOutline();
     const panel = document.createElement('div');
     panel.id = PANEL_ID;
