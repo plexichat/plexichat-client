@@ -340,6 +340,17 @@ textarea:read-only {
     transition: transform var(--dur) var(--ease-spring);
 }
 
+/* Reduced motion: cancel the toggle knob's decorative slide locally. The
+   checked state and its accessible state are unchanged; only the transform
+   tween is suppressed, so the thumb rests at its authored on/off position.
+   No layout, ink, or geometry property is touched. */
+@media (prefers-reduced-motion: reduce) {
+    .toggle-slider::after {
+        transition: none;
+    }
+}
+
+
 .toggle input:checked + .toggle-slider {
     background: var(--accent);
     border-color: transparent;
