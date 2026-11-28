@@ -7,7 +7,7 @@
  * collects an unambiguous confirmation first.
  */
 
-import { attachFocusTrap, focusFirst } from './focus-trap.js';
+import { attachFocusTrap, focusFirst, captureFocusReturn } from './focus-trap.js';
 import { inertDialogSiblings } from '../../../ui/dialog-inert.js';
 import { getDateTimeFormatter } from '../../../ui/format.js';
 
@@ -164,6 +164,8 @@ export function createRestoreDialog({
 
     let detach = () => {};
     let restoreInert = () => {};
+    let restoreFocus = () => {};
+    let focusCaptured = false;
     let closed = false;
     function close() {
         if (closed) return;
@@ -171,6 +173,11 @@ export function createRestoreDialog({
         detach();
         restoreInert();
         overlay.remove();
+        // Removing the focused overlay drops keyboard focus to <body>. Hand it
+        // back to the opener captured on open; the shared helper skips a stale
+        // opener and falls back to a still-visible control. Idempotent on every
+        // dismissal path (Escape, Cancel, confirm and backdrop).
+        restoreFocus();
     }
     cancel.addEventListener('click', () => { close(); onCancel?.(); });
     confirm.addEventListener('click', () => { close(); void onConfirm?.(version); });
@@ -182,10 +189,14 @@ export function createRestoreDialog({
         element: overlay,
         close,
         focus: () => {
-            // Move focus into the dialog before hiding the page behind it so
-            // no aria-hidden ancestor ever contains the active element. The
-            // shared setter marks body siblings inert + aria-hidden and the
-            // restore closure is idempotent on every close path.
+            // Capture the opener BEFORE focus moves into the dialog. The shared
+            // helper validates it on close (connected, visible, not disabled or
+            // inert) and falls back to a still-visible control when it is stale,
+            // so no dismissal path strands keyboard focus on <body>.
+            if (!focusCaptured) {
+                restoreFocus = captureFocusReturn();
+                focusCaptured = true;
+            }
             focusFirst(dialog);
             if (overlay.parentElement) {
                 restoreInert();
