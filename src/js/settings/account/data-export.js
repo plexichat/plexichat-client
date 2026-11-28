@@ -468,6 +468,10 @@ export async function setupDataExport() {
             submitBtn.dataset.originalText = 'Submit Request';
             submitBtn.innerHTML = window.renderSpinner('sm') + ' Submitting…';
         }
+        // The spinner lives inside a disabled button and is aria-hidden, so the
+        // in-progress state is otherwise purely visual. Mirror it into the
+        // polite live region so assistive tech knows the request is underway.
+        announceDataExportStatus('Submitting export request…');
         if (error) error.textContent = '';
 
         try {
