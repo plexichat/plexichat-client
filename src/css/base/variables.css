@@ -147,6 +147,12 @@
     --message-padding-left: 20px;
     --message-padding-right: 20px;
 
+    /* ==================== Aspect Ratios ====================
+       Reserved media-frame ratios shared by card/video thumbnails. Use
+       these instead of literal ratios so every frame reserves its space
+       before the media loads. */
+    --aspect-video: 16 / 9;
+
     /* ==================== Self-Hosted Inter Font ====================
    Inter is licensed under the SIL Open Font License (OFL). The variable
    WOFF2 is vendored in public/fonts/inter/, so the client never requests

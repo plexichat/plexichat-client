@@ -761,7 +761,7 @@
 .plexisuite-card-thumb {
     position: relative;
     width: 100%;
-    aspect-ratio: 16 / 9;
+    aspect-ratio: var(--aspect-video);
     overflow: hidden;
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     background: color-mix(in srgb, var(--bg-secondary) 40%, var(--border));
