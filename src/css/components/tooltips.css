@@ -16,7 +16,7 @@
     box-shadow: var(--shadow-base);
     pointer-events: none;
     opacity: 0;
-    transition: opacity 0.2s ease;
+    transition: opacity var(--transition);
 }
 
 .tooltip.visible {
