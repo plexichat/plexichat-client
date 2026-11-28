@@ -485,7 +485,7 @@
     gap: 6px;
     padding: 2px 0;
     color: var(--error);
-    transition: color 0.2s ease;
+    transition: color var(--transition);
 }
 
 .requirement.satisfied {
