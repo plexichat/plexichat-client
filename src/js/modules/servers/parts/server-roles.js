@@ -251,7 +251,31 @@ function createRoleModal() {
             showRoleError('Role name is required');
             return;
         }
-        
+
+        // A second activation must not fire another create/update while this
+        // one is in flight: the two writes can interleave on the server and
+        // the slower response overwrite the newer role. Enter in a field
+        // dispatches submit even while the button is disabled, so a disabled
+        // control alone is not a fence. Guard on a modal-scoped flag (the
+        // listener is bound once at modal creation) and expose the busy state
+        // through disabled + aria-busy, as sibling async settings actions do.
+        if (modal._roleSaveInFlight) return;
+        modal._roleSaveInFlight = true;
+        const submitBtn = form.querySelector('button[type="submit"]');
+        const originalLabel = submitBtn ? submitBtn.textContent : null;
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.setAttribute('aria-busy', 'true');
+            submitBtn.textContent = 'Saving...';
+        }
+        const releaseSave = () => {
+            modal._roleSaveInFlight = false;
+            if (!submitBtn) return;
+            submitBtn.disabled = false;
+            submitBtn.removeAttribute('aria-busy');
+            submitBtn.textContent = originalLabel;
+        };
+
         let result;
         try {
             if (roleId) {
@@ -267,13 +291,18 @@ function createRoleModal() {
             // announced node used for a resolved {error} response.
             showRoleError((err && err.message) || 'Failed to save role');
             return;
+        } finally {
+            // Every outcome -- resolved success, resolved {error}, or a
+            // rejected request -- hands the button back so a failed save is
+            // retryable and never stays stuck disabled/busy.
+            releaseSave();
         }
-        
+
         if (result.error) {
             showRoleError(result.error.message || 'Failed to save role');
             return;
         }
-        
+
         window.showToast(roleId ? 'Role updated' : 'Role created', 'success');
         // Persisted values are no longer an unsaved draft: clear before the
         // guarded close so a successful save never raises the discard warning.
