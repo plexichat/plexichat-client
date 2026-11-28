@@ -126,7 +126,7 @@
 }
 
 .glow-text-teal {
-    text-shadow: 0 0 20px rgb(0, 255, 198, 0.3);
+    text-shadow: 0 0 20px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 /* ==================== Pulse Animations ==================== */
