@@ -1,3 +1,4 @@
+import { applyChannelItemTabindex, channelItemTabIndex } from './channels-roving-tabindex.js';
 import { readStorage, writeStorage, removeStorage } from '../../storage.js';
 import { getUnreadBadgeHtml } from '../../unread-badge-memo.js';
 import {
@@ -169,6 +170,11 @@ function renderChannelList(serverId) {
             className: 'channel-list-empty',
         }));
     }
+    // Render path: keep exactly one tab stop, on the active channel row.
+    const channelRows = [...list.querySelectorAll('.channel-item')];
+    const activeIndex = channelRows.findIndex(
+        (row) => row.getAttribute?.('aria-current') === 'page');
+    applyChannelItemTabindex(channelRows, activeIndex);
 }
 
 function createChannelItem(channel) {
@@ -176,7 +182,10 @@ function createChannelItem(channel) {
     item.className = 'channel-item';
     item.dataset.channelId = channel.id;
     item.setAttribute('role', 'button');
-    item.tabIndex = 0;
+    // Derive the tab stop from the active flag at creation time; the
+    // render pass and selectChannel() re-derive it as selection moves.
+    item.tabIndex = channelItemTabIndex(
+        String(AppState.currentChannel?.id) === String(channel.id));
     item.setAttribute('aria-label', `${channel.channel_type} channel ${channel.name}`);
     // The row is the only focusable trigger for its actions menu (Edit
     // Channel / Create Invite / Slowmode / Mark as Read / Export Transcript /
@@ -272,6 +281,10 @@ async function selectChannel(channelId) {
     console.log('[selectChannel] Selecting channel:', channelId);
     document.querySelectorAll('.channel-item').forEach(el => el.classList.remove('active'));
     document.querySelector(`[data-channel-id="${escapeCssSelector(channelId)}"]`)?.classList.add('active');
+    // Selection path: move the sole tab stop to the newly active row.
+    const channelRows = [...document.querySelectorAll('.channel-item')];
+    const activeIndex = channelRows.findIndex((row) => row.classList?.contains('active'));
+    applyChannelItemTabindex(channelRows, activeIndex);
 
     const serverId = AppState.currentServer?.id;
     const channel = serverId ? AppState.channels[serverId]?.find(c => String(c.id) === String(channelId)) : null;
