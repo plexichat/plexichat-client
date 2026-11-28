@@ -105,6 +105,27 @@
     transform: scale(1.06);
 }
 
+/* ----- Disabled rail tiles during an in-flight server switch -----------
+   server-list.js marks every `.server-item` `aria-disabled="true"` while a
+   switch is in flight, but the rail had no matching rule: the tiles kept the
+   pointer cursor, the active tile kept its accent fill/shadow and every tile
+   kept the squircle hover lift, so a busy rail still read as clickable. Give
+   the state the same cue as the other disabled tiles (muted token surface and
+   ink, a dashed edge as a non-colour shape cue, not-allowed cursor) and
+   neutralise the hover affordance at higher specificity. No `outline` is
+   declared, so the global :focus-visible ring stays intact on these tab stops.
+   Enabled tiles are untouched. */
+.server-item[aria-disabled="true"],
+.server-item[aria-disabled="true"]:hover {
+    background: var(--bg-tertiary);
+    color: var(--text-muted);
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--sq-lg);
+    box-shadow: none;
+    cursor: not-allowed;
+    transform: none;
+}
+
 .server-divider {
     width: 24px;
     height: 1px;
