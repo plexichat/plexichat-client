@@ -1186,6 +1186,19 @@ body.compact-mode .message-avatar {
   cursor: pointer;
 }
 
+/* Keyboard focus on this icon-only control: the base `border: 0` removes the
+   native boundary, and the combined hover/focus rule below only shifts ink and
+   plate - identical to a pointer hover - with no ring of its own. Draw the
+   documented token-backed layered ring with `box-shadow` so the 24px control
+   keeps its geometry; `outline: none` suppresses the normal-theme global
+   outline at this component specificity to avoid a double ring, while the
+   global forced-colors `:focus-visible { outline: 2px solid CanvasText
+   !important }` still wins once box-shadows are stripped. */
+.attachment-transcript-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
 .attachment-transcript-btn:hover,
 .attachment-transcript-btn:focus-visible {
   color: var(--text-primary);
