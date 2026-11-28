@@ -659,7 +659,7 @@ var PlexiscriptManager = (function () {
     }
 
     document.body.innerHTML =
-      '<div role="main" style="display:flex;flex-direction:column;height:100vh;background:#0b0f19;">' +
+      '<div role="main" style="display:flex;flex-direction:column;height:100vh;height:100dvh;background:#0b0f19;">' +
         buildToolbarHtml() +
         '<div style="flex:1;display:flex;min-height:0;" id="' + MODAL_ID + '-container"></div>' +
         '<div class="plexiscript-statusbar" id="' + MODAL_ID + '-status">' +
