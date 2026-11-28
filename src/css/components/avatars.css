@@ -249,6 +249,15 @@
     box-shadow: var(--shadow-base);
 }
 
+/* Reduced motion: the clickable-avatar hover lift is decorative - the
+   avatar image and its presence ring carry the meaning. Cancel the tween
+   locally so resting and hover geometry stay exactly as authored. */
+@media (prefers-reduced-motion: reduce) {
+    .clickable-avatar {
+        transition: none;
+    }
+}
+
 /* ==================== Member Avatar ==================== */
 .member-avatar {
     position: relative;
