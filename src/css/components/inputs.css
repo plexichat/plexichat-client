@@ -268,6 +268,18 @@ textarea:read-only {
     }
 }
 
+/* The inline server-reachability dot loops `pulse-dot` while a reachability
+   check is in flight. `base/reset.css` clamps loops to one 0.01ms iteration
+   under `prefers-reduced-motion: reduce`, but the dim-at-midpoint cycle still
+   fires and this sheet carried no local guard. Cancel the loop so the dot
+   rests at its solid muted fill; no layout or colour property is touched. */
+@media (prefers-reduced-motion: reduce) {
+    .server-status-dot.checking {
+        animation: none !important;
+    }
+}
+
+
 .server-input-wrapper input {
     flex: 1;
 }
