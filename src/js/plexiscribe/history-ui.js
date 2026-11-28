@@ -85,7 +85,7 @@ export function createHistoryUi(ctx) {
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'icon-btn';
-    closeBtn.title = 'Close';
+    closeBtn.title = 'Close version history';
     closeBtn.setAttribute('aria-label', 'Close version history');
     closeBtn.innerHTML = '<i class="ph ph-x" aria-hidden="true"></i>';
     closeBtn.addEventListener('click', closeHistory);
