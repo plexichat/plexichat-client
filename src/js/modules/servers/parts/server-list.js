@@ -216,6 +216,26 @@ async function renderServerList() {
             homeItem.removeAttribute('aria-current');
         }
     }
+    // The Home tile sits beside the server rows in the same rail, so it needs
+    // the same button affordances and Enter/Space activation as its siblings.
+    // labelServerRailItem is idempotent and does not overwrite the name/title
+    // set above. The dataset guard stops a reconciled re-render from stacking
+    // duplicate key handlers. The pointer onclick path is left untouched: a
+    // role=button <div> does not synthesize a click from Enter/Space, so the
+    // two activation paths cannot double-fire.
+    labelServerRailItem(homeItem, { label: 'Home - Direct Messages & Friends' });
+    if (!homeItem.dataset.railKeyBound) {
+        homeItem.dataset.railKeyBound = 'true';
+        homeItem.addEventListener('keydown', (keyEvent) => {
+            // Modified keys belong to browser / assistive-tech chords.
+            if (keyEvent.altKey || keyEvent.ctrlKey || keyEvent.metaKey || keyEvent.shiftKey) return;
+            if (!serverRailKeyActivates(keyEvent.key)) return;
+            keyEvent.preventDefault();
+            keyEvent.stopPropagation();
+            window.selectServer('home');
+            restoreServerRailFocus(document, 'home');
+        });
+    }
 
     // Ensure Divider exists
     let divider = list.querySelector('.server-divider');
