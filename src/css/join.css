@@ -63,6 +63,25 @@
     animation: pulse 1s ease infinite;
 }
 
+/* Keyboard focus ring for the active-Joins header chip. join.js promotes
+   `.Join-header-icon` to a role="button", tabindex="0" control with Enter /
+   Space activation; the base rule supplies `cursor: pointer` and the :hover
+   rule above adds a background / border / pulse cue. join.css had no
+   component-level `:focus-visible` rule, so the shared token-backed,
+   layout-neutral ring used by the other button-like controls was missing.
+   `outline: none` suppresses only the normal-theme global outline; the
+   global `@media (forced-colors: active)` `:focus-visible` outline
+   (!important, CanvasText) still wins once box-shadows are stripped.
+   `box-shadow` is layout-neutral - the chip keeps its 6px / 12px geometry -
+   and `animation: none` stops the hover pulse (itself a box-shadow
+   animation) from masking the ring when hover and focus coincide. */
+.Join-header-icon:focus-visible {
+    outline: none;
+    animation: none;
+    box-shadow: var(--focus-ring);
+}
+
+
 .Join-header-icon i {
     color: #00b894;
     font-size: var(--text-base);
