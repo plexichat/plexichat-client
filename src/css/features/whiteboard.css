@@ -92,7 +92,7 @@
     align-items: center;
     gap: 6px;
     font-size: var(--text-xs, 12px);
-    color: var(--text-secondary, var(--text-secondary));
+    color: var(--text-secondary);
 }
 
 .whiteboard-field.disabled {
