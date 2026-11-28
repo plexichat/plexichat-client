@@ -1369,7 +1369,7 @@
     cursor: pointer;
 }
 
-.plexistash-preview-ctrl:hover {
+.plexistash-preview-ctrl:hover:not(:disabled) {
     background: var(--bg-hover, rgb(127 127 127 / 15%));
 }
 
