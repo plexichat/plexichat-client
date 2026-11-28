@@ -1394,7 +1394,7 @@
     width: 100%;
     min-height: 0;
     overflow: auto;
-    transition: transform 120ms ease-out;
+    transition: transform var(--dur-fast) ease-out;
 }
 
 .plexistash-viewer:fullscreen .plexistash-viewer-body {
