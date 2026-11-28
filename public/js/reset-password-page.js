@@ -138,8 +138,13 @@ function resolveServerAddress() {
             return;
         }
 
+        // Disabled + a label swap is silent to assistive tech. Mirror the
+        // forgot-password page and expose the in-flight state on both the
+        // button and the form so screen readers can tell work is underway.
         submitBtn.disabled = true;
+        submitBtn.setAttribute("aria-busy", "true");
         submitBtn.textContent = "Resetting...";
+        form.setAttribute("aria-busy", "true");
 
         try {
             var apiUrl =
@@ -172,7 +177,9 @@ function resolveServerAddress() {
                 "An error occurred. Please try again later.";
         } finally {
             submitBtn.disabled = false;
+            submitBtn.removeAttribute("aria-busy");
             submitBtn.textContent = "Reset Password";
+            form.removeAttribute("aria-busy");
         }
     });
 
