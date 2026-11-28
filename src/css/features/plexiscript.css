@@ -201,6 +201,8 @@
   padding: 8px 12px;
   white-space: pre;
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--bg-tertiary) var(--bg-primary);
   tab-size: 4;
   -moz-tab-size: 4;
   overflow-wrap: normal;
