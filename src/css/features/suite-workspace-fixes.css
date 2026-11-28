@@ -188,7 +188,7 @@
 }
 
 .piw-confidence {
-    color: var(--text-tertiary, #888);
+    color: var(--text-muted);
     font-size: 0.75rem;
 }
 
