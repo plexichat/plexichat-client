@@ -32,6 +32,10 @@ export function createQuickOpen(ctx) {
     input.className = 'plexiscript-quick-open-input';
     input.placeholder = 'Go to file… (type to filter)';
     input.setAttribute('aria-label', 'Quick open file');
+    input.setAttribute('role', 'combobox');
+    input.setAttribute('aria-autocomplete', 'list');
+    input.setAttribute('aria-expanded', 'true');
+    input.setAttribute('aria-controls', 'plexiscript-quick-open-list');
     input.addEventListener('input', function () { renderResults(input.value); });
     var closeBtn = document.createElement('button');
     closeBtn.type = 'button';
@@ -45,6 +49,9 @@ export function createQuickOpen(ctx) {
 
     var list = document.createElement('div');
     list.className = 'plexiscript-quick-open-list';
+    list.id = 'plexiscript-quick-open-list';
+    list.setAttribute('role', 'listbox');
+    list.setAttribute('aria-label', 'Quick open files');
     panel.appendChild(list);
 
     var hint = document.createElement('div');
@@ -70,17 +77,36 @@ export function createQuickOpen(ctx) {
       empty.className = 'plexiscript-quick-open-empty';
       empty.textContent = 'No matching files';
       list.appendChild(empty);
+      syncActiveDescendant();
       return;
     }
     currentMatches.forEach(function (file, i) {
       var row = document.createElement('button');
       row.type = 'button';
       row.className = 'plexiscript-quick-open-row' + (i === activeIndex ? ' active' : '');
+      row.id = 'plexiscript-quick-open-option-' + i;
+      row.setAttribute('role', 'option');
+      row.setAttribute('aria-selected', i === activeIndex ? 'true' : 'false');
       row.setAttribute('data-index', String(i));
       row.textContent = file.name;
       row.addEventListener('click', function () { selectMatch(i); });
       list.appendChild(row);
     });
+    syncActiveDescendant();
+  }
+
+  // Focus stays on the combobox while the list is open, so its
+  // aria-activedescendant must follow the visually highlighted option. With
+  // no selectable rows, announce no active option.
+  function syncActiveDescendant() {
+    if (!panel || !input) return;
+    var rows = panel.querySelectorAll('.plexiscript-quick-open-row');
+    var active = rows[activeIndex];
+    if (rows.length && active && active.id) {
+      input.setAttribute('aria-activedescendant', active.id);
+    } else {
+      input.removeAttribute('aria-activedescendant');
+    }
   }
 
   function setActive(next) {
@@ -88,7 +114,12 @@ export function createQuickOpen(ctx) {
     var rows = panel.querySelectorAll('.plexiscript-quick-open-row');
     if (!rows.length) return;
     activeIndex = (next + rows.length) % rows.length;
-    rows.forEach(function (row, i) { row.classList.toggle('active', i === activeIndex); });
+    rows.forEach(function (row, i) {
+      var active = i === activeIndex;
+      row.classList.toggle('active', active);
+      row.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    syncActiveDescendant();
     if (rows[activeIndex]) rows[activeIndex].scrollIntoView({ block: 'nearest' });
   }
 
