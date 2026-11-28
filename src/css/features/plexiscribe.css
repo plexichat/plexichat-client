@@ -1025,7 +1025,7 @@
 .plexiscribe-symbol-cat {
   font-size: var(--text-xs);
   font-weight: 600;
-  color: var(--text-muted, var(--text-muted));
+  color: var(--text-muted);
   margin: 10px 0 4px;
 }
 
