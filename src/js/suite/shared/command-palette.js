@@ -78,6 +78,61 @@ export function clearPaletteHaystackCache() {
     paletteHaystackComputes.count = 0;
 }
 
+/** Focusable controls, mirroring ui/dialog.js. */
+const FOCUS_RETURN_SELECTOR = [
+    'a[href]',
+    'button:not([disabled])',
+    'input:not([disabled]):not([type="hidden"])',
+    'select:not([disabled])',
+    'textarea:not([disabled])',
+    '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
+/** True only when a node is still a real, visible programmatic focus target. */
+function isFocusReturnTarget(node, doc) {
+    if (!node || typeof node.focus !== 'function') return false;
+    if (node.isConnected === false) return false;
+    if (!doc) return true;
+    if (node === doc.body || node === doc.documentElement) return false;
+    if (typeof doc.contains === 'function' && !doc.contains(node)) return false;
+    if (typeof node.disabled === 'boolean' && node.disabled) return false;
+    if (typeof node.hasAttribute === 'function' && node.hasAttribute('inert')) return false;
+    if (typeof node.closest === 'function' && node.closest('[inert]')) return false;
+    if (typeof node.getAttribute === 'function' && node.getAttribute('aria-hidden') === 'true') return false;
+    if (typeof node.closest === 'function' && node.closest('[aria-hidden="true"]')) return false;
+    if (typeof node.hasAttribute === 'function' && node.hasAttribute('hidden')) return false;
+    if (typeof node.closest === 'function' && node.closest('[hidden]')) return false;
+    if (node.style && node.style.display === 'none') return false;
+    return true;
+}
+
+/** First still-connected visible body control outside the closing palette. */
+function firstVisibleBodyControl(doc, exclude) {
+    if (!doc || !doc.body || typeof doc.body.querySelectorAll !== 'function') return null;
+    const nodes = Array.from(doc.body.querySelectorAll(FOCUS_RETURN_SELECTOR));
+    return nodes.find((node) => {
+        if (exclude && typeof exclude.contains === 'function' && exclude.contains(node)) return false;
+        return isFocusReturnTarget(node, doc);
+    }) || null;
+}
+
+/**
+ * Resolve where focus should land when the palette is dismissed. A re-render
+ * can detach or hide the opener while the palette is open; handing focus to
+ * that stale node strands keyboard users on <body>. In that case fall back to
+ * the first still-connected visible control in the document body, excluding
+ * the palette itself. Mirrors ui/dialog.js and captureFocusReturn().
+ *
+ * @param {HTMLElement|null} opener
+ * @param {Document|null} doc
+ * @param {HTMLElement|null} [container] palette root, excluded from fallback
+ * @returns {HTMLElement|null}
+ */
+export function resolvePaletteFocusTarget(opener, doc, container = null) {
+    if (isFocusReturnTarget(opener, doc)) return opener;
+    return firstVisibleBodyControl(doc, container);
+}
+
 /**
  * Case-insensitive match over the searchable text of an action.
  *
@@ -290,8 +345,11 @@ export function createCommandPalette({
         // plus the no-op reset make the inert release exactly-once.
         restoreInert();
         restoreInert = () => {};
-        if (restoreFocus && previousFocus && typeof previousFocus.focus === 'function') {
-            previousFocus.focus();
+        // Only focus the opener while it is still live and visible; otherwise
+        // hand focus to a still-connected control so it never lands on <body>.
+        if (restoreFocus) {
+            const target = resolvePaletteFocusTarget(previousFocus, doc, root);
+            if (target && typeof target.focus === 'function') target.focus();
         }
         previousFocus = null;
     };
