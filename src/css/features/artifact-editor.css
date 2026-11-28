@@ -116,7 +116,7 @@
     color: var(--text-muted);
     min-height: 16px;
     opacity: 0;
-    transition: opacity 0.2s ease;
+    transition: opacity var(--transition);
 }
 
 .artifact-editor-live.active {
