@@ -417,7 +417,13 @@ export async function handleConfirm2FA(e) {
         let errorMsg = result.error.message;
         if (result.error.code === 401) errorMsg = 'Invalid code. Make sure you entered the code from your authenticator app.';
         else if (result.error.code === 400) errorMsg = 'Invalid code format';
-        error.textContent = errorMsg;
+        // A server-rejected code is the same failure as the malformed-code
+        // check above, just reported asynchronously. Writing only the inline
+        // text left #2fa-confirm-code unflagged, unlinked and unfocused while
+        // the sibling validation branch used the field-error contract. Route
+        // the rejection through the same helper so the control is flagged,
+        // linked to the visible message, focused and cleared on correction.
+        flagTwoFAFieldError('2fa-confirm-code', '2fa-error', errorMsg);
         announceTwoFAStatus(errorMsg);
         return;
     }
