@@ -565,6 +565,18 @@ export async function openThread(threadId) {
         document.querySelector('.app-container')?.appendChild(drawer);
         drawer.querySelector('#thread-close-btn').addEventListener('click', ()=>closeThreadDrawer(drawer));
         drawer.querySelector('#thread-back-btn').addEventListener('click', ()=>closeThreadDrawer(drawer));
+        // The drawer is an <aside>, so the shared modal Escape handler
+        // never sees it. Escape while focus is in the reply composer must
+        // dismiss the panel and hand focus back to the originating message;
+        // otherwise keyboard users are trapped in the overlay and hiding
+        // the focused composer drops focus to <body>. Bound to the drawer
+        // so it only fires while focus is inside THIS panel: a stacked
+        // dialog keeps focus (and Escape) for itself.
+        drawer.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape' || !drawer.classList.contains('open')) return;
+            e.preventDefault();
+            closeThreadDrawer(drawer);
+        });
         drawer.querySelector('#thread-form').addEventListener('submit', async (e)=>{
             e.preventDefault();
             const form = drawer.querySelector('#thread-form');
