@@ -20,11 +20,11 @@ export function createProjectFiles(ctx) {
   function syncContentBaseline(...a) { return ctx.syncContentBaseline(...a); }
   function updateStatusBar(...a) { return ctx.updateStatusBar(...a); }
 
-  // File-tab reordering (drop and Alt+Arrow) used to move the tab with no
-  // spoken feedback. Mirror the launcher's polite live region so screen-reader
-  // users hear which file moved and where it landed. One region is reused for
-  // every re-render, and identical consecutive messages are suppressed so the
-  // mouse and keyboard paths cannot double-announce the same move.
+  // File-tab reordering (drop and Alt+Arrow), closing and renaming used to
+  // happen with no spoken feedback. Mirror the launcher's polite live region
+  // so screen-reader users hear which file moved, was closed or was renamed.
+  // One region is reused for every re-render, and identical consecutive
+  // messages are suppressed so repeated actions cannot double-announce.
   var reorderLive = typeof document !== 'undefined' ? document.createElement('div') : null;
   if (reorderLive) {
     reorderLive.className = 'suite-sr-only plexiscript-file-tab-announcer';
@@ -62,7 +62,7 @@ export function createProjectFiles(ctx) {
     tabs.setAttribute("role", "tablist");
     tabs.setAttribute("aria-label", "Open files");
     tabs.innerHTML = "";
-    // renderFileTabs() clears the container on each move; re-attach the single
+    // renderFileTabs() clears the container on each render; re-attach the single
     // announcer so its live region survives re-renders without duplicating.
     if (reorderLive && !reorderLive.parentNode) tabs.appendChild(reorderLive);
     // One shared helper clears the visual drop marker from every tab so only
@@ -250,6 +250,10 @@ export function createProjectFiles(ctx) {
     renderFileTabs();
     updateStatusBar();
     state.dirty = true;
+    // The renamed tab is replaced by renderFileTabs(), so the new name needs
+    // to be spoken explicitly. Reuse the one polite tab announcer; its guard
+    // stops duplicate announcements instead of adding a second live region.
+    announceReorder('Renamed file to ' + name);
   }
 
   function renameFile(id) {
@@ -576,6 +580,8 @@ export function createProjectFiles(ctx) {
       if (typeof window.showToast === "function") window.showToast("A project needs at least one file.", "warning");
       return;
     }
+    var closed = state.files.find(function (f) { return f.id === id; });
+    var closedName = closed ? closed.name : '';
     var result = removeFile(state.files, id);
     state.files = result.files;
     if (id === state.activeFileId) {
@@ -595,6 +601,15 @@ export function createProjectFiles(ctx) {
     updateCursorPosition();
     updateStatusBar();
     state.dirty = true;
+    // renderFileTabs() replaces every tab, so closing the focused tab used to
+    // drop focus to <body>. Land it on the file now shown in the editor: the
+    // predictable successor for both pointer and keyboard closes.
+    var tabs = $(MODAL_ID + "-file-tabs");
+    var activeTab = tabs && tabs.querySelector('[data-file-id="' + state.activeFileId + '"]');
+    if (activeTab && typeof activeTab.focus === "function") activeTab.focus();
+    // Name the closed file in the same polite region used by reorder/rename;
+    // one write per close, deduped by announceReorder, never a second region.
+    if (closedName) announceReorder('Closed ' + closedName);
   }
 
 
