@@ -367,6 +367,10 @@
 }
 
 /* Open-in-new-tab affordance shared by every launcher card flavour. */
+/* The open-in-new-tab anchor is a focusable launcher control. Its hover /
+   focus-visible ink and border used to switch instantly while the sibling
+   card controls tween the same colours with --transition. Reduced motion
+   cancels this tween in the shared guard below. */
 .plexisuite-open-tab {
     display: inline-flex;
     align-items: center;
@@ -381,6 +385,7 @@
     background: color-mix(in srgb, var(--bg-primary) 76%, transparent);
     color: var(--text-muted);
     text-decoration: none;
+    transition: border-color var(--transition), color var(--transition);
 }
 
 .plexisuite-open-tab:hover,
@@ -1393,7 +1398,8 @@ mark.plexisuite-search-match {
     .plexisuite-recent-card,
     .plexisuite-app-arrow,
     .plexisuite-card-main,
-    .plexisuite-feed-card {
+    .plexisuite-feed-card,
+    .plexisuite-open-tab {
         transition: none;
     }
 }
