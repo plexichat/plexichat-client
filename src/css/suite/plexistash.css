@@ -698,6 +698,7 @@
     padding: 7px 10px;
     border-bottom: 1px solid var(--border);
     overflow-x: auto;
+    overscroll-behavior: contain;
 }
 
 .plexistash-command-group {
