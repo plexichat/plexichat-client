@@ -510,3 +510,25 @@
 .status-indicator.invisible {
     background: var(--text-muted);
 }
+
+/* Windows High Contrast / `forced-colors: active`: federated presence rows in
+   join.js and the settings connection dot mark their state only with an author
+   background (`--success` / `--warning` / `--error` / `--text-muted`) and a
+   box-shadow. forced-colors collapses author backgrounds to the system Canvas
+   colour and drops shadows, so every state renders as the same plain dot and
+   presence is lost. Map each state to the distinct system colours already used
+   by the sibling presence indicators and give the dot a CanvasText edge so it
+   stays visible; normal theming is untouched. */
+@media (forced-colors: active) {
+    .status-indicator {
+        border: 1px solid CanvasText;
+        background: Canvas;
+    }
+
+    .status-indicator.online { background: Highlight; }
+    .status-indicator.idle { background: LinkText; }
+    .status-indicator.dnd { background: ButtonText; }
+    .status-indicator.checking { background: CanvasText; }
+    .status-indicator.offline,
+    .status-indicator.invisible { background: GrayText; }
+}
