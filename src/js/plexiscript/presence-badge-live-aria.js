@@ -9,6 +9,11 @@
  * Keeping the painted text and its name/live semantics in one helper means
  * every update path announces exactly what it shows (WCAG 4.1.2 / 4.1.3).
  * Pure scalars plus one attribute-sync helper; no DOM deep-diff.
+ *
+ * Remote cursor packets re-render this badge on every peer event while the
+ * peer set usually stays the same, so the painted copy is identical on most
+ * calls. A bare textContent rewrite re-announces that same copy on every
+ * packet; needsPresenceBadgeCopy() gates the write to real copy changes only.
  */
 
 /** Coerce an untrusted peer count to a finite, non-negative integer. */
@@ -30,13 +35,23 @@ export function presenceBadgeLabel(count, names) {
 }
 
 /**
+ * Identical-copy suppression gate: a retained polite region is only written
+ * when its announced text actually changes. Unchanged presence packets are a
+ * no-op, so a burst of cursor frames cannot flood assistive tech.
+ */
+export function needsPresenceBadgeCopy(badge, label) {
+  if (!badge) return false;
+  return badge.textContent !== label;
+}
+
+/**
  * Paint the retained badge and keep its status name/live semantics in sync.
  * @returns {boolean} false when no badge node was supplied
  */
 export function syncPresenceBadge(badge, count, names) {
   if (!badge) return false;
   const label = presenceBadgeLabel(count, names);
-  badge.textContent = label;
+  if (needsPresenceBadgeCopy(badge, label)) badge.textContent = label;
   if (typeof badge.setAttribute === 'function') {
     badge.setAttribute('role', 'status');
     badge.setAttribute('aria-live', 'polite');
@@ -46,4 +61,4 @@ export function syncPresenceBadge(badge, count, names) {
   return true;
 }
 
-export default { normalizePeerCount, presenceBadgeLabel, syncPresenceBadge };
+export default { normalizePeerCount, presenceBadgeLabel, needsPresenceBadgeCopy, syncPresenceBadge };
