@@ -302,6 +302,21 @@ body.theme-next .message:hover .message-actions {
     transform: translateY(0);
 }
 
+/* Keyboard focus must reach the message-action toolbar in the Next theme too.
+   The resting rule paints it at opacity:0 / translateY(-2px) and only :hover
+   declares visible paint; the .message:focus-within reveal in messages.css
+   relies solely on the `actions-pop` entrance, whose `to` frame is the only
+   authored opacity:1 / transform:none for this theme. When reduced motion
+   neutralises that entrance the focused toolbar stayed invisible. Restore the
+   keyframes' final paint/geometry values only: no layout, display, visibility
+   or ink property is changed. */
+@media (prefers-reduced-motion: reduce) {
+    body.theme-next .message:focus-within .message-actions {
+        opacity: 1;
+        transform: none;
+    }
+}
+
 body.theme-next .message .message-timestamp {
     color: var(--text-muted);
     font-size: var(--text-2xs);
