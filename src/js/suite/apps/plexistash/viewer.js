@@ -21,6 +21,7 @@ import {
     resolvePreviewShortcut,
     toggleFullscreen,
 } from './preview-controls.js';
+import { isFullscreen, setFullscreenPressed } from './fullscreen-aria.js';
 import { attachFocusTrap, captureFocusReturn } from './focus-trap.js';
 import { inertDialogSiblings } from '../../../ui/dialog-inert.js';
 
@@ -272,10 +273,7 @@ export function openStashViewer(item, {
     // Keep the fullscreen toggle's pressed state in lockstep with the real
     // fullscreen element, including exits via Esc or the browser UI.
     function syncFullscreen() {
-        fullscreenBtn?.setAttribute(
-            'aria-pressed',
-            String(Boolean(document.fullscreenElement && body.contains(document.fullscreenElement))),
-        );
+        setFullscreenPressed(fullscreenBtn, isFullscreen(document, body));
     }
 
     /** Ask the host to show the adjacent item (direction: -1 previous, +1 next). */
@@ -329,7 +327,7 @@ export function openStashViewer(item, {
             case 'reset': syncZoom(transformer.reset().zoom); break;
             case 'rotate-left': transformer.rotateLeft(); break;
             case 'rotate-right': transformer.rotateRight(); break;
-            case 'fullscreen': toggleFullscreen(body); break;
+            case 'fullscreen': toggleFullscreen(body); syncFullscreen(); break;
             default: break;
         }
     }
