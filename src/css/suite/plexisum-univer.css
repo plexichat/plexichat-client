@@ -421,7 +421,7 @@
     padding: 1px 5px;
     pointer-events: none;
     opacity: 0;
-    transition: opacity 120ms ease;
+    transition: opacity var(--dur-fast) ease;
 }
 
 .plexisum-grid-host:focus-visible .plexisum-grid-nav-hint {
