@@ -771,6 +771,17 @@
     padding: 6px 8px;
     border: 1px solid var(--border);
     text-align: left;
+    /* Sheet values (and CF preview cells) are user-authored and can be one
+       unbroken token. The table sits in .plexisum-data-table-stage, a
+       width:100% flex column with no horizontal clipping, so a long value's
+       min-content width widened the table past the panel and broke the
+       surrounding layout at narrow widths. Cap each cell and ellipsize it
+       exactly like the sibling .plexisum-local-table th, td. Short values keep
+       their exact single-line box; padding, border, alignment and ink tokens
+       are untouched. */
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
 }
 
