@@ -5,6 +5,7 @@
 
 import { escapeHtml } from './ui/sanitize.js';
 import { bindMediaTranscriptButtons } from './ui/media-transcript.js';
+import { runJoinRequest } from './modules/servers/join-button-feedback.js';
 
 (function() {
     // Focus target captured when an edit starts. Cancel (button, Escape or a
@@ -248,9 +249,12 @@ import { bindMediaTranscriptButtons } from './ui/media-transcript.js';
         element.querySelectorAll(".join-server-btn").forEach(btn => btn.addEventListener("click", async (e) => {
             e.stopPropagation();
             if (typeof window.joinServer === 'function') {
-                btn.disabled = true; btn.textContent = 'Joining...';
-                if (await window.joinServer(btn.dataset.inviteCode)) { btn.textContent = 'Joined!'; btn.classList.add('success'); }
-                else { btn.textContent = 'Join Server'; btn.disabled = false; }
+                const outcome = await runJoinRequest(
+                    btn,
+                    () => window.joinServer(btn.dataset.inviteCode),
+                    (message) => window.showToast(message, 'error'),
+                );
+                if (outcome === 'joined') btn.classList.add('success');
             }
         }));
 

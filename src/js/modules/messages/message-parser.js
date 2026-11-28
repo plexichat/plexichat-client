@@ -5,6 +5,7 @@
  */
 
 import { escapeHtml, sanitizeCssColor, setSafeInnerHtml, stripDangerousMarkup, sanitizeMessageHtml } from './message-sanitize.js';
+import { runJoinRequest } from '../servers/join-button-feedback.js';
 
 // renderMessageContent() is a hot path: it runs for every message on each
 // virtual-list scroll, reconnect re-render, thread open and quote. These four
@@ -317,15 +318,12 @@ const MessageParser = {
                     btn.addEventListener('click', async (e) => {
                         e.stopPropagation();
                         if (typeof window.joinServer === 'function') {
-                            btn.disabled = true;
-                            btn.textContent = 'Joining...';
-                            if (await window.joinServer(inviteCode)) {
-                                btn.textContent = 'Joined!';
-                                btn.classList.add('success');
-                            } else {
-                                btn.textContent = 'Join Server';
-                                btn.disabled = false;
-                            }
+                            const outcome = await runJoinRequest(
+                                btn,
+                                () => window.joinServer(inviteCode),
+                                (message) => window.showToast(message, 'error'),
+                            );
+                            if (outcome === 'joined') btn.classList.add('success');
                         }
                     });
                 }
