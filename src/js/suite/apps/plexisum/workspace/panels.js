@@ -32,6 +32,7 @@ const FOCUSABLE = [
 ].join(', ');
 
 let dialogTitleSeq = 0;
+let promptFieldSeq = 0;
 
 /** Keep Tab/Shift+Tab inside the dialog and let Escape route to its cancel hook. */
 export function trapFocus(dialog) {
@@ -142,6 +143,8 @@ export function showPrompt(ctx, options = {}) {
         title = 'Enter a value', message = '', value = '', placeholder = '',
         inputType = 'text', confirmLabel = 'OK', cancelLabel = 'Cancel', validate = null,
     } = options;
+    const fieldId = `plexisum-prompt-input-${++promptFieldSeq}`;
+    const errorId = `${fieldId}-error`;
     return new Promise((resolve) => {
         const view = createDialog(ctx, { title, label: title, className: 'plexisum-dialog-prompt' });
         if (message) {
@@ -156,13 +159,29 @@ export function showPrompt(ctx, options = {}) {
         input.value = value == null ? '' : String(value);
         if (placeholder) input.placeholder = placeholder;
         input.setAttribute('aria-label', title);
+        input.id = fieldId;
+        // WCAG 3.3.1 / 3.3.2: the inline reason must be part of the
+        // control's accessible description, not just a nearby alert node.
+        input.setAttribute('aria-describedby', errorId);
         view.body.appendChild(input);
         const error = document.createElement('p');
         error.className = 'plexisum-dialog-error';
+        error.id = errorId;
         error.setAttribute('role', 'alert');
+        error.setAttribute('aria-live', 'assertive');
         view.body.appendChild(error);
 
         let settled = false;
+        // A rejected value stays flagged until the user edits it. Clearing
+        // on input (without re-validating) avoids a fresh error on every
+        // keystroke, matching the shared ui/prompt.js dialog.
+        const clearPromptError = () => {
+            error.textContent = '';
+            input.removeAttribute('aria-invalid');
+        };
+        input.addEventListener('input', () => {
+            if (input.getAttribute('aria-invalid') === 'true') clearPromptError();
+        });
         const finish = (result) => {
             if (settled) return;
             settled = true;
@@ -170,10 +189,12 @@ export function showPrompt(ctx, options = {}) {
             resolve(result);
         };
         const submit = () => {
+            clearPromptError();
             const text = input.value;
             const problem = typeof validate === 'function' ? validate(text) : null;
             if (problem) {
                 error.textContent = String(problem);
+                input.setAttribute('aria-invalid', 'true');
                 input.focus();
                 return;
             }
