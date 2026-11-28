@@ -3,6 +3,7 @@
 // resolve late through `ctx` so initialization order never matters.
 import { diffText, renderTrackedHtml, acceptAll, rejectAll, toChangeRecords, listChanges, resolveChangeAt } from "../plexiscribe/track.js";
 import { setToggleActive } from "./toolbar/a11y.js";
+import { setReplyExpanded } from "./comment-reply-disclosure.js";
 import { promptCommentText } from "./prompt-dialogs.js";
 import { setPageRegionHidden } from "./header-footer-aria.js";
 import {
@@ -181,6 +182,9 @@ export function createAnnotations(ctx) {
       created_at: Date.now(),
       body: text,
     });
+    // Sending a reply dismisses its own composer; clear the tracked
+    // disclosure so the rebuilt list paints that trigger collapsed.
+    state.openReplyId = null;
     state.dirty = true;
     renderComments();
     void persistSnapshot(true);
@@ -531,11 +535,14 @@ export function createAnnotations(ctx) {
         replyBtn.type = "button";
         replyBtn.className = "plexiscribe-comment-reply-btn";
         replyBtn.textContent = "Reply";
-        replyBtn.setAttribute("aria-expanded", "false");
         actions.append(resolve, jump, replyBtn);
         row.appendChild(actions);
 
         var composer = document.createElement("div");
+        // Stable per-thread id so the trigger's aria-controls never points at
+        // a detached composer after renderComments() rebuilds the list.
+        var replyId = MODAL_ID + "-reply-" + String(c.id).replace(/[^A-Za-z0-9_-]/g, "_");
+        composer.id = replyId;
         composer.className = "plexiscribe-comment-composer hidden";
         var input = document.createElement("textarea");
         input.rows = 2;
@@ -549,10 +556,16 @@ export function createAnnotations(ctx) {
           if (replyToComment(c.id, input.value)) renderComments();
         });
         composer.append(input, send);
+        // The list is rebuilt from state on filter/resolve/add/reply. Paint
+        // the disclosure from the tracked open thread instead of the static
+        // collapsed markup so an open composer survives those re-renders.
+        var replyOpen = String(state.openReplyId ?? '') === String(c.id);
+        setReplyExpanded(replyBtn, composer, replyOpen, replyId);
         replyBtn.addEventListener("click", function () {
-          composer.classList.toggle("hidden");
-          replyBtn.setAttribute("aria-expanded", composer.classList.contains("hidden") ? "false" : "true");
-          if (!composer.classList.contains("hidden")) input.focus();
+          var willOpen = String(state.openReplyId ?? '') !== String(c.id);
+          state.openReplyId = willOpen ? String(c.id) : null;
+          setReplyExpanded(replyBtn, composer, willOpen, replyId);
+          if (willOpen && typeof input.focus === "function") input.focus();
         });
         row.appendChild(composer);
         list.appendChild(row);
