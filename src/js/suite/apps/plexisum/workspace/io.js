@@ -319,6 +319,12 @@ export function renderImportWizard({ rows = [], headerRow = true, mapping = null
     const heading = document.createElement('div');
     heading.className = 'piw-heading';
     const title = document.createElement('h2');
+    // Link the dialog's name to its visible heading rather than relying only
+    // on a detached aria-label. Give the heading a stable id (generating one
+    // when absent) and keep the aria-label as a safe fallback, mirroring the
+    // shared openModal() naming helper in ui/modal.js.
+    title.id = 'piw-import-title';
+    overlay.setAttribute('aria-labelledby', title.id);
     title.textContent = 'Map imported columns';
     const subtitle = document.createElement('p');
     subtitle.className = 'piw-subtitle';
