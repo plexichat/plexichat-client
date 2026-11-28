@@ -13,6 +13,21 @@ import {
 import { getDateTimeFormatter } from '../ui/format.js';
 
 const HISTORY_TIME_FORMAT_KIND = 'plexiscribe-history';
+
+/**
+ * Write the text of the retained filter-status live region. The region is
+ * created and mounted once when the panel opens; creating an aria-live node
+ * inside renderList() and setting its message in the same tick meant screen
+ * readers never observed a stable region, while the sibling preview region
+ * stayed mounted. Live-region attributes belong to the creation path only.
+ * @returns {boolean} false when no region was supplied
+ */
+export function syncHistoryEmptyStatus(region, message) {
+  if (!region) return false;
+  const text = typeof message === 'string' ? message : '';
+  if (region.textContent !== text) region.textContent = text;
+  return true;
+}
 // ECMA-402 ToDateTimeOptions("date", "any"): with no caller options,
 // toLocaleString() fills in these seven fields as "numeric". Using that exact
 // option bag keeps the emitted text byte-for-byte identical to the old
@@ -103,6 +118,19 @@ export function createHistoryUi(ctx) {
     list.className = 'plexiscribe-history-list';
     panel.appendChild(list);
 
+    // The filter's no-results copy is a status message. Keep its live region
+    // mounted on the panel from the moment the panel opens, matching the
+    // persistent preview region below. renderList() used to create a fresh
+    // aria-live paragraph on every keystroke, so assistive tech never saw a
+    // region before its text changed.
+    const emptyStatus = document.createElement('p');
+    emptyStatus.className = 'plexiscribe-history-empty-live pcx-sr-only';
+    emptyStatus.setAttribute('role', 'status');
+    emptyStatus.setAttribute('aria-live', 'polite');
+    emptyStatus.setAttribute('aria-atomic', 'true');
+    emptyStatus.textContent = '';
+    panel.appendChild(emptyStatus);
+
     const preview = document.createElement('div');
     preview.className = 'plexiscribe-history-preview hidden';
     preview.setAttribute('aria-live', 'polite');
@@ -160,18 +188,20 @@ export function createHistoryUi(ctx) {
         }
         visible.push({ version, summary });
       }
+      const emptyMessage = visible.length ? '' : (versions.length
+        ? 'No versions match that filter.'
+        : 'No saved revisions yet. Edits are recorded as you type.');
+      // Mirror the outcome into the one region that has been mounted since the
+      // panel opened. An unchanged filter writes nothing; a cleared filter
+      // empties the text rather than removing the region.
+      syncHistoryEmptyStatus(emptyStatus, emptyMessage);
+
       if (!visible.length) {
         const empty = document.createElement('p');
         empty.className = 'plexiscribe-history-empty';
-        // The filter's "no results" copy is rewritten on every keystroke via
-        // textContent. Give it live-region semantics so a filter outcome is
-        // announced instead of only repainted silently.
-        empty.setAttribute('role', 'status');
-        empty.setAttribute('aria-live', 'polite');
-        empty.setAttribute('aria-atomic', 'true');
-        empty.textContent = versions.length
-          ? 'No versions match that filter.'
-          : 'No saved revisions yet. Edits are recorded as you type.';
+        // Visible mirror for sighted users only. Announcements belong to the
+        // retained emptyStatus region, never to this per-render paragraph.
+        empty.textContent = emptyMessage;
         list.appendChild(empty);
         return;
       }
@@ -253,8 +283,10 @@ export function createHistoryUi(ctx) {
     }
 
     filter.addEventListener('input', () => renderList(filter.value));
-    renderList('');
+    // Mount the panel before the first render so the persistent live region
+    // is already in the accessibility tree when its text is first written.
     document.body.appendChild(panel);
+    renderList('');
     // The "History" toolbar button that opens this side panel lives outside
     // it in DOM order, so focus used to stay on the trigger and keyboard users
     // could neither reach the panel nor dismiss it without a long Tab tour.
