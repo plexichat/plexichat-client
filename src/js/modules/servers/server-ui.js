@@ -57,6 +57,7 @@ async function renderServerList() {
         homeItem.className = 'server-item home' + (AppState.currentServer === null ? ' active' : '');
         homeItem.dataset.server = 'home';
         homeItem.title = 'Home - Direct Messages & Friends';
+        homeItem.setAttribute('aria-label', 'Home - Direct Messages & Friends');
         homeItem.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>';
         homeItem.onclick = () => window.selectServer('home');
         list.prepend(homeItem);

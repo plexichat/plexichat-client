@@ -504,7 +504,22 @@ const CASES = [
     "file": "src/js/modules/servers/parts/server-settings-ui.js",
     "line": 106,
     "needle": "title=\"Close settings\" aria-label=\"Close settings\""
-  }
+  },
+  {
+    "file": "src/app.html",
+    "line": 31,
+    "needle": "title=\"Home - Direct Messages & Friends\"\n                        aria-label=\"Home - Direct Messages & Friends\""
+  },
+  {
+    "file": "src/js/modules/servers/parts/server-list.js",
+    "line": 203,
+    "needle": "homeItem.setAttribute('aria-label', 'Home - Direct Messages & Friends');"
+  },
+  {
+    "file": "src/js/modules/servers/server-ui.js",
+    "line": 60,
+    "needle": "homeItem.setAttribute('aria-label', 'Home - Direct Messages & Friends');"
+  },
 ];
 test('every previously title-only interactive control has aria-label and keeps title', () => {
   assert.ok(CASES.length > 0, 'regression cases exist');

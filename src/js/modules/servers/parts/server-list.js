@@ -200,6 +200,7 @@ async function renderServerList() {
         if (AppState.currentServer === null) homeItem.setAttribute('aria-current', 'page');
         homeItem.dataset.server = 'home';
         homeItem.title = 'Home - Direct Messages & Friends';
+        homeItem.setAttribute('aria-label', 'Home - Direct Messages & Friends');
         homeItem.innerHTML = '<i class="ph ph-house"></i>';
         homeItem.onclick = () => window.selectServer('home');
         list.prepend(homeItem);
