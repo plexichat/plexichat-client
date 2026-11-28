@@ -415,6 +415,15 @@
         animation: none !important;
     }
 }
+/* Reduced motion: the auth-card slide/fade is a one-shot decorative entrance;
+   the form is fully usable the moment it renders. Cancel it locally just like
+   the sibling checking-pulse guard below, so the card appears at rest at once.
+   No paint or geometry property is changed. */
+@media (prefers-reduced-motion: reduce) {
+    .auth-card {
+        animation: none !important;
+    }
+}
 
 
 /* ==================== Server Invite Preview ==================== */
