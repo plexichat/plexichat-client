@@ -375,6 +375,9 @@
 }
 
 /* ==================== Inline Message Card ==================== */
+/* The inline chat card is a plain <div> with no click handler; only the
+   nested .message-artifact-open button acts. Drop the pointer affordance
+   from the container while leaving the button unchanged. */
 .message-artifact-card {
     display: flex;
     gap: 12px;
@@ -384,7 +387,7 @@
     border: 1px solid var(--border);
     border-left: 3px solid var(--accent);
     border-radius: var(--radius-lg);
-    cursor: pointer;
+    cursor: default;
     margin: 4px 0;
 }
 
