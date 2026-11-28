@@ -4,10 +4,11 @@
  * no aria-live and no role=alert/status, and the error branches make no toast
  * call, so assistive tech never learns that an async 2FA action failed.
  *
- * The failure copy now mirrors into one persistent, visually-hidden polite
- * live region (with dedupe and a same-tab account-switch seam), following the
- * typing / connection / transcript / DSAR live-region patterns. Assertions are
- * scalar / boolean only: no deep-diffing of happy-dom nodes.
+ * The failure copy now mirrors into one persistent, visually-hidden assertive
+ * live region (with dedupe and a same-tab account-switch seam). Auth failures
+ * must interrupt like the sibling field-error announcements (role=alert /
+ * aria-live=assertive), not queue politely behind routine status chatter.
+ * Assertions are scalar / boolean only: no deep-diffing of happy-dom nodes.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -77,7 +78,7 @@ function liveRegion() {
     return document.getElementById(REGION_ID);
 }
 
-test('a failed 2FA disable is mirrored into a persistent polite live region', async () => {
+test('a failed 2FA disable is mirrored into a persistent assertive live region', async () => {
     mount();
     PlexiAPI.disable2FA = async () => ({
         error: { code: 401, message: 'Server rejected the request' },
@@ -87,8 +88,8 @@ test('a failed 2FA disable is mirrored into a persistent polite live region', as
 
     const region = liveRegion();
     assert.ok(region, 'a live region exists');
-    assert.equal(region.getAttribute('role'), 'status');
-    assert.equal(region.getAttribute('aria-live'), 'polite');
+    assert.equal(region.getAttribute('role'), 'alert');
+    assert.equal(region.getAttribute('aria-live'), 'assertive');
     assert.equal(region.getAttribute('aria-atomic'), 'true');
     assert.equal(region.classList.contains('pcx-sr-only'), true, 'visually hidden');
     assert.equal(region.textContent.indexOf('Invalid password or 2FA code') !== -1, true,

@@ -1,13 +1,17 @@
 /**
- * Settings Security - 2FA outcome announcements.
+ * Settings Security - 2FA authentication-failure announcements.
  *
  * handleDisable2FA() and handleConfirm2FA() write their async failure copy into
  * #disable-2fa-error / #2fa-error purely by setting textContent. Those elements
  * carry no aria-live and no role=alert/status, and the error branches make no
  * toast call, so assistive tech is never told that a 2FA action failed. This
  * module mirrors the same localizable copy into ONE persistent, visually
- * hidden polite live region, following the typing-status, connection-status,
- * transcript-export and DSAR-export patterns.
+ * hidden live region. Every message it carries is a genuine auth failure --
+ * invalid password, invalid/expired code, network error or server rejection --
+ * so the region is role=alert / aria-live=assertive, matching the sibling
+ * field-error announcers that flagTwoFAFieldError() escalates. A polite region
+ * queued those urgent failures behind other status chatter. Routine
+ * confirmations stay polite via the success toasts in twofa.js.
  *
  * Keeping the region empty after an account switch prevents a previous
  * account's 2FA outcome from being read out after a switch.
@@ -48,15 +52,18 @@ export function ensureTwoFALiveRegion(documentRef = currentDocument()) {
     region.id = TWOFA_LIVE_REGION_ID;
     // Existing sr-only utility: visually hidden, no layout/style changes.
     region.className = 'pcx-sr-only';
-    region.setAttribute('role', 'status');
-    region.setAttribute('aria-live', 'polite');
+    // Auth failures interrupt: sibling inline errors are escalated to
+    // role=alert / aria-live=assertive by flagTwoFAFieldError(), so this
+    // dedicated failure region must not stay polite behind routine chatter.
+    region.setAttribute('role', 'alert');
+    region.setAttribute('aria-live', 'assertive');
     region.setAttribute('aria-atomic', 'true');
     region.textContent = '';
     anchor.parentNode.insertBefore(region, anchor);
     return region;
 }
 
-/** Mirror 2FA copy into the region; comparing text avoids re-announcing. */
+/** Mirror 2FA failure copy into the assertive region; comparing text avoids re-announcing. */
 export function announceTwoFAStatus(text, documentRef = currentDocument()) {
     const region = ensureTwoFALiveRegion(documentRef);
     if (!region) return false;

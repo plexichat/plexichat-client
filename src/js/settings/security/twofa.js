@@ -174,7 +174,7 @@ export async function doEnable2FA(password) {
         // with `{error}` for HTTP responses. Without this catch the setup
         // panel stays open with no message at all, so the user cannot tell the
         // enable request never reached the server. Mirror the failure into the
-        // visible error, the polite live region and an error toast.
+        // visible error, the assertive failure region and an error toast.
         const message = 'Failed to enable 2FA: ' + (err?.message || 'network error');
         const error = document.getElementById('2fa-error');
         if (error) error.textContent = message;
@@ -315,7 +315,7 @@ export async function handleDisable2FA(e) {
         // with `{error}` for HTTP responses. Without this catch the disable
         // panel stays open with no message at all, so the user cannot tell the
         // request never reached the server. Mirror the failure into the visible
-        // error, the polite live region and an error toast.
+        // error, the assertive failure region and an error toast.
         const message = 'Failed to disable 2FA: ' + (err?.message || 'network error');
         error.textContent = message;
         announceTwoFAStatus(message);
@@ -329,7 +329,7 @@ export async function handleDisable2FA(e) {
         else if (result.error.code === 400) errorMsg = 'Invalid request';
         error.textContent = errorMsg;
         // The visible error element has no live region; mirror the same
-        // localizable copy into the persistent polite region so assistive tech
+        // localizable copy into the persistent assertive region so assistive tech
         // learns the async disable failed.
         announceTwoFAStatus(errorMsg);
         return;
@@ -404,7 +404,7 @@ export async function handleConfirm2FA(e) {
         // with `{error}` for HTTP responses. Without this catch the setup panel
         // stays open with no message at all, so the user cannot tell the
         // confirmation never reached the server. Mirror the failure into the
-        // visible error, the polite live region and an error toast.
+        // visible error, the assertive failure region and an error toast.
         const message = 'Failed to confirm 2FA: ' + (err?.message || 'network error');
         flagTwoFAFieldError('2fa-confirm-code', '2fa-error', message);
         announceTwoFAStatus(message);
