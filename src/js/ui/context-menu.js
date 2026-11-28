@@ -183,7 +183,17 @@ const ContextMenu = {
     show(x, y, items) {
         if (!this.element) return;
 
-        this._previouslyFocused = document.activeElement;
+        // A keyboard invocation can dispatch both a keydown (Shift+F10 / Menu
+        // key) and a native contextmenu event, and a held key auto-repeats. A
+        // second show() while the menu is open used to overwrite
+        // _previouslyFocused with a menu row -- focus had already moved into
+        // the menu -- so Escape/Tab then restored focus to a hidden row instead
+        // of the invoking control. Remember the opener only when focus is
+        // outside this menu; a row inside the menu can never be its invoker.
+        const active = document.activeElement;
+        if (!this._isOpen || !this.element.contains(active)) {
+            this._previouslyFocused = active;
+        }
         this._isOpen = true;
         // Rows resolve their handler against this reference on click. Keeping
         // it current is what makes a reused DOM tree safe across menus that
