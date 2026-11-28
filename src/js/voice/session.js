@@ -121,10 +121,11 @@ handleVoiceServerUpdate(data) {
         }
         this._updateVoiceParticipants();
 
-        // Update connection status
+        // Announce the accepted join through one deduplicated polite region
+        // instead of rewriting the text on every acknowledgement.
+        this._announceVoiceConnect?.();
         const statusEl = document.getElementById('voice-connection-status');
         if (statusEl) {
-            statusEl.textContent = 'Connected to voice server';
             statusEl.className = 'voice-status connected';
         }
     },

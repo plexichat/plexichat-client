@@ -185,3 +185,49 @@ export function createVoiceQualityAnnouncer(region) {
     };
 }
 
+
+/**
+ * Voice connection status announcements for assistive technology.
+ *
+ * The accepted-join path used to write `Connected to voice server` straight
+ * into #voice-connection-status on every VOICE_SERVER_UPDATE, and leaving a
+ * channel wrote nothing there. Neither path deduped repeated frames nor
+ * guaranteed the node was a live region when the panel was re-rendered. Both
+ * transitions now route through one announcer with clear copy: identical
+ * states are written once, and role/live/atomic are re-asserted idempotently
+ * so a freshly mounted status node still announces.
+ *
+ * Pure helper: the region is injected, so this is testable with plain stubs
+ * and scalar/attribute assertions (no DOM APIs, no happy-dom).
+ */
+export const VOICE_CONNECTION_MESSAGE = Object.freeze({
+    connected: 'Connected to voice server',
+    disconnected: 'Disconnected from voice channel',
+});
+
+export function createVoiceConnectionAnnouncer(region) {
+    let last = null;
+
+    function write(text) {
+        if (!region) return;
+        if (region.textContent !== text) region.textContent = text;
+        if (typeof region.setAttribute === 'function') {
+            if (region.getAttribute('role') !== 'status') region.setAttribute('role', 'status');
+            if (region.getAttribute('aria-live') !== 'polite') region.setAttribute('aria-live', 'polite');
+            if (region.getAttribute('aria-atomic') !== 'true') region.setAttribute('aria-atomic', 'true');
+        }
+    }
+
+    function announce(state) {
+        if (last === state) return false; // identical state: no re-announcement
+        last = state;
+        write(VOICE_CONNECTION_MESSAGE[state]);
+        return true;
+    }
+
+    return {
+        announceConnected() { return announce('connected'); },
+        announceDisconnected() { return announce('disconnected'); },
+        reset() { last = null; },
+    };
+}

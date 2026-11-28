@@ -222,6 +222,10 @@ async leaveChannel() {
             channel_id: this.currentChannelId
         });
 
+        // Announce the successful leave while the panel is still visible:
+        // _cleanup()/_updateVoiceUI() hide it immediately afterwards.
+        this._announceVoiceDisconnect?.();
+
         this._cleanup();
         this._updateVoiceUI();
         window.showToast('Left voice channel', 'info');

@@ -2,7 +2,7 @@
 // Media capture, video surfaces and device controls.
 import { readStorage, writeStorage } from '../storage.js';
 import { openModal, closeModal } from '../ui/modal.js';
-import { createVoiceDropAnnouncer } from './media-permission.js';
+import { createVoiceConnectionAnnouncer, createVoiceDropAnnouncer } from './media-permission.js';
 
 // The participant strip is windowed: signalling already caps peers opened per
 // update (session.js MAX_PEERS_PER_UPDATE), but frames from several updates can
@@ -299,6 +299,23 @@ _updateVoiceParticipants() {
             container.appendChild(el);
         }
     },
+
+ _getVoiceConnectionAnnouncer() {
+         const region = document.getElementById('voice-connection-status');
+         if (!this._voiceConnectionAnnouncer || this._voiceConnectionAnnouncerRegion !== region) {
+             this._voiceConnectionAnnouncer = createVoiceConnectionAnnouncer(region);
+             this._voiceConnectionAnnouncerRegion = region;
+         }
+         return this._voiceConnectionAnnouncer;
+     },
+
+     _announceVoiceConnect() {
+         return this._getVoiceConnectionAnnouncer().announceConnected();
+     },
+
+     _announceVoiceDisconnect() {
+         return this._getVoiceConnectionAnnouncer().announceDisconnected();
+     },
 
  _getVoiceDropAnnouncer() {
          const region = document.getElementById('voice-connection-status');
