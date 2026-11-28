@@ -447,7 +447,13 @@
 }
 
 .suite-ribbon-btn:disabled {
-    opacity: 0.4;
+    /* Opacity at 0.4 composited the label into the ribbon and pushed the
+       text far below WCAG AA. Mute with theme-aware tokens instead: the
+       label rests on full-alpha --text-muted (clears AA on --bg-tertiary),
+       and the neutral surface keeps the dimmed look for both the default
+       and .is-primary variants. */
+    color: var(--text-muted);
+    background: var(--bg-tertiary);
     cursor: not-allowed;
 }
 
