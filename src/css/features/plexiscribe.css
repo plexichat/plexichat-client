@@ -359,7 +359,7 @@
   border-radius: 4px;
   box-shadow: 0 2px 16px rgb(0, 0, 0, 0.35), 0 1px 4px rgb(0, 0, 0, 0.25);
   color: var(--bg-tertiary);
-  font-family: Inter, system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans);
   font-size: 12pt;
   line-height: 1.6;
   outline: none;
