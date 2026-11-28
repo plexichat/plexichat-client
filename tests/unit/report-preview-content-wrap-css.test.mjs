@@ -6,10 +6,11 @@
  * src/js/modules/messages/message-actions.js. It carried
  * `word-break: break-all`, which breaks words at arbitrary characters even
  * when a space break exists, so sentences in the preview became unreadable.
- * Its sibling `.report-preview-author` relies on normal wrapping. Switching
- * to `overflow-wrap: anywhere` keeps the one-character min-content width for
- * genuinely unbreakable tokens (so the 100px scroll box geometry is kept)
- * while ordinary prose wraps at spaces.
+ * Its sibling `.report-preview-author` (grouped with `.report-user-name`)
+ * relies on normal wrapping. Switching to `overflow-wrap: anywhere` keeps the
+ * one-character min-content width for genuinely unbreakable tokens, so the
+ * capped, scrollable preview box keeps its geometry, while ordinary prose now
+ * wraps at spaces.
  *
  * Stylesheets are read from committed HEAD blobs (cat-file) as text only:
  * scalar/string assertions, no happy-dom and no DOM deep-diff.
@@ -34,21 +35,33 @@ function git(...args) {
 const HEAD = git('rev-parse', 'HEAD').trim();
 const css = git('cat-file', 'blob', HEAD + ':' + 'src/css/components/modals-deferred.css');
 
-/** Brace-balanced declaration body of the first exact `selector { ... }`. */
+/**
+ * Brace-balanced declaration body of the rule whose selector list contains
+ * `selector`. Grouped rules such as `.a,\n.b { ... }` are supported: the
+ * text between the selector and the opening brace may be another selector.
+ */
 function ruleFor(source, selector) {
-    const marker = selector + ' {';
-    const start = source.indexOf(marker);
-    assert.notEqual(start, -1, 'missing CSS rule: ' + selector);
-    const open = source.indexOf('{', start);
-    let depth = 0;
-    for (let i = open; i < source.length; i += 1) {
-        if (source[i] === '{') depth += 1;
-        else if (source[i] === '}') {
-            depth -= 1;
-            if (depth === 0) return source.slice(open + 1, i);
+    let from = 0;
+    while (true) {
+        const start = source.indexOf(selector, from);
+        assert.notEqual(start, -1, 'missing CSS rule: ' + selector);
+        const open = source.indexOf('{', start);
+        assert.notEqual(open, -1, 'no opening brace after ' + selector);
+        const head = source.slice(start, open);
+        if (/[;}]/.test(head)) {
+            from = start + selector.length;
+            continue;
         }
+        let depth = 0;
+        for (let i = open; i < source.length; i += 1) {
+            if (source[i] === '{') depth += 1;
+            else if (source[i] === '}') {
+                depth -= 1;
+                if (depth === 0) return source.slice(open + 1, i);
+            }
+        }
+        throw new Error('unbalanced block for ' + selector);
     }
-    throw new Error('unbalanced block for ' + selector);
 }
 
 test('reported-message preview wraps prose without arbitrary character breaks', () => {
