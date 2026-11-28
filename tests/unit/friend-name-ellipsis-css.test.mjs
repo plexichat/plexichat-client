@@ -59,7 +59,19 @@ test('the row, info column and message-button layout are untouched', () => {
     const name = blockFor('.friend-name');
     assert.match(name, /display:\s*flex\b/);
     assert.match(name, /align-items:\s*center\b/);
-    assert.match(name, /gap:\s*6px\b/);
+    assert.match(name, /gap:\s*var\(--space-2xs\)\s*;/,
+        'row gap must reuse the existing --space-2xs (6px) token');
     const buttons = blockFor('.friend-buttons,\n.friend-actions');
     assert.match(buttons, /display:\s*flex\b/);
+});
+
+test('friend-name gap reuses the existing 6px spacing token', () => {
+    const vars = fs.readFileSync(new URL('../../src/css/base/variables.css', import.meta.url), 'utf8');
+    assert.match(vars, /--space-2xs:\s*6px\s*;/,
+        '--space-2xs must remain the existing 6px spacing token');
+    const name = blockFor('.friend-name');
+    assert.match(name, /gap:\s*var\(--space-2xs\)\s*;/,
+        'the 6px gap must come from the --space-2xs token so layout is unchanged');
+    assert.doesNotMatch(name, /gap:\s*6px\b/,
+        'no hard-coded 6px gap literal should remain in .friend-name');
 });
