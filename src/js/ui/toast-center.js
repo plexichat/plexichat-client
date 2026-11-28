@@ -54,15 +54,36 @@ export function createToastManager(options = {}) {
     const maxVisible = Math.max(1, Number(options.maxVisible) || DEFAULT_MAX_VISIBLE);
     let sequence = 0;
     let announceFlip = false;
+    // One live region serves every toast surface. A single failed action can
+    // reach it twice in a tick -- promise() announces the rejection and rethrows
+    // into a caller catch that calls error() with the same text, or a retry loop
+    // repeats the same failure. Re-announcing identical assertive text storms
+    // assistive tech, so collapse repeats inside a short window. Polite repeats
+    // (a second "Copied!" / "Saved") still re-announce: that is wanted feedback.
+    const ERROR_ANNOUNCE_DEDUPE_MS = 2000;
+    let lastErrorAnnouncement = null;
     const toasts = new Map();
 
     function announce(message, assertive = false) {
+        const text = message || '';
+        // An intervening polite message opens a fresh window for the same text.
+        if (!assertive) lastErrorAnnouncement = null;
+        const now = Date.now();
+        if (assertive && lastErrorAnnouncement
+            && lastErrorAnnouncement.message === text
+            && now - lastErrorAnnouncement.at < ERROR_ANNOUNCE_DEDUPE_MS) {
+            // Same failure already announced for this action. The visual toast
+            // is still created/updated above; only the duplicate live-region
+            // write is dropped, so no legitimate feedback disappears.
+            return;
+        }
         announcer.setAttribute('role', assertive ? 'alert' : 'status');
         announcer.setAttribute('aria-live', assertive ? 'assertive' : 'polite');
         // Alternating a zero-width space forces assistive tech to re-announce
         // identical consecutive messages.
         announceFlip = !announceFlip;
-        announcer.textContent = `${message || ''}${announceFlip ? '\u200b' : ''}`;
+        announcer.textContent = `${text}${announceFlip ? '\u200b' : ''}`;
+        if (assertive) lastErrorAnnouncement = { message: text, at: now };
     }
 
     function reflow() {
