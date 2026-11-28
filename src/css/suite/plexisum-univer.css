@@ -262,6 +262,19 @@
     background: color-mix(in srgb, var(--primary, #6c5ce7) 45%, transparent);
 }
 
+/* Keyboard focus for the resize separators. labelResizeGrip() makes each grip
+   a real tab stop and the pointer hover state paints a token-backed primary
+   tint; keyboard users get the same tint plus an inset ring built from the
+   shared focus token. The ring is inset so the 7px absolutely-positioned
+   handle keeps its geometry. No `outline: none` is declared here, so the
+   forced-colors CanvasText outline in base/reset.css still wins. */
+.plexisum-col-resize-grip:focus-visible,
+.plexisum-row-resize-grip:focus-visible {
+    background: color-mix(in srgb, var(--primary, #6c5ce7) 45%, transparent);
+    outline: 2px solid var(--ring, var(--primary, #6c5ce7));
+    outline-offset: -2px;
+}
+
 .plexisum-row-headers {
     position: absolute;
     top: 0;
