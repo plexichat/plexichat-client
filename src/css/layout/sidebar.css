@@ -283,6 +283,17 @@
     color: var(--text-primary);
 }
 
+/* Keyboard focus: `.channel-item` is a focusable custom control (role="button",
+   tabindex="0" set in modules/servers/channels.js) with a `:hover` background
+   cue and `cursor: pointer`, but sidebar.css had no component-level
+   `:focus-visible` rule. Add a token-backed, layout-neutral ring here; the
+   forced-colors block in reset.css restores a CanvasText outline with
+   `!important`, so the indicator survives high-contrast mode. */
+.channel-item:focus-visible {
+    box-shadow: var(--focus-ring);
+    outline: none;
+}
+
 .channel-item.active {
     background: var(--surface-selected);
     color: var(--text-primary);
