@@ -4,6 +4,7 @@
 import { diffText, renderTrackedHtml, acceptAll, rejectAll, toChangeRecords, listChanges, resolveChangeAt } from "../plexiscribe/track.js";
 import { setToggleActive } from "./toolbar/a11y.js";
 import { promptCommentText } from "./prompt-dialogs.js";
+import { setPageRegionHidden } from "./header-footer-aria.js";
 import {
   openCount as openCommentCount,
   visibleThreads as visibleCommentThreads,
@@ -92,15 +93,15 @@ export function createAnnotations(ctx) {
     if (!$(MODAL_ID + "-header")) {
       var header = document.createElement("div");
       header.id = MODAL_ID + "-header";
-      header.className = "plexiscribe-page-header hidden";
-      header.setAttribute("aria-hidden", "true");
+      header.className = "plexiscribe-page-header";
+      setPageRegionHidden(header, true);
       container.appendChild(header);
     }
     if (!$(MODAL_ID + "-footer")) {
       var footer = document.createElement("div");
       footer.id = MODAL_ID + "-footer";
-      footer.className = "plexiscribe-page-footer hidden";
-      footer.setAttribute("aria-hidden", "true");
+      footer.className = "plexiscribe-page-footer";
+      setPageRegionHidden(footer, true);
       container.appendChild(footer);
     }
   }
@@ -113,11 +114,11 @@ export function createAnnotations(ctx) {
     var footer = $(MODAL_ID + "-footer");
     if (header) {
       header.textContent = renderFieldText(state.headerText);
-      header.classList.toggle("hidden", !state.headerText);
+      setPageRegionHidden(header, !state.headerText);
     }
     if (footer) {
       footer.textContent = renderFieldText(state.footerText);
-      footer.classList.toggle("hidden", !state.footerText);
+      setPageRegionHidden(footer, !state.footerText);
     }
   }
 
