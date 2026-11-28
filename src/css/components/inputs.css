@@ -574,7 +574,7 @@ input[type="range"]::-moz-range-thumb {
        2.8:1 on the white form surface, while --accent-ink is deepened for AA. */
     color: var(--accent-ink);
     text-decoration: underline;
-    transition: color 0.15s ease;
+    transition: color var(--transition-fast);
 }
 
 .forgot-password-link:hover {
