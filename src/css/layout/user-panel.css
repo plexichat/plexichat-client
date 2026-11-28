@@ -549,7 +549,7 @@
     background: color-mix(in oklch, var(--bg-primary) 70%, transparent);
     z-index: 99;
     opacity: 0;
-    transition: opacity 0.3s ease;
+    transition: opacity var(--transition-slow);
 }
 
 .mobile-overlay.visible,
