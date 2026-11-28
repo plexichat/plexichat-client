@@ -797,11 +797,19 @@ export function installDataPanels(ctx) {
             const remove = document.createElement('button');
             remove.type = 'button';
             remove.className = 'icon-btn';
-            remove.setAttribute('aria-label', `Remove filter ${index + 1}`);
+            // UX-45: name the concrete criterion, not a positional index,
+            // so a screen-reader user knows which filter this removes.
+            remove.setAttribute('aria-label', `Remove filter ${api.filterDescription(criterion)}`);
             remove.textContent = '×';
             remove.addEventListener('click', () => {
+                const focusIndex = Math.min(index, builder.filters.length - 2);
                 builder.filters.splice(index, 1);
                 render();
+                // render() replaces every chip node, including this button,
+                // so explicitly restore focus to the neighbouring Remove
+                // button (or Add filter once the last chip is gone).
+                (filterList.querySelectorAll('button')[focusIndex]
+                    || filterForm.querySelector('.sf-filter-add')).focus();
             });
             chip.appendChild(remove);
             filterList.appendChild(chip);
@@ -821,11 +829,16 @@ export function installDataPanels(ctx) {
             const remove = document.createElement('button');
             remove.type = 'button';
             remove.className = 'icon-btn';
-            remove.setAttribute('aria-label', `Remove sort ${index + 1}`);
+            // UX-45: name the concrete sort; restore focus after the
+            // re-render replaces the button that was just activated.
+            remove.setAttribute('aria-label', `Remove sort ${columnLabel(sort.column)} ${sort.direction === 'desc' ? 'descending' : 'ascending'}`);
             remove.textContent = '×';
             remove.addEventListener('click', () => {
+                const focusIndex = Math.min(index, builder.sorts.length - 2);
                 builder.sorts.splice(index, 1);
                 render();
+                (sortList.querySelectorAll('button')[focusIndex]
+                    || sortForm.querySelector('.sf-sort-add')).focus();
             });
             chip.appendChild(remove);
             sortList.appendChild(chip);
