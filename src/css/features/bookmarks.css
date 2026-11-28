@@ -36,6 +36,21 @@
     background: var(--bg-hover);
     border-color: var(--accent);
 }
+/* Keyboard focus for the bookmark rows. In features/bookmarks.js each
+   `#bookmarks-list .feature-list-item` is a focusable custom control
+   (role="button", tabindex="0") whose pointer affordance is the `:hover`
+   background/accent border plus `cursor: pointer`. It had no component-level
+   `:focus-visible` rule of its own, so the token-backed layered ring used
+   by the other button-like rows was missing.
+   `box-shadow: var(--focus-ring)` is layout-neutral: the flex row and its
+   32px icon keep their geometry. `outline: none` overrides the normal-theme
+   global outline at this specificity, while the global forced-colors
+   `:focus-visible` rule (!important, CanvasText) still wins once box-shadows
+   are stripped. */
+#bookmarks-list .feature-list-item:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
 
 #bookmarks-list .feature-item-icon {
     flex-shrink: 0;
