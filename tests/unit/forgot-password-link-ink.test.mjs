@@ -64,3 +64,17 @@ test('forgot-password link hover keeps the underline and adds the ink-hover cue'
         'raw --accent-hover is the fill hover, not the link-ink hover',
     );
 });
+
+test('forgot-password link keeps a persistent underline at rest (non-colour cue)', () => {
+    const block = blockFor('.forgot-password-link');
+    assert.match(
+        block,
+        /text-decoration:\s*underline\s*;/,
+        'default state must carry a persistent underline so colour is not the only link cue',
+    );
+    assert.doesNotMatch(
+        block,
+        /text-decoration:\s*none\s*;/,
+        'the inline form-help link must not drop its underline in the default state',
+    );
+});
