@@ -166,12 +166,17 @@
     border-radius: var(--sq-sm);
     corner-shape: var(--corner-smoothing);
     cursor: pointer;
-    transition: background var(--dur-fast) var(--ease-out), transform var(--dur) var(--ease-spring);
+    transition: background var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), transform var(--dur) var(--ease-spring);
 }
 
+/* The picker clips with `overflow: hidden` and its grid scrolls under
+   `overflow-y: auto` + `contain: layout paint`; scaling the tile on hover
+   pushed edge/corner glyphs past the clip and made the hovered emoji
+   unreadable. Keep the emphasis with an inset ring that stays inside the
+   36px tile. The press scale shrinks, so it never clips. */
 .emoji-item:hover {
     background: var(--surface-selected);
-    transform: scale(1.12);
+    box-shadow: inset 0 0 0 2px var(--accent);
 }
 
 .emoji-item:active {
