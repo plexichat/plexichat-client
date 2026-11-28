@@ -508,8 +508,18 @@ export async function showCreateThreadModal(parentMessageId=null) {
     // openModal focuses the first focusable control (the X button). The name
     // input is this dialog's primary control, so focus it explicitly.
     modal.querySelector('#thread-name-input').focus();
-    const confirm = modal.querySelector('#thread-create-confirm');
+    // Detach any listener left on the cached modal's button by a previous
+    // open, then keep the LIVE button in `confirm`. The busy state, the
+    // duplicate guard and the listener must all target the element the user
+    // can actually click -- not a detached node replaced below.
+    const staleConfirm = modal.querySelector('#thread-create-confirm');
+    const confirm = staleConfirm.cloneNode(true);
+    staleConfirm.parentNode.replaceChild(confirm, staleConfirm);
     const handler = async () => {
+        // A second click (or repeat activation) while the first create is in
+        // flight must not start a second request. The disabled flag is the
+        // guard because a host/stub can still dispatch a click on the button.
+        if (confirm.disabled) return;
         const name = modal.querySelector('#thread-name-input').value.trim();
         if (!name) {
             flagFieldError('thread-name-input', 'thread-name-error', 'Name required');
@@ -527,12 +537,9 @@ export async function showCreateThreadModal(parentMessageId=null) {
             renderThreadsList(getCachedThreads(channelId));
             if (res.id) openThread(res.id);
         } catch(e){ window.showToast('Failed: '+e.message,'error'); }
-        finally { confirm.disabled=false; confirm.textContent='Create'; confirm.removeEventListener('click', handler); }
+        finally { confirm.disabled=false; confirm.textContent='Create'; }
     };
-    // remove old listener by cloning
-    const newConfirm = confirm.cloneNode(true);
-    confirm.parentNode.replaceChild(newConfirm, confirm);
-    newConfirm.addEventListener('click', handler);
+    confirm.addEventListener('click', handler);
 }
 
 export async function openThread(threadId) {
