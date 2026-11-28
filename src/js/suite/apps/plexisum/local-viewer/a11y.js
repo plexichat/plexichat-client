@@ -48,6 +48,32 @@ export function createAnnouncer(doc = globalThis.document) {
     return wrapper;
 }
 
+/**
+ * True only when `node` is a live, announced programmatic focus target.
+ * The captured opener can be detached by a re-render or hidden with
+ * `aria-hidden`, `[hidden]`, `inert` or `display:none` while the panel is open.
+ */
+function isFocusReturnTarget(node, doc) {
+    if (!node || typeof node.focus !== 'function') return false;
+    if (node.isConnected === false) return false;
+    if (!doc) return true;
+    if (node === doc.body || node === doc.documentElement) return false;
+    if (typeof doc.contains === 'function' && !doc.contains(node)) return false;
+    if (node.disabled === true) return false;
+    if (node.hasAttribute?.('inert') || node.closest?.('[inert]')) return false;
+    if (node.getAttribute?.('aria-hidden') === 'true' || node.closest?.('[aria-hidden="true"]')) return false;
+    if (node.hasAttribute?.('hidden') || node.closest?.('[hidden]')) return false;
+    if (node.style?.display === 'none') return false;
+    return true;
+}
+
+/** First still-connected, visible focusable control in the document body. */
+function defaultFocusFallback(doc, selector) {
+    if (!doc || typeof doc.body?.querySelectorAll !== 'function') return null;
+    const nodes = Array.from(doc.body.querySelectorAll(selector));
+    return nodes.find((node) => isFocusReturnTarget(node, doc)) || null;
+}
+
 /** Keep Tab inside a modal panel and restore focus to the opener on detach. */
 export function trapFocus(panel, doc = globalThis.document) {
     const previous = doc.activeElement;
@@ -82,7 +108,13 @@ export function trapFocus(panel, doc = globalThis.document) {
     doc.addEventListener('keydown', onKeydown);
     return () => {
         doc.removeEventListener('keydown', onKeydown);
-        if (previous && typeof previous.focus === 'function') previous.focus();
+        // Sibling dialogs only restore focus to a still-connected, visible
+        // opener. A re-render can detach the captured opener while the panel
+        // is open; focusing it then drops keyboard focus to <body>. Guard the
+        // opener the same way and fall back to a live control in the body.
+        let target = previous;
+        if (!isFocusReturnTarget(target, doc)) target = defaultFocusFallback(doc, selector);
+        if (target && typeof target.focus === 'function') target.focus();
     };
 }
 
