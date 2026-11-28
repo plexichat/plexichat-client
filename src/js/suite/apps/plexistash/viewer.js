@@ -145,6 +145,7 @@ export function openStashViewer(item, {
     navigationTotal = 0,
 } = {}) {
     if (!item) return { close: () => {} };
+    let navIndex = navigationIndex;
     const restoreFocus = captureFocusReturn();
     const overlay = document.createElement('div');
     overlay.className = 'plexistash-viewer-overlay';
@@ -246,12 +247,21 @@ export function openStashViewer(item, {
             onFullscreen: () => { void toggleFullscreen(body); syncFullscreen(); },
             onPrevious: () => navigate(-1),
             onNext: () => navigate(1),
+            onSelect: (index) => {
+                const target = Number(index);
+                if (!Number.isFinite(target) || target === navIndex) return;
+                navigate(target - navIndex);
+                navIndex = target;
+            },
         });
         fullscreenBtn = controls.element.querySelector('.plexistash-preview-ctrl-fullscreen');
         document.addEventListener('fullscreenchange', syncFullscreen);
         syncFullscreen();
         controls.setNavigation(navigationIndex, navigationTotal);
         controlsWrap.appendChild(controls.element);
+        // The strip is the gallery's assistive-tech surface: focusable, named
+        // thumbnails with an exposed selected state and arrow-key navigation.
+        if (controls.stripElement) controlsWrap.appendChild(controls.stripElement);
         body.append(controlsWrap, stage);
     }
 
@@ -300,6 +310,10 @@ export function openStashViewer(item, {
         }
         const target = event.target;
         if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(String(target.tagName || ''))) return;
+        // The thumbnail strip owns Arrow/Home/End while one of its tabs has
+        // focus; the dialog shortcut layer must not navigate a second time.
+        if (target && typeof target.closest === 'function'
+            && target.closest('.plexistash-preview-thumbstrip')) return;
         const action = resolvePreviewShortcut(event);
         if (!action) return;
         if (action === 'previous' || action === 'next') {
