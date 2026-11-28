@@ -267,12 +267,10 @@ async function loadServerStickersForSettings(serverId) {
         deleteBtn.innerHTML = '<i class="ph ph-trash"></i>';
         deleteBtn.title = 'Delete Sticker';
         deleteBtn.setAttribute('aria-label', 'Delete sticker');
-        deleteBtn.onclick = async (e) => {
+        deleteBtn.onclick = (e) => {
             e.stopPropagation();
-            if (confirm(`Delete sticker "${sticker.name}"?`)) {
-                // Keep the delete control out of the activation path while the
-                // request is in flight; every outcome releases it below.
-                deleteBtn.disabled = true;
+            if (!confirm(`Delete sticker "${sticker.name}"?`)) return;
+            runSingleFlight(deleteBtn, async () => {
                 try {
                     const result = await PlexiAPI.deleteSticker(sticker.id);
                     if (result?.error) {
@@ -280,7 +278,7 @@ async function loadServerStickersForSettings(serverId) {
                         return;
                     }
                     window.showToast('Sticker deleted', 'success');
-                    loadServerStickersForSettings(serverId);
+                    await loadServerStickersForSettings(serverId);
                 } catch (err) {
                     // request() rejects on a transport failure (it only resolves
                     // to {error} for HTTP responses). A bare rejection left the
@@ -288,10 +286,8 @@ async function loadServerStickersForSettings(serverId) {
                     // emoji flows and append the cause to the same error toast.
                     const reason = typeof err?.message === 'string' ? err.message.trim() : '';
                     window.showToast('Failed to delete sticker: ' + (reason || 'request failed'), 'error');
-                } finally {
-                    deleteBtn.disabled = false;
                 }
-            }
+            });
         };
         
         item.appendChild(img);
@@ -381,6 +377,31 @@ function makeBoundedKeys(items, idOf) {
     });
 }
 
+// Async settings actions (sticker delete, bot removal, request review) must be
+// single-shot while their request is in flight. A rapid double-click used to
+// reissue the same network request with no acknowledgement. Fence the whole
+// activation on the clicked control and expose the busy state through both
+// `disabled` and `aria-busy`; release both on success, error and rejection.
+// The action starts synchronously so the request fires on the same click.
+function runSingleFlight(btn, action) {
+    if (btn.dataset.actionInFlight === 'true') return;
+    btn.dataset.actionInFlight = 'true';
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+    let outcome;
+    try {
+        outcome = action();
+    } catch (err) {
+        outcome = Promise.reject(err);
+    }
+    const release = () => {
+        delete btn.dataset.actionInFlight;
+        btn.disabled = false;
+        btn.removeAttribute('aria-busy');
+    };
+    Promise.resolve(outcome).then(release, release);
+}
+
 // A successful bot-list mutation rebuilds the list via loadServerBots(), which
 // detaches the clicked action button. Remember whether it held focus and the
 // row slot it occupied, then move focus to the action button that slides into
@@ -431,10 +452,11 @@ function renderServerBotsList(serverId, bots) {
                 '</div>' +
             '</div>';
             const item = template.content.firstElementChild;
-            item.querySelector('.remove-bot-btn').addEventListener('click', async function() {
+            item.querySelector('.remove-bot-btn').addEventListener('click', function() {
                 const btn = this;
-                const appId = item.dataset.appId;
-                if (confirm('Remove this bot from the server?')) {
+                if (!confirm('Remove this bot from the server?')) return;
+                runSingleFlight(btn, async () => {
+                    const appId = item.dataset.appId;
                     // loadServerBots() detaches this button; remember focus and
                     // its slot so the rebuild can restore a live focus target.
                     const hadFocus = document.activeElement === btn;
@@ -451,7 +473,7 @@ function renderServerBotsList(serverId, bots) {
                         await loadServerBots(serverId);
                         refocusBotAction(list, hadFocus, slot, '.bot-item', '.remove-bot-btn');
                     }
-                }
+                });
             });
             return item;
         },
@@ -488,45 +510,49 @@ function renderBotRequestsList(serverId, requests) {
                 '</div>' +
             '</div>';
             const item = template.content.firstElementChild;
-            item.querySelector('.approve-request-btn').addEventListener('click', async function() {
+            item.querySelector('.approve-request-btn').addEventListener('click', function() {
                 const btn = this;
-                const reqId = item.dataset.reqId;
-                const hadFocus = document.activeElement === btn;
-                const list = document.getElementById('server-bot-requests-list');
-                const row = btn.closest('.bot-request-item');
-                const slot = row && list
-                    ? Array.prototype.indexOf.call(list.querySelectorAll('.bot-request-item'), row)
-                    : -1;
-                const buttonSelector = btn.matches('.approve-request-btn')
-                    ? '.approve-request-btn' : '.deny-request-btn';
-                const result = await PlexiAPI.reviewBotRequest(serverId, reqId, true, '');
-                if (result && result.error) {
-                    window.showToast('Failed to approve request', 'error');
-                } else {
-                    window.showToast('Request approved', 'success');
-                    await loadServerBots(serverId);
-                    refocusBotAction(list, hadFocus, slot, '.bot-request-item', buttonSelector);
-                }
+                runSingleFlight(btn, async () => {
+                    const reqId = item.dataset.reqId;
+                    const hadFocus = document.activeElement === btn;
+                    const list = document.getElementById('server-bot-requests-list');
+                    const row = btn.closest('.bot-request-item');
+                    const slot = row && list
+                        ? Array.prototype.indexOf.call(list.querySelectorAll('.bot-request-item'), row)
+                        : -1;
+                    const buttonSelector = btn.matches('.approve-request-btn')
+                        ? '.approve-request-btn' : '.deny-request-btn';
+                    const result = await PlexiAPI.reviewBotRequest(serverId, reqId, true, '');
+                    if (result && result.error) {
+                        window.showToast('Failed to approve request', 'error');
+                    } else {
+                        window.showToast('Request approved', 'success');
+                        await loadServerBots(serverId);
+                        refocusBotAction(list, hadFocus, slot, '.bot-request-item', buttonSelector);
+                    }
+                });
             });
-            item.querySelector('.deny-request-btn').addEventListener('click', async function() {
+            item.querySelector('.deny-request-btn').addEventListener('click', function() {
                 const btn = this;
-                const reqId = item.dataset.reqId;
-                const hadFocus = document.activeElement === btn;
-                const list = document.getElementById('server-bot-requests-list');
-                const row = btn.closest('.bot-request-item');
-                const slot = row && list
-                    ? Array.prototype.indexOf.call(list.querySelectorAll('.bot-request-item'), row)
-                    : -1;
-                const buttonSelector = btn.matches('.approve-request-btn')
-                    ? '.approve-request-btn' : '.deny-request-btn';
-                const result = await PlexiAPI.reviewBotRequest(serverId, reqId, false, 'Denied by admin');
-                if (result && result.error) {
-                    window.showToast('Failed to deny request', 'error');
-                } else {
-                    window.showToast('Request denied', 'success');
-                    await loadServerBots(serverId);
-                    refocusBotAction(list, hadFocus, slot, '.bot-request-item', buttonSelector);
-                }
+                runSingleFlight(btn, async () => {
+                    const reqId = item.dataset.reqId;
+                    const hadFocus = document.activeElement === btn;
+                    const list = document.getElementById('server-bot-requests-list');
+                    const row = btn.closest('.bot-request-item');
+                    const slot = row && list
+                        ? Array.prototype.indexOf.call(list.querySelectorAll('.bot-request-item'), row)
+                        : -1;
+                    const buttonSelector = btn.matches('.approve-request-btn')
+                        ? '.approve-request-btn' : '.deny-request-btn';
+                    const result = await PlexiAPI.reviewBotRequest(serverId, reqId, false, 'Denied by admin');
+                    if (result && result.error) {
+                        window.showToast('Failed to deny request', 'error');
+                    } else {
+                        window.showToast('Request denied', 'success');
+                        await loadServerBots(serverId);
+                        refocusBotAction(list, hadFocus, slot, '.bot-request-item', buttonSelector);
+                    }
+                });
             });
             return item;
         },
