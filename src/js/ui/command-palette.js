@@ -9,6 +9,7 @@
 
 import { createDialog } from './dialog.js';
 import { createCommandPaletteDebouncer } from './command-palette-debounce.js';
+import { toAriaKeyShortcuts } from './shortcut-aria.js';
 
 /**
  * Score a fuzzy subsequence match. Higher is better; -1 means no match.
@@ -215,6 +216,10 @@ option.setAttribute('aria-selected', 'false');
                     shortcut.setAttribute('aria-hidden', 'true');
                     shortcut.textContent = command.shortcut;
                     option.appendChild(shortcut);
+                    // The visible glyph is aria-hidden, so the option itself
+                    // must expose the shortcut semantically to assistive tech.
+                    const ariaKeys = toAriaKeyShortcuts(command.shortcut);
+                    if (ariaKeys) option.setAttribute('aria-keyshortcuts', ariaKeys);
                 }
 
                 if (!command.disabled) {
