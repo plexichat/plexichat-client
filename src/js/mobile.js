@@ -199,6 +199,11 @@ var MobileManager = window.MobileManager || {
             mobileNav.style.transform = 'translateY(100%)';
             mobileNav.style.opacity = '0';
             mobileNav.style.pointerEvents = 'none';
+            // The bar is painted off-screen and transparent but its native
+            // <button> children stay in the tab order; pointer-events alone
+            // does not stop keyboard focus. Mark the hidden container inert
+            // so tabbing from the composer cannot land on invisible controls.
+            mobileNav.setAttribute('inert', '');
         }
 
         // Ensure the input area gets enough bottom padding so it sits
@@ -245,6 +250,7 @@ var MobileManager = window.MobileManager || {
             mobileNav.style.transform = '';
             mobileNav.style.opacity = '';
             mobileNav.style.pointerEvents = '';
+            mobileNav.removeAttribute('inert');
         }
         if (inputContainer) {
             inputContainer.style.paddingBottom = '';
