@@ -8,6 +8,16 @@
     display: none;
 }
 
+/* The mobile header label is a plain paragraph so the settings document
+   outline starts at its sr-only h1. Mirror the previous h3 type scale to keep
+   the visible label pixel-identical. */
+.settings-mobile-title {
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-tight);
+    color: var(--text-primary);
+}
+
 /* ==================== Section Header ====================
    Applications is the only settings section whose heading carries a subtitle
    inside a wrapper rather than a bare heading. Sibling sections get their
