@@ -5,6 +5,65 @@
  * documentation surface stay in sync. Activation is kept separate from the
  * shell so the trigger rules can be unit-tested.
  */
+// ---- Focus return ---------------------------------------------------------
+//
+// The shortcut overlay is a dialog: dismissing it must never strand keyboard
+// focus on <body>. Its sibling command palette validates the opener and falls
+// back to a live control; apply the same guard here.
+
+const FOCUS_RETURN_SELECTOR = [
+    'a[href]',
+    'button:not([disabled])',
+    'input:not([disabled]):not([type="hidden"])',
+    'select:not([disabled])',
+    'textarea:not([disabled])',
+    '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
+/** True only for a still-connected, visible programmatic focus target. */
+function isFocusReturnTarget(node, doc) {
+    if (!node || typeof node.focus !== 'function') return false;
+    if (node.isConnected === false) return false;
+    if (!doc) return true;
+    if (node === doc.body || node === doc.documentElement) return false;
+    if (typeof doc.contains === 'function' && !doc.contains(node)) return false;
+    if (typeof node.disabled === 'boolean' && node.disabled) return false;
+    if (typeof node.hasAttribute === 'function' && node.hasAttribute('inert')) return false;
+    if (typeof node.closest === 'function' && node.closest('[inert]')) return false;
+    if (typeof node.getAttribute === 'function' && node.getAttribute('aria-hidden') === 'true') return false;
+    if (typeof node.closest === 'function' && node.closest('[aria-hidden="true"]')) return false;
+    if (typeof node.hasAttribute === 'function' && node.hasAttribute('hidden')) return false;
+    if (typeof node.closest === 'function' && node.closest('[hidden]')) return false;
+    if (node.style && node.style.display === 'none') return false;
+    return true;
+}
+
+/** First still-connected visible body control outside the closing overlay. */
+function firstVisibleBodyControl(doc, exclude) {
+    if (!doc || !doc.body || typeof doc.body.querySelectorAll !== 'function') return null;
+    const nodes = Array.from(doc.body.querySelectorAll(FOCUS_RETURN_SELECTOR));
+    return nodes.find((node) => {
+        if (exclude && typeof exclude.contains === 'function' && exclude.contains(node)) return false;
+        return isFocusReturnTarget(node, doc);
+    }) || null;
+}
+
+/**
+ * Resolve where focus lands when the shortcut overlay is dismissed. A
+ * re-render can detach or hide the opener while the overlay is open; handing
+ * focus to that stale node strands keyboard users on <body>. In that case fall
+ * back to the first still-connected visible control in the document body,
+ * excluding the overlay itself. Mirrors the sibling command palette.
+ *
+ * @param {HTMLElement|null} opener
+ * @param {Document|null} doc
+ * @param {HTMLElement|null} [container] closing overlay, excluded from fallback
+ * @returns {HTMLElement|null}
+ */
+export function resolveShortcutFocusTarget(opener, doc, container = null) {
+    if (isFocusReturnTarget(opener, doc)) return opener;
+    return firstVisibleBodyControl(doc, container);
+}
 
 export const SUITE_SHORTCUTS = Object.freeze([
     { id: 'palette', keys: 'Ctrl / Cmd + K', label: 'Open the command palette', group: 'Global' },
@@ -112,10 +171,16 @@ export function createShortcutOverlay({
         if (!isOpen) return;
         isOpen = false;
         root.classList.add('hidden');
-        if (restoreFocus && previousFocus && typeof previousFocus.focus === 'function') {
-            previousFocus.focus();
+        if (restoreFocus) {
+            // Validate the opener: a detached / disabled / inert / hidden node
+            // cannot receive focus. Fall back to a still-connected visible
+            // control outside this overlay instead of dropping focus to <body>.
+            const target = resolveShortcutFocusTarget(previousFocus, doc, root);
+            previousFocus = null;
+            if (target && typeof target.focus === 'function') target.focus();
+        } else {
+            previousFocus = null;
         }
-        previousFocus = null;
     };
     const doOpen = () => {
         if (isOpen) return;
