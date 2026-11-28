@@ -710,6 +710,7 @@ export function installFormattingPanels(ctx) {
             testLabel.appendChild(testInput);
             const result = document.createElement('div');
             result.className = 'plexisum-val-result';
+            result.id = 'plexisum-val-test-result';
             result.setAttribute('role', 'status');
             preview.append(testLabel, result);
             body.appendChild(preview);
@@ -757,6 +758,17 @@ export function installFormattingPanels(ctx) {
                 result.classList.toggle('is-valid', outcome.valid);
                 result.classList.toggle('is-invalid', !outcome.valid);
                 testInput.setAttribute('aria-invalid', outcome.valid ? 'false' : 'true');
+                // A rejected preview value used to be flagged invalid while
+                // its visible reason stayed in an unassociated status node.
+                // Make the reason part of the input's accessible description
+                // while it fails, and drop the link once it passes. Keep any
+                // caller-supplied description tokens intact.
+                const description = (testInput.getAttribute('aria-describedby') || '')
+                    .split(/\s+/)
+                    .filter((token) => token && token !== result.id);
+                if (!outcome.valid) description.push(result.id);
+                if (description.length) testInput.setAttribute('aria-describedby', description.join(' '));
+                else testInput.removeAttribute('aria-describedby');
                 renderFormError();
             };
             const form = panel.querySelector('.plexisum-validation-form');
