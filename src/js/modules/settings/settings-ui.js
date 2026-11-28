@@ -187,6 +187,7 @@ function setupDeleteAccount() {
     deleteBtn.addEventListener('click', () => {
         form.reset();
         if (error) error.textContent = '';
+        clearFieldError('delete-password', 'delete-account-error');
         if (twofaGroup) {
             const user = window.currentUser || window.AppState?.currentUser || null;
             twofaGroup.style.display = user?.totp_enabled ? 'block' : 'none';
@@ -206,6 +207,9 @@ function setupDeleteAccount() {
         submitBtn.setAttribute('aria-busy', 'true');
         submitBtn.textContent = 'Scheduling Deletion...';
         if (error) error.textContent = '';
+        // A retry must not keep the password flagged invalid or described by
+        // a stale error from the previous failed attempt.
+        clearFieldError('delete-password', 'delete-account-error');
 
         try {
             const result = await PlexiAPI.deleteAccount(password, code || null);
@@ -213,7 +217,12 @@ function setupDeleteAccount() {
                 let errorMsg = result.error.message;
                 if (result.error.code === 401) errorMsg = 'Invalid password or 2FA code';
                 else if (result.error.code === 400) errorMsg = 'Validation failed: ' + result.error.message;
-                if (error) error.textContent = errorMsg;
+                // Validation failures belong to the credential field: flag
+                // it, link the alert via aria-describedby, announce and move
+                // focus there instead of leaving focus on the submit button.
+                // The sibling delete form (settings/account/delete.js) and
+                // the other forms in this module use the same contract.
+                flagFieldError('delete-password', 'delete-account-error', errorMsg);
                 submitBtn.disabled = false;
                 submitBtn.removeAttribute('aria-busy');
                 submitBtn.textContent = 'Confirm Deletion';
@@ -226,7 +235,7 @@ function setupDeleteAccount() {
                 }, 2000);
             }
         } catch {
-            if (error) error.textContent = 'Failed to schedule deletion.';
+            flagFieldError('delete-password', 'delete-account-error', 'Failed to schedule deletion.');
             submitBtn.disabled = false;
             submitBtn.removeAttribute('aria-busy');
             submitBtn.textContent = 'Confirm Deletion';
