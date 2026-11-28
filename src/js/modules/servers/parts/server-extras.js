@@ -258,12 +258,27 @@ async function loadServerStickersForSettings(serverId) {
         deleteBtn.onclick = async (e) => {
             e.stopPropagation();
             if (confirm(`Delete sticker "${sticker.name}"?`)) {
-                const result = await PlexiAPI.deleteSticker(sticker.id);
-                if (result?.error) {
-                    window.showToast('Failed to delete sticker: ' + (result.error.message || 'request failed'), 'error');
-                    return;
+                // Keep the delete control out of the activation path while the
+                // request is in flight; every outcome releases it below.
+                deleteBtn.disabled = true;
+                try {
+                    const result = await PlexiAPI.deleteSticker(sticker.id);
+                    if (result?.error) {
+                        window.showToast('Failed to delete sticker: ' + (result.error.message || 'request failed'), 'error');
+                        return;
+                    }
+                    window.showToast('Sticker deleted', 'success');
+                    loadServerStickersForSettings(serverId);
+                } catch (err) {
+                    // request() rejects on a transport failure (it only resolves
+                    // to {error} for HTTP responses). A bare rejection left the
+                    // user with no announced reason; mirror the server-icon and
+                    // emoji flows and append the cause to the same error toast.
+                    const reason = typeof err?.message === 'string' ? err.message.trim() : '';
+                    window.showToast('Failed to delete sticker: ' + (reason || 'request failed'), 'error');
+                } finally {
+                    deleteBtn.disabled = false;
                 }
-                loadServerStickersForSettings(serverId);
             }
         };
         
