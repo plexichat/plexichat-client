@@ -777,6 +777,7 @@
 .plexisum-data-table thead th {
     position: sticky;
     top: 0;
+    z-index: var(--z-sticky);
     background: var(--bg-secondary);
     color: var(--text-secondary);
     font-weight: 600;
