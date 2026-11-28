@@ -69,7 +69,7 @@
 .toast.is-leaving {
     opacity: 0;
     transform: translateX(12px);
-    transition: opacity 0.2s ease, transform 0.2s ease;
+    transition: opacity var(--transition), transform var(--transition);
     pointer-events: none;
 }
 
