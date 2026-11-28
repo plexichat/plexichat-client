@@ -1828,3 +1828,18 @@ mark.plexisuite-search-match {
     color: var(--text-muted);
     transform: none;
 }
+
+/* ----- Forced-colors: keep the selected view-mode filter distinguishable ---
+   `.is-active` marks the chosen Grid/List view with an author `--accent` fill,
+   a hard-coded ink and an inset box-shadow bar. forced-colors collapses author
+   colours onto the system Canvas/CanvasText pair and forces box-shadow to none,
+   so both buttons render identically and the selection disappears. Redraw the
+   selected chip with the Highlight / HighlightText system pair plus a CanvasText
+   edge; the normal theme and its inset bar are left untouched. */
+@media (forced-colors: active) {
+    .plexisuite-view-toggle-btn.is-active {
+        background: Highlight;
+        color: HighlightText;
+        border: 2px solid CanvasText;
+    }
+}
