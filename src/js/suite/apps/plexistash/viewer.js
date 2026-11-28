@@ -21,7 +21,7 @@ import {
     resolvePreviewShortcut,
     toggleFullscreen,
 } from './preview-controls.js';
-import { attachFocusTrap } from './focus-trap.js';
+import { attachFocusTrap, captureFocusReturn } from './focus-trap.js';
 import { inertDialogSiblings } from '../../../ui/dialog-inert.js';
 
 // Opening a second file preview while the first is still resolving leaves two
@@ -145,6 +145,7 @@ export function openStashViewer(item, {
     navigationTotal = 0,
 } = {}) {
     if (!item) return { close: () => {} };
+    const restoreFocus = captureFocusReturn();
     const overlay = document.createElement('div');
     overlay.className = 'plexistash-viewer-overlay';
     overlay.setAttribute('role', 'presentation');
@@ -288,6 +289,7 @@ export function openStashViewer(item, {
             void document.exitFullscreen?.().catch?.(() => {});
         }
         overlay.remove();
+        restoreFocus();
     }
 
     function onKeydown(event) {

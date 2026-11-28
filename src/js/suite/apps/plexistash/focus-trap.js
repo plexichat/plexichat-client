@@ -88,6 +88,37 @@ export function attachFocusTrap(root, { onEscape } = {}) {
 }
 
 /**
+ * Capture the element focused before an ad-hoc dialog opened so closing the
+ * dialog can hand keyboard focus back to its opener.
+ *
+ * The PlexiStash viewer moves focus into the dialog on open and traps Tab
+ * inside it, but dismissal used to remove the focused node along with the
+ * overlay: activeElement fell back to <body> and keyboard / screen-reader
+ * users were stranded at the top of the page. Capture the opener BEFORE focus
+ * moves in, then call the returned function on every close path (Escape, close
+ * button, overlay click).
+ *
+ * The restore is idempotent and refuses to focus a stale (detached) opener or
+ * one still marked inert / aria-hidden.
+ *
+ * @returns {() => void}
+ */
+export function captureFocusReturn() {
+    const doc = typeof document !== 'undefined' ? document : null;
+    const opener = doc ? doc.activeElement : null;
+    let restored = false;
+    return () => {
+        if (restored) return;
+        restored = true;
+        if (!opener || typeof opener.focus !== 'function') return;
+        if (doc && opener === doc.body) return;
+        if (doc && typeof doc.contains === 'function' && !doc.contains(opener)) return;
+        if (opener.hasAttribute?.('inert') || opener.getAttribute?.('aria-hidden') === 'true') return;
+        opener.focus();
+    };
+}
+
+/**
  * Move focus to the first focusable control in ``root`` (or the root itself).
  * @param {HTMLElement} root
  */
