@@ -50,7 +50,7 @@ test('the aria-labelledby target is the real visible h2, not a detached string',
 test('sibling PlexiSum dialogs resolve their names from visible headings too', () => {
   assert.ok(PANELS.includes("dialog.setAttribute('aria-labelledby', heading.id);"),
     'sibling dialog is labelled by its heading');
-  assert.ok(PANELS.includes('heading.id = `plexisum-dialog-title-++dialogTitleSeq`;'),
+  assert.ok(PANELS.includes('heading.id = `plexisum-dialog-title-${++dialogTitleSeq}`;'),
     'sibling heading carries the label id');
   assert.ok(PANELS.includes("heading.textContent = title || '';"),
     'sibling label target has visible text');
