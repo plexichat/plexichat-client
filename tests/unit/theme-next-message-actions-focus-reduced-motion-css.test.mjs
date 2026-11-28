@@ -85,8 +85,10 @@ test('the focus reveal has no authored visible state outside the reduced-motion 
 test('actions-pop is the sole visible state for the keyboard reveal', () => {
     const revealAt = MESSAGES.indexOf('.message:hover .message-actions,');
     assert.ok(revealAt !== -1, 'messages.css must carry the hover/focus reveal rule');
+    const revealOpen = MESSAGES.indexOf('{', revealAt);
+    const revealSelector = MESSAGES.slice(revealAt, revealOpen);
     const reveal = balanced(MESSAGES, revealAt);
-    assert.match(reveal, /\.message:focus-within \.message-actions/);
+    assert.match(revealSelector, /\.message:focus-within \.message-actions/);
     assert.match(reveal, /animation:\s*actions-pop\b/);
     assert.doesNotMatch(reveal, /opacity:\s*1\b/, 'no visible paint in the reveal rule itself');
     const frames = blockFrom(MESSAGES, '@keyframes actions-pop');
