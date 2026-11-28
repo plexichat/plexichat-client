@@ -816,39 +816,55 @@ function openServerSettings(server) {
         
         // Server icon upload
         const iconInput = modal.querySelector('#server-icon-input');
-        modal.querySelector('#change-server-icon-btn')?.addEventListener('click', () => iconInput?.click());
+        const changeIconBtn = modal.querySelector('#change-server-icon-btn');
+        changeIconBtn?.addEventListener('click', () => iconInput?.click());
         iconInput?.addEventListener('change', async (e) => {
             const file = e.target.files[0];
             if (!file) return;
-            
+
             if (file.size > 5 * 1024 * 1024) {
                 window.showToast('Icon must be less than 5MB', 'error');
+                iconInput.value = '';
                 return;
             }
-            
+
             const serverId = modal.dataset.serverId;
-            const result = await PlexiAPI.uploadServerIcon(serverId, file);
-            if (result.error) {
-                window.showToast('Failed to upload icon: ' + result.error.message, 'error');
-            } else {
-                window.showToast('Server icon updated!', 'success');
-                const cacheBust = Date.now();
-                // Update sidebar icon
-                const sidebarItem = document.querySelector(`.server-item[data-server-id="${escapeCssSelector(serverId)}"]`);
-                if (sidebarItem) {
-                    loadServerIconByServerId(sidebarItem, serverId, cacheBust);
+            // Keep the change control out of the activation path while the
+            // upload is in flight; every outcome releases it below.
+            if (changeIconBtn) changeIconBtn.disabled = true;
+            try {
+                const result = await PlexiAPI.uploadServerIcon(serverId, file);
+                if (result.error) {
+                    window.showToast('Failed to upload icon: ' + (result.error.message || 'request failed'), 'error');
+                } else {
+                    window.showToast('Server icon updated!', 'success');
+                    const cacheBust = Date.now();
+                    // Update sidebar icon
+                    const sidebarItem = document.querySelector(`.server-item[data-server-id="${escapeCssSelector(serverId)}"]`);
+                    if (sidebarItem) {
+                        loadServerIconByServerId(sidebarItem, serverId, cacheBust);
+                    }
+                    // Update preview in modal
+                    const preview = document.getElementById('server-icon-preview');
+                    if (preview) {
+                        loadServerIconByServerId(preview, serverId, cacheBust);
+                    }
+                    // Update global state after a short delay to ensure DB sync
+                    setTimeout(() => window.loadServers(), 500);
                 }
-                // Update preview in modal
-                const preview = document.getElementById('server-icon-preview');
-                if (preview) {
-                    loadServerIconByServerId(preview, serverId, cacheBust);
-                }
-                // Update global state after a short delay to ensure DB sync
-                setTimeout(() => window.loadServers(), 500);
+            } catch (err) {
+                // request() throws on a transport failure (it only resolves to
+                // {error} for HTTP responses). A bare rejection left the user
+                // with no announced reason; mirror the avatar flow and append
+                // the underlying cause to the same assertive error toast.
+                const reason = typeof err?.message === 'string' ? err.message.trim() : '';
+                window.showToast('Failed to upload icon: ' + (reason || 'request failed'), 'error');
+            } finally {
+                if (changeIconBtn) changeIconBtn.disabled = false;
+                iconInput.value = '';
             }
-            iconInput.value = '';
         });
-        
+
         // Channel settings save button
         modal.querySelector('#save-channel-settings-btn')?.addEventListener('click', async () => {
             const serverId = modal.dataset.serverId;
