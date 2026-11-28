@@ -319,6 +319,21 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
     background: var(--bg-hover);
 }
 
+/* Keyboard focus for the readers-list rows. In message-ui.js each
+   `.reader-item` is a focusable custom control (role="button", tabindex="0")
+   whose pointer affordance is the `:hover` fill plus `cursor: pointer`. It had
+   no component-level `:focus-visible` rule of its own, so the token-backed
+   layered ring used by the other button-like rows was missing.
+   `box-shadow: var(--focus-ring)` is layout-neutral: the flex row and its 32px
+   avatar keep their geometry. `outline: none` overrides the normal-theme
+   global outline at this specificity; in forced-colors the global
+   `:focus-visible` rule (!important, CanvasText) still wins once box-shadows
+   are stripped. */
+.reader-item:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
 .reader-avatar {
     width: 32px;
     height: 32px;
