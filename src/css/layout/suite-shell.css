@@ -55,6 +55,10 @@
     gap: var(--space-sm);
     padding: var(--space-md) var(--space-sm);
     border-right: 1px solid var(--border);
+    /* The primary rail carries navigation ink/controls over a 92% glass
+       wash. Keep an opaque token fill first; the translucent declaration
+       wins where supported, so the normal design is unchanged. */
+    background: var(--bg-secondary);
     background: color-mix(in srgb, var(--bg-secondary) 92%, transparent);
 }
 
