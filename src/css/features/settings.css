@@ -879,7 +879,7 @@
 
 .settings-help-link {
     color: var(--accent-ink);
-    text-decoration: none;
+    text-decoration: underline;
     font-size: var(--text-xs);
     margin-left: var(--space-xs);
 }

@@ -59,3 +59,17 @@ test('help link hover keeps the underline and adds the ink-hover cue', () => {
         'hover must shift to the link-ink-hover token like global a:hover',
     );
 });
+
+test('inline help link keeps a persistent underline at rest (non-colour cue)', () => {
+    const block = blockFor('.settings-help-link');
+    assert.match(
+        block,
+        /text-decoration:\s*underline\s*;/,
+        'default state must carry a persistent underline so colour is not the only link cue',
+    );
+    assert.doesNotMatch(
+        block,
+        /text-decoration:\s*none\s*;/,
+        'the inline body-text link must not drop its underline in the default state',
+    );
+});
