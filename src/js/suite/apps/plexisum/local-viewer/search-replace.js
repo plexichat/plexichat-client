@@ -500,9 +500,22 @@ export function renderSearchReplacePanel({
     replaceAll.addEventListener('click', () => {
         onReplace?.(currentMatches, replace.value, getOptions(), { all: true });
     });
-    close.addEventListener('click', () => {
+    // The × button and Escape must share one close path: remove the panel and
+    // notify the caller exactly once. Sibling local-viewer overlays (the export
+    // dialog, shortcut help and the shared createDialog helper) are all
+    // Escape-dismissible, but this role="dialog" panel only had the × control,
+    // so keyboard users had to Tab back to it to dismiss. Escape is ignored
+    // while a modifier is held so it never steals a browser/app shortcut.
+    function closePanel() {
         panel.remove();
         onClose?.();
+    }
+    close.addEventListener('click', closePanel);
+    panel.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+        event.preventDefault();
+        closePanel();
     });
     find.addEventListener('keydown', (event) => {
         if (event.key === 'Enter') {
