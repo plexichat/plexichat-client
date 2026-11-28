@@ -373,3 +373,26 @@
         outline-offset: -2px;
     }
 }
+
+/* ==================== Friends list load error / retry ==================== */
+/* renderFriendsListNow() paints a terminal load-failure panel into
+   #channel-list with only `.empty-state .friend-list-error` and a
+   `.friend-list-retry` button. With no rule of its own the failure copy
+   inherited the muted empty-state ink used by "No pending friend requests" /
+   "No blocked users", so a failed fetch read as an ordinary empty list with no
+   recovery affordance. Give the panel themed error ink and let Retry sit at
+   the start of the stacked column; the shared empty-state layout and button
+   styling stay untouched. */
+.friend-list-error {
+    color: var(--error);
+}
+
+.friend-list-error p {
+    margin: 0;
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+}
+
+.friend-list-retry {
+    align-self: flex-start;
+}

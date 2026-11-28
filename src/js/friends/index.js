@@ -125,10 +125,17 @@ export async function loadRelationships() {
     const result = await PlexiAPI.getRelationships();
     if (result.error) {
         if (AppState.relationships.length === 0) {
+            // Nothing cached to render: flag the failure so the sidebar paints
+            // a retryable error instead of the honest "nothing here" states,
+            // which would read as "you have no friends".
+            friendListLoadFailed = true;
+            window.renderFriendsList();
             window.showToast('Failed to load relationships', 'error');
         }
         return;
     }
+    // A real snapshot supersedes any earlier failure, including an empty one.
+    friendListLoadFailed = false;
 
     const fetched = Array.isArray(result) ? result : [];
     AppState.relationships = mergeRelationshipSnapshot(
@@ -162,6 +169,15 @@ export const FRIEND_SECTION_ROW_CAP = 100;
  */
 let friendsRenderFrame = null;
 
+// A failed REST load is not an empty roster. When getRelationships() fails
+// without any cached relationships to fall back on, renderFriendsListNow()
+// must offer a retry rather than the "No pending friend requests" / "No
+// blocked users" empty states, which present a network failure as "no
+// friends". Cleared on a successful fetch (and whenever real roster data
+// arrives) so an error -> loaded transition is never treated as an unchanged
+// empty list.
+let friendListLoadFailed = false;
+
 export function renderFriendsList() {
     // Relationship, presence and live-update events can arrive in bursts;
     // coalesce them into one rebuild per frame.
@@ -175,6 +191,27 @@ export function renderFriendsList() {
 function renderFriendsListNow() {
     const list = document.getElementById('channel-list');
     if (!list) return;
+
+    // A terminal load failure is not an empty roster. Paint a retryable alert
+    // before the memoized rebuild below so a failed relationships fetch is
+    // never shown as "No pending friend requests" / "No blocked users". A real
+    // roster (from cache, a successful fetch or a gateway event) clears the
+    // failure and is rendered honestly instead.
+    const hasRoster = (Array.isArray(AppState.relationships) && AppState.relationships.length > 0) ||
+        (Array.isArray(AppState.dmChannels) && AppState.dmChannels.length > 0);
+    if (hasRoster) friendListLoadFailed = false;
+    if (friendListLoadFailed && !hasRoster) {
+        if (list._friendListErrorRenderKey !== 'failed') {
+            // Drop the normal fingerprint so the next successful load rebuilds
+            // the strip even though the roster is still empty.
+            list._friendListRenderFingerprint = null;
+            list.innerHTML = '<div class="empty-state friend-list-error" role="alert"><p>Could not load friends.</p><button type="button" class="btn btn-secondary friend-list-retry" aria-label="Retry loading friends">Retry</button></div>';
+            list.querySelector('.friend-list-retry')?.addEventListener('click', () => { void window.loadRelationships(); });
+            list._friendListErrorRenderKey = 'failed';
+        }
+        return;
+    }
+    list._friendListErrorRenderKey = null;
 
     // renderFriendsList is a hot path: relationship, DM, live-update and
     // load events can all schedule it, and an unchanged roster would otherwise
