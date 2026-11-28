@@ -244,6 +244,11 @@ export async function handleAddPasskey(e) {
         } else {
             errorDiv.textContent = err.message || 'Failed to add passkey';
         }
+        // Mirror the rejected async registration into the shared field-error
+        // contract: flag the offending control, link + announce the visible
+        // message, move focus there, and clear everything on first correction,
+        // exactly like the client-side empty-name path above.
+        flagFieldError('passkey-device-name', 'add-passkey-error', errorDiv.textContent);
     } finally {
         submitBtn.disabled = false;
         submitBtn.textContent = 'Continue';
