@@ -67,6 +67,16 @@ init() {
      },
 
 async joinChannel(channelId) {
+        // The join spans an ICE fetch and the microphone permission prompt, so
+        // a double click (or two channels clicked in quick succession) used to
+        // open two parallel joins: two getUserMedia prompts and two racing
+        // VOICE_CONNECT frames. The attempt control must stay busy until the
+        // in-flight attempt settles; ignore overlapping requests instead of
+        // stacking them.
+        if (this._joinInProgress) {
+            return;
+        }
+
         if (this.currentChannelId === channelId) {
             return;
         }
