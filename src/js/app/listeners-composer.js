@@ -16,11 +16,38 @@ import { wireInviteCopy } from './invite-copy.js';
 import { saveDraft, clearDraft } from './composer-drafts.js';
 import { describeInviteError, takeJoinError } from '../modules/servers/invite-error.js';
 import { flagFieldError, clearFieldError } from './form-field-errors.js';
+import { createCreationDraftGuard } from './creation-draft.js';
 
 
+
+/**
+ * Arm an unsaved-draft veto on a static creation dialog. Every dismissal path
+ * -- the shared Escape / overlay / [data-close] handlers and programmatic
+ * closes -- funnels through closeModal(), which consults `_mayClose`, so one
+ * veto here protects them all. Typing or changing any form control raises the
+ * flag; it is cleared on a confirmed discard and on a successful create.
+ */
+function armCreationDraftGuard(modalId, formId) {
+  const modal = document.getElementById(modalId);
+  const form = document.getElementById(formId);
+  if (!modal || !form) return null;
+
+  const guard = createCreationDraftGuard();
+  modal._creationDraftGuard = guard;
+  form.addEventListener('input', guard.markDirty);
+  form.addEventListener('change', guard.markDirty);
+  modal._mayClose = () => guard.mayClose((message) => window.confirm?.(message));
+  return guard;
+}
 
 export function setupComposerListeners() {
   console.log("Setting up event listeners...");
+
+  // The Edit Profile dialog has its own unsaved-draft veto; these two
+  // static creation forms did not, so Escape / overlay / Cancel silently
+  // dropped a typed server or channel name.
+  armCreationDraftGuard('create-server-modal', 'create-server-form');
+  armCreationDraftGuard('create-channel-modal', 'create-channel-form');
 
   // Robust handling for the message input "+" button
   const specialBtn = document.getElementById("special-create-btn");
@@ -88,6 +115,12 @@ export function setupComposerListeners() {
   document
     .getElementById("back-to-add-server")
     ?.addEventListener("click", () => {
+      // Back dismisses the create-server dialog too. If the user cancels
+      // the warning, stay here instead of stacking the chooser on top of a
+      // still-open dialog. A true result already cleared the guard, so
+      // closeModal() will not ask again.
+      const guard = document.getElementById("create-server-modal")?._creationDraftGuard;
+      if (guard && !guard.mayClose((message) => window.confirm?.(message))) return;
       window.closeModal("create-server-modal");
       window.openModal("add-server-modal");
     });
@@ -155,6 +188,8 @@ export function setupComposerListeners() {
       try {
         const result = await window.createServer(name, description || null, template);
         if (result) {
+          // Persisted: clear the guard before the shared close consults it.
+          document.getElementById("create-server-modal")?._creationDraftGuard?.clear();
           window.closeModal("create-server-modal");
           // Reset form including template selection
           e.target.reset();
@@ -259,6 +294,7 @@ export function setupComposerListeners() {
       }
 
       if (result) {
+        document.getElementById("create-channel-modal")?._creationDraftGuard?.clear();
         window.closeModal("create-channel-modal");
       }
     });
