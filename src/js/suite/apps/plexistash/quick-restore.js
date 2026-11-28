@@ -1,3 +1,5 @@
+import { syncQuickRestoreButton } from './quick-restore-aria.js';
+
 /**
  * One-click version restore.
  *
@@ -24,20 +26,19 @@ export function createQuickRestoreButton({
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'btn btn-secondary btn-sm plexistash-version-quick-restore';
-    button.textContent = label;
-    button.setAttribute('aria-label', `Restore version ${version.id ?? ''} immediately`);
+    syncQuickRestoreButton(button, version, 'idle', label);
     button.disabled = Boolean(disabled);
 
     button.addEventListener('click', async () => {
         if (button.disabled) return;
         button.disabled = true;
-        button.textContent = 'Restoring…';
+        syncQuickRestoreButton(button, version, 'busy', label);
         button.setAttribute('aria-busy', 'true');
         try {
             await onRestore?.(version);
-            button.textContent = 'Restored';
+            syncQuickRestoreButton(button, version, 'success', label);
         } catch {
-            button.textContent = 'Retry restore';
+            syncQuickRestoreButton(button, version, 'error', label);
             button.disabled = false;
         } finally {
             button.removeAttribute('aria-busy');
