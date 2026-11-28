@@ -540,6 +540,7 @@ async function setupDataExport() {
     requestBtn.addEventListener('click', () => {
         form.reset();
         if (error) error.textContent = '';
+        clearFieldError('data-export-password', 'data-export-error');
         modal.classList.remove('hidden');
     });
 
@@ -551,6 +552,7 @@ async function setupDataExport() {
         submitBtn.disabled = true;
         submitBtn.textContent = 'Submitting…';
         if (error) error.textContent = '';
+        clearFieldError('data-export-password', 'data-export-error');
 
         try {
             const result = await PlexiAPI.requestDataExport(password, format);
@@ -558,7 +560,7 @@ async function setupDataExport() {
                 let msg = result.error.message || 'Failed to submit request';
                 if (result.error.code === 429) msg = 'You can only request one export every 24 hours. Please try again later.';
                 else if (result.error.code === 403) msg = 'Incorrect password. Please try again.';
-                if (error) error.textContent = msg;
+                flagFieldError('data-export-password', 'data-export-error', msg);
                 submitBtn.disabled = false;
                 submitBtn.textContent = 'Submit Request';
                 return;
@@ -567,7 +569,7 @@ async function setupDataExport() {
             modal.classList.add('hidden');
             await refreshList();
         } catch {
-            if (error) error.textContent = 'Failed to submit request';
+            flagFieldError('data-export-password', 'data-export-error', 'Failed to submit request');
             submitBtn.disabled = false;
             submitBtn.textContent = 'Submit Request';
         } finally {
