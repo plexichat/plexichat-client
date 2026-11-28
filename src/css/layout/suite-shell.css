@@ -183,6 +183,13 @@
     min-height: 56px;
     padding: 8px 20px;
     border-bottom: 1px solid var(--border);
+    /* The sticky bar carries token ink (title + --color-text-muted/
+       --text-muted eyebrow) over an 88% glass wash. When the blurred
+       backdrop cannot hold a stable fill, scrolling content bleeds
+       through and can push that ink below its contrast target. Keep
+       an opaque token fill first; the translucent declaration wins
+       where supported, so the normal design is unchanged. */
+    background: var(--bg-secondary);
     background: color-mix(in srgb, var(--bg-secondary) 88%, transparent);
     backdrop-filter: blur(16px);
 }
