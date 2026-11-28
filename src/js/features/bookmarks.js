@@ -208,15 +208,45 @@ export async function showBookmarksModal(conversationId = null) {
     openModal('bookmarks-modal');
 }
 
-export async function addBookmarkFromMessage(message) {
+// The context-menu "Bookmark" action is an async POST. Collapse repeat
+// activations for the same message while that POST is in flight: the menu has
+// no persistent DOM row to hang a dataset flag on, so the guard is keyed by
+// message id and kept at module scope. When the caller supplies the triggering
+// control, carry the loading state there and always clear it in `finally` so a
+// refused add never leaves a stuck disabled/busy button.
+const addBookmarkInFlight = new Set();
+
+export async function addBookmarkFromMessage(message, button = null) {
+    if (!message || message.id == null) return;
+    const messageKey = String(message.id);
+    if (addBookmarkInFlight.has(messageKey)) return;
+
     const label = prompt('Bookmark label (optional):') || null;
     const channelId = AppState.currentChannel?.id;
     if (!channelId) return;
 
-    const result = await PlexiAPI.addBookmark(message.id, channelId, label);
-    if (result.error) {
-        window.showToast('Failed to bookmark: ' + result.error.message, 'error');
-    } else {
-        window.showToast('Message bookmarked!', 'success');
+    addBookmarkInFlight.add(messageKey);
+    if (button) {
+        button.disabled = true;
+        button.setAttribute?.('aria-busy', 'true');
+    }
+    try {
+        const result = await PlexiAPI.addBookmark(message.id, channelId, label);
+        if (result.error) {
+            window.showToast('Failed to bookmark: ' + result.error.message, 'error');
+        } else {
+            window.showToast('Message bookmarked!', 'success');
+        }
+    } catch (err) {
+        // request() throws on a fetch failure and only resolves with
+        // `{error}` for HTTP responses. Without this catch a refused add
+        // announced nothing and leaked an unhandled rejection.
+        window.showToast('Failed to bookmark: ' + (err?.message || 'network error'), 'error');
+    } finally {
+        addBookmarkInFlight.delete(messageKey);
+        if (button) {
+            button.disabled = false;
+            button.removeAttribute?.('aria-busy');
+        }
     }
 }
