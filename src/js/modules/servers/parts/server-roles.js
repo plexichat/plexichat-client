@@ -11,6 +11,7 @@ import { AVAILABLE_PERMISSIONS } from '../permissions.js';
 import { showElementLoading } from '../../../ui/dom-loading.js';
 import { openModal, closeModal } from '../../../ui/modal.js';
 import { showConfirm } from '../../../ui/confirm.js';
+import { createRoleDraftGuard } from './role-draft.js';
 // Role names/ids are server-controlled. The window.* escapers are plain writable
 // globals installed by ui/index.js; a page script, DOM-clobbering gadget or
 // load-order race can replace them with identity functions and turn every
@@ -60,6 +61,7 @@ function openCreateRoleModal(serverId) {
     
     modal.dataset.serverId = serverId;
     modal.dataset.roleId = '';
+    modal._roleDraftGuard?.clear();
     modal.querySelector('.modal-header h2').textContent = 'Create Role';
     
     // Reset form
@@ -91,6 +93,7 @@ function openEditRoleModal(serverId, role) {
     
     modal.dataset.serverId = serverId;
     modal.dataset.roleId = role.id;
+    modal._roleDraftGuard?.clear();
     modal.querySelector('.modal-header h2').textContent = 'Edit Role';
     
     // Populate form
@@ -203,13 +206,23 @@ function createRoleModal() {
         </div>
     `;
     document.body.appendChild(modal);
-    
+
+    const form = modal.querySelector('#role-form');
+    // The role dialog accepts typed input (name, colour, permission
+    // toggles). One veto on the modal covers Escape, the overlay, X and
+    // Cancel, because every dismissal path funnels through closeModal().
+    const roleDraft = createRoleDraftGuard();
+    modal._roleDraftGuard = roleDraft;
+    form.addEventListener('input', roleDraft.markDirty);
+    form.addEventListener('change', roleDraft.markDirty);
+    modal._mayClose = () => roleDraft.mayClose((message) => window.confirm?.(message));
+
     modal.querySelector('.modal-overlay').addEventListener('click', () => closeModal('role-modal'));
     modal.querySelectorAll('[data-close]').forEach(btn => {
         btn.addEventListener('click', () => closeModal('role-modal'));
     });
     
-    modal.querySelector('#role-form').addEventListener('submit', async (e) => {
+    form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const serverId = modal.dataset.serverId;
         const roleId = modal.dataset.roleId;
@@ -262,6 +275,9 @@ function createRoleModal() {
         }
         
         window.showToast(roleId ? 'Role updated' : 'Role created', 'success');
+        // Persisted values are no longer an unsaved draft: clear before the
+        // guarded close so a successful save never raises the discard warning.
+        roleDraft.clear();
         closeModal('role-modal');
         loadServerRoles(serverId);
     });
