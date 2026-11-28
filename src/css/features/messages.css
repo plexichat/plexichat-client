@@ -416,7 +416,7 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
 .message-avatar {
   border-radius: var(--sq-sm);
   corner-shape: var(--corner-smoothing);
-  box-shadow: inset 0 0 0 1px rgb(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px var(--border-subtle, rgb(255, 255, 255, 0.06));
 }
 
 .message-avatar img {
