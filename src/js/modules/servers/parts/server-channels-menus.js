@@ -22,6 +22,7 @@ import { readStorage, readJsonStorage, writeStorage, removeStorage } from '../..
 import { swapDraft } from '../../../app/composer-drafts.js';
 import { focusAfterChannelSwitch, isRailTrigger } from '../../../app/channel-switch-focus.js';
 import { setStartupPressed } from '../../../app/startup-dm-aria.js';
+import { announceChannelSwitch, channelMentionCount } from '../../../app/channel-switch-announce.js';
 
 const PREFETCH_QUEUE = [];
 let _prefetchRunning = false;
@@ -274,6 +275,23 @@ async function selectChannel(channelId) {
         PlexiAPI.acknowledgeMessages(channelId).catch(err => {
             console.warn('Failed to acknowledge messages:', err);
         });
+    }
+
+    // Assistive tech gets no feedback from the title/rail repaint alone.
+    // Announce the new conversation plus its unread/mention state through
+    // the persistent polite region, only for an actual channel change
+    // (auto-select and deep-link replays must not re-say the same row).
+    if (String(oldChannelId) !== String(AppState.currentChannel?.id)) {
+        const notificationRows = (typeof NotificationManager !== 'undefined' &&
+            Array.isArray(NotificationManager.notifications)) ? NotificationManager.notifications : [];
+        announceChannelSwitch(
+            contentTitle?.textContent || AppState.currentChannel?.name || 'Channel',
+            {
+                unreadCount: AppState.unreadCounts?.[channelId],
+                mentionCount: channelMentionCount(channelId, notificationRows),
+            },
+            document,
+        );
     }
 
     // The rail row we came from is re-rendered on selection; leaving
