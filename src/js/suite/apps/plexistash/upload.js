@@ -346,7 +346,7 @@ export function addQueueRow(filename, size) {
     bar.setAttribute('aria-hidden', 'true');
     Object.assign(bar.style, {
         display: 'block', width: '0%', height: '100%', borderRadius: 'inherit',
-        background: 'var(--accent-color, #4f8cff)', transition: 'width 120ms linear', opacity: '0',
+        background: 'var(--accent-color, #4f8cff)', transition: 'width var(--dur-fast) linear', opacity: '0',
     });
     barTrack.appendChild(bar);
 
