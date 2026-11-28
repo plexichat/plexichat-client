@@ -761,6 +761,7 @@
 }
 
 .plexisum-data-table {
+    table-layout: fixed;
     width: 100%;
     border-collapse: collapse;
     font-size: var(--text-xs);
@@ -778,7 +779,10 @@
        surrounding layout at narrow widths. Cap each cell and ellipsize it
        exactly like the sibling .plexisum-local-table th, td. Short values keep
        their exact single-line box; padding, border, alignment and ink tokens
-       are untouched. */
+       are untouched. Fixed table layout sizes columns from the first row
+       instead of re-reading every cell on each re-render; the explicit width
+       keeps the same capped, ellipsised columns. */
+    width: 220px;
     max-width: 220px;
     overflow: hidden;
     text-overflow: ellipsis;
