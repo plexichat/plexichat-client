@@ -388,7 +388,6 @@ export async function handleConfirm2FA(e) {
     clearTwoFAStatus();
     clearTwoFAFieldError('2fa-confirm-code', '2fa-error');
     const code = document.getElementById('2fa-confirm-code').value.trim();
-    const error = document.getElementById('2fa-error');
 
     if (!code || code.length !== 6) {
         const message = 'Please enter a 6-digit code from your authenticator app';
@@ -407,7 +406,7 @@ export async function handleConfirm2FA(e) {
         // confirmation never reached the server. Mirror the failure into the
         // visible error, the polite live region and an error toast.
         const message = 'Failed to confirm 2FA: ' + (err?.message || 'network error');
-        error.textContent = message;
+        flagTwoFAFieldError('2fa-confirm-code', '2fa-error', message);
         announceTwoFAStatus(message);
         window.showToast(message, 'error');
         return;
