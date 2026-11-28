@@ -161,6 +161,19 @@
     background: color-mix(in srgb, var(--surface-selected) 60%, var(--bg-hover));
 }
 
+/* Keyboard focus for the notification row. `.notification-item` is a
+   `role="button"`/`tabindex="0"` div (see notifications.js), so its `:hover`
+   fill is a pointer-only affordance. `--focus-ring` is drawn as a box-shadow:
+   it takes no layout space, so the row box and the centred 36px avatar stay
+   put. `outline: none` overrides the normal-theme global outline at this
+   specificity; in forced-colors the global
+   `:focus-visible { outline: 2px solid CanvasText !important }` still wins,
+   keeping a system-colour edge when box-shadows are stripped. */
+.notification-item:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
 .notification-item.unread .notification-title {
     font-weight: 600;
 }
