@@ -347,6 +347,16 @@
     opacity: 1;
 }
 
+/* ==================== Role actions: keyboard focus reveal ====================
+   .role-actions is painted at opacity: 0 and only cleared on .role-item:hover,
+   but its Edit/Delete icon buttons are keyboard-focusable. Tabbing into one
+   used to focus an invisible control with an invisible focus outline. Reveal
+   the same toolbar on :focus-within so keyboard users get a visible target
+   while the hover design is unchanged. */
+.role-item:focus-within .role-actions {
+    opacity: 1;
+}
+
 .role-actions .icon-btn {
     padding: 6px;
 }
