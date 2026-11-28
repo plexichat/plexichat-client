@@ -248,6 +248,17 @@
        is already discarded in forced-colors mode, so that is unchanged. */
     box-shadow: var(--shadow-base);
 }
+/* UI-161: the message author avatar is a role="button" / tabindex="0" div with
+   a pointer cursor and a hover transform/shadow cue, so keyboard focus needs its
+   own token-backed, layout-neutral double ring like the other custom controls.
+   `outline: none` overrides the global ring at this specificity; forced-colors
+   restores a CanvasText outline via the !important rule in reset.css, so focus
+   stays visible there. */
+.clickable-avatar:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
 
 /* Reduced motion: the clickable-avatar hover lift is decorative - the
    avatar image and its presence ring carry the meaning. Cancel the tween
