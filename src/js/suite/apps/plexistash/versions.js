@@ -8,6 +8,7 @@
  */
 
 import { attachFocusTrap, focusFirst } from './focus-trap.js';
+import { inertDialogSiblings } from '../../../ui/dialog-inert.js';
 import { getDateTimeFormatter } from '../../../ui/format.js';
 
 // Every version row formats its created_at cell with a bare
@@ -162,11 +163,13 @@ export function createRestoreDialog({
     overlay.appendChild(dialog);
 
     let detach = () => {};
+    let restoreInert = () => {};
     let closed = false;
     function close() {
         if (closed) return;
         closed = true;
         detach();
+        restoreInert();
         overlay.remove();
     }
     cancel.addEventListener('click', () => { close(); onCancel?.(); });
@@ -175,7 +178,21 @@ export function createRestoreDialog({
         if (event.target === overlay) { close(); onCancel?.(); }
     });
     detach = attachFocusTrap(dialog, { onEscape: () => { close(); onCancel?.(); } });
-    return { element: overlay, close, focus: () => focusFirst(dialog) };
+    return {
+        element: overlay,
+        close,
+        focus: () => {
+            // Move focus into the dialog before hiding the page behind it so
+            // no aria-hidden ancestor ever contains the active element. The
+            // shared setter marks body siblings inert + aria-hidden and the
+            // restore closure is idempotent on every close path.
+            focusFirst(dialog);
+            if (overlay.parentElement) {
+                restoreInert();
+                restoreInert = inertDialogSiblings(overlay);
+            }
+        },
+    };
 }
 
 /**
