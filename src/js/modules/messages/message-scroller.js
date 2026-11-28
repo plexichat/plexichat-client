@@ -136,6 +136,28 @@ window.MessageScroller = window.MessageScroller || (function() {
                     }
                 });
             }
+            // A native <button> maps Enter and Space to a click event. The
+            // scroll-to-bottom / "N new messages" control was focusable and
+            // named with the unread count but had no activation handler, so
+            // keyboard and screen-reader users could reach and hear it yet
+            // never jump to present. Wire click so both keys work; clear the
+            // stale count and name without adding a live-region announcement.
+            if (!bottom._wired) {
+                bottom._wired = true;
+                bottom.addEventListener("click", () => {
+                    this.scrollToBottom(true);
+                    if (typeof AppState !== "undefined" && AppState) {
+                        AppState.unreadBelowCount = 0;
+                    }
+                    const countEl = bottom.querySelector(".new-messages-count");
+                    if (countEl) {
+                        countEl.textContent = "";
+                        countEl.removeAttribute("aria-label");
+                    }
+                    bottom.setAttribute("aria-label", "Scroll to bottom");
+                    this.setAffordanceHidden(bottom, true);
+                });
+            }
             // Both controls are born with `.hidden` (opacity:0 / pointer-events:none).
             // A class-only suppression still reads as an actionable button to assistive
             // tech, so mirror that initial visual state into the accessibility tree.
