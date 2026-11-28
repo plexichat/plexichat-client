@@ -73,6 +73,16 @@
     position: relative;
 }
 
+/* The status dot is a decorative sibling of the clickable `#user-avatar`, not
+   a child of it. Both live in `.user-avatar-wrapper`, so the dot's bottom-right
+   overlay sits inside the avatar's hit area: a click or double-click there hit
+   the dot instead and never opened the status menu or profile editor. Scope
+   pointer-transparency to this overlay only; all colour, borders and geometry
+   and every other `.presence-dot` stay exactly as designed. */
+.user-avatar-wrapper .presence-dot {
+    pointer-events: none;
+}
+
 /* ==================== Avatar Editor Modal ==================== */
 .avatar-editor {
     display: flex;
