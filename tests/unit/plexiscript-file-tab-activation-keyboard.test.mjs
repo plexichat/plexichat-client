@@ -67,7 +67,8 @@ test('the clickable label stays pointer-only; the tab host is the focusable acti
   assert.equal(label.hasAttribute('tabindex'), false, 'label is not a second tab stop');
   assert.equal(label.hasAttribute('role'), false, 'label has no interactive role of its own');
   assert.equal(tab.getAttribute('role'), 'tab', 'the host carries the interactive role');
-  assert.equal(tab.getAttribute('tabindex'), '0', 'the host is in the tab order');
+  assert.equal(tabFor(h, 'f1').getAttribute('tabindex'), '0', 'only the active host is in the tab order');
+  assert.equal(tab.getAttribute('tabindex'), '-1', 'inactive tabs are not separate tab stops');
 });
 
 test('Enter opens the focused file through the same state path as a click', () => {

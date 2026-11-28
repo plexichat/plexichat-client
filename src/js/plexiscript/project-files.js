@@ -80,7 +80,10 @@ export function createProjectFiles(ctx) {
         tab.setAttribute("aria-selected", active ? "true" : "false");
         tab.title = file.name + " (Drag or Alt+Arrow to reorder · double-click to rename)";
         tab.draggable = true;
-        tab.tabIndex = 0;
+        // Roving tabindex: only the active tab is a Tab stop. renderFileTabs()
+        // rebuilds every tab, so deriving this from `active` keeps exactly one
+        // stop after every switch, close and reorder.
+        tab.tabIndex = active ? 0 : -1;
         tab.setAttribute("data-file-id", file.id);
         // The Alt+Arrow reorder handler below is otherwise invisible to
         // assistive tech: a title tooltip is not reliably announced when
