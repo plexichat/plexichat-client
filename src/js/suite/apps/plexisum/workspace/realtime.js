@@ -234,8 +234,15 @@ export function renderOfflineQueue({ queue, onRetryAll, onRetryOne, onReconnect,
             reconnecting: 'Reconnecting…',
             online: 'Connected',
         };
-        status.textContent = labels[connection] || connection;
-        count.textContent = `${pending.length} operation${pending.length === 1 ? '' : 's'} queued`;
+        // The panel is a persistent aria-live="polite" region and refresh()
+        // runs on every 15s poll tick and on each connection transition. A bare
+        // textContent assignment here re-announces the same "Connected"/"N
+        // operations queued" copy to screen readers on every heartbeat, so
+        // write only when the visible text actually changes.
+        const statusText = labels[connection] || connection;
+        if (status.textContent !== statusText) status.textContent = statusText;
+        const countText = `${pending.length} operation${pending.length === 1 ? '' : 's'} queued`;
+        if (count.textContent !== countText) count.textContent = countText;
         retryAll.disabled = pending.length === 0 || connection === 'reconnecting';
         // The offline panel is refreshed on every 15s poll tick and on every
         // connection transition, even when the pending set is unchanged. The
