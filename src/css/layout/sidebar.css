@@ -193,7 +193,7 @@
 .sidebar-toggle-btn svg {
     width: 16px;
     height: 16px;
-    transition: transform 0.3s ease;
+    transition: transform var(--transition-slow);
 }
 
 .sidebar-toggle-btn.collapsed {
