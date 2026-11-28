@@ -1,6 +1,21 @@
 
 
 import { openModal, closeModal } from '../ui/modal.js';
+import {
+  PROFILE_DRAFT_FIELD_IDS,
+  profileDraftSnapshot,
+  isProfileDraftDirty,
+  mayDiscardProfileDraft,
+} from './profile-draft.js';
+
+/** Read the current draft values out of the cached dialog. */
+function readProfileDraft(modal) {
+    const values = {};
+    PROFILE_DRAFT_FIELD_IDS.forEach((id) => {
+        values[id] = modal.querySelector(`#${id}`)?.value ?? '';
+    });
+    return values;
+}
 
 export async function showEditProfileModal() {
     let modal = document.getElementById('edit-profile-modal');
@@ -79,6 +94,17 @@ export async function showEditProfileModal() {
         // buttons and a successful save all use the same close path.
         const close = () => closeModal('edit-profile-modal');
         modal._close = close;
+
+        // All dismissal paths funnel through closeModal(): the local X/Cancel
+        // and overlay handlers, the shared central Escape handler, and any
+        // programmatic close. The veto lives there so none of them can silently
+        // drop a typed bio or custom status. The snapshot is refreshed on every
+        // open below; a successful save clears it before closing so the user is
+        // never asked to "discard" values that were just persisted.
+        modal._mayClose = () => {
+            const dirty = isProfileDraftDirty(readProfileDraft(modal), modal._cleanDraft);
+            return mayDiscardProfileDraft(dirty, (message) => window.confirm?.(message));
+        };
 
         // Escape is the standard dismissal key for a role="dialog". Once
         // setupModalCloseHandlers() has run (the normal app path), the central
@@ -186,6 +212,9 @@ export async function showEditProfileModal() {
                     errorEl.textContent = result.error.message;
                 } else {
                     window.showToast('Profile updated!', 'success');
+                    // Values are persisted: there is no draft left to discard,
+                    // so the close must not raise the unsaved-changes warning.
+                    modal._cleanDraft = null;
                     close();
                 }
             } catch (err) {
@@ -246,6 +275,9 @@ export async function showEditProfileModal() {
         modal._existingSocialLinks = [];
     }
 
+    // Snapshot what this open showed the user -- including the failed-prefill
+    // case (all fields empty), where typing is still an unsaved edit.
+    modal._cleanDraft = profileDraftSnapshot(readProfileDraft(modal));
     openModal('edit-profile-modal');
     // openModal lands focus on the first focusable control (the X button).
     // The bio field is this dialog's primary control, so focus it explicitly.

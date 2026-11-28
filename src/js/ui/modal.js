@@ -102,6 +102,19 @@ export function openModal(modalId) {
  */
 export function closeModal(modalId) {
     const modal = document.getElementById(modalId);
+    // A dialog can opt into a veto (e.g. the Edit Profile unsaved-draft
+    // warning). Ask it here so every dismissal path -- local buttons, the
+    // shared Escape/overlay handlers and programmatic closes -- is covered.
+    // Fails closed if the hook throws, so typed text is never lost silently.
+    if (modal && typeof modal._mayClose === 'function') {
+        let mayClose = false;
+        try {
+            mayClose = modal._mayClose() === true;
+        } catch {
+            mayClose = false;
+        }
+        if (!mayClose) return;
+    }
     if (modal) {
         const wasTracked = modalStack.indexOf(modal) !== -1;
         modal.classList.add('hidden');
