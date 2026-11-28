@@ -17,6 +17,7 @@ import { saveDraft, clearDraft } from './composer-drafts.js';
 import { describeInviteError, takeJoinError } from '../modules/servers/invite-error.js';
 import { flagFieldError, clearFieldError } from './form-field-errors.js';
 import {
+  initCreateChannelAnnouncer,
   announceCreateChannelError,
   clearCreateChannelAnnouncement,
 } from './create-channel-error-announcer.js';
@@ -52,6 +53,10 @@ export function setupComposerListeners() {
   // dropped a typed server or channel name.
   armCreationDraftGuard('create-server-modal', 'create-server-form');
   armCreationDraftGuard('create-channel-modal', 'create-channel-form');
+
+  // Create the assertive live region while the form is being wired, so it is
+  // already in the accessibility tree before an async submit error arrives.
+  initCreateChannelAnnouncer();
 
   // Robust handling for the message input "+" button
   const specialBtn = document.getElementById("special-create-btn");

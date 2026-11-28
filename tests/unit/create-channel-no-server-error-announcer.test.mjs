@@ -3,15 +3,18 @@
 // #create-channel-error div with no role and no aria-live, so screen readers
 // were never told the async submit failed -- while the sibling validation
 // paths in the same handler use flagFieldError (role=alert,
-// aria-live=assertive). The form-level failure now mirrors into an
-// announcement-only assertive region, populated on error and cleared on
-// success/reset. It never adds aria-invalid/aria-describedby (field
-// association is a separate contract). Plain DOM stubs + scalar/attribute
-// assertions only; no happy-dom DOM deep-diff (scripts/run-node-test.mjs).
+// aria-live=assertive). The old announcer then created its aria-live region
+// lazily inside the error path, setting role/aria-live and the message text in
+// one tick, which assistive tech never observes because the region was not yet
+// in the accessibility tree. The region is now created once, up front, by
+// initCreateChannelAnnouncer() during composer setup; announce/clear only ever
+// write its text. Plain DOM stubs + scalar/attribute assertions only; no
+// happy-dom DOM deep-diff (scripts/run-node-test.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
+  initCreateChannelAnnouncer,
   getCreateChannelAnnouncer,
   announceCreateChannelError,
   clearCreateChannelAnnouncement,
@@ -21,9 +24,9 @@ const SRC = readFileSync(
   new URL('../../src/js/app/listeners-composer.js', import.meta.url), 'utf8',
 );
 
-function stubEl(id) {
+function makeStub(doc, id) {
   const attrs = new Map();
-  const node = {
+  return {
     id,
     textContent: '',
     parentNode: null,
@@ -31,66 +34,93 @@ function stubEl(id) {
     getAttribute(n) { return attrs.has(n) ? attrs.get(n) : null; },
     setAttribute(n, v) { attrs.set(n, String(v)); },
     removeAttribute(n) { attrs.delete(n); },
-    appendChild(child) { this.children.push(child); child.parentNode = this; return child; },
+    appendChild(child) {
+      this.children.push(child);
+      child.parentNode = this;
+      if (doc && child.id) doc.byId.set(child.id, child);
+      return child;
+    },
   };
-  return node;
 }
 
-function withExistingAnnouncer() {
-  const announcer = stubEl('create-channel-error-announcer');
-  const error = stubEl('create-channel-error');
-  error.parentNode = stubEl('form-group');
-  const registry = {
-    'create-channel-error-announcer': announcer,
-    'create-channel-error': error,
+function freshDoc({ withAnnouncer = false } = {}) {
+  const byId = new Map();
+  let created = 0;
+  const doc = {
+    byId,
+    body: null,
+    get created() { return created; },
+    getElementById(id) { return byId.get(id) || null; },
+    createElement(tag) { created += 1; const el = makeStub(doc, ''); el.tag = tag; return el; },
   };
-  globalThis.document = {
-    getElementById(id) { return registry[id] || null; },
-    createElement() { return stubEl(''); },
-    body: stubEl('body'),
-  };
-  return announcer;
+  doc.body = makeStub(doc, 'body');
+  const formGroup = makeStub(doc, 'form-group');
+  const error = makeStub(doc, 'create-channel-error');
+  formGroup.appendChild(error);
+  if (withAnnouncer) {
+    formGroup.appendChild(makeStub(doc, 'create-channel-error-announcer'));
+  }
+  globalThis.document = doc;
+  return { doc, error, formGroup };
 }
 
-test('the announcer is an assertive alert region', () => {
-  const announcer = withExistingAnnouncer();
-  const node = getCreateChannelAnnouncer();
-  assert.equal(node, announcer, 'the persistent region is reused');
-  assert.equal(node.getAttribute('role'), 'alert', 'announced as an alert');
-  assert.equal(node.getAttribute('aria-live'), 'assertive', 'assertive, not polite');
-  assert.equal(node.id, 'create-channel-error-announcer');
+test('init creates one persistent assertive region up front with empty text', () => {
+  const { doc, formGroup } = freshDoc();
+  const region = initCreateChannelAnnouncer();
+  assert.equal(doc.created, 1, 'exactly one element created, at init');
+  assert.equal(region.id, 'create-channel-error-announcer');
+  assert.equal(region.className, 'pcx-sr-only');
+  assert.equal(region.getAttribute('role'), 'alert');
+  assert.equal(region.getAttribute('aria-live'), 'assertive');
+  assert.equal(region.getAttribute('aria-atomic'), 'true');
+  assert.equal(region.textContent, '', 'no stale text at creation time');
+  assert.equal(formGroup.children.length, 2, 'mounted next to the visible error');
+  assert.equal(initCreateChannelAnnouncer(), region, 'a second init reuses the region');
+  assert.equal(doc.created, 1, 'still one creation after a second init');
+  assert.equal(getCreateChannelAnnouncer(), region, 'lookup finds the setup region');
 });
 
-test('the region is created lazily with assertive semantics when absent', () => {
-  const error = stubEl('create-channel-error');
-  const parent = stubEl('form-group');
-  error.parentNode = parent;
-  globalThis.document = {
-    getElementById(id) { return id === 'create-channel-error' ? error : null; },
-    createElement() { return stubEl(''); },
-    body: stubEl('body'),
-  };
-  const node = getCreateChannelAnnouncer();
-  assert.equal(node.getAttribute('role'), 'alert');
-  assert.equal(node.getAttribute('aria-live'), 'assertive');
-  assert.equal(parent.children.length, 1, 'mounted next to the visible error');
-});
-
-test('error path populates the region and success clears it', () => {
-  const announcer = withExistingAnnouncer();
+test('announce only writes text to the pre-created region, never creates one', () => {
+  const { doc } = freshDoc();
+  const region = initCreateChannelAnnouncer();
+  const createdAtInit = doc.created;
   announceCreateChannelError('No server selected');
-  assert.equal(announcer.textContent, 'No server selected', 'failure is announced');
+  assert.equal(region.textContent, 'No server selected', 'failure text is written');
+  assert.equal(doc.created, createdAtInit, 'announce creates no element');
+  announceCreateChannelError('');
+  assert.equal(region.textContent, '', 'empty message clears the text');
   clearCreateChannelAnnouncement();
-  assert.equal(announcer.textContent, '', 'success leaves no stale failure');
+  assert.equal(region.textContent, '');
 });
 
-test('the async submit wires the announcement without field association', () => {
-  assert.match(SRC, /announceCreateChannelError\("No server selected"\)/,
-    'the no-server failure populates the assertive region');
-  assert.match(SRC, /clearCreateChannelAnnouncement\(\);\s*window\.closeModal\("create-channel-modal"\)/,
-    'a successful create/update clears the announcer');
+test('announce without init cannot create a region (lazy creation removed)', () => {
+  const { doc } = freshDoc();
+  assert.equal(getCreateChannelAnnouncer(), null);
+  announceCreateChannelError('No server selected');
+  assert.equal(doc.created, 0, 'no aria-live element is created on announce');
+});
+
+test('an already-mounted region is reused and its semantics repaired at init', () => {
+  const { doc } = freshDoc({ withAnnouncer: true });
+  const region = initCreateChannelAnnouncer();
+  assert.equal(doc.created, 0, 'no new node when one is already mounted');
+  assert.equal(region.getAttribute('role'), 'alert');
+  assert.equal(region.getAttribute('aria-live'), 'assertive');
+  assert.equal(region.getAttribute('aria-atomic'), 'true');
+});
+
+test('composer setup initializes the region before any submit can announce', () => {
+  assert.match(SRC,
+    /import \{[\s\S]*?initCreateChannelAnnouncer[\s\S]*?\} from '\.\/create-channel-error-announcer\.js'/,
+    'composer imports the up-front initializer');
+  assert.match(SRC, /setupComposerListeners\(\)[\s\S]*?initCreateChannelAnnouncer\(\)/,
+    'the initializer is called during composer setup');
+  const initIdx = SRC.indexOf('initCreateChannelAnnouncer()');
+  const announceIdx = SRC.indexOf('announceCreateChannelError(');
+  assert.equal(initIdx > -1 && initIdx < announceIdx, true,
+    'region is initialized before the announce call site in the file');
+  assert.match(SRC, /announceCreateChannelError\("No server selected"\)/);
+  assert.match(SRC, /clearCreateChannelAnnouncement\(\);\s*window\.closeModal\("create-channel-modal"\)/);
   assert.doesNotMatch(SRC, /flagFieldError\([^)]*"No server selected"/,
-    'this path is announcement-only, not an aria-invalid/aria-describedby link');
-  assert.doesNotMatch(SRC, /error\.textContent = "No server selected";\s*return;/,
-    'no plain-visual-only write remains on this path');
+    'the field-association path is untouched');
 });
