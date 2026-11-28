@@ -287,7 +287,7 @@ function createFormSummary(fields = []) {
  * its contents are replaced even on a clean submit, so a previous failure is
  * never replayed as a stale announcement.
  */
-function renderFormSummary(summary, fields = [], errors = {}) {
+export function renderFormSummary(summary, fields = [], errors = {}) {
     if (!summary) return;
     summary.textContent = '';
     const keys = Object.keys(errors);
@@ -306,7 +306,13 @@ function renderFormSummary(summary, fields = [], errors = {}) {
         if (!Object.prototype.hasOwnProperty.call(errors, key)) continue;
         const item = document.createElement('li');
         const fieldLabel = field.element?.querySelector?.('label')?.textContent?.trim();
-        item.textContent = `${fieldLabel || key}: ${errors[key]}`;
+        // Each error must be a link so keyboard and screen-reader users can
+        // jump from the summary straight to the offending control, whose id
+        // is stable for the lifetime of the form.
+        const link = document.createElement('a');
+        link.setAttribute('href', `#${field.id}`);
+        link.textContent = `${fieldLabel || key}: ${errors[key]}`;
+        item.appendChild(link);
         list.appendChild(item);
     }
     summary.appendChild(list);

@@ -84,6 +84,12 @@
     font-size: var(--text-sm);
 }
 
+/* Summary items link to their fields; keep the summary's danger ink instead
+   of the browser default link blue so the appearance is unchanged. */
+.pcx-vform-summary li a {
+    color: inherit;
+}
+
 /* Required state: createValidatedField() sets aria-required="true" on the
    control for required fields. That validation state had no CSS rule, so
    required and optional fields rendered identically until a failed submit.
