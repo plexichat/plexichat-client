@@ -84,8 +84,8 @@ export function createToolbar(ctx) {
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-split-view" title="Split editor" aria-label="Split editor" aria-pressed="false"><i class="ph ph-columns"></i></button>' +
         '</div>' +
         '<div class="plexiscript-toolbar-group">' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-find" title="Find (Ctrl+F)" aria-label="Find (Ctrl+F)"><i class="ph ph-magnifying-glass"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-replace" title="Replace (Ctrl+H)" aria-label="Replace (Ctrl+H)"><i class="ph ph-arrows-left-right"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-find" title="Find (Ctrl+F)" aria-label="Find (Ctrl+F)" aria-controls="' + MODAL_ID + '-findbar" aria-expanded="false"><i class="ph ph-magnifying-glass"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-replace" title="Replace (Ctrl+H)" aria-label="Replace (Ctrl+H)" aria-controls="' + MODAL_ID + '-findbar" aria-expanded="false"><i class="ph ph-arrows-left-right"></i></button>' +
         '</div>' +
         '<div class="plexiscript-toolbar-group">' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-run" title="Run (sandboxed)" aria-label="Run (sandboxed)"><i class="ph ph-play"></i></button>' +

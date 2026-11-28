@@ -4,6 +4,8 @@
 import { getContent as getContentModule, setContent as setContentModule, hasSelection as hasSelectionModule, replaceSelection as replaceSelectionModule, focus as focusModule, getView as getViewModule } from "../plexiscript/editor.js";
 import { sanitizePath } from "../plexiscript/security.js";
 
+import { setFindReplaceExpanded } from "../plexiscript/find-expanded-aria.js";
+
 /**
  * Build a browser-safe download filename from an untrusted file name.
  *
@@ -36,6 +38,17 @@ export function createFindReplace(ctx) {
   function $(...a) { return ctx.$(...a); }
   function updateCursorPosition(...a) { return ctx.updateCursorPosition(...a); }
   function onLocalContentChange(...a) { return ctx.onLocalContentChange(...a); }
+
+  // The Find / Replace toolbar buttons are sibling disclosure triggers for
+  // the same find bar. Unlike the terminal toggle, they carried no
+  // aria-expanded at all. Paint it from the same open/close paths that toggle
+  // the region so the announced state cannot drift even after a toolbar
+  // re-render resets the markup to its collapsed default.
+  function syncFindReplaceTriggers(open) {
+    var controlsId = MODAL_ID + "-findbar";
+    setFindReplaceExpanded($(MODAL_ID + "-find"), open, controlsId);
+    setFindReplaceExpanded($(MODAL_ID + "-replace"), open, controlsId);
+  }
 
   // ---- Find & Replace ----
 
@@ -86,6 +99,7 @@ export function createFindReplace(ctx) {
       wrap.insertBefore(state.findBarEl, container);
     }
     state.findBarEl.classList.remove("hidden");
+    syncFindReplaceTriggers(true);
     setTimeout(function () {
       var input = $(MODAL_ID + "-find-input");
       if (input) input.focus();
@@ -99,6 +113,7 @@ export function createFindReplace(ctx) {
       state.findBarEl.classList.add("hidden");
     }
     state.findBarVisible = false;
+    syncFindReplaceTriggers(false);
     if (state.editor) focusModule();
   }
 
