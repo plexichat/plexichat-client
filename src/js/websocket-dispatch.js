@@ -258,13 +258,34 @@ export function handleGatewayDispatch(manager, eventType, data) {
                         const removeBtn = item.querySelector('.feature-item-remove');
                         if (removeBtn && typeof PlexiAPI !== 'undefined') {
                             removeBtn.addEventListener('click', async (e) => {
+                                // This gateway-appended row has its own listener; it is not
+                                // the delegated handler in features/bookmarks.js. Collapse
+                                // repeat clicks while the DELETE is in flight, otherwise a
+                                // double click fires two writes for one bookmark.
+                                if (removeBtn.disabled) return;
                                 e.stopPropagation();
-                                const res = await PlexiAPI.removeBookmark(removeBtn.dataset.bookmarkMsgId);
-                                if (!res.error) {
-                                    item.remove();
-                                    if (typeof showToast === 'function') window.showToast('Bookmark removed', 'success');
-                                } else if (typeof showToast === 'function') {
-                                    window.showToast('Failed to remove bookmark', 'error');
+                                const msgId = removeBtn.dataset.bookmarkMsgId;
+                                removeBtn.disabled = true;
+                                removeBtn.setAttribute('aria-busy', 'true');
+                                try {
+                                    const res = await PlexiAPI.removeBookmark(msgId);
+                                    if (!res.error) {
+                                        item.remove();
+                                        if (typeof showToast === 'function') window.showToast('Bookmark removed', 'success');
+                                    } else if (typeof showToast === 'function') {
+                                        window.showToast('Failed to remove bookmark', 'error');
+                                    }
+                                } catch (err) {
+                                    // PlexiAPI.request throws on a fetch failure; it only
+                                    // resolves with `{error}` for HTTP responses. Without
+                                    // this catch a refused live-row DELETE had no toast at
+                                    // all and surfaced as an unhandled rejection.
+                                    if (typeof showToast === 'function') {
+                                        window.showToast('Failed to remove bookmark: ' + (err?.message || 'network error'), 'error');
+                                    }
+                                } finally {
+                                    removeBtn.disabled = false;
+                                    removeBtn.removeAttribute('aria-busy');
                                 }
                             });
                         }
