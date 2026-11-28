@@ -8,6 +8,7 @@
  */
 import { spellcheckText } from './spellcheck.js';
 import { countDocument } from './proofing.js';
+import { applyProofingRovingTabindex } from './proofing-roving-tabindex.js';
 
 const PANEL_ID = 'plexiscribe-proofing-panel';
 const ignoredWords = new Set();
@@ -72,7 +73,9 @@ function scan() {
             span.className = 'plexiscribe-misspelled';
             span.textContent = text.slice(issue.start, issue.end);
             span.setAttribute('data-word', issue.word);
-            span.tabIndex = 0;
+            // Spans start inert; the deduplicated pass below derives the one
+            // tab stop from the active occurrence (the first on a fresh scan).
+            span.tabIndex = -1;
             fragment.appendChild(span);
             issueSpans.push({ element: span, word: issue.word, suggestions: issue.suggestions || [] });
             cursor = issue.end;
@@ -81,12 +84,19 @@ function scan() {
         textNode.parentNode.replaceChild(fragment, textNode);
     });
     issues = groupIssues(issueSpans);
+    // Render path: a re-scan used to leave every occurrence in the tab order
+    // (N stops) or, after a full clear, none. Derive the sole stop from the
+    // active index so the rebuilt markup is keyboard-navigable immediately.
+    applyProofingRovingTabindex(issueSpans.map((entry) => entry.element), currentIndex);
 }
 
 function setCurrent(index) {
     if (!issueSpans.length) return;
     currentIndex = (index + issueSpans.length) % issueSpans.length;
     issueSpans.forEach((entry, i) => entry.element.classList.toggle('current', i === currentIndex));
+    // Selection path: moving the visual `current` flag must move the tab stop
+    // with it, otherwise Tab still lands on the previously active occurrence.
+    applyProofingRovingTabindex(issueSpans.map((entry) => entry.element), currentIndex);
     const active = issueSpans[currentIndex].element;
     if (active && typeof active.scrollIntoView === 'function') active.scrollIntoView({ block: 'nearest' });
     updateStatus();
