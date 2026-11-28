@@ -363,6 +363,7 @@
    therefore be dark. */
 .plexiscribe-editor {
   width: 100%;
+  box-sizing: border-box;
   max-width: 210mm;
   min-height: 297mm;
   padding: 25.4mm 30mm;
