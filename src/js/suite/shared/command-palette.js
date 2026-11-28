@@ -172,8 +172,22 @@ export function createCommandPalette({
     count.setAttribute('role', 'status');
     count.setAttribute('aria-live', 'polite');
     count.setAttribute('aria-atomic', 'true');
-    const help = doc.createElement('span');
-    help.textContent = '↑↓ navigate · Enter run';
+    // The footer keyboard hints describe shortcut/action pairs. Painting them
+    // as one "↑↓ navigate · Enter run" text run left assistive tech with a
+    // bare string instead of paired keys and actions. Render a named
+    // description list so each key is explicitly tied to what it does.
+    const help = doc.createElement('dl');
+    help.className = 'suite-palette-help';
+    help.setAttribute('aria-label', 'Command palette keyboard shortcuts');
+    for (const [keys, action] of [['↑↓', 'navigate'], ['Enter', 'run']]) {
+        const key = doc.createElement('dt');
+        const kbd = doc.createElement('kbd');
+        kbd.textContent = keys;
+        key.appendChild(kbd);
+        const description = doc.createElement('dd');
+        description.textContent = action;
+        help.append(key, description);
+    }
     footer.append(count, help);
 
     root.append(inputWrap, list, footer);

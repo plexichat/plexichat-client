@@ -823,6 +823,22 @@
     font-size: var(--text-2xs);
 }
 
+/* The palette footer help is a semantic <dl> of key/action pairs. Keep the
+   compact one-line painted layout and a visual separator between pairs. */
+.suite-palette-help {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2xs);
+    margin: 0;
+}
+.suite-palette-help dt,
+.suite-palette-help dd { margin: 0; }
+.suite-palette-help dd::after {
+    content: '·';
+    margin-left: var(--space-2xs);
+}
+.suite-palette-help dd:last-of-type::after { content: none; }
+
 /* ---------- Recent items quick switch (app picker) ---------- */
 
 .suite-app-picker-recent {
