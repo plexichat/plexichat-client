@@ -175,8 +175,8 @@
 }
 
 .icon-btn svg {
-    width: 20px;
-    height: 20px;
+    width: var(--space-5);
+    height: var(--space-5);
 }
 
 /* ==================== Header Action Button ==================== */
