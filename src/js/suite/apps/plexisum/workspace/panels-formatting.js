@@ -56,6 +56,41 @@ export function buildConditionalPreview(grid, rule) {
     return { cells, matched };
 }
 
+/**
+ * Build the conditional-format preview table. The preview grid is header-free
+ * by design, so there are no <th> cells to scope. A visually hidden <caption>
+ * still supplies the table association assistive tech needs without changing
+ * the rendered grid; the existing aria-label is retained as well.
+ *
+ * @param {Array<Array<{value: *, matched: boolean}>>} cells
+ * @param {string} fillColor
+ * @param {Document} [doc]
+ * @returns {HTMLTableElement}
+ */
+export function buildConditionalFormatPreviewTable(cells, fillColor, doc = document) {
+    const table = doc.createElement('table');
+    table.className = 'plexisum-data-table plexisum-cf-preview-table';
+    table.setAttribute('aria-label', 'Conditional formatting preview');
+    const caption = doc.createElement('caption');
+    caption.className = 'plexisum-sr-only';
+    caption.textContent = 'Conditional formatting preview';
+    table.appendChild(caption);
+    for (const row of (Array.isArray(cells) ? cells : [])) {
+        const tr = doc.createElement('tr');
+        for (const cell of row) {
+            const td = doc.createElement('td');
+            td.textContent = cell.value == null ? '' : String(cell.value);
+            if (cell.matched) {
+                td.classList.add('is-cf-match');
+                td.style.backgroundColor = fillColor;
+            }
+            tr.appendChild(td);
+        }
+        table.appendChild(tr);
+    }
+    return table;
+}
+
 /** Human-readable one-line description of a conditional-format rule. */
 export function summarizeConditionalRule(rule) {
     const criteria = rule?.criteria || {};
@@ -283,23 +318,7 @@ export function installFormattingPanels(ctx) {
                 const matchText = `${result.matched} matching cell${result.matched === 1 ? '' : 's'} in the preview range.`;
                 if (previewHeading.textContent !== matchText) previewHeading.textContent = matchText;
                 preview.innerHTML = '';
-                const table = document.createElement('table');
-                table.className = 'plexisum-data-table plexisum-cf-preview-table';
-                table.setAttribute('aria-label', 'Conditional formatting preview');
-                for (const row of result.cells) {
-                    const tr = document.createElement('tr');
-                    for (const cell of row) {
-                        const td = document.createElement('td');
-                        td.textContent = cell.value == null ? '' : String(cell.value);
-                        if (cell.matched) {
-                            td.classList.add('is-cf-match');
-                            td.style.backgroundColor = fillInput.value;
-                        }
-                        tr.appendChild(td);
-                    }
-                    table.appendChild(tr);
-                }
-                preview.appendChild(table);
+                preview.appendChild(buildConditionalFormatPreviewTable(result.cells, fillInput.value));
             };
             const form = panel.querySelector('.plexisum-format-rules-form');
             // renderPreview() re-reads the grid and repaints the sample; coalesce
