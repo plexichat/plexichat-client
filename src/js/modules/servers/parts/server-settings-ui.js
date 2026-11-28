@@ -54,6 +54,12 @@ import {
   closeModal,
 } from '../../../ui/modal.js';
 
+import {
+  applyServerSettingsTabSemantics,
+  resolveServerSettingsTabIndex,
+  selectServerSettingsTab,
+} from './server-settings-tabs.js';
+
 /** True when the user asked the OS to minimise non-essential motion. */
 function prefersReducedMotion() {
   return typeof window !== 'undefined'
@@ -712,6 +718,15 @@ function openServerSettings(server) {
             </div>
         `;
         document.body.appendChild(modal);
+
+        // Expose the rail as a labelled ARIA tab widget. aria-selected alone
+        // leaves assistive tech with a list of buttons and no selected state.
+        applyServerSettingsTabSemantics({
+            tablist: modal.querySelector('.server-settings-nav'),
+            tabs: [...modal.querySelectorAll('.settings-tab')],
+            panels: [...modal.querySelectorAll('.settings-panel')],
+            dividers: [...modal.querySelectorAll('.settings-divider')],
+        });
         
         // Setup event handlers
         modal.querySelector('.modal-overlay').addEventListener('click', () => closeModal('server-settings-modal'));
@@ -729,14 +744,11 @@ function openServerSettings(server) {
         // Tab switching
         modal.querySelectorAll('.settings-tab').forEach(tab => {
             tab.addEventListener('click', () => {
-                modal.querySelectorAll('.settings-tab').forEach(t => {
-                    t.classList.remove('active');
-                    t.setAttribute('aria-selected', 'false');
+                selectServerSettingsTab({
+                    tabs: [...modal.querySelectorAll('.settings-tab')],
+                    panels: [...modal.querySelectorAll('.settings-panel')],
+                    selected: tab,
                 });
-                modal.querySelectorAll('.settings-panel').forEach(p => p.classList.remove('active'));
-                tab.classList.add('active');
-                tab.setAttribute('aria-selected', 'true');
-                document.getElementById(`panel-${tab.dataset.tab}`).classList.add('active');
                 
                 const serverId = modal.dataset.serverId;
                 if (tab.dataset.tab === 'channels') {
@@ -765,6 +777,25 @@ function openServerSettings(server) {
             });
         });
         
+        // ARIA tabs keyboard model: one Tab stop, arrows / Home / End move
+        // focus and activate the target tab through the shared click path.
+        modal.querySelectorAll('.settings-tab').forEach(tab => {
+            tab.addEventListener('keydown', (event) => {
+                const tabs = [...modal.querySelectorAll('.settings-tab')];
+                const index = tabs.indexOf(document.activeElement);
+                if (index === -1) return;
+                const next = resolveServerSettingsTabIndex({
+                    count: tabs.length,
+                    current: index,
+                    key: event.key,
+                });
+                if (next === -1) return;
+                event.preventDefault();
+                tabs[next].focus();
+                tabs[next].click();
+            });
+        });
+
         modal.querySelector('#server-settings-form').addEventListener('submit', async (e) => {
             e.preventDefault();
             const serverId = modal.dataset.serverId;
@@ -1021,16 +1052,13 @@ function openServerSettings(server) {
         }
     }
     
-    // Reset to overview tab
-    modal.querySelectorAll('.settings-tab').forEach(t => {
-        t.classList.remove('active');
-        t.setAttribute('aria-selected', 'false');
-    });
-    modal.querySelectorAll('.settings-panel').forEach(p => p.classList.remove('active'));
+    // Reset to overview tab, including its roving Tab stop.
     const overviewTab = modal.querySelector('[data-tab="overview"]');
-    overviewTab.classList.add('active');
-    overviewTab.setAttribute('aria-selected', 'true');
-    document.getElementById('panel-overview').classList.add('active');
+    selectServerSettingsTab({
+        tabs: [...modal.querySelectorAll('.settings-tab')],
+        panels: [...modal.querySelectorAll('.settings-panel')],
+        selected: overviewTab,
+    });
     
     // AutoMod event handlers — wire ONCE per modal lifetime. This function
     // runs on every openServerSettings() call, and re-attaching here stacked
