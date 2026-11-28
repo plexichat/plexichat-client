@@ -123,6 +123,15 @@
     color: var(--text-primary);
 }
 
+/* Keyboard focus: these chips are role=tab controls (roving tabindex) whose
+   only pointer cue is the :hover wash above. Restore the token-backed,
+   layout-neutral layered ring; the global forced-colors !important outline
+   still wins once box-shadows are stripped. */
+.artifact-type-btn:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
 .artifact-type-btn.active {
     background: rgb(var(--accent-rgb), 0.15);
     color: var(--accent-ink);
