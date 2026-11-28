@@ -136,7 +136,7 @@ handleSpeakingUpdate(data) {
         const safePeerId = this._sanitizePeerId(idStr);
         const participantEl = document.querySelector(`[data-voice-user="${safePeerId}"]`);
         if (participantEl) {
-            participantEl.classList.toggle('speaking', speaking);
+            this._setParticipantSpeaking(participantEl, speaking);
             const fill = participantEl.querySelector('.voice-volume-fill');
             if (fill && data.volume !== undefined) {
                 // The mic-level meter repaints on every frame: keep the

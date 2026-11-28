@@ -185,7 +185,7 @@ _updateVoiceUI() {
 _updateLocalSpeakingUI(rms) {
         const localParticipant = document.querySelector('[data-voice-user="local"]');
         if (localParticipant) {
-            localParticipant.classList.toggle('speaking', this.isSpeaking);
+            this._setParticipantSpeaking(localParticipant, this.isSpeaking);
             const fill = localParticipant.querySelector('.voice-volume-fill');
             if (fill && rms !== undefined) {
                 // The mic-level meter repaints on every frame: keep the

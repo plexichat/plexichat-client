@@ -10,6 +10,19 @@ _hideRecordingIndicator() {
         if (indicator) indicator.classList.add('hidden');
     },
 
+    _setParticipantSpeaking(el, speaking) {
+        if (!el) return;
+        el.classList.toggle('speaking', speaking);
+        // The speaking cue is painted on the avatar with CSS and the level
+        // meter is aria-hidden, so assistive tech had no discrete way to tell
+        // who was talking. Mirror the flag onto the row's accessible name.
+        // This is intentionally not a live region: speaking frames arrive many
+        // times a second, so an announcement per frame would flood the reader.
+        const label = el.getAttribute('aria-label') || '';
+        const base = label.replace(/, speaking$/, '') || 'Participant';
+        el.setAttribute('aria-label', speaking ? `${base}, speaking` : base);
+    },
+
 _showRecordingConsentModal() {
         if (document.getElementById('recording-consent-modal')) return;
         const modal = document.createElement('div');
