@@ -725,6 +725,21 @@
     background: color-mix(in srgb, var(--error) 12%, transparent);
 }
 
+/* Keyboard focus for the server-settings rail tabs. Each `.settings-tab` is a
+   focusable custom control (role="tab", roving tabindex set in
+   modules/servers/parts/server-settings-tabs.js) with a `cursor: pointer` base
+   and a `:hover` background/ink cue. sidebar.css had no component-level
+   `:focus-visible` rule for these tabs, so the token-backed, layout-neutral
+   ring used by the other button-like controls was missing. `outline: none`
+   overrides the normal-theme global outline at this specificity (this rule
+   follows `.active`, so the ring also wins over its inset box-shadow); the
+   global forced-colors `:focus-visible` rule (!important, CanvasText) in
+   reset.css still wins once box-shadows are stripped. */
+.server-settings-nav .settings-tab:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
 .server-settings-nav .settings-divider {
     height: 1px;
     background: var(--border);
