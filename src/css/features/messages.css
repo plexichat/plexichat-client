@@ -876,7 +876,7 @@ body.compact-mode .message-avatar {
   max-height: 160px;
   margin-top: 8px;
   cursor: pointer;
-  transition: transform 0.2s ease;
+  transition: transform var(--transition);
 }
 
 .message-sticker:hover {
