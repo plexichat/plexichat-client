@@ -91,7 +91,7 @@ export function createLifecycle(ctx) {
 
      var header = document.createElement('div');
      header.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#1e1e2e;color:#fff;cursor:move;user-select:none;';
-     header.innerHTML = '<span style="font-weight:bold;">Plexiscript</span>';
+     header.innerHTML = '<span style="font-weight:bold;user-select:text;">Plexiscript</span>';
 
      var closeBtnEl = document.createElement('button');
      closeBtnEl.style.cssText = 'background:none;border:none;color:#fff;cursor:pointer;font-size:18px;padding:4px 8px;';
