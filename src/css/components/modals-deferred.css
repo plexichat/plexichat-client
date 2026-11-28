@@ -89,6 +89,7 @@
     border: 2px solid var(--border);
     border-radius: var(--radius);
     transition: var(--transition);
+    cursor: pointer;
 }
 
 .template-option input:checked + .template-card {
