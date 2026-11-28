@@ -1761,7 +1761,7 @@ body.compact-mode .message-avatar {
 
 .interaction-button.style-1 {
   background: var(--accent);
-  color: white;
+  color: var(--color-primary-contrast);
   border-color: var(--accent);
 }
 
