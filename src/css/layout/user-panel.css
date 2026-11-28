@@ -289,6 +289,10 @@
 
 .voice-participant-name {
     flex: 1;
+    /* Server-supplied usernames can be one unbroken token; without a
+       zero floor this flex child keeps its min-content width and the row
+       overflows instead of ellipsizing at narrow widths. */
+    min-width: 0;
     font-size: 0.8125rem;
     color: var(--text-primary);
     white-space: nowrap;
