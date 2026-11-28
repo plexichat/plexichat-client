@@ -513,6 +513,16 @@
     background: var(--bg-tertiary);
 }
 
+/* The webhook avatar is emitted as `<img class="webhook-item-avatar">`
+   (server-settings-data.js), not as a wrapper with a nested <img>, so the
+   `.webhook-item-avatar img` descendant rule below never matches it. A
+   non-square avatar then fell back to `object-fit: fill` and was squashed
+   into the 40x40 circle. Fit it with `cover` inside the same token-backed
+   (--bg-tertiary) frame; the width, height and radius are untouched. */
+.webhook-item-avatar {
+    object-fit: cover;
+}
+
 .webhook-item-avatar img {
     width: 100%;
     height: 100%;
