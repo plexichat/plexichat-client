@@ -167,6 +167,34 @@ export function createProjectFiles(ctx) {
           var activated = tabs.querySelector('[data-file-id="' + file.id + '"]');
           if (activated) activated.focus();
         });
+        // UX-118: complete the ARIA tabs keyboard contract. Only the single
+        // Tab stop (the active tab) originates navigation. Arrows move focus
+        // and activate with wrapping, Home/End jump to the ends, and the
+        // re-render keeps aria-selected + the roving Tab stop in sync. Alt+Arrow
+        // stays reserved for reordering (handled above); modified keys are
+        // ignored so browser/AT chords keep working.
+        tab.addEventListener("keydown", function (navEvent) {
+          if (navEvent.altKey || navEvent.ctrlKey || navEvent.metaKey || navEvent.shiftKey) return;
+          if (tab.tabIndex !== 0) return;
+          var to;
+          switch (navEvent.key) {
+            case "ArrowRight":
+            case "ArrowDown": to = (index + 1) % state.files.length; break;
+            case "ArrowLeft":
+            case "ArrowUp": to = (index - 1 + state.files.length) % state.files.length; break;
+            case "Home": to = 0; break;
+            case "End": to = state.files.length - 1; break;
+            default: return;
+          }
+          navEvent.preventDefault();
+          navEvent.stopPropagation();
+          var targetFile = state.files[to];
+          if (!targetFile || targetFile.id === file.id) return;
+          switchActiveFile(targetFile.id);
+          var focused = tabs.querySelector('[data-file-id="' + targetFile.id + '"]');
+          if (focused && typeof focused.focus === "function") focused.focus();
+        });
+
         var dirty = document.createElement("span");
         dirty.className = "plexiscript-file-tab-dirty" + (file.dirty ? " visible" : "");
         dirty.title = "Unsaved changes";
