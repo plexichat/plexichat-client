@@ -29,7 +29,9 @@ export function editorLiveStatusLabel(value) {
 export function syncEditorLiveStatus(badge, value) {
   if (!badge) return false;
   const text = editorLiveStatusText(value);
-  badge.textContent = text;
+  // Gate the live-region text write: consecutive events carrying the same
+  // status copy (e.g. repeated remote edits) must not re-announce.
+  if (badge.textContent !== text) badge.textContent = text;
   if (typeof badge.setAttribute === 'function') {
     badge.setAttribute('role', 'status');
     badge.setAttribute('aria-live', 'polite');

@@ -61,3 +61,45 @@ test('every live-status write path routes through the sync helper', () => {
   assert.ok(writes.length >= 3, 'markLive paint, fade clear and open reset all sync');
   assert.ok(!/badge\.textContent = who/.test(editor), 'no bare paint left in markLive');
 });
+
+test('identical status copy does not rewrite the polite live region', () => {
+  function countingNode() {
+    const attrs = Object.create(null);
+    let text = null;
+    let writes = 0;
+    return {
+      get textContent() { return text; },
+      set textContent(v) { text = v; writes += 1; },
+      get writeCount() { return writes; },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      removeAttribute(k) { delete attrs[k]; },
+      getAttribute(k) {
+        return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null;
+      },
+    };
+  }
+
+  const badge = countingNode();
+  assert.equal(syncEditorLiveStatus(badge, 'Remote edit received'), true);
+  assert.equal(badge.writeCount, 1, 'first paint writes the status text');
+  assert.equal(badge.textContent, 'Remote edit received');
+  assert.equal(badge.getAttribute('aria-live'), 'polite');
+
+  // Repeated identical events must be a no-op: no re-announcement spam.
+  assert.equal(syncEditorLiveStatus(badge, 'Remote edit received'), true);
+  assert.equal(badge.writeCount, 1, 'identical copy must not rewrite the live region');
+  assert.equal(badge.textContent, 'Remote edit received');
+
+  // A genuinely different status still writes once.
+  assert.equal(syncEditorLiveStatus(badge, 'Saved locally'), true);
+  assert.equal(badge.writeCount, 2);
+  assert.equal(badge.textContent, 'Saved locally');
+
+  // After a clear, the same event is a fresh announcement again.
+  assert.equal(syncEditorLiveStatus(badge, ''), true);
+  assert.equal(badge.writeCount, 3);
+  assert.equal(syncEditorLiveStatus(badge, 'Saved locally'), true);
+  assert.equal(badge.writeCount, 4);
+  assert.equal(badge.textContent, 'Saved locally');
+  assert.equal(badge.getAttribute('role'), 'status');
+});
