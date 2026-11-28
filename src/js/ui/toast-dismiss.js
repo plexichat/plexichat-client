@@ -28,6 +28,14 @@ function hasOpenModal(doc) {
 
 function onKeydown(event) {
     if (event.key !== 'Escape' || event.defaultPrevented) return;
+    // UX-53: a toast action (Retry / Undo / View) owns its keydown. This
+    // capture-phase handler must not consume Escape that started on the
+    // action button: dismissing here removes the focused control and
+    // swallows its keydown. Escape elsewhere still dismisses as before.
+    const target = event.target;
+    if (target && typeof target.classList !== 'undefined'
+        && typeof target.classList.contains === 'function'
+        && target.classList.contains('pcx-toast-action')) return;
     const doc = event.currentTarget;
     if (!doc || hasOpenModal(doc)) return;
     for (let i = active.length - 1; i >= 0; i -= 1) {

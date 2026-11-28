@@ -80,6 +80,11 @@ export function createToastManager(options = {}) {
             action.type = 'button';
             action.className = 'pcx-toast-action';
             action.textContent = actionLabel;
+            // UX-53: the visible label also sits inside the toast's live
+            // region, so give the control a stable explicit accessible name.
+            // Screen readers can then find Retry / Undo / View as a named
+            // button without depending on live-region text.
+            action.setAttribute('aria-label', String(actionLabel));
             const onClick = () => {
                 if (typeof onAction === 'function') onAction(id);
                 dismiss(id);
