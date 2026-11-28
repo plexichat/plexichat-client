@@ -1180,7 +1180,7 @@
     .suite-frame.suite-rail-collapsed .suite-rail {
         width: 0;
         padding-inline: 0;
-        border-right: 0;
+        border-inline-end: 0;
         overflow: hidden;
     }
 
