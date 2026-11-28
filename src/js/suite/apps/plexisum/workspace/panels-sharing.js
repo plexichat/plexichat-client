@@ -496,7 +496,18 @@ export function installSharingPanels(ctx) {
 
     let closed = false;
     const releaseTrap = api.trapFocus(dialog);
-    const restoreInert = inertDialogSiblings(backdrop);
+    // The opener is a sibling of the backdrop. Move focus into the dialog
+    // before hiding the page behind it, otherwise the still-focused opener is
+    // left inside inert + aria-hidden content. The shared setter's restore is
+    // idempotent and close() is guarded, so every dismissal path releases it
+    // exactly once.
+    let restoreInert = () => {};
+    let inertActivated = false;
+    const activateInert = () => {
+        if (inertActivated) return;
+        inertActivated = true;
+        restoreInert = inertDialogSiblings(backdrop);
+    };
     const close = () => {
         if (closed) return;
         closed = true;
@@ -648,6 +659,7 @@ export function installSharingPanels(ctx) {
 
     renderMatrix();
     linkForm.querySelector('select')?.focus();
+    activateInert();
     }
 
     Object.assign(api, { openVersionsPanel, openSharePanel, renderGrantList, loadGrants, openRangePanel, renderRangeList, parseRangeBounds, loadRanges, readRangeData, renderTable, openPermissionMatrixPanel });
