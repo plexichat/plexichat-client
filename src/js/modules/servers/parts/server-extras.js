@@ -8,6 +8,10 @@
 import { getAuthenticatedMediaUrl } from '../../../ui/media.js';
 import { setLimitHint } from './limit-hint-aria.js';
 import { flagFieldError, clearFieldError } from '../../../app/form-field-errors.js';
+// The Regex Tester accepts typed filter criteria. Keep its unsaved state in a
+// pure guard so the overlay, Cancel/X, Escape and programmatic close all share
+// one veto instead of silently discarding the pattern and test content.
+import { createRegexDraftGuard } from './regex-draft.js';
 // Static escaping/URL helpers, not the mutable `window.escapeHtml` /
 // `window.escapeAttribute` / `window.sanitizeUrl` bridges published by
 // ui/index.js. A page script, DOM-clobbering gadget or load-order race can
@@ -88,17 +92,39 @@ function openRegexBuilder() {
         `;
         document.body.appendChild(modal);
         
+        // Typed criteria must not be discarded silently. One guarded close
+        // covers the overlay, Cancel/X and Escape; the element hook lets a
+        // programmatic closeModal() consult the same veto.
+        const guard = modal._regexDraftGuard = createRegexDraftGuard();
         const close = () => {
+            if (!guard.mayClose((message) => window.confirm?.(message))) return;
             modal.classList.add('hidden');
             const previous = modal._previouslyFocused;
             if (previous && typeof previous.focus === 'function' && document.contains(previous)) {
                 previous.focus();
             }
         };
+        modal._mayClose = () => guard.mayClose((message) => window.confirm?.(message));
+        // The tester is toggled directly rather than pushed onto the shared
+        // modal stack, so the central Escape handler never sees it.
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape' || modal.classList.contains('hidden')) return;
+            e.preventDefault();
+            close();
+        });
+        // Editing any criterion raises the flag. Pre-filling from the main
+        // regex box below assigns .value programmatically (no input event), so
+        // an untouched open stays clean.
+        modal.addEventListener('input', guard.markDirty);
+        modal.addEventListener('change', guard.markDirty);
         modal.querySelector('.modal-overlay').addEventListener('click', close);
         modal.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', close));
-        
-        modal.querySelector('#run-regex-test-btn').addEventListener('click', testRegex);
+
+        // Applying the pattern (Test Pattern) commits the criteria.
+        modal.querySelector('#run-regex-test-btn').addEventListener('click', () => {
+            guard.clear();
+            testRegex();
+        });
     }
     
     // Pre-fill if there is something in the main regex box
@@ -107,6 +133,9 @@ function openRegexBuilder() {
         document.getElementById('test-regex-pattern').value = mainRx.value.split('\n')[0];
     }
     
+    // Reopening resets the tester, so any previously applied criteria are no
+    // longer an unsaved draft.
+    modal._regexDraftGuard?.clear();
     document.getElementById('regex-test-result').classList.add('hidden');
     document.getElementById('regex-test-status').textContent = '';
     document.getElementById('regex-test-match').textContent = '';
