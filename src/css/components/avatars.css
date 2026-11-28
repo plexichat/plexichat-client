@@ -240,7 +240,13 @@
 
 .clickable-avatar:hover {
     transform: scale(1.1);
-    box-shadow: 0 2px 8px rgb(0, 0, 0, 0.3);
+    /* The elevation inlined `0 2px 8px rgb(0, 0, 0, 0.3)`, an exact
+       duplicate of --shadow-base (`0 2px 8px var(--shadow-color)`): the
+       literal pinned the dark 0.3 wash in every theme. Bind to the token so
+       the hover shadow follows --shadow-color, which light themes lower to
+       0.08. The scale transform stays as a non-colour hover cue; box-shadow
+       is already discarded in forced-colors mode, so that is unchanged. */
+    box-shadow: var(--shadow-base);
 }
 
 /* ==================== Member Avatar ==================== */
