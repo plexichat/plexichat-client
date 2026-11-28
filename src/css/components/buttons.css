@@ -330,6 +330,10 @@
     cursor: pointer;
     padding: 4px 8px;
     line-height: 1;
+
+    /* Match the other controls in this file (and .modal-profile .close-btn):
+       tween the hover ink with the shared token instead of snapping it. */
+    transition: color var(--transition);
 }
 
 .close-btn:hover {
