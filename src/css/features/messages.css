@@ -220,7 +220,7 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
   cursor: pointer;
   display: inline-block;
   vertical-align: middle;
-  transition: color 0.2s ease;
+  transition: color var(--transition);
 }
 
 .status-icon.sent {
