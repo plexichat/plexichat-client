@@ -1788,7 +1788,7 @@
 /* ==================== Comment threads ================================== */
 .plexiscribe-comment-thread {
   padding: 8px 6px;
-  border-bottom: 1px solid var(--border-subtle, rgb(255 255 255 / 0.08));
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .plexiscribe-comment-thread.resolved {
