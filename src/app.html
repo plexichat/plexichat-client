@@ -1182,6 +1182,14 @@
             <div id="emoji-grid" class="emoji-grid"></div>
         </div>
 
+        <!-- Sticker Picker: declared statically so #sticker-trigger-btn's
+             aria-controls resolves from first paint. The startup lazy-stub's
+             init() is a no-op until the real picker module loads on first
+             open, which previously left the reference dangling. -->
+        <div id="sticker-picker" class="emoji-picker hidden">
+            <div id="sticker-grid" class="emoji-grid"></div>
+        </div>
+
         <!-- Config Data (static build: populated from localStorage and window globals) -->
         <div
             id="plexichat-config"

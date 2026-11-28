@@ -83,10 +83,16 @@ export function capPickerItems(items) {
  * also the element every close path (Escape, selection, outside click) updates
  * here.
  */
-function setPickerTriggerExpanded(opener, expanded) {
+export function setPickerTriggerExpanded(opener, expanded, controlsId) {
     if (!opener || typeof opener.setAttribute !== 'function') return;
     opener.setAttribute('aria-haspopup', 'dialog');
     opener.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    // Keep the popup relationship in lockstep with the controlled region's
+    // stable id on every paint (open and close), so a re-rendered region can
+    // never leave a stale aria-controls reference behind.
+    if (typeof controlsId === 'string' && controlsId) {
+        opener.setAttribute('aria-controls', controlsId);
+    }
 }
 
 /**
@@ -423,7 +429,7 @@ export const EmojiPicker = {
         // Ignore a focus already inside the picker (a re-open while visible).
         const active = typeof document !== 'undefined' ? document.activeElement : null;
         this._returnFocus = active && (!this.element.contains || !this.element.contains(active)) ? active : null;
-        setPickerTriggerExpanded(this._returnFocus, true);
+        setPickerTriggerExpanded(this._returnFocus, true, this.element?.id);
 
         // Load server emojis if server changed
         if (serverId) {
@@ -486,7 +492,7 @@ export const EmojiPicker = {
     _restoreFocus() {
         const opener = this._returnFocus;
         this._returnFocus = null;
-        setPickerTriggerExpanded(opener, false);
+        setPickerTriggerExpanded(opener, false, this.element?.id);
         if (opener && opener.isConnected !== false && typeof opener.focus === 'function') {
             opener.focus();
         }
@@ -786,7 +792,7 @@ export const StickerPicker = {
         this.callback = callback;
         const active = typeof document !== 'undefined' ? document.activeElement : null;
         this._returnFocus = active && (!this.element.contains || !this.element.contains(active)) ? active : null;
-        setPickerTriggerExpanded(this._returnFocus, true);
+        setPickerTriggerExpanded(this._returnFocus, true, this.element?.id);
 
         if (serverId) {
             this.loadServerStickers(serverId);
@@ -824,7 +830,7 @@ export const StickerPicker = {
     _restoreFocus() {
         const opener = this._returnFocus;
         this._returnFocus = null;
-        setPickerTriggerExpanded(opener, false);
+        setPickerTriggerExpanded(opener, false, this.element?.id);
         if (opener && opener.isConnected !== false && typeof opener.focus === 'function') {
             opener.focus();
         }
