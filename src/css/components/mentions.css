@@ -16,7 +16,12 @@
        item. Cap the used width to the viewport minus both gutters. */
     max-width: calc(100vw - 16px);
     overflow-y: auto;
-    z-index: var(--z-dropdown);
+    /* This fixed listbox is appended to <body>, so it competes in the root
+       stacking context with the sticky header (--z-sticky: 200). At
+       --z-dropdown (100) the header paints over the top option rows and
+       those options cannot be clicked. --z-nav (400) clears sticky chrome
+       while staying below overlays and modals, as for the suite switcher. */
+    z-index: var(--z-nav);
     padding: 6px;
     contain: layout paint;
 }
