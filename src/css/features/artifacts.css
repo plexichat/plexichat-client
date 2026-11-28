@@ -628,7 +628,7 @@
     align-items: center;
     gap: 4px;
     font-size: var(--text-2xs);
-    color: var(--text-muted, #8a8a99);
+    color: var(--text-muted);
 }
 
 /* ==================== Convert to Edit Modal ==================== */
