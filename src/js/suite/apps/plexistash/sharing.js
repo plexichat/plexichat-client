@@ -243,6 +243,14 @@ export function renderShareLink(url, { onCopy } = {}) {
     copy.className = 'btn btn-secondary btn-sm plexistash-share-copy';
     const idleLabel = shareText('copy', 'Copy link');
     copy.textContent = idleLabel;
+    // The "Copy link" -> "Copied!" flip is the inline confirmation, but it is
+    // transient (reset below on a short timer). A screen-reader user still
+    // reading the share panel would miss it. Keep the visual flip and route
+    // the message through this persistent polite/atomic region, matching the
+    // PlexiSum and invite-copy affordances. aria-live preserves the native
+    // button role; aria-atomic announces the whole new label.
+    copy.setAttribute('aria-live', 'polite');
+    copy.setAttribute('aria-atomic', 'true');
     // Feedback state is scoped to this rendered link, not to the module, so a
     // re-render (including an in-tab account switch) can never inherit a
     // pending reset timer from another link or account.
