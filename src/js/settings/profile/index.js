@@ -276,8 +276,14 @@ export function showAvatarPreviewModal(file) {
             } else {
                 await loadUser();
             }
-        } catch {
+        } catch (err) {
             error.textContent = 'Failed to upload avatar. Please try again.';
+            // request() throws on a transport failure (it only resolves to
+            // {error} for HTTP responses). Keep the announced fallback copy
+            // above, but append the underlying reason so the assertive
+            // #avatar-error live region tells the user why the upload failed.
+            const reason = typeof err?.message === 'string' ? err.message.trim() : '';
+            if (reason) error.textContent += ` Reason: ${reason}`;
         } finally {
             uploadBtn.disabled = false;
             uploadBtn.textContent = 'Upload Avatar';
