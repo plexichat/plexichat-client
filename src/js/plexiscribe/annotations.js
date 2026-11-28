@@ -25,6 +25,13 @@ export function createAnnotations(ctx) {
 
   // ---- Comments & tracked changes ---------------------------------------
 
+  // Control that had focus when the change-review panel opened. The panel is
+  // appended to <body>, far from the ribbon Review button that opens it, and
+  // openChangeReview() moves focus onto the panel's Close control. Closing it
+  // removed that focused node and stranded keyboard focus on <body>; remember
+  // the opener so every dismissal path can hand focus back to it.
+  var changeReviewOpener = null;
+
   function nextCommentId() {
     return "cmt-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
   }
@@ -298,6 +305,16 @@ export function createAnnotations(ctx) {
   function closeChangeReview() {
     var panel = document.getElementById("plexiscribe-change-review-panel");
     if (panel && panel.parentNode) panel.parentNode.removeChild(panel);
+    var opener = changeReviewOpener;
+    changeReviewOpener = null;
+    // The Close / Accept all / Reject all controls live inside the panel, so
+    // removing it drops keyboard focus to <body>. Restore focus to the control
+    // that opened it, but never to a node that was detached or hidden meanwhile.
+    if (opener && opener.isConnected !== false && typeof opener.focus === "function" &&
+        opener.getAttribute("aria-hidden") !== "true" && !opener.closest("[inert]") &&
+        !opener.closest("[hidden]")) {
+      opener.focus();
+    }
   }
 
   function resolveChange(index, accept) {
@@ -314,6 +331,12 @@ export function createAnnotations(ctx) {
   function openChangeReview() {
     var wasOpen = !!document.getElementById("plexiscribe-change-review-panel");
     closeChangeReview();
+    // Capture the opener before focus moves into the new panel. On a re-open
+    // closeChangeReview() has just restored focus to the previous opener, so
+    // the element focused here is still the real trigger (the ribbon button).
+    var opener = document.activeElement;
+    changeReviewOpener = (opener && opener !== document.body && opener !== document.documentElement)
+      ? opener : null;
     var el = editorRoot();
     if (!el) return null;
     if (!Array.isArray(state.trackRecords) || !state.trackRecords.length) {
