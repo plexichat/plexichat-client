@@ -26,6 +26,13 @@
     scroll-behavior: smooth;
 }
 
+/* Reduced-motion users must not get animated scrolling into the message list. */
+@media (prefers-reduced-motion: reduce) {
+    .messages-container {
+        scroll-behavior: auto;
+    }
+}
+
 /* ==================== Welcome Screen ==================== */
 .welcome-screen {
     display: flex;
