@@ -405,6 +405,10 @@ var ArtifactPanel = (function () {
   "background:var(--bg-tertiary,#2a2a36);" +
   "color:var(--text-primary,#e6e6f0);" +
 "}" +
+".artifact-panel-btn:focus-visible{" +
+  "outline:none;" +
+  "box-shadow:var(--focus-ring);" +
+"}" +
 ".artifact-panel-btn.artifact-panel-close:hover{" +
   "background:var(--danger,#e44);" +
   "color:#fff;" +
