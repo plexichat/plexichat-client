@@ -42,7 +42,10 @@ function fakeDoc() {
   return {
     inserted,
     byId,
-    getElementById(id) { return byId[id] || null; },
+    getElementById(id) {
+      const mounted = inserted.map((entry) => entry.node).find((node) => node.id === id);
+      return mounted || byId[id] || null;
+    },
     createElement(tag) { const el = fakeElement(''); el.tag = tag; return el; },
   };
 }
