@@ -478,7 +478,7 @@ body.compact-mode .message-avatar {
   cursor: pointer;
   box-shadow: 0 4px 12px rgb(0, 0, 0, 0.4);
   z-index: 1000;
-  transition: background-color, border-color, color, box-shadow, transform, opacity 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  transition: background-color, border-color, color, box-shadow, transform, opacity 0.2s var(--ease-spring);
   font-size: var(--text-xs);
   font-weight: 500;
 }
