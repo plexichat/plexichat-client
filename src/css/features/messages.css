@@ -1289,11 +1289,17 @@ body.compact-mode .message-avatar {
   background: var(--bg-hover);
 }
 
+/* Poll selected state: message-parser.js emits .poll-option-selected /
+   .selected on the voted option. Its wash inlined the accent colour
+   (rgb(var(--accent-rgb), 0.1)) instead of the design-system token, so the
+   chosen surface drifted from --surface-selected (0.1 dark / 0.12 light)
+   and ignored the active theme. Bind the selected wash to the token; the
+   accent edge and the hover/focus inks are unchanged. */
 .poll-option-selected,
 .poll-option-choice.selected,
 .poll-option-button.selected {
   border-color: var(--accent);
-  background: rgb(var(--accent-rgb), 0.1) !important;
+  background: var(--surface-selected) !important;
 }
 
 .poll-option-header {
@@ -1336,7 +1342,7 @@ body.compact-mode .message-avatar {
 .poll-option-choice.selected,
 .poll-option-button.selected {
   border-color: var(--accent);
-  background: rgb(var(--accent-rgb), 0.1) !important;
+  background: var(--surface-selected) !important;
 }
 
 .poll-option-results.poll-option-selected {
