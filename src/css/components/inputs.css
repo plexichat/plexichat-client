@@ -218,7 +218,7 @@ textarea:read-only {
     background: var(--text-muted, #555);
     margin-left: 6px;
     vertical-align: middle;
-    transition: background 0.3s ease;
+    transition: background var(--transition-slow);
 }
 
 .server-status-dot.checking {
