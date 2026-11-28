@@ -11,7 +11,7 @@
  */
 
 /**
- * Apply the modal's visibility state (CSS class + aria-hidden) from one flag.
+ * Apply the modal's visibility state (CSS class + aria-hidden + inert) from one flag.
  *
  * @param {{classList?: {add?: Function, remove?: Function}, setAttribute?: Function, removeAttribute?: Function}|null|undefined} modal
  * @param {boolean} hidden whether the dialog is currently hidden
@@ -27,11 +27,17 @@ export function setEditorModalHidden(modal, hidden) {
     if (hidden) {
         if (typeof modal.setAttribute === 'function') {
             modal.setAttribute('aria-hidden', 'true');
+            // The retained dialog keeps its buttons, select and editor mounted
+            // across openings. aria-hidden alone does not pull those controls
+            // out of the tab order, so inert the whole subtree while hidden --
+            // the same guard the other dialog helpers use on background nodes.
+            modal.setAttribute('inert', '');
         }
         return 'true';
     }
     if (typeof modal.removeAttribute === 'function') {
         modal.removeAttribute('aria-hidden');
+        modal.removeAttribute('inert');
     }
     return null;
 }

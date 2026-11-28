@@ -12,7 +12,7 @@ import { setEditorModalHidden } from '../../src/js/artifact-editor-modal-aria.js
 
 function mockModal() {
     const classes = new Set(['hidden']);
-    const attrs = { 'aria-hidden': 'true' };
+    const attrs = { 'aria-hidden': 'true', inert: '' };
     return {
         classes,
         attrs,
@@ -31,6 +31,8 @@ test('showing the retained editor dialog clears aria-hidden and the hidden class
     assert.equal(written, null, 'show path reports aria-hidden removed');
     assert.equal(modal.classes.has('hidden'), false, 'CSS hidden class removed');
     assert.equal(Object.hasOwn(modal.attrs, 'aria-hidden'), false, 'aria-hidden removed on show');
+    assert.equal(Object.hasOwn(modal.attrs, 'inert'), false,
+        'inert lifted on show so the dialog controls are tabbable again');
 });
 
 test('hiding the editor dialog re-stamps aria-hidden=true and restores hidden class', () => {
@@ -40,6 +42,7 @@ test('hiding the editor dialog re-stamps aria-hidden=true and restores hidden cl
     assert.equal(written, 'true', 'hide path reports aria-hidden=true');
     assert.equal(modal.classes.has('hidden'), true, 'CSS hidden class restored');
     assert.equal(modal.attrs['aria-hidden'], 'true', 'aria-hidden restored on hide');
+    assert.equal(modal.attrs['inert'], '', 'hidden subtree is inert so its controls leave the tab order');
 });
 
 test('artifact editor open and close paths both route through the sync helper', () => {
@@ -67,4 +70,27 @@ test('artifact editor open and close paths both route through the sync helper', 
       /modal\.setAttribute\("aria-hidden", "true"\)/,
       'close no longer writes aria-hidden directly',
     );
+});
+
+
+test('a hidden retained dialog with focusable children is inert; reveal restores tabbability', () => {
+    const modal = mockModal();
+    // The editor dialog keeps its controls mounted across openings: buttons,
+    // a select and a focusable region. Hiding must not leave them tabbable
+    // behind aria-hidden; an inert subtree is the guard, with a plain stub.
+    const controls = [
+        { tag: 'button', attrs: {} },
+        { tag: 'select', attrs: {} },
+        { tag: 'div', attrs: { tabindex: '0' } },
+    ];
+    modal.children = controls;
+
+    setEditorModalHidden(modal, true);
+    assert.equal(modal.attrs['aria-hidden'], 'true', 'subtree stays aria-hidden while hidden');
+    assert.equal(Object.hasOwn(modal.attrs, 'inert'), true, 'the whole subtree is inert');
+    assert.equal(controls.length, 3, 'focusable controls remain mounted, not removed');
+
+    setEditorModalHidden(modal, false);
+    assert.equal(Object.hasOwn(modal.attrs, 'inert'), false, 'inert removed on reveal');
+    assert.equal(Object.hasOwn(modal.attrs, 'aria-hidden'), false, 'aria-hidden removed on reveal');
 });
