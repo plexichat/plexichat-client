@@ -20,6 +20,7 @@ import { readStorage, writeStorage, removeStorage } from '../../../../storage.js
 import { resizeSizeFromKey, labelResizeGrip } from './resize-keyboard.js';
 import { nextSheetColorIndex, sheetColorKeyActivates, labelSheetColorDot } from './sheet-color-keyboard.js';
 import { fillKeyActivates, fillTargetBelow, labelFillHandle } from './fill-keyboard.js';
+import { sheetTabTabIndex, applySheetTabTabindex } from './sheet-tab-roving-tabindex.js';
 
 export function installGrid(ctx) {
         const { state, root, revision, formulaBar, columnHeaders, sheetTabs, gridHostEl, statusEl, gridLoading, api, live } = ctx;
@@ -563,7 +564,11 @@ function renderSheetTabs() {
         }
         const color = sheetColor(sheet);
         if (color) tab.style.setProperty('--plexisum-sheet-color', color);
-        if (String(sheet.id) === String(state.activeSheetId)) {
+        const isActive = String(sheet.id) === String(state.activeSheetId);
+        // Roving tab stop: aria-selected alone left every native <button> tab
+        // in the document tab order. Derive tabindex from the same active flag.
+        tab.tabIndex = sheetTabTabIndex(isActive);
+        if (isActive) {
             tab.classList.add('is-active');
             tab.setAttribute('aria-selected', 'true');
         } else {
@@ -617,6 +622,12 @@ function renderSheetTabs() {
             }
             state.activeSheetId = sheet.id;
             api.renderSheetTabs();
+            // Selection path: the rebuild paints aria-selected; re-derive the
+            // tab stop so the sheet Tab reaches is the one just selected.
+            applySheetTabTabindex(
+                Array.from(sheetTabs.querySelectorAll('.plexisum-sheet-tab')),
+                index,
+            );
             void api.loadViewport();
         });
         tab.addEventListener('keydown', (keyEvent) => {
@@ -673,6 +684,12 @@ function renderSheetTabs() {
         tab.addEventListener('contextmenu', (event) => api.openSheetMenu(event, sheet));
         sheetTabs.appendChild(tab);
     });
+    // Render path: re-derive the single tab stop from the active sheet after
+    // the whole list is rebuilt (covers reorder / duplicate / hide / add too).
+    applySheetTabTabindex(
+        Array.from(sheetTabs.querySelectorAll('.plexisum-sheet-tab')),
+        state.sheets.findIndex((candidate) => String(candidate.id) === String(state.activeSheetId)),
+    );
     const add = document.createElement('button');
     add.type = 'button';
     add.className = 'plexisum-sheet-add';
