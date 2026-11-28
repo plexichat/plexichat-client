@@ -893,6 +893,12 @@ window.MessageUI = window.MessageUI || (function () {
             // run with the scope picked on the previous open (e.g. server-wide).
             searchActiveScope = "channel";
             modal.querySelector("#search-suggestions")?.classList.add("hidden");
+            // The modal element is reused across opens, so the combobox state
+            // must be reset with the popup it describes. Without this, a
+            // reopen after a session with visible hints leaves the input
+            // announcing an expanded combobox that controls a hidden, empty
+            // listbox.
+            if (searchInputEl) searchInputEl.setAttribute("aria-expanded", "false");
             const suggEl2 = modal.querySelector("#search-suggestions");
             if (suggEl2) suggEl2.innerHTML = "";
             // fetch backend health for low-resource vs high-resource indicator
