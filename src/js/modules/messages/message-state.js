@@ -579,6 +579,17 @@ window.MessageState = window.MessageState || (function() {
                 if (typeof window.cancelEdit === 'function') window.cancelEdit();
                 if (typeof showToast === 'function') window.showToast("Message edited", "success");
                 return result;
+            } catch (err) {
+                // A thrown PATCH (transport failure, aborted request, or a
+                // throwing API stub) never reaches the resolved-{error} branch
+                // above. The composer has no catch around editMessage, so the
+                // user got no announcement and the in-flight edit looked lost.
+                // Surface an assertive error like a refused save and resolve
+                // null: the composer keeps the buffer and its idle state so
+                // the edit can be retried, and the guard below is released.
+                const detail = err && err.message ? err.message : "network error";
+                if (typeof showToast === 'function') window.showToast("Failed to edit message: " + detail, "error");
+                return null;
             } finally {
                 this._editing.delete(editKey);
             }
