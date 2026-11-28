@@ -757,7 +757,7 @@ var MobileManager = window.MobileManager || {
         document.body.classList.remove('sidebar-open');
         this.setMembersButtonState(false);
         this.setMenuButtonState(false);
-    }
+    },
 
     /**
      * Setup listeners to close sidebars when selecting items
