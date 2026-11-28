@@ -355,8 +355,8 @@ export async function showThreadsPane() {
             <div class="threads-pane-header">
                 <h3>Threads</h3>
                 <div style="display:flex;gap:6px">
-                    <button class="icon-btn" id="threads-create-btn" title="New thread" aria-label="New thread"><i class="ph ph-plus"></i></button>
-                    <button class="icon-btn" id="threads-close-btn" title="Close" aria-label="Close"><i class="ph ph-x"></i></button>
+                    <button class="icon-btn" id="threads-create-btn" title="New thread" aria-label="New thread"><i class="ph ph-plus" aria-hidden="true"></i></button>
+                    <button class="icon-btn" id="threads-close-btn" title="Close" aria-label="Close"><i class="ph ph-x" aria-hidden="true"></i></button>
                 </div>
             </div>
             <div id="threads-list" class="threads-list" role="region" aria-label="Thread list" tabindex="0" aria-live="polite"></div>
