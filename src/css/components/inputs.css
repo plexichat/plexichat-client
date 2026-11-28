@@ -682,7 +682,12 @@ input[type="range"]:disabled::-moz-range-thumb {
     border: 1px solid var(--text-muted);
     border-radius: var(--sq-xl);
     corner-shape: var(--corner-smoothing);
-    overflow: hidden;
+    /* The slash-command menu is appended into this box and positioned
+       absolute at bottom:100%; keep the squircle itself unclipped so
+       the popup can overlay the message list. The textarea retains its
+       own overflow-x:hidden/overflow-y:auto inner clip. */
+    position: relative;
+    overflow: visible;
     transition: border-color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out), transform var(--dur) var(--ease-out);
 }
 
