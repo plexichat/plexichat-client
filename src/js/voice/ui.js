@@ -171,6 +171,14 @@ _showParticipantContextMenu(e, peerId) {
 
         const volumeItem = document.createElement('div');
         volumeItem.className = 'voice-context-menu-item';
+        // Match the Mute / View Profile rows: the volume action is the
+        // third focusable menuitem in this role="menu". It used to be a
+        // plain div, so keyboard and screen-reader users could neither
+        // focus it nor get an accessible name for it. Name it for the
+        // peer, the way the mute row does ("Mute @<name>").
+        volumeItem.setAttribute('role', 'menuitem');
+        volumeItem.tabIndex = 0;
+        volumeItem.setAttribute('aria-label', `Adjust Volume for @${username}`);
         volumeItem.dataset.action = 'volume';
         volumeItem.appendChild(document.createTextNode('Adjust Volume '));
         const slider = document.createElement('input');
