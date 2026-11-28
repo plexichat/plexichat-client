@@ -235,6 +235,19 @@ export function createDialog(options = {}) {
 
     function close(result) {
         if (!handle.isOpen) return;
+
+        // Closing a dialog also closes every dialog opened on top of it. Each
+        // descendant restores focus into its own opener (often a control inside
+        // this dialog), so unwinding from the top down keeps focus coherent and
+        // never leaves a dangling dialog on screen.
+        const startIndex = openDialogs.indexOf(handle);
+        if (startIndex !== -1) {
+            for (let i = openDialogs.length - 1; i > startIndex; i -= 1) {
+                openDialogs[i].close(undefined);
+            }
+        }
+        if (!handle.isOpen) return;
+
         handle.isOpen = false;
         const index = openDialogs.indexOf(handle);
         if (index !== -1) openDialogs.splice(index, 1);
