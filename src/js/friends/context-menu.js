@@ -138,6 +138,11 @@ export async function submitUserReport(modal) {
     submitBtn.disabled = true;
     submitBtn.dataset.originalText = "Submit Report";
     submitBtn.innerHTML = window.renderSpinner('sm') + " Submitting...";
+    // The report POST is in flight: expose it to assistive tech just like the
+    // sibling async submit handlers (status, presence, enhanced report) do.
+    // Both the button and the dialog region carry aria-busy until settle.
+    submitBtn.setAttribute?.("aria-busy", "true");
+    modal.setAttribute?.("aria-busy", "true");
 
     try {
         const result = await PlexiAPI.reportUser(
@@ -159,5 +164,7 @@ export async function submitUserReport(modal) {
     } finally {
         submitBtn.disabled = false;
         submitBtn.textContent = "Submit Report";
+        submitBtn.removeAttribute?.("aria-busy");
+        modal.removeAttribute?.("aria-busy");
     }
 }
