@@ -89,8 +89,12 @@
     background: color-mix(in srgb, var(--primary, #6c5ce7) 18%, transparent) !important;
 }
 
+/* Active sheet tab: this is active *label* ink, so it follows --accent-ink
+   (deepened by the light theme for AA) instead of the raw --primary fill.
+   Only the bottom-edge state marker keeps its narrow !important override
+   against Univer's own border; the ink is a normal declaration again. */
 .plexisum-univer-host .univer-sheet-bar-tab.active {
-    color: var(--primary, #6c5ce7) !important;
+    color: var(--accent-ink);
     border-bottom-color: var(--primary, #6c5ce7) !important;
 }
 
