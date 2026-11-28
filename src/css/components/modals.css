@@ -103,7 +103,7 @@
 .modal-actions {
     display: flex;
     justify-content: flex-end;
-    gap: 12px;
+    gap: var(--space-3);
     margin-top: var(--space-lg);
 }
 
