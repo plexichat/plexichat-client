@@ -99,7 +99,11 @@ export function updateConnectionState(root, state) {
     badge.dataset.connection = normalized;
     const iconNode = badge.querySelector('i');
     if (iconNode) iconNode.className = `ph ph-${CONNECTION_ICONS[normalized]} plexiboard-connection-icon`;
-    badge.lastChild.textContent = ` ${CONNECTION_LABELS[normalized]}`;
+    const lastChild = badge.lastChild;
+    const label = ` ${CONNECTION_LABELS[normalized]}`;
+    // Presence heartbeats call this with the same state repeatedly; rewriting
+    // identical text would re-announce the polite badge. Gate on a real change.
+    if (lastChild && lastChild.textContent !== label) lastChild.textContent = label;
 }
 
 /**
