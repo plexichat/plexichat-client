@@ -324,6 +324,23 @@
     corner-shape: var(--corner-smoothing);
 }
 
+/* Keyboard focus for the sticker-grid tiles. In ui/pickers.js each
+   `.sticker-item` is a focusable custom control (role="button", roving
+   tabindex) whose pointer affordance is the `:hover` background tint,
+   the `title` tooltip and an inline `cursor: pointer`. This class had no
+   component-level `:focus-visible` rule of its own (unlike its `.emoji-tab`
+   and `.emoji-item` siblings), so the token-backed layered ring was absent.
+   `box-shadow: var(--focus-ring)` is layout-neutral (the 80px tile and the
+   grid keep their geometry); `outline: none` overrides the normal-theme
+   global outline at this specificity, while the global forced-colors
+   `:focus-visible` rule (!important, CanvasText) still wins once box-shadows
+   are stripped. */
+.sticker-item:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
+
 /* ==================== Emoji-list empty state ==================== */
 /* loadServerEmoji() paints the "No custom emoji yet" state as a bare `.empty`
    div. `.emoji-list` is an auto-fill minmax(80px, 1fr) grid, so with no rule of
