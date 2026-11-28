@@ -1160,12 +1160,13 @@
             role="dialog"
             aria-modal="true"
             aria-live="polite"
-            aria-labelledby="shutdown-message"
+            aria-labelledby="shutdown-title"
+            aria-label="Server Notice"
         >
             <div class="modal-overlay"></div>
             <div class="modal-content">
                 <div class="modal-header">
-                    <h2>Server Notice</h2>
+                    <h2 id="shutdown-title">Server Notice</h2>
                 </div>
                 <div class="modal-body">
                     <p id="shutdown-message">
