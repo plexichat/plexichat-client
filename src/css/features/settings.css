@@ -430,6 +430,19 @@
 .rating-stars .star.active {
     color: var(--warning);
 }
+/* Keyboard focus for the Feedback rating stars. In
+   settings/feedback/index.js each `.star` is a focusable custom control
+   (role="button", tabindex="0") whose pointer affordance is the `:hover`
+   warm ink plus `cursor: pointer`. It had no `:focus-visible` rule of its
+   own, so the token-backed layered ring used by other controls was absent.
+   `box-shadow: var(--focus-ring)` is layout-neutral, so star geometry is
+   unchanged; the suppressed outline is restored by the global
+   forced-colors `:focus-visible` rule (!important, CanvasText) when
+   shadows are stripped. */
+.rating-stars .star:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
 
 /* WCAG 1.4.1 - the selected rating was signalled only by the star colour, so
    in greyscale a reader could not tell how many stars were chosen. Mirror the
