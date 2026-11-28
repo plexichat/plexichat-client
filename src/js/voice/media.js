@@ -1,6 +1,7 @@
 // Voice state and the method groups merged onto VoiceManager by voice.js.
 // Media capture, video surfaces and device controls.
 import { readStorage, writeStorage } from '../storage.js';
+import { openModal, closeModal } from '../ui/modal.js';
 
 // The participant strip is windowed: signalling already caps peers opened per
 // update (session.js MAX_PEERS_PER_UPDATE), but frames from several updates can
@@ -336,7 +337,16 @@ async _attemptReconnect() {
     },
 
     _showCertificateInstructions(serverUrl) {
-        if (document.getElementById('voice-cert-modal')) return;
+        // The dialog is reused across voice retries: the shared closeModal()
+        // hides rather than removes it, so the old early return on its id left
+        // a stale hidden dialog that never re-opened on a retry.
+        let modal = document.getElementById('voice-cert-modal');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'voice-cert-modal';
+            modal.className = 'modal';
+            document.body.appendChild(modal);
+        }
 
         // The URL is interpolated into an href in a new tab. Only allow real
         // web origins so a javascript:/data: value cannot execute, and pair the
@@ -349,9 +359,9 @@ async _attemptReconnect() {
             }
         } catch {}
 
-        const modal = document.createElement('div');
-        modal.id = 'voice-cert-modal';
-        modal.className = 'modal';
+        // Rewrite the body on every open: closeModal() hides the dialog rather
+        // than deleting it, and replacing innerHTML gives the close controls
+        // fresh listeners instead of stacking them across retries.
         modal.innerHTML = `
             <div class="modal-overlay"></div>
             <div class="modal-content modal-warning">
@@ -374,12 +384,17 @@ async _attemptReconnect() {
                 </div>
             </div>
         `;
-        document.body.appendChild(modal);
 
-        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.remove());
-        modal.querySelectorAll('[data-close]').forEach(btn => {
-            btn.addEventListener('click', () => modal.remove());
-        });
+        // Route both dismiss paths through the shared modal stack. openModal()
+        // lands focus on a real control and traps Tab inside the dialog;
+        // closeModal() returns focus to the voice control that opened it.
+        // Directly deleting the dialog used to remove the focused control and
+        // drop focus to <body> with no way for keyboard users to recover.
+        const close = () => closeModal('voice-cert-modal');
+        modal.querySelector('.modal-overlay').addEventListener('click', close);
+        modal.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', close));
+
+        openModal('voice-cert-modal');
     },
 
 _cleanup() {
