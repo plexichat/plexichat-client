@@ -957,9 +957,13 @@
     box-shadow: 0 4px 6px rgb(0,0,0,0.3);
 }
 
+/* Keyboard focus draws the shared --focus-ring token. --accent-ink and --ring
+   resolve to the same colour in both themes, so the ring's appearance is kept;
+   forced-colors strips the shadow but the global CanvasText outline (!important)
+   still supplies the system-colour ring. */
 .setting-tooltip:focus-visible {
-    outline: 2px solid var(--accent-ink, #60a5fa);
-    outline-offset: 2px;
+    outline: none;
+    box-shadow: var(--focus-ring);
 }
 
 /* ==================== Help tooltip portal ====================
