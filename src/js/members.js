@@ -5,6 +5,14 @@
 // Windowed rendering for large rosters. Exposes window.BoundedList; the member
 // list uses it to cap mounted rows instead of building a node per member.
 import './ui/bounded-list.js';
+// UX-145: the roster is a re-rendered (windowed) list. BoundedList only
+// re-derives tab stops for role="option" rows, so member rows kept the
+// tabIndex 0 assigned in createMemberItem and produced N Tab stops. The
+// active flag now drives the attribute on both render and selection.
+import {
+    memberItemTabIndex,
+    setMemberListTabStops,
+} from './ui/member-list-tabindex.js';
 // The members sidebar header is retained from app.html; its painted count
 // and accessible name/live semantics are rewritten together on every render.
 import { syncMembersHeaderCount } from './members-header-count-aria.js';
@@ -259,6 +267,27 @@ async function loadRolesForMembers(serverId) {
     AppState.roles[serverId] = Array.isArray(result) ? result : [];
 }
 
+// UX-145: the row holding the sole Tab stop, keyed by user id so it
+// survives roster re-renders, window swaps and presence updates.
+let activeMemberId = null;
+
+function memberRowId(member) {
+    return String(member?.user_id ?? member?.id ?? '');
+}
+
+// UX-145: selection path. Re-derive the single stop across the mounted
+// rows from the newly active member instead of leaving every row at 0.
+function selectMemberItem(member) {
+    activeMemberId = memberRowId(member);
+    const rows = Array.from(document.querySelectorAll(
+        '#members-list .member-item:not(.remote-member)',
+    ));
+    const activeIndex = rows.findIndex(
+        (row) => String(row.dataset?.userId) === activeMemberId,
+    );
+    setMemberListTabStops(rows, activeIndex < 0 ? 0 : activeIndex);
+}
+
 function renderMembersList(serverId) {
     const list = document.getElementById('members-list');
     if (!list) return;
@@ -379,6 +408,12 @@ function renderMembersList(serverId) {
         pushMembers(offline);
     }
 
+    // UX-145: derive the active flag once per render from the retained
+    // member id (null -> first member row) instead of tabIndex 0 on all.
+    const activeRowIndex = rows.findIndex((row) => row.type === 'member'
+        && (activeMemberId === null || memberRowId(row.member) === activeMemberId));
+    const rowIndexById = new Map(rows.map((row, index) => [row, index]));
+
     // An empty roster used to fall through to BoundedList.render([], ...),
     // which leaves a blank sidebar with no explanation. Show a localizable
     // empty-state message instead. It is built from this render's own data and
@@ -410,7 +445,11 @@ function renderMembersList(serverId) {
                     return header;
                 }
                 // createMemberItem keeps every existing escaping/attribute guard.
-                return createMemberItem(row.member, roleColorIndex);
+                return createMemberItem(
+                row.member,
+                roleColorIndex,
+                rowIndexById.get(row) === activeRowIndex,
+            );
             },
         });
     }
@@ -425,7 +464,7 @@ function renderMembersList(serverId) {
     if (subEl) subEl.textContent = '';
 }
 
-function createMemberItem(member, roleColorIndex) {
+function createMemberItem(member, roleColorIndex, isActive = false) {
     const item = document.createElement('div');
     item.className = 'member-item';
     item.setAttribute('role', 'listitem');
@@ -474,9 +513,15 @@ function createMemberItem(member, roleColorIndex) {
     // invocation so keyboard and screen-reader users can reach those actions
     // without a right-click. Focus into/out of the menu itself is handled by
     // ContextMenu.show()/hide().
-    item.tabIndex = 0;
+    // UX-145: render path -- exactly one row is a Tab stop, derived from
+    // the active flag rather than assigned to every mounted row.
+    item.tabIndex = memberItemTabIndex(isActive);
     item.setAttribute('aria-haspopup', 'menu');
-    item.addEventListener('contextmenu', (e) => showMemberContextMenu(e, member));
+    item.addEventListener('contextmenu', (e) => {
+        selectMemberItem(member);
+        showMemberContextMenu(e, member);
+    });
+    item.addEventListener('focus', () => selectMemberItem(member));
     item.addEventListener('keydown', (e) => {
         // Enter / Space activate the row's primary action (open the profile)
         // through the same item.click() -> showMemberProfile path as a pointer
@@ -492,7 +537,10 @@ function createMemberItem(member, roleColorIndex) {
         e.preventDefault();
         showMemberContextMenu(e, member);
     });
-    item.addEventListener('click', () => showMemberProfile(member));
+    item.addEventListener('click', () => {
+        selectMemberItem(member);
+        showMemberProfile(member);
+    });
     
     return item;
 }
