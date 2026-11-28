@@ -112,7 +112,7 @@
 
 .whiteboard-field input[type="range"] {
     width: 80px;
-    accent-color: var(--accent, var(--accent));
+    accent-color: var(--accent);
 }
 
 .whiteboard-tool-btn {
