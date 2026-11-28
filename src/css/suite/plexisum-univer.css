@@ -20,7 +20,7 @@
     --univer-primary-color-hover: var(--primary-hover, #5a4bd1);
     --univer-primary-color-light: color-mix(in srgb, var(--primary, #6c5ce7) 14%, transparent);
     --univer-brand-color: var(--primary, #6c5ce7);
-    --univer-scrollbar-thumb-color: var(--border-color, #3a3f4b);
+    --univer-scrollbar-thumb-color: var(--border-color, var(--border));
     --univer-scrollbar-thumb-hover-color: var(--text-muted, #8b93a7);
     --univer-font-family: inherit;
 
