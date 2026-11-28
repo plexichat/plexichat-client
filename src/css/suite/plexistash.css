@@ -430,7 +430,7 @@
 }
 
 .plexistash-tab {
-    border: 1px solid var(--border, rgb(255, 255, 255, 0.1));
+    border: 1px solid var(--border);
     background: transparent;
     color: var(--text-muted, #9ca3af);
     border-radius: 999px;
