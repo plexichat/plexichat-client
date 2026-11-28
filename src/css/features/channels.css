@@ -31,6 +31,16 @@
     color: var(--text-primary);
 }
 
+/* Invite-modal tabs are a role="tab" widget with a roving tabindex: the
+   active tab is the only Tab stop. The hover wash above is the pointer cue,
+   but there was no component-level keyboard indicator. A box-shadow ring is
+   layout-neutral, and forced-colors strips shadows so the global
+   :focus-visible CanvasText outline (!important) still wins there. */
+.invite-tab:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
 .invite-tab.active {
     background: var(--bg-tertiary);
     color: var(--text-primary);
