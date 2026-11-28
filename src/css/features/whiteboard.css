@@ -237,16 +237,21 @@
     inset: 0;
     width: 100%;
     height: 100%;
-    touch-action: none;
 }
 
 .whiteboard-canvas {
     background: transparent;
     cursor: crosshair;
+    /* Drawing surface is the real drag handle: keep browser pan/zoom out of
+       the stroke gesture so the canvas receives every pointer move. */
+    touch-action: none;
 }
 
 .whiteboard-overlay {
     pointer-events: none;
+    /* Decorative remote-cursor layer; never a hit target. Do not opt it out
+       of browser gestures - the blanket `none` belongs on the canvas. */
+    touch-action: auto;
 }
 
 /* ==================== Arrange toolbar (second row) ==================== */
