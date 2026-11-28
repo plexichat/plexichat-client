@@ -356,7 +356,6 @@ var ArtifactPanel = (function () {
   "padding:8px 12px;" +
   "border-bottom:1px solid var(--border,#2a2a36);" +
   "flex-shrink:0;" +
-  "user-select:none;" +
 "}" +
 ".artifact-panel-drag-handle{" +
   "display:flex;" +
@@ -365,6 +364,7 @@ var ArtifactPanel = (function () {
   "cursor:grab;" +
   "flex:1;" +
   "min-width:0;" +
+  "user-select:none;" +
 "}" +
 ".artifact-panel-drag-handle:active{cursor:grabbing;}" +
 ".artifact-panel-drag-handle i{" +
@@ -379,6 +379,7 @@ var ArtifactPanel = (function () {
   "overflow:hidden;" +
   "text-overflow:ellipsis;" +
   "white-space:nowrap;" +
+  "user-select:text;" +
 "}" +
 ".artifact-panel-controls{" +
   "display:flex;" +
