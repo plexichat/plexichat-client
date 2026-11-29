@@ -153,6 +153,14 @@ export function splitHighlight(text, query) {
  * @returns {DocumentFragment|null}
  */
 export function highlightText(text, query, className = MATCH_CLASS) {
+    // The launcher renders most cards with no active search query (cardQuery()
+    // is '' in the common case). There is nothing to highlight then, so skip
+    // the segments cache entirely: caching one plain segment per card only
+    // consumes the bounded 128-entry budget and evicts entries that could be
+    // reused once a query is typed, while repeating key-building work on every
+    // re-render. splitHighlight already short-circuits an empty needle; mirror
+    // that fast path here before any cache lookup.
+    if (!String(query || '').trim()) return null;
     // Reuse the derived segments when the same text/query pair is highlighted
     // again (re-renders with an unchanged query). splitHighlight itself is left
     // untouched so its own regex-cache semantics stay intact.
