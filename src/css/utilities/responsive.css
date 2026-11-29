@@ -381,6 +381,18 @@ body.mobile-layout .welcome-actions .btn {
     left: 0;
     right: 0;
     bottom: 0;
+
+    /* The servers sheet is a bottom-anchored drawer with an unbounded grid of
+       server tiles. With a long server list at the 320px CSS width produced by
+       400% zoom (or a small phone), the grid grew past the top of the viewport:
+       since the drawer is anchored by `bottom: 0`, its header and Close button
+       were pushed off-screen and could no longer be reached by touch. Cap the
+       drawer to the visual viewport and make only its body scroll, so the
+       header stays pinned and every server remains reachable. The closed/open
+       transform animation is untouched. */
+    display: flex;
+    flex-direction: column;
+    max-height: min(85dvh, 640px);
     transform: translateY(100%);
     transition: transform var(--transition-slow);
     background: var(--bg-secondary);
@@ -395,6 +407,9 @@ body.mobile-layout .welcome-actions .btn {
     justify-content: space-between;
     gap: var(--space-md);
     margin-bottom: var(--space-md);
+
+    /* Keep the Close control visible above the scrollable body. */
+    flex-shrink: 0;
 }
 
 .mobile-sheet-close {
@@ -409,6 +424,14 @@ body.mobile-layout .welcome-actions .btn {
 .mobile-sheet-body {
     display: grid;
     gap: var(--space-lg);
+
+    /* Scroll the server list inside the capped drawer rather than growing the
+       drawer off-screen. `min-height: 0` lets the flex item shrink below its
+       content's min-content height; `overscroll-behavior: contain` keeps the
+       scroll chain from reaching the page behind the open sheet. */
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
 }
 
 .mobile-servers-grid {
