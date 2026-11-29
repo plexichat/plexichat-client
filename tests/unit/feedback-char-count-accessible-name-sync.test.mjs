@@ -67,6 +67,38 @@ test('feedback counter markup declares a named, non-spamming status role', () =>
     );
 });
 
+test('feedback counter escapes the literal > in source while preserving rendered text', () => {
+    const src = readFileSync(
+        new URL('../../src/settings.html', import.meta.url),
+        'utf8',
+    );
+    assert.match(
+        src,
+        /<span id="feedback-char-count"[^>]*>0<\/span>\s*&gt;\/2000<\/span/,
+        'the visible > in the char-count text must be written as &gt; (htmlhint spec-char-escape)',
+    );
+    assert.doesNotMatch(
+        src,
+        /<\/span>\s*>\/2000<\/span/,
+        'a bare > must not remain in the char-count markup',
+    );
+
+    // &gt; renders as a literal '>' and the live-region counter node is intact.
+    const fragment = win.document.createElement('div');
+    fragment.innerHTML =
+        '<span class="char-count"><span id="feedback-char-count" role="status" aria-live="off" aria-label="0 of 2000 characters used">0</span>&gt;/2000</span>';
+    assert.equal(
+        fragment.querySelector('.char-count').textContent,
+        '0>/2000',
+        'escaped entity renders the same visible text',
+    );
+    assert.equal(
+        fragment.querySelector('#feedback-char-count').getAttribute('role'),
+        'status',
+        'live-region counter node preserved',
+    );
+});
+
 test('feedbackCounterLabel mirrors the visible counter length', () => {
     assert.equal(feedbackCounterLabel(''), '0 of 2000 characters used');
     assert.equal(feedbackCounterLabel('abc'), '3 of 2000 characters used');
