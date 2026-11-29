@@ -65,9 +65,9 @@ function makeHarness() {
   const api = { deleteAccount: () => gate };
   const handler = new Function(
     'document', 'PlexiAPI', 'window', 'error', 'modal', 'form',
-    'setTimeout', 'removeStorage',
+    'setTimeout', 'removeStorage', 'clearFieldError', 'flagFieldError',
     `return async (e) => {\n${body}\n};`
-  )(doc, api, win, error, modal, form, () => {}, () => {});
+  )(doc, api, win, error, modal, form, () => {}, () => {}, () => {}, () => {});
   return { handler, button, error, gate, resolve, reject };
 }
 
@@ -98,9 +98,9 @@ test('delete-account submit clears aria-busy after a network failure', async () 
 });
 
 test('legacy handler matches the sibling delete.js busy contract', () => {
-  assert.match(src, /submitBtn\.setAttribute\('aria-busy', 'true'\)/);
+  assert.match(body, /submitBtn\.setAttribute\('aria-busy', 'true'\)/);
   assert.equal(
-    (src.match(/submitBtn\.removeAttribute\('aria-busy'\)/g) || []).length, 2,
+    (body.match(/submitBtn\.removeAttribute\('aria-busy'\)/g) || []).length, 2,
     'both hand-back paths clear aria-busy'
   );
   assert.match(sibling, /submitBtn\.setAttribute\('aria-busy', 'true'\)/);

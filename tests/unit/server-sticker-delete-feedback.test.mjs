@@ -64,12 +64,36 @@ test('the delete control cannot stay stuck busy/disabled', () => {
   const h = deleteHandler();
   assert.match(
     h,
-    /deleteBtn\.disabled\s*=\s*true/,
+    /runSingleFlight\(\s*deleteBtn\s*,/,
+    'the in-flight delete must be fenced through the shared single-flight helper',
+  );
+  const helperAt = src.indexOf('function runSingleFlight(');
+  assert.ok(helperAt >= 0, 'the shared single-flight helper must exist');
+  const nextFn = src.indexOf('\nfunction ', helperAt + 10);
+  const helper = src.slice(helperAt, nextFn === -1 ? undefined : nextFn);
+  assert.match(
+    helper,
+    /btn\.disabled\s*=\s*true/,
     'the in-flight delete must mark the control busy',
   );
   assert.match(
-    h,
-    /finally\s*\{[\s\S]*?deleteBtn\.disabled\s*=\s*false/,
+    helper,
+    /btn\.setAttribute\('aria-busy',\s*'true'\)/,
+    'the in-flight delete must expose aria-busy',
+  );
+  assert.match(
+    helper,
+    /btn\.disabled\s*=\s*false/,
     'every outcome (including a throw) must release the control',
+  );
+  assert.match(
+    helper,
+    /btn\.removeAttribute\('aria-busy'\)/,
+    'every outcome must clear aria-busy',
+  );
+  assert.match(
+    helper,
+    /\.then\(\s*release\s*,\s*release\s*\)/,
+    'both settle paths must release the control',
   );
 });
