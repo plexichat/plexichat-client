@@ -313,6 +313,20 @@ export default defineConfig({
             }
           }
 
+          // The API facade is imported by EVERY HTML entry (login, register,
+          // OAuth callback, settings, app, suite). Rollup pulls the unassigned
+          // dependencies of a manual chunk into that same chunk, and the Suite
+          // launcher imports the shared API layer (api/{core,state,facade,
+          // suite,sum,stash,...}). Without an explicit assignment those API
+          // primitives are therefore absorbed into the lazy `launcher-core`
+          // chunk, and every auth page statically imports launcher-core --
+          // dragging the whole Suite graph (sheets/workspace/formulas,
+          // >1 MB) onto its critical path. Pin the API layer to its own small,
+          // independently-cacheable chunk so Suite code never rides along.
+          if (/\/src\/js\/api\//.test(normalizedId)) {
+            return "api-core";
+          }
+
           // These are the largest always-loaded local feature groups. Splitting
           // them gives the browser independently cacheable chunks and keeps the
           // entry chunk below Vite's warning threshold without hiding size data.
