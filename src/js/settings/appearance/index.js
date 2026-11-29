@@ -140,7 +140,6 @@ export function setupTheme() {
     // real outcome instead of toasting success unconditionally.
     let lastSavedFontSize = normalizeFontSize(readLocalSetting('plexichat-font-size', '14'));
     let pendingFontSizeSync = null;
-    let fontSizeSyncTimer = null;
     fontSizeInput?.addEventListener('input', (e) => {
         // A poisoned slider value (or a DOM-tampered one) must never reach
         // the CSS custom property or the cloud writer unvalidated.
@@ -148,12 +147,15 @@ export function setupTheme() {
         if (fontSizeValue) fontSizeValue.textContent = size + 'px';
         document.documentElement.style.setProperty('--font-size-base', size + 'px');
         writeLocalSetting('plexichat-font-size', size);
-        // The slider fires input continuously while dragging; only persist to
-        // the server once the value settles, but keep the local preview instant.
-        clearTimeout(fontSizeSyncTimer);
-        fontSizeSyncTimer = setTimeout(() => {
-            pendingFontSizeSync = syncSettingToCloud('font_size', size);
-        }, 300);
+        // The slider fires input continuously while dragging, but the canonical
+        // writer already debounces/coalesces per key and returns a promise for
+        // the *real* write outcome. Create that promise here, synchronously, so
+        // the `change` handler (which fires the moment the slider is released,
+        // before any local timer could run) can await the write for the value
+        // the user actually committed. A local setTimeout here used to leave
+        // `pendingFontSizeSync` null at `change` time, so a refused value was
+        // toasted as "updated" and never reverted.
+        pendingFontSizeSync = syncSettingToCloud('font_size', size);
     });
 
     fontSizeInput?.addEventListener('change', async () => {
