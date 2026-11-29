@@ -32,11 +32,14 @@ test('fullscreen toolbar button declares a pressed state at creation', () => {
 });
 
 test('viewer keeps fullscreen aria-pressed in sync with document.fullscreenElement', () => {
+    const HELPER = fs.readFileSync(
+        new URL('../../src/js/suite/apps/plexistash/fullscreen-aria.js', import.meta.url), 'utf8',
+    );
     assert.match(VIEWER, /document\.addEventListener\('fullscreenchange', syncFullscreen\)/);
     assert.match(VIEWER, /document\.removeEventListener\('fullscreenchange', syncFullscreen\)/);
-    assert.match(VIEWER, /fullscreenBtn\?\.setAttribute\(/);
-    assert.match(VIEWER, /'aria-pressed'/);
-    assert.match(VIEWER, /body\.contains\(document\.fullscreenElement\)/);
+    assert.match(VIEWER, /setFullscreenPressed\(fullscreenBtn, isFullscreen\(document, body\)\)/);
+    assert.match(HELPER, /button\.setAttribute\('aria-pressed', value\)/);
+    assert.match(HELPER, /element\.contains\(doc\.fullscreenElement\)/);
 });
 
 test('fullscreenchange updates the pressed state both ways', async () => {
