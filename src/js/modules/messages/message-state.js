@@ -245,7 +245,9 @@ window.MessageState = window.MessageState || (function() {
         _scrollTargetFor(scope, channelId) {
             const perAccount = this._scrollPositions[scope];
             if (!perAccount || !Object.prototype.hasOwnProperty.call(perAccount, channelId)) return null;
-            const value = Number(perAccount[channelId]);
+            // The saved offset is already a number (see _captureActiveScroll);
+            // channelId is only the lookup key, so no snowflake is coerced.
+            const value = perAccount[channelId];
             return Number.isFinite(value) ? Math.max(0, value) : null;
         },
 
