@@ -43,6 +43,14 @@ function dismissEntry(entry) {
 
 function scheduleDismiss(entry) {
     if (entry.timer !== null) clearTimeout(entry.timer);
+    entry.timer = null;
+    // A toast that the user is interacting with must not vanish out from under
+    // them: auto-dismissing while the close button has focus strands keyboard
+    // focus on a removed node and hides the message mid-read (WCAG 2.2.1).
+    // toast-center.js already pauses its timer on hover/focus; the canonical
+    // one-shot helper must do the same. A dedupe repeat re-enters here, so the
+    // paused guard also keeps a refreshed duplicate from arming a live timer.
+    if (entry.paused) return;
     const lifetime = entry.type === 'error' ? ERROR_DURATION : DEFAULT_DURATION;
     entry.timer = setTimeout(() => dismissEntry(entry), lifetime);
 }
@@ -104,8 +112,38 @@ export function showToast(message, type = 'info') {
     messageEl.className = 'pcx-toast-message';
     messageEl.textContent = message;
     toast.appendChild(messageEl);
-    const entry = { element: toast, messageEl, message, type: safeType, timer: null, fadeTimer: null };
+    const entry = {
+        element: toast, messageEl, message, type: safeType,
+        paused: false, timer: null, fadeTimer: null,
+    };
     attachDismissControl(toast, () => dismissEntry(entry));
+
+    // Pause the auto-dismiss clock while the toast is hovered or contains
+    // focus, and resume it only once both are gone. Tracking the two sources
+    // separately avoids resuming on mouseleave while the keyboard user is
+    // still on the close button (or vice versa).
+    let focusInside = false;
+    let pointerInside = false;
+    const refreshPause = () => {
+        const shouldPause = focusInside || pointerInside;
+        if (entry.paused === shouldPause) return;
+        entry.paused = shouldPause;
+        if (shouldPause) {
+            if (entry.timer !== null) clearTimeout(entry.timer);
+            entry.timer = null;
+        } else {
+            scheduleDismiss(entry);
+        }
+    };
+    toast.addEventListener('focusin', () => { focusInside = true; refreshPause(); });
+    toast.addEventListener('focusout', (event) => {
+        if (event.relatedTarget && toast.contains(event.relatedTarget)) return;
+        focusInside = false;
+        refreshPause();
+    });
+    toast.addEventListener('mouseenter', () => { pointerInside = true; refreshPause(); });
+    toast.addEventListener('mouseleave', () => { pointerInside = false; refreshPause(); });
+
     liveToasts.push(entry);
     container.appendChild(toast);
     scheduleDismiss(entry);
