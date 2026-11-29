@@ -177,6 +177,20 @@ export async function init() {
   const pollError = document.getElementById("create-poll-error");
   const POLL_ERROR_ID = pollError?.id || "create-poll-error";
 
+  // Poll option inputs are created at runtime, so a placeholder alone is not
+  // an accessible name (WCAG 4.1.2). Build every option input through one
+  // helper so both the starter rows and newly added rows get the same
+  // programmatic name, kept in sync with the visible "Option N" hint.
+  const createPollOptionInput = (currentCount) => {
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "form-input poll-option-input";
+    input.maxLength = 120;
+    input.placeholder = `Option ${currentCount + 1}`;
+    input.setAttribute("aria-label", `Poll option ${currentCount + 1}`);
+    return input;
+  };
+
   // The inline error was announced (role=alert) but never tied to the control
   // that failed: no aria-invalid, no aria-describedby and focus stayed on the
   // submit button. Route each failure through the shared field-error helper so
@@ -210,12 +224,7 @@ export async function init() {
     }
     const row = document.createElement("div");
     row.className = "poll-option-row";
-    const input = document.createElement("input");
-    input.type = "text";
-    input.className = "form-input poll-option-input";
-    input.maxLength = 120;
-    input.placeholder = `Option ${currentCount + 1}`;
-    input.setAttribute("aria-label", `Poll option ${currentCount + 1}`);
+    const input = createPollOptionInput(currentCount);
     const removeBtn = document.createElement("button");
     removeBtn.type = "button";
     removeBtn.className = "icon-btn poll-option-remove";

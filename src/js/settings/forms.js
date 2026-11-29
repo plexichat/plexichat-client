@@ -33,6 +33,10 @@ function requestCloseModal(modal) {
   // The Edit dialog must hand focus back to its opener instead of leaving
   // keyboard users on <body>. Other settings modals keep their toggle.
   if (modal.id === 'edit-modal') {
+    // Hide the dialog element we were handed directly: the generic close
+    // helper looks it up by document id and is a no-op if that lookup fails,
+    // which would leave a confirmed/clean dismissal visibly open.
+    modal.classList.add('hidden');
     closeModal('edit-modal');
     return;
   }

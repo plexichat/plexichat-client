@@ -270,6 +270,11 @@ async function loadServerStickersForSettings(serverId) {
         deleteBtn.onclick = (e) => {
             e.stopPropagation();
             if (!confirm(`Delete sticker "${sticker.name}"?`)) return;
+            // Mark the control busy/disabled for the whole round trip and
+            // release it on every outcome so a stuck request cannot leave the
+            // delete button permanently unusable.
+            deleteBtn.disabled = true;
+            deleteBtn.setAttribute('aria-busy', 'true');
             runSingleFlight(deleteBtn, async () => {
                 try {
                     const result = await PlexiAPI.deleteSticker(sticker.id);
@@ -286,6 +291,9 @@ async function loadServerStickersForSettings(serverId) {
                     // emoji flows and append the cause to the same error toast.
                     const reason = typeof err?.message === 'string' ? err.message.trim() : '';
                     window.showToast('Failed to delete sticker: ' + (reason || 'request failed'), 'error');
+                } finally {
+                    deleteBtn.disabled = false;
+                    deleteBtn.removeAttribute('aria-busy');
                 }
             });
         };
