@@ -216,6 +216,14 @@
        instead of collapsing to nothing. */
     --border-color: var(--border);
 
+    /* The injected slash-command-menu CSS in listeners-composer.js also reads
+       var(--surface-2) with no fallback for its floating background. That token
+       was never defined, so the declaration was invalid at computed-value time
+       and the popup painted transparent over the message list. Alias it to the
+       canonical elevated surface so the dropdown keeps an opaque, theme-aware
+       fill like every other overlay. */
+    --surface-2: var(--bg-elevated);
+
     /* Ring / focus
        Aliased to --accent rather than pinned to a literal. It used to be a
        fixed teal oklch() that no theme overrode and that theme-init.js never
