@@ -75,9 +75,11 @@ test('idle hover keeps no selection bar', () => {
 });
 
 test('active link ink and JS active toggle remain intact', () => {
+    // The active link keeps its theme-aware accent ink (raw --accent fails AA
+    // on the light wash). Only the shape cue was added; the ink is untouched.
     assert.match(
         css,
-        /\.plexiscribe-outline-list \.plexiscribe-toc-row\.active a\s*\{\s*color:\s*var\(--accent\)/,
+        /\.plexiscribe-outline-list \.plexiscribe-toc-row\.active a\s*\{\s*color:\s*var\(--accent-ink\)\s*;/,
         'existing accent link cue is untouched',
     );
     assert.match(js, /row\.classList\.toggle\('active', i === index\)/);
