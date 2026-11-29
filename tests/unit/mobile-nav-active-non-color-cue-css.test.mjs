@@ -45,7 +45,7 @@ function ruleFor(selector) {
 
 const ACTIVE = 'body.mobile-layout .mobile-nav-item.active';
 const BASE = 'body.mobile-layout .mobile-nav-item';
-const CUE = 'box-shadow: inset 0 -2px 0 currentColor;';
+const CUE = /box-shadow:\s*inset 0 -2px 0 currentColor\s*;/i;
 
 test('the committed base nav item had no non-colour cue (non-vacuity)', () => {
     const base = ruleFor(BASE);
@@ -68,14 +68,14 @@ test('active nav item keeps its original colour tokens', () => {
 
 test('active nav item carries an inset bottom bar as a non-colour cue', () => {
     const active = ruleFor(ACTIVE);
-    assert.equal(active.includes(CUE), true,
+    assert.equal(CUE.test(active), true,
         'a 2px inset bar marks the current destination by shape, not hue');
 });
 
 test('the cue is scoped to the active item only', () => {
     assert.equal(ruleFor(BASE).includes('box-shadow'), false,
         'idle nav items must carry no bar');
-    const occurrences = css.split(CUE).length - 1;
+    const occurrences = (css.match(new RegExp(CUE.source, 'gi')) || []).length;
     assert.equal(occurrences, 1, 'exactly one rule carries the bar (the active item)');
 });
 

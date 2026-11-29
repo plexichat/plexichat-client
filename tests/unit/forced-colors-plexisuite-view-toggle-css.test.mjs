@@ -77,7 +77,7 @@ test('normal-theme active view filter relies on author fill plus a stripped shad
         'the selected filter relies on an author background token');
     assert.equal(/color:\s*#0b0f19\s*;/.test(active), true,
         'the selected filter relies on a hard-coded author ink');
-    assert.equal(/box-shadow:\s*inset 0 -2px 0 currentColor\s*;/.test(active), true,
+    assert.equal(/box-shadow:\s*inset 0 -2px 0 currentColor\s*;/i.test(active), true,
         'the shape cue is a box-shadow, which forced-colors forces to none');
     assert.equal(/(^|[^-;{])border(?:-(?:top|right|bottom|left))?\s*:/.test(active), false,
         'the selected filter has no real border to survive forced-colors');
@@ -107,6 +107,6 @@ test('normal theme is unchanged by the forced-colors rule', () => {
     const active = ruleFor(css, selector);
     assert.equal(/background:\s*var\(--accent\)\s*;/.test(active), true,
         'the base active filter still uses its original theme token');
-    assert.equal(/box-shadow:\s*inset 0 -2px 0 currentColor\s*;/.test(active), true,
+    assert.equal(/box-shadow:\s*inset 0 -2px 0 currentColor\s*;/i.test(active), true,
         'the base inset-bar cue is preserved for normal themes');
 });

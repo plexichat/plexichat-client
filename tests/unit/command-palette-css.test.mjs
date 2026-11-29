@@ -81,7 +81,7 @@ test('keyboard-active option has a non-colour cue distinct from hover', () => {
     const activeBlocks = [...css.matchAll(/\.pcx-command-option\.is-active\s*,\s*\.pcx-command-option\[aria-selected='true'\]\s*\{([\s\S]*?)\}/g)];
     assert.ok(activeBlocks.length > 0, 'active-option selectors must be styled');
     assert.ok(
-        activeBlocks.some((m) => /box-shadow:\s*inset\s+2px\s+0\s+0\s+currentColor\s*;/.test(m[1])),
+        activeBlocks.some((m) => /box-shadow:\s*inset\s+2px\s+0\s+0\s+currentColor\s*;/i.test(m[1])),
         'active option carries an inset left bar that survives without colour',
     );
     const shared = blockFor(".pcx-command-option:hover,\n.pcx-command-option.is-active,\n.pcx-command-option[aria-selected='true']");

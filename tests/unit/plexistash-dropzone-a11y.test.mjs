@@ -92,5 +92,14 @@ test('the visual overlay stays aria-hidden so the hint is announced once', () =>
 });
 
 test('the live hint is visually hidden without display:none', () => {
-  assert.match(cssSource, /\.plexistash-dropzone-live\s*\{[\s\S]*?position:\s*absolute[\s\S]*?clip:\s*rect\(0, 0, 0, 0\)/);
+  const rule = /\.plexistash-dropzone-live\s*\{([^}]*)\}/.exec(cssSource);
+  assert.ok(rule, 'the live hint must carry a visual-hiding CSS rule');
+  const block = rule[1];
+  assert.match(block, /position:\s*absolute/, 'the hint is taken out of flow');
+  assert.match(
+    block,
+    /(?:clip-path:\s*inset\(50%\)|clip:\s*rect\(0,\s*0,\s*0,\s*0\))/,
+    'the hint is clipped to a 1px box; clip-path: inset(50%) is the stylelint-safe equivalent of clip: rect(0, 0, 0, 0)',
+  );
+  assert.doesNotMatch(block, /display:\s*none/, 'display:none would hide the hint from assistive tech');
 });
