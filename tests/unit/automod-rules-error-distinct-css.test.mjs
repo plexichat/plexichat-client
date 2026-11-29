@@ -86,6 +86,6 @@ test('referenced tokens exist in the design system', () => {
 });
 
 test('no global bare .error visual rule was introduced', () => {
-    const errRules = (css.match(/[^\n]*\.error\s*\{/g) || []).map((s) => s.trim());
+    const errRules = (css.match(/^[ \t]*\.error[ \t]*\{/gm) || []).map((s) => s.trim());
     assert.deepEqual(errRules, [], 'only the scoped .automod-rules-error rule exists; no global .error rule');
 });

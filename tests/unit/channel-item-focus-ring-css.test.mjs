@@ -35,8 +35,12 @@ const js = read('../../src/js/modules/servers/channels.js');
 const reset = read('../../src/css/base/reset.css');
 
 test('channel rows are keyboard-focusable custom controls with a pointer cue', () => {
-    assert.match(js, /item\.className = 'channel-item';[\s\S]{0,80}?item\.setAttribute\('role', 'button'\);[\s\S]{0,40}?item\.tabIndex = 0;/,
-        'channel rows are role="button" / tabindex="0" divs');
+    assert.match(js, /item\.className = 'channel-item';/,
+        'channel rows use the channel-item class');
+    assert.match(js, /item\.setAttribute\('role', 'button'\);/,
+        'channel rows expose button semantics');
+    assert.match(js, /item\.tabIndex = channelItemTabIndex\(/,
+        'channel rows derive a keyboard tab stop from the active flag');
     assert.match(ruleFor(css, '.channel-item'), /cursor:\s*pointer\s*;/,
         'pointer affordance is unchanged');
     assert.match(ruleFor(css, '.channel-item:hover'),
