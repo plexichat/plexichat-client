@@ -355,7 +355,8 @@
     gap: 16px;
     padding: 20px;
     background: var(--background-floating);
-    border-radius: 16px;
+    border-radius: var(--sq-lg);
+    corner-shape: var(--corner-smoothing);
     box-shadow: 0 8px 32px rgb(0, 0, 0, 0.3);
     border: 1px solid rgb(0, 184, 148, 0.3);
 }
