@@ -77,8 +77,8 @@ variables:
     12f3711353e460fe06d0d426f44d4888c700c83a3ca34d5dd1a41a544a159ccc  scripts/secret-baseline.json
     c796715dec091f787467c5cc74d28c0a05ea53b6deb3210b4f102042c98a4879  scripts/check-ci-permissions.mjs
     34896f3d70f3b5e93af686851308ce521cab2875d216daf9ce2404135c7093cd  scripts/ci-permissions-policy.json
-    70c5298f637d6a1287483f1a41c217bf17b43c7a31ef1c292293251cc0b042ab  scripts/check-artifact-checksums.mjs
-    37e903ae37ee13274877e92ec620d470ed4b54424edf83662bbd10c3102aa3f3  scripts/supply-chain-regression.test.mjs
+    fdab9d072784b4a0b5daa674206cf015ae22c5d3cdcd613b58cbaed2eb5c023e  scripts/check-artifact-checksums.mjs
+    5dbc03427a9764fdab5093235d5169c35859dc4178da5f40da0215af07dc2dbd  scripts/supply-chain-regression.test.mjs
     cd7bd8774411387bf07a750b03f96b151c86a8caef5dbb4c658e1bd4212b0558  scripts/check-large-files.mjs
     63d613e8ff683cc7a0729eb3b82040c0dd937d4fafab34cbba267a4f8c9bc4ee  scripts/check-storage-access.mjs
     5118503212e0c4c1fb9b02866219defb3d985b8bcca067cc7df9807fc1e488a6  scripts/check-precompressed.cjs
