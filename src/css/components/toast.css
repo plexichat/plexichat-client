@@ -14,10 +14,16 @@
 }
 
 /* ==================== Toast ==================== */
+
+/* Every surface appends the same empty close button. Its name comes from
+   aria-label and the visible glyph is CSS-only, so textContent (and thus the
+   live-region announcement) stays exactly the message. */
 .toast {
     background: var(--bg-elevated);
     border: 1px solid var(--border);
     padding: 12px 20px;
+    position: relative;
+    padding-right: 34px;
     border-radius: var(--sq);
     corner-shape: var(--corner-smoothing);
     box-shadow: var(--shadow-menu);
@@ -112,20 +118,12 @@
     }
 }
 
-
 /* ==================== Manual dismissal ==================== */
-/* Every surface appends the same empty close button. Its name comes from
-   aria-label and the visible glyph is CSS-only, so textContent (and thus the
-   live-region announcement) stays exactly the message. */
-.toast {
-    position: relative;
-    padding-right: 34px;
-}
-
 .pcx-toast-close {
     position: absolute;
     top: 6px;
     right: 6px;
+
     /* WCAG 2.5.8: this CSS-only close glyph was a 22x22 pointer target.
        Grow the invisible hit box to 24x24 with the existing --space-6 token;
        the transparent fill, borderless chrome, inherited ink and CSS '*'
@@ -158,6 +156,7 @@
 }
 
 /* ==================== Manager / toast-center severity accents ==================== */
+
 /* The promise-backed and action toasts carry severity in a `pcx-toast--<type>`
    class (emitted by src/js/ui/toast-center.js and toast-manager.js), not in
    the one-shot `.toast.<type>` classes above. `warning` and `info` were the
