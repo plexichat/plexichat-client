@@ -384,6 +384,7 @@
 }
 
 /* ==================== Inline Message Card ==================== */
+
 /* The inline chat card is a plain <div> with no click handler; only the
    nested .message-artifact-open button acts. Drop the pointer affordance
    from the container while leaving the button unchanged. */
@@ -583,6 +584,7 @@
     position: fixed;
     z-index: var(--z-dropdown, 400);
     min-width: 200px;
+
     /* JS right-anchors this fixed menu to the "+" button via
        `menu.style.right = window.innerWidth - rect.right`, with no left
        floor. On a narrow viewport the 200px min-width pushes the menu's
@@ -1286,6 +1288,7 @@
 
 
 /* ── artifacts panel load-error state ───────────────────────────────────── */
+
 /* loadArtifacts() painted the refused (`result.error`) and thrown-error
    branches with the same bare `.artifacts-empty` class as "Loading artifacts…"
    and the quiet empty panel, so a failed backend read exactly like a transient
@@ -1301,6 +1304,7 @@
 }
 
 /* ==================== Inline artifact action wrapper ==================== */
+
 /* renderInlineArtifactCard() emits `.message-artifact-actions` only when the
    artifact maps to a Suite app, i.e. it is a conditional state of the inline
    card. The wrapper had no cascade rule at all: as a bare flex child of the

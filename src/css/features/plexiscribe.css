@@ -609,6 +609,7 @@
 .plexiscribe-statusbar {
   display: flex;
   align-items: center;
+
   /* WCAG 1.4.10 reflow: updateStatusBar() mounts six icon+label
      segments (words, chars, page, language, save state, zoom)
      in this one row. With a fixed 16px gap and no wrapping the
@@ -619,8 +620,7 @@
      Geometry only: colours, sizes, padding and segment set are
      unchanged. */
   flex-wrap: wrap;
-  column-gap: var(--space-md);
-  row-gap: var(--space-xs);
+  gap: var(--space-xs) var(--space-md);
   padding: 4px 16px;
   border-top: 1px solid var(--border-strong);
   background: var(--bg-secondary);
@@ -666,6 +666,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
+
   /* The modal shell clips its content (overflow: hidden) and this bar mounts
      two 160px inputs, a count and seven controls in one nowrap flex row. At a
      320px viewport the row was wider than the clipped modal, so Replace All
@@ -882,6 +883,7 @@
 .plexiscribe-history-actor {
   font-size: var(--text-2xs);
   color: var(--text-muted, var(--text-muted));
+
   /* WCAG 1.4.10: `version.actor` is server-controlled and may arrive as a
      single unbreakable token. This bare block child of the shrinkable
      `.plexiscribe-history-meta` column had no line/clip rule, so a long actor
@@ -929,6 +931,7 @@
 
 .plexiscribe-comments-list {
   overflow-y: auto;
+
   /* Reserve the global 6px scrollbar gutter up front. This is the
      fixed-height comment-thread / reply scroll viewport; without a
      stable gutter the bar pops in on first overflow and reflows every
@@ -1706,6 +1709,7 @@
   right: 0;
   bottom: 0;
   width: 280px;
+
   /* Right-anchored at `right: 0` with a fixed 280px width and no left
      edge; this panel is appended to the editor's parent (or <body>), so a
      viewport narrower than 280px pushes its left edge off-screen and its
@@ -1935,6 +1939,7 @@
 
 .plexiscribe-editor [data-block-id].plexiscribe-anchor-active {
   background: rgb(99, 102, 241, 0.12);
+
   /* WCAG 1.4.1 - the active comment anchor was marked only by a faint author
      background tint. Every commented block already shares the same
      `.plexiscribe-has-comments` left border, so in greyscale the block
@@ -1951,6 +1956,7 @@
   top: 0;
   bottom: 0;
   width: 300px;
+
   /* Right-anchored at `right: 0` with a fixed 300px width and no left
      edge; this panel is appended to <body>, so a viewport narrower than
      300px pushes its left edge off-screen and its review rows are

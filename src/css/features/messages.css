@@ -152,6 +152,7 @@
   color: var(--text-muted);
   font-size: var(--text-2xs);
   font-variant-numeric: tabular-nums;
+
   /* --text-muted already clears AA on --bg-secondary in every dark theme
      (5.25-6.83:1). Compositing the whole timestamp at 0.65 dragged it down
      to 2.74-3.80:1; keep the token at full opacity instead. */
@@ -176,6 +177,7 @@
   font-weight: 600;
   color: var(--text-primary);
   font-size: var(--text-sm);
+
   /* User-supplied display names are a single unbreakable word. As a flex
      child of the nowrap .message-header row, its automatic minimum size
      kept the whole word, so a long name widened the header past the
@@ -225,6 +227,7 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
 
 .status-icon.sent {
   color: var(--text-muted);
+
   /* De-emphasis stays in the --text-muted token and the single-check glyph.
      Alpha-dimming the 12px sent tick at 0.6 dropped it to 2.48-3.46:1 on all
      dark surfaces (below WCAG AA 4.5:1); the muted ink already clears
@@ -233,6 +236,7 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
 
 .status-icon.delivered {
   color: var(--accent);
+
   /* Same rationale: 0.8 alpha dropped the accent tick to 3.91-4.20:1 in the
      sunset and nord themes; the accent token clears 5.61-11.22:1 undimmed. */
 }
@@ -514,6 +518,7 @@ body.compact-mode .message-avatar {
 
 .new-messages-count {
   background: var(--accent);
+
   /* This 11px bold unread count sits on the --accent fill. Literal white
      ink measured 1.84-3.56:1 across every theme (below WCAG AA's 4.5:1),
      while the label-on-accent token the other unread badges already use
@@ -579,6 +584,7 @@ body.compact-mode .message-avatar {
   font-size: var(--text-lg);
   cursor: pointer;
   padding: 0 4px;
+
   /* WCAG 2.5.8: a bare 18px 'x' with zero vertical padding was an 18x18
      pointer target. Grow the hit box to 24x24 with the existing --space-6
      token and centre the glyph; the transparent fill, borderless chrome,
@@ -609,6 +615,7 @@ body.compact-mode .message-avatar {
   /* Kept at full opacity: --text-muted already clears AA on --bg-secondary
      in every dark theme, while compositing it at 0.8 drops the default
      ocean surface to ~4:1. */
+
   /* Parent-message link: breathe off the 2px accent bar and the author row
      instead of hugging them (was `padding: 0 4px`). */
   padding: var(--space-3xs) var(--space-2);
@@ -722,6 +729,7 @@ body.compact-mode .message-avatar {
   color: var(--text-muted);
   margin-left: 6px;
   font-style: italic;
+
   /* --text-muted already clears AA on --bg-secondary in every dark theme
      (5.25-6.83:1). Compositing the whole label at 0.7 dragged the "(edited)"
      marker down to 3.28-4.16:1; keep the token at full opacity instead. */
@@ -828,6 +836,7 @@ body.compact-mode .message-avatar {
 
 .reaction.me:hover {
   background: rgb(var(--accent-rgb), 0.24);
+
   /* The generic `.reaction:hover` border cue is overridden here: `.reaction.me`
      has equal specificity and comes later, so hovering one of the viewer's own
      chips only deepened the fill tint. Switch the solid border to dashed as a
@@ -1095,6 +1104,7 @@ body.compact-mode .message-avatar {
   overflow: hidden;
   text-overflow: ellipsis;
   flex: 1;
+
   /* User-supplied filenames can be a single unbroken token. As a flex child
      the automatic minimum size would keep that whole token, widening the row
      past the clipped `.attachment` card. Let it shrink so the ellipsis engages
@@ -1499,6 +1509,7 @@ body.compact-mode .message-avatar {
    src>, so without a reserved frame each load grows the flex row and shifts
    every message below it. Token-backed square frame: height is known before
    the bytes arrive, and `contain` keeps the loaded image uncropped. */
+
 /* Embed thumbnails sit in the flex `.embed-content` row. With that row's
    default `align-items: stretch`, the reserved square frame was stretched
    to the taller `.embed-body` while its token width stayed fixed, so the
@@ -1778,6 +1789,7 @@ body.compact-mode .message-avatar {
 .interaction-button.loading::after {
   content: '';
   position: absolute;
+
   /* Centre the spinner without using translate(): the spin keyframes animate
      rotation on the transform property, so a translate-based centre would be
      overwritten on every frame and the spinner would snap back to its static
@@ -2072,6 +2084,7 @@ body.compact-mode .message-avatar {
   font-weight: 600;
   font-size: 0.9375rem;
   color: var(--text-primary);
+
   /* Application names are user-authored (up to 100 chars) and may be a single
      unbroken token. The Applications list card is a flex row with no overflow
      clip, so a long name spilled past `.application-info` over the Edit /
@@ -2350,6 +2363,7 @@ body.compact-mode .message-avatar {
 }
 
 /* ==================== Message audio player placement ==================== */
+
 /* `.attachment-audio` renders the native <audio controls> player inside
    `.audio-info`, which the filename-reflow fix turned into a single-line flex
    row. A native player has a UA intrinsic width (~300px) and `min-width: auto`,
@@ -2369,6 +2383,7 @@ body.compact-mode .message-avatar {
 }
 
 /* ==================== PDF attachment click affordance ==================== */
+
 /* `renderAttachment()` emits the PDF glyph as
    `<div class="pdf-icon clickable-pdf" data-url=…>` and `messages.js` binds a
    click handler to `.clickable-pdf` that opens the preview. The class had no
@@ -2403,6 +2418,7 @@ body.compact-mode .message-avatar {
 }
 
 /* ==================== Server-invite embed action placement ==================== */
+
 /* `renderServerInviteEmbed()` emits the Join Server / Already Joined / You sent
    this button inside a bare `.embed-actions` div. `.embed-body` is a plain
    block with no gap between its children and `.embed-actions` had no CSS rule
@@ -2414,6 +2430,7 @@ body.compact-mode .message-avatar {
 }
 
 /* ==================== Audio attachment icon row ==================== */
+
 /* `renderAttachment()` emits `.audio-preview-container` with a leading
    `.audio-icon` tile and a trailing download control, but neither class had a
    CSS rule in the modular stylesheet (they only lived in the removed legacy
@@ -2456,6 +2473,7 @@ body.compact-mode .message-avatar {
 }
 
 /* ==================== PDF attachment icon/info row ==================== */
+
 /* `renderAttachment()` emits the 32px PDF glyph in `.pdf-icon` followed by
    `.pdf-info` (filename / size hint / download) inside `.pdf-preview-card`.
    Neither `.pdf-preview-card` nor `.pdf-icon` had a CSS rule anywhere in the
@@ -2477,6 +2495,7 @@ body.compact-mode .message-avatar {
 }
 
 /* ==================== Embed-suppressed system note ==================== */
+
 /* `renderMessage()` emits
    `<div class="message-embed-suppressed-note">Embeds suppressed</div>` when a
    server flags the message with `metadata.embeds_suppressed`. The class had no
@@ -2492,6 +2511,7 @@ body.compact-mode .message-avatar {
 }
 
 /* ==================== Unloaded reply reference ==================== */
+
 /* `renderMessage()` emits
    `<span class="reply-preview reply-not-loaded">Click to load original message</span>`
    inside a `.message-reply-ref` button when the replied-to message lies outside
@@ -2505,6 +2525,7 @@ body.compact-mode .message-avatar {
 }
 
 /* ==================== Edit-mode shortcut hint ==================== */
+
 /* The edit indicator's "Enter to save · Esc to cancel" hint is secondary
    guidance, not the "Editing message" status label. messages.js emitted the
    class with no rule anywhere, so the hint inherited the indicator's 13px
@@ -2515,6 +2536,7 @@ body.compact-mode .message-avatar {
 }
 
 /* ==================== Secure-media load error status ==================== */
+
 /* `MessageParser._showMediaLoadError()` appends a
    `<div class="attachment-error" role="alert">Could not load <media> — <filename></div>`
    inside the clipped `.attachment` card when a signed-media load fails. The
@@ -2533,6 +2555,7 @@ body.compact-mode .message-avatar {
 }
 
 /* ==================== Older-messages load-more control ==================== */
+
 /* Windowed rendering (`renderInitialMessages` in message-ui.js and
    `renderFullConversation` in message-renderer.js) emits a
    `.messages-load-more-placeholder` strip holding a single `.btn-load-more`
@@ -2565,6 +2588,7 @@ body.compact-mode .message-avatar {
 }
 
 /* ==================== Forward Message preview ==================== */
+
 /* forward.js paints the quoted source message in the Forward dialog with
    .feature-forward-preview > .feature-forward-msg. Neither class had a rule
    anywhere in the committed cascade, so the quote rendered as a bare
@@ -2604,6 +2628,7 @@ body.compact-mode .message-avatar {
 
 
 /* ── applications list load-error state ───────────────────────────────────── */
+
 /* loadApplications() paints both async getMyApplications() failure branches
    with a bare `.error` div — a class with no rule of its own — so a refused
    fetch rendered as plain body text, visually identical to normal content and
@@ -2619,6 +2644,7 @@ body.compact-mode .message-avatar {
 }
 
 /* ==================== Tombstone state caption ==================== */
+
 /* `renderTombstoneHTML()` (src/js/modules/messages/message-renderer.js) paints
    the state caption in a bare `<span class="tombstone-label">` — "Message
    deleted by user" / "Message removed by Automod". The class had no CSS rule

@@ -330,6 +330,7 @@
 .poff-header {
     display: flex;
     align-items: center;
+
     /* WCAG 1.4.10 reflow: renderOfflineQueue() mounts four labelled segments
        in this one row pinned under the PlexiSum toolbar -- the connection
        status, the "N operations queued" counter (margin-right: auto), the
@@ -341,8 +342,7 @@
        row whenever they fit; each labelled segment stays a single line.
        Geometry only: colours, type, padding and the segment set are unchanged. */
     flex-wrap: wrap;
-    column-gap: 0.6rem;
-    row-gap: var(--space-xs);
+    gap: var(--space-xs) 0.6rem;
 }
 
 .poff-status,
@@ -391,6 +391,7 @@
 .poff-item {
     display: flex;
     align-items: center;
+
     /* WCAG 1.4.10 reflow: renderOfflineQueue() mounts three labelled
        segments in this one row -- the operation type, the detail /
        last-error copy (margin-right: auto) and the per-operation Retry
@@ -403,8 +404,7 @@
        segment stays a single line. Geometry only: colours, type, padding
        and the segment set are unchanged. */
     flex-wrap: wrap;
-    column-gap: 0.5rem;
-    row-gap: var(--space-xs);
+    gap: var(--space-xs) 0.5rem;
     padding: 0.2rem 0;
 }
 
@@ -939,8 +939,7 @@
  * of stylesheet injection order. */
 .plexisuite-workspace-heading.plexisuite-workspace-heading {
     flex-wrap: wrap;
-    column-gap: var(--space-md);
-    row-gap: var(--space-xs);
+    gap: var(--space-xs) var(--space-md);
 }
 
 .plexisuite-workspace-heading > .btn,
@@ -951,6 +950,7 @@
 }
 
 /* ── PlexiSum local viewer: find/replace inline error ──────────────────── */
+
 /* openFindReplace() (src/js/suite/apps/plexisum/local-viewer/search-replace.js)
    creates `#psch-find-error.psch-find-error` and flagFieldError() fills it with
    validation copy. This was the only `.psch-*` class with no CSS rule: the

@@ -432,6 +432,7 @@
     font-size: 0.8125rem;
     color: var(--text-primary);
     flex: 1;
+
     /* This name is a `flex: 1` child of the `.voice-channel-participant` row
        inside the 250px-capped participants popover. Without a zero floor its
        automatic minimum size pins it to the full min-content width of a long,
@@ -743,7 +744,7 @@
 .server-settings-nav .settings-tab.active {
     background: var(--accent);
     color: var(--color-primary-contrast);
-    box-shadow: inset 3px 0 0 currentColor;
+    box-shadow: inset 3px 0 0 currentcolor;
 }
 
 .server-settings-nav .settings-tab.danger {
@@ -817,6 +818,7 @@
 }
 
 /* ==================== Channel list error / retry ==================== */
+
 /* renderChannelList() paints a terminal error panel with only
    .channel-list-empty .channel-list-error plus a .channel-list-retry button.
    None of those classes had a rule anywhere in the cascade, so the failure

@@ -290,6 +290,7 @@
 }
 
 /* ==================== Threads list rows ==================== */
+
 /* thread.js renders each thread as a `role="button"` .thread-row with a
    .thread-row-main column, .thread-name, .thread-meta and .thread-chevron.
    None of those classes had a CSS rule anywhere in the committed cascade, so
@@ -339,6 +340,7 @@
 }
 
 /* ==================== Thread detail reply rows ==================== */
+
 /* refreshThreadMessages() in src/js/features/thread.js paints each reply as
    `.thread-msg` with `.thread-msg-author`, `.thread-msg-content` and
    `.thread-msg-time` children. None of those classes had a rule anywhere in
@@ -376,6 +378,7 @@
 }
 
 /* ── thread message load-error state ────────────────────────────────────── */
+
 /* refreshThreadMessages() painted a failed thread-message fetch with the same
    bare `.empty-state` class as "Loading…" and "No messages yet", so a backend
    failure read exactly like a transient or empty pane. Both failure branches
@@ -470,6 +473,7 @@
 }
 
 /* ==================== Inactive invite rows ==================== */
+
 /* renderInvites() and the revoke handler in
    src/js/modules/servers/parts/server-settings-data.js tag revoked / expired
    invites with `.is-inactive` on the `.invite-item` row. The committed cascade

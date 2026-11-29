@@ -298,6 +298,7 @@
     font-size: var(--text-xs);
     font-family: var(--font-mono);
     border-radius: var(--radius);
+
     /* --text-muted already clears AA on --bg-tertiary in every dark theme
        (5.14-6.41:1). Compositing the whole badge at 0.7 dragged the label
        down to 3.01-3.75:1; keep the token at full opacity instead. */
@@ -408,6 +409,7 @@
     background: var(--warning);
     animation: pulse 1s infinite;
 }
+
 /* Reduced motion: cancel the checking pulse locally. The dot keeps its
    themed amber fill; only the looping opacity animation is suppressed. */
 @media (prefers-reduced-motion: reduce) {
@@ -415,6 +417,7 @@
         animation: none !important;
     }
 }
+
 /* Reduced motion: the auth-card slide/fade is a one-shot decorative entrance;
    the form is fully usable the moment it renders. Cancel it locally just like
    the sibling checking-pulse guard below, so the card appears at rest at once.
@@ -467,6 +470,7 @@
 }
 
 /* ==================== Onboarding preset-card info ==================== */
+
 /* loadOnboardingPresets() in server-settings-data.js wraps each preset's name
    and blurb in `.feature-preset-info`, while the onboarding-grid render path
    uses `.feature-preset-name` / `.feature-preset-desc`. The info wrapper had no
@@ -529,6 +533,7 @@
     .status-indicator.idle { background: LinkText; }
     .status-indicator.dnd { background: ButtonText; }
     .status-indicator.checking { background: CanvasText; }
+
     .status-indicator.offline,
     .status-indicator.invisible { background: GrayText; }
 }

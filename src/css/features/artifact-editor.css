@@ -173,6 +173,7 @@
 }
 
 /* ==================== State ink (theme-aware) ==================== */
+
 /* markDirty()/markSaved()/markLive() in src/js/artifact-editor.js paint the
    status and live badges with `.dirty`, `.saved` and `.active`, and the 409
    recovery path reveals `.artifact-editor-conflict`. Their inks were bare hex
@@ -198,6 +199,7 @@
 }
 
 /* ==================== Active-line state (theme-aware) ==================== */
+
 /* buildExtensions() in src/js/artifact-editor.js enables highlightActiveLine().
    CodeMirror paints the emitted `.cm-activeLine` class with hard-coded
    #cceeff44 / #99eeff33 washes tuned to its own presets, not to this app's

@@ -155,6 +155,7 @@
 /* ==================== Self Item (Personal Notes) ==================== */
 .self-item {
     background: linear-gradient(135deg, var(--bg-tertiary), var(--bg-secondary));
+
     /* Layout-neutral accent bar (see .friend-item.friend-request above). */
     box-shadow: inset 3px 0 0 var(--accent);
 }
@@ -209,6 +210,7 @@
 .friend-tab.active {
     background: var(--bg-secondary);
     color: var(--text-primary);
+
     /* WCAG 1.4.1 - the selected Friends tab was marked only by its author
        background and text colour (aria-selected helps AT only); unlike the
        sibling invite tabs it had no bottom edge. Bold the label so the
@@ -364,6 +366,7 @@
 }
 
 /* ==================== QR Scanner Status Text ==================== */
+
 /* src/js/friends/qr.js emits its camera/scanner messages as an inline
    `<span class="status-text">…</span>` inside `.qr-scanner-status`
    ("Starting camera...", "Point camera at a QR code", "Camera access
@@ -379,6 +382,7 @@
 }
 
 /* ==================== Active Self / Personal Notes Row ==================== */
+
 /* src/js/friends/index.js adds `.active` to the Personal Notes row built by
    createSelfItem() — a `.friend-item.self-item` — whenever
    `AppState.currentChannel?.channel_type === 'notes'` (via
@@ -410,6 +414,7 @@
 }
 
 /* ==================== Friends list load error / retry ==================== */
+
 /* renderFriendsListNow() paints a terminal load-failure panel into
    #channel-list with only `.empty-state .friend-list-error` and a
    `.friend-list-retry` button. With no rule of its own the failure copy

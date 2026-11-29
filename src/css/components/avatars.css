@@ -240,6 +240,7 @@
 
 .clickable-avatar:hover {
     transform: scale(1.1);
+
     /* The elevation inlined `0 2px 8px rgb(0, 0, 0, 0.3)`, an exact
        duplicate of --shadow-base (`0 2px 8px var(--shadow-color)`): the
        literal pinned the dark 0.3 wash in every theme. Bind to the token so
@@ -248,6 +249,7 @@
        is already discarded in forced-colors mode, so that is unchanged. */
     box-shadow: var(--shadow-base);
 }
+
 /* UI-161: the message author avatar is a role="button" / tabindex="0" div with
    a pointer cursor and a hover transform/shadow cue, so keyboard focus needs its
    own token-backed, layout-neutral double ring like the other custom controls.
@@ -295,6 +297,7 @@
     align-items: center;
     justify-content: center;
     font-weight: bold;
+
     /* Bare white ink fails AA on the --accent fallback fill (~1.9:1); use
        the same label-on-accent token as .avatar-initials for any child text. */
     color: var(--color-primary-contrast);
@@ -394,6 +397,7 @@
     .presence-dot.online { background: Highlight; }
     .presence-dot.idle { background: LinkText; }
     .presence-dot.dnd { background: ButtonText; }
+
     .presence-dot.offline,
     .presence-dot.invisible { background: GrayText; }
 }

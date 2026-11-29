@@ -329,6 +329,7 @@
 }
 
 /* ==================== Voice recorder status row (composer) ============ */
+
 /* showVoiceRecorder() (src/js/features/voice/index.js) appends this panel to
    #message-input-container. Its five classes had no CSS rule anywhere: the
    `.voice-rec-dot` span had no box at all (so the recording state was
@@ -355,8 +356,7 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    column-gap: var(--space-3);
-    row-gap: var(--space-xs);
+    gap: var(--space-xs) var(--space-3);
     min-width: 0;
 }
 
@@ -401,6 +401,7 @@
 
 
 /* ==================== Voice connection-quality states (theme tokens) ====== */
+
 /* `_updateParticipantQuality()` (src/js/voice/ui.js) paints each peer's
    connection quality by writing bare CSS colour keywords -- `green`, `yellow`,
    `red` -- straight into the dot's inline style, and the initial local/remote

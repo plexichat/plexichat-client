@@ -36,6 +36,7 @@
     background: var(--bg-hover);
     border-color: var(--accent);
 }
+
 /* Keyboard focus for the bookmark rows. In features/bookmarks.js each
    `#bookmarks-list .feature-list-item` is a focusable custom control
    (role="button", tabindex="0") whose pointer affordance is the `:hover`
@@ -132,6 +133,7 @@
 }
 
 /* ==================== Scheduled messages list ==================== */
+
 /* showScheduledMessagesModal() (src/js/features/scheduled.js) renders the
    same `.feature-list*` row template as the bookmarks panel, but under
    #scheduled-messages-list. Every base rule above is scoped to

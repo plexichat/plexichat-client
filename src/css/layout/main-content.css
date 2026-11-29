@@ -356,6 +356,7 @@
 }
 
 /* ==================== Timed-out composer state ==================== */
+
 /* updateMessageInputStatus() (src/js/modules/servers/parts/server-channels-menus.js)
    disables the message input, adds .timed-out to #message-input-container and
    inserts a bare <div class="timeout-notice"> immediately before the input.
@@ -404,6 +405,7 @@
 }
 
 /* ==================== Composer editing state (live class) ==================== */
+
 /* messages.js:startEditMessage() adds the `.editing` state class to
    #message-form (the composer mounted inside the chat main content), and
    server-channels-menus.js/messages.js remove it on teardown. The committed

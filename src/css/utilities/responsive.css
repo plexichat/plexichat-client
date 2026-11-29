@@ -317,7 +317,7 @@ body.mobile-layout .mobile-nav-item.active {
        Inset a short bottom edge as a shape cue that survives greyscale;
        `currentColor` maps to CanvasText in forced-colors. Original tokens
        are untouched. */
-    box-shadow: inset 0 -2px 0 currentColor;
+    box-shadow: inset 0 -2px 0 currentcolor;
 }
 
 body.mobile-layout .mobile-nav-icon {

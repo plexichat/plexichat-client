@@ -10,12 +10,14 @@
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-elevated);
     max-height: 300px;
+
     /* mentions.js right-clamps this fixed dropdown with an 8px right
        gutter but has no matching left floor, so a full-width composer
        on a narrow viewport yields a negative left and clips the first
        item. Cap the used width to the viewport minus both gutters. */
     max-width: calc(100vw - 16px);
     overflow-y: auto;
+
     /* This fixed listbox is appended to <body>, so it competes in the root
        stacking context with the sticky header (--z-sticky: 200). At
        --z-dropdown (100) the header paints over the top option rows and
@@ -50,6 +52,7 @@
 .mention-item.selected {
     background: var(--accent);
     color: white;
+
     /* WCAG 1.4.1 (Use of Color): the highlighted suggestion was marked by
        accent fill + white ink alone, which collapses for greyscale /
        colour-blind sighted readers. An inset bar is a shape cue that
@@ -69,6 +72,7 @@
 .mention-username {
     font-size: var(--text-sm);
     font-weight: 500;
+
     /* WCAG 1.4.10: @mention suggestions render server-supplied usernames
        (server members / DM participants). A handle is normally one
        unbreakable token, and as a flex item of `.mention-item` this span had
@@ -107,6 +111,7 @@
 }
 
 /* Highlight when you're mentioned */
+
 /* Self-mentions carry a stronger accent wash than an ordinary @user ping.
    Bare white ink collapsed to ~1.4:1 on the 0.5 wash in the light theme;
    bind the ink to the theme's primary text token (dark ink on light

@@ -315,6 +315,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-md);
+
   /* WCAG 1.4.10 reflow: updateStatusBar() mounts five icon+label spans
      (filename, language, Ln/Col, lines, KB) and presence / breakpoint /
      remote-active badges in this one nowrap row. The bar clips its own
@@ -424,6 +425,7 @@
   background: var(--bg-hover, rgb(99 102 241 / 0.12));
   color: var(--text-primary);
 }
+
 /* The keyboard-active completion row used the exact same fill as :hover, so
    whichever suggestion the mouse happened to rest on looked identical to the
    one the arrow keys had selected. Give the active row its own accent-soft
@@ -436,6 +438,7 @@
 }
 
 /* ==================== Hover docs tooltip ==================== */
+
 /* runpanel.js renderHoverCard() appends a bare div carrying the
    plexiscript-hover-docs class to <body> and positions it with inline
    left/top. With no CSS the offsets are inert and the hover text falls into
@@ -995,9 +998,11 @@
 }
 .plexiscript-quick-open-list { flex: 1; overflow-y: auto; padding: 4px; min-height: 3rem; }
 .plexiscript-quick-open-row { display: block; width: 100%; text-align: left; padding: 6px 8px; border: 0; border-radius: 4px; background: transparent; color: var(--text-primary); font-family: 'Fira Code', Consolas, monospace; font-size: var(--text-xs); cursor: pointer; }
+
 .plexiscript-quick-open-row:hover {
   background: var(--bg-hover, rgb(99 102 241 / 0.2));
 }
+
 /* The keyboard-active quick-open row used the exact same fill as :hover, so
    whichever row the mouse happened to rest on looked identical to the row the
    arrow keys had selected. Give the active row its own token-backed fill plus

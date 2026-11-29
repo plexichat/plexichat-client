@@ -291,7 +291,7 @@
     width: 16px;
     height: 16px;
     border-radius: 50%;
-    background: currentColor;
+    background: currentcolor;
     flex-shrink: 0;
 }
 
@@ -466,6 +466,7 @@
 }
 
 /* ==================== Member list load error / retry ==================== */
+
 /* renderMembersList() paints a terminal load-failure panel into #members-list
    with only `.empty-state .member-list-error` and a `.member-list-retry`
    button. Neither class had a rule anywhere in the cascade, so "Could not load
@@ -490,6 +491,7 @@
 }
 
 /* ==================== Profile status: offline ==================== */
+
 /* openProfileModal() in src/js/members.js paints the presence label as
    `profile-status ${status}`; normalizePresenceStatus() can yield `offline`
    (and does for any unknown or absent presence value), but the cascade only

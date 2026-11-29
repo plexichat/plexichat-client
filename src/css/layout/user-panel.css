@@ -109,6 +109,7 @@
     flex-direction: column;
     gap: 2px;
     min-width: 210px;
+
     /* Right-anchored at `right: 12px` with a 210px min-width and no left
        edge; the user panel sits at the bottom of the sidebar, so on a
        narrow viewport the menu's left edge is pushed off-screen and its
@@ -232,6 +233,7 @@
 
 .voice-participant {
     display: flex;
+
     /* The per-participant volume bar is a flex child with
        `flex: 0 0 100%` (a full-width line of its own). Without wrapping it
        cannot reach that line: the nowrap row over-constrains, the name (which
@@ -289,6 +291,7 @@
 
 .voice-participant-name {
     flex: 1;
+
     /* Server-supplied usernames can be one unbroken token; without a
        zero floor this flex child keeps its min-content width and the row
        overflows instead of ellipsizing at narrow widths. */
@@ -387,6 +390,7 @@
     box-shadow: var(--shadow-menu);
     padding: 6px;
     min-width: 180px;
+
     /* voice/ui.js places this fixed menu at the cursor with an 8px gutter
        clamp. Cap the box to the viewport minus both gutters so a narrow
        viewport cannot force the menu wider than the screen. */

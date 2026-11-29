@@ -18,6 +18,7 @@
     justify-content: space-between;
     gap: var(--space-lg);
     border-bottom: 1px solid var(--border);
+
     /* Sticky token ink sits over an 88% glass wash. Keep an opaque token
        fill first so the ink keeps its contrast when the blur is unsupported
        or stripped in forced-colors; the glass still wins where supported. */
@@ -367,6 +368,7 @@
 }
 
 /* Open-in-new-tab affordance shared by every launcher card flavour. */
+
 /* The open-in-new-tab anchor is a focusable launcher control. Its hover /
    focus-visible ink and border used to switch instantly while the sibling
    card controls tween the same colours with --transition. Reduced motion
@@ -761,7 +763,7 @@
        whether selected or not, so without colour perception the active mode
        was invisible. Inset a short bottom edge as a shape cue that survives
        greyscale; every original colour token is left untouched. */
-    box-shadow: inset 0 -2px 0 currentColor;
+    box-shadow: inset 0 -2px 0 currentcolor;
 }
 
 .plexisuite-card-thumb {

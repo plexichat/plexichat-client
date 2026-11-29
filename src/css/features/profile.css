@@ -16,6 +16,7 @@
     width: min(400px, calc(100vw - 32px));
     max-width: 400px;
     padding: 0;
+
     /* The base .modal-content caps this card at 90vh (and the mobile
        override at calc(100dvh - 32px)), but `overflow: hidden` here
        silently clipped longer profiles -- dynamic badges, status and
@@ -24,8 +25,7 @@
        box scroll vertically. `auto` draws no bar while the content fits
        (short-content appearance is unchanged) and keeps focus scrolling
        working for controls below the fold. */
-    overflow-x: hidden;
-    overflow-y: auto;
+    overflow: hidden auto;
     border-radius: var(--radius-lg);
 }
 
@@ -185,6 +185,7 @@
     .profile-presence-dot.online { background: Highlight; }
     .profile-presence-dot.idle { background: LinkText; }
     .profile-presence-dot.dnd { background: ButtonText; }
+
     .profile-presence-dot.offline,
     .profile-presence-dot.invisible { background: GrayText; }
 }

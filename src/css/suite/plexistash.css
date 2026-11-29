@@ -4,6 +4,7 @@
 .plexistash-inline-rename {
     display: inline-flex;
     align-items: center;
+
     /* WCAG 1.4.10 reflow: beginRename() swaps the workspace toolbar title for
        this inline editor -- a 12rem-minimum name input followed by two
        icon+label command buttons (Save / Cancel) and a live validation hint.
@@ -15,8 +16,7 @@
        single line. Geometry only: colours, type, padding and the segment set
        are unchanged. */
     flex-wrap: wrap;
-    column-gap: var(--space-xs, 6px);
-    row-gap: var(--space-xs, 6px);
+    gap: var(--space-xs, 6px) var(--space-xs, 6px);
     min-width: 0;
 }
 
@@ -803,7 +803,7 @@
        forced-colors, which collapses both author colours to Canvas - the
        active mode was indistinguishable. Inset a short bottom edge as a
        shape cue; every original colour token is left untouched. */
-    box-shadow: inset 0 -2px 0 currentColor;
+    box-shadow: inset 0 -2px 0 currentcolor;
 }
 
 .plexistash-sort-select {
@@ -896,6 +896,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+
     /* WCAG 1.4.10 reflow: the selection bar is a header variant of the
        file-manager collection pane. createStashHome() mounts the "N selected"
        counter beside .plexistash-selection-actions, which holds four
@@ -907,8 +908,7 @@
        whenever they fit; each labelled segment stays a single line. Geometry
        only: colours, type, padding and the segment set are unchanged. */
     flex-wrap: wrap;
-    column-gap: var(--space-3);
-    row-gap: var(--space-xs);
+    gap: var(--space-xs) var(--space-3);
     padding: 6px 12px;
     border-bottom: 1px solid var(--border);
     background: var(--accent-soft);
@@ -924,8 +924,7 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    column-gap: var(--space-3xs);
-    row-gap: var(--space-3xs);
+    gap: var(--space-3xs) var(--space-3xs);
 }
 
 /* Keep each header segment atomic while the two rows wrap (geometry only). */
@@ -1242,6 +1241,7 @@
 .plexistash-viewer-head {
     display: flex;
     align-items: center;
+
     /* WCAG 1.4.10 reflow: createFilePreview() mounts three segments here --
        the file-type icon, the title/meta copy column and the actions cluster
        ("Details" + "Download" icon+label buttons plus the close icon). The
@@ -1252,8 +1252,7 @@
        the segments fit; each labelled segment stays a single line.
        Geometry only: colours, type, padding and the segment set are intact. */
     flex-wrap: wrap;
-    column-gap: var(--space-3);
-    row-gap: var(--space-xs);
+    gap: var(--space-xs) var(--space-3);
     padding: 10px 12px;
     border-bottom: 1px solid var(--border);
     background: var(--bg-secondary);
@@ -1293,8 +1292,7 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    column-gap: var(--space-xs);
-    row-gap: var(--space-xs);
+    gap: var(--space-xs) var(--space-xs);
     margin-left: auto;
 }
 
@@ -1332,6 +1330,7 @@
 .plexistash-preview-controls {
     display: inline-flex;
     align-items: center;
+
     /* WCAG 1.4.10 reflow: createPreviewControls() mounts ten segments in this
        one row -- eight 32px icon buttons plus the zoom and navigation
        readouts ("100%", "1 / 12"). The viewer dialog (.plexistash-viewer)
@@ -1342,8 +1341,7 @@
        a single line. Geometry only: colours, type, padding and the segment
        set are unchanged. */
     flex-wrap: wrap;
-    column-gap: var(--space-xs);
-    row-gap: var(--space-xs);
+    gap: var(--space-xs) var(--space-xs);
     padding: 3px;
     border: 1px solid var(--border);
     border-radius: 999px;
@@ -1647,6 +1645,7 @@
 }
 
 /* ── failed upload state ─────────────────────────────────────────────────── */
+
 /* Both live queue-row renderers mark a terminal failure with the .is-error
    class (upload.js addQueueRow) and/or data-status="failed" (upload-queue.js
    createUploadTaskRow), swapping only the icon glyph and the status copy. The
@@ -1770,6 +1769,7 @@
 }
 
 /* ── drag-and-drop feedback ──────────────────────────────────────────────── */
+
 /* The overlay is created while files are dragged over the Stash home. Without
    a base rule it was an unstyled block in the document flow, so the "drop to
    upload" prompt gave no usable feedback. pointer-events:none keeps
@@ -1795,7 +1795,7 @@
     align-items: center;
     justify-content: center;
     padding: 24px;
-    background: rgba(8, 9, 14, 0.82);
+    background: rgb(8, 9, 14, 0.82);
     backdrop-filter: blur(4px);
     pointer-events: none;
 }

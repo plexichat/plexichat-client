@@ -106,6 +106,7 @@ pre code {
 
 
 /* ==================== Dimmed text token ==================== */
+
 /* showAccountSuspendedModal() (src/js/ui/modal.js) paints the
    "If you believe this is a mistake, please contact support." follow-up with
    an inline `color: var(--text-dim)`. --text-dim was never declared by the

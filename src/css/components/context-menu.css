@@ -107,6 +107,7 @@
    border, so it collapses to the same colour as the menu panel and vanishes,
    merging adjacent menu groups. Restore the line with a system colour; normal
    theming is untouched. */
+
 /* Keyboard focus on menu items is drawn with `box-shadow: var(--focus-ring)`
    after `outline: none`. forced-colors strips box-shadows, so give the focused
    item an explicit system-colour edge as well; normal themes keep the token
@@ -115,6 +116,7 @@
     .context-menu-separator {
         background: CanvasText;
     }
+
     .context-menu-item:focus-visible {
         outline: 2px solid CanvasText;
         outline-offset: 2px;
@@ -122,6 +124,7 @@
 }
 
 /* ==================== Loading State ==================== */
+
 /* showLoading() emits aria-disabled rows tagged `loading-item` with no click
    handler. Without this rule they inherit the pointer cursor and primary ink
    of an actionable row, so a disabled "Loading..." row looks clickable. */
@@ -131,6 +134,7 @@
 }
 
 /* ==================== Reduced motion ==================== */
+
 /* `.context-menu` is a transient, non-essential popover whose only motion is
    the one-shot `context-menu-in` slide/fade. The comparable dialog and
    palette entrances (`.pcx-dialog-panel` in modals.css, `.pcx-palette-panel`

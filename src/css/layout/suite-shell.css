@@ -55,6 +55,7 @@
     gap: var(--space-sm);
     padding: var(--space-md) var(--space-sm);
     border-right: 1px solid var(--border);
+
     /* The primary rail carries navigation ink/controls over a 92% glass
        wash. Keep an opaque token fill first; the translucent declaration
        wins where supported, so the normal design is unchanged. */
@@ -187,6 +188,7 @@
     min-height: 56px;
     padding: 8px 20px;
     border-bottom: 1px solid var(--border);
+
     /* The sticky bar carries token ink (title + --color-text-muted/
        --text-muted eyebrow) over an 88% glass wash. When the blurred
        backdrop cannot hold a stable fill, scrolling content bleeds
@@ -471,6 +473,7 @@
     right: 0;
     z-index: var(--z-dropdown);
     min-width: 210px;
+
     /* Right-anchored at `right: 0` with a 210px min-width and no left edge;
        the mobile header can put its right edge near the viewport edge, so a
        narrow viewport pushes the dropdown left edge off-screen. Cap the used
@@ -690,6 +693,7 @@
 
 .suite-app-picker-footer a {
     color: var(--text-secondary);
+
     /* Dotted hairline in the link's own ink gives these body-text links a
        persistent non-colour cue; the tint, type and layout stay as before. */
     text-decoration: underline dotted currentcolor;
@@ -851,8 +855,10 @@
     gap: var(--space-2xs);
     margin: 0;
 }
+
 .suite-palette-help dt,
 .suite-palette-help dd { margin: 0; }
+
 .suite-palette-help dd::after {
     content: '·';
     margin-left: var(--space-2xs);
@@ -871,6 +877,7 @@
     font-size: var(--text-2xs);
     cursor: pointer;
 }
+
 .suite-palette-help-button:focus-visible {
     outline: var(--suite-focus-ring-size, 2px) solid var(--accent, #6366f1);
     outline-offset: 2px;

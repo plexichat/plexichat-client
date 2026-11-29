@@ -264,6 +264,7 @@
     display: block;
     font-size: var(--text-xs);
     color: var(--text-muted);
+
     /* WCAG 1.4.10: uploader_username is server-controlled and may be one
        unbreakable token. `.emoji-info` shrinks with `min-width: 0`, but this
        bare block child had no line/clip rule, so a long name painted out of
@@ -437,6 +438,7 @@
 }
 
 /* ==================== AutoMod rules load-error state ==================== */
+
 /* loadServerAutomod() paints a terminal rules-fetch failure as
    `.error.automod-rules-error` with an `.automod-rules-retry` button. `.error`
    has no rule anywhere in the committed cascade, so "Failed to load automod
@@ -468,6 +470,7 @@
 }
 
 /* ==================== AutoMod rules table reflow ==================== */
+
 /* WCAG 1.4.10: `rule.name` is server-controlled and may arrive as a single
    unbreakable token. The rules table had no CSS of its own, so the default
    auto table layout used that token as the Name column's min-content width:
@@ -484,6 +487,7 @@
 .webhooks-list {
     display: grid;
     gap: var(--space-sm);
+
     /* loadServerWebhooks() paints a single showElementLoading() line here
        while getServerWebhooks() is in flight; the settled host is a stack of
        .webhook-item cards (header, meta and actions). Reserve a token-backed
@@ -545,6 +549,7 @@
 .webhook-item-name {
     font-weight: 600;
     color: var(--text-primary);
+
     /* Webhook names are user-authored (80-char field) and may be one
        unbroken token. `.webhook-item-main` already shrinks with
        `min-width: 0`, but without a clip the name paints out of its box and
@@ -609,6 +614,7 @@
 }
 
 /* ==================== Server-settings list load-error state ==================== */
+
 /* Six server-settings lists paint a terminal fetch failure into a bare
    `<div class="error">` (bots, emoji, invites, webhooks, bans, audit log). A
    bare `.error` has no rule anywhere in the committed cascade, so "Failed to
@@ -634,6 +640,7 @@
 }
 
 /* ==================== Onboarding presets modal ==================== */
+
 /* showOnboardingPresets() in src/js/features/onboarding.js emits a grid of
    preset tiles (icon, name, description, Apply button) but none of those
    classes had a rule anywhere in the committed cascade. The tiles therefore
@@ -684,6 +691,7 @@
 }
 
 /* ==================== AutoMod rules status dot ==================== */
+
 /* renderAutomodRules() in src/js/modules/servers/parts/server-automod.js
    paints each rule's enabled state as an empty
    `<span class="status-dot active|inactive">` in the Status column of the
@@ -715,6 +723,7 @@
 }
 
 /* ==================== Bot-request list status state ==================== */
+
 /* renderBotRequests() in src/js/modules/servers/parts/server-extras.js emits a
    bare `<span class="request-status">` carrying the approval state (pending /
    approved / denied) inside each `.bot-request-item`. That class had no rule

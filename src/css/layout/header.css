@@ -63,6 +63,7 @@
     top: 100%;
     right: 0;
     width: 360px;
+
     /* Right-anchored at `right: 0`; the mobile-layout override that widens
        it is applied by JS at runtime, so cap the base box as well to keep
        a narrow viewport from pushing the dropdown off the left edge. */
@@ -134,6 +135,7 @@
 .notification-item {
     position: relative;
     display: flex;
+
     /* The row is a flex box with a fixed-height 36px avatar beside a taller
        three-line content column (title / preview / time). With the default
        'align-items: stretch' the avatar keeps its definite 36px height but

@@ -291,6 +291,7 @@
 }
 
 /* ==================== Modal Danger ==================== */
+
 /* showAccountSuspendedModal() (src/js/ui/modal.js) paints the forced,
    non-dismissible "Account Suspended" dialog with `.modal-content .modal-danger`,
    but only `.modal-warning` had a tone rule anywhere in the cascade. The most
@@ -308,6 +309,7 @@
 }
 
 /* ==================== Modal Body ==================== */
+
 /* Every JS-built dialog (showRateLimitModal, showForceUsernameChangeModal,
    showAccountSuspendedModal, showAutoModAuditModal in src/js/ui/modal.js and
    the feature dialogs) wraps its copy in a `.modal-body` container, but no

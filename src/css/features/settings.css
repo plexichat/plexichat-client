@@ -351,6 +351,7 @@
     font-family: var(--font-mono);
     color: var(--text-primary);
     user-select: all;
+
     /* The 2FA secret is one unbroken base32 string. As an inline-block with
        no width cap and no soft-wrap opportunity it kept its full min-content
        width and pushed past the narrow settings card, clipping the tail. Cap
@@ -430,6 +431,7 @@
 .rating-stars .star.active {
     color: var(--warning);
 }
+
 /* Keyboard focus for the Feedback rating stars. In
    settings/feedback/index.js each `.star` is a focusable custom control
    (role="button", tabindex="0") whose pointer affordance is the `:hover`
@@ -829,6 +831,7 @@
     flex-direction: column;
     gap: var(--space-sm);
     margin-top: var(--space-sm);
+
     /* Async loading paints a single .data-export-hint line here while
        getDataExports() is in flight; the settled host is a stack of
        .data-export-item cards. Reserve a token-backed floor so the Danger
@@ -997,6 +1000,7 @@
 
 .data-export-intro-copy {
     margin: 0 0 var(--space-sm);
+
     /* `--text` is not declared by any theme, so its fixed light-grey
        fallback always won: the intro copy sat at ~1.3:1 on the light
        theme's white card. Use the themed page ink so it clears AA in
@@ -1078,6 +1082,7 @@
 }
 
 /* ==================== Async list loading height floor ==================== */
+
 /* Block-level async hosts in settings.html carry data-loading-label.
    paintLoadingPlaceholders() paints renderInlineLoading() into each while its
    rows are fetched: one inline line (~20px) where the settled list is a stack
@@ -1216,6 +1221,7 @@ body.settings-page .onetime-hint {
 }
 
 /* ==================== Passkeys list load-error state ==================== */
+
 /* loadPasskeys() (src/js/settings/security/passkeys.js and the mirrored
    src/js/modules/settings/settings-sessions.js) paints a refused fetch into
    `<p class="text-danger">Failed to load passkeys.</p>`. `.text-danger` had no
@@ -1238,6 +1244,7 @@ body.settings-page .onetime-hint {
 }
 
 /* ==================== Push settings devices load-error state ============ */
+
 /* showPushSettingsModal() (src/js/features/push.js) painted a failed
    listPushTokens() fetch into `#push-devices-list` with the very same
    `<p class="settings-description">` used by the honest "No devices
@@ -1260,6 +1267,7 @@ body.settings-page .onetime-hint {
 }
 
 /* ==================== Data-export list load-error state ==================== */
+
 /* setupDataExport()/refreshList() (src/js/settings/account/data-export.js)
    writes a failed getDataExports() request into #data-export-rate-limit-info,
    the same node that carries the benign rate-limit guidance and the

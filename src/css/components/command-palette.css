@@ -206,6 +206,7 @@
 }
 
 /* ==================== Dialog-backed command palette ==================== */
+
 /* createCommandPalette() (src/js/ui/command-palette.js) injects these nodes
    into the .pcx-dialog-body of the shared dialog service. None of the
    pcx-command-* classes had a CSS rule anywhere in the committed cascade: the
@@ -277,7 +278,7 @@
    ink (and to system text colour under forced-colors); no token changes. */
 .pcx-command-option.is-active,
 .pcx-command-option[aria-selected='true'] {
-    box-shadow: inset 2px 0 0 currentColor;
+    box-shadow: inset 2px 0 0 currentcolor;
 }
 
 .pcx-command-option[aria-disabled='true'] {

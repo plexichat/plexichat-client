@@ -197,6 +197,7 @@
 .emoji-item:active {
     transform: scale(0.92);
 }
+
 /* Keyboard focus for the emoji grid tiles. In ui/pickers.js each `.emoji-item`
    is a focusable custom control (role="button", roving tabindex) whose pointer
    affordance is the `:hover` background plus inset ring and `cursor: pointer`.
@@ -342,6 +343,7 @@
 
 
 /* ==================== Emoji-list empty state ==================== */
+
 /* loadServerEmoji() paints the "No custom emoji yet" state as a bare `.empty`
    div. `.emoji-list` is an auto-fill minmax(80px, 1fr) grid, so with no rule of
    its own the message was squeezed into a single 80px track in bare default
@@ -353,7 +355,9 @@
     color: var(--text-muted);
     text-align: center;
 }
+
 /* ==================== Reduced motion ==================== */
+
 /* `.emoji-picker` is a transient, non-essential popover whose only motion is
    the one-shot `emoji-pop` slide/fade. The comparable context-menu, palette
    and dialog entrances (components/context-menu.css, components/palette-core.css

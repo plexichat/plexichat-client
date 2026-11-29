@@ -144,6 +144,7 @@
     right: 16px;
     z-index: 30;
     width: 320px;
+
     /* Right-anchored at `right: 16px`; a viewport narrower than the fixed
        320px box pushes its left edge off-screen. `.plexisum-panel` caps its
        own width, but this later-loaded rule overrides it, so cap it here. */
@@ -401,7 +402,7 @@
    the themed ink, so it survives greyscale and forced-colors. The original
    colour token and the hover state are untouched. */
 .plexisum-formula-suggest-item[aria-selected='true'] {
-    box-shadow: inset 3px 0 0 currentColor;
+    box-shadow: inset 3px 0 0 currentcolor;
 }
 
 .plexisum-name-box {
