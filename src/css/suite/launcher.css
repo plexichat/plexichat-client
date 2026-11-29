@@ -1181,19 +1181,23 @@ mark.plexisuite-search-match {
     letter-spacing: 0.02em;
 }
 
+/* These status pills carry 12px bold text, so their inks must clear AA on the
+   tinted wash. The old bright hex inks sat at 1.77-2.46:1 on the light theme;
+   bind both the ink and its wash to the semantic tokens, which keep the bright
+   values on dark themes and deepen them on light. */
 .plexisuite-status-badge.is-success {
-    color: #34d399;
-    background: rgb(52 211 153 / 0.12);
+    color: var(--success);
+    background: color-mix(in srgb, var(--success) 12%, transparent);
 }
 
 .plexisuite-status-badge.is-warning {
-    color: #f59e0b;
-    background: rgb(245 158 11 / 0.12);
+    color: var(--warning);
+    background: color-mix(in srgb, var(--warning) 12%, transparent);
 }
 
 .plexisuite-status-badge.is-danger {
-    color: #f87171;
-    background: rgb(248 113 113 / 0.12);
+    color: var(--error);
+    background: color-mix(in srgb, var(--error) 12%, transparent);
 }
 
 .plexisuite-status-badge.is-muted {
@@ -1210,13 +1214,13 @@ mark.plexisuite-search-match {
 
 .plexisuite-status-badge.is-indexed,
 .plexisuite-status-badge.is-calculated {
-    color: #34d399;
-    background: rgb(52 211 153 / 0.12);
+    color: var(--success);
+    background: color-mix(in srgb, var(--success) 12%, transparent);
 }
 
 .plexisuite-status-badge.is-building {
-    color: #f59e0b;
-    background: rgb(245 158 11 / 0.12);
+    color: var(--warning);
+    background: color-mix(in srgb, var(--warning) 12%, transparent);
 }
 
 .plexisuite-artifact-meta time {
