@@ -59,8 +59,20 @@ test('status bar reflows segments onto token-spaced rows instead of breaking lab
     const bar = blockFor('.plexiscribe-statusbar');
     assert.match(bar, /flex-wrap:\s*wrap\b/, 'segments must wrap in the narrow panel');
     assert.doesNotMatch(bar, /flex-wrap:\s*nowrap\b/);
-    assert.match(bar, /column-gap:\s*var\(--space-md\)\s*;/, 'column gap is token-backed (16px)');
-    assert.match(bar, /row-gap:\s*var\(--space-xs\)\s*;/, 'wrapped rows use a token-backed gap');
+
+    // The two longhands and the two-value shorthand `gap: row column` are
+    // exactly equivalent. Accept either form, but only with row=--space-xs
+    // and column=--space-md in that order: no reversed pair, no single value,
+    // no hard-coded pixels.
+    const hasLonghands =
+        /column-gap:\s*var\(--space-md\)\s*;/.test(bar) &&
+        /row-gap:\s*var\(--space-xs\)\s*;/.test(bar);
+    const hasShorthand =
+        /(?:^|[;\s])gap:\s*var\(--space-xs\)\s+var\(--space-md\)\s*;/.test(bar);
+    assert.ok(
+        hasLonghands || hasShorthand,
+        'gaps must be token-backed: row=--space-xs (4px), column=--space-md (16px)',
+    );
     assert.doesNotMatch(bar, /(?:^|[;\s])gap:\s*\d+px\s*;/, 'no hard-coded pixel gap remains');
 
     const span = blockFor('.plexiscribe-statusbar span');

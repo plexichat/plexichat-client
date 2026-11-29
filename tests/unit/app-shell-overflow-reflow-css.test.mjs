@@ -41,15 +41,17 @@ test('app shell keeps its normal column flex layout', () => {
 
 test('app shell allows horizontal scrolling at zoom without changing normal layout', () => {
   const block = blockFor('.app-page');
-  assert.match(
-    block,
-    /overflow-x:\s*auto\b/,
-    'the shell must allow horizontal scrolling so zoomed content stays reachable',
-  );
-  assert.match(
-    block,
-    /overflow-y:\s*hidden\b/,
-    'the shell must keep clipping its own vertical overflow (normal layout unchanged)',
+
+  // The two longhands and the two-value shorthand `overflow: auto hidden`
+  // (x first, y second) are exactly equivalent. Accept either form, but only
+  // with x=auto and y=hidden -- no single-value `overflow: hidden`, no
+  // reversed shorthand, no extra component.
+  const hasLonghands =
+    /overflow-x:\s*auto\b/.test(block) && /overflow-y:\s*hidden\b/.test(block);
+  const hasShorthand = /\boverflow:\s*auto\s+hidden\s*;/.test(block);
+  assert.ok(
+    hasLonghands || hasShorthand,
+    'the shell must allow horizontal scrolling (x=auto) and clip only vertical overflow (y=hidden)',
   );
   assert.doesNotMatch(
     block,
