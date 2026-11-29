@@ -36,6 +36,7 @@ test('user avatar status trigger exposes labelled keyboard button', async () => 
 
 test('shared ContextMenu restores focus to the opener on dismiss', async () => {
     const source = await readFile(CMENU, 'utf8');
-    assert.match(source, /_previouslyFocused\s*=\s*document\.activeElement/, 'opener recorded on show');
+    assert.match(source, /const active\s*=\s*document\.activeElement/, 'active element captured on show');
+    assert.match(source, /_previouslyFocused\s*=\s*active/, 'opener recorded on show');
     assert.match(source, /previous\.focus\(\)/, 'opener focus restored on hide');
 });
