@@ -203,7 +203,12 @@ var MobileManager = window.MobileManager || {
             // <button> children stay in the tab order; pointer-events alone
             // does not stop keyboard focus. Mark the hidden container inert
             // so tabbing from the composer cannot land on invisible controls.
-            mobileNav.setAttribute('inert', '');
+            // Guard the capability: a minimal/partial DOM (or a non-element
+            // node) may not implement setAttribute, and throwing here would
+            // abort the whole adjustment, including the input scroll below.
+            if (typeof mobileNav.setAttribute === 'function') {
+                mobileNav.setAttribute('inert', '');
+            }
         }
 
         // Ensure the input area gets enough bottom padding so it sits
@@ -250,7 +255,9 @@ var MobileManager = window.MobileManager || {
             mobileNav.style.transform = '';
             mobileNav.style.opacity = '';
             mobileNav.style.pointerEvents = '';
-            mobileNav.removeAttribute('inert');
+            if (typeof mobileNav.removeAttribute === 'function') {
+                mobileNav.removeAttribute('inert');
+            }
         }
         if (inputContainer) {
             inputContainer.style.paddingBottom = '';
