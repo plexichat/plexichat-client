@@ -2,11 +2,32 @@ import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import 'fake-indexeddb/auto';
 import { DatabaseSync } from 'node:sqlite';
-import { serializeDb } from './test-db.mjs';
+import { serializeDb, deserializeDb } from './test-db.mjs';
 
 import { getCachedWorkbook, putCachedWorkbook, clearCachedWorkbooks } from '../../src/js/suite/apps/plexisum/local-cache.js';
 import { openLocalWorkbook } from '../../src/js/suite/apps/plexisum/local-file.js';
 import { COMPRESS_NONE, encodeContainer } from '../../src/js/suite/apps/plexisum/container.js';
+
+// Node-backed SQLite adapter (no browser WASM). The local-file tests inject an
+// openDb implementation so they exercise the cache → codec → file path without
+// paying for (or depending on) the sqlite-wasm runtime's memory allocation.
+function openNodeSqlite(dbBytes) {
+    const db = deserializeDb(dbBytes);
+    const run = (sql, ...params) => {
+        const stmt = db.prepare(sql);
+        const info = stmt.run(...params);
+        return { changes: Number(info.changes), lastInsertRowid: Number(info.lastInsertRowid) };
+    };
+    return {
+        raw: db,
+        all: (sql, ...params) => db.prepare(sql).all(...params),
+        get: (sql, ...params) => db.prepare(sql).get(...params),
+        run,
+        exec: (sql) => db.exec(sql),
+        serialize: () => serializeDb(db),
+        close: () => db.close(),
+    };
+}
 
 const SCHEMA = `
 CREATE TABLE sum_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -65,7 +86,7 @@ test('cold-open reaches workbook data through cache → sqlite-wasm → plexisum
     // Mirror openCachedWorkbookOffline's data path (before it mounts the viewer).
     const cached = await getCachedWorkbook('wb-42');
     assert.ok(cached && cached.bytes, 'cache holds the container bytes');
-    const handle = await openLocalWorkbook(cached.bytes, { title: cached.title });
+    const handle = await openLocalWorkbook(cached.bytes, { title: cached.title, openDb: openNodeSqlite });
 
     assert.equal(handle.workbook.title, 'Offline workbook');
     assert.equal(String(handle.workbook.id), '42');
@@ -96,7 +117,7 @@ test('a cached workbook can be edited and re-exported without a server', async (
     await putCachedWorkbook('wb-42', 9, 'Offline workbook', container);
 
     const cached = await getCachedWorkbook('wb-42');
-    const handle = await openLocalWorkbook(cached.bytes, { title: cached.title });
+    const handle = await openLocalWorkbook(cached.bytes, { title: cached.title, openDb: openNodeSqlite });
 
     // Edit locally through the handle (the same call the local viewer makes).
     handle.setCell('s1', { row: 1, column: 0, value: 99 });
