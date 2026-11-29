@@ -45,12 +45,12 @@ test('close button dismisses the Stash picker and restores focus to its opener',
   assert.ok(panel, 'picker panel is mounted');
   const closeBtn = panel.querySelector('.icon-btn');
   closeBtn.focus();
-  assert.equal(document.activeElement, closeBtn, 'close button holds focus before dismissal');
+  assert.equal(document.activeElement === closeBtn, true, 'close button holds focus before dismissal');
 
   closeBtn.click();
 
   assert.equal(document.getElementById('plexiscript-stash-picker'), null, 'picker node is removed');
-  assert.equal(document.activeElement, trigger, 'focus returns to the opening control');
+  assert.equal(document.activeElement === trigger, true, 'focus returns to the opening control');
   trigger.remove();
 });
 
@@ -66,7 +66,7 @@ test('re-open from inside the picker keeps the original opener', () => {
   nextClose.focus();
   nextClose.click();
   assert.equal(document.getElementById('plexiscript-stash-picker'), null, 're-opened picker is dismissed');
-  assert.equal(document.activeElement, trigger, 'focus still returns to the original opener');
+  assert.equal(document.activeElement === trigger, true, 'focus still returns to the original opener');
   trigger.remove();
 });
 
@@ -79,7 +79,7 @@ test('no restoration when the opener is no longer connected', () => {
   closeBtn.focus();
   closeBtn.click();
   assert.equal(document.getElementById('plexiscript-stash-picker'), null, 'picker still closes');
-  assert.notEqual(document.activeElement, trigger, 'detached opener is not focused');
+  assert.equal(document.activeElement !== trigger, true, 'detached opener is not focused');
 });
 
 test('picker exposes focusable Stash rows', () => {

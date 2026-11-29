@@ -34,13 +34,13 @@ test('Escape dismissal restores focus to the delete trigger', () => {
     const trigger = openerButton();
     openDeleteDialog({ itemName: 'draft.txt' });
     assert.ok(dialogNode(), 'dialog is mounted');
-    assert.notEqual(document.activeElement, trigger, 'focus moved into dialog on open');
+    assert.equal(document.activeElement !== trigger, true, 'focus moved into dialog on open');
     const confirm = confirmBtn();
     confirm.focus();
-    assert.equal(document.activeElement, confirm, 'confirm holds focus before dismissal');
+    assert.equal(document.activeElement === confirm, true, 'confirm holds focus before dismissal');
     key(confirm, 'Escape');
     assert.equal(dialogNode(), null, 'dialog node removed');
-    assert.equal(document.activeElement, trigger, 'focus returns to the delete trigger');
+    assert.equal(document.activeElement === trigger, true, 'focus returns to the delete trigger');
     trigger.remove();
 });
 
@@ -51,7 +51,7 @@ test('Cancel button restores focus to the original opener', () => {
     cancel.focus();
     cancel.click();
     assert.equal(dialogNode(), null, 'dialog removed');
-    assert.equal(document.activeElement, trigger, 'focus returns to the delete trigger');
+    assert.equal(document.activeElement === trigger, true, 'focus returns to the delete trigger');
     trigger.remove();
 });
 
@@ -62,7 +62,7 @@ test('re-focus while dialog holds focus keeps the original opener', () => {
     handle.focus();
     cancelBtn().focus();
     cancelBtn().click();
-    assert.equal(document.activeElement, trigger, 'focus still returns to the original opener');
+    assert.equal(document.activeElement === trigger, true, 'focus still returns to the original opener');
     trigger.remove();
 });
 
@@ -74,5 +74,5 @@ test('no restoration when the opener is no longer connected', () => {
     cancel.focus();
     cancel.click();
     assert.equal(dialogNode(), null, 'dialog still dismisses');
-    assert.notEqual(document.activeElement, trigger, 'detached opener is not focused');
+    assert.equal(document.activeElement !== trigger, true, 'detached opener is not focused');
 });

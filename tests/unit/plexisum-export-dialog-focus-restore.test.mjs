@@ -15,13 +15,13 @@ async function mountWithFocusedOpener() {
     opener.textContent = 'Export';
     window.document.body.appendChild(opener);
     opener.focus();
-    assert.equal(window.document.activeElement, opener);
+    assert.equal(window.document.activeElement === opener, true);
 
     const overlay = renderExportDialog({ title: 'Q3 report' });
     window.document.body.appendChild(overlay);
     // Let the deferred autofocus settle so it cannot steal focus after close.
     await Promise.resolve();
-    assert.notEqual(window.document.activeElement, opener);
+    assert.equal(window.document.activeElement !== opener, true);
     return { opener, overlay };
 }
 
@@ -32,11 +32,11 @@ function cancelButton(overlay) {
 test('Cancel returns keyboard focus to the invoking control', async () => {
     const { opener, overlay } = await mountWithFocusedOpener();
     cancelButton(overlay).click();
-    assert.equal(window.document.activeElement, opener);
+    assert.equal(window.document.activeElement === opener, true);
 });
 
 test('Escape dismissal returns keyboard focus to the invoking control', async () => {
     const { opener, overlay } = await mountWithFocusedOpener();
     overlay.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    assert.equal(window.document.activeElement, opener);
+    assert.equal(window.document.activeElement === opener, true);
 });

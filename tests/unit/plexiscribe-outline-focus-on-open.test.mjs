@@ -35,7 +35,7 @@ function fixture() {
 
 test('click-opened document map panel mounts as a named complementary side panel', () => {
     const { trigger } = fixture();
-    assert.equal(document.activeElement, trigger, 'trigger focused before open');
+    assert.equal(document.activeElement === trigger, true, 'trigger focused before open');
     const panel = outline.toggleOutline();
     assert.ok(panel, 'panel rendered');
     assert.equal(panel.id, 'plexiscribe-outline-panel', 'panel id');
@@ -56,7 +56,7 @@ test('focus lands on Close so the panel is navigable and keyboard dismissible', 
     const panel = outline.toggleOutline();
     const close = panel.querySelector('[aria-label="Close document map"]');
     assert.ok(close, 'panel exposes a Close control');
-    assert.equal(document.activeElement, close, 'focus landed on the Close control');
+    assert.equal(document.activeElement === close, true, 'focus landed on the Close control');
     close.click();
     assert.equal(document.getElementById('plexiscribe-outline-panel'), null, 'focused Close dismisses the panel');
 });

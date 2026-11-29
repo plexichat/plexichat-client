@@ -51,7 +51,7 @@ afterEach(async () => {
 
 test('click-opened voice recorder panel moves focus into the panel', async () => {
   const { trigger } = fixture();
-  assert.equal(document.activeElement, trigger, 'trigger focused before open');
+  assert.equal(document.activeElement === trigger, true, 'trigger focused before open');
 
   await voice.showVoiceRecorder();
 
@@ -60,8 +60,8 @@ test('click-opened voice recorder panel moves focus into the panel', async () =>
   assert.equal(panel.classList.contains('hidden'), false, 'recorder panel visible after open');
   assert.equal(panel.contains(document.activeElement), true, 'focus is inside the recorder panel');
   assert.equal(
-    document.activeElement,
-    panel.querySelector('#voice-rec-cancel-btn'),
+    document.activeElement === panel.querySelector('#voice-rec-cancel-btn'),
+    true,
     'focus lands on the Cancel control so the panel is operable/dismissable',
   );
 });

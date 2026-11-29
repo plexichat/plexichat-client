@@ -132,7 +132,7 @@ test('renderConflictResolver focuses its first control after it is in the DOM', 
 
     await Promise.resolve(); // flush the deferred focus microtask
     assert.equal(firstControl.focusCalls, 1, 'first control focused once after attach');
-    assert.equal(doc.activeElement, firstControl, 'focus moved into the dialog');
+    assert.equal(doc.activeElement === firstControl, true, 'focus moved into the dialog');
 });
 
 test('detached resolver never steals focus', async () => {

@@ -68,12 +68,12 @@ test('Close button dismisses the history popover and restores focus to its opene
     assert.ok(document.querySelector('.plexisum-history-panel'), 'history popover is mounted');
     const close = panelClose();
     close.focus();
-    assert.equal(document.activeElement, close, 'close button holds focus before dismissal');
+    assert.equal(document.activeElement === close, true, 'close button holds focus before dismissal');
 
     close.click();
 
     assert.equal(document.querySelector('.plexisum-history-panel'), null, 'popover node is removed');
-    assert.equal(document.activeElement, trigger, 'focus returns to the history toolbar control');
+    assert.equal(document.activeElement === trigger, true, 'focus returns to the history toolbar control');
     trigger.remove();
 });
 
@@ -87,7 +87,7 @@ test('re-open from inside the popover keeps the original opener', () => {
     panelClose().focus();
     panelClose().click();
     assert.equal(document.querySelector('.plexisum-history-panel'), null, 're-opened popover is dismissed');
-    assert.equal(document.activeElement, trigger, 'focus still returns to the original opener');
+    assert.equal(document.activeElement === trigger, true, 'focus still returns to the original opener');
     trigger.remove();
 });
 
@@ -100,7 +100,7 @@ test('no restoration when the opener is no longer connected', () => {
     close.focus();
     close.click();
     assert.equal(document.querySelector('.plexisum-history-panel'), null, 'popover still closes');
-    assert.notEqual(document.activeElement, trigger, 'detached opener is not focused');
+    assert.equal(document.activeElement !== trigger, true, 'detached opener is not focused');
 });
 
 test('history popover exposes focusable Close and restore entries', () => {

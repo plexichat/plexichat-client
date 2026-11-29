@@ -51,7 +51,7 @@ afterEach(() => { document.body.innerHTML = ''; });
 
 test('click-opened Find & Replace panel mounts as a named dialog', () => {
     const { trigger } = fixture();
-    assert.equal(document.activeElement, trigger, 'trigger focused before open');
+    assert.equal(document.activeElement === trigger, true, 'trigger focused before open');
     trigger.click();
     const panel = document.querySelector('.plexisum-search-replace');
     assert.ok(panel, 'panel is mounted');
@@ -73,7 +73,7 @@ test('focus lands on the Find field so the panel is keyboard navigable', () => {
     const panel = document.querySelector('.plexisum-search-replace');
     const find = panel.querySelector('.psch-find');
     assert.ok(find, 'panel exposes a Find field');
-    assert.equal(document.activeElement, find, 'focus landed on the Find field');
+    assert.equal(document.activeElement === find, true, 'focus landed on the Find field');
     const close = panel.querySelector('.psch-close');
     assert.ok(close, 'panel exposes a Close control');
     close.click();

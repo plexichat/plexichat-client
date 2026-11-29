@@ -51,12 +51,12 @@ afterEach(() => { document.body.innerHTML = ''; });
 test('click-opened PlexiScript commit panel moves focus into the panel', () => {
   const { api, trigger } = fixture(createVcsPanel);
   trigger.addEventListener('click', api.openCommitPanel);
-  assert.equal(document.activeElement, trigger, 'trigger focused before open');
+  assert.equal(document.activeElement === trigger, true, 'trigger focused before open');
   trigger.click();
   const panel = document.querySelector('.plexiscript-commit-panel');
   assert.ok(panel, 'commit panel mounted');
   assert.equal(panel.contains(document.activeElement), true, 'focus inside commit panel');
-  assert.equal(document.activeElement, panel.querySelector('input[aria-label="Commit message"]'), 'focus on commit field');
+  assert.equal(document.activeElement === panel.querySelector('input[aria-label="Commit message"]'), true, 'focus on commit field');
 });
 
 test('click-opened PlexiScript commit diff panel moves focus into the panel', () => {
@@ -67,23 +67,23 @@ test('click-opened PlexiScript commit diff panel moves focus into the panel', ()
   const diffBtn = document.querySelector('.plexiscript-commit-row .btn-secondary');
   assert.ok(diffBtn, 'commit row exposes a Diff button');
   diffBtn.focus();
-  assert.equal(document.activeElement, diffBtn, 'Diff trigger focused before open');
+  assert.equal(document.activeElement === diffBtn, true, 'Diff trigger focused before open');
   diffBtn.click();
   const diff = document.querySelector('.plexiscript-diff-panel');
   assert.ok(diff, 'diff panel mounted');
   assert.equal(diff.contains(document.activeElement), true, 'focus inside diff panel');
-  assert.equal(document.activeElement, diff.querySelector('button[aria-label="Close file diff"]'), 'focus on close control');
+  assert.equal(document.activeElement === diff.querySelector('button[aria-label="Close file diff"]'), true, 'focus on close control');
 });
 
 test('click-opened PlexiScript VCS workbench moves focus into the panel', () => {
   const { api, trigger } = fixture(createVcsWorkbench);
   trigger.addEventListener('click', () => api.open());
-  assert.equal(document.activeElement, trigger, 'trigger focused before open');
+  assert.equal(document.activeElement === trigger, true, 'trigger focused before open');
   trigger.click();
   const panel = document.querySelector('#plexiscript-vcs-workbench');
   assert.ok(panel, 'workbench mounted');
   assert.equal(panel.contains(document.activeElement), true, 'focus inside workbench');
-  assert.equal(document.activeElement, panel.querySelector('.ps-vcs-message-input'), 'focus on commit message field');
+  assert.equal(document.activeElement === panel.querySelector('.ps-vcs-message-input'), true, 'focus on commit message field');
 });
 
 test('click-opened PlexiScript VCS diff panel moves focus into the panel', () => {
@@ -98,5 +98,5 @@ test('click-opened PlexiScript VCS diff panel moves focus into the panel', () =>
   const diff = document.querySelector('#plexiscript-vcs-diff');
   assert.ok(diff, 'diff panel mounted');
   assert.equal(diff.contains(document.activeElement), true, 'focus inside diff panel');
-  assert.equal(document.activeElement, diff.querySelector('button[aria-label="Close diff panel"]'), 'focus on close control');
+  assert.equal(document.activeElement === diff.querySelector('button[aria-label="Close diff panel"]'), true, 'focus on close control');
 });

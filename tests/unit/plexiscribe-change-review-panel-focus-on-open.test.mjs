@@ -41,7 +41,7 @@ afterEach(() => { document.body.innerHTML = ''; });
 
 test('click-opened change-review panel mounts as a named complementary side panel', () => {
     const { api, trigger } = fixture();
-    assert.equal(document.activeElement, trigger, 'trigger focused before open');
+    assert.equal(document.activeElement === trigger, true, 'trigger focused before open');
     const panel = api.openChangeReview();
     assert.ok(panel, 'panel rendered');
     assert.equal(panel.id, 'plexiscribe-change-review-panel', 'panel id');
@@ -60,7 +60,7 @@ test('focus lands on Close so the panel is keyboard navigable and dismissible', 
     const panel = api.openChangeReview();
     const close = panel.querySelector('[aria-label="Close change review"]');
     assert.ok(close, 'panel exposes a Close control');
-    assert.equal(document.activeElement, close, 'focus landed on the Close control');
+    assert.equal(document.activeElement === close, true, 'focus landed on the Close control');
     close.click();
     assert.equal(document.getElementById('plexiscribe-change-review-panel'), null, 'focused Close dismisses the panel');
 });

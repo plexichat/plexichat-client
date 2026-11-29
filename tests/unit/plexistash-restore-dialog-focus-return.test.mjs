@@ -100,7 +100,7 @@ function actions(handle) {
 
 test('Cancel returns focus to the live opener and leaves the fallback unused', () => {
     const { opener, fallback, handle } = setup();
-    assert.notEqual(document.activeElement, opener, 'focus moved into the dialog on open');
+    assert.equal(document.activeElement !== opener, true, 'focus moved into the dialog on open');
     const cancel = actions(handle)[0];
     cancel.dispatch('click', { target: cancel });
     assert.equal(opener.focusCalls, 1, 'the live opener is focused exactly once');

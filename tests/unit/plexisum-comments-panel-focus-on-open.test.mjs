@@ -72,7 +72,7 @@ test('a click-opened comments panel mounts as a dialog', async () => {
 test('a click-opened comments panel moves focus off the trigger into the panel', async () => {
     const { api } = makeHarness();
     const trigger = focusTrigger();
-    assert.equal(document.activeElement, trigger, 'trigger focused before open');
+    assert.equal(document.activeElement === trigger, true, 'trigger focused before open');
     await api.openCommentsPanel();
     const panel = document.querySelector('.plexisum-panel');
     assert.equal(document.activeElement === trigger, false, 'focus left the toolbar trigger');
@@ -86,7 +86,7 @@ test('focus lands on the panel Close control so it is dismissible from the keybo
     const panel = document.querySelector('.plexisum-panel');
     const close = panel.querySelector('.plexisum-panel-close');
     assert.ok(close, 'panel exposes a Close control');
-    assert.equal(document.activeElement, close, 'focus landed on the Close control');
+    assert.equal(document.activeElement === close, true, 'focus landed on the Close control');
     close.click();
     assert.equal(document.querySelector('.plexisum-panel'), null, 'focused Close control dismisses the panel');
 });

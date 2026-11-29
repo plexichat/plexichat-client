@@ -30,7 +30,7 @@ afterEach(() => { document.body.innerHTML = ''; });
 
 test('click-opened revision-history panel mounts as a named side panel', () => {
   const { ui, trigger } = setup();
-  assert.equal(document.activeElement, trigger, 'trigger focused before open');
+  assert.equal(document.activeElement === trigger, true, 'trigger focused before open');
   ui.renderHistoryPanel([]);
   const panel = document.getElementById('plexiscribe-history-panel');
   assert.ok(panel, 'panel is mounted');
@@ -52,7 +52,7 @@ test('focus lands on the Close control so the panel is keyboard dismissible', ()
   const panel = document.getElementById('plexiscribe-history-panel');
   const close = panel.querySelector('[aria-label="Close version history"]');
   assert.ok(close, 'panel exposes a Close control');
-  assert.equal(document.activeElement, close, 'focus landed on the Close control');
+  assert.equal(document.activeElement === close, true, 'focus landed on the Close control');
   close.click();
   assert.equal(document.getElementById('plexiscribe-history-panel'), null, 'focused Close dismisses the panel');
 });
