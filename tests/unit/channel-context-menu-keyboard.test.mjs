@@ -35,6 +35,9 @@ const { createChannelItem } = await import('../../src/js/modules/servers/channel
 
 function makeRow() {
     calls.length = 0;
+    // Roving tabindex keeps only the active channel in the tab order; mark
+    // this row active so the isolated row is keyboard-focusable.
+    globalThis.AppState.currentChannel = { id: 'ch1' };
     const row = createChannelItem({ id: 'ch1', name: 'general', channel_type: 'text' });
     document.body.appendChild(row);
     row.getBoundingClientRect = () => ({

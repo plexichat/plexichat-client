@@ -278,7 +278,7 @@
    ink (and to system text colour under forced-colors); no token changes. */
 .pcx-command-option.is-active,
 .pcx-command-option[aria-selected='true'] {
-    box-shadow: inset 2px 0 0 currentcolor;
+    box-shadow: inset 2px 0 0 currentColor;
 }
 
 .pcx-command-option[aria-disabled='true'] {
