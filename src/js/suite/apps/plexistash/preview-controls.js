@@ -196,7 +196,7 @@ export function createThumbnailStrip({ total = 0, selected = 1, onSelect } = {})
         btn.addEventListener('click', () => goTo(i));
         btn.addEventListener('keydown', (event) => {
             if (!event) return;
-            let next = 0;
+            let next;
             switch (event.key) {
                 case 'ArrowRight': next = i % count + 1; break;
                 case 'ArrowLeft': next = (i - 2 + count) % count + 1; break;

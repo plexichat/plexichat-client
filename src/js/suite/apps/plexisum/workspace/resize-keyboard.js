@@ -34,7 +34,7 @@ export function resizeSizeFromKey(key, current, min, max, step = RESIZE_KEY_STEP
   const hi = Number.isFinite(parsedMax) ? parsedMax : lo;
   const parsedStep = Number(step);
   const named = Number.isFinite(parsedStep) && parsedStep > 0 ? parsedStep : RESIZE_KEY_STEP;
-  let next = null;
+  let next;
   switch (key) {
     case 'ArrowRight':
     case 'ArrowDown': next = base + named; break;

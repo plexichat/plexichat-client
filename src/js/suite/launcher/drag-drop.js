@@ -169,7 +169,7 @@ export function renderConflictDialog({
     // The caller inserts the dialog into the page. Inert its surroundings as
     // soon as it is attached, and expose close() to restore them on dismissal.
     let restoreInert = () => {};
-    queueMicrotask(() => {
+    globalThis.queueMicrotask(() => {
         if (dialog.parentElement) restoreInert = inertDialogSiblings(dialog);
     });
     dialog.close = () => {

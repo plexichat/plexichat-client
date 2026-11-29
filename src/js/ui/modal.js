@@ -107,7 +107,7 @@ export function closeModal(modalId) {
     // shared Escape/overlay handlers and programmatic closes -- is covered.
     // Fails closed if the hook throws, so typed text is never lost silently.
     if (modal && typeof modal._mayClose === 'function') {
-        let mayClose = false;
+        let mayClose;
         try {
             mayClose = modal._mayClose() === true;
         } catch {

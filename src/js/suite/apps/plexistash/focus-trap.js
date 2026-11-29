@@ -151,7 +151,7 @@ export function captureFocusReturn(fallback = null) {
     return () => {
         if (restored) return;
         restored = true;
-        let target = null;
+        let target;
         if (isFocusReturnTarget(opener, doc)) {
             target = opener;
         } else if (isFocusReturnTarget(fallback, doc)) {
