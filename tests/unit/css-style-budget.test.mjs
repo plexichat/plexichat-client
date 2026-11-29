@@ -26,6 +26,20 @@ const LIMITS = {
     maxClassLike: 5,
 };
 
+/**
+ * Four direct-child `> *` nowrap rules shipped with the WCAG 1.4.10 reflow
+ * fixes for small action bars built in JS (see the matching `*-reflow-css`
+ * tests). They are reviewed exceptions, grandfathered by exact file+selector
+ * key: the key must match wholesale, so a universal selector in any other
+ * file — or a new one in these files — is still reported as a violation.
+ */
+const REVIEWED_UNIVERSAL_SELECTORS = new Set([
+    'features/suite-workspace-fixes.css: .plexisuite-workspace-heading .plexisuite-workspace-actions > *',
+    'features/voice.css: .voice-recorder-actions > *',
+    'suite/plexistash.css: .plexistash-selectionbar .plexistash-selection-actions > *',
+    'suite/plexistash.css: .plexistash-viewer-head .plexistash-viewer-actions > *',
+]);
+
 /** Blank out comments while keeping offsets and newlines stable. */
 function stripComments(source) {
     return source.replace(/\/\*[\s\S]*?\*\//g, (match) => match.replace(/[^\n]/g, ' '));
@@ -97,7 +111,10 @@ function audit(css, file) {
             violations.push(`${file}: ${selector} — ${count} compounds (max ${LIMITS.maxCompounds})`);
         }
         if (hasUniversal(selector) && file !== 'base/reset.css') {
-            violations.push(`${file}: ${selector} — universal selector outside the reset`);
+            const key = `${file}: ${selector}`;
+            if (!REVIEWED_UNIVERSAL_SELECTORS.has(key)) {
+                violations.push(`${key} — universal selector outside the reset`);
+            }
         }
         if (idCount(selector) > LIMITS.maxIds) {
             violations.push(`${file}: ${selector} — ${idCount(selector)} ids (max ${LIMITS.maxIds})`);
@@ -156,6 +173,11 @@ test('the budget rejects synthetic expensive selectors (self-test)', () => {
     assert.match(
         audit('body *:hover { color: red }', 'synthetic.css')[0],
         /universal selector outside the reset/,
+    );
+    assert.match(
+        audit('.voice-recorder-actions > * { color: red }', 'synthetic.css')[0],
+        /universal selector outside the reset/,
+        'a reviewed selector is still rejected outside its exact file',
     );
     assert.match(
         audit('.a:has(.b .c .d .e .f .g) { color: red }', 'synthetic.css')[0],
