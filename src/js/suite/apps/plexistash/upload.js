@@ -346,7 +346,7 @@ export function addQueueRow(filename, size) {
     bar.setAttribute('aria-hidden', 'true');
     Object.assign(bar.style, {
         display: 'block', width: '0%', height: '100%', borderRadius: 'inherit',
-        background: 'var(--accent-color, #4f8cff)', transition: 'width var(--dur-fast) linear', opacity: '0',
+        background: 'var(--accent-color, #4f8cff)', transition: 'width 120ms linear', opacity: '0',
     });
     barTrack.appendChild(bar);
 
@@ -793,6 +793,12 @@ function isFileDrag(event) {
  */
 export function ensureStashDropzone() {
     if (dropzoneInstalled || typeof document === 'undefined') return;
+    // Minimal DOM shims (unit tests, SSR) expose a document stub without the
+    // element factories/body this module needs. Defer activation until a real
+    // DOM is present instead of throwing while the module is evaluated.
+    if (typeof document.createElement !== 'function'
+        || typeof document.addEventListener !== 'function'
+        || !document.body) return;
     dropzoneInstalled = true;
     ensureDropAnnouncer();
 
