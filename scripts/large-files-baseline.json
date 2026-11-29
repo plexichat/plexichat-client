@@ -1,0 +1,79 @@
+{
+  "version": "1.0",
+  "threshold": 1000,
+  "description": "Reviewed exceptions for the JS module size gate. Every entry is pre-existing, tracked for splitting: it is exempt only while its line count stays at or below the recorded count. A new offender, or growth past a recorded count, still fails lint:size.",
+  "files": {
+    "src/js/suite/apps/plexisum/workspace/grid.js": {
+      "lines": 2068,
+      "status": "pre-existing, tracked for splitting"
+    },
+    "src/js/modules/messages/message-state.js": {
+      "lines": 1409,
+      "status": "pre-existing, tracked for splitting"
+    },
+    "src/js/modules/messages/message-ui.js": {
+      "lines": 1408,
+      "status": "pre-existing, tracked for splitting"
+    },
+    "src/js/suite/apps/plexisum/formula-engine/evaluator.js": {
+      "lines": 1408,
+      "status": "pre-existing, tracked for splitting"
+    },
+    "src/js/api/core.js": {
+      "lines": 1323,
+      "status": "pre-existing, tracked for splitting"
+    },
+    "src/js/websocket.js": {
+      "lines": 1299,
+      "status": "pre-existing, tracked for splitting"
+    },
+    "src/js/state.js": {
+      "lines": 1277,
+      "status": "pre-existing, tracked for splitting"
+    },
+    "src/js/members.js": {
+      "lines": 1261,
+      "status": "pre-existing, tracked for splitting"
+    },
+    "src/js/notifications.js": {
+      "lines": 1166,
+      "status": "pre-existing, tracked for splitting"
+    },
+    "src/js/artifacts.js": {
+      "lines": 1159,
+      "status": "pre-existing, tracked for splitting"
+    },
+    "src/js/suite/apps/plexistash/workspace.js": {
+      "lines": 1157,
+      "status": "pre-existing, tracked for splitting"
+    },
+    "src/js/join.js": {
+      "lines": 1113,
+      "status": "pre-existing, tracked for splitting"
+    },
+    "src/js/modules/servers/parts/server-settings-ui.js": {
+      "lines": 1109,
+      "status": "pre-existing, tracked for splitting"
+    },
+    "src/js/suite/apps/plexisum/workspace/panels-data.js": {
+      "lines": 1107,
+      "status": "pre-existing, tracked for splitting"
+    },
+    "src/js/app/listeners-composer.js": {
+      "lines": 1102,
+      "status": "pre-existing, tracked for splitting"
+    },
+    "src/js/suite/apps/plexisum/workspace/editing.js": {
+      "lines": 1051,
+      "status": "pre-existing, tracked for splitting"
+    },
+    "src/js/plexiscribe.js": {
+      "lines": 1020,
+      "status": "pre-existing, tracked for splitting"
+    },
+    "src/js/plexiscript.js": {
+      "lines": 1013,
+      "status": "pre-existing, tracked for splitting"
+    }
+  }
+}
