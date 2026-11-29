@@ -56,8 +56,10 @@ test('whiteboard title Phosphor glyph uses the same theme-aware ink', () => {
 
 test('no whiteboard rule paints ink with the bare accent fill token', () => {
     const plain = CSS.replace(/\/\*[\s\S]*?\*\//g, '');
+    // `accent-color` is a fill property, not ink: the range control binds it
+    // to --accent deliberately. Match a standalone `color` property only.
     assert.equal(
-        /color:\s*var\(--accent\)\s*;/.test(plain),
+        /(?<![\w-])color:\s*var\(--accent\)\s*;/.test(plain),
         false,
         'bare accent ink declaration still present in whiteboard.css',
     );

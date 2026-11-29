@@ -63,7 +63,7 @@ test('root crumb reads as a themed link with hover affordance', () => {
     assert.match(base, /padding:\s*2px 6px\s*;/, 'tappable link padding');
     assert.match(base, /font-size:\s*inherit\s*;/, 'inherits breadcrumb size');
     const hover = blockFor('.plexistash-breadcrumb-root:hover');
-    assert.match(hover, /color:\s*var\(--accent\)\s*;/, 'accent ink on hover');
+    assert.match(hover, /color:\s*var\(--accent-ink\)\s*;/, 'theme-aware accent ink on hover');
     assert.match(hover, /background:\s*var\(--accent-soft\)\s*;/, 'accent wash on hover');
 });
 

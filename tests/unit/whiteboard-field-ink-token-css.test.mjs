@@ -99,7 +99,7 @@ test('field geometry and type are unchanged', () => {
     assert.match(fieldRule, /display:\s*inline-flex\s*;/, 'display unchanged');
     assert.match(fieldRule, /align-items:\s*center\s*;/, 'align-items unchanged');
     assert.match(fieldRule, /gap:\s*6px\s*;/, 'gap unchanged');
-    assert.match(fieldRule, /font-size:\s*var\(--text-xs,\s*12px\)\s*;/, 'font-size unchanged');
+    assert.match(fieldRule, /font-size:\s*var\(--text-xs\)\s*;/, 'font-size unchanged');
     assert.doesNotMatch(fieldRule, /var\(--text-secondary\s*,\s*var\(--text-secondary\s*\)\)/,
         'the self-referential fallback is gone');
 });

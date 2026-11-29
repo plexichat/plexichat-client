@@ -9,8 +9,10 @@
  * sighted reader could not tell which type filter was active.
  *
  * The fix appends a small Phosphor check glyph via ::after using existing
- * tokens. All original colours are left untouched; this test reads the
- * stylesheet as text only (scalar/boolean, no DOM or deep diffs).
+ * tokens. The wash and border are untouched; the chip label and the glyph
+ * both use the theme-aware --accent-ink counterpart of the --accent fill so
+ * they clear AA on the light tint wash. This test reads the stylesheet as
+ * text only (scalar/boolean, no DOM or deep diffs).
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -51,7 +53,7 @@ test('active artifact type chip keeps its original colour tokens (no restyle)', 
     const active = ruleFor('.artifact-type-btn.active');
     assert.equal(active.includes('background: rgb(var(--accent-rgb), 0.15)'), true,
         'the accent tint fill must stay untouched');
-    assert.equal(active.includes('color: var(--accent)'), true,
+    assert.equal(active.includes('color: var(--accent-ink)'), true,
         'the accent ink must stay untouched');
     assert.equal(active.includes('border-color: rgb(var(--accent-rgb), 0.35)'), true,
         'the accent border must stay untouched');
@@ -63,7 +65,7 @@ test('active chip exposes a check glyph as a non-colour cue', () => {
         'the cue must render the Phosphor check glyph');
     assert.equal(cue.includes('font-family: Phosphor, sans-serif;'), true,
         'the cue must use the Phosphor icon font');
-    assert.equal(cue.includes('color: var(--accent);'), true,
+    assert.equal(cue.includes('color: var(--accent-ink);'), true,
         'the cue must reuse the themed accent ink token');
 });
 

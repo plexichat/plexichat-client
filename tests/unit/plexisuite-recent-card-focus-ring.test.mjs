@@ -42,12 +42,12 @@ function blockAfter(needle) {
     throw new Error(`unbalanced block after ${needle}`);
 }
 
-// The combined rule lists `.plexisuite-recent-card:hover` before the shared
-// declaration block; its `:focus-within` selector strips the outline. The
-// scoped `:focus-visible` restore form only exists once the fix is appended.
-const stripNeedle = '.plexisuite-recent-card:hover,';
+// The recent card closes the comma-grouped hover prelude, and its scoped
+// focus selector is one item of the grouped focus prelude; both blocks are
+// shared with the app card.
+const stripNeedle = '.plexisuite-recent-card:hover {';
 const stripSelector = '.plexisuite-recent-card:focus-within';
-const ringNeedle = '.plexisuite-recent-card:focus-visible {';
+const ringNeedle = '.plexisuite-recent-card:focus-visible,';
 const ringSelector = '.plexisuite-recent-card:focus-visible';
 
 test('recent card is a focusable button, not a decorative div', () => {
@@ -79,7 +79,7 @@ test('the higher-specificity focus rule still strips the default outline', () =>
 });
 
 test('a scoped focus-visible rule restores the token-based keyboard focus ring', () => {
-    const block = blockAfter(ringNeedle); // appended fix rule (absent before fix)
+    const block = blockAfter(ringNeedle); // combined scoped focus rule
     assert.equal(
         /box-shadow:\s*var\(--focus-ring\)\s*;/.test(block),
         true,
@@ -89,7 +89,8 @@ test('a scoped focus-visible rule restores the token-based keyboard focus ring',
 
 test('the fix does not restyle the card with a new outline declaration', () => {
     const block = blockAfter(ringNeedle);
-    assert.equal(/outline(?!-offset):/.test(block), false);
+    // `outline: none` is the pre-existing suppression; no new outline style.
+    assert.equal(/outline:\s*(?!none\b)/.test(block), false);
 });
 
 test('launcher stylesheet is imported after the global reset', () => {

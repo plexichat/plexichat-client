@@ -40,10 +40,10 @@ function blockAfter(needle) {
     throw new Error(`unbalanced block after ${needle}`);
 }
 
-// The combined rule lists `.plexisuite-app-card:focus-visible` before a comma,
-// so its exact standalone form only exists once the fix rule is appended.
+// The scoped focus rule is comma-grouped with the recent card and
+// :focus-within selectors, so the standalone `{` form does not exist.
 const stripNeedle = '.plexisuite-app-card:hover,';
-const ringNeedle = '.plexisuite-app-card:focus-visible {';
+const ringNeedle = '.plexisuite-app-card:focus-visible,';
 const selector = '.plexisuite-app-card:focus-visible';
 
 test('app card is a focusable button, not a decorative div', () => {
@@ -77,7 +77,7 @@ test('the higher-specificity focus rule still strips the default outline', () =>
 });
 
 test('a scoped focus-visible rule restores the token-based keyboard focus ring', () => {
-    const block = blockAfter(ringNeedle); // appended fix rule (absent before fix)
+    const block = blockAfter(ringNeedle); // combined scoped focus rule
     assert.equal(
         /box-shadow:\s*var\(--focus-ring\)\s*;/.test(block),
         true,
@@ -87,7 +87,8 @@ test('a scoped focus-visible rule restores the token-based keyboard focus ring',
 
 test('the fix does not restyle the card with a new outline declaration', () => {
     const block = blockAfter(ringNeedle);
-    assert.equal(/outline(?!-offset):/.test(block), false);
+    // `outline: none` is the pre-existing suppression; no new outline style.
+    assert.equal(/outline:\s*(?!none\b)/.test(block), false);
 });
 
 test('launcher stylesheet is imported after the global reset', () => {

@@ -42,8 +42,9 @@ test('role colour chip has a round box painted by the inline role colour', () =>
     const block = blockFor(members, '.role-dot');
     assert.match(block, /width:\s*16px\b/);
     assert.match(block, /height:\s*16px\b/);
-    assert.match(block, /border-radius:\s*50%\b/);
-    assert.match(block, /background:\s*currentColor\b/);
+    // `50%` ends in a non-word character: a `\\b` anchor here can never match.
+    assert.match(block, /border-radius:\s*50%/);
+    assert.match(block, /background:\s*currentcolor\b/i);
     assert.match(block, /flex-shrink:\s*0\b/);
 });
 
