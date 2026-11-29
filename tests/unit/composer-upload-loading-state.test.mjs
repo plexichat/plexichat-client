@@ -72,6 +72,8 @@ function makeHarness({ sendImpl, uploadImpl }) {
     'saveDraft', 'clearDraft', 'validateSlowmode',
     'SLASH_COMMANDS', 'SLASH_MODES', 'filterSlashCommands', 'getSlashPopupState',
     'MentionAutocomplete',
+    'initCreateChannelAnnouncer', 'announceCreateChannelError',
+    'clearCreateChannelAnnouncement', 'createCreationDraftGuard',
     composerSrc + '\nreturn { setupComposerListeners };',
   );
   run(
@@ -83,6 +85,7 @@ function makeHarness({ sendImpl, uploadImpl }) {
     noop, noop, noop,
     SLASH_COMMANDS, SLASH_MODES, filterSlashCommands, getSlashPopupState,
     mention,
+    noop, noop, noop, () => ({ markDirty: noop, mayClose: () => true }),
   ).setupComposerListeners();
 
   return { win, AppState, calls };
