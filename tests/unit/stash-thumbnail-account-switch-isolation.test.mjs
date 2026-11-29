@@ -31,9 +31,19 @@ globalThis.window = {
   history: { replaceState() {} },
 };
 globalThis.AppState = AppState;
+// Minimal element stub: importing stash-home.js pulls in upload.js, whose
+// module-load dropzone activation creates a live-region announcer element.
+const stubElement = () => ({
+  className: '', textContent: '', style: {},
+  setAttribute() {}, appendChild() {}, remove() {},
+});
 globalThis.document = {
   addEventListener() {},
   hidden: false,
+  body: { appendChild() {} },
+  createElement: stubElement,
+  createTextNode: (text) => ({ textContent: text }),
+  contains() { return false; },
   getElementById() { return null; },
   querySelector() { return null; },
   querySelectorAll() { return []; },
