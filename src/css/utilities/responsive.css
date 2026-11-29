@@ -413,8 +413,10 @@ body.mobile-layout .welcome-actions .btn {
 }
 
 .mobile-sheet-close {
-    width: 40px;
-    height: 40px;
+    /* Sheet dismissal is the primary touch target here; meet the same
+       44px coarse-pointer floor used by the header icon controls. */
+    width: 44px;
+    height: 44px;
     border: none;
     border-radius: 999px;
     background: var(--bg-hover);
