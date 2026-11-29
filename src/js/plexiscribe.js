@@ -25,6 +25,7 @@ import {
   insertHorizontalRule,
 } from './plexiscribe/format.js';
 import { sanitizeExportedHtml } from './plexiscribe/export-sanitize.js';
+import { escapeHtml } from './ui/sanitize.js';
 import { openSafePrintWindow } from './ui/safe-popup.js';
 import { createFindReplace } from './plexiscribe/findreplace.js';
 import { createPersistUi } from './plexiscribe/persist.js';
@@ -102,12 +103,12 @@ var PlexiscribeManager = (function () {
   }
 
   function escapeHtmlText(text) {
-    if (typeof window.escapeHtml === "function") return window.escapeHtml(text);
-    return String(text == null ? "" : text)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+    // The artifact title and the user-editable header/footer are written into
+    // a downloaded HTML file and a print document below. Use the statically
+    // imported escaper: the mutable window.escapeHtml bridge can be replaced
+    // by a page script (or DOM clobbering), which would turn a crafted title
+    // into live markup in those documents.
+    return escapeHtml(text);
   }
 
   function currentUserId() {
