@@ -196,7 +196,7 @@ test('active option change scrolls the palette row into view (block: nearest)', 
         assert.equal(calls[0].node.id, input.getAttribute('aria-activedescendant'),
             'the scrolled node is the new active option');
         assert.notEqual(calls[0].node.id, firstId);
-        assert.equal(window.document.activeElement, input, 'focus stays in the palette input');
+        assert.ok(window.document.activeElement === input, 'focus stays in the palette input');
 
         calls.length = 0;
         input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));

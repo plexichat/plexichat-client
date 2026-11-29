@@ -88,7 +88,7 @@ function mount(kind) {
     panel.classList.remove('hidden');
     const button = form.querySelector('button[type="submit"]');
     button.focus();
-    assert.equal(document.activeElement, button, 'submit button focused before request');
+    assert.ok(document.activeElement === button, 'submit button focused before request');
     return { form, panel, button };
 }
 

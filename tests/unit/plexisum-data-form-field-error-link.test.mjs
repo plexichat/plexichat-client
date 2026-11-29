@@ -94,7 +94,7 @@ function assertLinked(panel, field, pattern, label) {
   assert.equal(error.getAttribute('role'), 'alert', `${label}: the message announces itself`);
   assert.equal(error.getAttribute('aria-live'), 'assertive', `${label}: role=alert is not downgraded`);
   assert.match(error.textContent, pattern, `${label}: the visible message is shown`);
-  assert.equal(document.activeElement, field, `${label}: focus moves to the offending control`);
+  assert.ok(document.activeElement === field, `${label}: focus moves to the offending control`);
 }
 
 test('named-range invalid name is flagged, linked, announced and focused', async () => {

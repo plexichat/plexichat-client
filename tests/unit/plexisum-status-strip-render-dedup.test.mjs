@@ -60,7 +60,7 @@ test('an unchanged status message does not rebuild the strip', () => {
     h.api.setStatus('Loaded 5 cells at revision 7');
     h.api.setStatus('Loaded 5 cells at revision 7');
     assert.equal(h.appends, 1, 'identical status must not append again');
-    assert.equal(h.statusEl.firstElementChild, first, 'status node is reused');
+    assert.ok(h.statusEl.firstElementChild === first, 'status node is reused');
     assert.equal(h.statusEl.childElementCount, 1, 'strip still has one node');
 });
 

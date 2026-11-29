@@ -83,9 +83,8 @@ test('the shared helper wires aria-invalid, aria-describedby, announcement and f
   );
   assert.equal(error.textContent, 'huge.png is too large (max 256KB)', 'the reason must be visible');
   assert.equal(error.getAttribute('role'), 'alert', 'the message must be announced');
-  assert.equal(document.activeElement, input, 'focus must move to the flagged field');
+  assert.ok(document.activeElement === input, 'focus must move to the flagged field');
 
   document.getElementById('upload-emoji-btn').focus();
-  assert.equal(document.activeElement, document.getElementById('upload-emoji-btn'),
-    'focus can then be handed to the visible picker proxy');
+  assert.ok(document.activeElement === document.getElementById('upload-emoji-btn'), 'focus can then be handed to the visible picker proxy');
 });

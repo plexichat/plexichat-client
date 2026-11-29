@@ -74,8 +74,7 @@ test('an unchanged model does not rebuild the request/blocked strip', () => {
     // Same model objects, same current user/channel: an identical repaint.
     renderFriendsList();
     assert.equal(h.appends, firstAppends, 'identical model must not re-append any row');
-    assert.equal(h.list.querySelector('.friend-request'), firstRequest,
-        'request rows are reused, not rebuilt');
+    assert.ok(h.list.querySelector('.friend-request') === firstRequest, 'request rows are reused, not rebuilt');
     assert.equal(h.list.querySelectorAll('.friend-request').length, 2, 'request rows unchanged');
     assert.equal(h.list.querySelectorAll('.friend-item').length, 4,
         'row count unchanged (2 requests + 1 blocked + self item)');

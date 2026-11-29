@@ -95,12 +95,11 @@ test('the shared helper wires aria-invalid, aria-describedby, announcement, focu
   );
   assert.equal(error.textContent, 'Avatar must be less than 5MB', 'the reason must be visible');
   assert.equal(error.getAttribute('role'), 'alert', 'the message must be announced');
-  assert.equal(document.activeElement, input, 'the helper moves focus to the flagged field');
+  assert.ok(document.activeElement === input, 'the helper moves focus to the flagged field');
 
   // The proxy is the control a keyboard user actually sees after rejection.
   document.getElementById('change-avatar-btn').focus();
-  assert.equal(document.activeElement, document.getElementById('change-avatar-btn'),
-    'focus can then be handed to the visible picker proxy');
+  assert.ok(document.activeElement === document.getElementById('change-avatar-btn'), 'focus can then be handed to the visible picker proxy');
 
   // A correction clears both the invalid state and the stale link/copy.
   clearFieldError('avatar-input', 'avatar-input-error');

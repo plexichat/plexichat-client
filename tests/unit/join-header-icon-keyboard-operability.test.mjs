@@ -68,8 +68,7 @@ test('Enter and Space open the Join panel like a click, and close restores focus
                 key, bubbles: true, cancelable: true,
             }));
             assert.deepEqual(opened, ['open'], key + ' opens the panel like a click');
-            assert.equal(document.activeElement, icon,
-                key + ' leaves focus on the persistent opener');
+            assert.ok(document.activeElement === icon, key + ' leaves focus on the persistent opener');
         }
         opened.length = 0;
         icon.click();
@@ -85,7 +84,7 @@ test('Enter and Space open the Join panel like a click, and close restores focus
         assert.ok(panel, 'Enter opens a real Join panel');
         panel.querySelector('.modal-close').click();
         assert.equal(document.querySelector('.Join-panel'), null, 'panel is dismissed');
-        assert.equal(document.activeElement, icon, 'focus returns to the header chip');
+        assert.ok(document.activeElement === icon, 'focus returns to the header chip');
     } finally {
         delete globalThis.PlexiAPI;
         delete globalThis.window;

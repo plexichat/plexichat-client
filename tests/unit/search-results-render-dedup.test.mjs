@@ -73,7 +73,7 @@ test('an identical result set does not rebuild the strip', () => {
     // A fresh array with the same visible fields is the unchanged model.
     renderSearchResults(data.map((r) => ({ ...r })));
     assert.equal(h.writes, 1, 'identical results must not rewrite the strip');
-    assert.equal(h.container.querySelector('.search-result'), firstRow, 'rows are reused, not rebuilt');
+    assert.ok(h.container.querySelector('.search-result') === firstRow, 'rows are reused, not rebuilt');
     assert.equal(h.container.querySelectorAll('.search-result').length, 3, 'row count unchanged');
 });
 

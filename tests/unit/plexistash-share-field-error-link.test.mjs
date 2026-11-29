@@ -68,7 +68,7 @@ test('the shared helper flags, links, announces, focuses and clears', async () =
   assert.equal(error.textContent, 'Search for and select a user first', 'the reason is visible');
   assert.equal(error.getAttribute('role'), 'alert', 'the reason is announced as an error');
   assert.equal(error.getAttribute('aria-live'), 'assertive', 'assertive live policy');
-  assert.equal(document.activeElement, input, 'focus lands on the offending search field');
+  assert.ok(document.activeElement === input, 'focus lands on the offending search field');
 
   input.value = 'alex';
   input.dispatchEvent(new win.Event('input', { bubbles: true }));

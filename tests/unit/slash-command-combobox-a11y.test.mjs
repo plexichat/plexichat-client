@@ -155,7 +155,7 @@ test('arrow-key selection scrolls the active slash option into view (block: near
     assert.equal(calls[0].node.id, options[1].id, 'the newly active option is scrolled');
     assert.equal(calls[0].node.id, input.getAttribute('aria-activedescendant'),
       'aria-activedescendant stays synced with the scrolled option');
-    assert.equal(doc.activeElement, input, 'focus stays in the composer input');
+    assert.ok(doc.activeElement === input, 'focus stays in the composer input');
   } finally {
     proto.scrollIntoView = original;
   }

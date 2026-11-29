@@ -122,7 +122,7 @@ test('Escape dismisses only the newest toast and does not move focus', () => {
     document.dispatchEvent(escapeKey());
     assert.equal(newer.style.opacity, '0', 'newest toast dismissed');
     assert.equal(older.style.opacity, '', 'older toast left alone');
-    assert.equal(document.activeElement, before, 'focus was not moved or trapped');
+    assert.ok(document.activeElement === before, 'focus was not moved or trapped');
 });
 
 test('Escape defers to an open modal, then dismisses the toast', () => {

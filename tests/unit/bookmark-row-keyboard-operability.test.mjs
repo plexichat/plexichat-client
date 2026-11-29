@@ -66,8 +66,7 @@ test('Enter and Space drive the same navigation and focus restoration as a click
 
         assert.deepEqual(switched, ['555'], `${key} switches to the bookmark channel`);
         assert.deepEqual(scrolled, ['4242'], `${key} scrolls to the bookmarked message`);
-        assert.equal(document.activeElement, opener,
-            `${key} restores focus to the opener after the modal closes`);
+        assert.ok(document.activeElement === opener, `${key} restores focus to the opener after the modal closes`);
     }
 
     delete globalThis.AppState;

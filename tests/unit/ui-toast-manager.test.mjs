@@ -124,7 +124,7 @@ test('close button and Escape dismiss toasts without changing roles or timers', 
     document.dispatchEvent(escapeKey());
     assert.equal(manager.size, 1, 'newest toast dismissed');
     assert.notEqual(a.element.parentNode, null);
-    assert.equal(document.activeElement, before, 'focus was not moved or trapped');
+    assert.ok(document.activeElement === before, 'focus was not moved or trapped');
     closeA.click();
     assert.equal(manager.size, 0);
     tick(50);

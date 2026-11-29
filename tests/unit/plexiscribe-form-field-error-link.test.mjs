@@ -35,7 +35,7 @@ test('failed validation flags the offending field, links the alert and moves foc
     assert.equal(error.getAttribute('role'), 'alert');
     assert.equal(url.getAttribute('aria-invalid'), 'true');
     assert.ok(describedBy(url).includes(error.id), 'error id is linked via aria-describedby');
-    assert.equal(document.activeElement, url, 'focus moves to the offending field');
+    assert.ok(document.activeElement === url, 'focus moves to the offending field');
     assert.match(error.textContent, /enter a url/i);
 
     url.value = 'https://example.com';
@@ -61,7 +61,7 @@ test('out-of-range table column flags only that field and focuses it', async () 
     assert.equal(cols.getAttribute('aria-invalid'), 'true');
     assert.equal(rows.hasAttribute('aria-invalid'), false, 'unrelated field stays clean');
     assert.ok(describedBy(cols).includes(error.id));
-    assert.equal(document.activeElement, cols);
+    assert.ok(document.activeElement === cols);
 
     cols.value = '4';
     submit(form);

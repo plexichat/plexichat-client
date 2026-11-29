@@ -137,11 +137,11 @@ test('a successful flip focuses the now-visible opposite control', async () => {
     joinDeferred.resolve(joinResult());
     joinDeferred = null;
     await settle();
-    assert.equal(document.activeElement, leave(), 'Join success moves focus to Leave');
+    assert.ok(document.activeElement === leave(), 'Join success moves focus to Leave');
     assert.equal(drawer().classList.contains('open'), true, 'the toggle keeps the drawer open');
 
     leave().focus();
-    assert.equal(document.activeElement, leave(), 'precondition: Leave holds focus');
+    assert.ok(document.activeElement === leave(), 'precondition: Leave holds focus');
     leaveDeferred = deferred();
     leave().click();
     leaveDeferred.resolve(leaveResult());
@@ -182,6 +182,6 @@ test('a refused toggle restores the control and never strands focus', async () =
     await settle();
     assert.equal(leave().hidden, false, 'refused Leave stays visible');
     assert.equal(leave().disabled, false, 'refused Leave is re-enabled');
-    assert.equal(document.activeElement, leave(), 'focus stays on Leave');
+    assert.ok(document.activeElement === leave(), 'focus stays on Leave');
     leaveResult = () => ({});
 });

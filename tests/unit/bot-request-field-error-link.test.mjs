@@ -78,7 +78,7 @@ test('the shared helper flags, links, announces, focuses and clears the Applicat
   assert.equal(error.textContent, 'Please select an application.', 'the reason is visible');
   assert.equal(error.getAttribute('role'), 'alert', 'the reason is announced as an error');
   assert.equal(error.getAttribute('aria-live'), 'assertive', 'assertive live policy');
-  assert.equal(document.activeElement, select, 'focus lands on the offending select');
+  assert.ok(document.activeElement === select, 'focus lands on the offending select');
 
   select.value = 'app-1';
   select.dispatchEvent(new win.Event('change', { bubbles: true }));

@@ -78,8 +78,7 @@ test('Enter and Space open Add Friend through the same path as a click, keeping 
             key, bubbles: true, cancelable: true,
         }));
         assert.deepEqual(opened, ['add-friend-modal'], `${key} opens the same dialog as a click`);
-        assert.equal(document.activeElement, btn,
-            `${key} leaves focus on the persistent opener (no stranded focus)`);
+        assert.ok(document.activeElement === btn, `${key} leaves focus on the persistent opener (no stranded focus)`);
     }
 
     // Pointer path is identical.

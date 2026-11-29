@@ -110,7 +110,7 @@ test('arrow-key selection scrolls the active mention row into view (block: neare
         assert.equal(calls[0].node.id, 'mention-option-0');
         assert.equal(input.getAttribute('aria-activedescendant'), 'mention-option-0',
             'active descendant stays synced');
-        assert.equal(document.activeElement, input, 'focus stays in the composer input');
+        assert.ok(document.activeElement === input, 'focus stays in the composer input');
 
         calls.length = 0;
         MentionAutocomplete.selectNext();
@@ -118,7 +118,7 @@ test('arrow-key selection scrolls the active mention row into view (block: neare
         assert.deepEqual(calls[0].arg, { block: 'nearest' });
         assert.equal(calls[0].node.id, 'mention-option-1');
         assert.equal(input.getAttribute('aria-activedescendant'), 'mention-option-1');
-        assert.equal(document.activeElement, input);
+        assert.ok(document.activeElement === input);
 
         MentionAutocomplete.selectedIndex = -1;
         MentionAutocomplete.updateSelection();

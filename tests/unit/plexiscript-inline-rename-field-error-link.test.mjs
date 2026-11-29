@@ -78,7 +78,7 @@ test('the shared helper wires aria-invalid, aria-describedby, alert, focus and c
       );
       assert.equal(error.textContent, 'File name cannot be empty.', 'the reason must be visible');
       assert.equal(error.getAttribute('role'), 'alert', 'the reason must be announced');
-      assert.equal(document.activeElement, input, 'focus must land on the failing control');
+      assert.ok(document.activeElement === input, 'focus must land on the failing control');
 
       input.value = 'app.js';
       input.dispatchEvent(new win.Event('input', { bubbles: true }));

@@ -100,7 +100,7 @@ test('the shared helper wires aria-invalid, aria-describedby, announcement and f
       );
       assert.equal(error.textContent, 'Rule name is required', 'the reason must be visible');
       assert.equal(error.getAttribute('role'), 'alert', 'the message must be announced');
-      assert.equal(document.activeElement, input, 'focus must move to the flagged field');
+      assert.ok(document.activeElement === input, 'focus must move to the flagged field');
 
       input.value = 'Slur Filter';
       input.dispatchEvent(new win.Event('input', { bubbles: true }));

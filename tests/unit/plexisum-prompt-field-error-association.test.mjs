@@ -212,8 +212,7 @@ test('a rejected value is flagged and focused; editing clears the flag', async (
         assert.equal(view.error.textContent, 'Name required', 'the reason is shown inline');
         assert.equal(view.input.getAttribute('aria-invalid'), 'true',
             'the offending control must be flagged aria-invalid=true');
-        assert.equal(stubDocument.activeElement, view.input,
-            'focus must stay on the invalid field');
+        assert.ok(stubDocument.activeElement === view.input, 'focus must stay on the invalid field');
 
         view.input.value = 'Sheet 2';
         view.input.dispatchEvent(new StubEvent('input'));

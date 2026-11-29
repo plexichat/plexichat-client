@@ -50,7 +50,7 @@ test('an unchanged selection stats model does not rebuild the strip', () => {
     h.strip.update(STATS, 'A1:B2');
     h.strip.update(STATS, 'A1:B2');
     assert.equal(h.writes, 4, 'identical model must not write again');
-    assert.equal(h.strip.querySelector('.psst-sum'), firstSum, 'span node is reused');
+    assert.ok(h.strip.querySelector('.psst-sum') === firstSum, 'span node is reused');
     assert.equal(h.strip.querySelector('.psst-sum').textContent, 'Sum: 42');
 });
 

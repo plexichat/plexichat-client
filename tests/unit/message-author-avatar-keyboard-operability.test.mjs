@@ -86,8 +86,7 @@ test('Enter and Space open the profile through the same path as a click, keeping
                 key, bubbles: true, cancelable: true,
             }));
             assert.deepEqual(opened, ['u-1'], `${key} on ${selector} opens the same profile as a click`);
-            assert.equal(document.activeElement, trigger,
-                `${key} leaves focus on the persistent opener (no stranded focus)`);
+            assert.ok(document.activeElement === trigger, `${key} leaves focus on the persistent opener (no stranded focus)`);
         }
 
         opened.length = 0;

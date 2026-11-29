@@ -125,7 +125,7 @@ test('Escape removes the newest toast only and leaves focus untouched', () => {
     mock.timers.tick(300);
     assert.equal(container().children.length, 1);
     assert.equal(container().lastElementChild.textContent, 'older');
-    assert.equal(document.activeElement, before);
+    assert.ok(document.activeElement === before);
 });
 
 test('Escape waits for an open modal to close first', () => {

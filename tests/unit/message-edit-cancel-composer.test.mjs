@@ -109,7 +109,7 @@ function pressEscape() {
 test('the edit indicator shows the shortcuts and cancel fully tears down', () => {
   setMarkup();
   const { row, focusCalls } = focusSpyOnRow();
-  assert.equal(win.document.activeElement, row, 'setup: the row is focused');
+  assert.ok(win.document.activeElement === row, 'setup: the row is focused');
 
   win.startEditMessage({ id: 'm1', content: 'original' });
   const input = win.document.getElementById('message-input');
@@ -132,7 +132,7 @@ test('the edit indicator shows the shortcuts and cancel fully tears down', () =>
   assert.equal(form.classList.contains('editing'), false);
   assert.equal(win.document.querySelector('.edit-indicator'), null, 'the indicator DOM is removed');
   assert.equal(focusCalls(), 1, 'focus returns to the message row');
-  assert.equal(win.document.activeElement, row);
+  assert.ok(win.document.activeElement === row);
 });
 
 test('composer Escape delegates to cancelEdit and restores focus', () => {
@@ -156,5 +156,5 @@ test('composer Escape delegates to cancelEdit and restores focus', () => {
   assert.equal(win.document.querySelector('.edit-indicator'), null,
     'the orphan indicator is gone after Escape');
   assert.equal(focusCalls(), 1, 'Escape restores focus to the message row');
-  assert.equal(win.document.activeElement, row);
+  assert.ok(win.document.activeElement === row);
 });

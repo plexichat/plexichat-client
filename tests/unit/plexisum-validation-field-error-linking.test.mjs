@@ -59,7 +59,7 @@ test('rejected Add rule flags + links the offending range field and focuses it',
   assert.ok(describedBy.includes('plexisum-val-form-error'), 'inline error is linked via aria-describedby');
   assert.equal(error.getAttribute('role'), 'alert');
   assert.match(error.textContent, /valid range/);
-  assert.equal(document.activeElement, range, 'focus moved to the failing control');
+  assert.ok(document.activeElement === range, 'focus moved to the failing control');
   root.remove();
 });
 

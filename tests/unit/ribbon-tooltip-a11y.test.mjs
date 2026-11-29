@@ -67,11 +67,11 @@ test('ribbon tooltip appears on focus and hover; Escape hides it without moving 
     btn.focus();
     await flush();
     assert.equal(tip.hidden, false, 'tooltip appears on keyboard focus');
-    assert.equal(document.activeElement, btn, 'focus stays on the trigger');
+    assert.ok(document.activeElement === btn, 'focus stays on the trigger');
 
     document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     assert.equal(tip.hidden, true, 'Escape dismisses the tooltip');
-    assert.equal(document.activeElement, btn, 'Escape does not steal trigger focus');
+    assert.ok(document.activeElement === btn, 'Escape does not steal trigger focus');
 
     btn.dispatchEvent(new window.MouseEvent('mouseenter'));
     await flush();
