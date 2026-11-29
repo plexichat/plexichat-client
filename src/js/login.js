@@ -585,7 +585,15 @@ async function handleTwoFaSubmit() {
     );
 
     if (result.error) {
-      showStatus(result.error.message || "2FA failed");
+      const message = result.error.message || "2FA failed";
+      showStatus(message);
+      // A rejected code is a single-field error: flag the code control, tie
+      // the message to it inline and hand focus back to it, matching the
+      // empty-code path and the login form's field-error convention (WCAG
+      // 3.3.1). Without this, focus stays on Verify and the rejection is only
+      // in the form-level banner, so keyboard/screen-reader users cannot tell
+      // which control to correct.
+      showFieldError("twofa-code", message);
       return;
     }
 
