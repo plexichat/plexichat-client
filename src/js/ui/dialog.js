@@ -24,12 +24,25 @@ const FOCUSABLE_SELECTOR = [
 const openDialogs = [];
 let nextDialogId = 0;
 
+// Inline `display: none` hides a control just as effectively as the hidden
+// attribute, but focus() on it is a no-op in real browsers. Closing a dialog
+// whose opener was hidden this way used to leave keyboard focus on <body>, and
+// the Tab trap could wrap onto an invisible control. Walk ancestors so a
+// control inside an inline-hidden panel is excluded as well.
+function isHiddenByDisplay(el) {
+    for (let node = el; node; node = node.parentElement) {
+        if (node.style && node.style.display === 'none') return true;
+    }
+    return false;
+}
+
 function isFocusable(el) {
     if (!el || el.disabled) return false;
     if (el.getAttribute('aria-hidden') === 'true') return false;
     if (el.closest('[hidden]')) return false;
     if (el.closest('[aria-hidden="true"]')) return false;
     if (el.closest('[inert]')) return false;
+    if (isHiddenByDisplay(el)) return false;
     return true;
 }
 
