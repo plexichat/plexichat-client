@@ -130,6 +130,8 @@ function makeHarness({ uploadImpl, sendImpl }) {
     'wireInviteCopy', 'flagFieldError', 'clearFieldError', 'saveDraft', 'clearDraft',
     'validateSlowmode', 'SLASH_COMMANDS', 'SLASH_MODES', 'filterSlashCommands',
     'getSlashPopupState', 'MentionAutocomplete',
+    'initCreateChannelAnnouncer', 'announceCreateChannelError',
+    'clearCreateChannelAnnouncement', 'createCreationDraftGuard',
     composerSrc + '\nreturn { setupComposerListeners };',
   );
 
@@ -141,6 +143,7 @@ function makeHarness({ uploadImpl, sendImpl }) {
     (fn) => { fn(); return 1; }, noop,
     noop, noop, noop, noop, noop, noop, noop, noop, noop, noop, noop,
     SLASH_COMMANDS, SLASH_MODES, filterSlashCommands, getSlashPopupState, mention,
+    noop, noop, noop, () => ({ markDirty: noop, mayClose: () => true }),
   ).setupComposerListeners();
 
   win.sendMessage = async (...a) => { calls.sends += 1; return sendImpl(...a); };
