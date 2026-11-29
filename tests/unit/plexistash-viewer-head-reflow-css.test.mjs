@@ -74,8 +74,8 @@ test('preview header reflows its segments instead of clipping the actions', () =
     const head = blockFor('.plexistash-viewer-head');
     assert.match(head, /flex-wrap:\s*wrap\b/, 'segments must wrap in the narrow viewer');
     assert.doesNotMatch(head, /flex-wrap:\s*nowrap\b/);
-    assert.match(head, /column-gap:\s*var\(--space-3\)\s*;/, 'column gap is token-backed');
-    assert.match(head, /row-gap:\s*var\(--space-xs\)\s*;/, 'wrapped rows use a token-backed gap');
+    assert.match(head, /gap:\s*var\(--space-xs\)\s+var\(--space-3\)\s*;/, 'row and column gaps are token-backed');
+    assert.doesNotMatch(head, /gap:\s*var\(--space-xs\)\s*;/, 'column gap is explicitly set');
     assert.doesNotMatch(head, /(?:^|[;\s])gap:\s*\d+px\s*;/, 'no hard-coded pixel gap remains');
 });
 
@@ -86,8 +86,8 @@ test('action cluster wraps its icon+label buttons', () => {
     assert.match(actions, /margin-left:\s*auto\b/, 'actions stay right-aligned when they fit');
     assert.match(actions, /flex-wrap:\s*wrap\b/, 'the icon+label buttons must wrap when narrow');
     assert.doesNotMatch(actions, /flex-wrap:\s*nowrap\b/);
-    assert.match(actions, /column-gap:\s*var\(--space-xs\)\s*;/, 'old 4px gap, token-backed');
-    assert.match(actions, /row-gap:\s*var\(--space-xs\)\s*;/, 'wrapped buttons use a token-backed gap');
+    assert.match(actions, /gap:\s*var\(--space-xs\)\s+var\(--space-xs\)\s*;/, 'old 4px gap, token-backed');
+    assert.doesNotMatch(actions, /gap:\s*var\(--space-xs\)\s*;/, 'both gaps are explicitly set');
     assert.doesNotMatch(actions, /(?:^|[;\s])gap:\s*\d+px\s*;/, 'no hard-coded pixel gap remains');
 });
 

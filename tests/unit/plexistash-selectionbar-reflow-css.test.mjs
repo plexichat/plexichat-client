@@ -73,8 +73,8 @@ test('selection bar reflows instead of clipping its action cluster', () => {
     const bar = blockFor('.plexistash-selectionbar');
     assert.match(bar, /flex-wrap:\s*wrap\b/, 'segments must wrap in the narrow pane');
     assert.doesNotMatch(bar, /flex-wrap:\s*nowrap\b/);
-    assert.match(bar, /column-gap:\s*var\(--space-3\)\s*;/, 'column gap is token-backed');
-    assert.match(bar, /row-gap:\s*var\(--space-xs\)\s*;/, 'wrapped rows use a token-backed gap');
+    assert.match(bar, /gap:\s*var\(--space-xs\)\s+var\(--space-3\)\s*;/, 'row and column gaps are token-backed');
+    assert.doesNotMatch(bar, /gap:\s*var\(--space-xs\)\s*;/, 'column gap is explicitly set');
     assert.doesNotMatch(bar, /(?:^|[;\s])gap:\s*\d+px\s*;/, 'no hard-coded pixel gap remains');
 });
 
@@ -83,8 +83,8 @@ test('icon+label action cluster wraps with token-spaced rows', () => {
     assert.match(actions, /display:\s*flex\b/);
     assert.match(actions, /align-items:\s*center\b/);
     assert.match(actions, /flex-wrap:\s*wrap\b/);
-    assert.match(actions, /column-gap:\s*var\(--space-3xs\)\s*;/, 'old 2px gap, token-backed');
-    assert.match(actions, /row-gap:\s*var\(--space-3xs\)\s*;/);
+    assert.match(actions, /gap:\s*var\(--space-3xs\)\s+var\(--space-3xs\)\s*;/, 'old 2px gap, token-backed');
+    assert.doesNotMatch(actions, /gap:\s*var\(--space-3xs\)\s*;/, 'both gaps are explicitly set');
     assert.doesNotMatch(actions, /(?:^|[;\s])gap:\s*\d+px\s*;/, 'no hard-coded pixel gap remains');
 });
 

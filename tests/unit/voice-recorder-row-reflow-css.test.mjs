@@ -60,14 +60,14 @@ test('source recorder row stays a token-spaced flex row', () => {
     assert.match(row, /display:\s*flex\b/, 'segments stay a flex row');
     assert.match(row, /align-items:\s*center\b/, 'segments stay vertically centered');
     assert.match(row, /min-width:\s*0\s*;/, 'row may shrink below min-content');
-    assert.match(row, /column-gap:\s*var\(--space-3\)\s*;/, 'column gap stays 12px, token-backed');
+    assert.match(row, /gap:\s*var\(--space-xs\)\s+var\(--space-3\)\s*;/, 'column gap stays 12px, token-backed');
 });
 
 test('recorder row reflows its segments onto token-spaced rows', () => {
     const row = blockFor('.voice-recorder-inner');
     assert.match(row, /flex-wrap:\s*wrap\b/, 'segments must wrap in the narrow composer');
     assert.doesNotMatch(row, /flex-wrap:\s*nowrap\b/);
-    assert.match(row, /row-gap:\s*var\(--space-xs\)\s*;/, 'wrapped rows use a token-backed gap');
+    assert.match(row, /gap:\s*var\(--space-xs\)\s+var\(--space-3\)\s*;/, 'wrapped rows use a token-backed gap');
     assert.doesNotMatch(row, /(?:^|[;\s])gap:\s*\d+px\s*;/, 'no hard-coded pixel gap remains');
 });
 

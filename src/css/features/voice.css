@@ -356,8 +356,7 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    row-gap: var(--space-xs);
-    column-gap: var(--space-3);
+    gap: var(--space-xs) var(--space-3);
     min-width: 0;
 }
 

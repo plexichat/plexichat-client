@@ -58,15 +58,15 @@ test('offline header stays a column-spaced flex row', () => {
     const row = blockFor('.poff-header');
     assert.match(row, /display:\s*flex\b/, 'segments stay a flex row');
     assert.match(row, /align-items:\s*center\b/, 'segments stay vertically centered');
-    assert.match(row, /column-gap:\s*0\.6rem\s*;/, 'original 0.6rem column gap is preserved');
+    assert.match(row, /gap:\s*var\(--space-xs\)\s+0\.6rem\s*;/, 'original 0.6rem column gap is preserved');
 });
 
 test('offline header reflows its segments onto token-spaced rows', () => {
     const row = blockFor('.poff-header');
     assert.match(row, /flex-wrap:\s*wrap\b/, 'segments must wrap in the narrow pane');
     assert.doesNotMatch(row, /flex-wrap:\s*nowrap\b/);
-    assert.match(row, /row-gap:\s*var\(--space-xs\)\s*;/, 'wrapped rows use a token-backed gap');
-    assert.doesNotMatch(row, /(?:^|[;\s])gap:\s/, 'no plain gap shorthand remains in the header');
+    assert.match(row, /gap:\s*var\(--space-xs\)\s+0\.6rem\s*;/, 'wrapped rows use a token-backed gap');
+    assert.doesNotMatch(row, /(?:^|[;\s])gap:\s*\d/, 'no hard-coded pixel gap remains in the header');
 });
 
 test('each labelled offline-header segment stays a single line when wrapped', () => {

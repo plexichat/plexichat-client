@@ -79,8 +79,8 @@ test('header reflows segments onto token-spaced rows instead of clipping them', 
     const fix = blockFor(FIXES, '.plexisuite-workspace-heading.plexisuite-workspace-heading');
     assert.match(fix, /flex-wrap:\s*wrap\b/, 'segments must wrap in the narrow pane');
     assert.doesNotMatch(fix, /flex-wrap:\s*nowrap\b/);
-    assert.match(fix, /column-gap:\s*var\(--space-md\)\s*;/, 'column gap stays 16px, token-backed');
-    assert.match(fix, /row-gap:\s*var\(--space-xs\)\s*;/, 'wrapped rows use a token-backed gap');
+    assert.match(fix, /gap:\s*var\(--space-xs\)\s+var\(--space-md\)\s*;/, 'row and column gaps stay token-backed');
+    assert.doesNotMatch(fix, /gap:\s*var\(--space-xs\)\s*;/, 'column gap is explicitly set');
     assert.doesNotMatch(fix, /(?:^|[;\s])gap:\s*\d+px\s*;/, 'no hard-coded pixel gap remains');
 });
 

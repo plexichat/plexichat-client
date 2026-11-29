@@ -73,8 +73,8 @@ test('editor reflows instead of pushing its buttons past the pane edge', () => {
     const row = blockFor('.plexistash-inline-rename');
     assert.match(row, /flex-wrap:\s*wrap\b/, 'segments must wrap in the narrow pane');
     assert.doesNotMatch(row, /flex-wrap:\s*nowrap\b/);
-    assert.match(row, /column-gap:\s*var\(--space-xs,\s*6px\)\s*;/, 'column gap stays token-backed');
-    assert.match(row, /row-gap:\s*var\(--space-xs,\s*6px\)\s*;/, 'wrapped rows use a token-backed gap');
+    assert.match(row, /gap:\s*var\(--space-xs,\s*6px\)\s+var\(--space-xs,\s*6px\)\s*;/, 'row and column gaps stay token-backed via the normalised shorthand');
+    assert.doesNotMatch(row, /gap:\s*var\(--space-xs,\s*6px\)\s*;/, 'both row and column gaps are explicitly set');
     assert.doesNotMatch(row, /(?:^|[;\s])gap:\s*6px\s*;/, 'no bare fixed pixel gap remains');
 });
 

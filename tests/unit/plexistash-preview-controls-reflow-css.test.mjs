@@ -74,8 +74,8 @@ test('preview control bar reflows segments onto token-spaced rows instead of cli
     const bar = blockFor('.plexistash-preview-controls');
     assert.match(bar, /flex-wrap:\s*wrap\b/, 'segments must wrap in the narrow viewer');
     assert.doesNotMatch(bar, /flex-wrap:\s*nowrap\b/);
-    assert.match(bar, /column-gap:\s*var\(--space-xs\)\s*;/, 'column gap stays 4px, token-backed');
-    assert.match(bar, /row-gap:\s*var\(--space-xs\)\s*;/, 'wrapped rows use a token-backed gap');
+    assert.match(bar, /gap:\s*var\(--space-xs\)\s+var\(--space-xs\)\s*;/, 'row and column gaps stay 4px, token-backed');
+    assert.doesNotMatch(bar, /gap:\s*var\(--space-xs\)\s*;/, 'both row and column gaps are explicitly set');
     assert.doesNotMatch(bar, /(?:^|[;\s])gap:\s*\d+px\s*;/, 'no hard-coded pixel gap remains');
 
     const seg = blockContaining('.plexistash-preview-controls .plexistash-preview-zoom-readout');

@@ -70,8 +70,8 @@ test('toolbar reflows segments onto token-spaced rows instead of clipping them',
     const bar = blockFor('.whiteboard-toolbar');
     assert.match(bar, /flex-wrap:\s*wrap\b/, 'segments must wrap in the narrow pane');
     assert.doesNotMatch(bar, /flex-wrap:\s*nowrap\b/);
-    assert.match(bar, /column-gap:\s*var\(--space-3\)\s*;/, 'column gap stays 12px, token-backed');
-    assert.match(bar, /row-gap:\s*var\(--space-xs\)\s*;/, 'wrapped rows use a token-backed gap');
+    assert.match(bar, /gap:\s*var\(--space-xs\)\s+var\(--space-3\)\s*;/, 'row and column gaps stay token-backed');
+    assert.doesNotMatch(bar, /gap:\s*var\(--space-xs\)\s*;/, 'column gap is explicitly set');
     assert.doesNotMatch(bar, /(?:^|[;\s])gap:\s*\d+px\s*;/, 'no hard-coded pixel gap remains');
 
     const seg = blockContaining('.whiteboard-toolbar .whiteboard-hint');

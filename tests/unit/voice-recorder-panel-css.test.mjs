@@ -99,7 +99,7 @@ test('recorder row is a token-spaced single line', () => {
     const inner = blockFor(CSS, '.voice-recorder-inner');
     assert.match(inner, /display:\s*flex\s*;/, 'row is a flex line');
     assert.match(inner, /align-items:\s*center\s*;/, 'status and actions vertically centred');
-    assert.match(inner, /gap:\s*var\(--space-3\)\s*;/, 'token gap between status and actions');
+    assert.match(inner, /gap:\s*var\(--space-xs\)\s+var\(--space-3\)\s*;/, 'token row and column gaps between status and actions');
 
     const status = blockFor(CSS, '.voice-recorder-status');
     assert.match(status, /display:\s*flex\s*;/, 'dot and timer share a line');
