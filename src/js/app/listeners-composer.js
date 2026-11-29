@@ -238,8 +238,10 @@ export function setupComposerListeners() {
         if (result) {
           window.closeModal("join-server-modal");
         } else {
-          // The join implementation records the precise API failure; show it
-          // instead of one catch-all message for four different outcomes.
+          // A falsy result means the invite was refused: explain the common
+          // causes in the inline assertive error, then flag the field with the
+          // specific reason the join implementation recorded.
+          error.textContent = "Invite is invalid, expired, revoked, or has already been used";
           flagFieldError("invite-code", "join-server-error", describeInviteError(takeJoinError()));
         }
       } finally {

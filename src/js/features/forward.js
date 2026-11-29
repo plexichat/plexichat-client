@@ -131,6 +131,10 @@ export async function showForwardModal(message) {
         try {
             const result = await PlexiAPI.forwardMessage(message.id, targetId);
             if (result.error) {
+                // Write the refused reason straight into the assertive live
+                // region so the async failure is announced (WCAG 4.1.3), then
+                // flag + focus the offending target control.
+                modal.querySelector('#forward-error').textContent = result.error.message;
                 flagFieldError('forward-target', 'forward-error', result.error.message);
             } else {
                 window.showToast('Message forwarded!', 'success');
