@@ -264,6 +264,9 @@ option.setAttribute('aria-selected', 'false');
             case 'End':
                 event.preventDefault();
                 activeIndex = visible.length - 1;
+                // Mirror Home: skip trailing disabled commands so the active
+                // descendant never lands on an option Enter refuses to run.
+                while (activeIndex > 0 && !isSelectable(visible[activeIndex])) activeIndex -= 1;
                 renderActiveState();
                 break;
             case 'Enter': {
