@@ -33,6 +33,12 @@ function element({ id, handlers = {}, value = '', modal = null, dataset = {} } =
     handlers,
     addEventListener(type, fn) { (this.handlers[type] ||= []).push(fn); },
     closest(sel) { return sel === '.modal' ? modal : null; },
+    // The shared closeModal helper's dismissal path (used by forms.js for the
+    // Edit dialog) resolves the dialog by id and clears its form/errors. Model
+    // those no-ops so the stub actually exercises the real close path instead
+    // of leaving the dialog open because getElementById returned null.
+    querySelector() { return null; },
+    querySelectorAll() { return []; },
     fire(type, event = {}) { (this.handlers[type] || []).forEach((fn) => fn(event)); },
   };
 }
@@ -67,7 +73,10 @@ globalThis.document = {
   addEventListener() {},
   removeEventListener() {},
   getElementById(id) {
-    return { 'edit-input': editInput, 'current-password': editPassword }[id] || null;
+    // forms.js now dismisses the Edit dialog through closeModal('edit-modal'),
+    // which finds the dialog by id. Register it so a confirmed/clean close is
+    // observed on the same element the handlers resolve via closest('.modal').
+    return { 'edit-modal': editModal, 'edit-input': editInput, 'current-password': editPassword }[id] || null;
   },
   querySelectorAll(selector) {
     if (selector === '[data-close]') return [closeBtn];
