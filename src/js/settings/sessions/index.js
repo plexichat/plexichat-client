@@ -74,6 +74,9 @@ export async function revokeSession(sessionId) {
     if (!confirm('Revoke this session? The device will be logged out.')) return;
 
     const btn = document.querySelector(`.revoke-session-btn[data-session-id="${window.escapeCssSelector(sessionId)}"]`);
+    // A second activation while the revoke is in flight must not issue another
+    // write. The sibling revokeDevice() applies the same guard.
+    if (btn?.disabled) return;
 
     // The rebuild in loadSessions() detaches the clicked Revoke button. If it
     // held focus, remember its slot so focus can land on a live control
@@ -85,7 +88,15 @@ export async function revokeSession(sessionId) {
         ? Array.prototype.indexOf.call(list.querySelectorAll('.session-item'), row)
         : -1;
 
-    if (btn) { btn.disabled = true; btn.innerHTML = window.renderSpinner('sm'); }
+    if (btn) {
+        btn.disabled = true;
+        btn.dataset.originalText = 'Revoke';
+        btn.innerHTML = window.renderSpinner('sm');
+        // A disabled button with a spinner is purely visual feedback: mirror
+        // it into aria-busy so assistive tech knows the revoke is still in
+        // flight, and clear it on every hand-back path in finally.
+        btn.setAttribute('aria-busy', 'true');
+    }
 
     try {
         const result = await PlexiAPI.revokeSession(sessionId);
@@ -116,7 +127,11 @@ export async function revokeSession(sessionId) {
         // did not go through.
         window.showToast('Failed to revoke session: ' + (err?.message || 'network error'), 'error');
     } finally {
-        if (btn) { btn.disabled = false; btn.innerHTML = btn.dataset.originalText || 'Revoke'; }
+        if (btn) {
+            btn.disabled = false;
+            btn.removeAttribute('aria-busy');
+            btn.innerHTML = btn.dataset.originalText || 'Revoke';
+        }
     }
 }
 
