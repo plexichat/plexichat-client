@@ -10,8 +10,9 @@
  * could not tell which app was open (aria-current only aids assistive tech).
  *
  * The fix adds an inset 3px left bar via box-shadow: a persistent shape cue
- * carried by no sibling and independent of hue. Original colour tokens are
- * untouched. The stylesheet is read as text only (scalar/boolean assertions,
+ * carried by no sibling and independent of hue. The non-colour cue leaves the
+ * colour tokens (`--surface-selected` fill and the `--accent-ink` text token)
+ * alone. The stylesheet is read as text only (scalar/boolean assertions,
  * no DOM or deep object diffs).
  */
 import test from 'node:test';
@@ -46,8 +47,8 @@ test('active rail item keeps its original colour tokens (no restyle)', () => {
     const active = ruleFor(ACTIVE);
     assert.equal(active.includes('background: var(--surface-selected);'), true,
         'the selected fill must stay untouched');
-    assert.equal(active.includes('color: var(--accent);'), true,
-        'the accent ink must stay untouched');
+    assert.equal(active.includes('color: var(--accent-ink);'), true,
+        'the accent-text ink token must stay untouched');
 });
 
 test('active rail item exposes an inset left bar as a non-colour cue', () => {
