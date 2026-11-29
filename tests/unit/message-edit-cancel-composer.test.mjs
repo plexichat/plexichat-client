@@ -53,6 +53,11 @@ function loadComposer() {
   const quietConsole = { log() {}, warn() {}, error() {} };
   const noop = () => {};
   const mention = { isVisible: false, hide() {}, hasSelection() { return false; } };
+  // composerSrc is evaluated with every import stripped, so each dependency
+  // that setup() reaches must be supplied here. The creation-error announcer
+  // is initialised on every setup; stub it (and the draft-guard/invite-error
+  // helpers) without touching the real Escape/cancel wiring under test.
+  const noopGuard = () => ({ markDirty: noop, mayClose: () => true });
   const run = new Function(
     'window', 'document', 'AppState', 'PlexiAPI', 'console',
     'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout',
@@ -63,6 +68,9 @@ function loadComposer() {
     'saveDraft', 'clearDraft', 'validateSlowmode',
     'SLASH_COMMANDS', 'SLASH_MODES', 'filterSlashCommands', 'getSlashPopupState',
     'MentionAutocomplete',
+    'initCreateChannelAnnouncer', 'announceCreateChannelError',
+    'clearCreateChannelAnnouncement', 'createCreationDraftGuard',
+    'describeInviteError', 'takeJoinError',
     composerSrc + '\nreturn { setupComposerListeners };',
   );
   run(
@@ -75,6 +83,8 @@ function loadComposer() {
     noop, noop,
     SLASH_COMMANDS, SLASH_MODES, filterSlashCommands, getSlashPopupState,
     mention,
+    noop, noop, noop, noopGuard,
+    (error) => String(error?.message ?? error ?? ''), () => null,
   ).setupComposerListeners();
   win.escapeHtml = (s) => String(s ?? '');
   win.handleMentionInput = noop;
