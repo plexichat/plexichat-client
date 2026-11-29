@@ -90,7 +90,8 @@ test('a scoped focus-visible rule restores the token-based keyboard focus ring',
 test('the fix does not restyle the card with a new outline declaration', () => {
     const block = blockAfter(ringNeedle);
     // `outline: none` is the pre-existing suppression; no new outline style.
-    assert.equal(/outline:\s*(?!none\b)/.test(block), false);
+    const outlines = block.match(/\boutline\s*:[^;]*/g) || [];
+    assert.equal(outlines.every((decl) => /outline\s*:\s*none\s*$/.test(decl)), true);
 });
 
 test('launcher stylesheet is imported after the global reset', () => {
