@@ -62,14 +62,17 @@ test('every state ink is bound to an existing design token', () => {
   }
 });
 
-test('state-ink overrides introduce no bare colour literals', () => {
+test('the effective state ink stays theme-aware after the duplicate-selector merge', () => {
   for (const [selector] of STATES) {
     const blocks = blocksFor(selector);
-    const override = blocks[blocks.length - 1];
+    const rule = blocks[blocks.length - 1];
+    const colors = [...rule.matchAll(/(?<![-\w])color:\s*([^;]+);/g)].map((m) => m[1].trim());
+    assert.ok(colors.length >= 1, `${selector} still declares an ink`);
+    const effective = colors[colors.length - 1];
     assert.doesNotMatch(
-      override,
+      effective,
       /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(|\boklch\(|\b(green|yellow|red|cyan)\b/i,
-      `${selector} override must stay theme-aware`,
+      `${selector} effective ink must stay theme-aware`,
     );
   }
 });

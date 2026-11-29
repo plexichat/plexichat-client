@@ -997,7 +997,16 @@
   box-shadow: var(--focus-ring);
 }
 .plexiscript-quick-open-list { flex: 1; overflow-y: auto; padding: 4px; min-height: 3rem; }
-.plexiscript-quick-open-row { display: block; width: 100%; text-align: left; padding: 6px 8px; border: 0; border-radius: 4px; background: transparent; color: var(--text-primary); font-family: 'Fira Code', Consolas, monospace; font-size: var(--text-xs); cursor: pointer; }
+
+/* The recency-aware Quick Open palette (the live Ctrl+P palette wired in
+   plexiscript.js) emits two child spans in every result row: `.qo-name` for
+   the file name and `.qo-recent-badge` carrying the literal text "recent"
+   when recency influenced ranking. Neither class had a CSS rule anywhere in
+   the tree, so the badge text ran straight into the filename with no gap or
+   visual distinction and a long file name widened the row instead of
+   truncating. Make the row a flex line so the name can shrink to an ellipsis
+   and the badge sits as a quiet token-backed chip at the right edge. */
+.plexiscript-quick-open-row { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 6px 8px; border: 0; border-radius: 4px; background: transparent; color: var(--text-primary); font-family: 'Fira Code', Consolas, monospace; font-size: var(--text-xs); cursor: pointer; }
 
 .plexiscript-quick-open-row:hover {
   background: var(--bg-hover, rgb(99 102 241 / 0.2));
@@ -1101,16 +1110,6 @@
   font-size: var(--text-xs);
 }
 .plexiscript-restore-confirm span { flex: 1; }
-
-/* The recency-aware Quick Open palette (the live Ctrl+P palette wired in
-   plexiscript.js) emits two child spans in every result row: `.qo-name` for
-   the file name and `.qo-recent-badge` carrying the literal text "recent"
-   when recency influenced ranking. Neither class had a CSS rule anywhere in
-   the tree, so the badge text ran straight into the filename with no gap or
-   visual distinction and a long file name widened the row instead of
-   truncating. Make the row a flex line so the name can shrink to an ellipsis
-   and the badge sits as a quiet token-backed chip at the right edge. */
-.plexiscript-quick-open-row { display: flex; align-items: center; gap: 8px; }
 
 .qo-name {
   flex: 1 1 auto;
