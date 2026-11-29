@@ -49,7 +49,7 @@ test('auto-dismiss pauses while the close button has focus, then resumes on blur
     assert.ok(close, 'a keyboard-reachable close button exists');
 
     close.focus();
-    assert.equal(document.activeElement, close, 'the close button took focus');
+    assert.ok(document.activeElement === close, 'the close button took focus');
 
     mock.timers.tick(10000); // well past the 3s success lifetime
     assert.equal(toast.isConnected, true, 'the focused toast is still in the DOM');
@@ -85,7 +85,7 @@ test('a dedupe repeat of a focused toast does not re-arm its paused timer', () =
     showToast('Invite link copied!', 'success'); // polite re-announce, deduped
     mock.timers.tick(10000);
 
-    assert.equal(lastToast(), toast, 'still the same single toast');
+    assert.ok(lastToast() === toast, 'still the same single toast');
     assert.equal(toast.isConnected, true);
     assert.notEqual(toast.style.opacity, '0', 'the repeat did not dismiss a focused toast');
 
