@@ -50,6 +50,8 @@ function loadComposer() {
     'flagFieldError', 'clearFieldError',
     'SLASH_COMMANDS', 'SLASH_MODES', 'filterSlashCommands', 'getSlashPopupState',
     'MentionAutocomplete',
+    'initCreateChannelAnnouncer', 'announceCreateChannelError',
+    'clearCreateChannelAnnouncement', 'createCreationDraftGuard',
     composerSrc + '\nreturn { setupComposerListeners };',
   );
   const api = run(
@@ -63,6 +65,7 @@ function loadComposer() {
     noop, noop,
     SLASH_COMMANDS, SLASH_MODES, filterSlashCommands, getSlashPopupState,
     { isVisible: false, hide() {}, hasSelection() { return false; }, selectNext() {}, selectPrev() {}, confirmSelection() {} },
+    noop, noop, noop, () => ({ markDirty: noop, mayClose: () => true }),
   );
 
   document.body.innerHTML =

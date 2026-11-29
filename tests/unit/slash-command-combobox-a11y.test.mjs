@@ -49,6 +49,9 @@ function loadComposer() {
     'renderAttachmentPreviews', 'queueAttachmentError', 'wireInviteCopy',
     'validateSlowmode',
     'SLASH_COMMANDS', 'SLASH_MODES', 'filterSlashCommands', 'getSlashPopupState',
+    'initCreateChannelAnnouncer', 'announceCreateChannelError',
+    'clearCreateChannelAnnouncement', 'createCreationDraftGuard',
+    'MentionAutocomplete', 'flagFieldError', 'clearFieldError',
     composerSrc + '\nreturn { setupComposerListeners };',
   );
   const api = run(
@@ -60,6 +63,10 @@ function loadComposer() {
     noop, noop,
     noop, noop, noop, noop, noop, noop,
     SLASH_COMMANDS, SLASH_MODES, filterSlashCommands, getSlashPopupState,
+    noop, noop, noop, () => ({ markDirty: noop, mayClose: () => true }),
+    { isVisible: false, hide() {}, hasSelection() { return false; },
+      selectNext() {}, selectPrev() {}, confirmSelection() {} },
+    noop, noop,
   );
 
   document.body.innerHTML =
