@@ -94,7 +94,14 @@ function isFocusReturnTarget(node, doc) {
     if (node.isConnected === false) return false;
     if (!doc) return true;
     if (node === doc.body || node === doc.documentElement) return false;
-    if (typeof doc.contains === 'function' && !doc.contains(node)) return false;
+    // A document-like object may not model `isConnected` (e.g. plain stubs).
+    // In that case `contains()` is advisory: a node whose connectivity isn't
+    // modeled can still be a live focus target, and the explicit disabled /
+    // inert / hidden checks below decide. Real DOM nodes expose isConnected,
+    // so containment stays authoritative there.
+    if (typeof doc.contains === 'function'
+        && typeof node.isConnected === 'boolean'
+        && !doc.contains(node)) return false;
     if (typeof node.disabled === 'boolean' && node.disabled) return false;
     if (typeof node.hasAttribute === 'function' && node.hasAttribute('inert')) return false;
     if (typeof node.closest === 'function' && node.closest('[inert]')) return false;
