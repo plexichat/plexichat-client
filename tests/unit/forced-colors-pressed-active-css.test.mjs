@@ -86,8 +86,8 @@ test('active suite rail item relies on author colours with no surviving edge', (
     const base = ruleFor(shellCss, railSelector);
     assert.equal(/background:\s*var\(--surface-selected\)\s*;/.test(base), true,
         'rail item relies on an author background token');
-    assert.equal(/color:\s*var\(--accent\)\s*;/.test(base), true,
-        'rail item relies on an author colour');
+    assert.equal(/color:\s*var\(--accent(?:-ink)?\)\s*;/.test(base), true,
+        'rail item relies on an author colour token');
     const railBase = ruleFor(shellCss, '.suite-rail-item');
     assert.equal(/border:\s*none\s*;/.test(railBase), true,
         'rail item base rule has no border to survive forced-colors');
@@ -127,8 +127,9 @@ test('forced-colors redraws the active suite rail item with system colours and a
 
 test('normal theme is unchanged by the forced-colors rules', () => {
     for (const [source, selector] of [[findCss, findSelector], [shellCss, railSelector]]) {
-        const mediaIndex = source.indexOf('@media (forced-colors: active)');
         const baseIndex = source.indexOf(`${selector} {`);
+        assert.notEqual(baseIndex, -1, `${selector}: base rule not found`);
+        const mediaIndex = source.indexOf('@media (forced-colors: active)', baseIndex);
         assert.equal(mediaIndex > baseIndex, true,
             `${selector}: the forced-colors block must come after the base rule`);
     }

@@ -39,6 +39,7 @@ const HEAD = git('rev-parse', 'HEAD').trim();
 const committed = (rel) => git('cat-file', 'blob', `${HEAD}:${rel}`);
 
 const css = committed('src/css/features/channels.css');
+const semantics = committed('src/js/modules/servers/parts/invite-tab-semantics.js');
 const js = committed('src/js/modules/servers/parts/server-membership.js');
 const reset = committed('src/css/base/reset.css');
 const vars = committed('src/css/base/variables.css');
@@ -62,9 +63,11 @@ function ruleFor(source, selector) {
 }
 
 test('invite tabs are focusable role=tab controls with a roving tabindex', () => {
-    assert.equal(js.includes("tablist.setAttribute('role', 'tablist');"), true,
+    assert.equal(js.includes("applyInviteTabSemantics({"), true,
+        'the invite modal delegates tab semantics to the shared helper');
+    assert.equal(semantics.includes("tablist.setAttribute('role', 'tablist');"), true,
         'the invite tablist exposes role=tablist');
-    assert.equal(js.includes("tab.setAttribute('role', 'tab');"), true,
+    assert.equal(semantics.includes("tab.setAttribute('role', 'tab');"), true,
         'each invite tab exposes role=tab');
     assert.match(js, /t\.setAttribute\('tabindex', active \? '0' : '-1'\)/,
         'only the active tab is a document Tab stop');
