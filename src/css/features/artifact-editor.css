@@ -63,10 +63,24 @@
 .artifact-editor-toolbar {
     display: flex;
     align-items: center;
-    gap: 12px;
+
+    /* WCAG 1.4.10 reflow: ensureModal() mounts a labelled language select
+       (min-width 150px), a save-state chip, a spacer and a labelled Save
+       button in this single row. The modal shell clips overflow and narrows
+       to 94vw (~300px at 320px / 200% zoom), so the trailing Save button was
+       pushed out of view with no way to scroll. Let the row wrap onto
+       token-spaced lines while each labelled segment stays one line.
+       Geometry only: colours, type, padding and the segment set are intact. */
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space-3);
     padding: 10px 16px;
     border-bottom: 1px solid var(--border);
     background: var(--bg-secondary);
+}
+
+/* A wrapped segment must never break its own label across two lines. */
+.artifact-editor-toolbar > * {
+    white-space: nowrap;
 }
 
 .artifact-editor-field {
