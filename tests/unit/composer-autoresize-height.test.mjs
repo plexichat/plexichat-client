@@ -39,8 +39,17 @@ function functionBody(src, name) {
 test('composer textarea caps height and scrolls internally beyond the cap', () => {
   const rule = ruleBody(CSS, '.composer-input');
   assert.match(rule, /max-height:\s*220px\s*;/, 'CSS must bound the composer height');
-  assert.match(rule, /overflow-y:\s*auto\s*;/, 'content beyond the cap must scroll internally, not clip');
-  assert.match(rule, /overflow-x:\s*hidden\s*;/, 'the composer must never overflow horizontally');
+  // The two longhands and the two-value shorthand `overflow: hidden auto`
+  // (x first, y second) are exactly equivalent. Accept either form, but only
+  // with x=hidden and y=auto in that order -- no reversed shorthand, no
+  // single value, no extra component.
+  const hasLonghands =
+    /overflow-x:\s*hidden\s*;/.test(rule) && /overflow-y:\s*auto\s*;/.test(rule);
+  const hasShorthand = /(?:^|[;\s])overflow:\s*hidden\s+auto\s*;/.test(rule);
+  assert.ok(
+    hasLonghands || hasShorthand,
+    'content beyond the cap must scroll internally (x=hidden, y=auto), not clip',
+  );
   assert.match(rule, /resize:\s*none\s*;/, 'the JS owns sizing; a drag handle would desync the cap');
   assert.match(rule, /min-height:\s*44px\s*;/, 'a single line keeps a touch-friendly floor');
 });
