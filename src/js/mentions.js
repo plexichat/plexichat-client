@@ -131,6 +131,12 @@ this.matches = [];
 this.selectedIndex = 0;
 this.mentionStart = -1;
 this.matchTotal = 0;
+// A dismissed suggestion list must be reopenable by retyping the very same
+// query. handleMentionInput() skips searches whose query equals the last one
+// it deduplicated; without clearing that cache here, Escape / blur / a switch
+// to a slash query leaves the old query pinned and the identical @mention that
+// follows never renders suggestions again (or announces a combobox state).
+_lastMentionQuery = null;
 
         const input = this.input;
         if (input) {
