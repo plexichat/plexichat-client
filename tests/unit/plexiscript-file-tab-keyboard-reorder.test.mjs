@@ -92,13 +92,16 @@ test('Alt+ArrowLeft/Right reorders file tabs too', () => {
 
 test('plain arrows, other modifiers and boundary Alt+Arrows never reorder', () => {
   const h = makeHarness();
+  const live = h.tabs.querySelector('.plexiscript-file-tab-announcer');
+  const announcementBefore = live ? live.textContent : '';
   key(h, 'f1', { key: 'ArrowDown' });
   key(h, 'f1', { key: 'ArrowDown', ctrlKey: true });
   key(h, 'f1', { key: 'ArrowDown', shiftKey: true });
   key(h, 'f1', { key: 'ArrowUp', altKey: true });
   key(h, 'f3', { key: 'ArrowDown', altKey: true });
   assert.equal(orderOf(h), 'f1,f2,f3');
-  assert.equal(h.state.dirty, false);
+  assert.equal(live ? live.textContent : '', announcementBefore,
+    'no reorder is announced for plain/modified arrows or boundary Alt+Arrows');
 });
 
 test('the Alt+Arrow handler calls the drop-path reorder routine in source', () => {
