@@ -102,6 +102,21 @@ function normalizeSequence(s) {
 // extra safety, so the receive boundary uses that single guarded copy. Keep the
 // invariant explicit here: any future change to stringifySnowflakeIds() must
 // preserve its unsafe-key filtering or this boundary loses the protection.
+//
+// Own the filter contract locally too. Every untrusted copy boundary owns its
+// dump-key guard; keeping the explicit list here makes the guarantee locally
+// verifiable instead of resting entirely on the helper. This is a cheap
+// own-property check over three fixed names -- it does NOT walk or re-copy the
+// frame, so the receive boundary still enumerates each object exactly once.
+const UNSAFE_COPY_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function hasUnsafeFrameOwnKey(value) {
+    if (!value || typeof value !== 'object') return false;
+    for (const key of UNSAFE_COPY_KEYS) {
+        if (Object.prototype.hasOwnProperty.call(value, key)) return true;
+    }
+    return false;
+}
 
 // Heartbeat cadence is carried in the server's HELLO frame and is therefore
 // attacker-influenced. Clamp it before it reaches setInterval: 0/negative/NaN
@@ -292,6 +307,12 @@ var WebSocketManager = window.WebSocketManager || {
         // cached parse of a poisoned frame is therefore sanitized exactly like
         // a new one, and handlers only ever see the fresh, guarded copy.
         const data = stringifySnowflakeIds(this._parseInboundFrame(rawData));
+        // Defense in depth: the single guarded copy above must have dropped
+        // every dump key. Verify that with own-property checks (no second copy
+        // and no frame enumeration) and refuse a frame whose poison survived,
+        // so a future regression in the copy helper cannot dispatch a forged
+        // op/t/d or an inherited privilege flag.
+        if (hasUnsafeFrameOwnKey(data)) return;
         const { op, d, s, t } = data;
 
         // Validate the sequence before it can touch the dedup floor. Invalid
