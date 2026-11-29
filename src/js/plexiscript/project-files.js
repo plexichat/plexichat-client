@@ -160,6 +160,11 @@ export function createProjectFiles(ctx) {
         // restores focus to the freshly re-rendered tab (renderFileTabs
         // replaces every tab node on each render).
         tab.addEventListener("keydown", function (activateEvent) {
+          // The close control is a native <button> inside this tab host. Its
+          // Enter/Space keydown bubbles here; consuming it would cancel the
+          // button's own click and leave keyboard users unable to close a
+          // file. Only handle activation keys aimed at the tab itself.
+          if (activateEvent.target !== tab) return;
           if (activateEvent.key !== "Enter" && activateEvent.key !== " ") return;
           activateEvent.preventDefault();
           activateEvent.stopPropagation();
