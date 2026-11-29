@@ -25,7 +25,8 @@
        box scroll vertically. `auto` draws no bar while the content fits
        (short-content appearance is unchanged) and keeps focus scrolling
        working for controls below the fold. */
-    overflow: hidden auto;
+    overflow-x: hidden;
+    overflow-y: auto;
     border-radius: var(--radius-lg);
 }
 
