@@ -29,7 +29,7 @@ test('resetPollComposerDefaults names both starter poll option inputs', () => {
 });
 
 test('addPollOptionRow names newly added poll option inputs', () => {
-    const w = around(INIT, 'poll-option-input');
+    const w = around(INIT, 'input.maxLength = 120;');
     assert.ok(w.includes('input.placeholder = `Option ${currentCount + 1}`;'),
         'the placeholder hint is preserved');
     assert.ok(w.includes('input.setAttribute("aria-label", `Poll option ${currentCount + 1}`);'),

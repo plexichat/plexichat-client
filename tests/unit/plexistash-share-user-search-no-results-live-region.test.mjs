@@ -48,7 +48,7 @@ function setup() {
     const dialog = host.querySelector('[role="dialog"]');
     return {
         host,
-        results: dialog.querySelector('#plexistash-share-results'),
+        results: dialog.querySelector('.plexistash-share-results'),
         search: dialog.querySelector('.plexistash-share-searchrow input'),
     };
 }

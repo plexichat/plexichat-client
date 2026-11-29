@@ -57,7 +57,7 @@ function setup() {
     return {
         host,
         dialog,
-        results: dialog.querySelector('#plexistash-share-results'),
+        results: dialog.querySelector('.plexistash-share-results'),
         search: dialog.querySelector('.plexistash-share-searchrow input'),
     };
 }

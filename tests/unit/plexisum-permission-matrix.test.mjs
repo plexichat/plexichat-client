@@ -119,7 +119,10 @@ test('permission matrix dialog is accessible, focus-trapped and supports link sh
 test('share panel exposes the permission matrix entry point', async () => {
   const { root, api } = makeCtx();
   await api.openSharePanel();
-  const panel = root.querySelector('[aria-label="Share workbook"]');
-  assert.ok(panel);
+  const panel = Array.from(root.querySelectorAll('[role="dialog"]')).find((p) => {
+    const labelId = p.getAttribute('aria-labelledby');
+    return labelId && p.querySelector(`#${labelId}`)?.textContent.trim() === 'Share workbook';
+  });
+  assert.ok(panel, 'the share dialog is named by its visible heading');
   assert.ok(panel.querySelector('.plexisum-open-matrix'), 'matrix button rendered in share panel');
 });

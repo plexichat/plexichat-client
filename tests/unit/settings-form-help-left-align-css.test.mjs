@@ -43,7 +43,7 @@ test('settings cards really use form-help for descriptive text', () => {
     const end = html.indexOf('</section>', start);
     assert.ok(end > start, 'applications section is not closed');
     const section = html.slice(start, end);
-    assert.match(section, /<p class="form-help">The name of your application/,
+    assert.match(section, /<p class="form-help"(?:\s[^>]*)?>The name of your application/,
         'application-name guidance uses form-help');
     assert.match(section, /<p class="form-help" style="margin-top:8px;">Keep your token secret/,
         'bot-token guidance uses form-help');

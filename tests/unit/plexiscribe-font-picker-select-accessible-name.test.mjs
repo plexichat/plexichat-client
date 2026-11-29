@@ -31,9 +31,9 @@ test('plexiscribe font picker select exists as a ribbon font control', () => {
 
 test('the font picker select has an explicit programmatic accessible name', () => {
     const block = fontPickerBlock();
-    assert.match(block, /aria-label:\s*"Font"/,
+    assert.match(block, /["']aria-label["']:\s*"Font"/,
         'aria-label names the <select> instead of relying only on title');
-    assert.doesNotMatch(block, /aria-label:\s*"\s*"/, 'aria-label is never empty');
+    assert.doesNotMatch(block, /["']aria-label["']:\s*"\s*"/, 'aria-label is never empty');
 });
 
 test('the existing title fallback is preserved', () => {

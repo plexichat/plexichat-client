@@ -87,8 +87,8 @@ test('drop state is announced by a persistent polite role=status region', () => 
 test('the visual overlay stays aria-hidden so the hint is announced once', () => {
   assert.match(uploadSource, /dropOverlay\.setAttribute\('aria-hidden', 'true'\)/);
   assert.match(uploadSource, /function ensureDropAnnouncer\(\)/);
-  assert.match(uploadSource, /ensureDropAnnouncer\(\)\.textContent = 'Drop files or folders to upload to Stash'/);
-  assert.match(uploadSource, /dropAnnouncer\.textContent = ''/);
+  assert.match(uploadSource, /setDropAnnouncement\(ensureDropAnnouncer\(\), 'Drop files or folders to upload to Stash'\)/);
+  assert.match(uploadSource, /setDropAnnouncement\(dropAnnouncer, ''\)/);
 });
 
 test('the live hint is visually hidden without display:none', () => {
