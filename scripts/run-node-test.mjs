@@ -15,10 +15,12 @@
  *      inherited by every `node --test` worker process, so each test file is
  *      capped individually, on every platform (including Windows).
  *   2. on POSIX, adds an OS-level `ulimit -v` backstop for native/external
- *      allocations that the V8 heap cap cannot see. The default is 8 GiB:
+ *      allocations that the V8 heap cap cannot see. The default is 16 GiB:
  *      a single happy-dom Window reserves ~1.5 GiB of virtual address space
- *      here, so a 2 GiB limit would reject legitimate tests. Override with
- *      PLEXICHAT_TEST_VMEM_KB if a job needs a different ceiling.
+ *      here, and sqlite-wasm reserves a 2 GiB WebAssembly.Memory on top of
+ *      Node's own address-space reservations, so an 8 GiB ceiling rejects
+ *      legitimate WASM-backed tests. Override with PLEXICHAT_TEST_VMEM_KB if
+ *      a job needs a different ceiling.
  *
  * Windows has no `ulimit`, so only the V8 cap applies there; set NODE_OPTIONS
  * yourself if you also need an OS-level limit.
@@ -29,7 +31,7 @@
 import { spawnSync } from 'node:child_process';
 
 const HEAP_CAP = '--max-old-space-size=512';
-const VMEM_KB = Number(process.env.PLEXICHAT_TEST_VMEM_KB ?? 8388608);
+const VMEM_KB = Number(process.env.PLEXICHAT_TEST_VMEM_KB ?? 16777216);
 const existing = process.env.NODE_OPTIONS;
 const env = {
     ...process.env,
