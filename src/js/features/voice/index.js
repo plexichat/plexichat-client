@@ -72,6 +72,10 @@ export async function showVoiceRecorder() {
         const sendBtn = recorder.querySelector('#voice-rec-send-btn');
         sendBtn.disabled = false;
         let lastAnnouncedMinute = -1;
+        // The panel is a single reused node: without this, a second take
+        // opened showing the previous take's elapsed time until the first
+        // interval tick, while its accessible name already said 0 seconds.
+        timerEl.textContent = '0:00';
         timerEl.setAttribute('aria-label', 'Recording duration: 0 seconds');
         _voiceTimerInterval = setInterval(() => {
             const elapsed = Math.floor((Date.now() - _voiceStartTime) / 1000);
