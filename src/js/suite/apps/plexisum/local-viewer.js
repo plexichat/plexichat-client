@@ -260,6 +260,26 @@ export function mountLocalPlexisum(container, {
 
     
 
+    // Mutable state shared by every phase module. Declared before the
+    // keyboard and drag listeners so installSelectionDrag() captures the
+    // very same objects without a temporal-dead-zone reference.
+    const live = {
+        activeEdit: null,
+        selectedKeys: new Set(),
+        fillTargetKeys: new Set(),
+        dragState: null,
+        suppressClick: false,
+        fillDrag: null,
+        fillHandle: null,
+        saveTimer: null,
+        syncing: false,
+    };
+
+    // Composition root: the phase modules receive this context instead of
+    // closing over the mount scope, so each phase lives in its own file.
+    const api = {};
+    api.announce = (message, tone) => announcer.announce(message, tone);
+
     // ── keyboard navigation (selection moves when not editing) ───────────
     root.addEventListener('keydown', (event) => {
         const target = event.target;
@@ -335,23 +355,8 @@ export function mountLocalPlexisum(container, {
 
     
 
-    // Mutable state shared by every phase module.
-    const live = {
-        activeEdit: null,
-        selectedKeys: new Set(),
-        fillTargetKeys: new Set(),
-        dragState: null,
-        suppressClick: false,
-        fillDrag: null,
-        fillHandle: null,
-        saveTimer: null,
-        syncing: false,
-    };
-
     // Composition root: the phase modules receive this context instead of
     // closing over the mount scope, so each phase lives in its own file.
-    const api = {};
-    api.announce = (message, tone) => announcer.announce(message, tone);
     const ctx = {
         container,
         handle,
