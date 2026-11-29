@@ -161,7 +161,9 @@ const THEMES = [null, 'dark', 'light', 'midnight', 'abyss', 'forest', 'ocean', '
 test('active view toggle is a glyph control on the untouched selected tint wash', () => {
     const block = blockFor(css, SELECTOR);
     assert.match(block, /background:\s*var\(--surface-selected\)\s*;/, 'the wash is untouched');
-    assert.match(block, /box-shadow:\s*inset 0 -2px 0 currentColor\s*;/,
+    // CSS keywords are case-insensitive; stylelint normalises currentColor to
+    // currentcolor in the committed stylesheet. The cue assertion is unchanged.
+    assert.match(block, /box-shadow:\s*inset 0 -2px 0 currentColor\s*;/i,
         'the WCAG 1.4.1 non-colour cue is untouched');
     assert.ok(selectedWash('light').alpha > 0 && selectedWash('light').alpha <= 1,
         'wash alpha parsed from the live token');

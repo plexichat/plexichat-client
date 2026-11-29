@@ -70,7 +70,9 @@ test('selected and hover still share the original background-only fill', () => {
 
 test('active suggestion carries an inset left bar as a non-colour cue', () => {
     const active = blockFor(css, ".plexisum-formula-suggest-item[aria-selected='true']");
-    assert.equal(active.includes('box-shadow: inset 3px 0 0 currentColor;'), true,
+    // CSS keywords are case-insensitive; stylelint normalises currentColor to
+    // currentcolor in the committed stylesheet. The shape assertion is intact.
+    assert.equal(/box-shadow:\s*inset 3px 0 0 currentColor\s*;/i.test(active), true,
         'the persistent highlight must be marked by shape, not hue alone');
 });
 

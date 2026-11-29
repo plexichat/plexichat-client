@@ -81,7 +81,7 @@ test('active format button keeps its original colour tokens (no restyle)', () =>
 
 test('active format button carries an inset bottom bar as a non-colour cue', () => {
     assert.equal(
-        ruleFor(css, '.plexisum-format-btn.is-active').includes('box-shadow: inset 0 -2px 0 currentColor;'),
+        /box-shadow:\s*inset 0 -2px 0 currentColor\s*;/i.test(ruleFor(css, '.plexisum-format-btn.is-active')),
         true,
         'the persistent on state must be marked by shape, not hue alone',
     );

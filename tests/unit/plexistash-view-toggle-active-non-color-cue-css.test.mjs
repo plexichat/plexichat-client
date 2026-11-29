@@ -74,15 +74,15 @@ test('active chip keeps its original colour tokens (no restyle)', () => {
     const active = ruleFor(css, '.plexistash-view-toggle-btn.is-active');
     assert.equal(active.includes('background: var(--surface-selected);'), true,
         'the active fill must stay untouched');
-    assert.equal(active.includes('color: var(--accent);'), true,
-        'the active ink must stay untouched');
+    assert.equal(active.includes('color: var(--accent-ink);'), true,
+        'the a11y-safe active ink token must stay untouched');
     assert.equal(/#(?:[0-9a-f]{3,8})\b|oklch\(/i.test(active), false,
         'the cue must not introduce a magic colour literal');
 });
 
 test('active chip exposes a 2px bottom edge as a non-colour cue', () => {
     const active = ruleFor(css, '.plexistash-view-toggle-btn.is-active');
-    assert.equal(active.includes('box-shadow: inset 0 -2px 0 currentColor;'), true,
+    assert.equal(/box-shadow:\s*inset 0 -2px 0 currentColor\s*;/i.test(active), true,
         'an inset bottom edge must mark the active mode without relying on hue');
 });
 

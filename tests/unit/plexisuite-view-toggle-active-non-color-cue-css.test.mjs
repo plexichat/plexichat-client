@@ -83,7 +83,9 @@ test('active chip keeps its original colour tokens (no restyle)', () => {
 
 test('active chip exposes a 2px bottom edge as a non-colour cue', () => {
     const active = ruleFor(css, '.plexisuite-view-toggle-btn.is-active');
-    assert.equal(active.includes('box-shadow: inset 0 -2px 0 currentColor;'), true,
+    // CSS keywords are case-insensitive; stylelint normalises currentColor to
+    // currentcolor in the committed stylesheet. The cue assertion is unchanged.
+    assert.equal(/box-shadow:\s*inset 0 -2px 0 currentColor\s*;/i.test(active), true,
         'an inset bottom edge must mark the active mode without relying on hue');
 });
 

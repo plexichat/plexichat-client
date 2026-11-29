@@ -45,7 +45,9 @@ function ruleFor(selector) {
 
 const ACTIVE = '.server-settings-nav .settings-tab.active';
 const BASE = '.server-settings-nav .settings-tab';
-const CUE = 'box-shadow: inset 3px 0 0 currentColor;';
+// CSS keywords are ASCII case-insensitive; stylelint normalises currentColor
+// to currentcolor in the committed stylesheet. The cue itself is unchanged.
+const CUE = /box-shadow:\s*inset 3px 0 0 currentColor\s*;/i;
 
 test('the committed base nav link had no non-colour cue (non-vacuity)', () => {
     const base = ruleFor(BASE);
@@ -67,7 +69,7 @@ test('active nav link keeps its original colour tokens', () => {
 });
 
 test('active nav link carries an inset left bar as a non-colour cue', () => {
-    assert.equal(ruleFor(ACTIVE).includes(CUE), true,
+    assert.equal(CUE.test(ruleFor(ACTIVE)), true,
         'a 3px inset bar marks the current section by shape, not hue');
 });
 
@@ -78,7 +80,7 @@ test('the cue is scoped to the active link only', () => {
         'hover must not reuse the selection cue');
     assert.equal(ruleFor('.server-settings-nav .settings-tab.danger').includes('box-shadow'), false,
         'the danger link must not carry the cue');
-    const occurrences = css.split(CUE).length - 1;
+    const occurrences = css.match(new RegExp(CUE.source, 'gi'))?.length ?? 0;
     assert.equal(occurrences, 1, 'exactly one rule carries the bar (the active link)');
 });
 

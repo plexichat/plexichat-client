@@ -57,7 +57,7 @@ test('base voice button has no border or shape cue to fall back on', () => {
 test('active voice mode carries an inset bottom bar as a non-colour cue', () => {
     assert.match(
         blockFor('.voice-btn.active'),
-        /box-shadow:\s*inset 0 -2px 0 currentColor\s*;/,
+        /box-shadow:\s*inset 0 -2px 0 currentColor\s*;/i,
         'the persistent on state must be marked by shape, not hue alone',
     );
 });
