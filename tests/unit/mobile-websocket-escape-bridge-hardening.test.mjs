@@ -96,11 +96,14 @@ function sanitizeImports(source) {
 }
 
 const MOBILE = resolve(CLIENT, 'src/js/mobile.js');
+const MOBILE_MARKUP = resolve(CLIENT, 'src/js/ui/mobile-server-markup.js');
 const WEBSOCKET = resolve(CLIENT, 'src/js/websocket.js');
 
-test('mobile.js and websocket.js use static sanitize.js imports, never the mutable bridge', () => {
+test('mobile and websocket sinks use static sanitize.js imports, never the mutable bridge', () => {
   const cases = [
-    { file: MOBILE, need: ['escapeHtml', 'escapeAttribute'] },
+    // mobile.js delegates the server-grid innerHTML sink to this helper, so
+    // the static escapers are pinned there rather than on mobile.js itself.
+    { file: MOBILE_MARKUP, need: ['escapeHtml', 'escapeAttribute'] },
     { file: WEBSOCKET, need: ['escapeHtml', 'sanitizeUrl'] },
   ];
   const offenders = [];
@@ -115,6 +118,12 @@ test('mobile.js and websocket.js use static sanitize.js imports, never the mutab
     }
   }
   assert.deepEqual(offenders, [], `escape-bridge regressions:\n${offenders.join('\n')}`);
+
+  // mobile.js must keep routing the grid through the hardened markup helper.
+  const mobileSrc = readFileSync(MOBILE, 'utf8');
+  assert.ok(mobileSrc.includes('buildMobileServerGridMarkup')
+    && mobileSrc.includes('mobile-server-markup.js'),
+    'mobile.js must statically use the hardened grid markup helper');
 
   // Self-test: the detector must actually flag the old shape.
   const bad = 'x.innerHTML = window.escapeHtml(v) + window["sanitizeUrl"](u);';

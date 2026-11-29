@@ -26,7 +26,7 @@ test('print document escapes shared-sheet content with a clobbered escape bridge
   const html = buildPrintDocument({
     title: XSS,
     header: `Q3 ${XSS}`,
-    pages: [{ rows: [[XSS, 'plain']] }],
+    pages: [{ rows: [[XSS, 'Qty'], ['plain', '1']] }],
     footerFor: () => XSS,
   });
 
