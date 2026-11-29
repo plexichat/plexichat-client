@@ -7,8 +7,8 @@
 export function createScrollSyncCoalescer(mirror, raf) {
   var schedule = (typeof raf === 'function')
     ? raf
-    : (typeof requestAnimationFrame === 'function'
-      ? requestAnimationFrame
+    : (typeof globalThis.requestAnimationFrame === 'function'
+      ? globalThis.requestAnimationFrame.bind(globalThis)
       : (cb) => setTimeout(cb, 0));
   var frame = null;
   var pending = null;

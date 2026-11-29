@@ -7,8 +7,8 @@
 export function createScrollRefresher(refresh, raf) {
   var schedule = (typeof raf === 'function')
     ? raf
-    : (typeof requestAnimationFrame === 'function'
-      ? requestAnimationFrame
+    : (typeof globalThis.requestAnimationFrame === 'function'
+      ? globalThis.requestAnimationFrame.bind(globalThis)
       : (cb) => setTimeout(cb, 0));
   var frame = null;
   return function scheduleScrollRefresh() {
