@@ -45,28 +45,66 @@ test('one prepareFetch costs one parse (was three) and repeats are free', () => 
         'repeated identical requests must never re-run the parser');
 });
 
-test('before/after: memoized gate is materially cheaper than uncached parsing', (t) => {
+test('before/after: memoized gate avoids all repeated parser work', (t) => {
     fresh();
     const rounds = 4000;
 
-    // "Before": the original work — full WHATWG parse on every call.
-    let h = globalThis.process.hrtime.bigint();
-    for (let i = 0; i < rounds; i += 1) parseUrlUncached(TARGET, BASE);
-    const beforeMs = Number(globalThis.process.hrtime.bigint() - h) / 1e6;
-    const beforeComputations = getUrlParseMemoStats().computations; // uncached path never memoizes
+    // Count real WHATWG parser work instead of wall-clock time: comparing two
+    // timing loops was noisy under load and used to fail even though the
+    // memoized path did far less work. Instrument the URL constructor only
+    // while the two loops run, then restore it before any assertion so no
+    // other code observes the wrapper.
+    const NativeURL = globalThis.URL;
+    let constructions = 0;
+    let beforeConstructions = 0;
+    let afterConstructions = 0;
+    let beforeComputations = 0;
+    let afterWarmComputations = 0;
+    let afterComputations = 0;
+    let afterAllSafe = true;
+    try {
+        globalThis.URL = class CountingURL extends NativeURL {
+            constructor(...args) {
+                super(...args);
+                constructions += 1;
+            }
+        };
 
-    // "After": identical validation through the memoized gate.
-    isSafeSameOriginUrl(TARGET, { base: BASE }); // warm once
-    const afterWarmComputations = getUrlParseMemoStats().computations;
-    h = globalThis.process.hrtime.bigint();
-    for (let i = 0; i < rounds; i += 1) isSafeSameOriginUrl(TARGET, { base: BASE });
-    const afterMs = Number(globalThis.process.hrtime.bigint() - h) / 1e6;
+        // "Before": the original work — a full URL pair parse on every call.
+        for (let i = 0; i < rounds; i += 1) parseUrlUncached(TARGET, BASE);
+        beforeConstructions = constructions;
+        beforeComputations = getUrlParseMemoStats().computations; // uncached path never memoizes
+        constructions = 0;
 
-    t.diagnostic(`before ${beforeMs.toFixed(2)}ms vs after ${afterMs.toFixed(2)}ms ` +
-        `over ${rounds} validations; parse computations ${beforeComputations} -> ${afterWarmComputations}`);
-    assert.equal(afterWarmComputations, 1);
-    assert.ok(afterMs < beforeMs,
-        `memoized gate (${afterMs.toFixed(2)}ms) should beat uncached parsing (${beforeMs.toFixed(2)}ms)`);
+        // "After": identical validation through the memoized gate.
+        if (!isSafeSameOriginUrl(TARGET, { base: BASE })) afterAllSafe = false;
+        afterWarmComputations = getUrlParseMemoStats().computations;
+        for (let i = 0; i < rounds; i += 1) {
+            if (!isSafeSameOriginUrl(TARGET, { base: BASE })) afterAllSafe = false;
+        }
+        afterComputations = getUrlParseMemoStats().computations;
+        afterConstructions = constructions;
+    } finally {
+        globalThis.URL = NativeURL;
+    }
+
+    t.diagnostic(`before/after over ${rounds} validations: ${beforeConstructions} -> ` +
+        `${afterConstructions} URL constructions; parse computations ` +
+        `${beforeComputations} -> ${afterWarmComputations}`);
+
+    // Structural perf guarantee, independent of machine speed or load: the
+    // uncached path parses a fresh pair per validation while the memoized path
+    // parses once for all identical calls.
+    assert.equal(beforeComputations, 0, 'the uncached baseline must not use the memo');
+    assert.equal(beforeConstructions, rounds * 2,
+        'the uncached path must construct a fresh URL pair on every validation');
+    assert.equal(afterAllSafe, true, 'memoized hits must return the same decision');
+    assert.equal(afterWarmComputations, 1, 'warming the memo must parse the target once');
+    assert.equal(afterComputations, 1, 'memoized hits must never re-run the parser');
+    assert.equal(afterConstructions, 2, 'memoized hits must not construct URL objects');
+    assert.ok(afterConstructions * 100 <= beforeConstructions,
+        `memoized gate (${afterConstructions} URL constructions) should avoid ` +
+        `essentially all parser work vs uncached (${beforeConstructions})`);
 });
 
 test('cache is bounded and evicts LRU under a stream of unique urls', () => {
