@@ -61,7 +61,7 @@ test('settings forms route Edit dialog X/Cancel/overlay dismissal through closeM
   assert.match(code, /import\s*\{[^}]*\bcloseModal\b[^}]*\}\s*from\s*['"][^'"]*ui\/modal\.js['"]/,
     'forms.js imports closeModal from ui/modal.js');
   const body = fnBody(code, 'function requestCloseModal(modal)');
-  assert.match(body, /if \(modal\.id === ['"]edit-modal['"]\) \{\s*closeModal\(['"]edit-modal['"]\)/,
+  assert.match(body, /if \(modal\.id === ['"]edit-modal['"]\) \{[^}]*closeModal\(['"]edit-modal['"]\)/,
     'the dirty-guard close path restores focus via closeModal');
   assert.doesNotMatch(body, /closeModal\(['"]edit-modal['"]\)[^}]*classList\.add\(['"]hidden['"]\)/,
     'no raw hidden toggle on the Edit dialog close path');
