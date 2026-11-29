@@ -620,7 +620,8 @@
      Geometry only: colours, sizes, padding and segment set are
      unchanged. */
   flex-wrap: wrap;
-  gap: var(--space-xs) var(--space-md);
+  row-gap: var(--space-xs);
+  column-gap: var(--space-md);
   padding: 4px 16px;
   border-top: 1px solid var(--border-strong);
   background: var(--bg-secondary);

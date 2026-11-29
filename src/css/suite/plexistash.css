@@ -16,7 +16,8 @@
        single line. Geometry only: colours, type, padding and the segment set
        are unchanged. */
     flex-wrap: wrap;
-    gap: var(--space-xs, 6px) var(--space-xs, 6px);
+    row-gap: var(--space-xs, 6px);
+    column-gap: var(--space-xs, 6px);
     min-width: 0;
 }
 
@@ -908,7 +909,8 @@
        whenever they fit; each labelled segment stays a single line. Geometry
        only: colours, type, padding and the segment set are unchanged. */
     flex-wrap: wrap;
-    gap: var(--space-xs) var(--space-3);
+    row-gap: var(--space-xs);
+    column-gap: var(--space-3);
     padding: 6px 12px;
     border-bottom: 1px solid var(--border);
     background: var(--accent-soft);
@@ -924,7 +926,8 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: var(--space-3xs) var(--space-3xs);
+    row-gap: var(--space-3xs);
+    column-gap: var(--space-3xs);
 }
 
 /* Keep each header segment atomic while the two rows wrap (geometry only). */
@@ -1252,7 +1255,8 @@
        the segments fit; each labelled segment stays a single line.
        Geometry only: colours, type, padding and the segment set are intact. */
     flex-wrap: wrap;
-    gap: var(--space-xs) var(--space-3);
+    row-gap: var(--space-xs);
+    column-gap: var(--space-3);
     padding: 10px 12px;
     border-bottom: 1px solid var(--border);
     background: var(--bg-secondary);
@@ -1292,7 +1296,8 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: var(--space-xs) var(--space-xs);
+    row-gap: var(--space-xs);
+    column-gap: var(--space-xs);
     margin-left: auto;
 }
 
@@ -1341,7 +1346,8 @@
        a single line. Geometry only: colours, type, padding and the segment
        set are unchanged. */
     flex-wrap: wrap;
-    gap: var(--space-xs) var(--space-xs);
+    row-gap: var(--space-xs);
+    column-gap: var(--space-xs);
     padding: 3px;
     border: 1px solid var(--border);
     border-radius: 999px;
