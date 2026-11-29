@@ -55,6 +55,12 @@ async function badgeWithTooltip() {
     await window.showMemberProfile({ user_id: USER, id: USER });
     const badge = document.querySelector('.profile-badge');
     assert.ok(badge, 'badge rendered');
+    // openModal() focuses the first focusable control, which is this badge, so
+    // the modal's own focus setup opens the tooltip before the test starts.
+    // Close it to establish a genuine at-rest state, and keep every assertion
+    // scalar so a regression reads as a boolean instead of a DOM deep-diff
+    // (which blows the V8 heap on happy-dom element graphs).
+    badge.dispatchEvent(new window.Event('focusout', { bubbles: true }));
     return badge;
 }
 
@@ -82,7 +88,7 @@ test('aria-describedby never points at a missing tier-limits tooltip node', asyn
         .split(/\s+/).includes('tier-limits-tooltip');
 
     // At rest no tooltip node exists, so no static reference may dangle.
-    assert.equal(document.getElementById('tier-limits-tooltip'), null, 'no tooltip at rest');
+    assert.equal(document.getElementById('tier-limits-tooltip') === null, true, 'no tooltip at rest');
     assert.equal(refsTooltip(), false, 'no dangling reference at rest');
 
     // Once the tooltip exists, the link is live.
@@ -92,7 +98,7 @@ test('aria-describedby never points at a missing tier-limits tooltip node', asyn
 
     // Hiding removes the link and the node together.
     badge.dispatchEvent(new window.Event('focusout', { bubbles: true }));
-    assert.equal(document.getElementById('tier-limits-tooltip'), null, 'tooltip removed on hide');
+    assert.equal(document.getElementById('tier-limits-tooltip') === null, true, 'tooltip removed on hide');
     assert.equal(refsTooltip(), false, 'link removed with the node');
 });
 
@@ -102,7 +108,7 @@ test('focusing the badge opens the tooltip and focusout closes it', async () => 
     assert.ok(document.getElementById('tier-limits-tooltip'), 'focus opens the tooltip');
 
     badge.dispatchEvent(new window.Event('focusout', { bubbles: true }));
-    assert.equal(document.getElementById('tier-limits-tooltip'), null, 'leaving focus hides the tooltip');
+    assert.equal(document.getElementById('tier-limits-tooltip') === null, true, 'leaving focus hides the tooltip');
 });
 
 test('document Escape dismisses the tier-limits tooltip', async () => {
@@ -112,7 +118,7 @@ test('document Escape dismisses the tier-limits tooltip', async () => {
     assert.ok(tip);
 
     escapeFromDocument();
-    assert.equal(document.getElementById('tier-limits-tooltip'), null,
+    assert.equal(document.getElementById('tier-limits-tooltip') === null, true,
         'Escape dismisses without moving focus or pointer');
 });
 
@@ -121,5 +127,5 @@ test('hover still works and is dismissed by Escape', async () => {
     badge.dispatchEvent(new window.Event('mouseenter'));
     assert.ok(document.getElementById('tier-limits-tooltip'));
     escapeFromDocument();
-    assert.equal(document.getElementById('tier-limits-tooltip'), null);
+    assert.equal(document.getElementById('tier-limits-tooltip') === null, true);
 });
