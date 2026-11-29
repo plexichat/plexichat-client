@@ -72,6 +72,8 @@ export function createErrorState(options = {}) {
         detailsPre = pre;
     }
 
+    let currentError = error;
+
     let retry = null;
     let handleRetry = null;
     if (retryLabel) {
@@ -80,13 +82,11 @@ export function createErrorState(options = {}) {
         retry.className = 'btn btn-secondary pcx-error-state-retry';
         retry.textContent = retryLabel;
         if (typeof onRetry === 'function') {
-            handleRetry = (event) => onRetry(error, event);
+            handleRetry = (event) => onRetry(currentError, event);
             retry.addEventListener('click', handleRetry);
         }
         root.appendChild(retry);
     }
-
-    let currentError = error;
 
     root.getError = () => currentError;
     root.retry = retry;
