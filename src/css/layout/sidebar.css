@@ -44,6 +44,12 @@
 /* Squircle morphs to a circle on hover — playful, dynamic affordance */
 .server-item:hover {
     border-radius: var(--radius-full);
+
+    /* The squircle corner shape must not survive the morph: a squircle at a
+       50% radius is a superellipse, not a circle. Reset `corner-shape` to its
+       `round` initial value so `--radius-full` yields a true circle on hover
+       (including the theme-next topbar, whose hover rule only changes radius). */
+    corner-shape: round;
     transform: scale(1.06);
     color: var(--text-primary);
     background: var(--surface-active);
@@ -121,6 +127,10 @@
     color: var(--text-muted);
     border: 1px dashed var(--border-strong);
     border-radius: var(--sq-lg);
+
+    /* A busy tile keeps its resting squircle even while hovered - the hover
+       reset above must not turn it into a round-cornered square. */
+    corner-shape: var(--corner-smoothing);
     box-shadow: none;
     cursor: not-allowed;
     transform: none;
