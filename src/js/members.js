@@ -13,6 +13,7 @@ import {
     memberItemTabIndex,
     setMemberListTabStops,
 } from './ui/member-list-tabindex.js';
+import { resolveMemberActiveRowIndex } from './ui/member-list-tabindex.js';
 // The members sidebar header is retained from app.html; its painted count
 // and accessible name/live semantics are rewritten together on every render.
 import { syncMembersHeaderCount } from './members-header-count-aria.js';
@@ -410,8 +411,10 @@ function renderMembersList(serverId) {
 
     // UX-145: derive the active flag once per render from the retained
     // member id (null -> first member row) instead of tabIndex 0 on all.
-    const activeRowIndex = rows.findIndex((row) => row.type === 'member'
-        && (activeMemberId === null || memberRowId(row.member) === activeMemberId));
+    // A retained id from a previous roster (server/account switch or a member
+    // who left) can be absent here; the resolver falls back to the first member
+    // row so the mounted list always keeps one keyboard entry point.
+    const activeRowIndex = resolveMemberActiveRowIndex(rows, activeMemberId, memberRowId);
     const rowIndexById = new Map(rows.map((row, index) => [row, index]));
 
     // An empty roster used to fall through to BoundedList.render([], ...),

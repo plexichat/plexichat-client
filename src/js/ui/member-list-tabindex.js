@@ -37,3 +37,31 @@ export function setMemberListTabStops(rows, activeIndex = 0) {
     });
     return target;
 }
+
+/**
+ * Index of the member row that should own the list's sole tab stop.
+ *
+ * `activeMemberId` is retained across roster re-renders so a focus/selection
+ * survives presence updates, but it is not scoped to a server: after a
+ * server/account switch (or when the active member leaves) the id is absent
+ * from the new rows. The old `findIndex` then returned -1, every mounted row
+ * got tabIndex -1, and the roster had no keyboard entry point at all. A stale
+ * or absent id now falls back to the first member row, the same default as a
+ * null id.
+ *
+ * @param {Array<{type?: string, member?: object}>} rows full ordered row model
+ * @param {string|null} [activeId] retained active member id
+ * @param {(member: object) => string} [idOf] optional id extractor
+ * @returns {number} index of the active member row, or -1 with no member rows
+ */
+export function resolveMemberActiveRowIndex(rows, activeId = null, idOf = null) {
+  const list = Array.isArray(rows) ? rows : [];
+  const firstMember = list.findIndex((row) => row && row.type === 'member');
+  if (activeId == null) return firstMember;
+  const getId = typeof idOf === 'function'
+    ? idOf
+    : (member) => String(member?.user_id ?? member?.id ?? '');
+  const match = list.findIndex((row) => row && row.type === 'member'
+    && getId(row.member) === String(activeId));
+  return match >= 0 ? match : firstMember;
+}
