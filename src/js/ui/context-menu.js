@@ -170,8 +170,16 @@ const ContextMenu = {
     _activateRow(row) {
         const itemIndex = Number.parseInt(row?.dataset?.itemIndex, 10);
         const resolved = Number.isInteger(itemIndex) ? this._currentItems?.[itemIndex] : undefined;
-        if (resolved && resolved.handler) resolved.handler();
+        // Close the menu and hand focus back to its opener BEFORE running the
+        // action. Message/member/channel actions routinely open a dialog
+        // (Bookmark, Forward, Report, Pinned messages ...), and openModal()
+        // captures document.activeElement as that dialog's opener. Running the
+        // handler first meant it captured the now-hidden menu row: closing the
+        // dialog then tried to restore focus to a stale, CSS-hidden menuitem
+        // instead of the control the user actually invoked the menu from.
+        // Resolve the handler against _currentItems first, then hide, then run.
         this.hide();
+        if (resolved && resolved.handler) resolved.handler();
     },
 
     /**
