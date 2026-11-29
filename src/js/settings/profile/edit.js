@@ -54,8 +54,8 @@ export function showEditModal(field) {
     const autocompleteByField = {
         username: 'username',
         email: 'email',
-        password: 'new-password',
-        '2fa-password': 'current-password',
+        password: 'new-password', // pragma: allowlist secret
+        '2fa-password': 'current-password', // pragma: allowlist secret
     };
     const autocompleteToken = autocompleteByField[field];
     if (autocompleteToken) input.setAttribute('autocomplete', autocompleteToken);
