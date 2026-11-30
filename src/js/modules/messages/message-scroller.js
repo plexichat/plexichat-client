@@ -14,12 +14,28 @@ window.MessageScroller = window.MessageScroller || (function() {
             const container = list?.closest(".messages-container") || list?.parentElement;
             if (!container) return;
 
+            // Stop bottom-follow work left over from an earlier force=true
+            // call. Without this, a pending doScroll (100/500ms) or a still
+            // observing ResizeObserver fires after a saved-offset restore and
+            // snaps the reader back to the bottom, losing their place.
+            const cancelBottomFollow = () => {
+                if (container._scrollResizeObserver) {
+                    container._scrollResizeObserver.disconnect();
+                    container._scrollResizeObserver = null;
+                }
+                if (Array.isArray(container._scrollPinTimers)) {
+                    for (const timer of container._scrollPinTimers) clearTimeout(timer);
+                    container._scrollPinTimers = null;
+                }
+            };
+
             // A finite number means "restore the reader's saved offset", not
             // "pin to the bottom". A channel switch passes the offset captured
             // when leaving that channel so returning does not lose the reader's
-            // place. No bottom-stick ResizeObserver in this path: restoring a
-            // position above the bottom must not be dragged back down.
+            // place. Cancel any bottom-stick work first: restoring a position
+            // above the bottom must not be dragged back down.
             if (typeof force === 'number' && Number.isFinite(force)) {
+                cancelBottomFollow();
                 const target = Math.max(0, force);
                 requestAnimationFrame(() => { container.scrollTop = target; });
                 return;
@@ -32,16 +48,17 @@ window.MessageScroller = window.MessageScroller || (function() {
             requestAnimationFrame(doScroll);
 
             if (force) {
-                if (container._scrollResizeObserver) {
-                    container._scrollResizeObserver.disconnect();
-                }
+                cancelBottomFollow();
 
-                setTimeout(() => {
+                // Track the teardown timer too so a numeric restore can cancel
+                // it; the restore already disconnects the observer itself.
+                const pinTimers = [];
+                pinTimers.push(setTimeout(() => {
                     if (container._scrollResizeObserver) {
                         container._scrollResizeObserver.disconnect();
                         container._scrollResizeObserver = null;
                     }
-                }, 5000);
+                }, 5000));
 
                 container._scrollResizeObserver = new ResizeObserver(() => {
                     if (this.isNearBottom(container, 200)) {
@@ -49,8 +66,9 @@ window.MessageScroller = window.MessageScroller || (function() {
                     }
                 });
                 container._scrollResizeObserver.observe(list);
-                setTimeout(doScroll, 100);
-                setTimeout(doScroll, 500);
+                pinTimers.push(setTimeout(doScroll, 100));
+                pinTimers.push(setTimeout(doScroll, 500));
+                container._scrollPinTimers = pinTimers;
             }
         },
 
