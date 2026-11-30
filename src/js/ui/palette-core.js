@@ -329,6 +329,11 @@ export function createCommandPalette(options = {}) {
     empty.className = 'pcx-palette-empty';
     empty.textContent = 'No matching commands';
     empty.hidden = true;
+    // A persistent polite status region so a no-match query is announced to
+    // screen-reader users instead of only toggling a hidden div.
+    empty.setAttribute('role', 'status');
+    empty.setAttribute('aria-live', 'polite');
+    empty.setAttribute('aria-atomic', 'true');
 
     panel.append(crumbs, input, list, empty);
     root.append(backdrop, panel);
@@ -458,6 +463,9 @@ export function createCommandPalette(options = {}) {
         }
 
         empty.hidden = visible.length > 0;
+        // Clear stale "no results" text while hidden so the live region does
+        // not re-announce an old message on the next render.
+        empty.textContent = visible.length > 0 ? '' : 'No matching commands';
         activeIndex = 0;
         updateActive();
     }
