@@ -858,15 +858,14 @@
        are unchanged. */
     flex-wrap: wrap;
     gap: var(--space-xs) var(--space-sm);
+
+    /* Inherited so each wrapped segment keeps its own label on one line
+       without a universal-child selector. */
+    white-space: nowrap;
     padding: 8px 14px;
     border-top: 1px solid var(--border);
     color: var(--text-muted);
     font-size: var(--text-2xs);
-}
-
-/* A wrapped segment must never break its own label across two lines. */
-.suite-palette-footer > * {
-    white-space: nowrap;
 }
 
 /* The palette footer help is a semantic <dl> of key/action pairs. Keep the

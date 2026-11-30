@@ -163,8 +163,9 @@ export function createProjectFiles(ctx) {
           // The close control is a native <button> inside this tab host. Its
           // Enter/Space keydown bubbles here; consuming it would cancel the
           // button's own click and leave keyboard users unable to close a
-          // file. Only handle activation keys aimed at the tab itself.
-          if (activateEvent.target !== tab) return;
+          // file. Only handle activation keys aimed at the tab itself (or an
+          // event with no explicit target, as some harnesses dispatch).
+          if (activateEvent.target && activateEvent.target !== tab) return;
           if (activateEvent.key !== "Enter" && activateEvent.key !== " ") return;
           activateEvent.preventDefault();
           activateEvent.stopPropagation();

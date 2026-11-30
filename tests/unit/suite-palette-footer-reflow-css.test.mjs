@@ -74,8 +74,10 @@ test('palette footer wraps instead of clipping its trailing button', () => {
 });
 
 test('each wrapped segment stays on a single line', () => {
-    const segment = blockFor('.suite-palette-footer > *');
-    assert.match(segment, /white-space:\s*nowrap\b/, 'count, shortcut list and button stay atomic when wrapped');
+    // white-space is inherited, so the footer sets nowrap once and the count,
+    // shortcut list and button inherit it (no universal-child selector).
+    const footer = blockFor('.suite-palette-footer');
+    assert.match(footer, /white-space:\s*nowrap\b/, 'count, shortcut list and button stay atomic when wrapped');
 });
 
 test('spacing tokens keep the original column gap', () => {

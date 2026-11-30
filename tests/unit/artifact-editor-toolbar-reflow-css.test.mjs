@@ -71,8 +71,10 @@ test('toolbar reflows segments onto token-spaced rows instead of clipping them',
 });
 
 test('each wrapped segment stays a single line', () => {
-    const seg = blockFor('.artifact-editor-toolbar > *');
-    assert.match(seg, /white-space:\s*nowrap\b/, 'labelled segments stay atomic');
+    // white-space is inherited, so the toolbar sets nowrap once and every
+    // labelled segment inherits it (no universal-child selector).
+    const bar = blockFor('.artifact-editor-toolbar');
+    assert.match(bar, /white-space:\s*nowrap\b/, 'labelled segments stay atomic');
 });
 
 test('spacing tokens resolve to the old column gap and the new row gap', () => {
@@ -108,6 +110,5 @@ test('live markup mounts the multi-segment toolbar inside a clipped modal', () =
 test('fix is geometry-only: no colour or type token changed', () => {
     const bar = blockFor('.artifact-editor-toolbar');
     assert.doesNotMatch(bar, /#[0-9a-fA-F]{3,8}\b/, 'no literal colour introduced');
-    const seg = blockFor('.artifact-editor-toolbar > *');
-    assert.doesNotMatch(seg, /font-|color:|background:/, 'segment rule is geometry-only');
+    assert.doesNotMatch(bar, /font-/, 'no type token introduced');
 });

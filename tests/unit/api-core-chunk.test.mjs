@@ -57,7 +57,20 @@ test('shared API modules are pinned to api-core, not absorbed by launcher-core',
 test('the Suite launcher split is preserved', () => {
     assert.equal(manualChunks(id('suite/launcher.js')), 'launcher-core');
     assert.equal(manualChunks(id('suite/launcher/router.js')), 'launcher-core');
-    assert.equal(manualChunks(id('suite/shared/search.js')), 'launcher-core');
+    // The leaf shared helpers imported synchronously by the chat shell are
+    // pinned to their own small chunk so the lazy launcher does not drag the
+    // whole Suite graph onto the chat critical path.
+    assert.equal(manualChunks(id('suite/shared/search.js')), 'suite-utils');
+    assert.equal(manualChunks(id('suite/shared/navigation.js')), 'suite-utils');
+    assert.equal(manualChunks(id('suite/shared/roving-tabindex.js')), 'suite-utils');
+    assert.equal(
+        manualChunks(id('suite/shared/download-filename.js')),
+        'suite-utils',
+    );
+    assert.equal(
+        manualChunks(id('suite/registry/app-manifests.js')),
+        'suite-utils',
+    );
     assert.equal(
         manualChunks(id('suite/apps/plexisum/formula-engine/functions/math.js')),
         'launcher-formulas',

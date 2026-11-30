@@ -73,14 +73,13 @@
        Geometry only: colours, type, padding and the segment set are intact. */
     flex-wrap: wrap;
     gap: var(--space-xs) var(--space-3);
+
+    /* Inherited so each wrapped segment keeps its own label on one line
+       without a universal-child selector. */
+    white-space: nowrap;
     padding: 10px 16px;
     border-bottom: 1px solid var(--border);
     background: var(--bg-secondary);
-}
-
-/* A wrapped segment must never break its own label across two lines. */
-.artifact-editor-toolbar > * {
-    white-space: nowrap;
 }
 
 .artifact-editor-field {
