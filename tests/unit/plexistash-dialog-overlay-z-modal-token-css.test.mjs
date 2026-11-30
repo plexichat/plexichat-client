@@ -12,8 +12,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 
-const GIT_DIR = '/root/code-plexichat/plexichat-client/.git';
-const WORK_TREE = '/root/code-plexichat/plexichat-client';
+const GIT_DIR = process.cwd() + '/.git';
+const WORK_TREE = process.cwd();
 const REF = process.env.UI188_CSS_REF || 'HEAD';
 const env = { ...process.env };
 delete env.GIT_DIR;

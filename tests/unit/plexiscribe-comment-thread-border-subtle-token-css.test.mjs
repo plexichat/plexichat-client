@@ -13,7 +13,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 
-const REPO = '/root/code-plexichat/plexichat-client';
+const REPO = process.cwd();
 const env = { ...process.env };
 delete env.GIT_DIR;
 delete env.GIT_WORK_TREE;

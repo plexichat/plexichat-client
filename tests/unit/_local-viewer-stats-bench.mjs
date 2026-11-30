@@ -8,7 +8,7 @@
 /* global process */
 import { pathToFileURL } from 'node:url';
 
-const REPO = '/root/code-plexichat/plexichat-client';
+const REPO = process.cwd();
 const mod = await import(
     pathToFileURL(REPO + '/src/js/suite/apps/plexisum/local-viewer/selection-stats.js').href
 );

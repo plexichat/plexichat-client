@@ -67,11 +67,17 @@ test('the mobile profile card stays height-bounded', () => {
 });
 
 test('the bounded profile card scrolls long content instead of clipping it', () => {
-    assert.match(card, /overflow-y:\s*auto\s*;/, 'bounded profile card must scroll vertically');
-    assert.match(card, /overflow-x:\s*hidden\s*;/, 'horizontal clip keeps the banner inside the rounded corners');
-    assert.doesNotMatch(card, /overflow:\s*hidden\s*;/, 'the all-axis clip that hid long content must be gone');
-    assert.equal((card.match(/overflow\s*:/g) || []).length, 0, 'no shorthand overflow left to override overflow-y');
-    assert.equal((card.match(/overflow-y\s*:/g) || []).length, 1, 'exactly one overflow-y declaration');
+    // stylelint folds the overflow-x/overflow-y longhands into the equivalent
+    // `overflow: <x> <y>` shorthand (x axis first). Validate the exact two-axis
+    // value rather than a formatting-specific longhand spelling.
+    const shorthand = card.match(/(?:^|[;\s])overflow:\s*([^;]+);/);
+    assert.ok(shorthand, 'bounded profile card must declare an overflow shorthand');
+    const axes = shorthand[1].trim().split(/\s+/);
+    assert.equal(axes.length, 2, 'overflow must set both axes explicitly (x then y)');
+    assert.equal(axes[0], 'hidden', 'horizontal clip keeps the banner inside the rounded corners');
+    assert.equal(axes[1], 'auto', 'bounded profile card must scroll vertically');
+    // A longhand after the shorthand would silently override that axis.
+    assert.doesNotMatch(card, /overflow-[xy]\s*:/, 'no overflow longhand may override the shorthand axes');
 });
 
 test('short-content geometry is unchanged', () => {
