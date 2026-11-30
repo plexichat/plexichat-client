@@ -346,6 +346,28 @@ export default defineConfig({
             return "artifact-adapters";
           }
 
+          // A handful of tiny, pure helpers under suite/shared/ and one
+          // manifest-data module are imported *synchronously* by the chat
+          // shell: app/init.js parses the deep-link hash, artifacts.js and
+          // message-ui.js use the debounce/search helpers, and message-ui.js
+          // uses the roving-focus helper. If they are left to fall through to
+          // the general launcher-core bucket below, Rollup turns the entire
+          // Suite launcher graph (core + sheets + workspace + formulas) into
+          // a static import of every chat page -- the lazy launcher keeps
+          // riding the chat critical path even though no Suite view is open.
+          // Pin just these leaf helpers to a small chunk so the launcher stays
+          // lazy on the chat path while the standalone Suite page still gets
+          // the same modules (now from this shared chunk).
+          if (
+            normalizedId.includes('/src/js/suite/shared/navigation.js') ||
+            normalizedId.includes('/src/js/suite/shared/search.js') ||
+            normalizedId.includes('/src/js/suite/shared/roving-tabindex.js') ||
+            normalizedId.includes('/src/js/suite/shared/download-filename.js') ||
+            normalizedId.includes('/src/js/suite/registry/app-manifests.js')
+          ) {
+            return 'suite-utils';
+          }
+
           // The Suite launcher is statically imported by both the app and
           // suite entries (and its refresh hook is reached from the Stash
           // uploader). As one chunk its local graph outgrew the 500 kB
