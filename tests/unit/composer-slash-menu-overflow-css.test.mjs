@@ -68,8 +68,20 @@ test('the composer no longer clips the popup and anchors it', () => {
 
 test('clipping stays scoped to the safe inner textarea', () => {
     const input = blockFor(css, '.composer-input');
-    assert.match(input, /overflow-x:\s*hidden\s*;/, 'inner horizontal clip preserved');
-    assert.match(input, /overflow-y:\s*auto\s*;/, 'inner vertical scroll preserved');
+
+    // stylelint folds the `overflow-x` / `overflow-y` longhands into the
+    // equivalent `overflow: <x> <y>` shorthand, x axis first. Validate the
+    // exact two-axis value (order and token count both matter) rather than
+    // demanding a formatting-specific longhand spelling.
+    const shorthand = input.match(/(?:^|[;\s])overflow:\s*([^;]+);/);
+    assert.ok(shorthand, '.composer-input must declare an overflow shorthand');
+    const axes = shorthand[1].trim().split(/\s+/);
+    assert.equal(axes.length, 2, 'overflow must set both axes explicitly (x then y)');
+    assert.equal(axes[0], 'hidden', 'inner horizontal clip preserved (overflow-x = hidden)');
+    assert.equal(axes[1], 'auto', 'inner vertical scroll preserved (overflow-y = auto)');
+
+    // A longhand after the shorthand would silently override that axis.
+    assert.doesNotMatch(input, /overflow-[xy]\s*:/, 'no overflow longhand may override the shorthand axes');
 });
 
 test('normal composer appearance tokens are untouched', () => {
