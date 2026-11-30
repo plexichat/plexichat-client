@@ -176,10 +176,29 @@ _updateVoiceUI() {
             voicePanel.classList.add('hidden');
         }
 
-        // Update channel list to show connected / joining state
+        // Update channel list to show connected / joining state. The row is a
+        // join/leave toggle, but its aria-label was static in the renderer
+        // ("voice channel <name>"), so a screen-reader user got no cue that the
+        // row was connected or joining while the sighted view changed colour.
+        // Mirror those states onto aria-pressed and the accessible name here,
+        // the same choke point that already paints the classes on every join,
+        // leave and state refresh.
         document.querySelectorAll('.channel-item.voice-channel').forEach(el => {
-            el.classList.toggle('connected', !!this.currentChannelId && el.dataset.channelId === this.currentChannelId);
-            el.classList.toggle('joining', joining && el.dataset.channelId === this._joiningChannelId);
+            const connected = !!this.currentChannelId && el.dataset.channelId === this.currentChannelId;
+            const joiningState = joining && el.dataset.channelId === this._joiningChannelId;
+            el.classList.toggle('connected', connected);
+            el.classList.toggle('joining', joiningState);
+            el.setAttribute('aria-pressed', String(connected));
+            // Cache the unadorned label once so repeated refreshes never stack
+            // state suffixes; a freshly rendered row has no cache and derives
+            // it from its creation-time label.
+            let base = el.dataset.voiceBaseLabel;
+            if (!base) {
+                base = (el.getAttribute('aria-label') || '')
+                    .replace(/, (connected|joining)$/, '') || 'Voice channel';
+                el.dataset.voiceBaseLabel = base;
+            }
+            el.setAttribute('aria-label', base + (connected ? ', connected' : joiningState ? ', joining' : ''));
         });
     },
 
