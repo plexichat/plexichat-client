@@ -79,9 +79,19 @@ export function createCommandPalette(options = {}) {
     list.setAttribute('role', 'listbox');
     list.setAttribute('aria-label', 'Commands');
 
+    // The empty state announces a no-match query, but a filtered list with
+    // results was silent about how many commands remained. Keep ONE polite
+    // live region for the result count (created here, not per render) so a
+    // screen reader learns when a typed query narrows or widens the list.
+    const count = document.createElement('div');
+    count.className = 'pcx-command-count pcx-sr-only';
+    count.setAttribute('role', 'status');
+    count.setAttribute('aria-live', 'polite');
+    count.setAttribute('aria-atomic', 'true');
+
     const content = document.createElement('div');
     content.className = 'pcx-command-palette-content';
-    content.append(search, list);
+    content.append(search, list, count);
 
     let visible = [];
     let activeIndex = 0;
@@ -160,6 +170,17 @@ return capped;
 var totalMatches = Number(visible.totalMatches) || visible.length;
 activeIndex = visible.findIndex(isSelectable);
         if (activeIndex < 0) activeIndex = 0;
+
+        // Mirror the visible result count into the persistent live region.
+        // Zero results are covered by the empty-state status below, so leave
+        // the count quiet there to avoid two announcements for one query.
+        // Only write on change so re-rendering an unchanged query cannot make
+        // assistive tech re-announce the same count.
+        const countText = visible.length
+            ? `${visible.length} command${visible.length === 1 ? '' : 's'}`
+            : '';
+        if (count.textContent !== countText) count.textContent = countText;
+
         list.textContent = '';
         optionElements = [];
 
