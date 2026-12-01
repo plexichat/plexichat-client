@@ -130,6 +130,15 @@ export async function showBookmarksModal(conversationId = null) {
                             } else if (row) {
                                 row.remove();
                             }
+                            // The empty state used to be painted only on the
+                            // initial list fetch. Removing the last saved item
+                            // rebuilt a zero-row bounded list and left a blank
+                            // panel with no explanation or next action. Show
+                            // the same cue the first empty fetch shows.
+                            if (!list.querySelector('.feature-list-item')) {
+                                window.BoundedList.dispose(list);
+                                list.innerHTML = '<div class="feature-empty">No bookmarks yet. Right-click a message to bookmark it.</div>';
+                            }
                             if (hadFocus) {
                                 const rows = list.querySelectorAll('.feature-list-item');
                                 const nextRow = rows[Math.min(Math.max(slot, 0), rows.length - 1)];
