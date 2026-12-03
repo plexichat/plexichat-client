@@ -25,9 +25,23 @@ stages:
 #
 # Release, timestamp and docker jobs opt out below, so a tag pipeline that is
 # mid-publish is never cancelled by an unrelated push.
+#
+# Pipeline shape (no extra runners; 4-slot shared pool with the backend repo):
+#   - merge_request_event: full gate (all tests, including e2e/bench/formula/nginx).
+#   - default branch / tag: full gate (release safety).
+#   - branch push with an open MR: skipped (the MR pipeline covers it).
+#   - branch push with no MR: fast feedback (lint, security, unit, supply/consistency,
+#     unit-only perf gate). Heavy tests still run on the MR before merge.
 workflow:
   auto_cancel:
     on_new_commit: interruptible
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_TAG'
+    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS'
+      when: never
+    - if: '$CI_COMMIT_BRANCH'
 
 default:
   interruptible: true
@@ -186,6 +200,16 @@ cache:
     - apk add --no-cache git
     - npm ci --prefer-offline --no-audit --no-fund
 
+# Lean alpine base for jobs that only run Node builtins (no node_modules, no
+# git). Saves npm ci + npm cache restore/save on every such job; on the 4-slot
+# shared runner that also frees queue time. Use .alpine_node_base when the job
+# imports from node_modules or shells out to git.
+.alpine_node_lean:
+  image: ${ALPINE_NODE_IMAGE}
+  cache: []
+  before_script:
+    - !reference [.script_guard, script]
+
 # =============================================================================
 # LINT STAGE (Consolidated via pre-commit)
 # =============================================================================
@@ -199,7 +223,10 @@ lint:pre-commit:
   before_script:
     - !reference [.script_guard, script]
     - . scripts/apt-cache.sh
-    - apt_upgrade_install python3-venv git
+    # apt_install (not apt_upgrade_install): the node:22-slim base is pinned and
+    # we only need python3-venv/git for pre-commit; skipping base-image upgrades
+    # saves ~40-50s on a stale cache with no lint-tooling benefit.
+    - apt_install python3-venv git
     - npm ci --prefer-offline --no-audit --no-fund
     - python3 -m venv .venv
     - source .venv/bin/activate
@@ -422,7 +449,7 @@ security:license_audit:
 # depending on the dependency tree it is judging.
 
 security:pinned_deps:
-  extends: .alpine_node_base
+  extends: .alpine_node_lean
   stage: security
   timeout: 10m
   script:
@@ -431,7 +458,7 @@ security:pinned_deps:
   allow_failure: false
 
 security:secrets_baseline:
-  extends: .alpine_node_base
+  extends: .alpine_node_lean
   stage: security
   timeout: 10m
   script:
@@ -440,7 +467,7 @@ security:secrets_baseline:
   allow_failure: false
 
 security:permissions:
-  extends: .alpine_node_base
+  extends: .alpine_node_lean
   stage: security
   timeout: 10m
   script:
@@ -449,7 +476,7 @@ security:permissions:
   allow_failure: false
 
 security:checksums:
-  extends: .alpine_node_base
+  extends: .alpine_node_lean
   stage: security
   timeout: 10m
   script:
@@ -500,7 +527,7 @@ security:checksums:
 # Every supply-chain gate must pass on the tree and fail on a synthetic
 # regression; this suite is that second half of the contract.
 test:supply_chain:
-  extends: .alpine_node_base
+  extends: .alpine_node_lean
   stage: test
   timeout: 15m
   script:
@@ -509,7 +536,7 @@ test:supply_chain:
   allow_failure: false
 
 test:version_consistency:
-  extends: .alpine_node_base
+  extends: .alpine_node_lean
   stage: test
   timeout: 10m
   script:
@@ -733,6 +760,11 @@ test:formula_parity:
       - test-results/formula-parity-junit.xml
     expire_in: 30 days
   needs: []
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_TAG'
+    - when: never
   allow_failure: false
 
 test:bench:
@@ -755,6 +787,11 @@ test:bench:
       - test-results/bench-junit.xml
     expire_in: 30 days
   needs: []
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_TAG'
+    - when: never
   allow_failure: false
 
 # Playwright chromium e2e. The config auto-starts the backend when
@@ -782,6 +819,7 @@ test:e2e:
     # the backend pipeline).
     PIP_INDEX_URL: "http://192.168.4.106:3141/root/pypi/+simple/"
     PIP_TRUSTED_HOST: "192.168.4.106"
+    PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
     PLAYWRIGHT_NO_BACKEND: "0"
   before_script:
     - !reference [.script_guard, script]
@@ -863,6 +901,10 @@ test:e2e:
   cache:
     - *npm_cache
     - *apt_cache
+    - key: e2e-backend-pip-v1
+      paths:
+        - .cache/pip
+      policy: pull-push
   # Nothing here reads the lint or security jobs' output, so it does not wait
   # for their stage: in pipeline #2055 e2e sat idle from 11:36 to 11:42:48 --
   # the whole lint + security stage -- before it could take the resource-group
@@ -909,6 +951,11 @@ test:e2e:
       - test-results/
     expire_in: 30 days
   needs: []
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_TAG'
+    - when: never
   allow_failure: false
 
 # =============================================================================
@@ -962,48 +1009,62 @@ performance:no_slow_tests:
   image: ${ALPINE_NODE_IMAGE}
   before_script:
     - !reference [.script_guard, script]
-  needs:
-    - test:unit
-    - test:e2e
-    - test:formula_parity
-    - test:bench
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      needs:
+        - test:unit
+        - test:e2e
+        - test:formula_parity
+        - test:bench
+      variables:
+        PERF_GATE_MODE: full
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      needs:
+        - test:unit
+        - test:e2e
+        - test:formula_parity
+        - test:bench
+      variables:
+        PERF_GATE_MODE: full
+    - if: '$CI_COMMIT_TAG'
+      needs:
+        - test:unit
+        - test:e2e
+        - test:formula_parity
+        - test:bench
+      variables:
+        PERF_GATE_MODE: full
+    - if: '$CI_COMMIT_BRANCH'
+      needs:
+        - test:unit
+      variables:
+        PERF_GATE_MODE: push
   script:
-    # Every job that produces a JUnit report is judged, each by its own ceiling.
-    # The two this job used to miss are the ones that run the heaviest tests:
-    # test:formula_parity owns the cross-engine sweeps (8.8s at their worst
-    # measured under load) and test:bench owns the per-function benchmarks
-    # (1.45s at their worst), which are the first thing a formula regression
-    # moves. The metrics JSON (one entry per job, paired with the report order)
-    # is uploaded alongside the gate verdict and feeds the metrics:trend job in
-    # the next stage.
-    # The load logs pair with the first two reports (same order): what the box
-    # was carrying while the unit and e2e suites ran. Each job's calibration
-    # only sees its own slice of the machine, so the gate takes the busier of
-    # the two measurements and a contended runner stops failing tests that cost
-    # what they always cost.
     - |
-      # e2e runs as four shards, each with its own report and load samples under
-      # test-results/shard-<n>/. Every shard is judged as its own job on the same
-      # 20s ceiling: a shard that did not receive tests/e2e/ci-calibration.spec.cjs
-      # borrows the run's machine factor, the largest one any report measured,
-      # which is the conservative reading. --job/--load-log pair with the reports
-      # positionally, so all three lists are built in one order: unit, each shard,
-      # then formula_parity and bench.
-      jobs="--job test:unit=5"
-      logs="--load-log test-results/unit-load.log"
-      reports="test-results/unit-junit.xml"
-      for dir in test-results/shard-*; do
-        [ -d "$dir" ] || continue
-        index="${dir##*shard-}"
-        jobs="$jobs --job test:e2e-shard${index}=20"
-        logs="$logs --load-log ${dir}/e2e-load.log"
-        reports="$reports ${dir}/test-results.xml"
-      done
-      jobs="$jobs --job test:formula_parity=20 --job test:bench=5"
-      reports="$reports test-results/formula-parity-junit.xml test-results/bench-junit.xml"
-      # Unquoted on purpose: these are argument lists, assembled one flag at a time.
-      # shellcheck disable=SC2086
-      node scripts/check-slow-tests.cjs $jobs $logs --metrics-out test-durations.json $reports
+      if [ "${PERF_GATE_MODE}" = "push" ]; then
+        node scripts/check-slow-tests.cjs \
+          --job test:unit=5 \
+          --load-log test-results/unit-load.log \
+          --metrics-out test-durations.json \
+          test-results/unit-junit.xml
+      else
+        # Full gate: unit + e2e shards + formula parity + bench (each with own ceiling).
+        jobs="--job test:unit=5"
+        logs="--load-log test-results/unit-load.log"
+        reports="test-results/unit-junit.xml"
+        for dir in test-results/shard-*; do
+          [ -d "$dir" ] || continue
+          index="${dir##*shard-}"
+          jobs="$jobs --job test:e2e-shard${index}=20"
+          logs="$logs --load-log ${dir}/e2e-load.log"
+          reports="$reports ${dir}/test-results.xml"
+        done
+        jobs="$jobs --job test:formula_parity=20 --job test:bench=5"
+        reports="$reports test-results/formula-parity-junit.xml test-results/bench-junit.xml"
+        # Unquoted on purpose: argument lists.
+        # shellcheck disable=SC2086
+        node scripts/check-slow-tests.cjs $jobs $logs --metrics-out test-durations.json $reports
+      fi
   artifacts:
     when: always
     paths:
@@ -1704,5 +1765,7 @@ test:nginx_served_config:
   script:
     - bash tests/docker/nginx-served-config.sh
   rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_TAG'
+    - when: never
