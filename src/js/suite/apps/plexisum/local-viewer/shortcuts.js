@@ -9,17 +9,40 @@
 
 const MODIFIER_ORDER = ['Ctrl', 'Alt', 'Shift', 'Meta'];
 
+/**
+ * US-layout shifted characters -> their unshifted base key.
+ *
+ * A real keydown for the shortcut help binding (Shift+/) reports
+ * `key: '?'`, not `key: '/'`, and Alt+Shift+1 reports `key: '!'`. Canonicalising
+ * only through the raw `key` made those registered combos (`Shift+/`,
+ * `Alt+Shift+1`..`9`) unreachable: the event combo never equalled the binding.
+ * Layouts that produce the base character directly (`key: '1'` with Shift on
+ * AZERTY) are unaffected -- the base keys are not in this map.
+ */
+const SHIFTED_BASE_KEYS = Object.freeze({
+    '!': '1', '@': '2', '#': '3', '$': '4', '%': '5', '^': '6', '&': '7',
+    '*': '8', '(': '9', ')': '0', '_': '-', '+': '=', '{': '[', '}': ']',
+    '|': '\\', ':': ';', '"': "'", '<': ',', '>': '.', '~': '`', '?': '/',
+});
+
 /** Normalize a combo string to a canonical, comparable form. */
 export function normalizeCombo(combo) {
     const parts = String(combo || '').split('+').map((part) => part.trim()).filter(Boolean);
     const keys = new Set();
     for (const part of parts) {
         const lower = part.toLowerCase();
+        // '?' is the shifted face of the '/' key: canonicalise every spelling
+        // of the help chord ('?', 'Shift+?', 'Shift+/') to 'Shift+/'.
+        if (part === '?') {
+            keys.add('Shift');
+            keys.add('/');
+            continue;
+        }
         const canonical = {
             control: 'Ctrl', ctrl: 'Ctrl', cmd: 'Meta', command: 'Meta',
             meta: 'Meta', option: 'Alt', alt: 'Alt', shift: 'Shift',
             plus: '+', space: ' ', esc: 'Escape', del: 'Delete',
-        }[lower] || (part.length === 1 ? part.toUpperCase() : part);
+        }[lower] || (part.length === 1 ? (SHIFTED_BASE_KEYS[part] || part.toUpperCase()) : part);
         keys.add(canonical);
     }
     return MODIFIER_ORDER.filter((key) => keys.has(key))
@@ -29,11 +52,24 @@ export function normalizeCombo(combo) {
 
 /** Build a combo string from a keyboard event. */
 export function comboFromEvent(event) {
-    const key = event.key === ' ' ? 'Space' : event.key;
+    let key = event.key === ' ' ? 'Space' : event.key;
+    let shift = Boolean(event.shiftKey);
+    if (key === '?') {
+        // US Shift+/ yields '?'; some layouts yield '?' unshifted. Either way
+        // it is the Shift+/ chord listed in the help overlay.
+        shift = true;
+        key = '/';
+    } else if (typeof key === 'string' && key.length === 1 && SHIFTED_BASE_KEYS[key]
+        && (shift || key === '+')) {
+        // De-shift symbol/digit faces ('!' -> '1', '+' -> '=') so they match
+        // bindings written with the base key. '+' is translated even without
+        // Shift because a literal '+' cannot survive the join/split below.
+        key = SHIFTED_BASE_KEYS[key];
+    }
     const parts = [];
     if (event.ctrlKey) parts.push('Ctrl');
     if (event.altKey) parts.push('Alt');
-    if (event.shiftKey) parts.push('Shift');
+    if (shift) parts.push('Shift');
     if (event.metaKey) parts.push('Meta');
     parts.push(key.length === 1 ? key.toUpperCase() : key);
     return normalizeCombo(parts.join('+'));
