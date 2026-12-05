@@ -873,15 +873,36 @@ function formatAuditAction(action) {
 }
 
 /**
+ * Cap for the shared server-activity map. This function is also the
+ * window-global entry point the gateway dispatch calls with
+ * attacker-influenced server ids, so a flood of distinct ids must not grow
+ * the map without bound (the bound server-ui.js already enforced for its
+ * own copy of this map). Re-marking refreshes recency (LRU); the stored
+ * value is only boolean `true`, so eviction can never lose user data.
+ */
+const SERVER_ACTIVITY_CACHE_CAP = 512;
+
+/** Drop every server-activity marker from the shared map (account-switch seam). */
+function clearServerActivity() {
+    serverActivity.clear();
+}
+
+/**
  * Mark a server as having unread activity
  * @param {string} serverId - Server ID
  * @param {boolean} hasActivity - Whether there is activity
  */
 function markServerActivity(serverId, hasActivity) {
     if (!serverId) return;
-    
+
     const id = String(serverId);
     if (hasActivity) {
+        if (serverActivity.has(id)) {
+            serverActivity.delete(id);
+        } else if (serverActivity.size >= SERVER_ACTIVITY_CACHE_CAP) {
+            const oldest = serverActivity.keys().next().value;
+            if (oldest !== undefined) serverActivity.delete(oldest);
+        }
         serverActivity.set(id, true);
     } else {
         serverActivity.delete(id);
@@ -927,4 +948,6 @@ export {
   loadOnboardingPresets,
   formatAuditAction,
   markServerActivity,
+  clearServerActivity,
+  SERVER_ACTIVITY_CACHE_CAP,
 };

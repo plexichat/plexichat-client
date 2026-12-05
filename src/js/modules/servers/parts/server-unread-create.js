@@ -17,6 +17,7 @@ import { setChannelRowAccessibleLabel } from '../../../channel-row-accessible-la
 
 import {
   markServerActivity,
+  clearServerActivity,
 } from './server-settings-data.js';
 
 import {
@@ -26,6 +27,7 @@ import {
 import {
   renderServerList,
   selectServer,
+  serverActivity,
 } from './server-list.js';
 
 import {
@@ -361,6 +363,20 @@ async function handleInviteCode(code) {
 window.loadServers = loadServers;
 window.renderServerList = renderServerList;
 window.selectServer = selectServer;
+// The loadServers import above evaluates ../server-ui.js, which installs
+// ITS OWN markServerActivity/serverActivity/clearServerActivity on window
+// backed by a private map. The rail renderer above (server-list.js) reads
+// the parts map instead, so a gateway MESSAGE_CREATE marking activity via
+// the window global landed in a map nothing rendered from: the guild's
+// unread dot never appeared (and the account-switch clear cleared the
+// wrong map, leaving the previous account's dots stale). Rebind the trio
+// to the shared parts implementations imported above so every caller --
+// gateway dispatch, updateUnreadUI, the rail renderer and the lifecycle
+// clear seam -- agrees on one map. This module evaluates after server-ui,
+// so these assignments win.
+window.markServerActivity = markServerActivity;
+window.serverActivity = serverActivity;
+window.clearServerActivity = clearServerActivity;
 window.selectChannel = selectChannel;
 window.joinServer = joinServer;
 // window.openServerSettings is installed synchronously by lazy-server-settings.js.
