@@ -65,6 +65,16 @@
     height: 28px;
     border-radius: 50%;
     flex-shrink: 0;
+
+    /* mentions.js gives users with an avatar only an inline
+       `background-image` (the no-avatar branch sets an inline per-user
+       `background` colour instead), and this rule had no fill of its own.
+       A transparent PNG avatar therefore showed the dark dropdown surface
+       straight through its clear areas and could vanish on it. Back the
+       image with the same --accent matte every other avatar fallback uses
+       (.user-avatar / .message-avatar / .friend-avatar in avatars.css);
+       it sits behind the cover image, so opaque avatars are unchanged. */
+    background-color: var(--accent);
     background-size: cover;
     background-position: center;
 }
