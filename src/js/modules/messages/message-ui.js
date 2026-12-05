@@ -70,6 +70,26 @@ let searchGeneration = 0;
 let searchActiveScope = "channel";
 
 /**
+ * One-shot snapshot of the search context at the moment a result is opened.
+ * Opening a result hides the modal; without this, the next
+ * `showSearchModal()` reset blanked the query, forced the scope back to
+ * "channel", wiped the rows, and dropped the list scroll -- returning to
+ * the search meant retyping and re-scrolling. `openResult` captures
+ * {account, query, scope, scrollTop}; the next open restores and consumes
+ * it. A plain close/reopen (via the X button or overlay) never sets it, so
+ * the deliberate fresh-open reset is unchanged. The account is part of the
+ * snapshot so a same-tab account switch can never replay the previous
+ * account's query or rows.
+ */
+let searchReturnSnapshot = null;
+
+function currentSearchAccountId() {
+    const id = globalThis.window?.AppState?.currentUser?.id
+        ?? globalThis.window?.AppState?.currentUser?.user_id;
+    return id == null ? '' : String(id);
+}
+
+/**
  * Dedicated polite live region for typing status.
  *
  * The visible `.typing-indicator` is created and removed (and its text swapped)
@@ -880,10 +900,19 @@ window.MessageUI = window.MessageUI || (function () {
             }
             const searchResultsEl = modal.querySelector("#search-results");
             const searchInputEl = modal.querySelector("#search-input");
-            if (searchInputEl) searchInputEl.value = "";
+            // Returning from an opened result restores the one-shot snapshot
+            // captured in openResult (same account only); every other open
+            // is a fresh search, exactly as before.
+            const returnSnapshot = (searchReturnSnapshot
+                && searchReturnSnapshot.account === currentSearchAccountId())
+                ? searchReturnSnapshot : null;
+            searchReturnSnapshot = null;
+            const restoredScope = ['channel', 'server', 'global'].includes(returnSnapshot?.scope)
+                ? returnSnapshot.scope : 'channel';
+            if (searchInputEl) searchInputEl.value = returnSnapshot ? returnSnapshot.query : "";
             const searchClearBtn = modal.querySelector("#search-clear");
-            if (searchClearBtn) searchClearBtn.hidden = true;
-            const defaultScopeBtn = modal.querySelector('[data-scope="channel"]');
+            if (searchClearBtn) searchClearBtn.hidden = !returnSnapshot;
+            const defaultScopeBtn = modal.querySelector(`[data-scope="${restoredScope}"]`);
             modal.querySelectorAll(".scope-btn").forEach(b => {
                 b.classList.remove("active");
                 setScopePressed(b, false);
@@ -896,7 +925,9 @@ window.MessageUI = window.MessageUI || (function () {
             // the visible reset above must also reset the applied scope.
             // Otherwise the strip shows "This channel" while searches still
             // run with the scope picked on the previous open (e.g. server-wide).
-            searchActiveScope = "channel";
+            // On a return-from-result open the applied scope is the restored
+            // one, matching the preserved rows underneath it.
+            searchActiveScope = restoredScope;
             applyScopeRovingTabindex(modal.querySelectorAll('.scope-btn'), searchActiveScope);
             modal.querySelector("#search-suggestions")?.classList.add("hidden");
             // The modal element is reused across opens, so the combobox state
@@ -941,7 +972,10 @@ window.MessageUI = window.MessageUI || (function () {
             // open (including a same-tab account switch). Drop a leftover
             // overlay and its busy flag so the new session starts clean.
             searchGeneration += 1;
-            if (searchResultsEl) {
+            // A return-from-result open keeps the preserved rows (and their
+            // announced count) instead of swapping in the empty placeholder;
+            // the generation bump above still fences any pre-open search.
+            if (searchResultsEl && !returnSnapshot) {
                 hideElementLoading(searchResultsEl);
                 searchResultsEl.removeAttribute('aria-busy');
                 searchResultsEl.innerHTML = '<div class="empty-state"><p>Type to search messages... Use filters for precise queries.</p></div>';
@@ -949,6 +983,9 @@ window.MessageUI = window.MessageUI || (function () {
             }
             modal.classList.remove("hidden");
             modal.querySelector("#search-input").focus();
+            if (searchResultsEl && returnSnapshot) {
+                searchResultsEl.scrollTop = Number(returnSnapshot.scrollTop) || 0;
+            }
         },
 
         renderSearchResults(messages) {
@@ -1011,6 +1048,21 @@ window.MessageUI = window.MessageUI || (function () {
             // behave identically for a click and for Enter/Space on a row.
             const openResult = async (el) => {
                 if (!el) return;
+                // Capture the return context BEFORE any channel switch or
+                // modal hide below, so reopening the search can restore the
+                // query/scope/scroll the user left. Best-effort only:
+                // opening the result must never fail because of this.
+                try {
+                    const query = document.getElementById("search-input")?.value;
+                    if (typeof query === 'string' && query) {
+                        searchReturnSnapshot = {
+                            account: currentSearchAccountId(),
+                            query,
+                            scope: searchActiveScope,
+                            scrollTop: Number(container.scrollTop) || 0,
+                        };
+                    }
+                } catch { /* snapshot unavailable; fresh-open reset applies */ }
                 const chanId = el.dataset.channelId;
                 const msgId = el.dataset.messageId;
                 if (chanId && String(chanId) !== String(window.AppState?.currentChannel?.id)) {
