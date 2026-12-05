@@ -870,6 +870,30 @@ body.compact-mode .message-avatar {
   object-fit: contain;
 }
 
+/* Inline custom emoji in message text are first-paint content, but their
+   sizing lived only in components/emoji-picker.css, which entry-main.css
+   deliberately keeps off the critical path: css-deferred.js fetches it at
+   idle (requestIdleCallback, 1500ms timeout). Until that sheet arrived an
+   inline `<img class="custom-emoji inline">` (message-parser.js) fell back
+   to the reset's `display: block; max-width: 100%` at intrinsic size --
+   oversized, on its own line, then snapping to 1.5em inline when the
+   deferred sheet landed (layout shift on every emoji-bearing message).
+   Reaction chips never showed this because `.reaction-emoji img` above is
+   in this main bundle and caps them at 16px from first paint.
+   Mirror the deferred geometry here (emoji-picker.css keeps its copy for
+   picker/other contexts; keep the two in sync) and spell out the base
+   `.custom-emoji` declarations it relies on -- `display` and
+   `vertical-align: middle` -- so the inline box is correctly sized and
+   baseline-aligned before, and after, the deferred sheet loads. */
+.custom-emoji.inline {
+  display: inline-block;
+  width: 1.5em;
+  height: 1.5em;
+  object-fit: contain;
+  vertical-align: middle;
+  margin: -0.15em 0.05em;
+}
+
 .reaction-count {
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
