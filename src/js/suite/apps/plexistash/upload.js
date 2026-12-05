@@ -833,7 +833,15 @@ export function ensureStashDropzone() {
         const transfer = event.dataTransfer;
         void collectDroppedFiles(transfer)
             .then((files) => {
-                if (files && files.length) void uploadStashFiles(files);
+                if (files && files.length) {
+                    void uploadStashFiles(files);
+                } else {
+                    // An empty folder drop (or entries the browser refused
+                    // to read) resolves to zero files. Without a reason
+                    // here the drop vanished silently: the overlay cleared
+                    // and nothing was queued or explained.
+                    window.showToast?.('No readable files in that drop', 'error');
+                }
             })
             .catch(() => window.showToast?.('Could not read dropped files', 'error'));
     });
