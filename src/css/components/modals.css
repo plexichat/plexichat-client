@@ -321,3 +321,35 @@
     color: var(--text-secondary);
     padding-block: var(--space-sm);
 }
+
+/* Separate the scrollable region from the dialog chrome. The classic
+   dialogs (ui/modal.js and the feature dialogs) emit .modal-header,
+   .modal-body and .modal-actions as direct children of .modal-content,
+   but the frame scrolled as one box (`max-height: 90vh; overflow-y: auto`
+   on .modal-content), so at small viewport heights or high zoom the
+   header -- with its close button -- and the footer actions scrolled out
+   of view and the dialog could only be dismissed by scrolling it first.
+   The shared .pcx-dialog-panel already avoids this by making only its
+   body scroll. Mirror that here, scoped by :has(> .modal-body) so
+   body-less cards (profile, artifact/whiteboard editors) keep their own
+   shell rules untouched: the frame becomes a flex column that clips its
+   own overflow, header and actions keep their natural height, and the
+   body absorbs the remaining height and is the only scroll region.
+   `min-height: 0` is what lets the body actually shrink below its
+   content size instead of forcing the frame past its max-height. */
+.modal .modal-content:has(> .modal-body) {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.modal .modal-content:has(> .modal-body) > .modal-header,
+.modal .modal-content:has(> .modal-body) > .modal-actions {
+    flex: 0 0 auto;
+}
+
+.modal .modal-content:has(> .modal-body) > .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+}
