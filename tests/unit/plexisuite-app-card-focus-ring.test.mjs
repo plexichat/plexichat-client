@@ -89,6 +89,7 @@ test('the fix does not restyle the card with a new outline declaration', () => {
     const block = blockAfter(ringNeedle);
     // `outline: none` is the pre-existing suppression; no new outline style.
     const outlines = block.match(/\boutline\s*:[^;]*/g) || [];
+    assert.equal(outlines.length, 1, 'the ring block carries exactly the pre-existing outline:none declaration');
     assert.equal(outlines.every((decl) => /outline\s*:\s*none\s*$/.test(decl)), true);
 });
 
