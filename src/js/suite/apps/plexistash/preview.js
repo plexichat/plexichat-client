@@ -139,7 +139,13 @@ export async function renderStashItemPreview(item, deps = {}) {
         const img = document.createElement('img');
         img.className = 'plexistash-preview-image';
         img.alt = title;
-        img.addEventListener('error', () => img.remove());
+        // A broken/oversized image must not silently vanish and leave a
+        // blank stage: swap in the same fallback tile the PDF branch uses
+        // so the user sees why nothing rendered and that Download is the
+        // way to open the file.
+        img.addEventListener('error', () => {
+            img.replaceWith(fallbackTile('Image preview unavailable — use Download'));
+        });
         img.src = url;
         return img;
     }

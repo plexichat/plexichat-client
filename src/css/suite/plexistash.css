@@ -414,6 +414,24 @@
     margin: 0 auto;
 }
 
+/* Fallback tile shown when an inline preview cannot load (preview.js
+   fallbackTile(), e.g. a broken image). Without this rule the tile was a
+   bare unstyled <div>, so the error state was effectively invisible. */
+.plexistash-preview-fallback {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 40px;
+    color: var(--text-muted);
+    text-align: center;
+}
+
+.plexistash-preview-fallback i {
+    color: var(--accent);
+    font-size: 2rem;
+}
+
 /* ── home dashboard (tabs, collections, quick actions) ──────────────────── */
 
 .plexistash-dashboard {
