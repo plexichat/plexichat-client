@@ -17,6 +17,10 @@ import { resolveMemberActiveRowIndex } from './ui/member-list-tabindex.js';
 // The members sidebar header is retained from app.html; its painted count
 // and accessible name/live semantics are rewritten together on every render.
 import { syncMembersHeaderCount } from './members-header-count-aria.js';
+// Pronouns next to the display name in the profile modal. The value comes
+// from the visibility-projected profile GET (see profile-pronouns.js), never
+// from the member payload, so a private/limited profile shows nothing.
+import { syncProfilePronouns } from './profile-pronouns.js';
 // Bounded LRU memoization of the pure per-row render derivations (presence
 // token, escaped initials/name, sanitized avatar colour). The guards still run
 // on every miss; see ui/member-render-safety.js for the full rationale.
@@ -779,6 +783,22 @@ async function showMemberProfile(member) {
     } catch (e) {
         console.warn('Failed to fetch presence:', e);
     }
+
+    // Fetch the visibility-projected profile for pronouns. getUser (the
+    // public user payload) carries no pronouns, and the member payload must
+    // not grow one either: that would bypass the owner's profile_visibility
+    // setting. A failed fetch leaves userProfile null -> nothing painted.
+    let userProfile = null;
+    try {
+        if (typeof PlexiAPI.getUserProfile === 'function') {
+            const profileResult = await PlexiAPI.getUserProfile(userId);
+            if (!profileResult.error) {
+                userProfile = profileResult;
+            }
+        }
+    } catch (e) {
+        console.warn('Failed to fetch user profile:', e);
+    }
     
     // Fetch user features (badges, tier)
     let userFeatures = null;
@@ -837,6 +857,11 @@ async function showMemberProfile(member) {
     if (usernameEl) {
         usernameEl.textContent = userData.nickname || userData.username || 'Unknown User';
     }
+
+    // Populate pronouns next to the display name (hidden when unset or
+    // withheld by the profile visibility projection; also clears any value
+    // left over from the previously viewed user).
+    syncProfilePronouns(modal.querySelector('#profile-pronouns'), userProfile);
     
     // Populate user ID
     const userIdEl = modal.querySelector('#profile-user-id');
@@ -978,9 +1003,14 @@ async function showMemberProfile(member) {
 
 async function kickMember(userId) {
     if (!AppState.currentServer) return;
-    
+
     const reason = prompt('Reason for kick (optional):');
-    
+    // prompt() returns null on Cancel/Esc. Without this guard `reason || null`
+    // below collapses a cancel into a reason-less kick, so backing out of the
+    // dialog still irreversibly removes the member. An empty string is a
+    // confirmed (reason-less) kick and proceeds.
+    if (reason === null) return;
+
     const result = await PlexiAPI.kickMember(AppState.currentServer.id, userId, reason || null);
     if (result.error) {
         let errorMsg = result.error.message;
@@ -997,8 +1027,11 @@ async function kickMember(userId) {
 
 async function banMember(userId) {
     if (!AppState.currentServer) return;
-    
+
     const reason = prompt('Reason for ban (optional):');
+    // As in kickMember: null means the reason prompt was cancelled, so abort
+    // instead of collapsing it into a reason-less ban.
+    if (reason === null) return;
     const deleteDays = confirm('Delete messages from the last 7 days?') ? 7 : 0;
     
     const result = await PlexiAPI.banMember(AppState.currentServer.id, userId, reason || null, deleteDays);
