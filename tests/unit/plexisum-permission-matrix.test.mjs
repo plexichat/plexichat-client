@@ -92,6 +92,7 @@ test('permission matrix dialog is accessible, focus-trapped and supports link sh
   assert.equal(table.querySelectorAll('thead th[scope="col"]').length, 6);
   assert.equal(table.querySelectorAll('tbody th[scope="row"]').length, 3);
   const boxes = table.querySelectorAll('tbody input[type="checkbox"]');
+  assert.equal(boxes.length, 15, 'one checkbox per permission cell (3 rows x 5 actions)');
   assert.ok(Array.from(boxes).every((box) => box.disabled && box.getAttribute('aria-label')));
 
   const focusables = Array.from(dialog.querySelectorAll('button, input, select'));
