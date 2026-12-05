@@ -393,6 +393,7 @@
     height: 12px;
     border-radius: 50%;
     flex-shrink: 0;
+    position: relative;
 }
 
 .status-indicator.online {
@@ -513,6 +514,58 @@
 
 .status-indicator.invisible {
     background: var(--text-muted);
+}
+
+/* WCAG 1.4.1 - the federated rows in join.js paint presence as a bare
+   `.status-indicator <state>` dot on the remote member's avatar with no
+   adjacent status text or label, and the settings connection dot carries
+   its text separately, so in the join rows (and for the dot itself) colour
+   was the only cue: green/yellow/red/grey circles. `checking` even shared
+   idle's warning fill and was distinct only by its pulse, which the
+   reduced-motion guard above cancels. Overlay a surface-coloured glyph on
+   the fill for each non-online state, mirroring `.presence-dot` in
+   avatars.css (same 12px dot); --bg-secondary is the surface token the
+   sibling presence cut-outs already use. The author fills above are
+   untouched - this only adds shape, and the forced-colors block below
+   keeps its system-colour mapping. */
+.status-indicator::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: transparent;
+}
+
+/* Idle: a crescent notch cut from the upper-left of the fill. */
+.status-indicator.idle::after {
+    inset: 1px 3px 3px 1px;
+    background: var(--bg-secondary);
+}
+
+/* Do not disturb: a horizontal bar, the universal "busy" mark. */
+.status-indicator.dnd::after {
+    inset: 3px 0;
+    border-radius: 0;
+    background: var(--bg-secondary);
+}
+
+/* Checking: the left half is cut away, leaving a half-disc - distinct from
+   idle's crescent even at rest when the pulse is cancelled. */
+.status-indicator.checking::after {
+    inset: 0 50% 0 0;
+    border-radius: 50% 0 0 50%;
+    background: var(--bg-secondary);
+}
+
+/* Offline / invisible: a hollow ring instead of a solid disc. */
+.status-indicator.offline::after {
+    background: var(--bg-secondary);
+    box-shadow: inset 0 0 0 2px var(--error);
+}
+
+.status-indicator.invisible::after {
+    background: var(--bg-secondary);
+    box-shadow: inset 0 0 0 2px var(--text-muted);
 }
 
 /* Windows High Contrast / `forced-colors: active`: federated presence rows in
