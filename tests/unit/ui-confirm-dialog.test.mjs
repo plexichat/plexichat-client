@@ -66,6 +66,26 @@ test('destructive variant uses danger styling and focuses Cancel', async () => {
     assert.equal(await promise, false);
 });
 
+test('destructive variant ignores focusConfirm and still focuses Cancel', async () => {
+    resetDom();
+    // The channel/role delete pattern: destructive + focusConfirm:true.
+    // Enter must not be able to trigger the irreversible action by default.
+    const promise = showConfirm({
+        title: 'Delete channel',
+        confirmLabel: 'Delete channel',
+        destructive: true,
+        focusConfirm: true,
+    });
+    const accept = document.querySelector('.pcx-confirm-accept');
+    const cancel = document.querySelector('.pcx-confirm-cancel');
+
+    assert.equal(accept.getAttribute('data-destructive'), 'true');
+    assert.ok(document.activeElement === cancel, 'Cancel holds initial focus even when focusConfirm is passed');
+
+    cancel.click();
+    assert.equal(await promise, false);
+});
+
 test('removes button listeners on close', async () => {
     resetDom();
     let confirmed = false;

@@ -19,7 +19,7 @@ import { createDialog } from './dialog.js';
  * @param {string} [options.confirmLabel='Confirm'] - Accept button text.
  * @param {string} [options.cancelLabel='Cancel'] - Cancel button text.
  * @param {boolean} [options.destructive=false] - Style as a dangerous action and focus Cancel.
- * @param {boolean} [options.focusConfirm=false] - Focus the confirm button instead (destructive dialogs focus Cancel by default).
+ * @param {boolean} [options.focusConfirm=false] - Focus the confirm button instead (ignored for destructive dialogs, which always focus Cancel).
  * @param {string} [options.className=''] - Extra dialog class.
  * @returns {Promise<boolean>} True when confirmed, false when dismissed.
  *   The returned promise also has a `.dialog` handle for advanced control.
@@ -53,7 +53,11 @@ export function showConfirm(options = {}) {
         title,
         description: message,
         className: dialogClasses.filter(Boolean).join(' '),
-        initialFocus: focusConfirm ? confirmButton : (destructive ? cancelButton : confirmButton),
+        // Destructive dialogs must never default-focus the irreversible
+        // action, even if a caller passes focusConfirm (deleteChannel /
+        // deleteRole pass it): an accidental Enter would delete. Gate the
+        // opt-in on !destructive so Cancel always holds initial focus there.
+        initialFocus: focusConfirm && !destructive ? confirmButton : (destructive ? cancelButton : confirmButton),
         onClose: () => {
             cancelButton.removeEventListener('click', onCancel);
             confirmButton.removeEventListener('click', onConfirm);

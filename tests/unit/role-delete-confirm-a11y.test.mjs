@@ -2,9 +2,10 @@
  * A11Y regression: role deletion used the browser-native confirm(), which the
  * app cannot label, cannot focus deterministically and cannot tie to the Delete
  * button for focus restoration. It now delegates to the shared showConfirm()
- * dialog (labelled role=dialog, Escape cancel, opener focus restore) and opts
- * into focusing the destructive confirm control on open. Scalar / attribute
- * assertions only; no happy-dom DOM deep-diff.
+ * dialog (labelled role=dialog, Escape cancel, opener focus restore). The
+ * shared dialog ignores any focusConfirm request for destructive dialogs so
+ * Cancel -- not the irreversible Delete action -- holds initial focus.
+ * Scalar / attribute assertions only; no happy-dom DOM deep-diff.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -42,21 +43,21 @@ test('deleteRole no longer uses the unlabelled native confirm()', () => {
   assert.doesNotMatch(rolesCode(), /(^|[^\w.])confirm\s*\(/, 'no native confirm() remains in the module');
 });
 
-test('deleteRole delegates to a labelled destructive confirm with explicit focus', () => {
+test('deleteRole delegates to a labelled destructive confirm with safe focus', () => {
   const body = functionBody(rolesCode(), 'deleteRole');
   assert.match(body, /await\s+showConfirm\s*\(/, 'delegates to the accessible dialog');
   assert.match(body, /destructive:\s*true/, 'confirm control is marked destructive');
-  assert.match(body, /focusConfirm:\s*true/, 'destructive confirm control holds initial focus');
+  assert.match(body, /focusConfirm:\s*true/, 'caller requests confirm focus; the shared dialog overrides it for destructive dialogs so Cancel holds initial focus');
   assert.match(body, /confirmLabel:\s*['"]Delete role['"]/, 'explicit confirm label');
   assert.match(body, /cancelLabel:\s*['"]Cancel['"]/, 'explicit cancel label');
   assert.match(body, /if\s*\(\s*!\s*confirmed\s*\)\s*return\s*;/,
     'cancel / Escape short-circuits the deletion');
 });
 
-test('showConfirm can focus the destructive confirm without changing the safe default', () => {
+test('showConfirm never focuses the destructive confirm, even on opt-in', () => {
   const src = confirmCode();
   assert.match(src, /focusConfirm\s*=\s*false/, 'opt-in focus defaults to the safe action');
   assert.match(src,
-    /initialFocus:\s*focusConfirm\s*\?\s*confirmButton\s*:\s*\(destructive\s*\?\s*cancelButton\s*:\s*confirmButton\)/,
-    'explicit opt-in focuses confirm; default still focuses Cancel on destructive dialogs');
+    /initialFocus:\s*focusConfirm\s*&&\s*!destructive\s*\?\s*confirmButton\s*:\s*\(destructive\s*\?\s*cancelButton\s*:\s*confirmButton\)/,
+    'focusConfirm opt-in is gated on !destructive; destructive dialogs focus Cancel');
 });
