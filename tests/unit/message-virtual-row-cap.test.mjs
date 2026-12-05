@@ -106,6 +106,8 @@ test('normal viewports unchanged, cap configurable, keys stay unique and ordered
 
     const { rows } = mount(TALL);
     const ids = [...rows].map((row) => row.dataset.messageId);
+    assert.equal(ids.length, VirtualList.MAX_MOUNTED_ROWS,
+        'tall viewport mounts exactly the capped row count, so the every() checks below cannot pass vacuously on an empty slice');
     assert.ok(new Set(ids).size === ids.length, 'no message is mounted twice');
     assert.ok(ids.every((id) => /^m-\d+$/.test(id)), 'keys are the caller-provided message ids');
     const indices = ids.map((id) => Number(id.slice(2)));
