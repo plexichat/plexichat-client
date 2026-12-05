@@ -137,6 +137,15 @@ this.matchTotal = 0;
 // to a slash query leaves the old query pinned and the identical @mention that
 // follows never renders suggestions again (or announces a combobox state).
 _lastMentionQuery = null;
+// Dismissal (Escape, blur, a slash query, or a channel switch swapping the
+// shared textarea's draft) must also cancel a search debounce scheduled just
+// before it. Without this the pending timer fires after hide() and resurrects
+// the dropdown -- with the outgoing channel's matches/mentionStart -- over
+// text the user has already dismissed or navigated away from.
+if (_mentionSearchTimer !== null) {
+    clearTimeout(_mentionSearchTimer);
+    _mentionSearchTimer = null;
+}
 
         const input = this.input;
         if (input) {

@@ -117,6 +117,14 @@ async function selectChannel(channelId) {
       composerEl.dispatchEvent(new Event('composer:resize'));
     }
     AppState.editingMessage = null;
+    // The shared textarea was just repainted with the incoming channel's
+    // draft, so an open @mention popup still shows the outgoing channel's
+    // roster and mentionStart against text that no longer exists here.
+    // Dismiss it on a real channel change; hide() also cancels any pending
+    // debounced search so it cannot reopen over the new channel's draft.
+    if (String(oldChannelId ?? '') !== String(channelId)) {
+        window.MentionAutocomplete?.hide();
+    }
     document.querySelector('.edit-indicator')?.remove();
     document.getElementById('message-form')?.classList.remove('editing');
 
