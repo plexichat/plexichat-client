@@ -30,7 +30,7 @@ import { createCreationDraftGuard } from './creation-draft.js';
  * -- the shared Escape / overlay / [data-close] handlers and programmatic
  * closes -- funnels through closeModal(), which consults `_mayClose`, so one
  * veto here protects them all. Typing or changing any form control raises the
- * flag; it is cleared on a confirmed discard and on a successful create.
+ * flag; it is cleared on a confirmed discard and on a successful submit.
  */
 function armCreationDraftGuard(modalId, formId) {
   const modal = document.getElementById(modalId);
@@ -48,10 +48,12 @@ function armCreationDraftGuard(modalId, formId) {
 export function setupComposerListeners() {
   console.log("Setting up event listeners...");
 
-  // The Edit Profile dialog has its own unsaved-draft veto; these two
-  // static creation forms did not, so Escape / overlay / Cancel silently
-  // dropped a typed server or channel name.
+  // The Edit Profile dialog has its own unsaved-draft veto; these static
+  // creation forms did not, so Escape / overlay / Cancel silently dropped a
+  // typed server or channel name -- and, for the join form, a Back press
+  // dropped a typed invite code the same way.
   armCreationDraftGuard('create-server-modal', 'create-server-form');
+  armCreationDraftGuard('join-server-modal', 'join-server-form');
   armCreationDraftGuard('create-channel-modal', 'create-channel-form');
 
   // Create the assertive live region while the form is being wired, so it is
@@ -137,6 +139,12 @@ export function setupComposerListeners() {
   document
     .getElementById("back-to-add-server-join")
     ?.addEventListener("click", () => {
+      // Back dismisses the join-server dialog too, and closeModal() resets
+      // its form. Mirror the create-server Back above: confirm a discard of
+      // a typed invite code first, and stay here if the user cancels instead
+      // of stacking the chooser on top of a still-open dialog.
+      const guard = document.getElementById("join-server-modal")?._creationDraftGuard;
+      if (guard && !guard.mayClose((message) => window.confirm?.(message))) return;
       window.closeModal("join-server-modal");
       window.openModal("add-server-modal");
     });
@@ -236,6 +244,9 @@ export function setupComposerListeners() {
       try {
         const result = await window.joinServer(code);
         if (result) {
+          // Joined: clear the guard before the shared close consults it, so
+          // a successful join is never reported as an unsaved draft.
+          document.getElementById("join-server-modal")?._creationDraftGuard?.clear();
           window.closeModal("join-server-modal");
         } else {
           // A falsy result means the invite was refused: explain the common

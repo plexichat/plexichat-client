@@ -1,16 +1,17 @@
 /**
- * Pure unsaved-draft guard for the create-server and create-channel dialogs.
+ * Pure unsaved-draft guard for the create-server, join-server and
+ * create-channel dialogs.
  *
- * Both dialogs are static forms in app.html. Every dismissal -- the shared
+ * Each dialog is a static form in app.html. Every dismissal -- the shared
  * Escape / overlay / [data-close] handlers in ui/modal.js and any programmatic
  * close -- funnels through closeModal(), which consults a modal's `_mayClose`
- * hook. Before this guard neither dialog had one, so typing a server name or a
- * channel name and pressing Escape silently dropped the text. This module
- * keeps the whole dirty-state lifecycle as plain state with no DOM, so it can
- * be exercised with scalar stubs. The dialogs wire `markDirty` to form
- * input/change events, `mayClose` into the veto, and `clear` on a successful
- * create (and on a confirmed discard) so a just-created draft is never
- * reported as unsaved.
+ * hook. Before this guard none of them had one, so typing a server name, a
+ * channel name or an invite code and pressing Escape (or Back) silently
+ * dropped the text. This module keeps the whole dirty-state lifecycle as
+ * plain state with no DOM, so it can be exercised with scalar stubs. The
+ * dialogs wire `markDirty` to form input/change events, `mayClose` into the
+ * veto, and `clear` on a successful submit (and on a confirmed discard) so a
+ * just-saved draft is never reported as unsaved.
  *
  * @module app/creation-draft
  */
