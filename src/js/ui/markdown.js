@@ -135,6 +135,111 @@ function announceMessageNotFound() {
     return true;
 }
 
+/** Visible notice shown when a message jump cannot find its target. */
+const MESSAGE_JUMP_NOTICE_ID = 'message-jump-notice';
+const MESSAGE_NOT_FOUND_VISIBLE_TEXT = 'Message not found. It may not be loaded yet.';
+
+/**
+ * Show a VISIBLE explanation + retry affordance for a failed jump.
+ *
+ * announceMessageNotFound() above only writes to a visually-hidden live
+ * region: screen-reader users hear the failure, but sighted users get
+ * nothing at all. Every caller closes its origin UI around the jump
+ * (bookmarks/pinned close their modal, search hides its dialog), so a
+ * cross-channel or outside-the-loaded-window target used to fail in
+ * complete silence -- modal gone, no message, no reason, and no way to
+ * retry once the target finally renders without re-opening the origin
+ * picker. Render the failure into the shared toast stack (the same
+ * `.toast.warning` surface and `#toast-container` pattern ui/toast.js
+ * uses, so it is fixed-position and readable) with a Retry button that
+ * re-runs this same jump for the same id; a successful retry removes
+ * the notice. The sr-only region remains the announcement channel, so
+ * the notice itself carries no extra live-region semantics (that would
+ * double-announce). Capability checks run BEFORE mutating any created
+ * node, and the whole helper is a defensive no-op under document stubs
+ * that do not expose the full DOM surface.
+ */
+function showMessageJumpRetryNotice(messageId) {
+    try {
+        if (typeof document === 'undefined'
+            || typeof document.createElement !== 'function'
+            || typeof document.getElementById !== 'function') return false;
+
+        // A notice left over from an earlier failed jump may be bound to a
+        // different message id; drop it so Retry always targets the latest.
+        const stale = document.getElementById(MESSAGE_JUMP_NOTICE_ID);
+        if (stale) {
+            if (typeof stale.remove !== 'function') return true;
+            stale.remove();
+        }
+
+        const notice = document.createElement('div');
+        if (!notice || typeof notice.appendChild !== 'function'
+            || typeof notice.addEventListener !== 'function'
+            || typeof notice.remove !== 'function'
+            || typeof notice.setAttribute !== 'function') return false;
+        notice.id = MESSAGE_JUMP_NOTICE_ID;
+        notice.className = 'toast warning';
+        notice.setAttribute('data-message-jump-notice', '');
+
+        const text = document.createElement('span');
+        if (!text || typeof text.appendChild !== 'function') return false;
+        text.className = 'pcx-toast-message';
+        text.textContent = MESSAGE_NOT_FOUND_VISIBLE_TEXT;
+        notice.appendChild(text);
+
+        const retry = document.createElement('button');
+        if (!retry || typeof retry.addEventListener !== 'function'
+            || typeof retry.setAttribute !== 'function') return false;
+        retry.type = 'button';
+        retry.className = 'btn btn-small btn-secondary';
+        retry.textContent = 'Retry';
+        retry.setAttribute('aria-label', 'Retry jumping to the message');
+        retry.addEventListener('click', () => {
+            notice.remove();
+            scrollToMessage(messageId);
+        });
+        notice.appendChild(retry);
+
+        const dismiss = document.createElement('button');
+        if (!dismiss || typeof dismiss.addEventListener !== 'function'
+            || typeof dismiss.setAttribute !== 'function') return false;
+        dismiss.type = 'button';
+        dismiss.className = 'pcx-toast-close';
+        dismiss.textContent = '';
+        dismiss.setAttribute('aria-label', 'Dismiss');
+        dismiss.addEventListener('click', () => notice.remove());
+        notice.appendChild(dismiss);
+
+        // Land in the shared toast stack when present; create it the same
+        // way showToast() does so the notice is actually visible.
+        let container = document.getElementById('toast-container');
+        if (!container) {
+            container = document.createElement('div');
+            if (!container || typeof container.appendChild !== 'function') return false;
+            container.id = 'toast-container';
+            container.className = 'toast-container';
+            const parent = document.body || document.documentElement;
+            if (!parent || typeof parent.appendChild !== 'function') return false;
+            parent.appendChild(container);
+        }
+        if (typeof container.appendChild !== 'function') return false;
+        container.appendChild(notice);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/** Remove any visible failed-jump notice (e.g. after a successful jump). */
+function dismissMessageJumpRetryNotice() {
+    try {
+        if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
+        const notice = document.getElementById(MESSAGE_JUMP_NOTICE_ID);
+        if (notice && typeof notice.remove === 'function') notice.remove();
+    } catch { /* a stale notice must never break a successful jump */ }
+}
+
 /**
  * Scroll to a rendered message by id and flash-highlight it.
  * Reused by the pinned-messages "Jump to Message", search results,
@@ -166,6 +271,9 @@ export function scrollToMessage(messageId) {
         el.classList.remove("highlight");
         void el.offsetWidth;
         el.classList.add("highlight");
+        // The jump landed: a notice from an earlier failed attempt for this
+        // (or another) message is now stale and must not linger on screen.
+        dismissMessageJumpRetryNotice();
         return true;
     };
 
@@ -175,8 +283,13 @@ export function scrollToMessage(messageId) {
     setTimeout(() => {
         // Still absent after the render-settle tick: the target is outside
         // the loaded window. Tell screen-reader users instead of silently
-        // dropping focus (callers may hide a dialog on return).
-        if (!attempt()) announceMessageNotFound();
+        // dropping focus (callers may hide a dialog on return), and show
+        // sighted users the same explanation with a way to retry once the
+        // channel/message has finished loading.
+        if (!attempt()) {
+            announceMessageNotFound();
+            showMessageJumpRetryNotice(messageId);
+        }
     }, 200);
 }
 
