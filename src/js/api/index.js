@@ -35,6 +35,7 @@ import * as forwarding from './forwarding.js';
 import * as scheduled from './scheduled.js';
 import * as thread from './thread.js';
 import * as bookmarks from './bookmarks.js';
+import * as reminders from './reminders.js';
 import * as lastChat from './last-chat.js';
 import * as transcripts from './transcripts.js';
 import * as webhooks from './webhooks.js';
@@ -89,6 +90,7 @@ const methods = {
   ...scheduled,
   ...thread,
   ...bookmarks,
+  ...reminders,
   ...lastChat,
   ...transcripts,
   ...webhooks,

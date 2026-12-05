@@ -123,6 +123,15 @@
     }
 }
 
+/* Submenu parents (e.g. "Remind me") carry a trailing caret so the nested
+   items are discoverable without hovering. The label already fills the row,
+   so the caret pins to the end with the muted ink token. */
+.context-menu-item.has-submenu .context-menu-submenu-caret {
+    margin-left: auto;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
 /* ==================== Loading State ==================== */
 
 /* showLoading() emits aria-disabled rows tagged `loading-item` with no click

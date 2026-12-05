@@ -388,6 +388,21 @@
  */
 
 /**
+ * Message reminder.
+ * @typedef {Object} Reminder
+ * @property {string|number} id
+ * @property {string|number} message_id
+ * @property {string|number} conversation_id
+ * @property {string|number} [channel_id]
+ * @property {string} [preset] - one_hour, tomorrow, next_week, or custom
+ * @property {number} [due_at] - epoch milliseconds
+ * @property {string} [due_at_iso] - ISO-8601 due instant
+ * @property {boolean} [due] - computed: due_at is at or before now
+ * @property {string} [channel_name]
+ * @property {string} [content_preview]
+ */
+
+/**
  * User profile (extended) — the object returned under the ``profile`` key of
  * GET/PATCH /features/users/{id}/profile. Matches ProfileManager.get_profile.
  * @typedef {Object} UserProfile
@@ -573,6 +588,7 @@ export const Relationship = undefined;
 export const Poll = undefined;
 export const ScheduledMessage = undefined;
 export const Bookmark = undefined;
+export const Reminder = undefined;
 export const UserProfile = undefined;
 export const LastChat = undefined;
 export const ThreadSlowmode = undefined;

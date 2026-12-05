@@ -3,6 +3,7 @@
 import * as ratchet from './ratchet.js';
 import * as state from './state.js';
 import * as bookmarks from './bookmarks.js';
+import * as reminders from './reminders.js';
 import * as scheduled from './scheduled.js';
 import * as forward from './forward.js';
 import * as profile from './profile.js';
@@ -27,6 +28,7 @@ import { isEditableTarget } from '../app/shortcut-guard.js';
 export {
     ratchet,
     bookmarks,
+    reminders,
     scheduled,
     forward,
     profile,
@@ -59,6 +61,10 @@ const PlexiFeatures = {
     // Bookmarks
     showBookmarksModal: bookmarks.showBookmarksModal,
     addBookmarkFromMessage: bookmarks.addBookmarkFromMessage,
+
+    // Reminders
+    showRemindersModal: reminders.showRemindersModal,
+    addReminderFromMessage: reminders.addReminderFromMessage,
 
     // Scheduled messages
     showScheduledMessagesModal: scheduled.showScheduledMessagesModal,
@@ -139,6 +145,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // working modals. Ctrl+Shift+B / Ctrl+Shift+S reach the same handlers.
     const bookmarksBtn = document.getElementById('bookmarks-btn');
     if (bookmarksBtn) bookmarksBtn.addEventListener('click', () => PlexiFeatures.showBookmarksModal());
+
+    const remindersBtn = document.getElementById('reminders-btn');
+    if (remindersBtn) remindersBtn.addEventListener('click', () => PlexiFeatures.showRemindersModal());
 
     const scheduledBtn = document.getElementById('scheduled-btn');
     if (scheduledBtn) scheduledBtn.addEventListener('click', () => PlexiFeatures.showScheduledMessagesModal());

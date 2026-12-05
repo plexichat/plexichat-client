@@ -37,6 +37,17 @@ function menuRenderKey(items) {
             action: item?.action == null ? '' : String(item.action),
             icon: item?.icon ? String(item.icon) : '',
             iconClass: item?.iconClass ? String(item.iconClass) : '',
+            // Submenu children are part of the rendered definition: two menus
+            // whose parents look alike but whose children differ must never
+            // share a cached render (their rows dispatch different handlers).
+            ...(Array.isArray(item?.children) && item.children.length > 0
+                ? {
+                    children: item.children.map((child) => ({
+                        label: child?.label == null ? '' : String(child.label),
+                        action: child?.action == null ? '' : String(child.action),
+                    })),
+                }
+                : {}),
         })));
     } catch {
         // A hostile value threw while being stringified. Rebuild unconditionally
@@ -56,6 +67,8 @@ function menuRenderKey(items) {
  * @property {boolean} [danger] - Is danger action
  * @property {string} [icon] - Phosphor icon name
  * @property {string} [iconClass] - Additional icon class
+ * @property {ContextMenuItem[]} [children] - Submenu items; activating the row
+ *   opens them as a nested menu instead of running a handler
  */
 
 /**
@@ -178,6 +191,18 @@ const ContextMenu = {
         // dialog then tried to restore focus to a stale, CSS-hidden menuitem
         // instead of the control the user actually invoked the menu from.
         // Resolve the handler against _currentItems first, then hide, then run.
+        // A row with submenu children opens the nested menu beside this row
+        // instead of closing: show() keeps the original opener as the focus
+        // restore target because focus is inside this menu (see show()).
+        if (resolved && Array.isArray(resolved.children) && resolved.children.length > 0) {
+            const rect = typeof row.getBoundingClientRect === 'function'
+                ? row.getBoundingClientRect()
+                : null;
+            const subX = rect ? rect.right : 0;
+            const subY = rect ? rect.top : 0;
+            this.show(subX, subY, resolved.children);
+            return;
+        }
         this.hide();
         if (resolved && resolved.handler) resolved.handler();
     },
@@ -295,6 +320,19 @@ const ContextMenu = {
             label.className = 'context-menu-label';
             label.textContent = item.label == null ? '' : String(item.label);
             row.appendChild(label);
+
+            // Submenu parent: a caret advertises the nested items, and hovering
+            // the row opens them beside it (click/Enter reach the same path
+            // through _activateRow, which resolves against _currentItems).
+            if (Array.isArray(item.children) && item.children.length > 0) {
+                row.classList.add('has-submenu');
+                row.setAttribute('aria-haspopup', 'menu');
+                const caret = document.createElement('i');
+                caret.className = 'ph ph-caret-right context-menu-submenu-caret';
+                caret.setAttribute('aria-hidden', 'true');
+                row.appendChild(caret);
+                row.addEventListener('mouseenter', () => this._activateRow(row));
+            }
 
             row.addEventListener('click', () => this._activateRow(row));
 
