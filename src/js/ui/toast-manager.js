@@ -98,10 +98,51 @@ export function createToastManager(options = {}) {
 
         ensureRoot().appendChild(element);
 
-        let timer = null;
         const ms = Math.max(0, Number(duration) || 0);
-        if (ms > 0) timer = setTimeout(() => dismiss(id), ms);
-        toasts.set(id, { element, timer, cleanup });
+        const entry = { element, timer: null, cleanup };
+        // Pause the auto-dismiss clock while the toast is hovered or contains
+        // focus, matching ui/toast.js and toast-center.js. Without this the
+        // action toast vanished on a fixed timer even while a pointer user was
+        // reading it or a keyboard user was tabbing toward Undo / Retry, and
+        // the dismissal removed the focused node. Track the two sources
+        // separately so mouseleave does not resume the clock while focus is
+        // still inside (or vice versa); resume with a fresh full delay.
+        let focusInside = false;
+        let pointerInside = false;
+        const clearTimer = () => {
+            if (entry.timer !== null) clearTimeout(entry.timer);
+            entry.timer = null;
+        };
+        const scheduleTimer = () => {
+            clearTimer();
+            if (ms > 0) entry.timer = setTimeout(() => dismiss(id), ms);
+        };
+        const refreshPause = () => {
+            if (focusInside || pointerInside) clearTimer();
+            else scheduleTimer();
+        };
+        const onMouseEnter = () => { pointerInside = true; refreshPause(); };
+        const onMouseLeave = () => { pointerInside = false; refreshPause(); };
+        const onFocusIn = () => { focusInside = true; refreshPause(); };
+        const onFocusOut = (event) => {
+            if (event.relatedTarget && element.contains(event.relatedTarget)) return;
+            focusInside = false;
+            refreshPause();
+        };
+        element.addEventListener('mouseenter', onMouseEnter);
+        element.addEventListener('mouseleave', onMouseLeave);
+        element.addEventListener('focusin', onFocusIn);
+        element.addEventListener('focusout', onFocusOut);
+        const actionCleanup = cleanup;
+        entry.cleanup = () => {
+            if (actionCleanup) actionCleanup();
+            element.removeEventListener('mouseenter', onMouseEnter);
+            element.removeEventListener('mouseleave', onMouseLeave);
+            element.removeEventListener('focusin', onFocusIn);
+            element.removeEventListener('focusout', onFocusOut);
+        };
+        toasts.set(id, entry);
+        scheduleTimer();
 
         while (toasts.size > limit) {
             const oldest = toasts.keys().next().value;
