@@ -54,6 +54,8 @@ test('valid hex role colours still render, injected CSS is dropped', () => {
 
     const nameStyles = Array.from(list.querySelectorAll('.role-name'))
         .map((el) => el.getAttribute('style') || '');
+    assert.equal(nameStyles.length, 2,
+        'one role-name element per rendered role, so the clean-style check below is not vacuous');
     assert.ok(nameStyles.every((s) => !s.includes('background')), 'role names stay clean');
     assert.ok(list.textContent.includes('Admin') && list.textContent.includes('Evil'),
         'legitimate role names still render');
