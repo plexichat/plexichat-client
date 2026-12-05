@@ -7,6 +7,7 @@ Display user profiles and populate user information in list elements.
 | File | Purpose |
 |------|---------|
 | `index.js` | Render the profile modal and load user data |
+| `private-note.js` | Private-note section in the profile modal (viewer-only, other users) |
 
 ## Exports
 
@@ -51,6 +52,10 @@ Actions depend on `AppState.relationships` and whether the profile belongs to th
 | None | Add Friend, Block, Report |
 
 You handle actions with `openDM`, `sendFriendRequest`, `blockUser`, `removeFriend`, `acceptFriendRequest`, `declineFriendRequest`, `cancelFriendRequest`, `unblockUser`, and `showReportUserModal`.
+
+### Private notes
+
+`initProfilePrivateNote(userId)` (in `private-note.js`, also wired into the member profile path in `members.js`) renders a "Private note" section in the same modal for other users only -- it hides itself for the signed-in user's own profile. It loads, saves, and deletes through the owner-scoped API (`PlexiAPI.getPrivateNoteAboutUser` / `savePrivateNoteAboutUser` / `deletePrivateNoteAboutUser` -> `GET/PUT/DELETE /users/{user_id}/note`), shows an empty state when none exists, and keeps the last server-confirmed note displayed when a save/delete fails. The note is never part of the public profile payload.
 
 ## Related code
 

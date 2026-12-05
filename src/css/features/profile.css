@@ -399,6 +399,59 @@
     border-radius: var(--radius);
 }
 
+/* ==================== Private Note (viewer-only) ==================== */
+.profile-private-note {
+    width: 100%;
+    padding: 12px 24px 16px;
+    border-top: 1px solid var(--border);
+    text-align: left;
+}
+
+.profile-private-note-title {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 0 0 2px;
+}
+
+.profile-private-note-hint {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    margin: 0 0 8px;
+}
+
+.profile-private-note-saved {
+    font-size: var(--text-sm);
+    color: var(--text-primary);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    margin: 0 0 8px;
+}
+
+.profile-private-note-saved.is-empty {
+    color: var(--text-muted);
+    font-style: italic;
+}
+
+.profile-private-note-input {
+    width: 100%;
+    resize: vertical;
+    margin: 0 0 8px;
+}
+
+.profile-private-note-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.profile-private-note-status {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    min-height: 1em;
+    margin: 8px 0 0;
+}
+
 
 /* ==================== Enhanced Badge Styling ==================== */
 

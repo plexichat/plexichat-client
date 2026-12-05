@@ -13,6 +13,7 @@ import { showReportUserModal } from '../context-menu.js';
 import { formatStatusText } from '../events/index.js';
 import { safePresence } from '../lists/render-safety.js';
 import { syncProfilePronouns } from '../../profile-pronouns.js';
+import { initProfilePrivateNote } from './private-note.js';
 
 /**
  * Load user info (username/avatar) into a list element
@@ -71,6 +72,11 @@ export async function showUserProfile(userId) {
         avatarEl.style.background = '#5865f2';
     }
     if (presenceDotEl) presenceDotEl.className = 'profile-presence-dot offline';
+
+    // Private note section (other users only; hidden for self inside).
+    // Fire-and-forget: it loads/saves independently and never fails the
+    // profile render.
+    void initProfilePrivateNote(userId);
 
     try {
         const user = await PlexiAPI.getUser(userId);

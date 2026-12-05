@@ -21,6 +21,9 @@ import { syncMembersHeaderCount } from './members-header-count-aria.js';
 // from the visibility-projected profile GET (see profile-pronouns.js), never
 // from the member payload, so a private/limited profile shows nothing.
 import { syncProfilePronouns } from './profile-pronouns.js';
+// Private per-viewer note about the profiled user, shown only for other
+// users in the shared profile modal (never for self, never to the target).
+import { initProfilePrivateNote } from './friends/profile/private-note.js';
 // Bounded LRU memoization of the pure per-row render derivations (presence
 // token, escaped initials/name, sanitized avatar colour). The guards still run
 // on every miss; see ui/member-render-safety.js for the full rationale.
@@ -998,6 +1001,10 @@ async function showMemberProfile(member) {
         }
     }
     
+    // Private note section (other users only; hidden for self inside).
+    // Fire-and-forget: it never blocks or fails the member profile render.
+    void initProfilePrivateNote(userId);
+
     openModal('user-profile-modal');
 }
 
