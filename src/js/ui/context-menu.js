@@ -332,6 +332,23 @@ const ContextMenu = {
                 caret.setAttribute('aria-hidden', 'true');
                 row.appendChild(caret);
                 row.addEventListener('mouseenter', () => this._activateRow(row));
+            } else {
+                // Hover and keyboard selection must agree on the target row.
+                // :hover styling alone left _activeIndex (and real focus, which
+                // Enter/Space activate) on the stale arrow-key row, so Enter
+                // fired that row while the pointer was on another, and
+                // ArrowDown resumed from the stale index. Sync both to the
+                // hovered row -- resolving its position among navigable rows
+                // at hover time (dataset.itemIndex also counts separators,
+                // and a cached render may be reused for a later menu).
+                // Mirrors the slash-composer popup's mouseenter handling.
+                row.addEventListener('mouseenter', () => {
+                    if (!this._isOpen) return;
+                    const index = this._getNavigableItems().indexOf(row);
+                    if (index === -1) return;
+                    this._activeIndex = index;
+                    if (typeof row.focus === 'function') row.focus();
+                });
             }
 
             row.addEventListener('click', () => this._activateRow(row));
