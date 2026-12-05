@@ -233,13 +233,13 @@ lint:pre-commit:
     # --require-hashes cannot be met by a bare requirement: pip needs a pin
     # *and* the hash of the artifact it may install. pre-commit and its whole
     # resolved tree are pinned with their published hashes in
-    # requirements-precommit.txt, so the flag means something here.
-    - pip install --require-hashes -r requirements-precommit.txt
+    # .ci/requirements-precommit.txt, so the flag means something here.
+    - pip install --require-hashes -r .ci/requirements-precommit.txt
   cache:
     - key:
         files:
           - package-lock.json
-          - requirements-precommit.txt
+          - .ci/requirements-precommit.txt
       paths:
         - .npm/
         - .venv/
@@ -247,7 +247,7 @@ lint:pre-commit:
     - key:
         files:
           - .pre-commit-config.yaml
-          - requirements-precommit.txt
+          - .ci/requirements-precommit.txt
         prefix: precommit-tools-${CI_COMMIT_REF_SLUG}
       paths:
         - .cache/pre-commit
@@ -896,7 +896,7 @@ test:e2e:
       # pre-commit is deliberately not installed here. This job never runs it,
       # and its pins would be resolved into the *server's* venv, where they can
       # move a dependency the server is tested with. lint:pre-commit installs
-      # it from requirements-precommit.txt, which is the only place it runs.
+      # it from .ci/requirements-precommit.txt, which is the only place it runs.
       cd "$CI_PROJECT_DIR"
   cache:
     - *npm_cache
@@ -1199,7 +1199,7 @@ ots:timestamp_commit:
     - !reference [.script_guard, script]
     - . scripts/apt-cache.sh
     - apt_install git
-    - pip install --require-hashes -r requirements-ots.txt
+    - pip install --require-hashes -r .ci/requirements-ots.txt
   cache:
     - *apt_cache
   script:
@@ -1265,7 +1265,7 @@ ots:push_proofs:
     - !reference [.script_guard, script]
     - . scripts/apt-cache.sh
     - apt_install git
-    - pip install --require-hashes -r requirements-ots.txt
+    - pip install --require-hashes -r .ci/requirements-ots.txt
   cache:
     - *apt_cache
   script:

@@ -19,6 +19,7 @@ repos:
         language: system
         types: [html]
         files: ^src/.*\.html$
+        args: [--config, .ci/.htmlhintrc]
 
   #  Stylelint for CSS
   - repo: local
@@ -71,14 +72,14 @@ repos:
         # "lint:secrets" npm script name) are not re-reported. Without this
         # arg the hook scans from scratch and has no way to see allowlisted
         # findings. The backend wires its baseline the same way.
-        args: [--baseline, .secrets.baseline]
+        args: [--baseline, .ci/.secrets.baseline]
         exclude: |
           (?x)^(
               tests/.*|
               docs/.*|
               .*/README\.md|
               \.gitlab-ci\.yml|
-              \.secrets\.baseline|
+              \.ci/\.secrets\.baseline|
               package-lock\.json|
               .*\.lock$
           )$
