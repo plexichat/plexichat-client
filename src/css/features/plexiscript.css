@@ -554,6 +554,11 @@
 }
 
 /* ==================== Overlays (commit panel, diff, debugger) ==================== */
+/* The IntelliSense hover/signature/completion tooltips mounted through
+   intellisense-ux.js carry no ink rule of their own, so they inherit this
+   colour. It was the --border separator token, a few lightness points from
+   the --bg-secondary surface in every theme (~1.2-1.5:1), so tooltip text
+   was near-invisible. Use the themed page ink instead; only colour changes. */
 .plexiscript-overlay {
   position: fixed;
   z-index: 100001;
@@ -562,7 +567,7 @@
   border-radius: 10px;
   box-shadow: 0 16px 48px rgb(0 0 0 / 0.55);
   padding: 12px;
-  color: var(--border);
+  color: var(--text-primary);
   font-family: system-ui, sans-serif;
 }
 
