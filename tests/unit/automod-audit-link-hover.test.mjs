@@ -4,7 +4,7 @@
  * at rest and `.automod-audit-link:hover { text-decoration: none; }` stripped
  * that cue, so hovering made it look like plain text. Every other link adds an
  * underline and/or brightens on hover. The hover must keep the underline and
- * change color using the established accent-hover token, not a magic value.
+ * change color using the established link-ink-hover token, not a magic value.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -49,8 +49,8 @@ test('automod audit link brightens on hover instead of losing its underline', ()
     const hover = ruleFor('.automod-audit-link:hover');
     assert.match(
         hover,
-        /color:\s*var\(--accent-hover\)\s*;/,
-        'hover must use the established --accent-hover token for a color change',
+        /color:\s*var\(--accent-ink-hover\)\s*;/,
+        'hover must use the established --accent-ink-hover token for a color change',
     );
     assert.doesNotMatch(
         hover,

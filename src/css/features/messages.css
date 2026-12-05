@@ -2316,7 +2316,11 @@ body.compact-mode .message-avatar {
 }
 
 .automod-audit-link {
-  color: var(--accent);
+  /* Link-ink tokens, not the raw fill accent: --accent sits at ~2.1-2.3:1
+     on the light-theme message surfaces (below WCAG AA), whereas
+     --accent-ink is deepened there to clear AA. In dark themes
+     --accent-ink aliases --accent, so the appearance is unchanged. */
+  color: var(--accent-ink);
   text-decoration: underline;
   cursor: pointer;
   font-style: normal;
@@ -2327,9 +2331,11 @@ body.compact-mode .message-avatar {
 
 .automod-audit-link:hover {
   /* Keep the underline (the only cue that this inline tombstone text is a
-     link) and brighten the accent instead; dropping the underline on hover
-     inverted the affordance used by every other link in the app. */
-  color: var(--accent-hover);
+     link) and shift to the link-ink hover instead; dropping the underline
+     on hover inverted the affordance used by every other link in the app.
+     --accent-ink-hover aliases --accent-hover in dark themes and is
+     deepened for AA in the light theme, unlike raw --accent-hover. */
+  color: var(--accent-ink-hover);
 }
 
 /* AutoMod audit modal details */
