@@ -802,6 +802,16 @@ this.input = inputEl;
             var idx = parseInt(this.dataset.index);
             SlashCommands.confirmSelection(inputEl, idx);
           });
+          // Hover and click must agree on the target row: moving the
+          // keyboard selection to the hovered row keeps aria-selected /
+          // aria-activedescendant (and Enter/Tab confirmation) in step with
+          // the row under the cursor, instead of leaving them on the stale
+          // arrow-key row while :hover styling alone implies otherwise.
+          // Mirrors the @mention popup's mouseenter handling.
+          item.addEventListener('mouseenter', function() {
+            SlashCommands.selectedIndex = parseInt(this.dataset.index);
+            SlashCommands.updateSelection();
+          });
         });
       }
       this.updateSelection();
