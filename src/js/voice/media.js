@@ -279,6 +279,12 @@ _updateVoiceParticipants() {
                 <div class="voice-volume-bar" aria-hidden="true"><div class="voice-volume-fill" style="width:0%"></div></div>
             `;
             localEl.querySelector('.voice-participant-name').textContent = AppState.currentUser?.username || 'You';
+            // A rebuild recreates this row from the template, which carries
+            // no speaking state; reapply the live flag (and its accessible
+            // name suffix) so a rebuild mid-utterance does not clear it.
+            if (this.isSpeaking && typeof this._setParticipantSpeaking === 'function') {
+                this._setParticipantSpeaking(localEl, true);
+            }
             container.appendChild(localEl);
         }
 
@@ -316,6 +322,14 @@ _updateVoiceParticipants() {
             });
             el.addEventListener('contextmenu', (e) => this._showParticipantContextMenu(e, peerId));
             container.appendChild(el);
+            // Reapply the retained speaking flag on the rebuilt row:
+            // speaking frames are edge-triggered, so without this the
+            // indicator stayed cleared until the peer's next edge.
+            if (this._remoteSpeaking && typeof this._remoteSpeaking.get === 'function' &&
+                this._remoteSpeaking.get(peerId) &&
+                typeof this._setParticipantSpeaking === 'function') {
+                this._setParticipantSpeaking(el, true);
+            }
         }
     },
 
@@ -540,6 +554,9 @@ _cleanup() {
         this._connectionQuality.clear();
         this._peerReconnectAttempts.clear();
         this._peerAudioElements.clear();
+        if (this._remoteSpeaking && typeof this._remoteSpeaking.clear === 'function') {
+            this._remoteSpeaking.clear();
+        }
 
         // Remove video elements
         document.getElementById('voice-video-local')?.remove();

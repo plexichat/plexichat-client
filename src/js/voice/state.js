@@ -54,6 +54,14 @@ _peerAudioElements: new Map(),
 
 _connectionQuality: new Map(),
 
+// Remote speaking flags, keyed by peer id. Speaking frames are
+// edge-triggered, so the flag must live in the model: a participant-strip
+// rebuild (peer join/leave, local mute/PTT signature change) recreates the
+// rows from templates and would otherwise wipe a mid-utterance speaker's
+// indicator until their next speaking edge. Bounded in
+// handleSpeakingUpdate; entries are dropped on peer removal and cleanup.
+_remoteSpeaking: new Map(),
+
 _videoLayoutGrid: true,
 
 _sfuSession: null,
