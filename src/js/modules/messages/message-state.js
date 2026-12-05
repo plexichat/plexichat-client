@@ -515,10 +515,17 @@ window.MessageState = window.MessageState || (function() {
         async sendMessage(content, replyToId = null, attachments = null, embeds = null, poll = null) {
             if (!AppState.currentChannel) return null;
             if (typeof window.stopTypingIndicator === 'function') window.stopTypingIndicator();
+            // Pin the destination before the first await, as editMessage and
+            // deleteMessage below already do. The user can switch channels
+            // while this send is in flight; re-reading AppState.currentChannel
+            // at resolution time attributed the result (and handleNewMessage's
+            // filing/rendering) to the NEW channel when the server result
+            // omitted channel_id, and threw outright if the channel was gone.
+            const sendChannelId = AppState.currentChannel.id;
 
             let result;
             try {
-                result = await PlexiAPI.sendMessage(AppState.currentChannel.id, content, replyToId, attachments, embeds, poll);
+                result = await PlexiAPI.sendMessage(sendChannelId, content, replyToId, attachments, embeds, poll);
             } catch (err) {
                 // A transport failure rejects instead of resolving to an {error}
                 // envelope. The rejection used to escape every caller's `sent ===
@@ -542,11 +549,20 @@ window.MessageState = window.MessageState || (function() {
             }
 
             if (result && result.id) {
-                result.channel_id = result.channel_id || AppState.currentChannel.id;
+                result.channel_id = result.channel_id || sendChannelId;
                 result._isOwnMessage = true;
                 if (typeof window.handleNewMessage === 'function') window.handleNewMessage(result);
             }
-            if (typeof window.clearReplyTo === 'function') window.clearReplyTo();
+            // Only clear the reply this send consumed, and only while it is
+            // still the current one: after a mid-flight channel switch the
+            // reply target may belong to the new channel (or a fresh reply
+            // started in this one), and clearing it would silently drop it.
+            const replyUnchanged = replyToId == null
+                ? !AppState.replyingTo
+                : String(AppState.replyingTo?.id ?? '') === String(replyToId);
+            if (replyUnchanged
+                && String(AppState.currentChannel?.id) === String(sendChannelId)
+                && typeof window.clearReplyTo === 'function') window.clearReplyTo();
             return result;
         },
 
