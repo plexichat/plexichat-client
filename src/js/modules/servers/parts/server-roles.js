@@ -53,6 +53,19 @@ const PERMISSION_LABELS = {
     'onboarding.manage': 'Manage Onboarding'
 };
 
+/**
+ * Mirror the colour picker's #RRGGBB value into its visible hex output.
+ * A native <input type="color"> shows only a swatch: without the hex text
+ * the chosen colour is conveyed by hue alone, which colour-blind users
+ * cannot read back and nobody can copy exactly. Guarded so stub documents
+ * without the output node are unaffected.
+ */
+function syncRoleColorHex() {
+    const output = document.getElementById('role-color-hex');
+    const input = document.getElementById('role-color');
+    if (output && input) output.textContent = input.value || '#99aab5';
+}
+
 function openCreateRoleModal(serverId) {
     let modal = document.getElementById('role-modal');
     if (!modal) {
@@ -71,6 +84,7 @@ function openCreateRoleModal(serverId) {
     nameInput.disabled = false;
     if (nameHint) nameHint.textContent = '';
     document.getElementById('role-color').value = '#99aab5';
+    syncRoleColorHex();
     document.getElementById('role-hoist').checked = false;
     document.getElementById('role-mentionable').checked = false;
     const permFilter = document.getElementById('role-perm-filter');
@@ -105,6 +119,7 @@ function openEditRoleModal(serverId, role) {
         nameHint.textContent = role.is_default ? 'Default role name cannot be changed' : '';
     }
     document.getElementById('role-color').value = role.color || '#99aab5';
+    syncRoleColorHex();
     document.getElementById('role-hoist').checked = role.hoist || false;
     document.getElementById('role-mentionable').checked = role.mentionable || false;
     const permFilter = document.getElementById('role-perm-filter');
@@ -168,7 +183,8 @@ function createRoleModal() {
                 </div>
                 <div class="form-group">
                     <label for="role-color">Color</label>
-                    <input type="color" id="role-color" value="#99aab5">
+                    <input type="color" id="role-color" value="#99aab5" aria-describedby="role-color-hex">
+                    <output id="role-color-hex" class="role-color-hex" for="role-color">#99aab5</output>
                 </div>
                 <div class="form-group checkbox-group">
                     <label>
@@ -216,6 +232,9 @@ function createRoleModal() {
     form.addEventListener('input', roleDraft.markDirty);
     form.addEventListener('change', roleDraft.markDirty);
     modal._mayClose = () => roleDraft.mayClose((message) => window.confirm?.(message));
+    // Keep the visible hex cue in step while the swatch is dragged, so the
+    // value behind the hue is always readable (and announceable).
+    modal.querySelector('#role-color')?.addEventListener('input', syncRoleColorHex);
 
     modal.querySelector('.modal-overlay').addEventListener('click', () => closeModal('role-modal'));
     modal.querySelectorAll('[data-close]').forEach(btn => {
@@ -481,12 +500,22 @@ function renderRolesList(serverId, roles) {
         // readers no combined name. Label the focusable row with the role name
         // and the count shown inside it; escapeAttribute keeps server-controlled
         // role names from breaking out of the aria-label attribute.
-        const roleLabel = `${role.name}, ${permCount} permissions`;
+        // Colour must not be the only cue: name the hex in the row's
+        // accessible name and print it as visible text, so the role stays
+        // distinguishable when hue is lost (colour blindness / greyscale).
+        // The dot itself is then decorative and hidden from assistive tech.
+        const roleLabel = roleColor
+            ? `${role.name}, ${permCount} permissions, color ${roleColor}`
+            : `${role.name}, ${permCount} permissions`;
+        const colorHex = roleColor
+            ? `<span class="role-color-hex">${escapeHtml(roleColor)}</span>`
+            : '';
         return `
             <div class="role-item" role="group" tabindex="0" aria-label="${escapeAttribute(roleLabel)}" data-role-id="${escapeAttribute(String(role.id))}">
                 <div class="role-info">
-                    <span class="role-dot" ${color}></span>
+                    <span class="role-dot" aria-hidden="true" ${color}></span>
                     <span class="role-name" ${color}>${escapeHtml(role.name)}</span>
+                    ${colorHex}
                     <span class="role-count">${permCount} permissions</span>
                 </div>
                 <div class="role-actions">

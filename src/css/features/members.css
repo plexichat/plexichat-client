@@ -300,6 +300,11 @@
     color: var(--text-muted);
 }
 
+.role-color-hex {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
 .role-name {
     font-weight: 500;
     max-width: 240px;
