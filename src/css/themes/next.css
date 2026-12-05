@@ -311,6 +311,16 @@ body.theme-next .message:hover .message-actions {
     transform: translateY(0);
 }
 
+/* Touch has no hover: mobile.js long-press reveals the toolbar by adding
+   `.show-actions`, and the base/touch rules already lay it out with
+   `display: flex`. Only :hover cleared the resting opacity above, so the
+   touch-revealed toolbar stayed invisible. Mirror the hover paint for the
+   touch state: paint/geometry only, no layout or display change. */
+body.theme-next .message.show-actions .message-actions {
+    opacity: 1;
+    transform: translateY(0);
+}
+
 /* Keyboard focus must reach the message-action toolbar in the Next theme too.
    The resting rule paints it at opacity:0 / translateY(-2px) and only :hover
    declares visible paint; the .message:focus-within reveal in messages.css
