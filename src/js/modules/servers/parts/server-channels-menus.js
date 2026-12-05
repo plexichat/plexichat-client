@@ -284,7 +284,26 @@ async function selectChannel(channelId) {
     // Mark messages as read when channel is selected (only for text channels, not voice)
     const channelTypeForAck = AppState.currentChannel?.channel_type;
     if (channelTypeForAck !== 'voice' && channelTypeForAck !== 'stage' && document.hasFocus()) {
-        PlexiAPI.acknowledgeMessages(channelId).catch(err => {
+        PlexiAPI.acknowledgeMessages(channelId).then(result => {
+            // PlexiAPI resolves with {error} rather than throwing, so the
+            // old catch-only handler never saw a refused ack -- and on
+            // success it cleared nothing locally either: the badge only
+            // went away if the gateway ack echo arrived and passed
+            // MessageState.handleMessageAck's gates (messages already
+            // loaded, read receipts enabled). Visiting a channel thus
+            // left its unread badge (and the tab-title total) stale.
+            // Mirror "Mark as Read" (channels.js): clear locally only
+            // what the server actually cleared, for the still-current
+            // channel only, and repaint via updateUnreadUI's sweep.
+            if (result && result.error) {
+                console.warn('Failed to acknowledge messages:', result.error);
+                return;
+            }
+            if (String(AppState.currentChannel?.id) === String(channelId)) {
+                delete AppState.unreadCounts[String(channelId)];
+                updateUnreadUI();
+            }
+        }).catch(err => {
             console.warn('Failed to acknowledge messages:', err);
         });
     }
