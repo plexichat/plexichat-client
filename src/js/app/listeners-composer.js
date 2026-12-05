@@ -252,10 +252,19 @@ export function setupComposerListeners() {
       }
     });
 
+  // In-flight guard for the create/edit-channel submit. Unlike the
+  // create-server and join-server handlers above, this one never disabled
+  // its button, so a double-click (or Enter in the name field) while the
+  // first request was pending fired a second createChannel() and made a
+  // duplicate channel. Disabling alone would not stop implicit form
+  // submission, so the re-entry check lives in the handler itself.
+  let channelSubmitInFlight = false;
+
   document
     .getElementById("create-channel-form")
     ?.addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (channelSubmitInFlight) return;
       const form = e.target;
       const name = document.getElementById("channel-name").value.trim();
       const type = document.getElementById("channel-type").value;
@@ -286,29 +295,43 @@ export function setupComposerListeners() {
       }
       const slowmode = slowmodeValidation.value;
 
-      let result;
-      if (editId) {
-        result = await window.updateChannel(editId, {
-          name,
-          topic: topic || null,
-          slowmode_seconds: slowmode,
-          read_receipts_enabled: receiptsEnabled,
-        });
-      } else {
-        result = await window.createChannel(
-          AppState.currentServer.id,
-          name,
-          type,
-          topic || null,
-          slowmode,
-          receiptsEnabled,
-        );
+      const submitBtn = form.querySelector('button[type="submit"]');
+      channelSubmitInFlight = true;
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.setAttribute("aria-busy", "true");
       }
+      try {
+        let result;
+        if (editId) {
+          result = await window.updateChannel(editId, {
+            name,
+            topic: topic || null,
+            slowmode_seconds: slowmode,
+            read_receipts_enabled: receiptsEnabled,
+          });
+        } else {
+          result = await window.createChannel(
+            AppState.currentServer.id,
+            name,
+            type,
+            topic || null,
+            slowmode,
+            receiptsEnabled,
+          );
+        }
 
-      if (result) {
-        document.getElementById("create-channel-modal")?._creationDraftGuard?.clear();
-        clearCreateChannelAnnouncement();
-        window.closeModal("create-channel-modal");
+        if (result) {
+          document.getElementById("create-channel-modal")?._creationDraftGuard?.clear();
+          clearCreateChannelAnnouncement();
+          window.closeModal("create-channel-modal");
+        }
+      } finally {
+        channelSubmitInFlight = false;
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.removeAttribute("aria-busy");
+        }
       }
     });
 
