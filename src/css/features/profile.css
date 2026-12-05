@@ -204,6 +204,20 @@
     word-break: break-all;
 }
 
+.profile-pronouns {
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+    display: block;
+    margin-bottom: 4px;
+    word-break: break-word;
+}
+
+/* Unset pronouns (or a profile the visibility projection withholds them
+   from) leave no gap in the card. */
+.profile-pronouns.hidden {
+    display: none;
+}
+
 .profile-user-id {
     font-size: var(--text-xs);
     color: var(--text-muted);
