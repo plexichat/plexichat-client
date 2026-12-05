@@ -464,11 +464,17 @@
   overflow-x: auto;
 }
 
+/* Inline code used --border as its chip surface, but --border is a hairline
+   token tuned 5-9 lightness points from --bg-tertiary in every theme, so the
+   --bg-tertiary ink sat at 1.06-1.29:1 on its own chip (below AA, effectively
+   invisible). Mirror the sibling <pre> above: --bg-tertiary ink on the
+   --text-primary surface clears 10.36-16.43:1 in every theme, and the
+   `pre code` reset below keeps block code on that same pair. */
 .plexiscribe-editor code {
   font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
   font-size: 0.9em;
   padding: 0 4px;
-  background: var(--border);
+  background: var(--text-primary);
   color: var(--bg-tertiary);
   border-radius: 3px;
 }
