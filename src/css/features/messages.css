@@ -986,12 +986,16 @@ body.compact-mode .message-avatar {
   color: white;
 }
 
+/* WCAG 2.5.8: this icon-only remove badge was a 20x20px pointer target,
+   below the 24px minimum. Grow the circle to 24x24px; top/right stay at
+   4px so it remains fully inside the 100px overflow:hidden preview tile,
+   and the centred glyph (font-size below) is unchanged. */
 .remove-attachment {
   position: absolute;
   top: 4px;
   right: 4px;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   background: #e94560;
   color: white;
   border: none;

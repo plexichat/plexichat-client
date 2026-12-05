@@ -11,6 +11,9 @@
  *
  * Fix: park the badge just inside the tile (`top: 4px; right: 4px`). Scalar
  * CSS-text assertions only — no happy-dom DOM diffing.
+ *
+ * The badge is a real icon-only <button>, so it must also meet the WCAG
+ * 2.5.8 24px minimum target size: it was 20x20px, below that floor.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -59,9 +62,16 @@ test('remove badge stays inside the clipping tile so it is not cut off', () => {
     }
 });
 
-test('badge layering and 20px hit area are preserved', () => {
+test('badge layering is preserved and its hit area meets the 24px minimum target', () => {
     const btn = rule('.remove-attachment');
     assert.match(btn, /z-index:\s*5\b/, 'badge must stay above the thumbnail');
-    assert.match(btn, /width:\s*20px\b/, 'badge hit area must stay 20px');
-    assert.match(btn, /height:\s*20px\b/, 'badge hit area must stay 20px');
+    for (const prop of ['width', 'height']) {
+        const value = valueOf(btn, prop);
+        const px = Number.parseFloat(value);
+        assert.ok(Number.isFinite(px), `${prop} must be a length (got "${value}")`);
+        assert.ok(
+            px >= 24,
+            `${prop} must be at least the WCAG 2.5.8 24px minimum target size (got "${value}")`,
+        );
+    }
 });
