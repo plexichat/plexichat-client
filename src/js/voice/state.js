@@ -22,6 +22,11 @@ _joinInProgress: false,
 
 _joiningChannelId: null,
 
+// Same transient-busy role for the camera toggle: toggleVideo() awaits the
+// camera permission prompt, so without this a second click stacked a second
+// getUserMedia and the first stream leaked (overwritten, never stopped).
+_videoToggleInProgress: false,
+
 isMuted: false,
 
 isDeafened: false,

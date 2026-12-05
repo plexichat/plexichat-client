@@ -274,6 +274,19 @@ toggleDeafen() {
 async toggleVideo() {
         if (!this.currentChannelId) return;
 
+        // Starting the camera awaits the permission prompt, which can sit
+        // open for seconds. There was no busy state on the toggle, so a
+        // second click stacked another getUserMedia: the later stream
+        // overwrote localVideoStream and the first stream's tracks were
+        // never stopped (camera left running with no tile owning it).
+        if (this._videoToggleInProgress) return;
+        this._videoToggleInProgress = true;
+        const videoBtn = document.getElementById('voice-video-btn');
+        if (videoBtn) {
+            videoBtn.disabled = true;
+            videoBtn.setAttribute('aria-busy', 'true');
+        }
+
         try {
             if (this.isVideoEnabled) {
                 // Stop video
@@ -322,6 +335,18 @@ async toggleVideo() {
             reportVoiceMediaFailure('camera', err,
                 (message, type) => window.showToast(message, type),
                 document.getElementById('voice-video-btn'));
+        } finally {
+            // Every settle path (started, stopped, denied) must release the
+            // toggle and repaint its pressed state from the real flag: the
+            // failure branch above flips isVideoEnabled without repainting,
+            // so a denied camera previously left the button .active.
+            this._videoToggleInProgress = false;
+            const btn = document.getElementById('voice-video-btn');
+            if (btn) {
+                btn.disabled = false;
+                btn.setAttribute('aria-busy', 'false');
+            }
+            this._updateVoiceUI();
         }
     },
 
