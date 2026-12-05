@@ -446,6 +446,12 @@ export function setupComposerListeners() {
     'button[type="submit"], .send-btn',
   );
 
+  // Successful uploads keyed by the exact queued File object (and the channel
+  // they were uploaded to). The queue surviving a refused send holds raw
+  // Files, so without this a retry re-uploaded every file and orphaned a
+  // fresh server-side copy per attempt. WeakMap: entries die with their File.
+  const uploadedAttachmentCache = new WeakMap();
+
   function setComposerBusy(isBusy) {
     if (composerSubmitButton) {
       composerSubmitButton.disabled = isBusy;
@@ -509,6 +515,14 @@ export function setupComposerListeners() {
       // Upload attachments in parallel if any
       if (hasAttachments) {
         const uploadPromises = AppState.pendingAttachments.map(async (file) => {
+          // Reuse an upload that already succeeded for this File in this
+          // channel (a retry after a refused send); uploads are
+          // channel-scoped, so a cached entry for another channel is ignored.
+          const uploadChannelId = AppState.currentChannel?.id ?? null;
+          const cachedUpload = uploadedAttachmentCache.get(file);
+          if (uploadChannelId !== null && cachedUpload?.channelId === uploadChannelId) {
+            return { file, result: cachedUpload.uploaded };
+          }
           try {
             const result = await PlexiAPI.uploadAttachment(
               AppState.currentChannel.id,
@@ -520,6 +534,9 @@ export function setupComposerListeners() {
                 "error",
               );
               return null;
+            }
+            if (file && typeof file === "object") {
+              uploadedAttachmentCache.set(file, { channelId: uploadChannelId, uploaded: result });
             }
             return { file, result };
           } catch {
@@ -584,6 +601,9 @@ export function setupComposerListeners() {
         messageInput.value = "";
         AppState.pendingAttachments = [];
         clearAttachmentPreviews();
+        for (const res of results) {
+          if (res.file) uploadedAttachmentCache.delete(res.file);
+        }
         // The upload indicator is a transient loading state: once the message
         // carrying the files is accepted, clear it too. Otherwise a successful
         // send leaves "Uploading N file(s)..." pinned under the composer forever.
