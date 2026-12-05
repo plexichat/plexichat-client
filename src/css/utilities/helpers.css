@@ -54,6 +54,18 @@
 }
 
 /* ==================== Status Messages ==================== */
+
+/* Login/status messages referenced `animation: fadeIn` without any
+   `@keyframes fadeIn` in the committed cascade, so the declaration was a
+   dead reference and the message snapped into place. Define the fade here,
+   next to its only consumer: opacity-only keeps it on the compositor and
+   the global prefers-reduced-motion clamp in base/reset.css still collapses
+   it to an instant state change. */
+@keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
 .status-message {
     padding: var(--space-md);
     border-radius: var(--radius-md);
