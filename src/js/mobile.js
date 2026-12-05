@@ -27,6 +27,7 @@ var MobileManager = window.MobileManager || {
     _viewportListenersBound: false,
     _stateListenersBound: false,
     _resizeListenerBound: false,
+    _escapeDismissBound: false,
 
     /**
      * Initialize mobile detection and handlers
@@ -37,6 +38,7 @@ var MobileManager = window.MobileManager || {
         this.setupMobileNavigation();
         this.setupMobileOverlay();
         this.setupTouchHandlers();
+        this._setupEscapeDismiss();
         this.setupKeyboardHandling();
         if (!this._stateListenersBound) {
             document.addEventListener('layoutModeChange', () => this.checkMobile());
@@ -440,6 +442,37 @@ var MobileManager = window.MobileManager || {
 
         overlay.addEventListener('click', () => {
             this.closeAllSidebars();
+        });
+    },
+
+    /**
+     * Escape dismisses the mobile sidebar overlays and the servers sheet.
+     * Both open as near-full-screen panels with focus moved inside them,
+     * and touch/mouse users already had swipe and backdrop-tap dismissal,
+     * but a keyboard user who opened a panel had no Escape path at all:
+     * the only routes out were hunting down the trigger button again or
+     * activating a nav item. While a modal dialog is open it owns Escape
+     * (ui/modal.js closes only its topmost modal), so yield to it instead
+     * of closing the panel underneath on the same press.
+     */
+    _setupEscapeDismiss() {
+        if (this._escapeDismissBound) return;
+        this._escapeDismissBound = true;
+
+        document.addEventListener('keydown', (e) => {
+            if (!this.isMobile || e.key !== 'Escape') return;
+            if (document.querySelector('.modal:not(.hidden)')) return;
+
+            const sheet = document.getElementById('mobile-servers-sheet');
+            if (sheet?.classList.contains('open')) {
+                this.closeMobileServersSheet();
+                return;
+            }
+
+            if (this.isChannelSidebarOpen() || this.isMembersSidebarOpen()
+                || document.querySelector('.server-sidebar')?.classList.contains('open')) {
+                this.closeAllSidebars();
+            }
         });
     },
 
