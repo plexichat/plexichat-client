@@ -85,10 +85,19 @@
     transform: scale(0.94);
 }
 
+/* WCAG 1.4.1 (Use of Color): in the normal theme the selected category/pack
+   tab was marked only by its --bg-elevated fill, its accent ink and the
+   --shadow-xs depth - all colour/depth cues, so a greyscale or colour-blind
+   reader could not pick the active tab out of the icon-only strip
+   (aria-selected only helps assistive tech, and the forced-colors redraw
+   below only applies in High Contrast). Add an inset bottom bar as a shape
+   cue, as .voice-btn.active does: currentColor follows the tab's accent ink
+   and an inset shadow is layout-neutral, so the 32px tab geometry and every
+   existing colour token stay exactly as authored. */
 .emoji-tab.active {
     background: var(--bg-elevated);
     color: var(--accent);
-    box-shadow: var(--shadow-xs);
+    box-shadow: var(--shadow-xs), inset 0 -2px 0 currentcolor;
 }
 
 /* Windows High Contrast / `forced-colors: active`: the selected emoji/sticker
