@@ -737,15 +737,33 @@ async function refreshThreadMessages() {
     if (!_activeThreadId) return;
     const container = document.getElementById('thread-messages');
     if (!container) return;
+    // A failed load used to be a dead end: the panel showed the error and
+    // the only way to try again was to close the drawer (dropping composer
+    // focus and context) and reopen the thread. Both failure branches below
+    // now render a Retry control (same btn pattern as the members/friends
+    // list error states) that re-runs this refresh in place. The button is
+    // replaced by the "Loading…" state synchronously on click, so a second
+    // click cannot start a duplicate fetch. Focus follows the outcome: a
+    // repeated failure lands on the fresh Retry control instead of <body>,
+    // and a success hands focus back to the reply composer.
+    const bindThreadRetry = () => {
+        container.querySelector?.('.thread-messages-retry')?.addEventListener('click', async () => {
+            await refreshThreadMessages();
+            const retry = container.querySelector?.('.thread-messages-retry');
+            if (retry && typeof retry.focus === 'function') { retry.focus(); return; }
+            const drawer = container.closest?.('#thread-drawer') || document.getElementById?.('thread-drawer');
+            if (drawer?.classList?.contains?.('open')) focusThreadComposer(drawer);
+        });
+    };
     container.innerHTML = '<div class="empty-state"><p>Loading…</p></div>';
     try {
         const res = await PlexiAPI.getThreadMessages(_activeThreadId, {limit:50});
-        if (res.error) { container.innerHTML = `<div class="empty-state thread-load-error"><p>Failed to load: ${escapeHtml(res.error.message)}</p></div>`; return; }
+        if (res.error) { container.innerHTML = `<div class="empty-state thread-load-error"><p>Failed to load: ${escapeHtml(res.error.message)}</p><button type="button" class="btn btn-secondary thread-messages-retry" aria-label="Retry loading thread messages">Retry</button></div>`; bindThreadRetry(); return; }
         const msgs = Array.isArray(res) ? res : (res.messages||res.results||[]);
         if (msgs.length===0) { container.innerHTML='<div class="empty-state"><p>No messages yet</p></div>'; return; }
         container.innerHTML = msgs.map(m=>{ const time = formatThreadTimestamp(m.created_at||m.timestamp||0); return `<div class="thread-msg"><div class="thread-msg-author">${escapeHtml(m.author_username||m.author_name||'Unknown')}</div><div class="thread-msg-content">${escapeHtml(m.content||'')}</div><div class="thread-msg-time">${time}</div></div>`; }).join('');
         container.scrollTop = container.scrollHeight;
-    } catch(e){ container.innerHTML = `<div class="empty-state thread-load-error"><p>Failed to load: ${escapeHtml(e.message)}</p></div>`; }
+    } catch(e){ container.innerHTML = `<div class="empty-state thread-load-error"><p>Failed to load: ${escapeHtml(e.message)}</p><button type="button" class="btn btn-secondary thread-messages-retry" aria-label="Retry loading thread messages">Retry</button></div>`; bindThreadRetry(); }
 }
 
 // context menu hook: add "Create thread" for messages
