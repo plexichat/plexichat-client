@@ -633,8 +633,21 @@ export function setupComposerListeners() {
           return;
         }
         messageInput.value = "";
-        AppState.pendingAttachments = [];
-        clearAttachmentPreviews();
+        // Drop only the files this send actually carried. A file pasted (or
+        // picked) while the upload was in flight is not in `results` — the
+        // upload list was snapshotted before it was queued — so clearing the
+        // whole queue here silently discarded a file the user had just seen
+        // previewed but that was never sent. Keep any such file queued for
+        // the next message and re-render its preview instead of clearing it.
+        const sentFiles = new Set(results.map((res) => res.file).filter(Boolean));
+        AppState.pendingAttachments = (AppState.pendingAttachments || []).filter(
+          (file) => !sentFiles.has(file),
+        );
+        if (AppState.pendingAttachments.length > 0) {
+          renderAttachmentPreviews();
+        } else {
+          clearAttachmentPreviews();
+        }
         for (const res of results) {
           if (res.file) uploadedAttachmentCache.delete(res.file);
         }
