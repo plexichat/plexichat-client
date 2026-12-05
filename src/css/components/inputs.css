@@ -396,8 +396,14 @@ textarea:read-only {
 }
 
 .checkbox-group input[type="checkbox"] {
-    width: 18px;
-    height: 18px;
+    /* WCAG 2.5.8 (AA): the 18px box was below the 24x24px minimum target
+       size. Keep the themed accent; helpers.css repeats this rule later in
+       the cascade and is updated in step so it cannot re-shrink the box. */
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    min-height: 24px;
+    flex-shrink: 0;
     accent-color: var(--accent);
 }
 

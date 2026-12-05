@@ -203,8 +203,13 @@
 }
 
 .checkbox-group input[type="checkbox"] {
-    width: 18px;
-    height: 18px;
+    /* WCAG 2.5.8 (AA): 24x24px minimum target size, matching inputs.css.
+       This later cascade layer previously won over inputs.css at 18px. */
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    min-height: 24px;
+    flex-shrink: 0;
     cursor: pointer;
 }
 
