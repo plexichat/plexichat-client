@@ -155,8 +155,17 @@ export function setupNavigation() {
                 next = (current - 1 + navLinks.length) % navLinks.length;
             }
             const target = navLinks[next];
-            activateSection(target.dataset.section);
+            // Automatic activation must go through the click path, not
+            // activateSection() alone: the click handler is what pushStates
+            // the `#section` hash and (via the capture-phase listener in
+            // navigation-state.js) persists the section for hash-less
+            // re-entry. Activating directly left the URL and the saved slot
+            // naming the previous section, so reload/Back and close/reopen
+            // restored the wrong tab after keyboard navigation. Focus first:
+            // a programmatic click() does not reliably move focus, and the
+            // roving-tabindex target must end up focused.
             target.focus();
+            target.click();
         });
     });
 
