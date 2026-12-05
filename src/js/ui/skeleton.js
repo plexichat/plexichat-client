@@ -25,7 +25,7 @@ export function renderSkeletonMessages(count = 8) {
         const rowStyle = isMine ? 'flex-row-reverse' : '';
         html.push(`
             <div class="skeleton-message-row ${rowStyle}">
-                <div class="skeleton skeleton-avatar"></div>
+                <div class="skeleton skeleton-avatar" style="width: 38px; height: 38px;"></div>
                 <div class="skeleton-message-body">
                     <div class="skeleton skeleton-text skeleton-line" style="width: ${60 + Math.random() * 20}%;"></div>
                     <div class="skeleton skeleton-text skeleton-line" style="width: ${40 + Math.random() * 30}%;"></div>
