@@ -91,6 +91,7 @@ test('the mark-all-read button exposes an in-progress state and clears it after 
     assert.equal(markAllBtn.attrs['aria-busy'], undefined, 'busy state is removed after settling');
     // Read semantics deliberately unchanged by the feedback fix.
     assert.equal(manager.unreadCount, 0);
+    assert.equal(manager.notifications.length, 2, 'both seeded notifications remain, so the every() check below is non-vacuous');
     assert.equal(manager.notifications.every((n) => n.read), true);
     assert.equal(toasts.some((t) => t.message.includes('marked as read')), true);
     delete globalThis.PlexiAPI;
