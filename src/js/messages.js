@@ -448,7 +448,19 @@ import { applyPollOptionTabindex } from './modules/messages/poll-roving-tabindex
 
     window.clearReplyTo = () => {
         AppState.replyingTo = null;
-        document.querySelector(".reply-indicator")?.remove();
+        const indicator = document.querySelector(".reply-indicator");
+        // Cancelling via the indicator's × button (click, or keyboard
+        // Enter/Space on it) leaves focus on that button; removing the
+        // indicator then drops it onto <body>, stranding keyboard users at
+        // the top of the page -- the same trap cancelEdit already avoids.
+        // Only react when focus was inside the indicator being removed, so
+        // programmatic clears (post-send, Escape in the composer) never
+        // steal focus from wherever the user currently is.
+        const hadFocus = !!indicator?.contains(document.activeElement);
+        indicator?.remove();
+        if (hadFocus) {
+            document.getElementById("message-input")?.focus();
+        }
     };
 
     window.startEditMessage = (message) => {
