@@ -88,6 +88,7 @@ test('share result options expose aria-selected that tracks the picker selection
     dialog.querySelector('[aria-label^="Remove "]')
         .dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
     options = await runSearch(searchInput);
+    assert.equal(options.length, 2, 'both share options re-render after clearing');
     assert.ok(options.every((option) => option.getAttribute('aria-selected') === 'false'),
         'clearing selection resets aria-selected on every option');
 });
