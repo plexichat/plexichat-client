@@ -913,7 +913,13 @@
   border: 1px solid var(--bg-tertiary);
   border-radius: 12px;
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
-  z-index: 999;
+  /* renderComments() appends this panel to <body>, not inside the editor
+     modal, so its z-index competes at the root against .modal
+     (var(--z-modal) = 1000). The old bare 999 sat one step UNDER the modal:
+     the panel painted beneath the editor's backdrop and could not be read
+     or clicked. Sit just above the modal layer (below --z-context-menu)
+     so menus/tooltips launched from the panel still win over it. */
+  z-index: calc(var(--z-modal, 1000) + 10);
   overflow: hidden;
 }
 
