@@ -34,6 +34,19 @@ export const friendListModelCache = new Map();
 // Keying on identity therefore invalidates exactly when the *structure* can
 // change, and does so with one O(1) lookup per entry instead of re-serializing
 // every field on every render.
+//
+// One display-only exception: the gateway USER_UPDATE handler
+// (live-update.js handleUserUpdate) refreshes a cached relationship's
+// username / display_name / global_name / avatar_url. That edit carries no
+// presence change and is not applied to the mounted rows in place, so an
+// identity-only key made renderFriendsList() skip the rebuild it had just
+// scheduled and the sidebar kept showing the stale name/avatar. The
+// fingerprint therefore also mixes those rendered fields (plus the short
+// grouping fields user_id/status) for each entry. Presence stays excluded:
+// it is patched into the mounted dot/status text in place, and excluding it
+// keeps a presence burst from forcing a full rebuild (and focus loss) per
+// frame. DM rows render the recipient id/username and channel id, so those
+// are mixed for DM channels on the same terms.
 const _objectIds = new WeakMap();
 let _nextObjectId = 1;
 
@@ -52,10 +65,20 @@ function _mix(h, code) {
     return Math.imul(h ^ code, 16777619) >>> 0;
 }
 
+// Length-prefixed string mix: the length term keeps field boundaries
+// unambiguous (`"ab"+"c"` must not fingerprint like `"a"+"bc"`), and a
+// nullish value reads as the empty string a row would render for it.
+function _mixString(h, value) {
+    const s = value === null || value === undefined ? '' : String(value);
+    h = _mix(h, s.length);
+    for (let i = 0; i < s.length; i += 1) h = _mix(h, s.charCodeAt(i));
+    return h;
+}
+
 /**
- * Build a compact key from the identities and order of the source entries.
- * See the note above for why identity is sufficient here (and why it is much
- * cheaper than re-serializing every field on every render).
+ * Build a compact key from the identities and order of the source entries,
+ * plus the rendered grouping/display fields named in the note above.
+ * Presence is deliberately not mixed (see that note).
  *
  * @param {Array<Object>} relationships - Raw relationship entries.
  * @param {Array<Object>} dmChannels - Raw DM channel entries.
@@ -66,13 +89,30 @@ export function deriveFriendListFingerprint(relationships, dmChannels, currentUs
     const rels = Array.isArray(relationships) ? relationships : [];
     const dms = Array.isArray(dmChannels) ? dmChannels : [];
     let h = 0x811c9dc5;
-    const uid = String(currentUserId ?? '');
-    h = _mix(h, uid.length);
-    for (let i = 0; i < uid.length; i += 1) h = _mix(h, uid.charCodeAt(i));
+    h = _mixString(h, currentUserId ?? '');
     h = _mix(h, rels.length);
-    for (const r of rels) h = _mix(h, _objectId(r));
+    for (const r of rels) {
+        h = _mix(h, _objectId(r));
+        if (r && typeof r === 'object') {
+            h = _mixString(h, r.user_id);
+            h = _mixString(h, r.status);
+            h = _mixString(h, r.username);
+            h = _mixString(h, r.display_name);
+            h = _mixString(h, r.global_name);
+            h = _mixString(h, r.avatar_url);
+        }
+    }
     h = _mix(h, dms.length);
-    for (const ch of dms) h = _mix(h, _objectId(ch));
+    for (const ch of dms) {
+        h = _mix(h, _objectId(ch));
+        if (ch && typeof ch === 'object') {
+            const recipient = ch.recipient && typeof ch.recipient === 'object' ? ch.recipient : null;
+            h = _mixString(h, ch.id);
+            h = _mixString(h, ch.recipient_id);
+            h = _mixString(h, recipient ? recipient.id : null);
+            h = _mixString(h, recipient ? recipient.username : null);
+        }
+    }
     return h.toString(36);
 }
 
