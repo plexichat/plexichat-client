@@ -452,6 +452,24 @@ import { applyPollOptionTabindex } from './modules/messages/poll-roving-tabindex
     };
 
     window.startEditMessage = (message) => {
+        // Never silently discard a dirty edit draft: starting an edit for
+        // another message used to overwrite the composer, losing the text
+        // typed for the message already being edited. Warn and keep the
+        // current draft (and its return-focus target) until it is saved or
+        // cancelled. An untouched edit may still be switched away from.
+        const currentInput = document.getElementById("message-input");
+        const currentEdit = AppState.editingMessage;
+        if (currentEdit && currentInput &&
+            currentInput.value !== (currentEdit.content ?? "")) {
+            if (typeof window.showToast === "function") {
+                window.showToast(
+                    "You have unsaved changes. Save or cancel your current edit before starting another.",
+                    "warning",
+                );
+            }
+            currentInput.focus();
+            return;
+        }
         AppState.editingMessage = message;
         // Capture the control the user came from before focusing the composer.
         const trigger = document.activeElement;
