@@ -316,19 +316,22 @@ async function handleStatusSubmit(e) {
     const customEmoji = document.getElementById('custom-emoji')?.value.trim();
     const status = document.getElementById('presence-status')?.value || 'online';
 
-    // Persisting the last chosen status is a convenience for the next session;
-    // a refused write must not abort the presence update itself.
-    try {
-        localStorage.setItem('plexichat-connected-status', status);
-    } catch {
-        // Session-only preference.
-    }
-
     const result = await PlexiAPI.updatePresence(status, customStatus || null, customEmoji || null);
 
     if (result.error) {
         window.showToast('Failed to update status: ' + result.error.message, 'error');
         return;
+    }
+
+    // Persist the last chosen status only once the server has accepted it;
+    // a refused write must not abort the presence update itself. Writing it
+    // before the request left a rejected choice in
+    // 'plexichat-connected-status', so reopening settings showed a status
+    // that was never saved.
+    try {
+        localStorage.setItem('plexichat-connected-status', status);
+    } catch {
+        // Session-only preference.
     }
 
     if (typeof WebSocketManager !== 'undefined' && WebSocketManager.isConnected?.()) {
@@ -344,19 +347,21 @@ async function handlePresenceSubmit(e) {
     const status = document.getElementById('presence-status')?.value;
     if (!status) return;
 
-    // Persisting the last chosen status is a convenience for the next session;
-    // a refused write must not abort the presence update itself.
-    try {
-        localStorage.setItem('plexichat-connected-status', status);
-    } catch {
-        // Session-only preference.
-    }
-
     const result = await PlexiAPI.updatePresence(status);
 
     if (result.error) {
         window.showToast('Failed to update presence: ' + result.error.message, 'error');
         return;
+    }
+
+    // Persist only after the server accepts the change (see
+    // handleStatusSubmit): a refused write must not abort the presence
+    // update itself, and a failed save must not become the status shown
+    // on the next open.
+    try {
+        localStorage.setItem('plexichat-connected-status', status);
+    } catch {
+        // Session-only preference.
     }
 
     if (typeof WebSocketManager !== 'undefined' && WebSocketManager.isConnected?.()) {

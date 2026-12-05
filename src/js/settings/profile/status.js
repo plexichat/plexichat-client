@@ -34,14 +34,18 @@ export async function handleStatusSubmit(e) {
     const customEmoji = document.getElementById('custom-emoji')?.value.trim();
     const status = document.getElementById('presence-status')?.value || 'online';
 
-    writeLocalSetting('plexichat-connected-status', status);
-
     try {
         const result = await PlexiAPI.updatePresence(status, customStatus || null, customEmoji || null);
         if (result.error) {
             window.showToast('Failed to update status: ' + result.error.message, 'error');
             return;
         }
+
+        // Persist the preferred status only once the server has accepted it.
+        // Writing it before the request (as this handler used to) left the
+        // rejected choice in 'plexichat-connected-status', so reopening
+        // settings / the user panel showed a status that was never saved.
+        writeLocalSetting('plexichat-connected-status', status);
 
         if (typeof WebSocketManager !== 'undefined' && WebSocketManager.isConnected?.()) {
             WebSocketManager.updatePresence(status, customStatus || null, customEmoji || null);
@@ -88,14 +92,17 @@ export async function handlePresenceSubmit(e) {
     }
     form?.setAttribute?.('aria-busy', 'true');
 
-    writeLocalSetting('plexichat-connected-status', status);
-
     try {
         const result = await PlexiAPI.updatePresence(status);
         if (result.error) {
             window.showToast('Failed to update presence: ' + result.error.message, 'error');
             return;
         }
+
+        // Persist only after the server accepts the change (see
+        // handleStatusSubmit): a failed save must not become the status
+        // shown on the next open.
+        writeLocalSetting('plexichat-connected-status', status);
 
         if (typeof WebSocketManager !== 'undefined' && WebSocketManager.isConnected?.()) {
             WebSocketManager.updatePresence(status);
