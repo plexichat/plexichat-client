@@ -951,12 +951,19 @@ var NotificationManager = window.NotificationManager || {
     
     // Muted channels/conversations (stored in localStorage)
     mutedChannels: new Set(),
-    
+
+    // Expiry (ms since epoch) for timed server mutes, keyed by channel id.
+    // In-memory only: the server override is the source of truth and the
+    // channel list re-stamps it via syncChannelMute() on load. Legacy
+    // locally-stored mutes have no entry here and read as indefinite.
+    mutedChannelUntil: {},
+
     loadMutedChannels() {
         // Always start empty. Switch accounts to a user who has never muted a
         // channel and there is nothing stored under their key -- without this
         // reset the previous user's in-memory mutes carried straight over.
         this.mutedChannels = new Set();
+        this.mutedChannelUntil = {};
         try {
             const stored = localStorage.getItem(this._mutedStorageKey());
             if (stored) {
@@ -1010,14 +1017,23 @@ var NotificationManager = window.NotificationManager || {
         return muted;
     },
 
-    muteChannel(channelId) {
+    muteChannel(channelId, mutedUntil = null) {
         const id = String(channelId);
         const previous = this.isChannelMuted(id);
+        const previousUntil = this.getChannelMutedUntil(id);
         this.mutedChannels.add(id);
+        const until = Number(mutedUntil);
+        if (Number.isFinite(until) && until > 0) {
+            this.mutedChannelUntil[id] = until;
+        } else {
+            delete this.mutedChannelUntil[id];
+        }
         if (!this.saveMutedChannels()) {
             // A refused write must not leave a switch showing a value that was
             // never stored, and the revert must be announced, not silent.
             if (!previous) this.mutedChannels.delete(id);
+            if (previousUntil) this.mutedChannelUntil[id] = previousUntil;
+            else delete this.mutedChannelUntil[id];
             this._announceChannelMute(id, previous, false);
             return previous;
         }
@@ -1028,9 +1044,12 @@ var NotificationManager = window.NotificationManager || {
     unmuteChannel(channelId) {
         const id = String(channelId);
         const previous = this.isChannelMuted(id);
+        const previousUntil = this.getChannelMutedUntil(id);
         this.mutedChannels.delete(id);
+        delete this.mutedChannelUntil[id];
         if (!this.saveMutedChannels()) {
             if (previous) this.mutedChannels.add(id);
+            if (previousUntil) this.mutedChannelUntil[id] = previousUntil;
             this._announceChannelMute(id, previous, false);
             return previous;
         }
@@ -1038,8 +1057,44 @@ var NotificationManager = window.NotificationManager || {
         return false;
     },
 
+    /**
+     * Silently mirror a server-reported mute state (no toast, no local
+     * storage write): used after the notification-settings API answers
+     * and when a channel list payload stamps notification_muted*.
+     * Returns the effective muted state.
+     */
+    syncChannelMute(channelId, muted, mutedUntil = null) {
+        if (channelId === null || channelId === undefined) return false;
+        const id = String(channelId);
+        const until = Number(mutedUntil);
+        const hasUntil = Number.isFinite(until) && until > 0;
+        if (muted && (!hasUntil || until > Date.now())) {
+            this.mutedChannels.add(id);
+            if (hasUntil) this.mutedChannelUntil[id] = until;
+            else delete this.mutedChannelUntil[id];
+            return true;
+        }
+        this.mutedChannels.delete(id);
+        delete this.mutedChannelUntil[id];
+        return false;
+    },
+
+    getChannelMutedUntil(channelId) {
+        const until = this.mutedChannelUntil?.[String(channelId)];
+        return Number.isFinite(until) && until > 0 ? until : null;
+    },
+
     isChannelMuted(channelId) {
-        return this.mutedChannels.has(String(channelId));
+        const id = String(channelId);
+        if (!this.mutedChannels.has(id)) return false;
+        const until = this.getChannelMutedUntil(id);
+        if (until !== null && until <= Date.now()) {
+            // Timed mute lapsed: drop it so suppression and badges stop.
+            this.mutedChannels.delete(id);
+            delete this.mutedChannelUntil[id];
+            return false;
+        }
+        return true;
     },
 
     toggleChannelMute(channelId, control) {

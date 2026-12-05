@@ -18,6 +18,12 @@ import {
   getUnreadBadgeHtml,
 } from '../../../unread-badge-memo.js';
 
+import {
+  formatChannelMuteRemaining,
+  channelRowMuteState,
+  getChannelMuteBadgeHtml,
+} from '../../../channel-mute-badge.js';
+
 // Channel/category names are server-controlled. The window.escapeHtml bridge is
 // a plain writable global installed by ui/index.js: a page script, DOM-clobbering
 // gadget or load-order race can replace it with an identity function and turn
@@ -573,6 +579,21 @@ async function loadChannels(serverId, autoSelect = true) {
     }
     
     AppState.channels[serverId] = Array.isArray(result) ? result : [];
+    // Mirror server-stamped mute state into the local notification
+    // suppressor so desktop alerts honor timed server mutes too.
+    const muteManager = (typeof NotificationManager !== 'undefined' && NotificationManager)
+        || window.NotificationManager;
+    if (muteManager && typeof muteManager.syncChannelMute === 'function') {
+        for (const channel of AppState.channels[serverId]) {
+            if (typeof channel?.notification_muted === 'boolean') {
+                muteManager.syncChannelMute(
+                    channel.id,
+                    channel.notification_muted,
+                    channel.notification_muted_until ?? null,
+                );
+            }
+        }
+    }
     bumpChannelStateVersion();
     await cacheChannels(serverId, AppState.channels[serverId]);
     if (!isCurrent()) return;
@@ -660,7 +681,14 @@ function createChannelItem(channel) {
     item.className = 'channel-item';
     item.dataset.channelId = channel.id;
     item.setAttribute('role', 'button');
-    item.setAttribute('aria-label', `${channel.channel_type} channel ${channel.name}`);
+    const muteState = channelRowMuteState(channel);
+    const muteRemaining = muteState.muted && muteState.mutedUntil
+        ? formatChannelMuteRemaining(muteState.mutedUntil)
+        : '';
+    const muteSuffix = muteState.muted
+        ? (muteRemaining ? `, muted, ${muteRemaining} remaining` : ', muted')
+        : '';
+    item.setAttribute('aria-label', `${channel.channel_type} channel ${channel.name}${muteSuffix}`);
     
     const isVoice = channel.channel_type === 'voice' || channel.channel_type === 'stage';
     const icon = isVoice 
@@ -671,8 +699,9 @@ function createChannelItem(channel) {
     // interpolating into innerHTML so a non-numeric payload cannot become live
     // markup, and memoizes the result by count value across re-renders.
     const badgeHtml = getUnreadBadgeHtml(AppState.unreadCounts[channel.id]);
-    
-    item.innerHTML = `${icon}<span>${escapeHtml(channel.name)}</span>${badgeHtml}`;
+    const muteBadgeHtml = getChannelMuteBadgeHtml(channel);
+
+    item.innerHTML = `${icon}<span>${escapeHtml(channel.name)}</span>${muteBadgeHtml}${badgeHtml}`;
     
     if (AppState.currentChannel?.id === channel.id) {
         item.classList.add('active');
@@ -739,4 +768,7 @@ export {
   loadChannels,
   renderChannelList,
   createChannelItem,
+  formatChannelMuteRemaining,
+  channelRowMuteState,
+  getChannelMuteBadgeHtml,
 };

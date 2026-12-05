@@ -301,12 +301,30 @@
    without min-width:0 a long name refuses to shrink in the flex row and pushes
    the unread badge out of the 240px sidebar. Truncate the name with an ellipsis
    instead — the same pattern .member-name already uses. */
-.channel-item > span:not(.unread-count-badge) {
+.channel-item > span:not(.unread-count-badge):not(.channel-muted-badge) {
     flex: 1;
     min-width: 0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+/* Per-channel timed-mute indicator (bell-slash + remaining window).
+   Colour alone never carries the state: the badge always includes the
+   remaining label text, and the row aria-label names the mute too. */
+.channel-muted-badge {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.channel-muted-badge i {
+    font-size: var(--text-sm);
 }
 
 .channel-item:hover {

@@ -18,6 +18,110 @@ function isSafeChannelStateKey(value) {
         !UNSAFE_CHANNEL_STATE_KEYS.has(String(value));
 }
 
+// Closed duration set mirrored from the backend notification-settings
+// API (minutes; 0 = until unmuted). Anything else is rejected server-side.
+const CHANNEL_MUTE_DURATIONS = [
+    { minutes: 15, label: 'Mute channel for 15 minutes' },
+    { minutes: 60, label: 'Mute channel for 1 hour' },
+    { minutes: 480, label: 'Mute channel for 8 hours' },
+    { minutes: 1440, label: 'Mute channel for 24 hours' },
+    { minutes: 0, label: 'Mute channel until unmuted' },
+];
+
+/** Effective mute state for a channel object (server fields win). */
+function channelMuteState(channel) {
+    const mutedUntilRaw = channel?.notification_muted_until ?? channel?.muted_until ?? null;
+    const untilNum = Number(mutedUntilRaw);
+    const mutedUntil = Number.isFinite(untilNum) && untilNum > 0 ? untilNum : null;
+    if (typeof channel?.notification_muted === 'boolean') {
+        const muted = channel.notification_muted && (mutedUntil === null || mutedUntil > Date.now());
+        return { muted, mutedUntil: muted ? mutedUntil : null };
+    }
+    const manager = (typeof NotificationManager !== 'undefined' && NotificationManager)
+        || (typeof window !== 'undefined' ? window.NotificationManager : null);
+    if (manager && typeof manager.isChannelMuted === 'function') {
+        const muted = manager.isChannelMuted(channel.id);
+        const managerUntil = typeof manager.getChannelMutedUntil === 'function'
+            ? manager.getChannelMutedUntil(channel.id)
+            : null;
+        return { muted, mutedUntil: muted ? (managerUntil ?? mutedUntil) : null };
+    }
+    return { muted: false, mutedUntil: null };
+}
+
+async function setChannelMute(channel, muted, durationMinutes = 0) {
+    const body = muted
+        ? { muted: true, duration_minutes: durationMinutes }
+        : { muted: false };
+    let result;
+    try {
+        result = await PlexiAPI.request(
+            'PUT',
+            `/users/@me/notification-settings/channels/${encodeURIComponent(String(channel.id))}/mute`,
+            body,
+        );
+    } catch (err) {
+        console.warn('Failed to set channel mute:', err);
+        if (typeof showToast === 'function') window.showToast('Failed to update channel mute', 'error');
+        return false;
+    }
+    if (!result || result.error) {
+        const message = result?.error?.message || 'request failed';
+        if (typeof showToast === 'function') window.showToast('Failed to update channel mute: ' + message, 'error');
+        return false;
+    }
+
+    const effectiveMuted = typeof result.muted === 'boolean' ? result.muted : muted;
+    const effectiveUntil = result.muted_until ?? (muted ? null : null);
+
+    // Re-stamp the stored channel and repaint only the list (no reload).
+    channel.notification_muted = effectiveMuted;
+    channel.notification_muted_until = effectiveMuted ? effectiveUntil : null;
+    const serverId = channel.server_id || AppState.currentServer?.id;
+    if (serverId && AppState.channels?.[serverId]) {
+        const stored = AppState.channels[serverId].find(c => String(c.id) === String(channel.id));
+        if (stored && stored !== channel) {
+            stored.notification_muted = channel.notification_muted;
+            stored.notification_muted_until = channel.notification_muted_until;
+        }
+    }
+    const manager = (typeof NotificationManager !== 'undefined' && NotificationManager)
+        || (typeof window !== 'undefined' ? window.NotificationManager : null);
+    if (manager && typeof manager.syncChannelMute === 'function') {
+        manager.syncChannelMute(channel.id, effectiveMuted, effectiveUntil);
+    }
+    bumpChannelStateVersion();
+    if (serverId && typeof renderChannelList === 'function') {
+        renderChannelList(serverId);
+    }
+    if (typeof showToast === 'function') {
+        if (!effectiveMuted) {
+            window.showToast('Channel unmuted', 'success');
+        } else {
+            const duration = CHANNEL_MUTE_DURATIONS.find(d => d.minutes === durationMinutes);
+            window.showToast(duration ? duration.label : 'Channel muted', 'success');
+        }
+    }
+    return true;
+}
+
+function showChannelMuteDurations(e, channel) {
+    const items = CHANNEL_MUTE_DURATIONS.map((duration) => ({
+        label: duration.label,
+        action: `mute-channel-${duration.minutes}`,
+        handler: () => { void setChannelMute(channel, true, duration.minutes); },
+    }));
+    if (channelMuteState(channel).muted) {
+        items.push({ separator: true });
+        items.push({
+            label: 'Unmute channel',
+            action: 'unmute-channel',
+            handler: () => { void setChannelMute(channel, false, 0); },
+        });
+    }
+    ContextMenu.show(e.clientX, e.clientY, items);
+}
+
 function showChannelContextMenu(e, channel) {
     e.preventDefault();
     
@@ -75,6 +179,19 @@ function showChannelContextMenu(e, channel) {
                 window.showTranscriptExportModal(channel.id);
             }
         }});
+    }
+
+    items.push({
+        label: 'Mute channel for…',
+        action: 'mute-channel',
+        handler: () => showChannelMuteDurations(e, channel),
+    });
+    if (channelMuteState(channel).muted) {
+        items.push({
+            label: 'Unmute channel',
+            action: 'unmute-channel',
+            handler: () => { void setChannelMute(channel, false, 0); },
+        });
     }
 
     items.push({ separator: true });
@@ -272,6 +389,8 @@ function handleChannelDelete(data) {
 }
 
 window.showChannelContextMenu = showChannelContextMenu;
+window.setChannelMute = setChannelMute;
+window.channelMuteState = channelMuteState;
 window.createChannel = createChannel;
 window.createChannelInvite = createChannelInvite;
 window.updateChannel = updateChannel;

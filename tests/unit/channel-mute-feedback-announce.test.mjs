@@ -45,6 +45,7 @@ function makeControl() {
 
 function reset() {
     manager.mutedChannels = new Set();
+    manager.mutedChannelUntil = {};
     store.clear();
     toasts.length = 0;
     failWrites = false;
@@ -104,4 +105,32 @@ test('a refused unmute save is announced and restores the muted state', () => {
         true,
         'the failed unmute is announced',
     );
+});
+
+test('a timed mute records its expiry and lapses after it', () => {
+    reset();
+    const until = Date.now() + 15 * 60000;
+    manager.muteChannel('timed-1', until);
+    assert.equal(manager.isChannelMuted('timed-1'), true);
+    assert.equal(manager.getChannelMutedUntil('timed-1'), until);
+
+    manager.mutedChannelUntil['timed-1'] = Date.now() - 1;
+    assert.equal(manager.isChannelMuted('timed-1'), false, 'expired mute no longer suppresses');
+    assert.equal(manager.getChannelMutedUntil('timed-1'), null, 'lapsed expiry is dropped');
+});
+
+test('syncChannelMute mirrors server state silently and rejects expired mutes', () => {
+    reset();
+    const until = Date.now() + 3600000;
+    assert.equal(manager.syncChannelMute('timed-2', true, until), true);
+    assert.equal(manager.isChannelMuted('timed-2'), true);
+    assert.equal(manager.getChannelMutedUntil('timed-2'), until);
+    assert.equal(toasts.length, 0, 'syncing server state announces nothing');
+
+    assert.equal(manager.syncChannelMute('timed-3', true, Date.now() - 1000), false);
+    assert.equal(manager.isChannelMuted('timed-3'), false);
+
+    assert.equal(manager.syncChannelMute('timed-2', false, null), false);
+    assert.equal(manager.isChannelMuted('timed-2'), false);
+    assert.equal(manager.getChannelMutedUntil('timed-2'), null);
 });
