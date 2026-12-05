@@ -542,6 +542,17 @@
   color: var(--error);
 }
 
+/* Keyboard equivalent of the hover emphasis above: the close button rests
+   dimmed at opacity 0.6 and only the hover rule lifted it to full opacity
+   in the error ink, so a keyboard user who tabbed to this native <button>
+   got the global focus ring but never the emphasised affordance a mouse
+   user sees. Mirror the hover treatment on :focus-visible; the global
+   ring from base/reset.css is untouched (no outline reset here). */
+.plexiscript-file-tab-close:focus-visible {
+  opacity: 1;
+  color: var(--error);
+}
+
 /* ==================== Overlays (commit panel, diff, debugger) ==================== */
 .plexiscript-overlay {
   position: fixed;
