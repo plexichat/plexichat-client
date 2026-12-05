@@ -470,6 +470,14 @@
 
     /* Was 58% (3.74:1) -- below AA. */
     --text-muted: oklch(78% 0.01 250deg);
+
+    /* Danger/error ink was inherited at 66% (3.97:1 on the secondary
+       surface, 2.91:1 on the elevated one) -- below AA on Nord's lighter
+       surfaces. 82% clears AA on every Nord surface up to the hover tint,
+       and the theme-aware page ink on those fills only gains contrast. */
+    --error: oklch(82% 0.21 25deg);
+    --danger: oklch(82% 0.21 25deg);
+    --danger-hover: oklch(86% 0.21 25deg);
     --border: oklch(40% 0.01 250deg);
     --accent: oklch(72% 0.1 210deg);
     --accent-rgb: 136, 192, 208;
