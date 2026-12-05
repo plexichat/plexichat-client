@@ -43,7 +43,9 @@ test('catalog has no wildcard entry', () => {
 test('every catalog key is a namespaced permission name', () => {
     // ``administrator`` is deliberately a bare key in the backend vocabulary
     // (SERVER_PERMISSIONS) too; everything else must be ``namespace.name``.
-    const namespaced = Object.keys(AVAILABLE_PERMISSIONS).every(
+    const keys = Object.keys(AVAILABLE_PERMISSIONS);
+    assert.equal(keys.length, 43, 'catalog mirrors the backend SERVER_PERMISSIONS vocabulary key-for-key, so the every() check below cannot pass vacuously on an empty catalog');
+    const namespaced = keys.every(
         (key) => key === 'administrator' || /^[a-z_]+\.[a-z_]+$/.test(key)
     );
     assert.equal(namespaced, true, 'catalog keys must be dotted permission names');
