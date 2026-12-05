@@ -109,7 +109,7 @@ test('small pin sets keep the original full list behaviour', () => {
     assert.match(list.querySelector('.pinned-content').textContent, /pinned body 0/);
 });
 
-test('windowed rows keep delegated unpin and jump behaviour', () => {
+test('windowed rows keep delegated unpin and jump behaviour', async () => {
     const pins = makePins(300);
     const { list, modal } = open(pins, 6000);
     const visibleId = list.querySelector('.pinned-message').dataset.messageId;
@@ -121,13 +121,16 @@ test('windowed rows keep delegated unpin and jump behaviour', () => {
     assert.ok(modal.classList.contains('hidden'), 'jump closes the modal');
 
     const unpinned = [];
-    window.unpinMessage = (id) => { unpinned.push(id); return Promise.resolve(); };
+    window.unpinMessage = (id) => { unpinned.push(id); return Promise.resolve(true); };
     const targetId = list.querySelector('.pinned-message').dataset.messageId;
     list.querySelector('.unpin-btn').click();
     assert.deepEqual(unpinned, [targetId], 'unpin calls the API with the row id');
+    // Confirm-first: the row leaves only once the unpin resolves.
+    await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(list._pinned.messages.length, 299, 'unpin updates the backing list');
     assert.ok(![...list.querySelectorAll('.pinned-message')]
         .some(el => el.dataset.messageId === targetId), 'unpinned row leaves the DOM');
+    assert.equal(list._pinnedRenderKey, undefined, 'stale render signature is dropped after unpin');
 });
 
 test('hostile pinned fields stay escaped after windowing', () => {

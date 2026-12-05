@@ -385,17 +385,55 @@ const MessageActions = {
             if (event.target.closest(".unpin-btn")) {
                 const context = list._pinned;
                 if (!context) return;
-                const index = context.messages.findIndex(m => String(m?.id) === String(id));
-                if (index >= 0) context.messages.splice(index, 1);
-                if (typeof window.unpinMessage === "function") {
-                    void Promise.resolve(window.unpinMessage(id)).catch(() => {});
-                }
-                if (context.messages.length === 0) {
-                    setSafeInnerHtml(list, '<div class="empty-state"><p>No pinned messages in this channel.</p></div>');
-                    delete list._pinned;
-                } else {
-                    this._renderPinnedWindow(list, context.messages, context.modal);
-                }
+                const messages = context.messages;
+                if (messages.findIndex(m => String(m?.id) === String(id)) < 0) return;
+                if (typeof window.unpinMessage !== "function") return;
+                // Confirm-first: the row used to be spliced out before the
+                // DELETE settled (and its rejection swallowed), so a failed
+                // unpin dropped the pin from this list while the server --
+                // and the main message list's `pinned` flag -- still had it,
+                // and the stale render signature then suppressed the rebuild
+                // on reopen. Now nothing is removed until unpinMessage
+                // resolves a non-false outcome; MessageState resolves false
+                // on an API {error} (legacy stubs resolving undefined still
+                // count as success), and a throw/rejection is a failure too.
+                if (!list._pinnedUnpinning) list._pinnedUnpinning = new Set();
+                if (list._pinnedUnpinning.has(id)) return;
+                list._pinnedUnpinning.add(id);
+                const btn = event.target.closest(".unpin-btn");
+                if (btn) btn.disabled = true;
+                void (async () => {
+                    let ok;
+                    try {
+                        ok = await window.unpinMessage(id);
+                    } catch {
+                        ok = false;
+                    } finally {
+                        list._pinnedUnpinning.delete(id);
+                    }
+                    if (ok === false) {
+                        if (btn) btn.disabled = false;
+                        return;
+                    }
+                    // A refetch/channel switch during the request may have
+                    // replaced the backing array; that fresher paint already
+                    // reflects server state, so never splice the stale one.
+                    const current = list._pinned;
+                    if (!current || current.messages !== messages) return;
+                    const at = current.messages.findIndex(m => String(m?.id) === String(id));
+                    if (at < 0) return;
+                    current.messages.splice(at, 1);
+                    // The cached signature still describes the pre-unpin
+                    // strip; drop it so the next paint rebuilds from the
+                    // fetched rows instead of skipping on a stale match.
+                    delete list._pinnedRenderKey;
+                    if (current.messages.length === 0) {
+                        setSafeInnerHtml(list, '<div class="empty-state"><p>No pinned messages in this channel.</p></div>');
+                        delete list._pinned;
+                    } else {
+                        this._renderPinnedWindow(list, current.messages, current.modal);
+                    }
+                })();
             }
         });
     },

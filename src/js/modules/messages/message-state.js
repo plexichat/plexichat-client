@@ -774,16 +774,20 @@ window.MessageState = window.MessageState || (function() {
         },
 
         async unpinMessage(messageId) {
-            if (!AppState.currentChannel) return;
+            if (!AppState.currentChannel) return false;
             const result = await PlexiAPI.unpinMessage(AppState.currentChannel.id, messageId);
-            if (result.error) {
+            if (result?.error) {
                 if (typeof showToast === 'function') window.showToast("Failed to unpin message: " + result.error.message, "error");
-                return;
+                return false;
             }
             const messages = AppState.messages[AppState.currentChannel.id] || [];
             const message = messages.find((m) => String(m.id) === String(messageId));
             if (message) message.pinned = false;
             if (typeof showToast === 'function') window.showToast("Message unpinned", "success");
+            // Callers that paint from local pin state (the pinned-messages
+            // modal) need an explicit outcome: resolving undefined on both
+            // branches made a failed unpin indistinguishable from success.
+            return true;
         },
 
         async searchMessages(query, opts = {}) {
