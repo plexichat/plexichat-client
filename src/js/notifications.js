@@ -609,13 +609,31 @@ var NotificationManager = window.NotificationManager || {
 
             list.innerHTML = visible.map(notif => {
                 const safeId = escAttr(notif.id);
+                const title = notif.title || 'New notification';
+                const preview = notif.content_preview || '';
+                const time = cachedFormatTimestamp(notif.created_at);
+                // Unread state was conveyed only visually (the .unread
+                // background, the bolder title and the ::after dot in
+                // header.css): a role="button" row with no accessible
+                // name for its state left assistive-tech users unable to
+                // tell unread rows from read ones. Name the state
+                // explicitly, keeping the title/preview/time that the
+                // name-from-content previously supplied, since an
+                // explicit aria-label overrides the whole subtree. Each
+                // part goes through the attribute escaper on its own, so
+                // a quote-bearing title cannot break out of the label.
+                const labelParts = [escAttr(title)];
+                if (preview) labelParts.push(escAttr(preview));
+                if (time) labelParts.push(escAttr(time));
+                labelParts.push(notif.read ? 'read' : 'unread');
+                const accessibleLabel = labelParts.join(', ');
                 return `
-            <div class="notification-item ${notif.read ? '' : 'unread'}" data-id="${safeId}" role="button" tabindex="0">
+            <div class="notification-item ${notif.read ? '' : 'unread'}" data-id="${safeId}" role="button" tabindex="0" aria-label="${accessibleLabel}">
                 <div class="notification-avatar" id="notif-avatar-${safeId}"></div>
                 <div class="notification-content">
-                    <div class="notification-title">${escText(notif.title || 'New notification')}</div>
-                    <div class="notification-preview">${escText(notif.content_preview || '')}</div>
-                    <div class="notification-time">${escText(cachedFormatTimestamp(notif.created_at))}</div>
+                    <div class="notification-title">${escText(title)}</div>
+                    <div class="notification-preview">${escText(preview)}</div>
+                    <div class="notification-time">${escText(time)}</div>
                 </div>
             </div>
         `; }).join('');
