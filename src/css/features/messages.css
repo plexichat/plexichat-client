@@ -1691,6 +1691,22 @@ body.compact-mode .message-avatar {
   display: flex;
   align-items: center;
   gap: 8px;
+  /* The row sits in the chat column, so it must be allowed to shrink to the
+     column width instead of growing to its longest unbroken typist name. */
+  min-width: 0;
+}
+
+/* The typist label is server-supplied and can be one long unbroken token
+   (32-char handle, federated id, wide-script name). As a flex item it would
+   otherwise default to `min-width: auto` and refuse to shrink below that
+   token, pushing the row past the chat column on narrow/mobile panes. Keep it
+   on one line and ellipsize it; the full names remain in the polite live
+   region, which is what assistive tech announces. */
+.typing-indicator > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The typing renderer emits the `.typing-dots` wrapper with three bare spans
