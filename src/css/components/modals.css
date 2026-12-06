@@ -265,6 +265,12 @@
 
 .pcx-prompt-input[aria-invalid='true'] {
     border-color: var(--danger);
+
+    /* WCAG 1.4.1: match the shared dialog/form field treatment - a dashed
+       outline is a shape cue that survives greyscale, so the rejected value
+       is not signalled by the red border alone. */
+    outline: 1px dashed var(--danger);
+    outline-offset: 1px;
 }
 
 .pcx-prompt-error {

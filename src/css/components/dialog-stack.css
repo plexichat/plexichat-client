@@ -48,6 +48,12 @@
 
 .pcx-dialog-input[aria-invalid='true'] {
     border-color: var(--danger);
+
+    /* WCAG 1.4.1: the invalid state must not rest on the red border alone.
+       A dashed outline keeps the flag perceivable in greyscale and for
+       colour-blind users while preserving the themed error border. */
+    outline: 1px dashed var(--danger);
+    outline-offset: 1px;
 }
 
 .pcx-dialog-input-error {
