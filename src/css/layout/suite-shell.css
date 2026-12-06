@@ -278,6 +278,12 @@
 /* ----- Stage hosting the launcher shell ----- */
 
 .suite-stage {
+    /* `.suite-stage-loading` is absolutely positioned with `inset: 0`. No
+       ancestor between it and `.suite-frame` established a containing block,
+       so the loading scrim resolved against the whole frame and covered the
+       top bar and ribbon (including their controls) instead of just the
+       stage. Keep the scrim scoped to the stage it describes. */
+    position: relative;
     flex: 1 1 0;
     min-height: 0;
     display: flex;
