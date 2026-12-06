@@ -205,6 +205,11 @@
     font-weight: 600;
 }
 
+/* The unread marker. `--accent` is the bright accent fill intended for dark
+   surfaces; in the light theme it is a pale teal on an almost-white row
+   (~1.7:1, and ~1.5:1 once the row is hovered), so the 6px dot all but
+   disappeared. `--accent-ink` aliases `--accent` in the dark themes and
+   deepens it for light surfaces, keeping the marker legible in every theme. */
 .notification-item.unread::after {
     content: '';
     position: absolute;
@@ -214,7 +219,7 @@
     height: 6px;
     margin-top: -3px;
     border-radius: 50%;
-    background: var(--accent);
+    background: var(--accent-ink);
 }
 
 .notification-avatar {
