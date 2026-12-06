@@ -50,6 +50,8 @@ import {
   labelServerRailItem,
   serverRailKeyActivates,
   restoreServerRailFocus,
+  captureServerRailFocus,
+  restoreServerRailFocusAfterRender,
 } from './server-rail-keyboard.js';
 
 import { applyChannelRovingTabindex } from './channel-roving-tabindex.js';
@@ -207,6 +209,11 @@ async function renderServerList() {
         console.error('[renderServerList] server-list element not found!');
         return;
     }
+
+    // Reconcile moves rows with insertBefore and drops deleted ones. Both
+    // detach the node, which blurs it to <body>. Remember the focused row so
+    // keyboard focus survives the re-render (see restore...AfterRender).
+    const focusedServerId = captureServerRailFocus(document);
     
     // Ensure Home button exists
     let homeItem = list.querySelector('.server-item.home');
@@ -339,6 +346,10 @@ async function renderServerList() {
 
     // Remove any remaining items (servers that were deleted/left)
     existingMap.forEach(el => el.remove());
+
+    // The focused row may have been moved or removed above; hand focus back
+    // to it (or to the rail container) instead of leaving it on <body>.
+    restoreServerRailFocusAfterRender(document, focusedServerId);
 }
 
 function updateServerIcon(item, server) {

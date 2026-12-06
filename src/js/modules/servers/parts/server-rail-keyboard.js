@@ -94,3 +94,39 @@ export function restoreServerRailFocus(doc, serverId, fallbackSelector = SERVER_
   container.focus({ preventScroll: true });
   return container;
 }
+
+/**
+ * Remember which server rail row owns focus before a reconcile. Reordering a
+ * node with insertBefore (or removing it) detaches it, and the browser moves
+ * focus to <body>; the rail renderer needs the id to put focus back.
+ * Kept DOM-light so it is testable with plain object stubs.
+ *
+ * @param {{activeElement?: *}} [doc]
+ * @returns {string|null} server id, or null when focus is not inside a rail row
+ */
+export function captureServerRailFocus(doc) {
+  const active = doc?.activeElement;
+  if (!active || typeof active.closest !== 'function') return null;
+  const item = active.closest('.server-item[data-server-id]');
+  if (!item || typeof item.getAttribute !== 'function') return null;
+  const id = item.getAttribute('data-server-id');
+  return id == null || id === '' ? null : String(id);
+}
+
+/**
+ * Put focus back after a rail reconcile that moved or removed the focused
+ * row. No-op while focus is still on a live element, so a background
+ * re-render can never steal focus from the composer or a dialog.
+ *
+ * @param {{activeElement?: *, body?: *, documentElement?: *, querySelector?: Function}} [doc]
+ * @param {string|null} [serverId] value returned by captureServerRailFocus
+ * @returns {*} the focused element or null
+ */
+export function restoreServerRailFocusAfterRender(doc, serverId) {
+  if (!doc || serverId == null || serverId === '') return null;
+  const active = doc.activeElement;
+  const focusStillLive = active != null && active !== doc.body && active !== doc.documentElement
+    && active.isConnected !== false;
+  if (focusStillLive) return null;
+  return restoreServerRailFocus(doc, serverId);
+}
