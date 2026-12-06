@@ -60,6 +60,10 @@ import {
   selectServerSettingsTab,
 } from './server-settings-tabs.js';
 
+import {
+  shouldReloadChannelSettings,
+} from './channel-settings-draft.js';
+
 /** True when the user asked the OS to minimise non-essential motion. */
 function prefersReducedMotion() {
   return typeof window !== 'undefined'
@@ -87,6 +91,15 @@ function validateMaxReactions(rawValue) {
     return { ok: false, value: null, error: MAX_REACTIONS_ERROR };
   }
   return { ok: true, value, error: '' };
+}
+
+// The Channels tab is rebuilt from saved state on every entry, so remember
+// the values it is currently showing. A later entry can then tell a real
+// unsaved edit from a plain reload and ask before discarding it.
+function markChannelSettingsLoaded(modal, serverId) {
+    modal.dataset.channelsLoadedFor = String(serverId ?? '');
+    modal.dataset.channelsSavedDefault = document.getElementById('default-channel-select')?.value || '';
+    modal.dataset.channelsSavedSystem = document.getElementById('system-channel-select')?.value || '';
 }
 
 function openServerSettings(server) {
@@ -752,7 +765,23 @@ function openServerSettings(server) {
                 
                 const serverId = modal.dataset.serverId;
                 if (tab.dataset.tab === 'channels') {
-                    loadChannelSettings(serverId);
+                    // Re-entering rebuilds both selects from the saved server
+                    // state. Ask before throwing away edits made since the
+                    // last load; a declined warning skips the reload so the
+                    // draft stays on screen.
+                    const shouldReload = shouldReloadChannelSettings({
+                        loaded: modal.dataset.channelsLoadedFor === String(serverId),
+                        currentDefaultId: document.getElementById('default-channel-select')?.value,
+                        currentSystemId: document.getElementById('system-channel-select')?.value,
+                        savedDefaultId: modal.dataset.channelsSavedDefault,
+                        savedSystemId: modal.dataset.channelsSavedSystem,
+                        // Wrap so the browser method keeps its window receiver.
+                        confirmer: (message) => window.confirm(message),
+                    });
+                    if (shouldReload) {
+                        loadChannelSettings(serverId);
+                        markChannelSettingsLoaded(modal, serverId);
+                    }
                 } else if (tab.dataset.tab === 'roles') {
                     loadServerRoles(serverId);
                 } else if (tab.dataset.tab === 'emoji') {
@@ -912,6 +941,9 @@ function openServerSettings(server) {
             const result = await updateServer(serverId, payload);
             if (result) {
                 window.showToast('Channel settings saved', 'success');
+                // The saved values are the new baseline; force the next
+                // entry to reload instead of treating them as a draft.
+                delete modal.dataset.channelsLoadedFor;
             }
         });
         
@@ -1053,6 +1085,9 @@ function openServerSettings(server) {
     }
     
     // Reset to overview tab, including its roving Tab stop.
+    // A reopened modal starts from the server's values again; the Channels
+    // draft baseline from the previous session must not leak into this one.
+    delete modal.dataset.channelsLoadedFor;
     const overviewTab = modal.querySelector('[data-tab="overview"]');
     selectServerSettingsTab({
         tabs: [...modal.querySelectorAll('.settings-tab')],
