@@ -154,6 +154,15 @@ export function syncNotificationFeedOwner() {
         }
         active.clear();
     }
+    // The DOM still mirrors the dropped state: the bell chip keeps the
+    // previous account's unread total (and its aria-label) and the dropdown
+    // keeps the previous account's private rows until some later notification
+    // event happens to re-render them. Repaint both from the now-empty state.
+    // updateBadge()/renderNotifications() call this seam first, but the owner
+    // is already current here, so they return immediately instead of recursing.
+    NotificationManager._loadFailed = false;
+    try { NotificationManager.updateBadge(); } catch { /* badge unavailable */ }
+    try { NotificationManager.renderNotifications(); } catch { /* list unavailable */ }
     return owner;
 }
 window.syncNotificationFeedOwner = syncNotificationFeedOwner;
