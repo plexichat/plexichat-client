@@ -550,7 +550,14 @@ test:version_consistency:
 test:unit:
   extends: .alpine_node_base
   stage: test
-  timeout: 30m
+  # The suite is ~2.4k files at two concurrent files (the memory cap below) and
+  # it now runs beside test:e2e instead of queueing behind it (#6df2177b moved
+  # it to node-test-suite-light). Measured 1549s on #2894, and on #2964 it was
+  # still running at the 1800s cap with every test that had finished green --
+  # the cap, not a failing test, is what reddened that pipeline. 45m restores
+  # headroom; the perf gate, not this timeout, is what decides whether an
+  # individual test is too slow, so no budget moves here.
+  timeout: 45m
   resource_group: node-test-suite-light
   # Serialised with test:formula_parity, not with test:e2e (see the note above
   # this stage). These two each run one or two node processes, so they fit
