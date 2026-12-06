@@ -311,8 +311,24 @@
 /* ==================== Voice Controls ==================== */
 .voice-controls {
     display: flex;
+
+    /* WCAG 1.4.10: the bar holds five fixed 36px buttons plus four
+       --space-sm gaps, i.e. 212px. The collapsible sidebar can narrow to
+       --channel-sidebar-compact-width (60px), leaving a 36px content box
+       after this panel's 12px padding; a nowrap row then shrank every
+       button below its 18px glyph, so the icons overlapped and the tail
+       was clipped by the sidebar's overflow: hidden. Let the row wrap so
+       each control keeps a line of its own at narrow widths; the 240px
+       sidebar still fits all five on one row. */
+    flex-wrap: wrap;
     gap: var(--space-sm);
     justify-content: center;
+}
+
+/* Wrapping alone lets a lone button on a line shrink below its 36px box.
+   Keep every control at its size so a wrapped row never squeezes the glyph. */
+.voice-controls .voice-btn {
+    flex: 0 0 auto;
 }
 
 /* ==================== Recording Indicator ==================== */
