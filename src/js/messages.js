@@ -6,6 +6,7 @@
 import { escapeHtml } from './ui/sanitize.js';
 import { bindMediaTranscriptButtons } from './ui/media-transcript.js';
 import { runJoinRequest } from './modules/servers/join-button-feedback.js';
+import { bindOpenServerButtons } from './modules/messages/server-invite-actions.js';
 import { applyPollOptionTabindex } from './modules/messages/poll-roving-tabindex.js';
 
 (function() {
@@ -258,6 +259,11 @@ import { applyPollOptionTabindex } from './modules/messages/poll-roving-tabindex
                 if (outcome === 'joined') btn.classList.add('success');
             }
         }));
+
+        // "Already Joined" is an action, not a status badge: it must take the
+        // member to the server. The handler was lost in the renderer
+        // consolidation, leaving the button inert.
+        bindOpenServerButtons(element, (serverId) => window.selectServer(serverId));
 
         element.querySelectorAll(".clickable-pdf").forEach(card => {
             // One activation path shared by pointer and keyboard so Enter/Space

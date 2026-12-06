@@ -6,6 +6,7 @@
 
 import { escapeHtml, sanitizeCssColor, setSafeInnerHtml, stripDangerousMarkup, sanitizeMessageHtml } from './message-sanitize.js';
 import { runJoinRequest } from '../servers/join-button-feedback.js';
+import { bindOpenServerButtons } from './server-invite-actions.js';
 import { pollOptionTabStop } from './poll-roving-tabindex.js';
 
 // renderMessageContent() is a hot path: it runs for every message on each
@@ -328,6 +329,10 @@ const MessageParser = {
                         }
                     });
                 }
+
+                // A member who follows a bare invite link gets the same embed
+                // with an "Already Joined" button; it must open the server.
+                bindOpenServerButtons(container, (serverId) => window.selectServer(serverId));
             }
         } catch (err) {
             console.warn('Failed to auto-render invite embed:', err);
