@@ -14,6 +14,15 @@ window.MessageScroller = window.MessageScroller || (function() {
             const container = list?.closest(".messages-container") || list?.parentElement;
             if (!container) return;
 
+            // The "N new messages" pill belongs to the list currently painted,
+            // but the count is a single global (AppState.unreadBelowCount) and
+            // the button lives in the shared container. Any move to present --
+            // a channel switch replaying a saved offset, a new message while
+            // pinned to the bottom, sending while scrolled up -- must drop the
+            // outgoing channel's count, or the next channel shows "N new
+            // messages" for messages that arrived somewhere else.
+            this.clearUnreadBelow();
+
             // Stop bottom-follow work left over from an earlier force=true
             // call. Without this, a pending doScroll (100/500ms) or a still
             // observing ResizeObserver fires after a saved-offset restore and
@@ -75,6 +84,23 @@ window.MessageScroller = window.MessageScroller || (function() {
         isNearBottom(container, threshold = 150) {
             if (!container) return true;
             return (container.scrollHeight - container.scrollTop <= container.clientHeight + threshold);
+        },
+
+        // Drop the unread-below counter together with everything that speaks
+        // it: the pill text, the pill's live-region name and the button name.
+        // Keeping them in one place stops a channel switch from painting a
+        // count that belongs to the channel the reader just left.
+        clearUnreadBelow() {
+            const state = (typeof AppState !== "undefined" && AppState) || window.AppState;
+            if (state) state.unreadBelowCount = 0;
+            const bottom = document.getElementById("scroll-to-bottom-btn");
+            if (!bottom) return;
+            const countEl = bottom.querySelector(".new-messages-count");
+            if (countEl) {
+                countEl.textContent = "";
+                countEl.removeAttribute("aria-label");
+            }
+            bottom.setAttribute("aria-label", "Scroll to bottom");
         },
 
         // The two floating controls below have CSS rules in messages.css and are
@@ -166,15 +192,7 @@ window.MessageScroller = window.MessageScroller || (function() {
                 bottom.addEventListener("click", () => {
                     if (this.isAffordanceDisabled(bottom)) return;
                     this.scrollToBottom(true);
-                    if (typeof AppState !== "undefined" && AppState) {
-                        AppState.unreadBelowCount = 0;
-                    }
-                    const countEl = bottom.querySelector(".new-messages-count");
-                    if (countEl) {
-                        countEl.textContent = "";
-                        countEl.removeAttribute("aria-label");
-                    }
-                    bottom.setAttribute("aria-label", "Scroll to bottom");
+                    this.clearUnreadBelow();
                     this.setAffordanceHidden(bottom, true);
                 });
             }
@@ -273,16 +291,8 @@ window.MessageScroller = window.MessageScroller || (function() {
 
                 if (nearBottom) {
                     const scrollBtn = document.getElementById("scroll-to-bottom-btn");
-                    if (scrollBtn) {
-                        this.setAffordanceHidden(scrollBtn, true);
-                        const countEl = scrollBtn.querySelector(".new-messages-count");
-                        if (countEl) {
-                            countEl.textContent = "";
-                            countEl.removeAttribute("aria-label");
-                        }
-                        scrollBtn.setAttribute("aria-label", "Scroll to bottom");
-                    }
-                    AppState.unreadBelowCount = 0;
+                    if (scrollBtn) this.setAffordanceHidden(scrollBtn, true);
+                    this.clearUnreadBelow();
                     
                     const channelId = AppState.currentChannel?.id;
                     const messages = AppState.messages[channelId] || [];
