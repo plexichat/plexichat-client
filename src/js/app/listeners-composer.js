@@ -937,6 +937,11 @@ this.resultTotal = 0;
   document.head.appendChild(style);
 
   messageInput?.addEventListener("keydown", (e) => {
+    // Enter during an IME composition commits the candidate (Japanese, Chinese,
+    // Korean, macOS accents, ...); it must not also send the message or confirm
+    // an autocomplete row. keyCode 229 covers browsers that report IME
+    // processing without setting isComposing.
+    if (e.isComposing || e.keyCode === 229) return;
     // Handle slash command autocomplete navigation
     if (SlashCommands.isVisible) {
       if (e.key === "ArrowDown") { e.preventDefault(); SlashCommands.selectNext(); return; }
