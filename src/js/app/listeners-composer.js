@@ -5,7 +5,13 @@ import {
 import { openPollComposerGlobal } from './composer-poll.js';
 import { clearAttachmentPreviews } from './attachments.js';
 import { renderAttachmentPreviews, queueAttachmentError } from './attachments.js';
-import { validateSlowmode } from './slowmode-validate.js';
+import {
+  SLOWMODE_CUSTOM,
+  SLOWMODE_DEFAULT,
+  SLOWMODE_PRESETS,
+  slowmodeRawValue,
+  validateSlowmode,
+} from './slowmode-validate.js';
 import {
   SLASH_COMMANDS,
   SLASH_MODES,
@@ -268,6 +274,33 @@ export function setupComposerListeners() {
       }
     });
 
+  // Slowmode is a preset <select> plus a custom number input. Options come
+  // from the shared preset list so the markup and the validator cannot
+  // drift; a stored value that is not a preset is shown in the custom input
+  // instead of being rounded away when a channel is edited.
+  const slowmodeSelect = document.getElementById("channel-slowmode");
+  const slowmodeCustom = document.getElementById("channel-slowmode-custom");
+  if (slowmodeSelect && slowmodeSelect.options.length === 0) {
+    for (const preset of SLOWMODE_PRESETS) {
+      const option = document.createElement("option");
+      option.value = String(preset.seconds);
+      option.textContent = preset.label;
+      slowmodeSelect.appendChild(option);
+    }
+    const customOption = document.createElement("option");
+    customOption.value = SLOWMODE_CUSTOM;
+    customOption.textContent = "Custom…";
+    slowmodeSelect.appendChild(customOption);
+  }
+
+  window.syncSlowmodeFields = () => {
+    slowmodeCustom?.classList.toggle(
+      "hidden",
+      slowmodeSelect?.value !== SLOWMODE_CUSTOM,
+    );
+  };
+  slowmodeSelect?.addEventListener("change", window.syncSlowmodeFields);
+
   // In-flight guard for the create/edit-channel submit. Unlike the
   // create-server and join-server handlers above, this one never disabled
   // its button, so a double-click (or Enter in the name field) while the
@@ -285,7 +318,11 @@ export function setupComposerListeners() {
       const name = document.getElementById("channel-name").value.trim();
       const type = document.getElementById("channel-type").value;
       const topic = document.getElementById("channel-topic").value.trim();
-      const rawSlowmode = document.getElementById("channel-slowmode")?.value;
+      const slowmodePreset = document.getElementById("channel-slowmode")?.value;
+      const slowmodeCustomValue = document.getElementById(
+        "channel-slowmode-custom",
+      )?.value;
+      const rawSlowmode = slowmodeRawValue(slowmodePreset, slowmodeCustomValue);
       const receiptsEnabled =
         document.getElementById("channel-receipts")?.checked !== false;
       const error = document.getElementById("create-channel-error");
@@ -293,6 +330,7 @@ export function setupComposerListeners() {
 
       clearFieldError("channel-name", "create-channel-error");
       clearFieldError("channel-slowmode", "create-channel-error");
+      clearFieldError("channel-slowmode-custom", "create-channel-error");
       if (!name) {
         flagFieldError("channel-name", "create-channel-error", "Channel name is required");
         return;
@@ -306,7 +344,11 @@ export function setupComposerListeners() {
 
       const slowmodeValidation = validateSlowmode(rawSlowmode);
       if (!slowmodeValidation.ok) {
-        flagFieldError("channel-slowmode", "create-channel-error", slowmodeValidation.error);
+        const slowmodeFieldId =
+          slowmodePreset === SLOWMODE_CUSTOM
+            ? "channel-slowmode-custom"
+            : "channel-slowmode";
+        flagFieldError(slowmodeFieldId, "create-channel-error", slowmodeValidation.error);
         return;
       }
       const slowmode = slowmodeValidation.value;
@@ -423,8 +465,12 @@ export function setupComposerListeners() {
 
     const slowmodeField = document.getElementById("channel-slowmode");
     if (slowmodeField) {
-      slowmodeField.value = "0";
+      slowmodeField.value = String(SLOWMODE_DEFAULT);
     }
+    if (slowmodeCustom) {
+      slowmodeCustom.value = "";
+    }
+    window.syncSlowmodeFields?.();
 
     const receiptsCheckbox = document.getElementById("channel-receipts");
     if (receiptsCheckbox) {
@@ -438,6 +484,7 @@ export function setupComposerListeners() {
     clearCreateChannelAnnouncement();
     clearFieldError("channel-name", "create-channel-error");
     clearFieldError("channel-slowmode", "create-channel-error");
+    clearFieldError("channel-slowmode-custom", "create-channel-error");
 
     window.syncCreateChannelForm?.();
   };
