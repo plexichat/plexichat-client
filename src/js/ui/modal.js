@@ -1,5 +1,5 @@
 import { escapeCssSelector, escapeHtml } from './sanitize.js';
-import { parseRetryAfterSeconds, formatCountdown } from '../cooldown-feedback.js';
+import { parseRetryAfterSeconds, formatCountdown, remainingSeconds } from '../cooldown-feedback.js';
 import { flagFieldError, clearFieldError } from '../app/form-field-errors.js';
 
 // Elements that can receive keyboard focus, used by the Tab trap below.
@@ -297,6 +297,9 @@ export function showForceUsernameChangeModal() {
 
 let _rateLimitModalLastShown = 0;
 let _rateLimitCountdownTimer = null;
+// Absolute end of the cooldown. The visible counter is derived from this on
+// every tick so a throttled/delayed interval catches up instead of drifting.
+let _rateLimitDeadline = 0;
 
 // One ticker at a time. The dialog can be dismissed via the shared modal
 // stack (Escape / closeModal) as well as its own buttons, so every tick also
@@ -339,6 +342,7 @@ export function showRateLimitModal(info = {}) {
         if (cooldownSeconds == null) cooldownSeconds = parseRetryAfterSeconds(diff);
     }
     if (cooldownSeconds == null) cooldownSeconds = 0;
+    _rateLimitDeadline = Date.now() + cooldownSeconds * 1000;
 
     let modal = document.getElementById(modalId);
     if (!modal) {
@@ -392,7 +396,7 @@ export function showRateLimitModal(info = {}) {
                 stopRateLimitCountdown();
                 return;
             }
-            countdownLeft = Math.max(0, countdownLeft - 1);
+            countdownLeft = remainingSeconds(_rateLimitDeadline);
             label.textContent = countdownLeft === 0
                 ? 'You can try again now.'
                 : `Try again in ${formatCountdown(countdownLeft)}`;
