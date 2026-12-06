@@ -1,0 +1,214 @@
+/**
+ * Plexichat Artifact Code/Text Editor
+ *
+ * Full-screen editor modal for `file` / `upload` / text artifacts, built on
+ * CodeMirror 6. Provides title, language selector, the editor surface, a
+ * manual Save button, and a live indicator that lights up on remote edits.
+ */
+
+/* ==================== Modal Shell ==================== */
+.artifact-editor-modal {
+    z-index: var(--z-modal, 1000);
+}
+
+.artifact-editor-modal .modal-content.artifact-editor-content {
+    width: min(960px, 94vw);
+    max-width: 960px;
+    height: min(86vh, 900px);
+    max-height: 86vh;
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    overflow: hidden;
+}
+
+.artifact-editor-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+}
+
+.artifact-editor-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+/* Title glyphs are ink, not fills: --accent is the pale fill token and
+   drops below the 3:1 non-text floor on the light theme's header. */
+.artifact-editor-title-wrap i {
+    font-size: var(--text-xl);
+    color: var(--accent-ink);
+}
+
+.artifact-editor-title-wrap h2 {
+    font-size: var(--text-base);
+    font-weight: 600;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.artifact-editor-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+/* ==================== Toolbar ==================== */
+.artifact-editor-toolbar {
+    display: flex;
+    align-items: center;
+
+    /* WCAG 1.4.10 reflow: ensureModal() mounts a labelled language select
+       (min-width 150px), a save-state chip, a spacer and a labelled Save
+       button in this single row. The modal shell clips overflow and narrows
+       to 94vw (~300px at 320px / 200% zoom), so the trailing Save button was
+       pushed out of view with no way to scroll. Let the row wrap onto
+       token-spaced lines while each labelled segment stays one line.
+       Geometry only: colours, type, padding and the segment set are intact. */
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space-3);
+
+    /* Inherited so each wrapped segment keeps its own label on one line
+       without a universal-child selector. */
+    white-space: nowrap;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-secondary);
+}
+
+.artifact-editor-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+}
+
+.artifact-editor-field .form-input {
+    width: auto;
+    min-width: 150px;
+    padding: 6px 8px;
+}
+
+.artifact-editor-toolbar-spacer {
+    flex: 1;
+}
+
+.artifact-editor-status {
+    font-size: var(--text-xs);
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--bg-tertiary);
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+}
+
+/* ==================== State ink (theme-aware) ==================== */
+
+/* markDirty()/markSaved()/markLive() in src/js/artifact-editor.js paint the
+   status and live badges with `.dirty`, `.saved` and `.active`, and the 409
+   recovery path reveals `.artifact-editor-conflict`. Their inks were bare hex
+   literals (#ffd166 amber, #29d99b green, #36c5ff cyan) that only suit a dark
+   surface: on the light theme's --bg-tertiary chip they fall to roughly
+   1.3-1.8:1, far under WCAG AA, and none tracks the active theme. Bind each
+   state to the existing warning / success / accent-ink design tokens. This is
+   an override block only -- no JS, geometry or other editor surface changes. */
+.artifact-editor-status.dirty {
+    color: #ffd166;
+    color: var(--warning);
+    background: rgb(255, 184, 0, 0.12);
+    border-color: rgb(255, 184, 0, 0.25);
+}
+
+.artifact-editor-status.saved {
+    color: #29d99b;
+    color: var(--success);
+    background: rgb(0, 200, 140, 0.12);
+    border-color: rgb(0, 200, 140, 0.25);
+}
+
+.artifact-editor-status.readonly {
+    color: var(--text-secondary);
+    background: var(--bg-tertiary);
+}
+
+.artifact-editor-live {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    min-height: 16px;
+    opacity: 0;
+    transition: opacity var(--transition);
+}
+
+.artifact-editor-live.active {
+    opacity: 1;
+    color: #36c5ff;
+    color: var(--accent-ink);
+}
+
+/* ==================== Conflict Recovery Bar ==================== */
+.artifact-editor-conflict {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 16px;
+    border-bottom: 1px solid rgb(255, 184, 0, 0.25);
+    background: rgb(255, 184, 0, 0.10);
+    color: #ffd166;
+    color: var(--warning);
+    font-size: var(--text-sm);
+}
+
+.artifact-editor-conflict i {
+    font-size: var(--text-base);
+}
+
+.artifact-editor-conflict-msg {
+    flex: 1;
+    min-width: 0;
+}
+
+.artifact-editor-conflict .btn {
+    flex-shrink: 0;
+}
+
+/* ==================== Editor Body ==================== */
+.artifact-editor-body {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--bg-primary);
+}
+
+.artifact-editor-body .cm-editor {
+    height: 100%;
+    font-size: 0.8125rem;
+}
+
+.artifact-editor-body .cm-scroller {
+    font-family: var(--font-mono, "JetBrains Mono", "Fira Code", ui-monospace, monospace);
+    line-height: 1.5;
+}
+
+.artifact-editor-body .cm-editor.cm-focused {
+    box-shadow: 0 0 0 2px var(--ring);
+    border-radius: var(--radius-sm);
+}
+
+/* ==================== Active-line state (theme-aware) ==================== */
+
+/* buildExtensions() in src/js/artifact-editor.js enables highlightActiveLine().
+   CodeMirror paints the emitted `.cm-activeLine` class with hard-coded
+   #cceeff44 / #99eeff33 washes tuned to its own presets, not to this app's
+   active theme; the committed tree had no rule for the state class at all.
+   Bind it to the existing theme-aware --surface-selected token. This is an
+   override only -- no JS, geometry or other editor surface changes. */
+.artifact-editor-body .cm-activeLine {
+    background: var(--surface-selected);
+}

@@ -1,0 +1,488 @@
+/**
+ * Plexichat Channels Feature Styles
+ */
+
+/* Channel styles are primarily in layout/sidebar.css */
+
+/* This file contains channel-specific feature styles */
+
+/* ==================== Invite Tabs ==================== */
+.invite-tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: var(--space-md);
+    border-bottom: 1px solid var(--border);
+    padding-bottom: var(--space-sm);
+}
+
+.invite-tab {
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    padding: 8px 16px;
+    cursor: pointer;
+    border-radius: var(--radius) var(--radius) 0 0;
+    transition: var(--transition);
+    font-size: var(--text-sm);
+}
+
+.invite-tab:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+/* Invite-modal tabs are a role="tab" widget with a roving tabindex: the
+   active tab is the only Tab stop. The hover wash above is the pointer cue,
+   but there was no component-level keyboard indicator. A box-shadow ring is
+   layout-neutral, and forced-colors strips shadows so the global
+   :focus-visible CanvasText outline (!important) still wins there. */
+.invite-tab:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
+.invite-tab.active {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    border-bottom: 2px solid var(--accent);
+}
+
+.invite-tab-content {
+    display: none;
+}
+
+.invite-tab-content.active {
+    display: block;
+}
+
+/* ==================== Invite Code Display ==================== */
+.invite-code-display {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-md);
+    padding: 20px;
+    background: var(--bg-tertiary);
+    border-radius: var(--radius-lg);
+    margin-bottom: var(--space-md);
+}
+
+.invite-code-value {
+    font-family: var(--font-mono);
+    font-size: var(--text-2xl);
+    font-weight: bold;
+    color: var(--accent-ink);
+    letter-spacing: 2px;
+}
+
+/* ==================== Invite Link Container ==================== */
+.invite-link-container {
+    display: flex;
+    gap: var(--space-sm);
+    margin-bottom: var(--space-md);
+}
+
+.invite-link-container input {
+    flex: 1;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px;
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+}
+
+.invite-link-container label {
+    display: block;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    margin-bottom: 6px;
+}
+
+/* ==================== Invite QR Code ==================== */
+.invite-qr-container {
+    margin: var(--space-md) 0;
+    text-align: center;
+}
+
+.invite-qr-container label {
+    display: block;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    margin-bottom: var(--space-sm);
+}
+
+.qr-code-display {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: var(--space-md);
+    background: white;
+    border-radius: var(--radius);
+    width: fit-content;
+    margin: 0 auto;
+}
+
+.qr-code-image {
+    width: 150px;
+    height: 150px;
+    border-radius: var(--radius-sm);
+}
+
+.qr-code-hint {
+    margin-top: var(--space-sm);
+    font-size: var(--text-xs);
+
+    /* The sibling .invite-qr-container label already reads --text-muted,
+       but this literal #666 sat at 3.2-3.6:1 on the dark modal surfaces --
+       below AA for 12px text. Use the contrast token so the hint tracks
+       the theme like the rest of the form copy. */
+    color: var(--text-muted);
+}
+
+.invite-options {
+    display: flex;
+    gap: var(--space-md);
+    margin-bottom: var(--space-md);
+}
+
+.invite-options .form-group {
+    flex: 1;
+}
+
+/* ==================== Friends Invite List ==================== */
+.friends-invite-list {
+    max-height: 300px;
+    overflow-y: auto;
+
+    /* Reserve the global 6px scrollbar gutter up front. This is the
+       invite modal's fixed-height scroll viewport (max-height 300px);
+       each .friend-invite-item is a flex row whose flex:1 name pushes the
+       .invite-friend-btn to the right edge. Without a stable gutter the
+       global 6px bar (utilities/effects.css) pops in on first overflow and
+       shifts the button 6px on classic-scrollbar platforms, or paints over
+       the right padding on overlay-scrollbar platforms. Gutter-only: the
+       300px cap and row layout stay intact. */
+    scrollbar-gutter: stable;
+}
+
+.friend-invite-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px;
+    border-radius: var(--radius);
+    transition: var(--transition);
+}
+
+.friend-invite-item:hover {
+    background: var(--bg-hover);
+}
+
+.friend-invite-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0;
+}
+
+.friend-invite-name {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+.invite-friend-btn {
+    padding: 6px 12px;
+    font-size: var(--text-xs);
+}
+
+.invite-friend-btn:disabled {
+    background: var(--success);
+    cursor: default;
+}
+
+/* ==================== Invite Items ==================== */
+.invite-item,
+.ban-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    background: var(--bg-secondary);
+    border-radius: var(--radius);
+    margin-bottom: var(--space-sm);
+}
+
+.invite-info,
+.ban-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+/* WCAG 1.4.10: a server-supplied username is one unbreakable token. Without a
+   shrink guard the flex column's automatic minimum size is the full name, so
+   the row widens and clips the sibling Unban button at 400% zoom. Geometry
+   only -- colours, type and spacing are untouched. */
+.ban-info {
+    min-width: 0;
+}
+
+/* WCAG 1.4.10: `.invite-item` is a space-between flex row whose `.invite-info`
+   column paints the server-supplied inviter username in `.invite-creator`.
+   That column had the default `min-width: auto`, so one unbreakable username
+   became its min-content width, widening the row past the settings pane and
+   clipping the sibling Delete button. Let the column shrink and give the
+   username the standard ellipsis pattern. Geometry only -- colours, type and
+   spacing untouched. */
+.invite-info {
+    min-width: 0;
+}
+
+.invite-creator {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.invite-code {
+    font-family: var(--font-mono);
+    font-weight: 600;
+    color: var(--accent-ink);
+}
+
+.invite-uses,
+.invite-creator,
+.invite-expiry,
+.ban-reason {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+.invite-state {
+    align-self: flex-start;
+    font-size: var(--text-xs);
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: var(--radius);
+}
+
+.invite-state.is-revoked {
+    color: var(--error);
+}
+
+.invite-state.is-expired {
+    color: var(--warning);
+}
+
+.ban-username {
+    font-weight: 500;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ==================== Threads list rows ==================== */
+
+/* thread.js renders each thread as a `role="button"` .thread-row with a
+   .thread-row-main column, .thread-name, .thread-meta and .thread-chevron.
+   None of those classes had a CSS rule anywhere in the committed cascade, so
+   rows rendered as bare block boxes: name and status/count ran together and
+   there was no hover/focus affordance for a clickable row. */
+.thread-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-md);
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: background-color var(--transition-fast);
+}
+
+.thread-row:hover,
+.thread-row:focus-visible {
+    background: var(--surface-hover);
+}
+
+.thread-row-main {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3xs);
+    min-width: 0;
+}
+
+.thread-name {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.thread-meta {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+.thread-chevron {
+    flex: none;
+    color: var(--text-muted);
+}
+
+/* ==================== Thread detail reply rows ==================== */
+
+/* refreshThreadMessages() in src/js/features/thread.js paints each reply as
+   `.thread-msg` with `.thread-msg-author`, `.thread-msg-content` and
+   `.thread-msg-time` children. None of those classes had a rule anywhere in
+   the committed cascade (only the thread-list `.thread-row` did), so replies
+   rendered as bare block boxes: author, body and timestamp ran together with
+   no grouping, themed ink or safe wrapping. Lay them out as a token-spaced
+   column with themed author/body/time ink. */
+.thread-msg {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3xs);
+    padding: var(--space-sm) var(--space-md);
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+}
+
+.thread-msg-author {
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    overflow-wrap: anywhere;
+}
+
+.thread-msg-content {
+    margin: 0;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
+
+.thread-msg-time {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+/* ── thread message load-error state ────────────────────────────────────── */
+
+/* refreshThreadMessages() painted a failed thread-message fetch with the same
+   bare `.empty-state` class as "Loading…" and "No messages yet", so a backend
+   failure read exactly like a transient or empty pane. Both failure branches
+   now emit `.thread-load-error`; give it themed error ink, a quiet token-
+   backed error surface and a dashed outline as a non-colour shape cue. Tokens
+   only — the shared empty-state layout and reply-row styling stay untouched. */
+.thread-load-error {
+    border: 1px dashed color-mix(in srgb, var(--error) 45%, var(--border));
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--error) 6%, transparent);
+}
+
+.thread-load-error p {
+    color: var(--error);
+}
+
+/* ==================== Threads pane / thread detail drawer ====================
+   showThreadsPane()/openThread() in src/js/features/thread.js mount
+   `<aside class="threads-pane">` / `<aside class="thread-drawer">` into
+   `.app-container` and toggle `.open` to show/hide them. None of those panel
+   classes — nor their header/list/messages/form/action-bar children — had a
+   rule anywhere in the committed cascade, and no `.open` state existed, so
+   both sat as unpositioned boxes in the app flex row and the JS show/hide
+   toggle was a no-op. Give them a fixed, token-styled right-hand panel with an
+   explicit hidden/open state. Reply-row (.thread-msg*) and load-error
+   (.thread-load-error) styling stay in their own, already-scoped section. */
+.threads-pane, .thread-drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: var(--z-sidebar);
+    display: none;
+    flex-direction: column;
+    width: min(360px, 100vw);
+    background: var(--bg-secondary);
+    border-left: 1px solid var(--border);
+    box-shadow: var(--shadow-lg);
+    overflow: hidden;
+}
+
+.threads-pane.open, .thread-drawer.open {
+    display: flex;
+}
+
+.threads-pane-header, .thread-drawer-header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    flex: 0 0 auto;
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--border);
+    color: var(--text-primary);
+}
+
+.threads-pane-header h3, .thread-drawer-header h3 {
+    margin: 0;
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    overflow-wrap: anywhere;
+}
+
+.threads-list, .thread-messages {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.threads-pane-footer, .thread-actions-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    flex: 0 0 auto;
+    padding: var(--space-3) var(--space-4);
+    border-top: 1px solid var(--border);
+}
+
+.thread-form {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex: 0 0 auto;
+    padding: var(--space-3) var(--space-4);
+    border-top: 1px solid var(--border);
+}
+
+.thread-form .form-input {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+/* ==================== Inactive invite rows ==================== */
+
+/* renderInvites() and the revoke handler in
+   src/js/modules/servers/parts/server-settings-data.js tag revoked / expired
+   invites with `.is-inactive` on the `.invite-item` row. The committed cascade
+   styled `.invite-item`, `.invite-state.is-revoked` and `.invite-state.is-expired`
+   but had no rule for `.is-inactive`, so an inactive row kept the same surface
+   and weight as an active invite and read as still-live at a glance. Give it a
+   token-backed quiet surface plus a dashed outline as a non-colour shape cue;
+   the row geometry and the small status chip stay untouched. */
+.invite-item.is-inactive {
+    background: var(--bg-tertiary);
+    border: 1px dashed var(--border);
+}

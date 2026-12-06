@@ -1,0 +1,1858 @@
+.plexisuite-shell {
+    flex: 1;
+    min-width: 0;
+    min-height: 100dvh;
+    overflow-y: auto;
+    background:
+        radial-gradient(circle at 78% 8%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 32%),
+        var(--bg-primary);
+    color: var(--text-primary);
+    position: relative;
+}
+
+.plexisuite-header {
+    min-height: 76px;
+    padding: var(--space-md) var(--space-xl);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-lg);
+    border-bottom: 1px solid var(--border);
+
+    /* Sticky token ink sits over an 88% glass wash. Keep an opaque token
+       fill first so the ink keeps its contrast when the blur is unsupported
+       or stripped in forced-colors; the glass still wins where supported. */
+    background: var(--bg-secondary);
+    background: color-mix(in srgb, var(--bg-secondary) 88%, transparent);
+    position: sticky;
+    top: 0;
+    z-index: var(--z-sticky);
+    backdrop-filter: blur(16px);
+}
+
+.plexisuite-brand,
+.plexisuite-header-actions,
+.plexisuite-app-card,
+.plexisuite-recent-card,
+.plexisuite-switcher-item,
+.plexisuite-hero,
+.plexisuite-breadcrumb {
+    display: flex;
+    align-items: center;
+}
+
+/* Breadcrumb navigation */
+.plexisuite-breadcrumb {
+    margin-left: var(--space-lg);
+    padding: var(--space-xs) var(--space-md);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    font-size: var(--text-sm);
+}
+
+.plexisuite-breadcrumb-list {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.plexisuite-breadcrumb-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+}
+
+.plexisuite-breadcrumb-item:not(:last-child)::after {
+    content: '/';
+    color: var(--text-muted);
+    margin-left: var(--space-xs);
+}
+
+.plexisuite-breadcrumb-link {
+    color: var(--text-secondary);
+    text-decoration: none;
+    padding: 2px 6px;
+    border-radius: var(--radius-sm);
+    transition: color var(--transition-fast), background var(--transition-fast);
+}
+
+.plexisuite-breadcrumb-link:hover {
+    color: var(--accent-ink);
+    background: var(--accent-soft);
+}
+
+.plexisuite-breadcrumb-link.is-current {
+    color: var(--text-primary);
+    font-weight: 500;
+    pointer-events: none;
+}
+
+.plexisuite-brand {
+    gap: var(--space-md);
+    min-width: 0;
+}
+
+.plexisuite-brand-mark,
+.plexisuite-app-icon,
+.plexisuite-recent-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    border-radius: var(--radius-lg);
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+.plexisuite-brand-mark {
+    width: 42px;
+    height: 42px;
+    font-size: 1.375rem;
+}
+
+.plexisuite-eyebrow,
+.plexisuite-kicker {
+    margin: 0 0 3px;
+    color: var(--accent-ink);
+    font-size: var(--text-sm);
+    font-weight: 600;
+}
+
+.plexisuite-header h1,
+.plexisuite-hero h2,
+.plexisuite-section-heading h2 {
+    margin: 0;
+}
+
+.plexisuite-header h1 {
+    font-size: var(--text-xl);
+}
+
+.plexisuite-subtitle {
+    margin: 3px 0 0;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.plexisuite-header-actions {
+    gap: var(--space-sm);
+    flex: 0 0 auto;
+}
+
+.plexisuite-content {
+    width: min(1180px, 100%);
+    margin: 0 auto;
+    padding: var(--space-xl);
+}
+
+.plexisuite-hero {
+    align-items: flex-start;
+    gap: var(--space-lg);
+    min-height: 150px;
+    padding: var(--space-xl);
+    margin-bottom: var(--space-xl);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 12%, var(--bg-secondary)), var(--bg-secondary));
+    box-shadow: var(--shadow-md);
+}
+
+.plexisuite-hero-icon {
+    flex: 0 0 auto;
+    padding: 12px;
+    border-radius: var(--radius-lg);
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    font-size: 1.875rem;
+}
+
+.plexisuite-hero h2 {
+    font-size: clamp(1.5rem, 3vw, 2.25rem);
+}
+
+.plexisuite-hero p:last-child {
+    max-width: 680px;
+    margin: var(--space-sm) 0 0;
+    color: var(--text-secondary);
+    line-height: 1.6;
+}
+
+.plexisuite-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-md);
+    margin-bottom: var(--space-xl);
+}
+
+.plexisuite-search {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    width: min(480px, 100%);
+    padding: 0 var(--space-md);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-secondary);
+    color: var(--text-muted);
+}
+
+.plexisuite-search input {
+    width: 100%;
+    min-height: 42px;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--text-primary);
+}
+
+.plexisuite-search:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* The search input is a real, labelled <input>. Its base rule strips the
+   outline at (0,1,1) - a class plus a type selector, higher than the global
+   :focus-visible (0,1,0) in base/reset.css - and launcher.css loads after
+   reset.css, so keyboard focus on the input itself had no token-based ring
+   (only a soft --accent-soft tint on the wrapper's :focus-within). Restore the
+   documented indicator without restyling the input's resting appearance. */
+.plexisuite-search input:focus-visible {
+    box-shadow: var(--focus-ring);
+}
+
+.plexisuite-section {
+    margin-top: var(--space-xl);
+}
+
+.plexisuite-section-heading {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-md);
+    margin-bottom: var(--space-md);
+}
+
+.plexisuite-section-heading h2 {
+    font-size: var(--text-lg);
+}
+
+.plexisuite-section-heading h3 {
+    margin: 0;
+    font-size: var(--text-lg);
+}
+
+.plexisuite-section-note,
+.plexisuite-recent-status {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.plexisuite-app-grid,
+.plexisuite-recent-grid,
+.plexisuite-feed-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: var(--space-md);
+    min-height: 86px;
+}
+
+.plexisuite-home-feeds {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-lg);
+    margin-top: var(--space-xl);
+}
+
+.plexisuite-feed-section {
+    min-width: 0;
+}
+
+.plexisuite-feed-card {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-md);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    text-align: left;
+    cursor: pointer;
+    transition: border-color var(--transition), background var(--transition), transform var(--transition);
+}
+
+.plexisuite-feed-card:hover,
+.plexisuite-feed-card:focus-visible {
+    border-color: var(--accent);
+    background: var(--bg-hover);
+    transform: translateY(-1px);
+}
+
+.plexisuite-feed-card > i {
+    flex: 0 0 auto;
+    color: var(--accent);
+    font-size: var(--text-lg);
+}
+
+.plexisuite-feed-copy {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.plexisuite-feed-copy strong,
+.plexisuite-feed-copy span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.plexisuite-feed-copy span,
+.plexisuite-feed-time {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.plexisuite-feed-time {
+    flex: 0 0 auto;
+}
+
+.plexisuite-app-card,
+.plexisuite-recent-card {
+    width: 100%;
+    min-width: 0;
+    gap: var(--space-md);
+    padding: var(--space-md);
+    border: 1px solid var(--border);
+    border-radius: var(--sq-lg);
+    corner-shape: var(--corner-smoothing);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    text-align: left;
+    cursor: pointer;
+    transition: transform var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out), background var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out);
+}
+
+.plexisuite-domain-card {
+    padding: 0;
+}
+
+.plexisuite-card-main {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+    gap: var(--space-md);
+    padding: var(--space-md);
+    border: 0;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.plexisuite-domain-card > .plexisuite-card-action {
+    margin-right: var(--space-md);
+}
+
+/* Open-in-new-tab affordance shared by every launcher card flavour. */
+
+/* The open-in-new-tab anchor is a focusable launcher control. Its hover /
+   focus-visible ink and border used to switch instantly while the sibling
+   card controls tween the same colours with --transition. Reduced motion
+   cancels this tween in the shared guard below. */
+.plexisuite-open-tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    align-self: flex-end;
+    width: 26px;
+    height: 26px;
+    margin: 6px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--bg-primary) 76%, transparent);
+    color: var(--text-muted);
+    text-decoration: none;
+    transition: border-color var(--transition), color var(--transition);
+}
+
+.plexisuite-open-tab:hover,
+.plexisuite-open-tab:focus-visible {
+    border-color: var(--border);
+    color: var(--text-primary);
+}
+
+/* Stash cards reserve their top-right corner for the actions menu. */
+.plexistash-file-card > .plexisuite-open-tab {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    z-index: 2;
+}
+
+.plexisuite-card-main:focus-visible {
+    outline: var(--suite-focus-ring-size) solid var(--accent);
+    outline-offset: -2px;
+    border-radius: var(--radius-lg);
+}
+
+.plexisuite-app-card:hover,
+.plexisuite-recent-card:hover {
+    transform: translateY(-2px);
+    border-color: rgb(var(--accent-rgb), 0.5);
+    background: var(--surface-hover);
+    box-shadow: var(--shadow-xs);
+    outline: none;
+}
+
+/* UI-191: app/recent cards are focusable buttons (a recent card can also hold
+   a focusable control). Their keyboard ring used to share the hover rule's
+   --shadow-xs elevation token - a weak indicator next to the sibling launcher
+   controls that use --focus-ring. Keep the card's hover/resting appearance,
+   but draw the keyboard ring with the shared token. box-shadow is
+   layout-neutral, and forced-colors still supplies the global !important
+   CanvasText :focus-visible outline once shadows are stripped. */
+.plexisuite-app-card:focus-visible,
+.plexisuite-recent-card:focus-visible,
+.plexisuite-recent-card:focus-within {
+    transform: translateY(-2px);
+    border-color: rgb(var(--accent-rgb), 0.5);
+    background: var(--surface-hover);
+    box-shadow: var(--focus-ring);
+    outline: none;
+}
+
+.plexisuite-app-icon {
+    width: 42px;
+    height: 42px;
+    font-size: 1.3125rem;
+}
+
+.plexisuite-app-copy,
+.plexisuite-recent-copy {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.plexisuite-app-copy strong,
+.plexisuite-recent-copy strong,
+.plexisuite-app-copy span,
+.plexisuite-recent-copy span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.plexisuite-app-copy span,
+.plexisuite-recent-copy span {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.plexisuite-app-arrow {
+    color: var(--text-muted);
+    transition: transform var(--transition), color var(--transition);
+}
+
+.plexisuite-app-card:hover .plexisuite-app-arrow {
+    color: var(--accent);
+    transform: translate(2px, -2px);
+}
+
+.plexisuite-recent-icon {
+    width: 36px;
+    height: 36px;
+    font-size: 1.0625rem;
+}
+
+.plexisuite-recent-status {
+    flex: 0 0 auto;
+}
+
+.plexisuite-empty-state,
+.plexisuite-inline-error {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-sm);
+    min-height: 96px;
+    max-width: 480px;
+    margin: 0 auto;
+    width: 100%;
+    padding: var(--space-lg);
+    border: 1px dashed var(--border-strong, var(--border));
+    border-radius: var(--sq-lg);
+    corner-shape: var(--corner-smoothing);
+    color: var(--color-text-muted, var(--text-muted));
+    text-align: center;
+}
+
+.plexisuite-empty-state {
+    flex-direction: column;
+}
+
+.plexisuite-inline-error {
+    flex-wrap: wrap;
+}
+
+.plexisuite-inline-error .btn {
+    flex: 0 0 auto;
+}
+
+.plexisuite-workspace-grid {
+    display: block;
+}
+
+.plexisuite-domain-workspace {
+    display: grid;
+    gap: var(--space-lg);
+    padding: var(--space-xl);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    background: var(--bg-secondary);
+    box-shadow: var(--shadow-md);
+}
+
+/* Artifact-backed apps (Scribe/Script/Board) embed their editor inline, so
+   the workspace must be a vertical flex column that fills the shell height. */
+.plexisuite-artifact-workspace {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    gap: var(--space-md);
+    padding: var(--space-md);
+}
+
+.plexisuite-artifact-workspace .plexisuite-workspace-heading {
+    flex: 0 0 auto;
+    padding-bottom: var(--space-sm);
+}
+
+.plexisuite-workspace-title-line {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    flex-wrap: wrap;
+}
+
+.plexisuite-workspace-app-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: var(--text-xs);
+    font-weight: 600;
+    color: var(--accent-ink);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.plexisuite-workspace-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    margin-left: auto;
+}
+
+.plexisuite-workspace-export {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+}
+
+.plexisuite-workspace-export .plexisuite-workspace-label {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.plexisuite-artifact-editor-host {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-secondary);
+}
+
+.plexisuite-workspace-heading {
+    display: flex;
+    align-items: center;
+    gap: var(--space-md);
+    padding-bottom: var(--space-md);
+    border-bottom: 1px solid var(--border);
+}
+
+.plexisuite-workspace-heading h3 {
+    margin: 0;
+    font-size: var(--text-xl);
+}
+
+.plexisuite-workspace-heading p,
+.plexisuite-workspace-info p {
+    margin: 4px 0 0;
+    color: var(--text-secondary);
+}
+
+.plexisuite-workspace-info {
+    display: grid;
+    gap: var(--space-sm);
+}
+
+.plexisuite-workspace-notice {
+    padding: var(--space-md);
+    border-left: 3px solid var(--accent);
+    border-radius: var(--radius);
+    background: var(--accent-soft);
+}
+
+.plexisuite-sheet-row {
+    padding: var(--space-sm) var(--space-md);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-primary);
+}
+
+.plexisuite-empty-state i {
+    color: var(--accent);
+    font-size: 1.625rem;
+}
+
+.plexisuite-empty-state strong {
+    color: var(--text-primary);
+}
+
+/* Onboarding empty-state for artifact-domain apps (feature list + steps). */
+.plexisuite-onboarding {
+    align-items: flex-start;
+    text-align: left;
+}
+
+.plexisuite-onboarding-features,
+.plexisuite-onboarding-steps {
+    margin: var(--space-sm) 0 0;
+    padding-left: 20px;
+    color: var(--text-secondary);
+    font-size: var(--text-sm, 13px);
+    line-height: 1.7;
+}
+
+.plexisuite-onboarding-steps {
+    color: var(--text-muted);
+}
+
+.plexisuite-onboarding .btn {
+    margin-top: var(--space-md);
+}
+
+.plexisuite-switcher {
+    position: absolute;
+    top: 68px;
+    right: var(--space-xl);
+
+    /* Must stack above the sticky suite header (--z-sticky): the popup is a
+     * sibling of the header, so --z-dropdown (100 < 200) lets the header box
+     * cover its first items, blocking clicks and hiding them from view. */
+    z-index: var(--z-nav);
+    display: grid;
+    min-width: 220px;
+    padding: var(--space-sm);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-secondary);
+    box-shadow: var(--shadow-elevated);
+}
+
+.plexisuite-switcher-item {
+    width: 100%;
+    gap: var(--space-sm);
+    padding: 10px;
+    border: 0;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--text-secondary);
+    text-align: left;
+    cursor: pointer;
+}
+
+.plexisuite-switcher-item:hover,
+.plexisuite-switcher-item:focus-visible {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.suite-app-scribe .plexisuite-app-icon { color: #a78bfa; background: rgb(167 139 250 / 0.14); }
+.suite-app-script .plexisuite-app-icon { color: #60a5fa; background: rgb(96 165 250 / 0.14); }
+.suite-app-board .plexisuite-app-icon { color: #f59e0b; background: rgb(245 158 11 / 0.14); }
+.suite-app-stash .plexisuite-app-icon { color: #34d399; background: rgb(52 211 153 / 0.14); }
+.suite-app-sum .plexisuite-app-icon { color: #2dd4bf; background: rgb(45 212 191 / 0.14); }
+
+/* ==================== Standalone artifact app homes ==================== */
+
+.plexisuite-domain-grid {
+    display: block;
+}
+
+/* ==================== Stash home: view toggle + previews ==================== */
+
+.plexisuite-stash-toolbar {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-sm);
+    margin-bottom: 2px;
+}
+
+.plexisuite-stash-toolbar-label {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.plexisuite-view-toggle {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-secondary);
+}
+
+.plexisuite-view-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border: 0;
+    border-radius: calc(var(--radius-md) - 2px);
+    background: transparent;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    cursor: pointer;
+    transition: background var(--transition), color var(--transition);
+}
+
+.plexisuite-view-toggle-btn.is-active {
+    background: var(--accent);
+    color: #0b0f19;
+
+    /* WCAG 1.4.1 - the selected view-mode chip was marked only by its accent
+       fill and dark ink. Both buttons keep the same label ("Grid" / "List")
+       whether selected or not, so without colour perception the active mode
+       was invisible. Inset a short bottom edge as a shape cue that survives
+       greyscale; every original colour token is left untouched. */
+    box-shadow: inset 0 -2px 0 currentcolor;
+}
+
+.plexisuite-card-thumb {
+    position: relative;
+    width: 100%;
+    aspect-ratio: var(--aspect-video);
+    overflow: hidden;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    background: color-mix(in srgb, var(--bg-secondary) 40%, var(--border));
+}
+
+.plexisuite-card-thumb.is-pending::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--text-muted) 14%, transparent) 50%, transparent 80%);
+    background-size: 200% 100%;
+    animation: plexisuite-thumb-shimmer 1.4s linear infinite;
+    pointer-events: none;
+}
+
+@keyframes plexisuite-thumb-shimmer {
+    from { background-position: 200% 0; }
+    to { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .plexisuite-card-thumb.is-pending::after { animation: none; }
+}
+
+.plexisuite-card-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    opacity: 0;
+    transition: opacity var(--transition);
+}
+
+.plexisuite-card-thumb.is-loaded img {
+    opacity: 1;
+}
+
+/* Non-image previews (video / audio / PDF) ride the same card thumbnail */
+.plexisuite-card-thumb video,
+.plexisuite-card-thumb embed {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    border: 0;
+    background: #0b0f19;
+}
+
+.plexisuite-card-thumb audio {
+    width: 100%;
+    height: 100%;
+}
+
+/* File-type thumbnails for non-media types (text/code/sheet/archive/...). */
+.plexisuite-card-thumb-file {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-xs);
+}
+
+.plexisuite-card-thumb-file i {
+    font-size: 2rem;
+    color: var(--text-muted);
+}
+
+.plexisuite-card-thumb-badge {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-text, var(--text-secondary));
+}
+
+.plexisuite-card-thumb.is-loaded video {
+    background: #0b0f19;
+}
+
+.plexisuite-stash-home.is-list .plexisuite-card-thumb audio {
+    width: 88px;
+}
+
+.plexisuite-merge-prompt {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-md);
+    padding: var(--space-md) var(--space-lg);
+    margin-bottom: var(--space-lg);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--bg-secondary) 55%, transparent);
+}
+
+.plexisuite-merge-prompt-copy {
+    margin: 0;
+    color: var(--text-secondary);
+}
+
+.plexisuite-merge-prompt-actions {
+    display: flex;
+    gap: var(--space-sm);
+    flex-shrink: 0;
+}
+
+.plexisuite-stash-home.is-list {
+    grid-template-columns: 1fr;
+}
+
+.plexisuite-stash-home.is-list .plexisuite-domain-card {
+    display: flex;
+    align-items: stretch;
+    flex-direction: row;
+    gap: 0;
+}
+
+.plexisuite-stash-home.is-list .plexisuite-card-thumb {
+    width: 88px;
+    flex: 0 0 88px;
+    aspect-ratio: 1;
+    border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+}
+
+.plexisuite-stash-home.is-list .plexisuite-card-main {
+    padding: var(--space-md);
+}
+
+/* Range/multi-select feedback for launcher item cards. */
+.plexistash-file-card.is-selected,
+.plexisuite-domain-card.is-selected {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+/* Launcher bulk action bar (move / share / tag / export). */
+.plexisuite-bulk-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+    padding: var(--space-sm) var(--space-md);
+    margin-bottom: var(--space-sm);
+    border: 1px solid var(--accent);
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--accent) 8%, var(--bg-secondary));
+}
+
+.plexisuite-bulk-bar[hidden] {
+    display: none;
+}
+
+.plexisuite-bulk-count {
+    margin-right: var(--space-sm);
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+}
+
+.plexisuite-bulk-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    cursor: pointer;
+}
+
+.plexisuite-bulk-btn:hover {
+    color: var(--accent);
+    border-color: var(--accent);
+}
+
+.plexisuite-bulk-btn.is-danger:hover {
+    color: var(--danger, #ef4444);
+    border-color: var(--danger, #ef4444);
+}
+
+/* Visible launcher sort controls (drive sortStashItems). */
+.plexisuite-sort-bar {
+    display: flex;
+    justify-content: flex-end;
+    padding: 0 0 var(--space-sm);
+}
+
+.plexisuite-sort-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xs);
+}
+
+.plexisuite-sort-label {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+/* Launcher filter bar: owner, type, date, collection, pinned. */
+
+/* Saved filter presets. */
+.plexisuite-filter-presets { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-sm); margin-bottom: var(--space-sm); padding: var(--space-sm); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-secondary); }
+.plexisuite-preset-field { display: inline-flex; flex-direction: column; gap: 4px; font-size: var(--text-xs); color: var(--text-muted); }
+.plexisuite-preset-field select { min-width: 160px; }
+.plexisuite-preset-name { min-width: 160px; }
+.plexisuite-filter-presets button { white-space: nowrap; }
+
+/* Drag-and-drop reordering affordances. */
+.plexisuite-draggable {
+    cursor: grab;
+}
+
+.plexisuite-draggable.is-dragging {
+    opacity: 0.55;
+    cursor: grabbing;
+}
+
+.plexisuite-draggable.is-drop-target {
+    outline: 2px dashed var(--accent);
+    outline-offset: -2px;
+}
+
+/* Client-side paging + infinite-scroll affordances. */
+.plexisuite-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-sm);
+    padding: var(--space-md) 0;
+}
+
+.plexisuite-page-btn {
+    padding: 6px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.plexisuite-page-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.plexisuite-page-label {
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+}
+
+.plexisuite-scroll-sentinel {
+    min-height: 1px;
+}
+
+.plexisuite-scroll-sentinel.is-clickable {
+    min-height: 28px;
+    cursor: pointer;
+}
+
+mark.plexisuite-search-match {
+    padding: 0 2px;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--accent) 35%, transparent);
+    color: var(--text-primary);
+}
+
+.plexisuite-filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-md);
+    margin-bottom: var(--space-sm);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-secondary);
+}
+
+.plexisuite-filter-field {
+    display: inline-flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+.plexisuite-filter-field select,
+.plexisuite-filter-field input[type="search"] {
+    min-width: 120px;
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+}
+
+.plexisuite-filter-pinned {
+    flex-direction: row;
+    align-items: center;
+    align-self: flex-end;
+    padding-bottom: 6px;
+}
+
+.plexisuite-templates {
+    margin-bottom: var(--space-xl);
+}
+
+.plexisuite-template-grid,
+.plexisuite-artifact-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: var(--space-md);
+}
+
+/* Virtualized large libraries: a scrollable viewport with preserved height. */
+.plexisuite-artifact-viewport {
+    grid-column: 1 / -1;
+    max-height: 70vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.plexisuite-artifact-viewport .plexisuite-virtual-spacer {
+    flex: none;
+}
+
+.plexisuite-artifact-viewport .plexisuite-virtual-content {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: var(--space-md);
+}
+
+.plexisuite-template-card {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-sm);
+    min-width: 0;
+    padding: var(--space-md);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-lg);
+    background: color-mix(in srgb, var(--bg-secondary) 60%, transparent);
+    color: var(--text-primary);
+    text-align: left;
+    cursor: pointer;
+    transition: transform var(--transition), border-color var(--transition), background var(--transition);
+}
+
+.plexisuite-template-card:hover,
+.plexisuite-template-card:focus-visible {
+    transform: translateY(-2px);
+    border-color: var(--accent);
+    border-style: solid;
+    background: var(--bg-hover);
+}
+
+.plexisuite-template-card > i {
+    flex: 0 0 auto;
+    margin-top: 2px;
+    font-size: var(--text-xl);
+    color: var(--accent);
+}
+
+.plexisuite-template-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.plexisuite-template-copy strong,
+.plexisuite-template-copy span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.plexisuite-template-copy strong {
+    font-size: var(--text-sm);
+}
+
+.plexisuite-template-copy span {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.plexisuite-artifact-card {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    overflow: hidden;
+}
+
+.plexisuite-artifact-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-md);
+    border-top: 1px solid var(--border);
+}
+
+.plexisuite-status-badge {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: var(--text-xs);
+    font-weight: 600;
+    letter-spacing: 0.02em;
+}
+
+/* These status pills carry 12px bold text, so their inks must clear AA on the
+   tinted wash. The old bright hex inks sat at 1.77-2.46:1 on the light theme;
+   bind both the ink and its wash to the semantic tokens, which keep the bright
+   values on dark themes and deepen them on light. */
+.plexisuite-status-badge.is-success {
+    color: var(--success);
+    background: color-mix(in srgb, var(--success) 12%, transparent);
+}
+
+.plexisuite-status-badge.is-warning {
+    color: var(--warning);
+    background: color-mix(in srgb, var(--warning) 12%, transparent);
+}
+
+.plexisuite-status-badge.is-danger {
+    color: var(--error);
+    background: color-mix(in srgb, var(--error) 12%, transparent);
+}
+
+.plexisuite-status-badge.is-muted {
+    color: var(--text-muted);
+    background: color-mix(in srgb, var(--text-muted) 10%, transparent);
+}
+
+/* PlexiSum home-surface status chips (indexed / indexing / formulas). */
+.plexisuite-sum-meta {
+    display: flex;
+    gap: 6px;
+    padding: 0 var(--space-sm) var(--space-xs);
+}
+
+.plexisuite-status-badge.is-indexed,
+.plexisuite-status-badge.is-calculated {
+    color: var(--success);
+    background: color-mix(in srgb, var(--success) 12%, transparent);
+}
+
+.plexisuite-status-badge.is-building {
+    color: var(--warning);
+    background: color-mix(in srgb, var(--warning) 12%, transparent);
+}
+
+.plexisuite-artifact-meta time {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.plexisuite-inline-notice {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-md);
+    margin-top: var(--space-md);
+    border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+    border-radius: var(--radius-lg);
+    background: var(--accent-soft);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+}
+
+.plexisuite-inline-notice i {
+    flex: 0 0 auto;
+    color: var(--accent);
+    font-size: var(--text-base);
+}
+
+.plexisuite-inline-notice .btn {
+    flex: 0 0 auto;
+    margin-left: auto;
+}
+
+@media (width <= 760px) {
+    .plexisuite-header,
+    .plexisuite-content {
+        padding: var(--space-md);
+    }
+
+    .plexisuite-header {
+        align-items: flex-start;
+    }
+
+    .plexisuite-header .suite-back-chat span {
+        display: none;
+    }
+
+    .plexisuite-subtitle {
+        max-width: 48vw;
+    }
+
+    .plexisuite-toolbar {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .plexisuite-home-feeds {
+        grid-template-columns: 1fr;
+        gap: var(--space-xl);
+    }
+
+    .plexisuite-search {
+        width: 100%;
+    }
+
+    .plexisuite-toolbar .btn {
+        align-self: flex-start;
+    }
+
+    .plexisuite-switcher {
+        top: 62px;
+        right: var(--space-md);
+        left: var(--space-md);
+    }
+
+    /* Clear the fixed mobile navigation bar. The suite shell is a sibling of
+       .main-content, so the app's own mobile padding rule does not reach it;
+       without this the last row of cards (and their pin actions) sits under
+       the nav and intercepts pointer events. Workspace mode is excluded: its
+       fixed-height column manages its own scroll. */
+    .plexisuite-shell:not(.plexisuite-workspace-mode) {
+        padding-bottom: calc(var(--mobile-nav-height) + var(--safe-area-bottom));
+    }
+}
+
+/* ── spreadsheet workspace mode (PlexiSum only) ────────────────────────
+   When the PlexiSum spreadsheet workspace is mounted, the shell stops
+   being a scrollable page and becomes a fixed viewport-height flex column.
+   The workspace host then gets a definite height instead of collapsing to
+   its min-height inside an auto-height page (a spreadsheet canvas needs a
+   real container). The launcher home chrome (hero, search toolbar, app
+   grid, feeds) is hidden so the workspace owns the surface. Deliberately
+   scoped to PlexiSum via setWorkspaceMode(appId === 'plexisum'): PlexiStash
+   and the fallback workspace are content panels that keep the page's scroll
+   behavior (a fixed-height shell with overflow:hidden would clip them). */
+.plexisuite-shell.plexisuite-workspace-mode {
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+}
+
+.plexisuite-shell.plexisuite-workspace-mode .plexisuite-header {
+    flex: 0 0 auto;
+}
+
+.plexisuite-shell.plexisuite-workspace-mode .plexisuite-content {
+    flex: 1 1 0;
+    min-height: 0;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    padding: var(--space-md);
+    overflow: hidden;
+}
+
+.plexisuite-shell.plexisuite-workspace-mode .plexisuite-hero,
+.plexisuite-shell.plexisuite-workspace-mode .plexisuite-toolbar,
+.plexisuite-shell.plexisuite-workspace-mode .plexisuite-apps-section,
+.plexisuite-shell.plexisuite-workspace-mode .plexisuite-home-feeds {
+    display: none;
+}
+
+.plexisuite-shell.plexisuite-workspace-mode .plexisuite-section-heading {
+    margin-bottom: var(--space-sm);
+}
+
+.plexisuite-shell.plexisuite-workspace-mode #plexisuite-recent-section {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    margin-top: 0;
+}
+
+.plexisuite-shell.plexisuite-workspace-mode #plexisuite-recent-grid {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.plexisuite-shell.plexisuite-workspace-mode .plexisum-workspace {
+    flex: 1 1 0;
+    min-height: 0;
+    height: auto;
+}
+
+/* On narrow screens the spreadsheet toolbar (flex-wrap) can stack to two or
+   three rows, and the grid host floors at 320px. A fixed-height shell with
+   overflow:hidden would clip the stacked toolbar / status bar, so let the
+   content column scroll vertically instead. The spreadsheet itself still
+   owns its internal scroll; this only rescues the chrome above it. */
+@media (width <= 760px) {
+    .plexisuite-shell.plexisuite-workspace-mode .plexisuite-content {
+        /* x hidden, y auto — the shorthand's first value is x, so this is
+           NOT interchangeable with `auto hidden`. Vertical scroll lets the
+           stacked mobile toolbar + status bar stay reachable; horizontal
+           stays clipped to the workspace column. */
+        overflow: hidden auto;
+    }
+
+    /* On short landscape phones the 480px host floor exceeds the content
+       column; without this the workspace grid's overflow:hidden would clip
+       the sheet's bottom rows/status bar instead of scrolling them into
+       view. The desktop (>760px) rule keeps overflow:hidden so the sheet
+       canvas fills the workspace exactly. */
+    .plexisuite-shell.plexisuite-workspace-mode #plexisuite-recent-grid {
+        overflow: visible;
+    }
+
+    .plexisuite-shell.plexisuite-workspace-mode .plexisum-univer-host {
+        min-height: 480px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .plexisuite-app-card,
+    .plexisuite-recent-card,
+    .plexisuite-app-arrow,
+    .plexisuite-card-main,
+    .plexisuite-feed-card,
+    .plexisuite-open-tab {
+        transition: none;
+    }
+}
+
+/* Skeleton loaders for better perceived performance */
+.plexisuite-skeleton {
+    position: relative;
+    overflow: hidden;
+    background: var(--bg-secondary);
+    border-radius: var(--radius-lg);
+}
+
+.plexisuite-skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        90deg,
+        transparent,
+        color-mix(in srgb, var(--bg-primary) 30%, transparent),
+        transparent
+    );
+    animation: plexisuite-skeleton-shimmer 1.5s infinite;
+}
+
+@keyframes plexisuite-skeleton-shimmer {
+    0% {
+        transform: translateX(-100%);
+    }
+
+    100% {
+        transform: translateX(100%);
+    }
+}
+
+.plexisuite-skeleton-card {
+    height: 80px;
+    min-width: 230px;
+}
+
+.plexisuite-skeleton-text {
+    height: 14px;
+    border-radius: var(--radius-sm);
+    margin-bottom: 8px;
+}
+
+.plexisuite-skeleton-text.w-60 { width: 60%; }
+.plexisuite-skeleton-text.w-80 { width: 80%; }
+.plexisuite-skeleton-text.w-40 { width: 40%; }
+
+.plexisuite-skeleton-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: var(--radius-lg);
+}
+
+/* ── local .plexisum import ────────────────────────────────────────────── */
+
+.plexisuite-empty-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    justify-content: center;
+    margin-top: var(--space-md);
+}
+
+.plexisuite-import-action {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    width: 100%;
+    padding: var(--space-md);
+    margin-top: var(--space-md);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-lg);
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    cursor: pointer;
+}
+
+.plexisuite-import-action:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+/* ── dialog overlay (upload-to-stash prompt) ───────────────────────────── */
+
+/* Matches the polished `.modal-overlay` / `.modal-content` component style
+   so every suite dialog shares one visual language. */
+.plexisuite-dialog-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-lg);
+    background: rgb(0, 0, 0, 0.55);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+}
+
+.plexisuite-dialog {
+    width: min(440px, 100%);
+    max-height: min(85vh, 720px);
+    overflow-y: auto;
+    padding: var(--space-lg);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-overlay, var(--bg-elevated, var(--bg-tertiary)));
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-elevated);
+    animation: plexisuite-dialog-in 160ms ease-out;
+}
+
+@keyframes plexisuite-dialog-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px) scale(0.98);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.plexisuite-dialog h3 {
+    margin: 0 0 var(--space-sm);
+    font-size: var(--text-xl);
+    color: var(--text-primary);
+}
+
+.plexisuite-dialog p {
+    margin: 0 0 var(--space-md);
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+}
+
+/* Dialog form fields (Stash creator, prompts) */
+.plexisuite-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: var(--space-md);
+}
+
+.plexisuite-field > span {
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+
+.plexisuite-field .form-input {
+    width: 100%;
+    box-sizing: border-box;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    border: 1px solid var(--border-strong, var(--border));
+    border-radius: var(--radius);
+    padding: 9px 12px;
+    font-size: var(--text-sm);
+}
+
+.plexisuite-field .form-input:focus {
+    border-color: var(--color-primary, var(--accent));
+}
+
+.plexisuite-dialog .form-input:focus-visible,
+.plexisuite-dialog .btn:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
+.plexisuite-dialog-error {
+    color: var(--danger);
+    font-size: var(--text-sm);
+    margin: 0 0 var(--space-sm);
+}
+
+.plexisuite-dialog-error:empty {
+    display: none;
+}
+
+.plexisuite-dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-sm);
+    margin-top: var(--space-md);
+}
+
+/* ── local drafts (recoverable unsynced edits) ─────────────────────────── */
+
+.plexisuite-local-drafts {
+    margin-top: var(--space-lg);
+    padding: var(--space-md);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-secondary, var(--bg-primary));
+}
+
+.plexisuite-local-drafts h3 {
+    margin: 0 0 var(--space-sm);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.plexisuite-local-drafts ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.plexisuite-local-drafts li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space-sm) 0;
+    border-top: 1px solid var(--border);
+}
+
+.plexisuite-local-drafts li:first-child {
+    border-top: 0;
+}
+
+.plexisuite-local-draft-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-sm);
+}
+
+/* Same Plexichat mark inside the embedded suite header */
+.plexisuite-brand-img {
+    width: 28px;
+    height: 28px;
+    display: block;
+    border-radius: 6px;
+}
+
+/* Canonical inline spinner spacing in settings */
+.inline-loading {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-muted);
+}
+
+/* ── M365-style "Jump back in" rail ────────────────────────────────────── */
+
+.plexisuite-jump {
+    margin: 0 0 var(--space-xl);
+}
+
+.plexisuite-jump .plexisuite-section-heading {
+    margin-bottom: var(--space-sm);
+}
+
+.plexisuite-section-note {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.plexisuite-jump-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.plexisuite-jump-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.plexisuite-jump-card:hover,
+.plexisuite-jump-card:focus-visible {
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+    background: var(--surface-hover);
+    outline: none;
+    transform: translateY(-1px);
+}
+
+/* Quick-jump cards are real <button>s. The rule above strips the outline at
+   (0,2,0) - higher than the global :focus-visible (0,1,0) in base/reset.css -
+   and supplied only a border/background tint, so keyboard focus had no ring.
+   Restore the documented token-based indicator without restyling the card. */
+.plexisuite-jump-card:focus-visible {
+    box-shadow: var(--focus-ring);
+}
+
+.plexisuite-jump-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: var(--radius-md);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 1.1rem;
+}
+
+.plexisuite-jump-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    width: 100%;
+}
+
+.plexisuite-jump-copy strong {
+    overflow: hidden;
+    font-size: var(--text-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.plexisuite-jump-copy span {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.plexisuite-jump-meta {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    margin-top: auto;
+    color: var(--text-muted);
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.plexisuite-jump-empty {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 18px;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-lg);
+    color: var(--text-muted);
+}
+
+.plexisuite-jump-empty i {
+    font-size: 1.5rem;
+    color: var(--accent);
+}
+
+.plexisuite-jump-empty div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.plexisuite-jump-empty strong {
+    color: var(--text-primary);
+}
+
+.plexisuite-jump-empty span {
+    font-size: var(--text-sm);
+}
+
+@media (width <= 1100px) {
+    .plexisuite-jump-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (width <= 760px) {
+    .plexisuite-jump-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (width <= 480px) {
+    .plexisuite-jump-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ----- Disabled launcher cards ----------------------------------------
+   Unavailable apps render these cards as real <button disabled> elements
+   (app-cards.js / home-view.js), but the base card rule sets an explicit
+   surface, ink and `cursor: pointer`. With no :disabled style the card
+   looked like an enabled, clickable one and even kept the hover lift.
+   Give the disabled state a token-backed muted surface, muted ink, a dashed
+   edge and a not-allowed cursor, then neutralise the hover affordance at
+   higher specificity. Enabled cards are untouched. */
+.plexisuite-app-card:disabled,
+.plexisuite-recent-card:disabled,
+.plexisuite-jump-card:disabled {
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    border-style: dashed;
+    border-color: var(--border-strong);
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+}
+
+.plexisuite-app-card:disabled:hover,
+.plexisuite-recent-card:disabled:hover,
+.plexisuite-jump-card:disabled:hover {
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    border-color: var(--border-strong);
+    transform: none;
+    box-shadow: none;
+}
+
+.plexisuite-app-card:disabled:hover .plexisuite-app-arrow {
+    color: var(--text-muted);
+    transform: none;
+}
+
+/* ----- Forced-colors: keep the selected view-mode filter distinguishable ---
+   `.is-active` marks the chosen Grid/List view with an author `--accent` fill,
+   a hard-coded ink and an inset box-shadow bar. forced-colors collapses author
+   colours onto the system Canvas/CanvasText pair and forces box-shadow to none,
+   so both buttons render identically and the selection disappears. Redraw the
+   selected chip with the Highlight / HighlightText system pair plus a CanvasText
+   edge; the normal theme and its inset bar are left untouched. */
+@media (forced-colors: active) {
+    .plexisuite-view-toggle-btn.is-active {
+        background: Highlight;
+        color: HighlightText;
+        border: 2px solid CanvasText;
+    }
+}

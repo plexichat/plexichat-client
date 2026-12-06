@@ -1,0 +1,1891 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Settings - Plexichat</title>
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+        <link rel="apple-touch-icon" href="/favicon.svg" />
+        <link rel="preload" href="/fonts/inter/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+        <script src="/config.js?v=1.0.0a147"></script>
+        <script src="/js/theme-init.js"></script>
+        <link rel="stylesheet" href="/css/entry-main.css" />
+    </head>
+    <body class="settings-page">
+        <a class="skip-link" href="#settings-main">Skip to main content</a>
+        <script src="/js/config-bootstrap.js"></script>
+
+        <div class="settings-container">
+            <aside class="settings-sidebar" aria-label="Settings sidebar" tabindex="0">
+                <div class="settings-header">
+                    <a href="/app" class="back-btn">
+                        <i class="ph ph-arrow-left"></i>
+                        Back to App
+                    </a>
+                </div>
+                <nav class="settings-nav" aria-label="Settings navigation">
+                    <div class="nav-section">
+                        <p class="nav-section-heading">User Settings</p>
+                        <a href="#account" class="active" data-section="account"
+                            >My Account</a
+                        >
+                        <a href="#profile" data-section="profile">Profile</a>
+                        <a href="#security" data-section="security">Security</a>
+                        <a href="#sessions" data-section="sessions">Sessions</a>
+                    </div>
+                    <div class="nav-section">
+                        <p class="nav-section-heading">App Settings</p>
+                        <a href="#appearance" data-section="appearance"
+                            >Appearance</a
+                        >
+                        <a href="#notifications" data-section="notifications"
+                            >Notifications</a
+                        >
+                        <a href="#privacy" data-section="privacy">Privacy</a>
+                        <a href="#connection" data-section="connection"
+                            >Connection</a
+                        >
+                        <a href="#voice" data-section="voice">Voice</a>
+                    </div>
+                    <div class="nav-section">
+                        <p class="nav-section-heading">Support</p>
+                        <a href="https://api.plexichat.com/docs/end-user/index.md" target="_blank" rel="noopener noreferrer" class="settings-nav-link" aria-label="Documentation (opens in a new tab)">
+                            <i class="ph ph-book"></i> Documentation
+                        </a>
+                        <a href="#feedback" data-section="feedback"
+                            >Send Feedback</a
+                        >
+                        <a href="#applications" data-section="applications">Applications</a>
+                    </div>
+                    <div class="nav-section">
+                        <p class="nav-section-heading">PlexiSuite</p>
+                        <a href="#plexisum" class="settings-nav-link" data-section="plexisum">
+                            <i class="ph ph-table"></i> Sum
+                        </a>
+                        <a href="#plexiscribe" class="settings-nav-link" data-section="plexiscribe">
+                            <i class="ph ph-file-text"></i> Scribe
+                        </a>
+                        <a href="#plexiscript" class="settings-nav-link" data-section="plexiscript">
+                            <i class="ph ph-code-block"></i> Script
+                        </a>
+                        <a href="#whiteboard" class="settings-nav-link" data-section="whiteboard">
+                            <i class="ph ph-chalkboard"></i> Board
+                        </a>
+                        <a href="#plexistash" class="settings-nav-link" data-section="plexistash">
+                            <i class="ph ph-vault"></i> Stash
+                        </a>
+                    </div>
+                    <div class="nav-divider"></div>
+                    <a href="#" class="danger" id="logout-btn">Log Out</a>
+                </nav>
+            </aside>
+
+            <main class="settings-main" id="settings-main" tabindex="-1">
+                <div class="settings-mobile-header">
+                    <button id="settings-mobile-menu-btn" class="icon-btn" aria-label="Open settings navigation">
+                        <i class="ph ph-list"></i>
+                    </button>
+                    <p class="settings-mobile-title">Settings</p>
+                </div>
+                <h1 class="pcx-sr-only">Settings</h1>
+
+                <!-- Account Section -->
+                <section id="account-section" class="settings-section active" aria-label="Account settings">
+                    <h2>My Account</h2>
+                    <div class="account-card">
+                        <div class="account-banner"></div>
+                        <div class="account-info">
+                            <div class="avatar-wrapper">
+                                <div
+                                    class="avatar large"
+                                    id="account-avatar"
+                                ></div>
+                                <input
+                                    type="file"
+                                    id="avatar-input"
+                                    accept="image/*"
+                                    aria-label="Change avatar image"
+                                    hidden
+                                />
+                                <button
+                                    class="btn btn-small"
+                                    id="change-avatar-btn"
+                                >
+                                    Change Avatar
+                                </button>
+                                <div class="error-message" id="avatar-input-error" role="alert" aria-live="assertive"></div>
+                            </div>
+                            <div class="account-details">
+                                <div class="detail-row">
+                                    <label id="account-username-label">Username</label>
+                                    <span id="account-username" aria-labelledby="account-username-label" data-loading-label="Loading account..." aria-live="polite"></span>
+                                    <button
+                                        class="btn btn-small"
+                                        data-edit="username"
+                                    >
+                                        Edit
+                                    </button>
+                                </div>
+                                <div class="detail-row">
+                                    <label id="account-email-label">Email</label>
+                                    <span id="account-email" aria-labelledby="account-email-label" data-loading-label="Loading account..." aria-live="polite"></span>
+                                    <button
+                                        class="btn btn-small"
+                                        data-edit="email"
+                                    >
+                                        Edit
+                                    </button>
+                                </div>
+                                <div class="detail-row">
+                                    <label id="account-id-label">User ID</label>
+                                    <span id="account-id" aria-labelledby="account-id-label" data-loading-label="Loading account..." aria-live="polite"></span>
+                                    <button
+                                        class="btn btn-small"
+                                        id="copy-user-id-btn"
+                                        type="button"
+                                        aria-label="Copy user ID"
+                                    >
+                                        Copy
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="settings-card">
+                        <h3>Password</h3>
+                        <p>Change your password to keep your account secure.</p>
+                        <button
+                            class="btn btn-secondary"
+                            id="change-password-btn"
+                        >
+                            Change Password
+                        </button>
+                    </div>
+
+                    <div class="settings-card">
+                        <h3>Your Data</h3>
+                        <p>
+                            Request a downloadable copy of everything we have
+                            stored about you (messages, profile, settings,
+                            etc.). This is your right under GDPR Article 20
+                            (Right to Data Portability).
+                        </p>
+                        <div class="data-export-actions">
+                            <button
+                                class="btn btn-primary"
+                                id="request-data-export-btn"
+                            >
+                                Request Data Export
+                            </button>
+                            <button
+                                class="btn btn-secondary"
+                                id="refresh-data-export-btn"
+                            >
+                                Refresh
+                            </button>
+                        </div>
+                        <div id="data-export-rate-limit-info" class="data-export-hint" aria-live="polite"></div>
+                        <div
+                            id="data-export-list"
+                            class="data-export-list"
+                            aria-live="polite"
+                        ></div>
+                    </div>
+
+                    <div class="settings-card danger-zone">
+                        <h3>Danger Zone</h3>
+                        <p>
+                            Permanently delete your account and all associated
+                            data.
+                        </p>
+                        <button class="btn btn-danger" id="delete-account-btn">
+                            Delete Account
+                        </button>
+                    </div>
+                </section>
+
+                <!-- Profile Section -->
+                <section id="profile-section" class="settings-section" aria-label="Profile settings">
+                    <h2>Profile</h2>
+                    <div class="settings-card">
+                        <h3>Presence Status</h3>
+                        <form id="presence-form">
+                            <div class="form-group">
+                                <label for="presence-status">Status</label>
+                                <select id="presence-status">
+                                    <option value="online">Online</option>
+                                    <option value="idle">Away</option>
+                                    <option value="dnd">Busy</option>
+                                    <option value="invisible">Invisible</option>
+                                </select>
+                            </div>
+                            <button type="submit" class="btn btn-primary">
+                                Update Status
+                            </button>
+                        </form>
+                    </div>
+                    <div class="settings-card">
+                        <h3>Custom Status</h3>
+                        <form id="status-form">
+                            <div class="form-group">
+                                <label for="custom-status">Status Text</label>
+                                <input
+                                    type="text"
+                                    id="custom-status"
+                                    maxlength="128"
+                                    placeholder="What's on your mind?"
+                                />
+                            </div>
+                            <div class="form-group">
+                                <label for="custom-emoji">Emoji</label>
+                                <div class="input-with-button">
+                                    <input
+                                        type="text"
+                                        id="custom-emoji"
+                                        maxlength="2"
+                                        placeholder="💻"
+                                        readonly
+                                    />
+                                    <button
+                                        type="button"
+                                        class="btn btn-secondary"
+                                        id="status-emoji-btn"
+                                    >
+                                        Pick
+                                    </button>
+                                </div>
+                            </div>
+                            <button type="submit" class="btn btn-primary">
+                                Save Status
+                            </button>
+                        </form>
+                    </div>
+                </section>
+
+                <!-- Security Section -->
+                <section id="security-section" class="settings-section" aria-label="Security settings">
+                    <h2>Security</h2>
+                    <div class="settings-card">
+                        <h3>Two-Factor Authentication</h3>
+                        <p id="2fa-status" role="status" aria-live="polite" data-loading-label="Loading 2FA status..."></p>
+                        <div id="2fa-actions">
+                            <button
+                                class="btn btn-secondary"
+                                id="setup-2fa-btn"
+                            >
+                                Enable 2FA
+                            </button>
+                        </div>
+                        <div id="2fa-setup-container" class="hidden">
+                            <div class="twofa-setup">
+                                <p>
+                                    Scan this QR code with your authenticator
+                                    app (Google Authenticator, Authy, etc.):
+                                </p>
+                                <div class="qr-container">
+                                    <img id="2fa-qr-code" alt="2FA QR Code" />
+                                </div>
+                                <p class="manual-entry">
+                                    Or enter this code manually:
+                                    <code id="2fa-secret"></code>
+                                </p>
+                                <div
+                                    class="backup-codes-section hidden"
+                                    id="backup-codes-section"
+                                >
+                                    <h4>Backup Codes</h4>
+                                    <p>
+                                        Save these backup codes in a safe place.
+                                        Each can only be used once.
+                                    </p>
+                                    <div
+                                        class="backup-codes"
+                                        id="backup-codes-list"
+                                    ></div>
+                                </div>
+                                <form id="confirm-2fa-form">
+                                    <div class="form-group">
+                                        <label for="2fa-confirm-code"
+                                            >Enter code from your app to
+                                            confirm</label
+                                        >
+                                        <input
+                                            type="text"
+                                            id="2fa-confirm-code" autocomplete="one-time-code"
+                                            maxlength="6"
+                                            placeholder="000000"
+                                            pattern="[0-9]{6}"
+                                            required aria-required="true"
+                                        />
+                                    </div>
+                                    <div
+                                        class="error-message"
+                                        id="2fa-error"
+                                    ></div>
+                                    <button
+                                        type="submit"
+                                        class="btn btn-primary"
+                                    >
+                                        Confirm &amp; Enable 2FA
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="btn btn-secondary"
+                                        id="cancel-2fa-btn"
+                                    >
+                                        Cancel
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                        <div id="2fa-disable-container" class="hidden">
+                            <form id="disable-2fa-form">
+                                <div class="form-group">
+                                    <label for="disable-2fa-password"
+                                        >Password</label
+                                    >
+                                    <input
+                                        type="password"
+                                        id="disable-2fa-password" autocomplete="current-password"
+                                        required aria-required="true"
+                                    />
+                                </div>
+                                <div class="form-group">
+                                    <label for="disable-2fa-code"
+                                        >2FA Code</label
+                                    >
+                                    <input
+                                        type="text"
+                                        id="disable-2fa-code" autocomplete="one-time-code"
+                                        maxlength="6"
+                                        placeholder="000000"
+                                        required aria-required="true"
+                                    />
+                                </div>
+                                <div
+                                    class="error-message"
+                                    id="disable-2fa-error"
+                                ></div>
+                                <button type="submit" class="btn btn-danger">
+                                    Disable 2FA
+                                </button>
+                                <button
+                                    type="button"
+                                    class="btn btn-secondary"
+                                    id="cancel-disable-2fa-btn"
+                                >
+                                    Cancel
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Passkey (WebAuthn) Management -->
+                    <div class="settings-card">
+                        <h3>Passkeys</h3>
+                        <p id="passkey-status" role="status">
+                            Manage your passkeys for passwordless
+                            authentication.
+                        </p>
+                        <div id="passkey-list" class="passkey-list" data-loading-label="Loading passkeys..." aria-live="polite"></div>
+                        <div id="passkey-actions" class="passkey-actions">
+                            <button
+                                class="btn btn-secondary"
+                                id="add-passkey-btn"
+                                style="display: none"
+                            >
+                                <i class="ph ph-plus-circle"></i>
+                                Add Passkey
+                            </button>
+                            <p
+                                id="passkey-unsupported"
+                                class="setting-description"
+                                style="display: none; color: var(--text-muted)"
+                            >
+                                Your browser doesn't support passkeys. Use a
+                                modern browser like Chrome, Edge, or Safari.
+                            </p>
+                        </div>
+                        <!-- Add Passkey Modal -->
+                        <div id="add-passkey-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="add-passkey-modal-title">
+                            <div class="modal-content">
+                                <h2 id="add-passkey-modal-title">Add a Passkey</h2>
+                                <p>
+                                    Create a passkey to sign in without a
+                                    password using your device's security
+                                    features.
+                                </p>
+                                <form id="add-passkey-form">
+                                    <div class="form-group">
+                                        <label for="passkey-device-name"
+                                            >Device Name</label
+                                        >
+                                        <input
+                                            type="text"
+                                            id="passkey-device-name"
+                                            placeholder="e.g., My MacBook, iPhone, YubiKey"
+                                            required aria-required="true"
+                                        />
+                                    </div>
+                                    <div
+                                        class="error-message"
+                                        id="add-passkey-error"
+                                        role="alert"
+                                        aria-live="assertive"
+                                    ></div>
+                                    <div class="modal-actions">
+                                        <button
+                                            type="button"
+                                            class="btn btn-secondary"
+                                            id="cancel-add-passkey-btn"
+                                        >
+                                            Cancel
+                                        </button>
+                                        <button
+                                            type="submit"
+                                            class="btn btn-primary"
+                                        >
+                                            Continue
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Sessions Section -->
+                <section id="sessions-section" class="settings-section" aria-label="Sessions settings">
+                    <h2>Active Sessions</h2>
+                    <div class="settings-card">
+                        <h3>Session Settings</h3>
+                        <div class="form-group">
+                            <label for="session-duration"
+                                >Session Duration</label
+                            >
+                            <select
+                                id="session-duration"
+                                title="How long sessions stay active"
+                            >
+                                <option value="24">24 hours</option>
+                                <option value="72">3 days</option>
+                                <option value="168" selected>
+                                    7 days (default)
+                                </option>
+                                <option value="336">14 days</option>
+                                <option value="720">30 days</option>
+                            </select>
+                        </div>
+                        <p class="setting-description">
+                            How long you stay logged in before needing to sign
+                            in again.
+                        </p>
+                        <label class="toggle">
+                            <input
+                                type="checkbox"
+                                role="switch"
+                                id="extend-session-on-activity"
+                                checked
+                            />
+                            <span class="toggle-slider"></span>
+                            Extend session on activity
+                        </label>
+                        <p class="setting-description">
+                            Automatically extend your session when you're
+                            active.
+                        </p>
+                    </div>
+                    <div class="settings-card">
+                        <h3>Trusted Devices</h3>
+                        <label class="toggle">
+                            <input type="checkbox" role="switch" id="remember-device" />
+                            <span class="toggle-slider"></span>
+                            Remember this device
+                        </label>
+                        <p class="setting-description">
+                            Skip 2FA on this device for 30 days. Only enable on
+                            personal devices you trust.
+                        </p>
+                    </div>
+                    <div class="settings-card">
+                        <h3>Active Sessions</h3>
+                        <p>Manage your active sessions across devices.</p>
+                        <div id="sessions-list" class="sessions-list" data-loading-label="Loading sessions..." aria-live="polite"></div>
+                        <button
+                            class="btn btn-danger"
+                            id="revoke-all-sessions-btn"
+                        >
+                            Revoke All Other Sessions
+                        </button>
+                    </div>
+                    <div class="settings-card">
+                        <h3>Known Devices</h3>
+                        <p>
+                            Devices this account has signed in from. Forgetting
+                            a device revokes every session created from it.
+                        </p>
+                        <div
+                            id="devices-list"
+                            class="sessions-list"
+                            data-loading-label="Loading devices..."
+                            aria-live="polite"
+                            tabindex="0"
+                            role="region"
+                            aria-label="Known devices"
+                        ></div>
+                    </div>
+                </section>
+
+                <!-- Appearance Section -->
+                <section id="appearance-section" class="settings-section" aria-label="Appearance settings">
+                    <h2>Appearance</h2>
+                    <div class="settings-card">
+                        <h3 id="layout-mode-group-label">Layout Mode</h3>
+                        <p class="setting-description">
+                            Choose between a compact gaming-focused layout or a
+                            spacious professional layout.
+                        </p>
+                        <div class="layout-mode-options" role="radiogroup" aria-labelledby="layout-mode-group-label">
+                            <label class="layout-mode-option">
+                                <input
+                                    type="radio"
+                                    name="layout-mode"
+                                    value="next"
+                                    checked
+                                />
+                                <div class="layout-mode-card">
+                                    <div
+                                        class="layout-mode-preview next-preview"
+                                    >
+                                        <div class="preview-topbar">
+                                            <div
+                                                class="preview-topbar-item"
+                                            ></div>
+                                            <div
+                                                class="preview-topbar-item"
+                                            ></div>
+                                            <div
+                                                class="preview-topbar-item"
+                                            ></div>
+                                        </div>
+                                        <div class="preview-body">
+                                            <div class="preview-server-sidebar">
+                                                <div
+                                                    class="preview-server-icon"
+                                                ></div>
+                                                <div
+                                                    class="preview-server-icon"
+                                                ></div>
+                                            </div>
+                                            <div
+                                                class="preview-channel-sidebar"
+                                            >
+                                                <div
+                                                    class="preview-channel"
+                                                ></div>
+                                                <div
+                                                    class="preview-channel active"
+                                                ></div>
+                                                <div
+                                                    class="preview-channel"
+                                                ></div>
+                                            </div>
+                                            <div class="preview-main">
+                                                <div class="preview-message">
+                                                    <div
+                                                        class="preview-avatar"
+                                                    ></div>
+                                                    <div
+                                                        class="preview-message-content"
+                                                    >
+                                                        <div
+                                                            class="preview-message-line"
+                                                        ></div>
+                                                        <div
+                                                            class="preview-message-line"
+                                                        ></div>
+                                                    </div>
+                                                </div>
+                                                <div class="preview-message">
+                                                    <div
+                                                        class="preview-avatar"
+                                                    ></div>
+                                                    <div
+                                                        class="preview-message-content"
+                                                    >
+                                                        <div
+                                                            class="preview-message-line"
+                                                        ></div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="preview-members">
+                                                <div
+                                                    class="preview-member"
+                                                ></div>
+                                                <div
+                                                    class="preview-member"
+                                                ></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <span class="layout-mode-name">Horizontal Bar</span>
+                                    <small>Horizontal top bar</small>
+                                </div>
+                            </label>
+                            <label class="layout-mode-option">
+                                <input
+                                    type="radio"
+                                    name="layout-mode"
+                                    value="mobile"
+                                />
+                                <div class="layout-mode-card">
+                                    <div
+                                        class="layout-mode-preview mobile-preview"
+                                    >
+                                        <div class="preview-mobile-frame">
+                                            <div
+                                                class="preview-mobile-header"
+                                            ></div>
+                                            <div class="preview-mobile-body">
+                                                <div
+                                                    class="preview-mobile-bubble large"
+                                                ></div>
+                                                <div
+                                                    class="preview-mobile-bubble"
+                                                ></div>
+                                                <div
+                                                    class="preview-mobile-bubble short"
+                                                ></div>
+                                            </div>
+                                            <div class="preview-mobile-nav">
+                                                <div
+                                                    class="preview-mobile-nav-item active"
+                                                ></div>
+                                                <div
+                                                    class="preview-mobile-nav-item"
+                                                ></div>
+                                                <div
+                                                    class="preview-mobile-nav-item"
+                                                ></div>
+                                                <div
+                                                    class="preview-mobile-nav-item"
+                                                ></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <span class="layout-mode-name">Mobile</span>
+                                    <small
+                                        >Bottom nav &amp; slide-out
+                                        panels</small
+                                    >
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="settings-card">
+                        <h3 id="theme-group-label">Color Theme</h3>
+                        <div class="theme-options" role="radiogroup" aria-labelledby="theme-group-label">
+                            <label class="theme-option">
+                                <input
+                                    type="radio"
+                                    name="theme"
+                                    value="ocean"
+                                    checked
+                                />
+                                <span class="theme-preview ocean"></span>
+                                <span>Ocean</span>
+                            </label>
+                            <label class="theme-option">
+                                <input type="radio" name="theme" value="dark" />
+                                <span class="theme-preview dark"></span>
+                                <span>Dark</span>
+                            </label>
+                            <label class="theme-option">
+                                <input
+                                    type="radio"
+                                    name="theme"
+                                    value="midnight"
+                                />
+                                <span class="theme-preview midnight"></span>
+                                <span>Midnight</span>
+                            </label>
+                            <label class="theme-option">
+                                <input
+                                    type="radio"
+                                    name="theme"
+                                    value="forest"
+                                />
+                                <span class="theme-preview forest"></span>
+                                <span>Forest</span>
+                            </label>
+                            <label class="theme-option">
+                                <input
+                                    type="radio"
+                                    name="theme"
+                                    value="light"
+                                />
+                                <span class="theme-preview light"></span>
+                                <span>Light</span>
+                            </label>
+                            <label class="theme-option">
+                                <input
+                                    type="radio"
+                                    name="theme"
+                                    value="sunset"
+                                />
+                                <span class="theme-preview sunset"></span>
+                                <span>Sunset</span>
+                            </label>
+                            <label class="theme-option">
+                                <input type="radio" name="theme" value="nord" />
+                                <span class="theme-preview nord"></span>
+                                <span>Nord</span>
+                            </label>
+                            <label class="theme-option">
+                                <input type="radio" name="theme" value="abyss" />
+                                <span class="theme-preview abyss"></span>
+                                <span>Abyss</span>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="settings-card">
+                        <h3 id="accent-group-label">Accent Color</h3>
+                        <div class="accent-options" role="radiogroup" aria-labelledby="accent-group-label">
+                            <label class="accent-option">
+                                <input
+                                    type="radio"
+                                    name="accent"
+                                    value="#54a98c"
+                                    aria-label="Default accent"
+                                />
+                                <span class="accent-chip" data-accent="default" title="Default"></span>
+                            </label>
+                            <label class="accent-option">
+                                <input
+                                    type="radio"
+                                    name="accent"
+                                    value="#4ade80"
+                                    aria-label="Green accent"
+                                />
+                                    <span class="accent-chip"
+                                    data-accent="green"
+                                    title="Green"
+                                ></span>
+                            </label>
+                            <label class="accent-option">
+                                <input
+                                    type="radio"
+                                    name="accent"
+                                    value="#14b8a6"
+                                    aria-label="Teal accent"
+                                />
+                                    <span class="accent-chip"
+                                    data-accent="teal"
+                                    title="Teal"
+                                ></span>
+                            </label>
+                            <label class="accent-option">
+                                <input
+                                    type="radio"
+                                    name="accent"
+                                    value="#64ffda"
+                                    aria-label="Cyan accent"
+                                />
+                                    <span class="accent-chip"
+                                    data-accent="cyan"
+                                    title="Cyan"
+                                ></span>
+                            </label>
+                            <label class="accent-option">
+                                <input
+                                    type="radio"
+                                    name="accent"
+                                    value="#38bdf8"
+                                    aria-label="Sky blue accent"
+                                />
+                                    <span class="accent-chip"
+                                    data-accent="sky"
+                                    title="Sky Blue"
+                                ></span>
+                            </label>
+                            <label class="accent-option">
+                                <input
+                                    type="radio"
+                                    name="accent"
+                                    value="#60a5fa"
+                                    aria-label="Blue accent"
+                                />
+                                    <span class="accent-chip"
+                                    data-accent="blue"
+                                    title="Blue"
+                                ></span>
+                            </label>
+                            <label class="accent-option">
+                                <input
+                                    type="radio"
+                                    name="accent"
+                                    value="#6366f1"
+                                    aria-label="Indigo accent"
+                                />
+                                    <span class="accent-chip"
+                                    data-accent="indigo"
+                                    title="Indigo"
+                                ></span>
+                            </label>
+                            <label class="accent-option">
+                                <input
+                                    type="radio"
+                                    name="accent"
+                                    value="#a78bfa"
+                                    aria-label="Violet accent"
+                                />
+                                    <span class="accent-chip"
+                                    data-accent="violet"
+                                    title="Violet"
+                                ></span>
+                            </label>
+                            <label class="accent-option">
+                                <input
+                                    type="radio"
+                                    name="accent"
+                                    value="#d946ef"
+                                    aria-label="Fuchsia accent"
+                                />
+                                    <span class="accent-chip"
+                                    data-accent="fuchsia"
+                                    title="Fuchsia"
+                                ></span>
+                            </label>
+                            <label class="accent-option">
+                                <input
+                                    type="radio"
+                                    name="accent"
+                                    value="#f472b6"
+                                    aria-label="Pink accent"
+                                />
+                                    <span class="accent-chip"
+                                    data-accent="pink"
+                                    title="Pink"
+                                ></span>
+                            </label>
+                            <label class="accent-option">
+                                <input
+                                    type="radio"
+                                    name="accent"
+                                    value="#e94560"
+                                    aria-label="Red accent"
+                                />
+                                    <span class="accent-chip"
+                                    data-accent="red"
+                                    title="Red"
+                                ></span>
+                            </label>
+                            <label class="accent-option">
+                                <input
+                                    type="radio"
+                                    name="accent"
+                                    value="#f43f5e"
+                                    aria-label="Rose accent"
+                                />
+                                    <span class="accent-chip"
+                                    data-accent="rose"
+                                    title="Rose"
+                                ></span>
+                            </label>
+                            <label class="accent-option">
+                                <input
+                                    type="radio"
+                                    name="accent"
+                                    value="#f97316"
+                                    aria-label="Orange accent"
+                                />
+                                    <span class="accent-chip"
+                                    data-accent="orange"
+                                    title="Orange"
+                                ></span>
+                            </label>
+                            <label class="accent-option">
+                                <input
+                                    type="radio"
+                                    name="accent"
+                                    value="#fbbf24"
+                                    aria-label="Amber accent"
+                                />
+                                    <span class="accent-chip"
+                                    data-accent="amber"
+                                    title="Amber"
+                                ></span>
+                            </label>
+                        </div>
+                    </div>
+                    <!-- Display Options -->
+                    <div class="settings-card">
+                        <h3>Display Options</h3>
+                        <div class="form-group">
+                            <label for="font-size">Font Size</label>
+                            <div class="settings-inline-row">
+                                <input
+                                    type="range"
+                                    id="font-size"
+                                    min="12"
+                                    max="20"
+                                    value="14"
+                                    class="settings-range-input"
+                                />
+                                <span id="font-size-value">14px</span>
+                            </div>
+                        </div>
+
+                        <label class="toggle settings-stack-item">
+                            <input type="checkbox" role="switch" id="compact-mode" />
+                            <span class="toggle-slider"></span>
+                            Compact mode
+                        </label>
+                        <p class="setting-description">
+                            Reduce spacing between messages for a denser view.
+                        </p>
+
+                        <label class="toggle settings-stack-item">
+                            <input
+                                type="checkbox"
+                                role="switch"
+                                id="always-show-timestamps"
+                                checked
+                            />
+                            <span class="toggle-slider"></span>
+                            Always show timestamps
+                        </label>
+                        <p class="setting-description">
+                            When disabled, timestamps only appear on hover.
+                        </p>
+
+                        <label class="toggle settings-stack-item">
+                            <input type="checkbox" role="switch" id="collapsible-sidebar" />
+                            <span class="toggle-slider"></span>
+                            Show sidebar toggle button
+                        </label>
+                        <p class="setting-description">
+                            Adds a button to collapse/expand the channel
+                            sidebar.
+                        </p>
+                    </div>
+                </section>
+
+                <!-- Notifications Section -->
+                <section id="notifications-section" class="settings-section" aria-label="Notification settings">
+                    <h2>Notifications</h2>
+                    <div class="settings-card" role="group" aria-labelledby="notification-preferences-group-label">
+                        <h3 id="notification-preferences-group-label">Notification Preferences</h3>
+                        <label class="toggle">
+                            <input
+                                type="checkbox"
+                                role="switch"
+                                id="desktop-notifications"
+                                aria-describedby="desktop-notifications-hint"
+                                checked
+                            />
+                            <span class="toggle-slider"></span>
+                            Desktop notifications
+                        </label>
+                        <p class="setting-description" id="desktop-notifications-hint">
+                            Show browser notifications for new messages.
+                        </p>
+
+                        <label class="toggle settings-stack-item">
+                            <input
+                                type="checkbox"
+                                role="switch"
+                                id="notification-sounds"
+                                checked
+                            />
+                            <span class="toggle-slider"></span>
+                            Notification sounds
+                        </label>
+                        <p class="setting-description">
+                            Play a sound when you receive notifications.
+                        </p>
+
+                        <label class="toggle settings-stack-item">
+                            <input
+                                type="checkbox"
+                                role="switch"
+                                id="dm-notifications"
+                                checked
+                            />
+                            <span class="toggle-slider"></span>
+                            Direct message notifications
+                        </label>
+                        <p class="setting-description">
+                            Get notified for new DMs.
+                        </p>
+
+                        <label class="toggle settings-stack-item">
+                            <input
+                                type="checkbox"
+                                role="switch"
+                                id="mention-notifications"
+                                checked
+                            />
+                            <span class="toggle-slider"></span>
+                            Mention notifications
+                        </label>
+                        <p class="setting-description">
+                            Get notified when someone @mentions you.
+                        </p>
+                    </div>
+                </section>
+
+                <!-- Privacy Section -->
+                <section id="privacy-section" class="settings-section" aria-label="Privacy settings">
+                    <h2>Privacy</h2>
+
+                    <!-- Messaging Privacy -->
+                    <div class="settings-card">
+                        <h3>Messaging Privacy</h3>
+                        <label class="toggle">
+                            <input type="checkbox" role="switch" id="allow-dms" checked />
+                            <span class="toggle-slider"></span>
+                            Allow DMs from server members
+                        </label>
+                        <p class="setting-description">
+                            When disabled, only friends can send you DMs.
+                        </p>
+
+                        <label class="toggle settings-stack-item">
+                            <input type="checkbox" role="switch" id="read-receipts" checked />
+                            <span class="toggle-slider"></span>
+                            Send read receipts
+                        </label>
+                        <p class="setting-description">
+                            Let others know when you've read their messages.
+                        </p>
+
+                        <label class="toggle settings-stack-item">
+                            <input
+                                type="checkbox"
+                                role="switch"
+                                id="typing-indicators"
+                                checked
+                            />
+                            <span class="toggle-slider"></span>
+                            Show typing indicators
+                        </label>
+                        <p class="setting-description">
+                            Let others see when you're composing a message.
+                        </p>
+
+                        <label class="toggle settings-stack-item">
+                            <input
+                                type="checkbox"
+                                role="switch"
+                                id="compact-messages"
+                                checked
+                            />
+                            <span class="toggle-slider"></span>
+                            Message Compaction
+                        </label>
+                        <p class="setting-description">
+                            Group consecutive messages from the same person
+                            within 5 minutes.
+                        </p>
+
+                        <div class="form-group settings-form-group-spaced">
+                            <label for="default-dm-behavior"
+                                >Default DM behavior</label
+                            >
+                            <select
+                                id="default-dm-behavior"
+                                title="Select default DM behavior"
+                            >
+                                <option value="last">
+                                    Open last conversation
+                                </option>
+                                <option value="none">Show DM list only</option>
+                                <option value="fixed">
+                                    Always open specific conversation
+                                </option>
+                            </select>
+                        </div>
+                        <div
+                            id="fixed-dm-container"
+                            class="form-group settings-form-group-compact hidden"
+                        >
+                            <label for="fixed-dm-id"
+                                >Startup Conversation ID</label
+                            >
+                            <input
+                                type="text"
+                                id="fixed-dm-id"
+                                placeholder="Enter conversation or user ID"
+                                class="form-input"
+                            />
+                            <p class="setting-description">
+                                Enter the ID of the DM or Group you want to open
+                                on startup.
+                            </p>
+                        </div>
+                        <p class="setting-description">
+                            Choose what happens when you open Direct Messages.
+                        </p>
+
+                        <label class="toggle settings-stack-item">
+                            <input
+                                type="checkbox"
+                                role="switch"
+                                id="filter-message-requests"
+                                checked
+                            />
+                            <span class="toggle-slider"></span>
+                            Filter message requests
+                        </label>
+                        <p class="setting-description">
+                            Messages from non-friends go to a separate folder.
+                        </p>
+                    </div>
+
+                    <!-- Visibility -->
+                    <div class="settings-card">
+                        <h3>Visibility</h3>
+                        <label class="toggle">
+                            <input
+                                type="checkbox"
+                                role="switch"
+                                id="show-online-status"
+                                checked
+                            />
+                            <span class="toggle-slider"></span>
+                            Show online status
+                        </label>
+                        <p class="setting-description">
+                            When disabled, you'll appear offline to others.
+                        </p>
+
+                        <label class="toggle settings-stack-item">
+                            <input type="checkbox" role="switch" id="show-activity" checked />
+                            <span class="toggle-slider"></span>
+                            Show activity status
+                        </label>
+                        <p class="setting-description">
+                            Let others see what you're doing.
+                        </p>
+
+                        <div class="form-group settings-form-group-spaced">
+                            <label for="profile-visibility"
+                                >Profile visibility</label
+                            >
+                            <select
+                                id="profile-visibility"
+                                title="Select who can view your profile"
+                            >
+                                <option value="everyone">Everyone</option>
+                                <option value="friends">Friends only</option>
+                                <option value="servers">
+                                    Server members only
+                                </option>
+                                <option value="none">No one</option>
+                            </select>
+                        </div>
+                        <p class="setting-description">
+                            Control who can see your full profile.
+                        </p>
+                    </div>
+
+                    <!-- Requests & Invites -->
+                    <div class="settings-card">
+                        <h3>Requests &amp; Invites</h3>
+                        <label class="toggle">
+                            <input
+                                type="checkbox"
+                                role="switch"
+                                id="allow-friend-requests"
+                                checked
+                            />
+                            <span class="toggle-slider"></span>
+                            Allow friend requests
+                        </label>
+                        <p class="setting-description">
+                            When disabled, no one can send you friend requests.
+                        </p>
+
+                        <div class="form-group settings-form-group-spaced">
+                            <label for="server-invite-privacy"
+                                >Server invites</label
+                            >
+                            <select
+                                id="server-invite-privacy"
+                                title="Who can invite you to servers"
+                            >
+                                <option value="everyone">From everyone</option>
+                                <option value="friends">
+                                    From friends only
+                                </option>
+                                <option value="none">From no one</option>
+                            </select>
+                        </div>
+                        <p class="setting-description">
+                            Control who can send you server invites.
+                        </p>
+                    </div>
+
+                    <!-- Data & Telemetry -->
+                    <div class="settings-card">
+                        <h3>Data &amp; Telemetry</h3>
+                        <label class="toggle">
+                            <input type="checkbox" role="switch" id="send-telemetry" />
+                            <span class="toggle-slider"></span>
+                            Send anonymized telemetry
+                        </label>
+                        <p class="setting-description">
+                            Help improve Plexichat by sending anonymized
+                            performance data. No personal information is
+                            collected.
+                        </p>
+                    </div>
+                </section>
+
+                <!-- Feedback Section -->
+                <section id="feedback-section" class="settings-section" aria-label="Feedback settings">
+                    <h2>Send Feedback</h2>
+                    <div class="settings-card">
+                        <p>
+                            Help us improve Plexichat by sharing your thoughts,
+                            suggestions, or reporting issues.
+                        </p>
+                        <form id="feedback-form">
+                            <div class="form-group">
+                                <label for="feedback-category">Category</label>
+                                <select
+                                    id="feedback-category"
+                                    title="Select a category for your feedback"
+                                >
+                                    <option value="general">
+                                        General Feedback
+                                    </option>
+                                    <option value="bug">Bug Report</option>
+                                    <option value="feature">
+                                        Feature Request
+                                    </option>
+                                    <option value="improvement">
+                                        Improvement Suggestion
+                                    </option>
+                                    <option value="other">Other</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="feedback-rating"
+                                    >Rating (optional)</label
+                                >
+                                <div
+                                    class="rating-stars"
+                                    id="feedback-rating-stars"
+                                >
+                                    <span
+                                        class="star"
+                                        data-rating="1"
+                                        title="1 star"
+                                        >&#9733;</span
+                                    >
+                                    <span
+                                        class="star"
+                                        data-rating="2"
+                                        title="2 stars"
+                                        >&#9733;</span
+                                    >
+                                    <span
+                                        class="star"
+                                        data-rating="3"
+                                        title="3 stars"
+                                        >&#9733;</span
+                                    >
+                                    <span
+                                        class="star"
+                                        data-rating="4"
+                                        title="4 stars"
+                                        >&#9733;</span
+                                    >
+                                    <span
+                                        class="star"
+                                        data-rating="5"
+                                        title="5 stars"
+                                        >&#9733;</span
+                                    >
+                                </div>
+                                <input
+                                    type="hidden"
+                                    id="feedback-rating"
+                                    value=""
+                                />
+                            </div>
+                            <div class="form-group">
+                                <label for="feedback-content"
+                                    >Your Feedback</label
+                                >
+                                <textarea
+                                    id="feedback-content"
+                                    required aria-required="true"
+                                    minlength="10"
+                                    maxlength="2000"
+                                    rows="6"
+                                    placeholder="Tell us what you think..."
+                                    title="Enter your feedback (10-2000 characters)"
+                                ></textarea>
+                                <span class="char-count"
+                                    ><span id="feedback-char-count" role="status" aria-live="off" aria-label="0 of 2000 characters used">0</span>
+                                    &gt;/2000</span
+                                >
+                            </div>
+                            <div
+                                class="error-message"
+                                role="alert"
+                                id="feedback-error"
+                            ></div>
+                            <div
+                                class="feedback-status"
+                                id="feedback-status"
+                                role="status"
+                                aria-live="polite"
+                            ></div>
+                            <button
+                                type="submit"
+                                class="btn btn-primary"
+                                id="submit-feedback-btn"
+                            >
+                                Submit Feedback
+                            </button>
+                        </form>
+                    </div>
+                </section>
+
+
+                <!-- Applications Section -->
+                <section id="applications-section" class="settings-section" aria-label="Applications settings">
+                    <div class="settings-section-header">
+                        <h2>Applications</h2>
+                        <p class="setting-description">Manage your developer applications and bots.</p>
+                    </div>
+
+                    <div class="settings-card">
+                        <h3>My Applications</h3>
+                        <p>Create and manage applications for building bots and integrations.</p>
+                        <div class="applications-list" id="applications-list" data-loading-label="Loading applications..."></div>
+                        <div class="form-actions" style="margin-top:16px;">
+                            <button class="btn btn-primary" id="create-app-btn" type="button">New Application</button>
+                        </div>
+                    </div>
+
+                    <!-- Create/Edit Application Form -->
+                    <div id="app-form-container" class="hidden">
+                        <div class="settings-card">
+                            <h3 id="app-form-title">Create Application</h3>
+                            <form id="app-form" class="bot-profile-form">
+                                <div class="form-group">
+                                    <label for="app-name">Application Name</label>
+                                    <input type="text" id="app-name" class="form-input" maxlength="100" placeholder="My Cool Bot" required aria-required="true" aria-describedby="app-name-hint">
+                                    <p class="form-help" id="app-name-hint">The name of your application, displayed to users during OAuth.</p>
+                                </div>
+                                <div class="form-group">
+                                    <label for="app-description">Description (optional)</label>
+                                    <textarea id="app-description" class="form-input" rows="2" maxlength="400" placeholder="What does your bot do?"></textarea>
+                                </div>
+                                <div class="form-group">
+                                    <label for="app-icon-emoji">Icon Emoji (optional)</label>
+                                    <input type="text" id="app-icon-emoji" class="form-input" maxlength="2" placeholder="🤖">
+                                </div>
+                                <div class="form-group">
+                                    <label id="app-capabilities-group-label">Bot Capabilities</label>
+                                    <div class="checkbox-group" id="app-capabilities" role="group" aria-labelledby="app-capabilities-group-label">
+                                        <label class="checkbox-label">
+                                            <input type="checkbox" id="cap-public-bot" checked>
+                                            <span>Public Bot (any server can add this bot)</span>
+                                        </label>
+                                        <label class="checkbox-label">
+                                            <input type="checkbox" id="cap-message-read">
+                                            <span>Read Message Content</span>
+                                        </label>
+                                        <label class="checkbox-label">
+                                            <input type="checkbox" id="cap-slash-commands" checked>
+                                            <span>Slash Commands</span>
+                                        </label>
+                                        <label class="checkbox-label">
+                                            <input type="checkbox" id="cap-interaction-components" checked>
+                                            <span>Interaction Components (buttons, selects)</span>
+                                        </label>
+                                    </div>
+                                </div>
+                                <div id="app-form-error" class="error-message" role="alert" aria-live="assertive"></div>
+                                <div class="form-actions">
+                                    <button type="button" class="btn btn-secondary" id="cancel-app-btn">Cancel</button>
+                                    <button type="submit" class="btn btn-primary" id="save-app-btn">Save</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Bot Token Display -->
+                    <div id="app-token-container" class="hidden">
+                        <div class="settings-card">
+                            <h3>Bot Token</h3>
+                            <p>Use this token to authenticate your bot with the API.</p>
+                            <div class="bot-token-display" id="bot-token-display">
+                                <span id="bot-token-value">••••••••••••••••</span>
+                                <button class="btn btn-small btn-secondary" id="copy-token-btn" type="button" aria-label="Copy bot token">Copy</button>
+                                <button class="btn btn-small btn-secondary" id="reveal-token-btn" type="button">Reveal</button>
+                                <button class="btn btn-small btn-danger" id="regenerate-token-btn" type="button">Regenerate</button>
+                            </div>
+                            <p id="bot-token-onetime-hint" class="form-help onetime-hint hidden" role="status" style="margin-top:8px;"></p>
+                            <p class="form-help" style="margin-top:8px;">Keep your token secret. Regenerate if it's ever compromised.</p>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Plexiscript Section -->
+                <section id="plexiscript-section" class="settings-section" aria-label="PlexiScript settings">
+                  <h2><i class="ph ph-code-block"></i> Script</h2>
+                  <div class="settings-card">
+                    <h3>Code Editor Preferences</h3>
+                    <p>Configure your Plexiscript code editor defaults.</p>
+                    <div class="setting-field">
+                      <label for="plexiscript-theme">Theme</label>
+                      <select id="plexiscript-theme">
+                        <option value="plexidark">PlexiDark</option>
+                        <option value="plexilight">PlexiLight</option>
+                        <option value="dracula">Dracula</option>
+                        <option value="nord">Nord</option>
+                        <option value="monokai">Monokai</option>
+                        <option value="githubdark">GitHub Dark</option>
+                        <option value="githublight">GitHub Light</option>
+                        <option value="onedark">One Dark</option>
+                      </select>
+                    </div>
+                    <div class="setting-field">
+                      <label for="plexiscript-font-size">Font size</label>
+                      <select id="plexiscript-font-size">
+                        <option value="10">10</option><option value="11">11</option><option value="12">12</option>
+                        <option value="13" selected>13</option><option value="14">14</option><option value="15">15</option>
+                        <option value="16">16</option><option value="18">18</option><option value="20">20</option>
+                      </select>
+                    </div>
+                    <div class="setting-field">
+                      <label for="plexiscript-tab-size">Tab size</label>
+                      <select id="plexiscript-tab-size">
+                        <option value="2">2</option><option value="4" selected>4</option><option value="8">8</option>
+                      </select>
+                    </div>
+                    <label class="toggle"><input type="checkbox" role="switch" id="plexiscript-word-wrap"><span class="toggle-slider"></span> Word wrap</label>
+                    <label class="toggle"><input type="checkbox" role="switch" id="plexiscript-minimap" checked><span class="toggle-slider"></span> Show minimap</label>
+                    <label class="toggle"><input type="checkbox" role="switch" id="plexiscript-line-numbers" checked><span class="toggle-slider"></span> Show line numbers</label>
+                    <label class="toggle"><input type="checkbox" role="switch" id="plexiscript-font-ligatures" checked><span class="toggle-slider"></span> Font ligatures</label>
+                    <label class="toggle"><input type="checkbox" role="switch" id="plexiscript-auto-save" checked><span class="toggle-slider"></span> Auto-save</label>
+                  </div>
+                </section>
+
+                <!-- Voice Section -->
+                <section id="voice-section" class="settings-section" aria-label="Voice settings">
+                    <h2>Voice Settings</h2>
+                    <div class="settings-card">
+                        <h3>Input Device</h3>
+                        <p class="setting-description">Select your microphone for voice chat.</p>
+                        <div class="form-group">
+                            <label for="voice-input-device">Microphone</label>
+                            <select id="voice-input-device" class="form-input">
+                                <option value="">Default device</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="settings-card">
+                        <h3>Output Device</h3>
+                        <p class="setting-description">Select your speaker or headset for voice chat.</p>
+                        <div class="form-group">
+                            <label for="voice-output-device">Speaker</label>
+                            <select id="voice-output-device" class="form-input">
+                                <option value="">Default device</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="settings-card">
+                        <h3>Audio Processing</h3>
+                        <label class="toggle">
+                            <input type="checkbox" role="switch" id="voice-noise-suppression" checked />
+                            <span class="toggle-slider"></span>
+                            Noise Suppression
+                        </label>
+                        <p class="setting-description">Reduce background noise from your microphone.</p>
+                        <label class="toggle settings-stack-item">
+                            <input type="checkbox" role="switch" id="voice-echo-cancellation" checked />
+                            <span class="toggle-slider"></span>
+                            Echo Cancellation
+                        </label>
+                        <p class="setting-description">Remove echo from your audio output.</p>
+                        <label class="toggle settings-stack-item">
+                            <input type="checkbox" role="switch" id="voice-acoustic-defense" />
+                            <span class="toggle-slider"></span>
+                            Acoustic Eavesdropping Defense
+                        </label>
+                        <p class="setting-description">Protect against AI keystroke eavesdropping by masking keyboard clicks in voice channels. <a href="https://api.plexichat.com/docs/end-user/acoustic-defense.md" target="_blank" rel="noopener noreferrer" class="settings-help-link" aria-label="Read more (opens in a new tab)">Read more</a></p>
+                        <p class="setting-tooltip" tabindex="0" aria-label="More information about acoustic eavesdropping defense" title="Injects jitter, spectral masking, VAD gating, and transient shaving to prevent AI models from deciphering keystrokes from voice audio. Imperceptible to humans during conversation.">?</p>
+                    </div>
+                </section>
+
+                <!-- Plexiscribe Section -->
+                <section id="plexiscribe-section" class="settings-section" aria-label="PlexiScribe settings">
+                  <h2><i class="ph ph-file-text"></i> Scribe</h2>
+                  <div class="settings-card">
+                    <h3>Document Editor Preferences</h3>
+                    <p>Configure your Plexiscribe word processor defaults.</p>
+                    <label class="toggle">
+                      <input type="checkbox" role="switch" id="plexiscribe-dark-mode" checked>
+                      <span class="toggle-slider"></span> Dark mode
+                    </label>
+                    <label class="toggle">
+                      <input type="checkbox" role="switch" id="plexiscribe-show-ruler" checked>
+                      <span class="toggle-slider"></span> Show ruler
+                    </label>
+                    <label class="toggle">
+                      <input type="checkbox" role="switch" id="plexiscribe-spell-check" checked>
+                      <span class="toggle-slider"></span> Spell check
+                    </label>
+                    <div class="setting-field">
+                      <label for="plexiscribe-default-font">Default font</label>
+                      <select id="plexiscribe-default-font">
+                        <option value="Inter">Inter</option>
+                        <option value="Lora">Lora</option>
+                        <option value="Merriweather">Merriweather</option>
+                        <option value="Open Sans">Open Sans</option>
+                      </select>
+                    </div>
+                    <div class="setting-field">
+                      <label for="plexiscribe-default-font-size">Default font size</label>
+                      <select id="plexiscribe-default-font-size">
+                        <option value="10">10</option>
+                        <option value="11">11</option>
+                        <option value="12" selected>12</option>
+                        <option value="14">14</option>
+                        <option value="16">16</option>
+                      </select>
+                    </div>
+                    <div class="setting-field">
+                      <label for="plexiscribe-default-zoom">Default zoom</label>
+                      <select id="plexiscribe-default-zoom">
+                        <option value="75">75%</option>
+                        <option value="100" selected>100%</option>
+                        <option value="125">125%</option>
+                        <option value="150">150%</option>
+                      </select>
+                    </div>
+                    <div class="setting-field">
+                      <label for="plexiscribe-auto-save">Auto-save interval (seconds)</label>
+                      <input type="number" id="plexiscribe-auto-save" value="30" min="5" max="300">
+                      <div id="plexiscribe-auto-save-error" class="error-message" aria-live="polite"></div>
+                    </div>
+                  </div>
+                </section>
+
+                <!-- Whiteboard Section -->
+                <section id="whiteboard-section" class="settings-section" aria-label="Whiteboard settings">
+                  <h2><i class="ph ph-chalkboard"></i> Board</h2>
+                  <div class="settings-card">
+                    <h3>Whiteboard Preferences</h3>
+                    <p>Configure your whiteboard defaults.</p>
+                    <div class="setting-field">
+                      <label for="whiteboard-default-color">Default pen color</label>
+                      <input type="color" id="whiteboard-default-color" value="#e6e6e6">
+                    </div>
+                    <div class="setting-field">
+                      <label for="whiteboard-default-width">Default line width</label>
+                      <select id="whiteboard-default-width">
+                        <option value="1">1</option><option value="2">2</option>
+                        <option value="3" selected>3</option><option value="5">5</option>
+                        <option value="8">8</option><option value="12">12</option>
+                      </select>
+                    </div>
+                    <label class="toggle"><input type="checkbox" role="switch" id="whiteboard-grid-enabled"><span class="toggle-slider"></span> Show grid</label>
+                    <div class="setting-field">
+                      <label for="whiteboard-auto-save">Auto-save interval (seconds)</label>
+                      <input type="number" id="whiteboard-auto-save" value="10" min="3" max="120">
+                      <div id="whiteboard-auto-save-error" class="error-message" aria-live="polite"></div>
+                    </div>
+                  </div>
+                </section>
+
+                <!-- PlexiSum Section -->
+                <section id="plexisum-section" class="settings-section" aria-label="PlexiSum settings">
+                    <h2><i class="ph ph-table"></i> Sum</h2>
+                    <div class="settings-card">
+                        <h3>Workbook Preferences</h3>
+                        <p>Configure how Plexisum workbooks render.</p>
+                        <div class="setting-field">
+                            <label for="plexisum-render-quality">Render quality</label>
+                            <select id="plexisum-render-quality">
+                                <option value="auto">Auto (best)</option>
+                                <option value="balanced">Balanced</option>
+                                <option value="low">Low (performance)</option>
+                            </select>
+                        </div>
+                        <p class="settings-hint">Lower quality reduces GPU and CPU load on large workbooks.</p>
+                    </div>
+                </section>
+
+                <!-- PlexiStash Section -->
+                <section id="plexistash-section" class="settings-section" aria-label="PlexiStash settings">
+                    <h2><i class="ph ph-vault"></i> Stash</h2>
+                    <div class="settings-card">
+                        <h3>Stash Preferences</h3>
+                        <p>Configure how Plexistash displays your saved items.</p>
+                        <div class="setting-field">
+                            <label for="plexistash-view-mode">Default view</label>
+                            <select id="plexistash-view-mode">
+                                <option value="grid">Grid</option>
+                                <option value="list">List</option>
+                            </select>
+                        </div>
+                        <p class="settings-hint">This preference is stored on this device.</p>
+                    </div>
+                </section>
+
+                <!-- Connection Section -->
+                <section id="connection-section" class="settings-section" aria-label="Connection settings">
+                    <h2>Connection</h2>
+                    <div class="settings-card">
+                        <h3>Server Address</h3>
+                        <p>Configure the Plexichat server to connect to.</p>
+                        <form id="server-config-form">
+                            <div class="form-group">
+                                <label for="server-address">Server URL</label>
+                                <input
+                                    type="url"
+                                    id="server-address" autocomplete="url"
+                                    placeholder="http://localhost:8000"
+                                />
+                            </div>
+                            <button type="submit" class="btn btn-primary">
+                                Save &amp; Reconnect
+                            </button>
+                        </form>
+                    </div>
+                    <div class="settings-card">
+                        <h3>Connection Status</h3>
+                        <div class="connection-status">
+                            <span
+                                class="status-indicator"
+                                id="connection-indicator"
+                            ></span>
+                            <span id="connection-status-text">Checking...</span>
+                        </div>
+                        <button
+                            class="btn btn-secondary"
+                            id="check-connection-btn"
+                        >
+                            Check Connection
+                        </button>
+                    </div>
+                </section>
+            </main>
+        </div>
+
+        <!-- Delete Account Modal -->
+        <div id="delete-account-modal" class="modal hidden">
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Delete Account</h2>
+                    <button class="close-btn" data-close aria-label="Close delete account dialog"><i class="ph ph-x"></i></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-danger">
+                        <strong>Warning:</strong> This action will schedule your
+                        account for permanent deletion.
+                        <ul>
+                            <li>
+                                Your account will be
+                                <strong>frozen for 30 days</strong>.
+                            </li>
+                            <li>
+                                All active sessions will be revoked immediately.
+                            </li>
+                            <li>
+                                You can cancel this request within the grace
+                                period by contacting support or an admin.
+                            </li>
+                            <li>
+                                After 30 days, your data will be permanently
+                                anonymized or erased.
+                            </li>
+                        </ul>
+                    </div>
+                    <form id="delete-account-form">
+                        <p>
+                            To confirm, please enter your password and 2FA code
+                            (if enabled).
+                        </p>
+                        <div class="form-group">
+                            <label for="delete-password"
+                                >Current Password</label
+                            >
+                            <input
+                                type="password"
+                                id="delete-password"
+                                required aria-required="true"
+                                autocomplete="current-password"
+                            />
+                        </div>
+                        <div class="form-group" id="delete-2fa-group">
+                            <label for="delete-2fa-code"
+                                >2FA Code (Optional)</label
+                            >
+                            <input
+                                type="text"
+                                id="delete-2fa-code" autocomplete="one-time-code"
+                                maxlength="8"
+                                placeholder="000000"
+                            />
+                        </div>
+                        <div
+                            class="error-message"
+                            id="delete-account-error"
+                            role="alert"
+                            aria-live="assertive"
+                        ></div>
+                        <div class="modal-actions">
+                            <button
+                                type="button"
+                                class="btn btn-secondary"
+                                data-close
+                            >
+                                Cancel
+                            </button>
+                            <button type="submit" class="btn btn-danger">
+                                Confirm Deletion
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Data Export Modal -->
+        <div id="data-export-modal" class="modal hidden">
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Request Data Export</h2>
+                    <button class="close-btn" data-close aria-label="Close data export dialog"><i class="ph ph-x"></i></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-info">
+                        <strong>How it works:</strong>
+                        <ul>
+                            <li>You can request one export every 24 hours.</li>
+                            <li>
+                                The export is generated in the background and
+                                usually takes a few minutes.
+                            </li>
+                            <li>
+                                You'll be notified when the file is ready to
+                                download. Download links expire after 7 days.
+                            </li>
+                            <li>
+                                We will email you (or you can refresh this page)
+                                when the file is ready.
+                            </li>
+                        </ul>
+                    </div>
+                    <form id="data-export-form">
+                        <div class="form-group">
+                            <label for="data-export-format">Format</label>
+                            <select id="data-export-format">
+                                <option value="json">
+                                    JSON (single file, all categories)
+                                </option>
+                                <option value="zip">
+                                    ZIP (one file per category, plus manifest)
+                                </option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="data-export-password"
+                                >Current Password</label
+                            >
+                            <input
+                                type="password"
+                                id="data-export-password"
+                                required aria-required="true"
+                                autocomplete="current-password"
+                                placeholder="Confirm your password to continue"
+                            />
+                        </div>
+                        <div
+                            class="error-message"
+                            id="data-export-error"
+                        ></div>
+                        <div class="modal-actions">
+                            <button
+                                type="button"
+                                class="btn btn-secondary"
+                                data-close
+                            >
+                                Cancel
+                            </button>
+                            <button type="submit" class="btn btn-primary">
+                                Submit Request
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Edit Modal -->
+        <div id="edit-modal" class="modal hidden">
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 id="edit-modal-title">Edit</h2>
+                    <button class="close-btn" data-close aria-label="Close edit dialog"><i class="ph ph-x"></i></button>
+                </div>
+                <form id="edit-form">
+                    <div class="form-group">
+                        <label id="edit-label" for="edit-input">Value</label>
+                        <input type="text" id="edit-input" required aria-required="true" />
+                    </div>
+                    <div class="form-group hidden" id="password-confirm-group">
+                        <label for="current-password">Current Password</label>
+                        <input type="password" id="current-password" autocomplete="current-password" />
+                    </div>
+                    <div class="error-message" id="edit-error"></div>
+                    <div class="modal-actions">
+                        <button
+                            type="button"
+                            class="btn btn-secondary"
+                            data-close
+                        >
+                            Cancel
+                        </button>
+                        <button type="submit" class="btn btn-primary">
+                            Save
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Toast Container -->
+        <div id="toast-container" class="toast-container"></div>
+
+        <!-- Config Data (static build) -->
+        <div
+            id="plexichat-config"
+            class="hidden"
+            data-api-url=""
+            data-default-server=""
+            data-version=""
+            data-token=""
+        ></div>
+
+        <script type="module" src="/js/entry-main.js"></script>
+        <script type="module" src="/js/entry-settings.js"></script>
+
+        <script src="/js/settings-page.js"></script>
+    </body>
+</html>

@@ -1,0 +1,173 @@
+/**
+ * Plexichat Toast Notification Components
+ */
+
+/* ==================== Toast Container ==================== */
+.toast-container {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: var(--z-toast);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+}
+
+/* ==================== Toast ==================== */
+
+/* Every surface appends the same empty close button. Its name comes from
+   aria-label and the visible glyph is CSS-only, so textContent (and thus the
+   live-region announcement) stays exactly the message. */
+.toast {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    padding: 12px 20px;
+    position: relative;
+    padding-right: 34px;
+    border-radius: var(--sq);
+    corner-shape: var(--corner-smoothing);
+    box-shadow: var(--shadow-menu);
+    animation: toast-in var(--dur-slow) var(--ease-spring);
+    max-width: min(350px, calc(100vw - 2 * var(--space-5)));
+}
+
+@keyframes toast-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.97);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.toast.success {
+    border-left: 4px solid var(--success);
+}
+
+.toast.error {
+    border-left: 4px solid var(--error);
+}
+
+.toast.warning {
+    border-left: 4px solid var(--warning);
+}
+
+.toast.info {
+    border-left: 4px solid var(--accent);
+}
+
+/* WCAG 1.4.1 - the toast type used to be carried by the left-border colour
+   alone: green / red / amber / accent were otherwise identical bars, so an
+   error and a success were indistinguishable in greyscale or for a
+   colour-blind user. Add a small shape marker before the message (disc,
+   square, triangle, diamond). Every colour token and the existing border are
+   left untouched - this only adds a non-colour cue. Scoped to the one-shot
+   `.toast.<type>` classes so the flex-column `.pcx-toast` toasts, which use
+   `pcx-toast--<type>` instead, do not pick up a stray marker row. */
+.toast.success::before,
+.toast.error::before,
+.toast.warning::before,
+.toast.info::before {
+    content: '';
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: var(--space-3xs);
+    vertical-align: middle;
+}
+
+/* Success: filled disc. */
+.toast.success::before {
+    border-radius: var(--radius-full);
+    background: var(--success);
+}
+
+/* Error: hard-edged square. */
+.toast.error::before {
+    background: var(--error);
+}
+
+/* Warning: upward triangle (border trick). */
+.toast.warning::before {
+    width: 0;
+    height: 0;
+    background: transparent;
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+    border-bottom: 9px solid var(--warning);
+}
+
+/* Info: rotated square / diamond. */
+.toast.info::before {
+    background: var(--accent);
+    transform: rotate(45deg);
+}
+
+@keyframes slideIn {
+    from {
+        transform: translateX(100%);
+        opacity: 0;
+    }
+
+    to {
+        transform: translateX(0);
+        opacity: 1;
+    }
+}
+
+/* ==================== Manual dismissal ==================== */
+.pcx-toast-close {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+
+    /* WCAG 2.5.8: this CSS-only close glyph was a 22x22 pointer target.
+       Grow the invisible hit box to 24x24 with the existing --space-6 token;
+       the transparent fill, borderless chrome, inherited ink and CSS '*'
+       glyph are unchanged, so the toast looks identical. */
+    min-width: var(--space-6);
+    min-height: var(--space-6);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm, 4px);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 1.1em;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.pcx-toast-close::before {
+    content: '\00d7';
+}
+
+.pcx-toast-close:focus-visible {
+    /* The toast is an opaque --bg-elevated surface (near-white in the light
+       theme), but --accent is the pale mint *fill* token: it stayed ~1.86:1
+       there, below the 3:1 non-text floor for a keyboard indicator. --ring
+       aliases --accent in the dark themes and deepens to --accent-ink in the
+       light theme, so both appearances keep a visible ring. */
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+}
+
+/* ==================== Manager / toast-center severity accents ==================== */
+
+/* The promise-backed and action toasts carry severity in a `pcx-toast--<type>`
+   class (emitted by src/js/ui/toast-center.js and toast-manager.js), not in
+   the one-shot `.toast.<type>` classes above. `warning` and `info` were the
+   only emitted types with no rule anywhere in the stylesheet, so those toasts
+   fell back to the plain bar and were indistinguishable at a glance. Reuse the
+   same token-backed accents the one-shot toasts already use; geometry and all
+   existing rules are untouched. */
+.toast.pcx-toast--warning {
+    border-left: 4px solid var(--warning);
+}
+
+.toast.pcx-toast--info {
+    border-left: 4px solid var(--accent);
+}

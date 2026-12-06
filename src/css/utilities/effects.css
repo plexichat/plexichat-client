@@ -1,0 +1,190 @@
+/**
+ * Plexichat Visual Effects
+ * Animated backgrounds, glassmorphism, glow effects
+ * Used by the "next" layout mode to create the teal/violet aesthetic
+ */
+
+/* ==================== Ambient Background Canvas ==================== */
+.ambient-bg {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+/* Gradient orbs that drift slowly */
+.ambient-bg::before {
+    content: '';
+    position: absolute;
+    width: 700px;
+    height: 700px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgb(139, 92, 246, 0.12) 0%, transparent 70%);
+    top: -200px;
+    left: -150px;
+    animation: drift-orb-1 20s ease-in-out infinite alternate;
+}
+
+.ambient-bg::after {
+    content: '';
+    position: absolute;
+    width: 600px;
+    height: 600px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgb(0, 255, 198, 0.08) 0%, transparent 70%);
+    bottom: -150px;
+    right: -100px;
+    animation: drift-orb-2 25s ease-in-out infinite alternate;
+}
+
+@keyframes drift-orb-1 {
+    0%   { transform: translate(0, 0) scale(1); }
+    100% { transform: translate(80px, 100px) scale(1.15); }
+}
+
+@keyframes drift-orb-2 {
+    0%   { transform: translate(0, 0) scale(1); }
+    100% { transform: translate(-60px, -80px) scale(1.1); }
+}
+
+/* Subtle grid overlay */
+.ambient-grid {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-image:
+        linear-gradient(rgb(255, 255, 255, 0.018) 1px, transparent 1px),
+        linear-gradient(90deg, rgb(255, 255, 255, 0.018) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, black, transparent);
+    -webkit-mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, black, transparent);
+}
+
+/* Arc decorations (echoing the Plexichat logo) */
+.ambient-arc {
+    position: fixed;
+    border-radius: 50%;
+    border: 1.5px solid;
+    z-index: 0;
+    pointer-events: none;
+}
+
+.ambient-arc-1 {
+    width: 340px;
+    height: 340px;
+    border-color: rgb(0, 255, 198, 0.08);
+    top: -80px;
+    left: -80px;
+    animation: spin-arc 60s linear infinite;
+}
+
+.ambient-arc-2 {
+    width: 220px;
+    height: 220px;
+    border-color: rgb(139, 92, 246, 0.10);
+    bottom: -60px;
+    right: 10%;
+    animation: spin-arc 45s linear infinite reverse;
+}
+
+@keyframes spin-arc {
+    from { transform: rotate(0deg); }
+    to   { transform: rotate(360deg); }
+}
+
+/* ==================== Glassmorphism Utilities ==================== */
+.glass {
+    background: rgb(13, 17, 32, 0.80);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    box-shadow:
+        0 0 0 1px rgb(255, 255, 255, 0.04) inset,
+        0 32px 80px rgb(0, 0, 0, 0.5),
+        0 0 40px rgb(139, 92, 246, 0.04);
+}
+
+.glass-sm {
+    background: rgb(13, 17, 32, 0.70);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 0 0 1px rgb(255, 255, 255, 0.03) inset;
+}
+
+.glass-border {
+    border: 1px solid var(--border-subtle);
+}
+
+/* ==================== Glow Effects ==================== */
+.glow-teal {
+    box-shadow: 0 0 20px rgb(0, 255, 198, 0.15), 0 0 60px rgb(0, 255, 198, 0.05);
+}
+
+.glow-violet {
+    box-shadow: 0 0 20px rgb(139, 92, 246, 0.15), 0 0 60px rgb(139, 92, 246, 0.05);
+}
+
+.glow-text-teal {
+    text-shadow: 0 0 20px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+/* ==================== Pulse Animations ==================== */
+@keyframes pulse-glow {
+    0%, 100% { opacity: 0.6; }
+    50%      { opacity: 1; }
+}
+
+@keyframes fade-in-up {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+/* NOTE: `shimmer` is intentionally NOT redefined here. It lives in
+   utilities/animations.css, which is imported one line earlier. This file
+   used to declare a second `@keyframes shimmer` using percentages
+   (-200% -> 200%); because this file loads later and both rules have the
+   same specificity, the percentage version silently replaced the pixel one.
+   The consumers (`.skeleton` in animations.css and
+   `.attachment-preview.loading` in features/messages.css) are built against
+   a `background-size: 800px 100%` tile and animate -400px -> 400px, i.e.
+   exactly one tile, which loops seamlessly. The percentage version swept
+   ~3200px, which is four tiles, so the highlight jumped on every loop. */
+
+/* ==================== Scrollbar Styling (theme-aware) ==================== */
+body ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+body ::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+body ::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--text-primary) 14%, transparent);
+    border-radius: 3px;
+}
+
+body ::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--text-primary) 28%, transparent);
+}
+
+/* ==================== Focus Ring ====================
+   Intentionally empty. The global keyboard focus indicator is
+   `base/reset.css` (`*:focus-visible { outline: 2px solid var(--accent) }`).
+
+   This block previously redefined `*:focus-visible` with a hardcoded
+   `rgb(0,255,198,...)` box-shadow at the same specificity, and because
+   utilities/effects.css is imported after base/reset.css it won everywhere.
+   That override was removed because it: (1) silently defeated every
+   theme's accent and the runtime accent override with a theme-blind teal,
+   (2) sat at ~1.4:1 contrast on near-black surfaces (WCAG 2.2 SC 1.4.11
+   wants >= 3:1 for non-text indicators), (3) replaced rather than added to
+   `box-shadow`, wiping the elevation ring on every focusable surface, and
+   (4) forced `border-radius: 4px` on everything, snapping `--sq-*` squircles
+   to 4px corners on focus.
+
+   Components that want the layered offset-ring treatment should use the
+   documented `var(--focus-ring)` token instead (see components/buttons.css,
+   components/inputs.css, components/context-menu.css). */

@@ -1,0 +1,1338 @@
+/* ============================================================
+   PlexiSuite standalone shell (suite.html) + embedded overlay
+   ------------------------------------------------------------
+   The suite is a full-browser application shell. Two contexts:
+   1. body.suite-page  — the standalone suite owns the viewport;
+      chat sidebars / members list / artifact pane do not exist.
+   2. body.app-page    — the launcher embedded in the chat app is
+      promoted to a fixed full-viewport overlay so suite apps are
+      never squeezed into the ~700px chat center column.
+   ============================================================ */
+
+/* ---------- Embedded in the chat app: fullscreen overlay ---------- */
+
+/* The shell used to be a flex sibling of .main-content between the channel
+   sidebar and members list, which collapsed editors and canvases. It now
+   covers the entire app while open (the `.hidden` class keeps it inert). */
+.app-page .plexisuite-shell:not(.hidden) {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-overlay);
+    min-height: 100dvh;
+}
+
+/* Workspace mode also fixes its height to the viewport; keep that behavior
+   under the same overlay stacking context. */
+.app-page .plexisuite-shell.plexisuite-workspace-mode {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-overlay);
+    height: 100dvh;
+}
+
+/* ---------- Standalone suite page layout ---------- */
+
+.suite-page {
+    overflow: hidden;
+}
+
+.suite-frame {
+    display: flex;
+    position: relative;
+    width: 100%;
+    height: 100dvh;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+}
+
+/* ----- App rail ----- */
+
+.suite-rail {
+    flex: 0 0 auto;
+    width: 72px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    padding: var(--space-md) var(--space-sm);
+    border-right: 1px solid var(--border);
+
+    /* The primary rail carries navigation ink/controls over a 92% glass
+       wash. Keep an opaque token fill first; the translucent declaration
+       wins where supported, so the normal design is unchanged. */
+    background: var(--bg-secondary);
+    background: color-mix(in srgb, var(--bg-secondary) 92%, transparent);
+}
+
+.suite-rail-brand {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin: 0 auto var(--space-sm);
+    border: none;
+    border-radius: var(--sq-lg);
+    corner-shape: var(--corner-smoothing);
+    background: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--accent) 82%, #000),
+        var(--accent)
+    );
+    color: #fff;
+    font-size: 1.375rem;
+    cursor: pointer;
+    transition:
+        transform var(--dur-fast) var(--ease-spring),
+        box-shadow var(--dur) var(--ease-out);
+}
+
+.suite-rail-brand:hover {
+    transform: translateY(-1px) scale(1.04);
+    box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.suite-rail-brand img {
+    width: 30px;
+    height: 30px;
+    display: block;
+    border-radius: 8px;
+}
+
+.suite-rail-label {
+    display: none;
+}
+
+.suite-rail-nav,
+.suite-rail-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.suite-rail-footer {
+    margin-top: auto;
+}
+
+.suite-rail-item {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-sm);
+    padding: 10px;
+    border: none;
+    border-radius: var(--sq-sm);
+    corner-shape: var(--corner-smoothing);
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.925rem;
+    font-weight: 500;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+        background-color var(--dur-fast) ease,
+        color var(--dur-fast) ease;
+}
+
+.suite-rail-item i {
+    font-size: var(--text-xl);
+    flex: 0 0 auto;
+}
+
+.suite-rail-item:hover {
+    background: var(--surface-hover);
+    color: var(--text-primary);
+}
+
+.suite-rail-item.active {
+    background: var(--surface-selected);
+    color: var(--accent-ink);
+
+    /* WCAG 1.4.1: fill + ink were the only normal-theme differences from any
+       sibling rail item (the base rule sets `border: none`). Pin a 3px inset
+       left bar so the current app is marked by a persistent shape, not hue.
+       The forced-colors block below keeps its own CanvasText edge. */
+    box-shadow: inset 3px 0 0 var(--accent-ink);
+}
+
+/* Windows High Contrast / `forced-colors: active`: the active rail item is
+   marked only with an author background and colour (the base rule sets
+   `border: none`), so forced-colors collapses it to the same Canvas as its
+   siblings and the selection disappears. Redraw it with the Highlight /
+   HighlightText system colours plus a CanvasText edge, leaving the normal
+   theme untouched. */
+@media (forced-colors: active) {
+    .suite-rail-item.active,
+    .suite-rail-item[aria-current="page"] {
+        background: Highlight;
+        border: 2px solid CanvasText;
+        color: HighlightText;
+    }
+}
+
+/* ----- Main column ----- */
+
+.suite-main {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.suite-topbar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: var(--space-lg);
+    min-height: 56px;
+    padding: 8px 20px;
+    border-bottom: 1px solid var(--border);
+
+    /* The sticky bar carries token ink (title + --color-text-muted/
+       --text-muted eyebrow) over an 88% glass wash. When the blurred
+       backdrop cannot hold a stable fill, scrolling content bleeds
+       through and can push that ink below its contrast target. Keep
+       an opaque token fill first; the translucent declaration wins
+       where supported, so the normal design is unchanged. */
+    background: var(--bg-secondary);
+    background: color-mix(in srgb, var(--bg-secondary) 88%, transparent);
+    backdrop-filter: blur(16px);
+}
+
+.suite-topbar-brand {
+    min-width: 0;
+}
+
+.suite-topbar-eyebrow {
+    margin: 0;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--color-text-muted, var(--text-muted));
+}
+
+.suite-topbar h1 {
+    margin: 0;
+    font-size: 1.05rem;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.suite-topbar-search {
+    flex: 1 1 260px;
+    max-width: 520px;
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: 8px 14px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--bg-primary);
+    color: var(--text-muted);
+}
+
+.suite-topbar-search:focus-within {
+    border-color: var(--accent);
+}
+
+.suite-topbar-search input {
+    flex: 1 1 auto;
+    min-width: 0;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+}
+
+.suite-topbar-actions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: var(--space-md);
+}
+
+.suite-user-avatar,
+.suite-user {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.suite-user-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background-color: var(--accent);
+    background-size: cover;
+    background-position: center;
+    color: var(--color-primary-contrast);
+    font-size: 0.9rem;
+    font-weight: var(--weight-semibold);
+    text-transform: uppercase;
+    cursor: default;
+    user-select: none;
+}
+
+/* ----- Stage hosting the launcher shell ----- */
+
+.suite-stage {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    overflow: hidden;
+}
+
+/* The reused launcher shell fills the stage; the page chrome above it
+   replaces the shell's own header (hidden below to avoid duplicates). */
+.suite-page .plexisuite-shell {
+    flex: 1 1 0;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    overflow-y: auto;
+}
+
+.suite-page .plexisuite-shell.plexisuite-workspace-mode {
+    height: 100%;
+}
+
+.suite-page .plexisuite-header {
+    /* The standalone top bar + rail replace this header; the breadcrumb and
+       switcher it hosts are redundant here (the rail is the switcher). */
+    display: none;
+}
+
+.suite-page .plexisuite-toolbar {
+    /* The top bar's global search and New action forward onto the launcher
+       controls, so the in-content toolbar would duplicate them. */
+    display: none;
+}
+
+.suite-page .plexisuite-content {
+    padding: 0;
+    max-width: none;
+    margin: 0;
+    width: 100%;
+    height: 100%;
+}
+
+/* Workspace mode needs the full stage edge-to-edge for editor canvases. */
+
+/* The chat app's fixed mobile nav does not exist on this page. */
+.suite-page .mobile-nav {
+    display: none;
+}
+
+/* ---------- Responsive ---------- */
+
+@media (width <= 900px) {
+    .suite-rail {
+        width: 60px;
+        padding: var(--space-sm) var(--space-xs);
+    }
+
+    .suite-rail-label {
+        display: none;
+    }
+
+    .suite-rail-item {
+        justify-content: center;
+        padding: 10px;
+    }
+
+    .suite-topbar {
+        padding: var(--space-sm) var(--space-md);
+    }
+
+    .suite-page .plexisuite-content {
+        padding: 0;
+    }
+}
+
+/* ---------- Persistent ribbon ---------- */
+
+.suite-ribbon {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    padding: 6px 16px;
+    border-bottom: 1px solid var(--border);
+    background: color-mix(in srgb, var(--bg-secondary) 94%, transparent);
+    overflow-x: auto;
+}
+
+.suite-ribbon-app {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 16px 0 4px;
+    margin-right: 4px;
+    border-right: 1px solid var(--border);
+    color: var(--text-primary);
+    font-size: 0.9rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.suite-ribbon-app i {
+    color: var(--accent);
+    font-size: 1.1rem;
+}
+
+.suite-ribbon-group {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    padding: 0 14px;
+    border-right: 1px solid var(--border);
+}
+
+.suite-ribbon-group:last-child {
+    border-right: 0;
+}
+
+.suite-ribbon-group-right {
+    margin-left: auto;
+}
+
+.suite-ribbon-label {
+    font-size: var(--text-2xs);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.suite-ribbon-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.suite-ribbon-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: var(--sq-sm);
+    corner-shape: var(--corner-smoothing);
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 0.82rem;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.suite-ribbon-btn:hover {
+    background: var(--surface-hover);
+    color: var(--text-primary);
+}
+
+.suite-ribbon-btn.is-primary {
+    background: var(--accent);
+    color: var(--color-primary-contrast);
+}
+
+.suite-ribbon-btn.is-primary:hover {
+    background: var(--accent-hover);
+    color: var(--color-primary-contrast);
+}
+
+.suite-ribbon-btn:disabled {
+    /* Opacity at 0.4 composited the label into the ribbon and pushed the
+       text far below WCAG AA. Mute with theme-aware tokens instead: the
+       label rests on full-alpha --text-muted (clears AA on --bg-tertiary),
+       and the neutral surface keeps the dimmed look for both the default
+       and .is-primary variants. */
+    color: var(--text-muted);
+    background: var(--bg-tertiary);
+    cursor: not-allowed;
+}
+
+.suite-ribbon-btn i {
+    font-size: 1rem;
+}
+
+.suite-settings {
+    position: relative;
+}
+
+.suite-settings-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+
+    /* The ribbon menu shares the root stacking context with the suite app
+       panels (.plexistash-panel at --z-overlay, .plexisum-panel at --z-modal).
+       At --z-dropdown (100) an open workspace panel paints over the menu and
+       swallows clicks on its items. The menu popup tier clears both panel
+       levels while staying below tooltips and toasts. */
+    z-index: var(--z-context-menu);
+    min-width: 210px;
+
+    /* Right-anchored at `right: 0` with a 210px min-width and no left edge;
+       the mobile header can put its right edge near the viewport edge, so a
+       narrow viewport pushes the dropdown left edge off-screen. Cap the used
+       width to the viewport minus the 16px gutters used by the other dropdowns
+       so every item stays reachable (WCAG 1.4.10 reflow). */
+    max-width: calc(100vw - 16px);
+    display: flex;
+    flex-direction: column;
+    padding: 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--sq-lg);
+    corner-shape: var(--corner-smoothing);
+    background: var(--bg-elevated);
+    box-shadow: var(--shadow-menu);
+}
+
+.suite-settings-menu.hidden {
+    display: none;
+}
+
+.suite-settings-menu a,
+.suite-settings-menu button {
+    display: block;
+    width: 100%;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: var(--sq-sm);
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.85rem;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.suite-settings-menu a:hover,
+.suite-settings-menu button:hover {
+    background: var(--surface-hover);
+}
+
+.suite-settings-heading {
+    margin: 8px 10px 4px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: var(--tracking-caps);
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+.suite-settings-sep {
+    height: 1px;
+    margin: 6px 4px;
+    background: var(--border);
+}
+
+/* ---------- M365-style compact home + full-width app stage ---------- */
+
+.suite-page .plexisuite-hero {
+    min-height: 0;
+    align-items: center;
+    padding: 16px 20px;
+    margin-bottom: 16px;
+    border-radius: var(--radius-lg);
+    background: var(--bg-secondary);
+    box-shadow: none;
+}
+
+.suite-page .plexisuite-hero-icon {
+    padding: 10px;
+    font-size: 1.4rem;
+}
+
+.suite-page .plexisuite-hero h2 {
+    font-size: 1.25rem;
+}
+
+.suite-page .plexisuite-hero p:last-child {
+    margin-top: 4px;
+    max-width: none;
+    font-size: 0.9rem;
+}
+
+.suite-page .plexisuite-app-grid {
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+}
+
+.suite-page .plexisuite-shell.plexisuite-workspace-mode .plexisuite-content {
+    max-width: none;
+    padding: 0;
+    height: 100%;
+}
+
+.suite-page .plexisuite-shell.plexisuite-workspace-mode .plexisuite-recent-grid {
+    width: 100%;
+}
+
+.suite-page .plexisum-workspace.plexisuite-domain-workspace {
+    padding: var(--space-sm);
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+}
+
+/* ---------- M365-style app picker (opened by the Plexichat mark) ---------- */
+
+.suite-app-picker {
+    position: absolute;
+    top: 14px;
+    left: 84px;
+    z-index: var(--z-modal);
+    display: flex;
+    flex-direction: column;
+    width: min(580px, calc(100vw - 100px));
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-elevated);
+    box-shadow: var(--shadow-xl, 0 24px 64px rgb(0 0 0 / 0.35));
+}
+
+.suite-app-picker.hidden {
+    display: none;
+}
+
+.suite-app-picker-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 2px 4px 14px;
+}
+
+.suite-app-picker-head strong {
+    font-size: var(--text-lg);
+}
+
+.suite-app-picker-head span {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.suite-app-picker-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.suite-app-picker-app {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.suite-app-picker-app:hover,
+.suite-app-picker-app:focus-visible {
+    border-color: var(--border);
+    background: var(--surface-hover);
+    outline: none;
+}
+
+.suite-app-picker-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-md);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 1.1rem;
+}
+
+.suite-app-picker-copy {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.suite-app-picker-copy strong {
+    font-size: var(--text-sm);
+}
+
+.suite-app-picker-copy span {
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.suite-app-picker-footer {
+    display: flex;
+    gap: 14px;
+    margin-top: 14px;
+    padding: 12px 4px 0;
+    border-top: 1px solid var(--border);
+    font-size: var(--text-xs);
+}
+
+.suite-app-picker-footer button {
+    border: 0;
+    background: transparent;
+    color: var(--accent-ink);
+    font: inherit;
+    cursor: pointer;
+}
+
+.suite-app-picker-footer a {
+    color: var(--text-secondary);
+
+    /* Dotted hairline in the link's own ink gives these body-text links a
+       persistent non-colour cue; the tint, type and layout stay as before. */
+    text-decoration: underline dotted currentcolor;
+    text-underline-offset: var(--space-3xs);
+}
+
+.suite-app-picker-footer a:hover,
+.suite-app-picker-footer button:hover {
+    color: var(--accent-ink-hover);
+}
+
+@media (width <= 900px) {
+    .suite-app-picker {
+        top: 10px;
+        left: 68px;
+        width: min(540px, calc(100vw - 76px));
+    }
+
+    .suite-app-picker-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (width <= 560px) {
+    .suite-app-picker {
+        top: 64px;
+        right: 8px;
+        left: 8px;
+        width: auto;
+    }
+
+    .suite-app-picker-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ---------- Global command palette ---------- */
+
+.suite-command-palette {
+    position: fixed;
+    top: 12vh;
+    left: 50%;
+    z-index: var(--z-modal);
+    width: min(560px, calc(100vw - 32px));
+    max-height: 76vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transform: translateX(-50%);
+    border: 1px solid var(--border-strong, var(--border));
+    border-radius: var(--radius-lg);
+    background: var(--bg-elevated);
+    box-shadow: var(--shadow-pop, var(--shadow-elevated));
+}
+
+.suite-command-palette.hidden { display: none; }
+
+.suite-palette-input-wrap {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-muted);
+}
+
+.suite-palette-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: var(--text-base);
+}
+
+.suite-palette-input:focus { outline: none; }
+
+.suite-palette-esc,
+.suite-palette-item-hint {
+    padding: 2px 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+}
+
+.suite-palette-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 6px;
+}
+
+.suite-palette-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 10px;
+    border: 1px solid transparent;
+    border-radius: var(--sq-sm);
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: var(--text-sm);
+    text-align: left;
+    cursor: pointer;
+}
+
+.suite-palette-item.active,
+.suite-palette-item:hover {
+    border-color: var(--border);
+    background: var(--surface-hover);
+}
+
+/* WCAG 1.4.1 (Use of Color): the keyboard-selected command-palette row was
+   styled exactly like a hovered row -- only a border colour and a background
+   colour changed, while the base row keeps a neutral 1px transparent border.
+   A greyscale / colour-blind reader could not tell which option was active.
+   Pin an inset left bar as a shape cue that survives hue loss; every original
+   colour token above is left untouched. */
+.suite-palette-item.active {
+    box-shadow: inset 3px 0 0 var(--accent, #6366f1);
+}
+
+.suite-palette-item-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.suite-palette-item-group {
+    color: var(--text-muted);
+    font-size: var(--text-2xs);
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-caps);
+}
+
+.suite-palette-footer {
+    display: flex;
+    justify-content: space-between;
+
+    /* WCAG 1.4.10 reflow: createCommandPalette() mounts three labelled
+       segments in this one row -- the "N commands" live status, the
+       "up/down navigate, Enter run" shortcut list and the labelled
+       "Keyboard shortcuts" button. The overlay is width-capped and clips its
+       own overflow, so at a 320px viewport / 200% zoom the trailing button
+       was pushed out of view. Let the segments wrap onto token-spaced rows
+       while keeping one row whenever they fit; each labelled segment stays a
+       single line. Geometry only: colours, type, padding and the segment set
+       are unchanged. */
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space-sm);
+
+    /* Inherited so each wrapped segment keeps its own label on one line
+       without a universal-child selector. */
+    white-space: nowrap;
+    padding: 8px 14px;
+    border-top: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: var(--text-2xs);
+}
+
+/* The palette footer help is a semantic <dl> of key/action pairs. Keep the
+   compact one-line painted layout and a visual separator between pairs. */
+.suite-palette-help {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2xs);
+    margin: 0;
+}
+
+.suite-palette-help dt,
+.suite-palette-help dd { margin: 0; }
+
+.suite-palette-help dd::after {
+    content: '·';
+    margin-left: var(--space-2xs);
+}
+.suite-palette-help dd:last-of-type::after { content: none; }
+
+/* Pointer trigger for the same `?` cheatsheet the key hints summarize. */
+.suite-palette-help-button {
+    align-self: center;
+    padding: 2px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-secondary, transparent);
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: var(--text-2xs);
+    cursor: pointer;
+}
+
+.suite-palette-help-button:focus-visible {
+    outline: var(--suite-focus-ring-size, 2px) solid var(--accent, #6366f1);
+    outline-offset: 2px;
+}
+
+/* ---------- Recent items quick switch (app picker) ---------- */
+
+.suite-app-picker-recent {
+    margin-bottom: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+}
+
+.suite-app-picker-section-label {
+    margin: 0 4px 8px;
+    color: var(--text-muted);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-semibold);
+    letter-spacing: var(--tracking-caps);
+    text-transform: uppercase;
+}
+
+.suite-app-picker-recent-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.suite-app-picker-recent-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-full);
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: var(--text-xs);
+    cursor: pointer;
+}
+
+.suite-app-picker-recent-item:hover {
+    border-color: var(--accent);
+    color: var(--accent-ink, var(--accent));
+}
+
+/* ---------- Keyboard shortcut cheatsheet ---------- */
+
+.suite-shortcuts-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal-backdrop, var(--z-modal));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-lg);
+    background: rgb(0 0 0 / 0.55);
+    backdrop-filter: blur(4px);
+}
+
+.suite-shortcuts-overlay.hidden { display: none; }
+
+.suite-shortcuts-panel {
+    width: min(560px, 100%);
+    max-height: 80vh;
+    overflow-y: auto;
+    padding: var(--space-lg);
+    border: 1px solid var(--border-strong, var(--border));
+    border-radius: var(--radius-lg);
+    background: var(--bg-elevated);
+    box-shadow: var(--shadow-pop, var(--shadow-elevated));
+}
+
+.suite-shortcuts-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-md);
+    margin-bottom: var(--space-md);
+}
+
+.suite-shortcuts-head h2 {
+    margin: 0;
+    font-size: var(--text-lg);
+}
+
+.suite-shortcuts-close {
+    width: 32px;
+    height: 32px;
+    border: 1px solid var(--border);
+    border-radius: var(--sq-sm);
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 1.25rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.suite-shortcuts-group { margin-bottom: var(--space-md); }
+
+.suite-shortcuts-group h3 {
+    margin: 0 0 var(--space-xs);
+    color: var(--text-muted);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-semibold);
+    letter-spacing: var(--tracking-caps);
+    text-transform: uppercase;
+}
+
+.suite-shortcuts-group dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    align-items: center;
+    gap: 8px var(--space-md);
+    margin: 0;
+}
+
+.suite-shortcuts-group dt,
+.suite-shortcuts-group dd {
+    margin: 0;
+    font-size: var(--text-sm);
+}
+
+.suite-shortcuts-group kbd {
+    padding: 3px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+}
+
+.suite-shortcuts-group dd { color: var(--text-secondary); }
+
+/* ---------- Screen-reader-only utilities ---------- */
+
+.suite-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* ---------- Chat context restoration hint ---------- */
+
+.suite-context-restore {
+    margin: 0;
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-full);
+    background: var(--accent-soft);
+    color: var(--text-secondary);
+    font-size: var(--text-2xs);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.suite-context-restore.hidden { display: none; }
+
+/* ---------- Tablet-width suite chrome ---------- */
+
+@media (width >= 561px) and (width <= 1024px) {
+    .suite-rail {
+        width: var(--suite-rail-width-tablet, 56px);
+        padding: var(--space-xs);
+    }
+
+    .suite-rail-item {
+        justify-content: center;
+        padding: 8px 4px;
+    }
+
+    .suite-rail-label { display: none; }
+
+    .suite-topbar {
+        flex-wrap: wrap;
+        gap: var(--space-sm) var(--space-md);
+        padding: 8px var(--space-md);
+    }
+
+    .suite-topbar-search {
+        flex: 1 1 100%;
+        max-width: none;
+    }
+
+    .suite-ribbon {
+        flex-wrap: wrap;
+        gap: var(--suite-ribbon-wrap-gap, 4px) 0;
+        padding: 6px var(--space-sm);
+    }
+
+    .suite-ribbon-group-right { margin-left: 0; }
+
+    .suite-app-picker {
+        width: min(520px, calc(100vw - 76px));
+    }
+
+    .suite-app-picker-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .suite-command-palette { top: 8vh; }
+}
+
+/* ---------- Keyboard focus visibility ---------- */
+
+/* Suite-scoped token lives beside the rules that consume it so the chrome
+   cannot drift from a global design token. */
+:root {
+    --suite-focus-ring-size: 2px;
+}
+
+.suite-rail-item:focus-visible,
+.suite-rail-brand:focus-visible,
+.suite-ribbon-btn:focus-visible,
+.suite-app-picker-app:focus-visible,
+.suite-app-picker-recent-item:focus-visible,
+.suite-settings-menu a:focus-visible,
+.suite-settings-menu button:focus-visible,
+.suite-palette-item:focus-visible,
+.suite-shortcuts-close:focus-visible {
+    outline: var(--suite-focus-ring-size) solid var(--accent);
+    outline-offset: 2px;
+}
+
+#suite-global-search:focus-visible,
+.suite-palette-input:focus-visible {
+    outline: var(--suite-focus-ring-size) solid var(--accent);
+    outline-offset: 1px;
+}
+
+.suite-command-palette:focus-within,
+.suite-app-picker:focus-within {
+    outline: var(--suite-focus-ring-size) solid var(--accent);
+    outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .suite-frame *,
+    .suite-frame *::before,
+    .suite-frame *::after {
+        transition: none !important;
+        animation: none !important;
+        scroll-behavior: auto !important;
+    }
+
+    .skeleton,
+    .suite-skeleton-tile .skeleton,
+    .suite-stage-skeleton {
+        animation: none !important;
+    }
+}
+
+/* ---------- Aggregated app status chip ---------- */
+
+.suite-status-chip {
+    display: inline-flex;
+    align-items: center;
+    max-width: 240px;
+    padding: 3px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-full);
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    font-size: var(--text-2xs);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.suite-status-chip.hidden { display: none; }
+.suite-status-chip[data-status='error'] { color: var(--error, var(--danger)); border-color: var(--error, var(--danger)); }
+.suite-status-chip[data-status='offline'] { color: var(--warning); border-color: var(--warning); }
+
+/* ---------- Narrow-width collapsible rail + compact ribbon ---------- */
+
+.suite-rail-toggle {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border: 1px solid var(--border);
+    border-radius: var(--sq-sm);
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 1.1rem;
+    cursor: pointer;
+}
+
+.suite-rail-toggle:focus-visible {
+    outline: var(--suite-focus-ring-size, 2px) solid var(--accent);
+    outline-offset: 2px;
+}
+
+@media (width <= 600px) {
+    .suite-rail-toggle { display: inline-flex; }
+    .suite-rail { transition: width var(--dur) ease, padding var(--dur) ease; }
+
+    .suite-frame.suite-rail-collapsed .suite-rail {
+        width: 0;
+        padding-inline: 0;
+        border-inline-end: 0;
+        overflow: hidden;
+    }
+
+    .suite-frame.suite-rail-collapsed .suite-rail-nav,
+    .suite-frame.suite-rail-collapsed .suite-rail-footer,
+    .suite-frame.suite-rail-collapsed .suite-rail-brand {
+        display: none;
+    }
+
+    .suite-topbar { gap: var(--space-sm); padding: 6px var(--space-sm); }
+    .suite-topbar-brand h1 { font-size: 0.95rem; }
+
+    .suite-ribbon {
+        flex-wrap: nowrap;
+        gap: 0;
+        padding: 4px var(--space-xs);
+        scrollbar-width: thin;
+    }
+
+    .suite-ribbon-group { padding: 0 8px; }
+    .suite-ribbon-label { display: none; }
+    .suite-ribbon-btn { min-height: 30px; padding: 0 8px; }
+    .suite-ribbon-btn span { display: none; }
+    .suite-ribbon-btn i { font-size: 1.05rem; }
+    .suite-ribbon-app { padding: 0 8px 0 2px; }
+    .suite-status-chip { max-width: 120px; }
+}
+
+/* ---------- Editable restore context + app-switch skeleton ---------- */
+
+.suite-context-restore-editable { cursor: pointer; }
+.suite-context-restore-editable:hover { border-color: var(--accent); color: var(--accent); }
+
+.suite-context-editor {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-full);
+    background: var(--bg-elevated);
+}
+
+.suite-context-editor-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+.suite-context-editor-input {
+    width: 150px;
+    padding: 3px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: var(--text-2xs);
+}
+
+.suite-context-editor button {
+    padding: 3px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: var(--text-2xs);
+    cursor: pointer;
+}
+
+.suite-context-editor-apply { color: var(--accent-ink) !important; }
+
+.suite-picker-loading {
+    position: absolute;
+    inset: 0;
+    padding: inherit;
+    background: var(--bg-elevated);
+}
+
+.suite-picker-loading .suite-app-picker-grid { opacity: 0.8; }
+
+.suite-skeleton-tile {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px;
+    border-radius: var(--radius-md);
+}
+
+.suite-skeleton-icon { width: 36px; height: 36px; flex: 0 0 auto; border-radius: var(--radius-md); }
+.suite-skeleton-copy { display: flex; flex-direction: column; gap: 6px; flex: 1 1 auto; }
+.suite-skeleton-line { display: block; height: 10px; width: 80%; border-radius: var(--radius-sm); }
+.suite-skeleton-line.short { width: 50%; }
+
+.suite-stage-loading {
+    position: absolute;
+    inset: 0;
+    z-index: var(--z-sticky);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--bg-primary) 88%, transparent);
+    pointer-events: none;
+}
+
+.suite-stage-skeleton {
+    width: min(420px, 70%);
+    height: 8px;
+    border-radius: var(--radius-full);
+}
+
+/* ---------- JS-applied app-picker loading state ---------- */
+
+/* `setPickerLoading()` in suite/shared/picker-skeleton.js toggles `.is-loading`
+   on the suite app picker while its `.suite-picker-loading` skeleton overlay
+   is present. The base picker rule uses a neutral `--border` boundary, so the
+   busy state had no distinct visual cue of its own. Deepen the boundary with
+   an existing design token; the overlay and its shimmer remain the primary
+   loading signal. */
+.suite-app-picker.is-loading {
+    border-color: var(--border-strong);
+}

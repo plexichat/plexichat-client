@@ -1,0 +1,164 @@
+/**
+ * Plexichat Grid and Layout Utilities
+ */
+
+/* ==================== App Container ====================
+   The shell is a flex column so in-flow chrome above it (the provisional
+   licence banner) takes its natural height and the app fills the rest of the
+   viewport. With a fixed `height: 100dvh` on the container the banner used to
+   push the shell past the viewport, and `overflow: hidden` then clipped the
+   bottom of the composer. `100dvh` keeps the shell matched to the visible
+   viewport when mobile browser chrome collapses. */
+.app-page {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    overflow: auto hidden;
+}
+
+.app-container {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+    height: auto;
+}
+
+/* ==================== Provisional License Banner ====================
+   Server-owned notice rendered by js/app.js when the backend runs on a
+   provisional/test licence. It is the first in-flow child of <body>, above
+   the shell, and is purely informational. */
+.provisional-license-banner {
+    position: relative;
+    z-index: var(--z-banner);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-sm);
+    flex: 0 0 auto;
+    padding: var(--space-sm) var(--space-md);
+    background: repeating-linear-gradient(
+        45deg,
+        #b45309,
+        #b45309 16px,
+        #92400e 16px,
+        #92400e 32px
+    );
+    color: #fff;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-bold);
+    letter-spacing: 0.04em;
+    text-align: center;
+    border-bottom: 2px solid #fbbf24;
+}
+
+.provisional-license-banner__text {
+    flex: 1 1 auto;
+}
+
+.provisional-license-banner__close {
+    flex: 0 0 auto;
+    padding: 0 var(--space-xs);
+    background: transparent;
+    border: none;
+    color: #fff;
+    font-size: var(--text-xl);
+    line-height: 1;
+    cursor: pointer;
+}
+
+.provisional-license-banner__close:hover {
+    color: #fbbf24;
+}
+
+/* ==================== Auth Page Layout ==================== */
+.auth-page {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100dvh;
+    background:
+        radial-gradient(1200px 600px at 70% -10%, rgb(var(--accent-rgb), 0.07), transparent 60%),
+        radial-gradient(900px 500px at 10% 110%, rgb(var(--accent-rgb), 0.05), transparent 55%),
+        var(--bg-primary);
+}
+
+.auth-container {
+    width: 100%;
+    max-width: 420px;
+    padding: 20px;
+}
+
+/* ==================== Settings Layout ==================== */
+.settings-page {
+    overflow: hidden;
+}
+
+.settings-container {
+    display: flex;
+    height: 100dvh;
+}
+
+.settings-layout {
+    display: flex;
+    gap: var(--space-lg);
+    min-height: 400px;
+}
+
+/* ==================== Server Settings Layout ==================== */
+.server-settings-layout {
+    display: flex;
+    height: 100%;
+}
+
+/* ==================== Flex Utilities ==================== */
+.flex {
+    display: flex;
+}
+
+.flex-col {
+    flex-direction: column;
+}
+
+.flex-1 {
+    flex: 1;
+}
+
+.items-center {
+    align-items: center;
+}
+
+.justify-center {
+    justify-content: center;
+}
+
+.justify-between {
+    justify-content: space-between;
+}
+
+.gap-sm {
+    gap: var(--space-sm);
+}
+
+.gap-md {
+    gap: var(--space-md);
+}
+
+.gap-lg {
+    gap: var(--space-lg);
+}
+
+/* ==================== JS-applied layout-mode body state ====================
+   src/js/ui/theme.js applyLayoutMode() and src/js/settings/utils.js
+   applyLayoutMode() put `.layout-<mode>` on <body> (layout-next /
+   layout-classic / layout-compact / layout-mobile) when the PlexiTheme bridge
+   is absent. None of those state classes had a matching rule anywhere in the
+   committed tree, so the fallback left the chosen layout mode with no shell
+   surface or ink of its own. Mirror the two theme tokens that already paint
+   the app chrome so every layout mode still renders a themed shell. */
+body.layout-next,
+body.layout-classic,
+body.layout-compact,
+body.layout-mobile {
+    background: var(--bg-primary);
+    color: var(--text-primary);
+}

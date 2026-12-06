@@ -1,0 +1,85 @@
+/**
+ * Plexichat Tooltip Components
+ */
+
+/* ==================== Custom Tooltip ==================== */
+.tooltip {
+    position: absolute;
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    padding: 6px 10px;
+    border-radius: var(--radius);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+    z-index: var(--z-tooltip);
+    box-shadow: var(--shadow-base);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity var(--transition);
+}
+
+.tooltip.visible {
+    opacity: 1;
+}
+
+/* ==================== Accessible tooltip system ====================
+   src/js/ui/tooltip.js:attachTooltip() appends a
+   <div class="pcx-tooltip pcx-tooltip--top|bottom" role="tooltip" hidden> to
+   <body>, computes viewport-relative left/top from getBoundingClientRect(),
+   writes them inline, and toggles `hidden` to show/hide. The `pcx-tooltip`
+   class had no rule anywhere in the cascade (only the legacy `.tooltip` did),
+   so the bubble was a static, unstyled block at the end of the document: the
+   inline offsets were ignored, there was no elevated surface and no stacking
+   above the app chrome. Give it a fixed, token-backed surface. `display` is
+   deliberately absent so the existing `hidden` toggle still applies UA
+   display:none. No markup, positioning logic or token values change. */
+.pcx-tooltip {
+    position: fixed;
+    z-index: var(--z-tooltip);
+    max-width: min(280px, calc(100vw - 16px));
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    box-shadow: var(--shadow-base);
+    font-size: var(--text-xs);
+    line-height: var(--leading-tight);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+}
+
+/* ==================== Placement carets ====================
+   tooltip.js:attachTooltip() writes
+     tooltip.className = `pcx-tooltip pcx-tooltip--${placement}`;
+   with placement 'top' or 'bottom'. resolveTooltipPosition() supplies the
+   viewport-clamped left/top inline, but neither placement modifier had a
+   rule, so the floating surface gave no cue about which trigger it belonged
+   to. A small token-backed caret on the anchor-facing edge ties the two
+   together. No markup, JS or token values change. */
+.pcx-tooltip--top::after,
+.pcx-tooltip--bottom::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    width: 6px;
+    height: 6px;
+    margin-left: -3px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    transform: rotate(45deg);
+}
+
+.pcx-tooltip--top::after {
+    bottom: -4px;
+    border-top: 0;
+    border-left: 0;
+}
+
+.pcx-tooltip--bottom::after {
+    top: -4px;
+    border-bottom: 0;
+    border-right: 0;
+}

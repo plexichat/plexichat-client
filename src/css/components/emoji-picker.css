@@ -1,0 +1,381 @@
+/**
+ * Plexichat Emoji Picker Components
+ */
+
+/* ==================== Emoji Picker ==================== */
+.emoji-picker {
+    position: fixed;
+    width: 320px;
+    max-width: calc(100vw - 20px);
+    max-height: 350px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--sq-lg);
+    corner-shape: var(--corner-smoothing);
+    box-shadow: var(--shadow-menu);
+    z-index: var(--z-context-menu);
+    overflow: hidden;
+    transform-origin: bottom left;
+    animation: emoji-pop var(--dur) var(--ease-spring);
+}
+
+@keyframes emoji-pop {
+    from {
+        opacity: 0;
+        transform: scale(0.94) translateY(6px);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.emoji-picker.hidden {
+    display: none;
+}
+
+/* ==================== Emoji Picker Tabs ====================
+   Segmented pill control for category switching. */
+.emoji-picker-header {
+    border-bottom: 1px solid var(--border);
+    padding: 8px;
+}
+
+.emoji-picker-tabs {
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    background: var(--bg-tertiary);
+    border-radius: var(--sq-sm);
+    corner-shape: var(--corner-smoothing);
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.emoji-picker-tabs::-webkit-scrollbar {
+    display: none;
+}
+
+.emoji-tab {
+    flex: 1 1 0;
+    min-width: 30px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: var(--text-base);
+    color: var(--text-muted);
+    border-radius: calc(var(--sq-sm) - 3px);
+    corner-shape: var(--corner-smoothing);
+    transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-spring);
+}
+
+.emoji-tab i.ph {
+    font-size: var(--text-base);
+}
+
+.emoji-tab:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.emoji-tab:active {
+    transform: scale(0.94);
+}
+
+/* WCAG 1.4.1 (Use of Color): in the normal theme the selected category/pack
+   tab was marked only by its --bg-elevated fill, its accent ink and the
+   --shadow-xs depth - all colour/depth cues, so a greyscale or colour-blind
+   reader could not pick the active tab out of the icon-only strip
+   (aria-selected only helps assistive tech, and the forced-colors redraw
+   below only applies in High Contrast). Add an inset bottom bar as a shape
+   cue, as .voice-btn.active does: currentColor follows the tab's accent ink
+   and an inset shadow is layout-neutral, so the 32px tab geometry and every
+   existing colour token stay exactly as authored. */
+.emoji-tab.active {
+    background: var(--bg-elevated);
+    color: var(--accent);
+    box-shadow: var(--shadow-xs), inset 0 -2px 0 currentcolor;
+}
+
+/* Windows High Contrast / `forced-colors: active`: the selected emoji/sticker
+   picker tab is marked only by an author background (`--bg-elevated`) and a
+   subtle `box-shadow` - there is no real border (the base rule has none).
+   forced-colors collapses author backgrounds to the system Canvas colour and
+   strips box-shadows, so the active tab becomes identical to its siblings and
+   the selected category disappears. Redraw it with the Highlight / HighlightText
+   system colours plus a CanvasText bottom edge so the state stays
+   distinguishable, leaving the normal theme untouched. */
+@media (forced-colors: active) {
+    .emoji-tab.active {
+        background: Highlight;
+        color: HighlightText;
+        border-bottom: 2px solid CanvasText;
+    }
+}
+
+/* Keyboard focus for the segmented category tabs. In ui/pickers.js each
+   `.emoji-tab` is a focusable custom control (role="tab", roving tabindex)
+   whose pointer affordance is the `:hover` background/colour tint and
+   `cursor: pointer`. There was no component-level `:focus-visible` rule of
+   its own, so the token-backed layered ring used by the other button-like
+   controls was absent here. `box-shadow: var(--focus-ring)` is
+   layout-neutral (the 32px tab and the tab strip keep their geometry);
+   `outline: none` overrides the normal-theme global outline at this
+   specificity, while the global forced-colors `:focus-visible` rule
+   (!important, CanvasText) still wins once box-shadows are stripped. */
+.emoji-tab:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
+/* ==================== Emoji Grid ==================== */
+#emoji-grid {
+    max-height: 300px;
+    overflow-y: auto;
+    padding: var(--space-sm);
+    contain: layout paint;
+}
+
+.emoji-grid {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 4px;
+    max-height: 200px;
+    overflow-y: auto;
+    contain: layout paint;
+}
+
+/* ==================== Emoji Category ==================== */
+.emoji-category {
+    margin-bottom: var(--space-md);
+}
+
+.emoji-category:last-child {
+    margin-bottom: 0;
+}
+
+.emoji-category-title {
+    position: sticky;
+    top: calc(-1 * var(--space-sm));
+    z-index: 1;
+    font-size: var(--text-2xs);
+    font-weight: 700;
+    letter-spacing: var(--tracking-caps);
+    text-transform: uppercase;
+    color: var(--text-muted);
+    background: var(--bg-elevated);
+    padding: 6px 8px;
+    margin: 0 0 6px;
+    border-bottom: 1px solid var(--border);
+}
+
+.emoji-category-grid {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 2px;
+    padding: 0 2px;
+}
+
+/* ==================== Emoji Item ==================== */
+.emoji-item {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    font-size: var(--text-2xl);
+    border-radius: var(--sq-sm);
+    corner-shape: var(--corner-smoothing);
+    cursor: pointer;
+    transition: background var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), transform var(--dur) var(--ease-spring);
+}
+
+/* The picker clips with `overflow: hidden` and its grid scrolls under
+   `overflow-y: auto` + `contain: layout paint`; scaling the tile on hover
+   pushed edge/corner glyphs past the clip and made the hovered emoji
+   unreadable. Keep the emphasis with an inset ring that stays inside the
+   36px tile. The press scale shrinks, so it never clips. */
+.emoji-item:hover {
+    background: var(--surface-selected);
+    box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.emoji-item:active {
+    transform: scale(0.92);
+}
+
+/* Keyboard focus for the emoji grid tiles. In ui/pickers.js each `.emoji-item`
+   is a focusable custom control (role="button", roving tabindex) whose pointer
+   affordance is the `:hover` background plus inset ring and `cursor: pointer`.
+   There was no component-level `:focus-visible` rule, so the token-backed
+   layered ring used by the other button-like controls was absent.
+   `box-shadow: var(--focus-ring)` is layout-neutral (the 36px tile keeps its
+   geometry); `outline: none` overrides the normal-theme global outline at this
+   specificity, while the global forced-colors `:focus-visible` rule
+   (!important, CanvasText) still wins once box-shadows are stripped. */
+.emoji-item:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
+
+.emoji-item.custom-emoji img {
+    width: 28px;
+    height: 28px;
+    object-fit: contain;
+}
+
+/* ==================== Emoji Empty ==================== */
+.emoji-empty {
+    grid-column: 1 / -1;
+    padding: var(--space-lg) var(--space-md);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    text-align: center;
+}
+
+/* ==================== Custom Emoji ==================== */
+.custom-emoji {
+    width: 28px;
+    height: 28px;
+    object-fit: contain;
+    vertical-align: middle;
+    display: inline-block;
+}
+
+.custom-emoji.inline {
+    width: 1.5em;
+    height: 1.5em;
+    margin: -0.15em 0.05em;
+}
+
+.custom-emoji.animated:hover {
+    animation: emoji-bounce 0.3s ease;
+}
+
+@keyframes emoji-bounce {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.2); }
+}
+
+/* ==================== Emoji Management ==================== */
+.emoji-management {
+    padding: var(--space-md);
+}
+
+.emoji-upload-zone {
+    border: 2px dashed var(--border);
+    border-radius: var(--sq);
+    corner-shape: var(--corner-smoothing);
+    padding: var(--space-8);
+    text-align: center;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.emoji-upload-zone:hover,
+.emoji-upload-zone.dragover {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.emoji-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+    gap: 12px;
+    margin-top: var(--space-md);
+}
+
+.emoji-list-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 12px;
+    background: var(--bg-tertiary);
+    border-radius: var(--sq-sm);
+    corner-shape: var(--corner-smoothing);
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.emoji-list-item:hover {
+    background: var(--bg-hover);
+}
+
+.emoji-list-item img {
+    width: 48px;
+    height: 48px;
+    object-fit: contain;
+    margin-bottom: var(--space-sm);
+}
+
+.emoji-list-item .emoji-name {
+    font-size: var(--text-2xs);
+    color: var(--text-secondary);
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+    max-width: 100%;
+}
+
+/* ==================== Sticker Picker Overrides ==================== */
+.sticker-grid-layout {
+    grid-template-columns: repeat(3, 1fr) !important;
+    gap: 8px !important;
+    padding: 8px;
+}
+
+.sticker-item:hover {
+    background: var(--surface-selected);
+    border-radius: var(--sq-sm);
+    corner-shape: var(--corner-smoothing);
+}
+
+/* Keyboard focus for the sticker-grid tiles. In ui/pickers.js each
+   `.sticker-item` is a focusable custom control (role="button", roving
+   tabindex) whose pointer affordance is the `:hover` background tint,
+   the `title` tooltip and an inline `cursor: pointer`. This class had no
+   component-level `:focus-visible` rule of its own (unlike its `.emoji-tab`
+   and `.emoji-item` siblings), so the token-backed layered ring was absent.
+   `box-shadow: var(--focus-ring)` is layout-neutral (the 80px tile and the
+   grid keep their geometry); `outline: none` overrides the normal-theme
+   global outline at this specificity, while the global forced-colors
+   `:focus-visible` rule (!important, CanvasText) still wins once box-shadows
+   are stripped. */
+.sticker-item:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
+
+/* ==================== Emoji-list empty state ==================== */
+
+/* loadServerEmoji() paints the "No custom emoji yet" state as a bare `.empty`
+   div. `.emoji-list` is an auto-fill minmax(80px, 1fr) grid, so with no rule of
+   its own the message was squeezed into a single 80px track in bare default
+   ink. Give it a full-width row and the same token-backed muted ink / centred
+   padding used by the picker's other empty state; no existing rule changes. */
+.emoji-list .empty {
+    grid-column: 1 / -1;
+    padding: var(--space-lg) var(--space-md);
+    color: var(--text-muted);
+    text-align: center;
+}
+
+/* ==================== Reduced motion ==================== */
+
+/* `.emoji-picker` is a transient, non-essential popover whose only motion is
+   the one-shot `emoji-pop` slide/fade. The comparable context-menu, palette
+   and dialog entrances (components/context-menu.css, components/palette-core.css
+   and components/modals.css) already carry local prefers-reduced-motion guards,
+   but this popover did not. Cancel just that entrance: the keyframe `to` frame
+   is the authored resting style, so every paint and geometry declaration on
+   the picker stays exactly as authored. */
+@media (prefers-reduced-motion: reduce) {
+    .emoji-picker {
+        animation: none;
+    }
+}

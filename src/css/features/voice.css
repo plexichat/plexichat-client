@@ -1,0 +1,425 @@
+/**
+ * Plexichat Voice Feature Styles
+ */
+
+/* Voice panel styles are in layout/user-panel.css */
+
+/* This file contains additional voice-specific styles */
+
+/* ==================== Video Layout Controls ==================== */
+.voice-video-container.grid-layout {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 8px;
+}
+
+.voice-video-container.list-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.voice-video-container .voice-video-controls {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    display: flex;
+    gap: 4px;
+    z-index: 10;
+}
+
+.voice-video-container .voice-video-controls button {
+    width: 28px;
+    height: 28px;
+    border: none;
+    border-radius: 4px;
+    background: rgb(0,0,0,0.5);
+    color: #fff;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.voice-video-container .voice-video-controls button:hover {
+    background: rgb(0,0,0,0.8);
+}
+
+/* ==================== Search Modal ==================== */
+.search-container {
+    min-height: 200px;
+}
+
+.search-results {
+    max-height: 400px;
+    overflow-y: auto;
+    margin-top: var(--space-md);
+}
+
+.search-result {
+    padding: 12px;
+    border-radius: var(--radius);
+    cursor: pointer;
+    transition: var(--transition);
+    border-bottom: 1px solid var(--border);
+}
+
+.search-result:last-child {
+    border-bottom: none;
+}
+
+.search-result:hover {
+    background: var(--bg-hover);
+}
+
+.search-result-header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    margin-bottom: 4px;
+}
+
+.search-author {
+    font-weight: 600;
+    color: var(--text-primary);
+    font-size: 0.8125rem;
+
+    /* Message-search author names are user-supplied handles that can be one
+       unbroken token. As a flex child with the default min-width:auto the
+       handle's min-content width widened .search-result-header past the 90vw
+       modal, pushing the .search-meta / .search-time siblings into horizontal
+       overflow and clipping them at ~320px (WCAG 1.4.10). Let the name shrink
+       and ellipsize inside the existing row; the timestamp, metadata, gap,
+       alignment and ink tokens stay untouched. Geometry only. */
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.search-time {
+    font-size: var(--text-2xs);
+    color: var(--text-muted);
+}
+
+.search-content {
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
+
+.search-highlight {
+    /* A subtle warning tint over the surface keeps the mark distinct while
+       --text-primary stays readable on it in both themes (WCAG AA: ~5.2:1
+       dark / ~9.7:1 light). The old solid --warning fill with --bg-primary
+       ink dropped to ~2.4:1 in the light theme. */
+    background: color-mix(in srgb, var(--warning) 18%, var(--bg-primary));
+    color: var(--text-primary);
+    padding: 0 2px;
+    border-radius: 2px;
+}
+
+/* ==================== Pinned Messages ==================== */
+.pinned-messages-list {
+    max-height: 400px;
+    overflow-y: auto;
+}
+
+.pinned-message {
+    padding: 12px;
+    background: var(--bg-primary);
+    border-radius: var(--radius);
+    margin-bottom: var(--space-sm);
+}
+
+.pinned-message:last-child {
+    margin-bottom: 0;
+}
+
+.pinned-message-header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    margin-bottom: 6px;
+}
+
+.pinned-author {
+    font-weight: 600;
+    color: var(--text-primary);
+    font-size: 0.8125rem;
+
+    /* WCAG 1.4.10: author_username is server-controlled and is typically one
+       unbreakable token. As a flex child of `.pinned-message-header` its
+       default `min-width: auto` kept that whole token as the row's min-content
+       width, widening the header past `.modal-content` (which clips paint via
+       `contain: paint`) and pushing the sibling `.pinned-time` off the visible
+       area at the 320px CSS width produced by 400% zoom. Let the author shrink
+       and give the token a wrap opportunity, and pin the timestamp so it stays
+       in the row. Geometry only -- colours, type and spacing are untouched. */
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.pinned-time {
+    font-size: var(--text-2xs);
+    color: var(--text-muted);
+    flex-shrink: 0;
+}
+
+.pinned-content {
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    margin-bottom: 10px;
+    overflow-wrap: break-word;
+}
+
+.pinned-actions {
+    display: flex;
+    gap: var(--space-sm);
+}
+
+.pinned-actions .btn {
+    font-size: var(--text-2xs);
+    padding: 4px 10px;
+}
+
+/* --- Global Search Enhancements (core search bridge) --- */
+.search-modal-content .search-scope {
+    display: flex;
+
+    /* Three scope chips exceed the modal's content box on a narrow viewport
+       (90vw minus the 24px gutters). Without wrapping, the nowrap row forces
+       the modal's computed overflow-x:auto into a horizontal scrollbar. Let
+       the chips wrap onto a second line instead — same pattern as the theme
+       and accent chip rows. */
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: var(--space-sm);
+}
+
+.search-modal-content .scope-btn {
+    padding: 4px 10px;
+    border-radius: 16px;
+    border: 1px solid var(--border);
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    cursor: pointer;
+}
+
+.search-modal-content .scope-btn.active {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+}
+
+/* WCAG 1.4.1: the selected search-scope filter chip was marked only by its
+   accent fill / ink / border colour - the three chip labels ("This channel",
+   "This server", "Everywhere") stay identical whether selected or not, so a
+   greyscale or colour-blind reader could not tell which scope was active.
+   Add a small check glyph using existing tokens; leave every colour intact. */
+.search-modal-content .scope-btn.active::before {
+    content: "\f33e";
+    font-family: Phosphor, sans-serif;
+    margin-right: 4px;
+    color: var(--color-primary-contrast);
+}
+
+.search-modal-content .search-input-group {
+    position: relative;
+}
+
+/* Labelled clear affordance for the message-search input. The field is a
+   full-width .form-group input, so park the button at its right edge and
+   reserve room in the padding. .icon-btn sets display:inline-flex, which
+   outranks the UA [hidden] rule, so hide the button explicitly while empty. */
+.search-modal-content .search-input-group input {
+    padding-right: 40px;
+}
+
+.search-modal-content .search-clear {
+    position: absolute;
+    top: 50%;
+    right: 8px;
+    transform: translateY(-50%);
+}
+
+.search-modal-content .search-clear[hidden] {
+    display: none;
+}
+
+.search-modal-content .search-suggestions {
+    position: absolute;
+    top: 100%;
+    left: 0; right: 0;
+    background: var(--bg-primary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-top: 4px;
+    z-index: 5;
+    max-height: 160px;
+    overflow-y: auto;
+    box-shadow: var(--shadow);
+}
+.search-modal-content .search-suggestions.hidden { display: none; }
+
+.search-modal-content .sugg-item {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 6px 10px;
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: var(--text-xs);
+}
+
+.search-modal-content .sugg-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+.search-modal-content .search-hint {
+    font-size: var(--text-2xs);
+    color: var(--text-muted);
+    margin-top: 6px;
+}
+
+.search-modal-content .search-hint code {
+    background: var(--bg-secondary);
+    padding: 1px 4px;
+    border-radius: 3px;
+    font-size: var(--text-2xs);
+}
+
+.search-modal-content .search-meta {
+    font-size: var(--text-2xs);
+    color: var(--text-muted);
+    margin-left: auto;
+}
+
+.search-modal-content .search-score {
+    font-size: var(--text-2xs);
+    color: var(--text-muted);
+    margin-top: 4px;
+}
+
+.search-backend-badge { font-size: var(--text-2xs); padding: 2px 6px; border-radius: 10px; background: var(--bg-secondary); color: var(--text-muted); margin-left: 8px; }
+
+.search-backend-badge.low { background: #1a3a2a; color: #6ee7b7; border: 1px solid #065f46; }
+
+.search-backend-badge.high { background: #2a1a3a; color: #c4b5fd; border: 1px solid #5b21b6; }
+
+.search-health-note { font-size: var(--text-2xs); color: var(--text-muted); background: var(--bg-secondary); padding: 6px 8px; border-radius: 6px; margin-top: 6px; }
+
+.search-health-note.hidden { display: none; }
+
+/* Message-search failure state. The error branch in
+   src/js/modules/messages/message-ui.js paints "Search is unavailable" with
+   the shared `.empty-state` layout, so without this modifier its muted ink
+   read exactly like the ordinary "No messages found." empty state -- a failed
+   backend was visually indistinguishable from zero results. Themed error ink
+   and a quiet, token-backed error surface; the shared layout is untouched. */
+.search-error-state {
+    border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--border));
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--danger) 6%, transparent);
+}
+
+.search-error-state p {
+    color: var(--danger);
+}
+
+/* ==================== Voice recorder status row (composer) ============ */
+
+/* showVoiceRecorder() (src/js/features/voice/index.js) appends this panel to
+   #message-input-container. Its five classes had no CSS rule anywhere: the
+   `.voice-rec-dot` span had no box at all (so the recording state was
+   invisible) and the timer / Cancel / Send controls stacked without any
+   alignment or token spacing. Give the row a token-backed surface and a
+   single-line layout so the recording state and its controls read as one
+   status bar. */
+.voice-recorder-panel {
+    padding: var(--space-2) var(--message-padding-left, var(--space-4));
+    border-top: 1px solid var(--border);
+    background: var(--bg-secondary);
+}
+
+.voice-recorder-inner {
+    /* WCAG 1.4.10 reflow: showVoiceRecorder() mounts two labelled segments in
+       this one flex row -- the recording-state group (live dot + timer) and
+       the Cancel/Send action cluster pinned right with `margin-left: auto`.
+       The composer narrows at 320px / 200% zoom; with a fixed `gap` and no
+       wrapping the action cluster could not stack beneath the state, so the
+       buttons lost alignment and were pushed out of view. Let the segments
+       wrap onto token-spaced rows while keeping one row whenever they fit;
+       each labelled segment stays a single line. Geometry only: colours,
+       type, padding and the segment set are unchanged. */
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space-3);
+    min-width: 0;
+}
+
+.voice-recorder-status {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+}
+
+.voice-rec-dot {
+    width: 10px;
+    height: 10px;
+    flex: 0 0 auto;
+    border-radius: var(--radius-full);
+    background: var(--danger);
+}
+
+.voice-recorder-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-left: auto;
+}
+
+/* Keep each labelled segment atomic while the row wraps (geometry only). */
+.voice-recorder-status,
+.voice-recorder-actions > * {
+    white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+    /* Author backgrounds collapse in forced-colors; keep the live dot visible
+       with a system-colour fill and a CanvasText edge (cf. `.recording-dot`). */
+    .voice-rec-dot {
+        background: Highlight;
+        border: 1px solid CanvasText;
+    }
+}
+
+
+/* ==================== Voice connection-quality states (theme tokens) ====== */
+
+/* `_updateParticipantQuality()` (src/js/voice/ui.js) paints each peer's
+   connection quality by writing bare CSS colour keywords -- `green`, `yellow`,
+   `red` -- straight into the dot's inline style, and the initial local/remote
+   participant rows in src/js/voice/media.js mount with `style="background:green"`.
+   `green` (#008000) is about 2.4:1 on the voice panel surface, under the 3:1
+   WCAG 1.4.11 non-text floor, and none of the three buckets tracks the active
+   theme. Bind every announced quality state (the `aria-label` the renderer
+   already keeps in sync with the bucket) to the existing success / warning /
+   danger tokens. `!important` is needed only to outrank the renderer's inline
+   fill; no JS, markup, geometry or other voice surface is changed. */
+.voice-quality-dot[aria-label="Connection quality: Good"] {
+    background: var(--success) !important;
+}
+
+.voice-quality-dot[aria-label="Connection quality: Fair"] {
+    background: var(--warning) !important;
+}
+
+.voice-quality-dot[aria-label="Connection quality: Poor"] {
+    background: var(--danger) !important;
+}
