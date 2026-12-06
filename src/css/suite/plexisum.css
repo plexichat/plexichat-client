@@ -1316,13 +1316,20 @@
     white-space: nowrap;
 }
 
-.plexisum-local-table th {
+/* Only the column-header band is pinned to the top. The row-number gutter
+   cells are `th` too, so the old `.plexisum-local-table th` rule also gave
+   them `top: 0`: while scrolling they piled up on the top edge and painted
+   over the header row (the corner showed the last pinned row number). Scope
+   the vertical pin to thead and layer the three sticky surfaces explicitly:
+   gutter (1) < header band (2) < corner (3), since the corner is pinned on
+   both axes and is otherwise covered by whichever neighbour scrolls past. */
+.plexisum-local-table thead th {
     position: sticky;
     top: 0;
     background: var(--bg-elevated);
     color: var(--text-secondary);
     font-weight: 600;
-    z-index: 1;
+    z-index: 2;
 }
 
 .plexisum-local-corner,
@@ -1333,7 +1340,12 @@
     color: var(--text-muted);
     min-width: 44px;
     text-align: center;
+    font-weight: 600;
     z-index: 1;
+}
+
+.plexisum-local-table thead .plexisum-local-corner {
+    z-index: 3;
 }
 
 .plexisum-local-table td.is-selected {
