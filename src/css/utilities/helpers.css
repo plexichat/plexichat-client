@@ -114,8 +114,12 @@
 .error-code {
     font-size: 8rem;
     font-weight: bold;
-    color: var(--accent, #6366f1);
-    text-shadow: 0 0 20px color-mix(in srgb, var(--accent) 30%, transparent);
+    /* --accent-ink, not the raw --accent: dark themes use the accent as-is,
+       but the light theme keeps a light accent on a near-white page, where
+       this 8rem code sat at ~1.7:1 -- below AA's 3:1 for large text. The ink
+       token deepens the accent for light surfaces. */
+    color: var(--accent-ink);
+    text-shadow: 0 0 20px color-mix(in srgb, var(--accent-ink) 30%, transparent);
     margin-bottom: 1rem;
 }
 
