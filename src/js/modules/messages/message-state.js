@@ -329,36 +329,36 @@ window.MessageState = window.MessageState || (function() {
             // 1) Instant paint. Prefer the in-memory copy warmed by prefetch, then
             //    fall back to the IndexedDB cache. This makes channel switches feel
             //    instant even while the fresh network fetch is still in flight.
-            let painted = false;
+            const list = (typeof document !== 'undefined') && document.getElementById('messages-list');
             if ((AppState.messages[cid] || []).length > 0) {
                 if (isCurrent()) {
                     renderCallback(cid);
                     this._setupScrollBack(cid);
                     applyScroll();
                 }
-                painted = true;
-            } else if (typeof getCachedMessages === 'function') {
-                const cached = await getCachedMessages(cid);
-                if (cached.length > 0) {
-                    AppState.messages[cid] = cached;
-                    if (isCurrent()) {
-                        renderCallback(cid);
-                        this._setupScrollBack(cid);
-                        applyScroll();
-                    }
-                    painted = true;
-                }
-            }
-
-            const list = (typeof document !== 'undefined') && document.getElementById('messages-list');
-            if (!painted && isCurrent()) {
-                // Nothing cached yet: show skeleton while we fetch. The
-                // shimmer is purely visual, so mark the shared list busy for
-                // assistive tech until the network fetch settles.
-                if (list) {
+            } else {
+                // Nothing in memory: paint the skeleton BEFORE awaiting the
+                // cache. The IndexedDB read is async, and leaving the outgoing
+                // channel's rows on screen under the newly selected channel
+                // flashes the wrong conversation until it resolves. A cache
+                // hit repaints over the skeleton below. The shimmer is purely
+                // visual, so mark the shared list busy for assistive tech
+                // until the network fetch settles.
+                if (isCurrent() && list) {
                     list.setAttribute?.('aria-busy', 'true');
                     if (typeof renderSkeletonMessages === 'function') {
                         setSafeInnerHtml(list, renderSkeletonMessages(8));
+                    }
+                }
+                if (typeof getCachedMessages === 'function') {
+                    const cached = await getCachedMessages(cid);
+                    if (cached.length > 0) {
+                        AppState.messages[cid] = cached;
+                        if (isCurrent()) {
+                            renderCallback(cid);
+                            this._setupScrollBack(cid);
+                            applyScroll();
+                        }
                     }
                 }
             }
