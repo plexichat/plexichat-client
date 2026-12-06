@@ -973,7 +973,14 @@ function openServerSettings(server) {
                 
                 const result = await PlexiAPI.createEmoji(serverId, name, file);
                 if (result.error) {
-                    window.showToast(`Failed to upload ${file.name}: ${result.error.message}`, 'error');
+                    // A toast alone is transient and not associated with the
+                    // picker. Mirror the size check above: flag the hidden
+                    // input, link + announce the inline error and focus the
+                    // visible button that proxies it.
+                    const message = `Failed to upload ${file.name}: ${result.error.message || 'request failed'}`;
+                    flagFieldError('emoji-upload-input', 'emoji-upload-error', message);
+                    modal.querySelector('#upload-emoji-btn')?.focus();
+                    window.showToast(message, 'error');
                 } else {
                     window.showToast(`Emoji :${name}: uploaded!`, 'success');
                 }
