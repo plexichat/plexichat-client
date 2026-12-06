@@ -64,6 +64,10 @@ import {
   shouldReloadChannelSettings,
 } from './channel-settings-draft.js';
 
+import {
+  didChannelSettingsSave,
+} from './channel-settings-save.js';
+
 /** True when the user asked the OS to minimise non-essential motion. */
 function prefersReducedMotion() {
   return typeof window !== 'undefined'
@@ -938,12 +942,25 @@ function openServerSettings(server) {
             // an empty select value means "None".
             payload.system_channel_id = systemChannelId ? String(systemChannelId) : '0';
 
-            const result = await updateServer(serverId, payload);
-            if (result) {
-                window.showToast('Channel settings saved', 'success');
-                // The saved values are the new baseline; force the next
-                // entry to reload instead of treating them as a draft.
-                delete modal.dataset.channelsLoadedFor;
+            try {
+                const result = await updateServer(serverId, payload);
+                // updateServer resolves to {error} for a refused save; the old
+                // `if (result)` toasted success anyway and dropped the saved
+                // baseline, so the rejected values looked saved until the next
+                // tab entry silently reloaded them.
+                if (didChannelSettingsSave(result)) {
+                    window.showToast('Channel settings saved', 'success');
+                    // The saved values are the new baseline; force the next
+                    // entry to reload instead of treating them as a draft.
+                    delete modal.dataset.channelsLoadedFor;
+                } else {
+                    window.showToast('Failed to save channel settings: ' + (result?.error?.message || 'request failed'), 'error');
+                }
+            } catch (err) {
+                // request() throws on a transport failure; without this the
+                // click handler rejected and the user saw no feedback at all.
+                const reason = typeof err?.message === 'string' ? err.message.trim() : '';
+                window.showToast('Failed to save channel settings: ' + (reason || 'request failed'), 'error');
             }
         });
         
