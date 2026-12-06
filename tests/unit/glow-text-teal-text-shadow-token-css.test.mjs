@@ -48,8 +48,10 @@ test('glow text shadow keeps its geometry and alpha but follows the accent token
 
 test('the token expression matches the established error-code ink glow', () => {
     const errorCode = ruleFor(helpersCss, '.error-code');
+    // Both use the documented token-backed glow; .error-code glows with the
+    // deeper link-ink token because its light-theme contrast needs it.
     assert.match(errorCode,
-        /text-shadow:\s*0 0 20px color-mix\(\s*in srgb,\s*var\(--accent\)\s+30%,\s*transparent\s*\)\s*;/,
+        /text-shadow:\s*0 0 20px color-mix\(\s*in srgb,\s*var\(--accent-ink\)\s+30%,\s*transparent\s*\)\s*;/,
         'reuse the documented token-backed text-shadow form');
 });
 
