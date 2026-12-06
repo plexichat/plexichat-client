@@ -75,13 +75,13 @@ test('password-strength requirements expose meter semantics with a live scalar v
     'a text status accompanies the scalar value');
 
   // Partially strong: length + lowercase only -> 2 of 5.
-  type(win, 'abcdefgh');
+  type(win, 'abcdefghijkl');
   assert.equal(satisfiedCount(win), 2);
   assert.equal(meter.getAttribute('aria-valuenow'), '2', 'scalar follows satisfied requirement count');
   assert.equal(meter.getAttribute('aria-valuetext'), '2 of 5 password requirements met');
 
   // Fully strong -> 5 of 5.
-  type(win, 'Abcdef1!');
+  type(win, 'Abcdef12345!');
   assert.equal(satisfiedCount(win), 5);
   assert.equal(meter.getAttribute('aria-valuenow'), '5');
   assert.equal(meter.getAttribute('aria-valuetext'), '5 of 5 password requirements met');
