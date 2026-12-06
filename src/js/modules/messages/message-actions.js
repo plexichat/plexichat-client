@@ -445,7 +445,7 @@ const MessageActions = {
             modal = document.createElement("div");
             modal.id = "report-message-modal";
             modal.className = "modal";
-            modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content"><div class="modal-header"><h2>Report Message</h2><button class="close-btn" data-close aria-label="${escapeAttribute(reportMessageCloseLabel())}" title="${escapeAttribute(reportMessageCloseLabel())}">&times;</button></div><div class="modal-body"><p style="color:var(--text-muted);margin-bottom:16px;">Report this message for violating community guidelines.</p><div class="report-message-preview"><div class="report-preview-author"></div><div class="report-preview-content" role="region" aria-label="Reported message preview" tabindex="0"></div></div><div class="form-group"><label for="report-msg-category">Category</label><select id="report-msg-category" class="form-input"><option value="harassment">Harassment</option><option value="hate_speech">Hate Speech</option><option value="threats">Threats</option><option value="spam">Spam</option><option value="inappropriate">Inappropriate</option><option value="illegal">Illegal</option><option value="impersonation">Impersonation</option><option value="other">Other</option></select></div><div class="form-group"><label for="report-msg-reason">Reason</label><input type="text" id="report-msg-reason" class="form-input" maxlength="500"></div><div class="form-group"><label for="report-msg-details">Additional Details</label><textarea id="report-msg-details" class="form-input" rows="3"></textarea></div></div><div class="modal-actions"><button class="btn btn-secondary" data-close>Cancel</button><button class="btn btn-danger" id="submit-msg-report-btn">Submit Report</button></div></div>`;
+            modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content"><div class="modal-header"><h2>Report Message</h2><button class="close-btn" data-close aria-label="${escapeAttribute(reportMessageCloseLabel())}" title="${escapeAttribute(reportMessageCloseLabel())}">&times;</button></div><div class="modal-body"><p style="color:var(--text-muted);margin-bottom:16px;">Report this message for violating community guidelines.</p><div class="report-message-preview"><div class="report-preview-author"></div><div class="report-preview-content" role="region" aria-label="Reported message preview" tabindex="0"></div></div><div class="form-group"><label for="report-msg-category">Category</label><select id="report-msg-category" class="form-input"><option value="" disabled selected>Select a category…</option><option value="harassment">Harassment</option><option value="hate_speech">Hate Speech</option><option value="threats">Threats</option><option value="spam">Spam</option><option value="inappropriate">Inappropriate</option><option value="illegal">Illegal</option><option value="impersonation">Impersonation</option><option value="other">Other</option></select></div><div class="form-group"><label for="report-msg-reason">Reason</label><input type="text" id="report-msg-reason" class="form-input" maxlength="500"></div><div class="form-group"><label for="report-msg-details">Additional Details</label><textarea id="report-msg-details" class="form-input" rows="3"></textarea></div></div><div class="modal-actions"><button class="btn btn-secondary" data-close>Cancel</button><button class="btn btn-danger" id="submit-msg-report-btn">Submit Report</button></div></div>`;
             document.body.appendChild(modal);
             modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
             modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => modal.classList.add("hidden")));
@@ -456,6 +456,13 @@ const MessageActions = {
         modal.dataset.channelId = AppState.currentChannel?.id || "";
         modal.dataset.serverId = AppState.currentServer?.id || "";
         modal.dataset.authorId = message.author_id;
+        // Start with no category chosen on every open. The select used to
+        // keep whatever category was chosen for the last reported message,
+        // and its first option (Harassment) was the silent default, so a
+        // report could be filed under an accusation the user never picked.
+        const categoryEl = modal.querySelector("#report-msg-category");
+        categoryEl.value = "";
+        categoryEl.removeAttribute("aria-invalid");
         document.getElementById("submit-msg-report-btn").onclick = () => this.submitMessageReport(modal);
         modal.classList.remove("hidden");
         // The "Report Message" context-menu action opens this dialog appended
@@ -468,8 +475,10 @@ const MessageActions = {
 
     async submitMessageReport(modal) {
         const mid = modal.dataset.messageId, cid = modal.dataset.channelId, sid = modal.dataset.serverId || null;
-        const cat = document.getElementById("report-msg-category").value, reason = document.getElementById("report-msg-reason").value.trim(), det = document.getElementById("report-msg-details").value.trim();
+        const catEl = document.getElementById("report-msg-category"), cat = catEl.value, reason = document.getElementById("report-msg-reason").value.trim(), det = document.getElementById("report-msg-details").value.trim();
         if (!reason) { if (typeof showToast === 'function') window.showToast("Please provide a reason", "error"); return; }
+        if (!cat) { catEl.setAttribute("aria-invalid", "true"); catEl.focus(); if (typeof showToast === 'function') window.showToast("Please select a category", "error"); return; }
+        catEl.removeAttribute("aria-invalid");
         const btn = document.getElementById("submit-msg-report-btn"); btn.disabled = true; btn.textContent = "Submitting...";
         try {
             const r = await window.PlexiAPI?.reportMessage(mid, cid, reason, cat, det || null, sid);

@@ -62,6 +62,7 @@ export function showReportUserModal(userId, username = null) {
                     <div class="form-group">
                         <label for="report-user-category">Category</label>
                         <select id="report-user-category" class="form-input">
+                            <option value="" disabled selected>Select a category…</option>
                             <option value="harassment">Harassment</option>
                             <option value="hate_speech">Hate Speech</option>
                             <option value="threats">Threats</option>
@@ -70,6 +71,7 @@ export function showReportUserModal(userId, username = null) {
                             <option value="inappropriate">Inappropriate Behavior</option>
                             <option value="other">Other</option>
                         </select>
+                        <small id="report-user-category-error" class="field-error" role="alert" aria-live="assertive"></small>
                     </div>
                     <div class="form-group">
                         <label for="report-user-reason">Reason</label>
@@ -106,9 +108,10 @@ export function showReportUserModal(userId, username = null) {
 
     modal.dataset.userId = userId;
 
-    document.getElementById("report-user-category").value = "harassment";
+    document.getElementById("report-user-category").value = "";
     document.getElementById("report-user-reason").value = "";
     document.getElementById("report-user-details").value = "";
+    clearFieldError('report-user-category', 'report-user-category-error');
     clearFieldError('report-user-reason', 'report-user-reason-error');
 
     const submitBtn = document.getElementById("submit-user-report-btn");
@@ -123,6 +126,7 @@ export function showReportUserModal(userId, username = null) {
  */
 export async function submitUserReport(modal) {
     clearFieldError('report-user-reason', 'report-user-reason-error');
+    clearFieldError('report-user-category', 'report-user-category-error');
     const userId = modal.dataset.userId;
     const category = document.getElementById("report-user-category").value;
     const reason = document.getElementById("report-user-reason").value.trim();
@@ -131,6 +135,11 @@ export async function submitUserReport(modal) {
     if (!reason) {
         flagFieldError('report-user-reason', 'report-user-reason-error', 'Please provide a reason for the report');
         window.showToast("Please provide a reason for the report", "error");
+        return;
+    }
+
+    if (!category) {
+        flagFieldError('report-user-category', 'report-user-category-error', 'Please select a category');
         return;
     }
 
