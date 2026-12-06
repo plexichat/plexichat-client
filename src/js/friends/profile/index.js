@@ -13,6 +13,7 @@ import { showReportUserModal } from '../context-menu.js';
 import { formatStatusText } from '../events/index.js';
 import { safePresence } from '../lists/render-safety.js';
 import { syncProfilePronouns } from '../../profile-pronouns.js';
+import { syncProfileAccent } from '../../profile-accent.js';
 import { initProfilePrivateNote } from './private-note.js';
 
 /**
@@ -62,6 +63,9 @@ export async function showUserProfile(userId) {
     // Clear the previous user's pronouns up front: the modal element is
     // reused across opens, and a stale value must never show while loading.
     syncProfilePronouns(pronounsEl, null);
+    // Same reuse hazard for the accent ring: clear the previous user's
+    // accent before the async profile GET resolves.
+    syncProfileAccent(avatarEl, null);
     if (usernameEl) usernameEl.innerHTML = window.renderInlineLoading('Loading profile...');
     if (userIdEl) userIdEl.textContent = '';
     if (statusEl) statusEl.textContent = '';
@@ -102,6 +106,7 @@ export async function showUserProfile(userId) {
             userProfile = null;
         }
         syncProfilePronouns(pronounsEl, userProfile);
+        syncProfileAccent(avatarEl, userProfile);
 
         if (usernameEl) usernameEl.textContent = user.username || 'Unknown User';
         if (userIdEl) userIdEl.textContent = `ID: ${user.id}`;

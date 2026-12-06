@@ -79,6 +79,7 @@ async function getMe(useCache = true) {
  * @param {string} [data.location] - "" clears
  * @param {string} [data.timezone] - "" clears
  * @param {string} [data.banner_url] - "" clears
+ * @param {string} [data.accent_color] - #RRGGBB; "" clears
  * @param {Array<{platform: string, url: string}>} [data.social_links] - [] clears
  * @returns {Promise<ApiResponse<User>>}
  */

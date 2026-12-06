@@ -409,6 +409,7 @@
  * @property {string|number} [user_id]
  * @property {string} [bio]
  * @property {string} [banner_url]
+ * @property {string} [accent_color] - validated #RRGGBB, absent/null when unset
  * @property {Array<{platform: string, url: string}>} [social_links]
  * @property {string} [custom_status_text]
  * @property {string} [custom_status_emoji]

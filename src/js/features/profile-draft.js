@@ -23,6 +23,7 @@ export const PROFILE_DRAFT_FIELD_IDS = Object.freeze([
     'profile-location',
     'profile-timezone',
     'profile-banner',
+    'profile-accent-value',
     'profile-github',
     'profile-twitter',
     'profile-website',

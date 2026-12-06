@@ -2,6 +2,10 @@
 
 import { openModal, closeModal } from '../ui/modal.js';
 import {
+  DEFAULT_PROFILE_ACCENT,
+  normalizeProfileAccent,
+} from '../profile-accent.js';
+import {
   PROFILE_DRAFT_FIELD_IDS,
   profileDraftSnapshot,
   isProfileDraftDirty,
@@ -63,6 +67,15 @@ export async function showEditProfileModal() {
                         <label for="profile-banner">Banner Image URL</label>
                         <input type="url" id="profile-banner" class="form-input" placeholder="https://example.com/banner.png">
                     </div>
+                    <div class="form-group">
+                        <label for="profile-accent">Profile Accent</label>
+                        <div class="profile-accent-row">
+                            <input type="color" id="profile-accent" class="profile-accent-input" value="#5865f2">
+                            <button type="button" id="profile-accent-reset" class="btn btn-secondary btn-sm">Use default</button>
+                        </div>
+                        <input type="hidden" id="profile-accent-value" value="">
+                        <p class="form-hint">Shown as a ring around your avatar on your profile.</p>
+                    </div>
                     <div class="settings-card">
                         <h3>Social Links</h3>
                         <div class="form-group">
@@ -122,6 +135,21 @@ export async function showEditProfileModal() {
         modal.querySelector('.modal-overlay').addEventListener('click', close);
         modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
 
+        // Accent colour: the native colour input is the control, the hidden
+        // input is the saved state. "Use default" clears the hidden value so
+        // the existing empty-string convention removes the stored accent;
+        // picking a colour re-arms it. Both live in the draft snapshot.
+        const accentInput = modal.querySelector('#profile-accent');
+        const accentValue = modal.querySelector('#profile-accent-value');
+        accentInput.addEventListener('input', () => {
+            accentValue.value = normalizeProfileAccent(accentInput.value);
+        });
+        modal.querySelector('#profile-accent-reset').addEventListener('click', () => {
+            accentValue.value = '';
+            accentInput.value = DEFAULT_PROFILE_ACCENT;
+            accentInput.focus();
+        });
+
         // The submit listener is bound ONCE at modal creation, so it must not
         // close over per-open locals. Prefill state lives on the modal
         // element and is refreshed on every open below.
@@ -177,6 +205,9 @@ export async function showEditProfileModal() {
                 const location = modal.querySelector('#profile-location').value.trim();
                 const timezone = modal.querySelector('#profile-timezone').value.trim();
                 const banner = modal.querySelector('#profile-banner').value.trim();
+                const accent = normalizeProfileAccent(
+                    modal.querySelector('#profile-accent-value').value
+                );
 
                 // Clearing semantics: the server treats an omitted/null field as
                 // "leave unchanged" and an empty string as "clear this field"
@@ -200,6 +231,7 @@ export async function showEditProfileModal() {
                 field('location', location);
                 field('timezone', timezone);
                 field('banner_url', banner);
+                field('accent_color', accent);
                 field('social_links', socialLinks);
 
                 const status = modal.querySelector('#profile-status').value.trim();
@@ -246,6 +278,8 @@ export async function showEditProfileModal() {
         if (!resp || resp.error) {
             modal._existingSocialLinks = [];
             modal._prefilled = false;
+            modal.querySelector('#profile-accent-value').value = '';
+            modal.querySelector('#profile-accent').value = DEFAULT_PROFILE_ACCENT;
         } else {
             modal._prefilled = true;
             modal.querySelector('#profile-bio').value = profile.bio || '';
@@ -257,6 +291,10 @@ export async function showEditProfileModal() {
             modal.querySelector('#profile-location').value = profile.location || '';
             modal.querySelector('#profile-timezone').value = profile.timezone || '';
             modal.querySelector('#profile-banner').value = profile.banner_url || '';
+            const accent = normalizeProfileAccent(profile.accent_color);
+            modal.querySelector('#profile-accent-value').value = accent;
+            modal.querySelector('#profile-accent').value =
+                accent || DEFAULT_PROFILE_ACCENT;
             // Only treat social_links as loaded when it is actually a
             // non-empty array; [] must not count as a successful prefill.
             if (Array.isArray(profile.social_links) && profile.social_links.length) {
@@ -273,6 +311,8 @@ export async function showEditProfileModal() {
         if (generation !== modal._prefillGeneration) return;
         modal._prefilled = false;
         modal._existingSocialLinks = [];
+        modal.querySelector('#profile-accent-value').value = '';
+        modal.querySelector('#profile-accent').value = DEFAULT_PROFILE_ACCENT;
     }
 
     // Snapshot what this open showed the user -- including the failed-prefill

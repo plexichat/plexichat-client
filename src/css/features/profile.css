@@ -118,6 +118,29 @@
     text-transform: uppercase;
 }
 
+/* Per-user profile accent: a ring around the modal avatar only. The custom
+   property is written by profile-accent.js from a validated #RRGGBB value, so
+   this rule never receives raw user CSS. Unset profiles simply lack the class
+   and keep the avatar's existing border/shadow untouched. */
+.profile-avatar.profile-accent-ring {
+    outline: 3px solid var(--profile-accent);
+    outline-offset: 3px;
+}
+
+/* Edit-profile accent control: native colour swatch next to a reset button. */
+.profile-accent-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.profile-accent-input {
+    width: 48px;
+    height: 36px;
+    padding: 2px;
+    cursor: pointer;
+}
+
 .profile-presence-dot {
     position: absolute;
     bottom: 6px;

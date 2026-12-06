@@ -21,6 +21,9 @@ import { syncMembersHeaderCount } from './members-header-count-aria.js';
 // from the visibility-projected profile GET (see profile-pronouns.js), never
 // from the member payload, so a private/limited profile shows nothing.
 import { syncProfilePronouns } from './profile-pronouns.js';
+// Per-user accent ring on the profile-modal avatar. Same visibility-projected
+// profile GET as pronouns; only a validated #RRGGBB ever reaches inline CSS.
+import { syncProfileAccent } from './profile-accent.js';
 // Private per-viewer note about the profiled user, shown only for other
 // users in the shared profile modal (never for self, never to the target).
 import { initProfilePrivateNote } from './friends/profile/private-note.js';
@@ -865,6 +868,7 @@ async function showMemberProfile(member) {
     // withheld by the profile visibility projection; also clears any value
     // left over from the previously viewed user).
     syncProfilePronouns(modal.querySelector('#profile-pronouns'), userProfile);
+    syncProfileAccent(modal.querySelector('#profile-avatar'), userProfile);
     
     // Populate user ID
     const userIdEl = modal.querySelector('#profile-user-id');
