@@ -382,7 +382,18 @@ window.selectServer = selectServer;
 // clear seam -- agrees on one map. This module evaluates after server-ui,
 // so these assignments win.
 window.markServerActivity = markServerActivity;
-window.serverActivity = serverActivity;
+// `serverActivity` is the shared Map from server-list.js, and this module sits
+// on an import cycle with server-channels-menus.js: whichever side loads first
+// reaches this line while server-list.js is still evaluating, so reading the
+// Map here throws "Cannot access 'serverActivity' before initialization" and
+// takes down every test that imports the module. Publish it through a getter
+// instead, which resolves once the cycle has finished.
+Object.defineProperty(window, 'serverActivity', {
+  configurable: true,
+  enumerable: true,
+  get: () => serverActivity,
+  set: () => {},
+});
 window.clearServerActivity = clearServerActivity;
 window.selectChannel = selectChannel;
 window.joinServer = joinServer;
