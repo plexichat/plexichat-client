@@ -1602,6 +1602,13 @@ body.compact-mode .message-avatar {
   flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;
+
+  /* The poster is a flex item of the `.embed-content` row, whose default
+     `align-items: stretch` grew it to the height of the text column: a 16:9
+     poster sat at the top of a tall frame and the play badge centred in the
+     empty space below the image. Pin it to the top like the reserved
+     thumbnail frame so its box hugs the image. */
+  align-self: flex-start;
   border-radius: var(--radius-sm);
   overflow: hidden;
 }
