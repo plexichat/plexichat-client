@@ -2506,7 +2506,14 @@ body.compact-mode .message-avatar {
   justify-content: center;
   border-radius: var(--radius-sm);
   background: var(--bg-secondary);
-  color: var(--accent);
+
+  /* Accent as *ink*, not as a fill: the 32px music-note glyph is a small icon
+     on the --bg-secondary tile, and raw --accent sits at ~1.9:1 on that near-
+     white surface in the light theme (below the 3:1 WCAG 1.4.11 floor for
+     graphics) - the file-type icon was effectively invisible. --accent-ink is
+     deepened in the light theme to clear it, and aliases --accent in every
+     dark theme, so only the unreadable light-theme case changes. */
+  color: var(--accent-ink);
 }
 
 /* Discord-style embed descriptions are escaped verbatim into a plain
