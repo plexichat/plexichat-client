@@ -698,6 +698,22 @@
     background: color-mix(in srgb, var(--error) 12%, transparent);
 }
 
+/* Windows High Contrast / `forced-colors: active`: the selected settings
+   section is marked only by an author background (`--surface-selected`) plus
+   a subtle font-weight bump - the active rule has no border, shadow or
+   pseudo-shape. forced-colors collapses author backgrounds to the system
+   Canvas colour, so the active link looks identical to every other link and
+   the current section is lost. Redraw the selection with system colours;
+   normal themes are untouched. navigation.js also sets aria-current="page"
+   on the active link, so that semantic hook is covered too. */
+@media (forced-colors: active) {
+    .settings-nav a.active,
+    .settings-nav a[aria-current="page"] {
+        background: Highlight;
+        color: HighlightText;
+    }
+}
+
 .nav-divider {
     height: 1px;
     background: var(--border);
