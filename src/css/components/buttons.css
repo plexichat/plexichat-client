@@ -179,6 +179,22 @@
     height: var(--space-5);
 }
 
+/* Danger modifier for icon-only actions. The server-settings Roles list
+   already renders its Delete trash as `icon-btn delete-role-btn danger`, but
+   no `.icon-btn.danger` rule existed anywhere in the cascade: the destructive
+   icon kept the same --text-secondary ink (and --bg-hover wash on hover) as
+   the adjacent Edit pencil, so it read as an ordinary action. Mirror the
+   context-menu / settings-nav danger treatment -- themed error ink plus an
+   error tint on hover -- without touching the neutral base. */
+.icon-btn.danger {
+    color: var(--error);
+}
+
+.icon-btn.danger:hover {
+    background: color-mix(in srgb, var(--error) 12%, transparent);
+    color: var(--error);
+}
+
 /* ==================== Header Action Button ==================== */
 .header-action-btn {
     background: var(--bg-tertiary);
