@@ -525,13 +525,20 @@ body.theme-next ::-webkit-scrollbar-track {
     background: transparent;
 }
 
+/* The track is transparent, so the thumb is read against whatever surface
+   scrolls underneath it. --bg-hover is a state tint, not an ink: it sits at
+   1.08:1 on --bg-primary in midnight/abyss, 1.24:1 in dark and 1.40:1 in the
+   light theme (oklch 86% on a 97% page), far below WCAG 2.2 SC 1.4.11's 3:1
+   for a UI component -- the bar was effectively invisible. --text-muted
+   clears 5.3:1 on every theme's primary and secondary surface; hover steps
+   up to --text-secondary instead of reusing the resting colour. */
 body.theme-next ::-webkit-scrollbar-thumb {
-    background: var(--bg-hover);
+    background: var(--text-muted);
     border-radius: 3px;
 }
 
 body.theme-next ::-webkit-scrollbar-thumb:hover {
-    background: var(--text-muted);
+    background: var(--text-secondary);
 }
 
 /* ==================== Welcome Screen ==================== */
