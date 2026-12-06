@@ -129,7 +129,13 @@ function notificationFeedOwner() {
 export function syncNotificationFeedOwner() {
     const owner = notificationFeedOwner();
     if (owner === _feedOwner) return owner;
-    const hadOwner = _feedOwner !== undefined;
+    // 'anonymous' is not an account: the boot render runs before the session's
+    // user is known, and treating that as a previous owner meant the first real
+    // identity switch wiped the feed the boot load had just merged (the
+    // dropdown emptied itself between opening the bell and the first click).
+    // Signing OUT still reconciles, because the owner then changes away from a
+    // recorded account.
+    const hadOwner = _feedOwner !== undefined && _feedOwner !== 'anonymous';
     _feedOwner = owner;
     // First observation of an identity: the in-memory feed is empty at module
     // load, so there is nothing to reconcile yet. Only a *change* of owner
