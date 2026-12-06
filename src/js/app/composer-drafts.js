@@ -25,6 +25,32 @@ export const MAX_DRAFT_CHANNELS = 24;
 const STORAGE_BUDGET = 200 * 1024;
 
 /**
+ * Prefix for the per-channel keys kept inside a scope.
+ *
+ * A bare numeric channel id ("1", "2", ...) is an array-index-like property
+ * name, and JavaScript enumerates those in ascending numeric order no matter
+ * what was inserted or deleted when. Real channel ids are small integers, so
+ * `delete perAccount[cid]; perAccount[cid] = value` could not refresh a
+ * channel's recency and eviction always removed the lowest id -- on a typical
+ * instance #general (id 1), however recently it was typed in. The prefix
+ * keeps every key a plain string, so enumeration follows insertion order and
+ * the documented least-recently-updated eviction actually holds.
+ */
+const CHANNEL_KEY_PREFIX = 'c:';
+
+/** @param {string|number} channelId @returns {string} */
+function channelStorageKey(channelId) {
+  return CHANNEL_KEY_PREFIX + String(channelId);
+}
+
+/** Strip the prefix; entries persisted by older clients have bare ids. */
+function channelIdFromStorageKey(key) {
+  return key.startsWith(CHANNEL_KEY_PREFIX)
+    ? key.slice(CHANNEL_KEY_PREFIX.length)
+    : key;
+}
+
+/**
  * Account id for the current scope, or '' when there is no signed-in user.
  * Channel ids are reused across accounts, so drafts must be partitioned by
  * this value before they can be restored into the shared textarea.
@@ -89,9 +115,12 @@ function _syncScope() {
       const clean = Object.create(null);
       for (const channel of Object.keys(perAccount)) {
         const text = perAccount[channel];
-        if (typeof text === 'string' && text.length <= MAX_DRAFT_LENGTH) {
-          clean[channel] = text;
-        }
+        if (typeof text !== 'string' || text.length > MAX_DRAFT_LENGTH) continue;
+        const key = channelStorageKey(channelIdFromStorageKey(channel));
+        // A legacy bare-id entry must not overwrite the prefixed entry that
+        // replaced it; when the legacy one comes last it is skipped here.
+        if (channel !== key && Object.prototype.hasOwnProperty.call(clean, key)) continue;
+        clean[key] = text;
       }
       _allDrafts[savedScope] = clean;
     }
@@ -152,7 +181,7 @@ export function saveDraft(channelId, text) {
   if (channelId == null || channelId === '') return;
   const scope = _syncScope();
   const perAccount = _allDrafts[scope];
-  const cid = String(channelId);
+  const cid = channelStorageKey(channelId);
   const normalized = typeof text === 'string' ? text : '';
 
   if (normalized === '') {
@@ -181,7 +210,7 @@ export function saveDraft(channelId, text) {
 export function loadDraft(channelId) {
   if (channelId == null || channelId === '') return '';
   const scope = _syncScope();
-  const text = _allDrafts[scope][String(channelId)];
+  const text = _allDrafts[scope][channelStorageKey(channelId)];
   return typeof text === 'string' ? text : '';
 }
 
@@ -193,7 +222,7 @@ export function loadDraft(channelId) {
 export function clearDraft(channelId) {
   if (channelId == null || channelId === '') return;
   const scope = _syncScope();
-  const cid = String(channelId);
+  const cid = channelStorageKey(channelId);
   const perAccount = _allDrafts[scope];
   if (!Object.prototype.hasOwnProperty.call(perAccount, cid)) return;
   delete perAccount[cid];

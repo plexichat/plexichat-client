@@ -26,6 +26,7 @@ const {
   swapDraft,
   clearAllDrafts,
   MAX_DRAFT_LENGTH,
+  MAX_DRAFT_CHANNELS,
 } = await import('../../src/js/app/composer-drafts.js');
 
 beforeEach(() => {
@@ -83,6 +84,35 @@ test('drafts survive a reload through persisted storage', async () => {
   saveDraft('channel-a', ' survive a reload');
   const reloaded = await import('../../src/js/app/composer-drafts.js?reload=persisted');
   assert.equal(reloaded.loadDraft('channel-a'), ' survive a reload');
+});
+
+test('eviction drops the least recently used draft, not the lowest numeric id', () => {
+  // Numeric channel ids are array-index-like object keys: enumeration ignores
+  // insertion order, so a delete+reinsert could not refresh recency and the
+  // lowest id (#general, id 1, on a typical instance) was evicted first no
+  // matter how recently it had been typed in.
+  for (let i = 1; i <= MAX_DRAFT_CHANNELS; i++) saveDraft(String(i), `draft ${i}`);
+  saveDraft('1', 'just retyped in general');
+  saveDraft('999', 'one more channel, forcing one eviction');
+
+  assert.equal(loadDraft('1'), 'just retyped in general', 'the refreshed draft survives');
+  assert.equal(loadDraft('2'), '', 'the actual least recently used draft is evicted');
+  assert.equal(loadDraft('999'), 'one more channel, forcing one eviction');
+});
+
+test('legacy bare-id drafts are migrated when the store loads', async () => {
+  store.clear();
+  store.set(
+    'plexichat-composer-drafts',
+    JSON.stringify({ 'user-1': { 7: 'typed before the upgrade' } }),
+  );
+  const migrated = await import('../../src/js/app/composer-drafts.js?reload=legacy');
+  assert.equal(migrated.loadDraft('7'), 'typed before the upgrade');
+
+  migrated.saveDraft('7', 'updated after the upgrade');
+  const persisted = JSON.parse(store.get('plexichat-composer-drafts'));
+  assert.equal(Object.keys(persisted['user-1']).length, 1, 'one entry, not a duplicate');
+  assert.equal(persisted['user-1']['c:7'], 'updated after the upgrade');
 });
 
 test('an oversized draft is truncated to the bound', () => {
