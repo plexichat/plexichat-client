@@ -61,6 +61,23 @@
     box-shadow: 0 4px 14px rgb(var(--accent-rgb), 0.3);
 }
 
+/* Windows High Contrast / `forced-colors: active`: the selected server rail
+   tile is marked only by its author accent fill, contrast ink and a
+   box-shadow glow. forced-colors collapses the author fill/ink onto the
+   Canvas / CanvasText pair and strips the shadow, so the active tile becomes
+   visually identical to every inactive tile even though it still carries
+   `.active` and `aria-current="page"` (server-list.js). Redraw the selection
+   with the Highlight / HighlightText system colours; the normal theme is
+   untouched. `background-color` is used instead of the `background` shorthand
+   so a server icon painted as an inline background-image survives. */
+@media (forced-colors: active) {
+    .server-item.active,
+    .server-item[aria-current="page"] {
+        background-color: Highlight;
+        color: HighlightText;
+    }
+}
+
 /* The server rail appends an activity dot to an icon when that server (or
    Home's DMs) has unread traffic. It had no styling and so rendered as an
    empty, zero-size block: users could not see which server had new messages.
