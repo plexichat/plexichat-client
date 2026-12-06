@@ -346,19 +346,26 @@
     font-weight: 600;
 }
 
+/* Status inks on the artifact badge chips. Each variant painted a bright hex
+   ink over a 12% wash of the same hue: fine on the dark surfaces, but in the
+   light theme the wash sits on the white --bg-secondary card while the ink
+   stays bright, so the 11px label fell to ~1.6-2.2:1 -- far below WCAG AA's
+   4.5:1. Bind ink and wash to the same semantic token per state (the treatment
+   .plexisuite-status-badge already uses) so both halves follow the active
+   theme; the 12% tint and the chip geometry are unchanged. */
 .artifact-badge-recorded {
-    color: #ff7b7b;
-    background: rgb(255, 85, 85, 0.12);
+    color: var(--error);
+    background: color-mix(in srgb, var(--error) 12%, transparent);
 }
 
 .artifact-badge-transcript {
-    color: #36c5ff;
-    background: rgb(0, 183, 255, 0.12);
+    color: var(--accent-ink);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .artifact-badge-live {
-    color: #29d99b;
-    background: rgb(0, 200, 140, 0.12);
+    color: var(--success);
+    background: color-mix(in srgb, var(--success) 12%, transparent);
 }
 
 .artifact-card-footer {
