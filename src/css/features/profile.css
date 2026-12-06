@@ -256,6 +256,14 @@
     background: var(--bg-tertiary);
     border-radius: var(--radius);
     display: inline-block;
+
+    /* Custom status text is user-supplied (up to the 128-char field cap) and
+       may be one unbroken token. The profile card clips horizontally to keep
+       the banner inside its rounded corners, so an uncapped pill was cut
+       mid-word at both edges with no ellipsis and no way to read the tail.
+       Cap the pill at the content width and let long tokens break. */
+    max-width: 100%;
+    overflow-wrap: anywhere;
 }
 
 .profile-status.online { color: var(--success); }
