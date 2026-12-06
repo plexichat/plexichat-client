@@ -209,7 +209,14 @@
 
 .search-modal-content .scope-btn.active {
     background: var(--accent);
-    color: #fff;
+
+    /* WCAG 1.4.3: --accent is a light fill in every theme (that is exactly why
+       --color-primary-contrast is dark), so the literal white ink measured
+       ~1.85:1 on the default accent -- the selected scope label was barely
+       readable. Use the same label-on-accent token the unread badge, the
+       active server rail item and the send button already use. The accent
+       fill and border are unchanged. */
+    color: var(--color-primary-contrast);
     border-color: var(--accent);
 }
 
