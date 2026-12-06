@@ -561,7 +561,13 @@ async function handleLoginSubmit() {
 // ─── 2FA form ─────────────────────────────────────────────────────────────────
 async function handleTwoFaSubmit() {
   clearFieldErrors();
-  const code = document.getElementById("twofa-code")?.value?.trim();
+  // A backup code is displayed as XXXX-XXXX and users often paste TOTP digits
+  // with a space. The server's code field is capped at 8 characters, so drop
+  // the separators here rather than silently truncating the pasted value at
+  // the input (see #twofa-code in index.html).
+  const code = (document.getElementById("twofa-code")?.value || "")
+    .trim()
+    .replace(/[\s-]+/g, "");
   if (!code) {
     showStatus("Enter your 2FA code");
     showFieldError(
