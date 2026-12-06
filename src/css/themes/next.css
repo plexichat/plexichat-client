@@ -268,15 +268,16 @@ body.theme-next .message {
     contain-intrinsic-size: auto 80px;
 }
 
-body.theme-next .message:hover {
-    background: var(--bg-hover);
-}
+/* Author rows take the shared interactive tint from messages.css
+   (`.message:hover { background: var(--surface-hover) }`); this theme used to
+   override it with the opaque `--bg-hover`, which painted a solid block over
+   the row instead of the translucent overlay every other interactive surface
+   uses (see src/css/README.md, rule 4). */
 
 /* System events are non-interactive centred notes, not author rows: keep the
-   flat surface tint-free when hovered or focused. The base reset in
-   messages.css (`.message-system:hover`, 0,2,0) loses to the author-row hover
-   rule above (0,3,1), which is loaded later, so scope this reset to the Next
-   layout at 0,4,1. Author rows keep their hover tint. */
+   flat surface tint-free when hovered or focused. Scoped to the Next layout at
+   0,4,1 so no later author-row hover rule can reintroduce a tint. Author rows
+   keep their hover tint. */
 body.theme-next .message.message-system:hover,
 body.theme-next .message.message-system:focus-within {
     background: transparent;

@@ -296,6 +296,15 @@ async function probeServer(url) {
       const needsToken = caps.access_token_required === true;
       const tokenGroup = document.getElementById("access-token-group");
       if (tokenGroup) tokenGroup.classList.toggle("hidden", !needsToken);
+      // A `required` control inside the hidden group cannot be focused, so the
+      // browser refuses to submit at all ("An invalid form control with
+      // name='access_token' is not focusable") and no register request is made.
+      // Keep the requirement and the field in step with its visibility.
+      const tokenInput = document.getElementById("access-token");
+      if (tokenInput) {
+        tokenInput.required = needsToken;
+        tokenInput.disabled = !needsToken;
+      }
 
       // Age gate mode (boolean checkbox vs DOB)
       const ageMode = caps.age_gate_mode || "none"; // "none" | "checkbox" | "dob"

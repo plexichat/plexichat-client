@@ -280,6 +280,15 @@ async function probeServer(url) {
       const needsToken = caps.access_token_required === true;
       const tokenGroup = document.getElementById("access-token-group");
       if (tokenGroup) tokenGroup.classList.toggle("hidden", !needsToken);
+      // A `required` control inside the hidden group cannot be focused, so the
+      // browser refuses to submit at all ("An invalid form control with
+      // name='access_token' is not focusable") and no login request is made.
+      // Keep the requirement and the field in step with its visibility.
+      const tokenInput = document.getElementById("access-token");
+      if (tokenInput) {
+        tokenInput.required = needsToken;
+        tokenInput.disabled = !needsToken;
+      }
 
       // Passkey button — only show when the server reports it as enabled
       const passkeyEnabled = caps.passkey_enabled === true;
