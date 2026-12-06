@@ -919,6 +919,7 @@
   border: 1px solid var(--bg-tertiary);
   border-radius: 12px;
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+
   /* renderComments() appends this panel to <body>, not inside the editor
      modal, so its z-index competes at the root against .modal
      (var(--z-modal) = 1000). The old bare 999 sat one step UNDER the modal:

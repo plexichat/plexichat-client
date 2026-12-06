@@ -708,7 +708,7 @@ var NotificationManager = window.NotificationManager || {
                         const items = Array.from(list.querySelectorAll('.notification-item'));
                         const index = items.indexOf(item);
                         if (index < 0) return;
-                        let next = index;
+                        let next;
                         if (e.key === 'ArrowDown') next = Math.min(items.length - 1, index + 1);
                         else if (e.key === 'ArrowUp') next = Math.max(0, index - 1);
                         else if (e.key === 'Home') next = 0;

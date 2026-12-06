@@ -1691,6 +1691,7 @@ body.compact-mode .message-avatar {
   display: flex;
   align-items: center;
   gap: 8px;
+
   /* The row sits in the chat column, so it must be allowed to shrink to the
      column width instead of growing to its longest unbroken typist name. */
   min-width: 0;
