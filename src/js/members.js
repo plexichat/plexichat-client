@@ -299,6 +299,34 @@ function selectMemberItem(member) {
     setMemberListTabStops(rows, activeIndex < 0 ? 0 : activeIndex);
 }
 
+// The roster is fully re-rendered on every roster/presence/role update:
+// BoundedList replaces all mounted nodes, so a member row that held DOM focus
+// was discarded with them and a keyboard user's focus fell back to <body> on
+// every update. Capture the focused row's stable key before the rebuild and
+// restore focus to the same member afterwards. Matching is done over the
+// mounted rows by dataset key (never by building a CSS selector out of the
+// server-supplied id), so an untrusted member id cannot inject selector syntax.
+function focusedMemberRowKey(list) {
+    const active = document.activeElement;
+    const row = active && typeof active.closest === 'function'
+        ? active.closest('.member-item')
+        : null;
+    if (!row || !list.contains(row)) return null;
+    return row.dataset.boundedKey || null;
+}
+
+function restoreMemberRowFocus(list, key) {
+    if (!key) return;
+    const rows = list.querySelectorAll('.member-item');
+    for (let i = 0; i < rows.length; i += 1) {
+        if (rows[i].dataset.boundedKey === key) {
+            // preventScroll: the row was on screen when it was focused.
+            rows[i].focus({ preventScroll: true });
+            return;
+        }
+    }
+}
+
 function renderMembersList(serverId) {
     const list = document.getElementById('members-list');
     if (!list) return;
@@ -427,6 +455,11 @@ function renderMembersList(serverId) {
     const activeRowIndex = resolveMemberActiveRowIndex(rows, activeMemberId, memberRowId);
     const rowIndexById = new Map(rows.map((row, index) => [row, index]));
 
+    // Read the focused row before the rebuild below replaces every node, then
+    // put focus back on the same member after it. A no-op when focus is
+    // elsewhere (composer, a dialog, another sidebar), so this never steals it.
+    const focusedKey = focusedMemberRowKey(list);
+
     // An empty roster used to fall through to BoundedList.render([], ...),
     // which leaves a blank sidebar with no explanation. Show a localizable
     // empty-state message instead. It is built from this render's own data and
@@ -466,6 +499,8 @@ function renderMembersList(serverId) {
             },
         });
     }
+
+    restoreMemberRowFocus(list, focusedKey);
 
     // Update the sidebar header to a single, informative title (e.g. "Members — N")
     const total = members.length;
