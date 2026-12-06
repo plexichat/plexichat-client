@@ -352,6 +352,19 @@ async function renderServerList() {
     restoreServerRailFocusAfterRender(document, focusedServerId);
 }
 
+// The unread path appends a `.activity-dot` child to the same server tile
+// while its icon is still loading (renderServerList appends it right after
+// starting the load; a gateway markServerActivity can append it at any time).
+// Assigning `textContent` deletes that child, but the `has-activity` class
+// stays behind, so the next render thinks the dot is already there and never
+// re-adds it: the unread cue vanished for good. Swap only the fallback text
+// and keep the dot element.
+function setServerIconText(item, text) {
+    const activityDot = item.querySelector('.activity-dot');
+    item.textContent = text;
+    if (activityDot) item.appendChild(activityDot);
+}
+
 function updateServerIcon(item, server) {
     if (server.icon_url) {
         const serverIconUrl = typeof getServerIconUrl === 'function' ? getServerIconUrl(server.id) : null;
@@ -365,11 +378,11 @@ function updateServerIcon(item, server) {
                     item.style.backgroundImage = `url(${serverIconUrl})`;
                     item.style.backgroundSize = 'cover';
                     item.style.backgroundPosition = 'center';
-                    item.textContent = '';
+                    setServerIconText(item, '');
                     item.classList.add('has-icon');
                 };
                 img.onerror = () => {
-                    item.textContent = server.name.charAt(0).toUpperCase();
+                    setServerIconText(item, server.name.charAt(0).toUpperCase());
                     item.classList.remove('has-icon');
                     item.style.backgroundImage = '';
                 };
@@ -377,7 +390,7 @@ function updateServerIcon(item, server) {
             }
         }
     } else {
-        item.textContent = server.name.charAt(0).toUpperCase();
+        setServerIconText(item, server.name.charAt(0).toUpperCase());
         item.classList.remove('has-icon');
         item.style.backgroundImage = '';
     }
