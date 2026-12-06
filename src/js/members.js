@@ -888,8 +888,13 @@ async function showMemberProfile(member) {
         statusEl.className = `profile-status ${status}`;
     }
     
-    // Populate created at (Unix milliseconds from the REST API)
+    // Populate created at (Unix milliseconds from the REST API). The modal
+    // element is reused across opens, so clear the previous user's join date
+    // first: it used to be written only when created_at was present, which
+    // left the last viewed user's date on screen after a failed or partial
+    // getUser for the next one.
     const createdAtEl = modal.querySelector('#profile-created-at');
+    if (createdAtEl) createdAtEl.textContent = '';
     if (createdAtEl && userData.created_at) {
         // created_at is Unix milliseconds; tolerate a seconds value from an
         // older response by scaling anything below the millisecond boundary,
