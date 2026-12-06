@@ -14,7 +14,7 @@ import { showElementLoading, hideElementLoading } from '../../ui/dom-loading.js'
 // Canonical quote-safe escapers (ui/sanitize.js): used directly so markup
 // never depends on the window-global bridge installed at app runtime.
 import { escapeAttribute, escapeHtml, escapeCssSelector, sanitizeMessageHtml, sanitizePresenceClass, sanitizeUrl, setSafeInnerHtml } from './message-sanitize.js';
-import { normalizeTimestampMs } from '../../ui/format.js';
+import { shouldCompactMessage } from './message-grouping.js';
 import { readStorage } from '../../storage.js';
 import { getReactionSignature } from './reaction-aggregate.js';
 import { getReaderNames, getReaderSignature } from './reader-signature.js';
@@ -249,13 +249,8 @@ window.MessageUI = window.MessageUI || (function () {
         _shouldCompactAt(messages, index) {
             const compactEnabled = AppState.messagingSettings?.compact_messages_enabled
                 ?? (readStorage('plexichat-compact-messages-enabled') !== 'false');
-            if (!compactEnabled || index <= 0) return false;
-            const current = messages[index];
-            const prev = messages[index - 1];
-            const timeDiff = Math.abs(normalizeTimestampMs(current.created_at) - normalizeTimestampMs(prev.created_at));
-            return String(current.author_id) === String(prev.author_id)
-                && timeDiff < 5 * 60 * 1000
-                && !current.reply_to_id;
+            if (!compactEnabled) return false;
+            return shouldCompactMessage(messages, index);
         },
 
         /**
@@ -475,9 +470,6 @@ window.MessageUI = window.MessageUI || (function () {
             const messages = AppState.messages[channelId] || [];
             if (!list || messages.length === 0) return;
 
-            const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (readStorage('plexichat-compact-messages-enabled') !== 'false');
-            const COMPACT_THRESHOLD = 5 * 60 * 1000;
-
             const lastReadInfo = AppState.lastRead[String(channelId)];
             let lastReadIndex = -1;
             if (lastReadInfo && lastReadInfo.messageId) {
@@ -490,15 +482,7 @@ window.MessageUI = window.MessageUI || (function () {
                 if (lastReadIndex >= 0 && i === lastReadIndex + 1) {
                     html.push('<div class="last-read-divider" role="separator" aria-label="New messages"><span class="last-read-label">— New —</span></div>');
                 }
-                let shouldCompact = false;
-                if (compactEnabled && i > 0) {
-                    const prev = messages[i - 1];
-                    const timeDiff = Math.abs(normalizeTimestampMs(msg.created_at) - normalizeTimestampMs(prev.created_at));
-                    if (String(msg.author_id) === String(prev.author_id) && timeDiff < COMPACT_THRESHOLD && !msg.reply_to_id) {
-                        shouldCompact = true;
-                    }
-                }
-                html.push(this.createMessageHTML(msg, shouldCompact));
+                html.push(this.createMessageHTML(msg, this._shouldCompactAt(messages, i)));
             });
             setSafeInnerHtml(list, html.join(""));
 
@@ -579,16 +563,7 @@ window.MessageUI = window.MessageUI || (function () {
         },
 
         createMessageElement(msg, messages, globalIndex, handlers) {
-            const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (readStorage('plexichat-compact-messages-enabled') !== 'false');
-            let shouldCompact = false;
-            const COMPACT_THRESHOLD = 5 * 60 * 1000;
-            if (compactEnabled && globalIndex > 0) {
-                const prev = messages[globalIndex - 1];
-                const timeDiff = Math.abs(normalizeTimestampMs(msg.created_at) - normalizeTimestampMs(prev.created_at));
-                if (String(msg.author_id) === String(prev.author_id) && timeDiff < COMPACT_THRESHOLD && !msg.reply_to_id) {
-                    shouldCompact = true;
-                }
-            }
+            const shouldCompact = this._shouldCompactAt(messages, globalIndex);
 
             const temp = document.createElement("div");
             setSafeInnerHtml(temp, this.createMessageHTML(msg, shouldCompact));
