@@ -176,7 +176,10 @@ const HELP_COMBO = 'Shift+/';
 /** The canonical PlexiSum ribbon catalog used by both workspaces. */
 export const RIBBON_SHORTCUTS = [
     { id: 'export-dialog', combo: 'Ctrl+Shift+E', label: 'Export… (format and scope)' },
-    { id: 'export-csv', combo: 'Ctrl+Shift+D', label: 'Export CSV' },
+    // Ctrl+Shift+D belongs to the sheet-level "Duplicate sheet" action (grid
+    // and sheet menu). The registry dispatches in the capture phase, so a
+    // global binding on the same chord would make that shortcut unreachable.
+    { id: 'export-csv', combo: 'Ctrl+Shift+C', label: 'Export CSV' },
     { id: 'export-xlsx', combo: 'Ctrl+Shift+X', label: 'Export XLSX' },
     { id: 'import-csv', combo: 'Ctrl+Shift+I', label: 'Import CSV' },
     { id: 'import-xlsx', combo: 'Ctrl+Alt+I', label: 'Import XLSX' },
