@@ -560,7 +560,7 @@ body.compact-mode .message-avatar {
 
 .reply-author {
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-ink);
   white-space: nowrap;
   min-width: 0;
   overflow: hidden;
