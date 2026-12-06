@@ -3,12 +3,10 @@
  * non-interactive notes — no author avatar, no hover actions. messages.css
  * explicitly resets their hover/focus-within surface to `background: transparent`.
  *
- * In the sole (Next) layout, `body.theme-next .message:hover` declares
- * `background: var(--bg-hover)` at (0,3,1) and is loaded after messages.css,
- * while the base reset `.message-system:hover` is only (0,2,0). Every hovered
- * join / leave / rename note therefore picked up the full author-row hover
- * tint. Scoping the reset to `body.theme-next .message.message-system:hover`
- * (0,4,1) restores the flat, tint-free system row without touching author rows.
+ * The author-row tint comes from messages.css (`.message:hover`, (0,2,0)), which
+ * next.css loads after. Scoping the reset to
+ * `body.theme-next .message.message-system:hover` (0,4,1) keeps join / leave /
+ * rename notes flat without touching author rows.
  *
  * Scalar CSS-text/specificity assertions only — no happy-dom DOM diffing.
  */
@@ -64,11 +62,13 @@ const AUTHOR_HOVER = 'body.theme-next .message:hover';
 const SYSTEM_HOVER = 'body.theme-next .message.message-system:hover';
 const SYSTEM_FOCUS = 'body.theme-next .message.message-system:focus-within';
 
-test('Next theme still tints hovered author rows (non-vacuity)', () => {
-    assert.match(
-        blockFor(NEXT, AUTHOR_HOVER),
-        /background:\s*var\(--bg-hover\)\s*;/,
-        'the conflicting author-row hover rule must really exist',
+test('the reset still outranks the shared author-row hover rule', () => {
+    // The rule it has to beat is messages.css's `.message:hover`; next.css must
+    // not add a competing author-row hover rule of its own.
+    assert.equal(
+        /(^|\})\s*body\.theme-next\s+\.message:hover\s*\{/.test(NEXT),
+        false,
+        'next.css must not re-declare the author-row hover surface',
     );
 });
 
@@ -80,7 +80,7 @@ test('base CSS keeps system rows tint-free on hover and focus-within', () => {
 });
 
 test('Next theme scopes the system-row reset above the author-row hover rule', () => {
-    const author = specificity(AUTHOR_HOVER);
+    const author = specificity('.message:hover');
     for (const sel of [SYSTEM_HOVER, SYSTEM_FOCUS]) {
         assert.match(
             blockFor(NEXT, sel),

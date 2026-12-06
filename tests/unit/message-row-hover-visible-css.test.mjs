@@ -1,14 +1,15 @@
 /**
- * In the default (Next) layout, a hovered message row must use the dedicated
- * hover-surface token. It previously used `--surface-hover`, a 4.5% white/black
- * overlay that barely shifts luminance over the near-black theme background
- * (--bg-primary 11% on dark, 6% on midnight/abyss), so the hovered row blended
- * into the page. `--bg-hover` is the semantic hover token used by every other
- * interactive row and is tuned per theme (24% dark / 16% midnight / 86% light),
- * making the hover legible without any new magic colour literal.
+ * Hover tints are semi-transparent overlays throughout the client
+ * (src/css/README.md, rule 4), and the e2e suite asserts that a hovered message
+ * row resolves to an rgba() with alpha below 0.5.
  *
- * Scalar CSS-contract check: read the stylesheet as text and assert the
- * declaration exists. No happy-dom DOM diffing.
+ * The Next layout used to re-declare `body.theme-next .message:hover` with the
+ * opaque `--bg-hover`, painting a solid block over the row instead of the
+ * translucent overlay messages.css already applies. The override is gone: the
+ * row now takes the shared `--surface-hover` tint, which the theme also uses
+ * for its other interactive surfaces.
+ *
+ * Scalar CSS-contract checks: read the stylesheets as text. No DOM diffing.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,32 +17,26 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const CSS = fs.readFileSync(
-    path.join(fileURLToPath(new URL('../../src/css', import.meta.url)), 'themes/next.css'),
+const read = (rel) => fs.readFileSync(
+    path.join(fileURLToPath(new URL('../../src/css', import.meta.url)), rel),
     'utf8',
 );
+const NEXT = read('themes/next.css');
+const BASE = read('features/messages.css');
 
-/** Return the declaration body of the exact `body.theme-next .message:hover { ... }` rule. */
-function nextMessageHoverRule(source) {
-    const match = /(^|\})\s*body\.theme-next\s+\.message:hover\s*\{([\s\S]*?)\}/m.exec(source);
-    assert.ok(match, 'expected an exact `body.theme-next .message:hover { ... }` rule in next.css');
-    return match[2];
-}
-
-test('Next-layout message hover uses the dedicated hover-surface token', () => {
-    const rule = nextMessageHoverRule(CSS);
-    assert.match(
-        rule,
-        /background:\s*var\(--bg-hover\)\s*;/,
-        'message hover must declare `background: var(--bg-hover)` so the row does not blend into the page',
+test('Next layout does not override the shared message hover tint', () => {
+    assert.equal(
+        /(^|\})\s*body\.theme-next\s+\.message:hover\s*\{/.test(NEXT),
+        false,
+        'next.css must not re-declare the author-row hover surface',
     );
 });
 
-test('Next-layout message hover background is token-backed, not a hard-coded colour literal', () => {
-    const rule = nextMessageHoverRule(CSS);
-    assert.doesNotMatch(
-        rule,
-        /background[^;]*#(?:[0-9a-f]{3,8})\b|background[^;]*oklch\(|background[^;]*rgb\(/i,
-        'message hover background must not use a hard-coded colour literal',
-    );
+test('the shared message hover tint is the translucent surface token', () => {
+    const rule = /\.message:hover\s*\{([^}]*)\}/.exec(BASE);
+    assert.ok(rule, 'messages.css must declare the shared .message:hover tint');
+    assert.match(rule[1], /background:\s*var\(--surface-hover\)\s*;/,
+        'the hovered row takes the translucent overlay token');
+    assert.doesNotMatch(rule[1], /background[^;]*var\(--bg-hover\)/,
+        'the opaque state fill must not be used as a hover overlay');
 });
