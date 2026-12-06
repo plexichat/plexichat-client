@@ -5,12 +5,25 @@
 /* ==================== Content Header ==================== */
 .content-header {
     position: relative;
-    height: var(--header-height);
-    padding: 0 var(--message-padding-left);
-    border-bottom: 1px solid var(--border);
+
+    /* Not a fixed-height single row. At the 320px CSS width produced by
+       400% zoom (or on a 320px phone) the content box is 288px after the
+       16px side padding; the mobile menu button (40px) and two 12px gaps
+       leave 224px for the channel title and the action buttons, and five
+       40px actions plus four 4px gaps need 216px. The title therefore
+       collapsed to an 8px ellipsis sliver, and an admin's sixth button
+       (server settings) pushed the actions 36px past the viewport.
+       `min-height` keeps the normal single-row height (64px) while
+       `flex-wrap` lets the actions drop onto their own row when the
+       title's floor cannot share the first one. */
+    min-height: var(--header-height);
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-3);
+    row-gap: var(--space-2);
+    padding: 0 var(--message-padding-left);
+    border-bottom: 1px solid var(--border);
     background: transparent;
 }
 
@@ -33,6 +46,11 @@
 }
 
 .content-header-title {
+    /* The title is the only shrinkable segment, so it used to absorb every
+       pixel of the action row's min-content width. Flooring its flex basis
+       at 128px makes the wrapping header move the actions to a second row
+       instead of squeezing the channel name below a readable width. */
+    flex: 1 1 128px;
     min-width: 0;
 }
 
@@ -48,6 +66,13 @@
 /* ==================== Header Actions ==================== */
 .content-header-actions {
     display: flex;
+
+    /* On its own row the action bar is right-aligned (margin-left: auto).
+       When even that row is narrower than the button set (e.g. an admin's
+       six buttons at 280px), let the buttons wrap inside it rather than
+       overflow the viewport. */
+    flex-wrap: wrap;
+    justify-content: flex-end;
     gap: var(--space-1);
     margin-left: auto;
 }
