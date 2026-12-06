@@ -86,6 +86,14 @@ function clearServerSwitchState() {
 }
 window.clearServerSwitchState = clearServerSwitchState;
 
+// The channel actions in channels.js (mute/unmute, gateway create/update/
+// delete) repaint the sidebar through the `renderChannelList` global, but this
+// runtime renderer never published it -- only the legacy
+// modules/servers/channels.js did. A successful mute therefore left the row's
+// bell badge and its "muted" accessible name stale until an unrelated reload.
+// Publish the same bridge here so every repaint path finds the live renderer.
+window.renderChannelList = renderChannelList;
+
 /**
  * In-flight feedback + repeat-click guard around the server selector.
  * The underlying selector is left unchanged; this wrapper owns only the
