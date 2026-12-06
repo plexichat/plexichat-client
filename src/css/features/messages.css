@@ -1993,6 +1993,16 @@ body.compact-mode .message-avatar {
   background: var(--bg-hover);
 }
 
+/* WCAG 1.4.1 (Use of Color): the keyboard-highlighted row was marked by
+   `background: var(--bg-hover)` alone -- the exact wash :hover paints -- so a
+   greyscale or colour-blind sighted reader could not tell which command the
+   arrow keys had selected (aria-selected only helps assistive tech). An inset
+   accent bar is a shape cue that survives hue loss; the colour tokens above
+   are untouched. */
+.slash-command-menu .autocomplete-item.selected {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
 .slash-command-menu .slash-command-empty {
   padding: var(--space-2) var(--space-3);
   color: var(--text-muted);
