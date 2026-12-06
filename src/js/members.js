@@ -24,6 +24,9 @@ import { syncProfilePronouns } from './profile-pronouns.js';
 // Per-user accent ring on the profile-modal avatar. Same visibility-projected
 // profile GET as pronouns; only a validated #RRGGBB ever reaches inline CSS.
 import { syncProfileAccent } from './profile-accent.js';
+// The profiled user's local time, from the same visibility-projected profile
+// GET. Refreshes while the modal stays open and stops itself once it closes.
+import { startProfileLocalTimeRefresh } from './profile-local-time.js';
 // Private per-viewer note about the profiled user, shown only for other
 // users in the shared profile modal (never for self, never to the target).
 import { initProfilePrivateNote } from './friends/profile/private-note.js';
@@ -904,6 +907,10 @@ async function showMemberProfile(member) {
     // left over from the previously viewed user).
     syncProfilePronouns(modal.querySelector('#profile-pronouns'), userProfile);
     syncProfileAccent(modal.querySelector('#profile-avatar'), userProfile);
+    startProfileLocalTimeRefresh(
+        modal.querySelector('#profile-local-time'),
+        userProfile
+    );
     
     // Populate user ID
     const userIdEl = modal.querySelector('#profile-user-id');

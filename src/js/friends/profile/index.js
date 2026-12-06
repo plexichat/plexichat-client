@@ -14,6 +14,10 @@ import { formatStatusText } from '../events/index.js';
 import { safePresence } from '../lists/render-safety.js';
 import { syncProfilePronouns } from '../../profile-pronouns.js';
 import { syncProfileAccent } from '../../profile-accent.js';
+import {
+    startProfileLocalTimeRefresh,
+    stopProfileLocalTimeRefresh,
+} from '../../profile-local-time.js';
 import { initProfilePrivateNote } from './private-note.js';
 
 /**
@@ -59,10 +63,14 @@ export async function showUserProfile(userId) {
     const createdAtEl = document.getElementById('profile-created-at');
     const actionsEl = document.getElementById('profile-actions');
     const pronounsEl = document.getElementById('profile-pronouns');
+    const localTimeEl = document.getElementById('profile-local-time');
 
     // Clear the previous user's pronouns up front: the modal element is
     // reused across opens, and a stale value must never show while loading.
     syncProfilePronouns(pronounsEl, null);
+    // Same reuse hazard (and timer leak) for the local-time line.
+    stopProfileLocalTimeRefresh(localTimeEl);
+    if (localTimeEl) localTimeEl.textContent = '';
     // Same reuse hazard for the accent ring: clear the previous user's
     // accent before the async profile GET resolves.
     syncProfileAccent(avatarEl, null);
@@ -107,6 +115,7 @@ export async function showUserProfile(userId) {
         }
         syncProfilePronouns(pronounsEl, userProfile);
         syncProfileAccent(avatarEl, userProfile);
+        startProfileLocalTimeRefresh(localTimeEl, userProfile);
 
         if (usernameEl) usernameEl.textContent = user.username || 'Unknown User';
         if (userIdEl) userIdEl.textContent = `ID: ${user.id}`;
