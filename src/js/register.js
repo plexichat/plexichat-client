@@ -23,6 +23,27 @@ let _passwordValue = "";
 
 const MAX_SERVER_URL_LENGTH = 2048;
 
+// Mirrors the server's hard password floor (``_ABSOLUTE_MIN_PASSWORD_LENGTH``
+// in src/core/auth/passwords.py, which config may raise but never lower). The
+// meter and the submit check used to ask for 8, so an 8-11 character password
+// satisfied every visible requirement and was then refused by the API.
+const PASSWORD_MIN_LENGTH = 12;
+
+// Mirrors the server's default ``authentication.accounts.username_pattern``
+// and its reserved-name list, so an unusable username is caught on the form
+// instead of coming back as an opaque "Request validation failed".
+const USERNAME_PATTERN = /^[A-Za-z0-9_]+$/;
+const RESERVED_USERNAMES = new Set([
+  "admin",
+  "administrator",
+  "system",
+  "bot",
+  "api",
+  "root",
+  "null",
+  "undefined",
+]);
+
 /**
  * True for a value that may seed the API server address. Mirrors the gate
  * login.js applies to the same config/stored values: http(s) only, an explicit
@@ -209,7 +230,7 @@ function applyVersionBadge() {
 // ─── password strength ───────────────────────────────────────────────────────
 function checkPasswordRequirements(value) {
   return {
-    length: value.length >= 8,
+    length: value.length >= PASSWORD_MIN_LENGTH,
     uppercase: /[A-Z]/.test(value),
     lowercase: /[a-z]/.test(value),
     digit: /[0-9]/.test(value),
@@ -486,6 +507,22 @@ async function handleRegisterSubmit() {
   if (username.length < 3 || username.length > 32) {
     showStatus("Username must be 3-32 characters");
     showFieldError("username", "Username must be 3-32 characters");
+    return;
+  }
+  // The server accepts letters, digits and underscores only (its
+  // ``username_pattern`` default) and refuses a short list of reserved names.
+  // Posting anything else came back as an opaque "Request validation failed",
+  // with nothing on screen pointing at the username.
+  if (!USERNAME_PATTERN.test(username)) {
+    const message = "Username can only contain letters, numbers, and underscores";
+    showStatus(message);
+    showFieldError("username", message);
+    return;
+  }
+  if (RESERVED_USERNAMES.has(username.toLowerCase())) {
+    const message = "This username is reserved";
+    showStatus(message);
+    showFieldError("username", message);
     return;
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
