@@ -12,6 +12,7 @@ import { renderAttachmentPreviews, queueAttachmentError } from './attachments.js
 import { sanitizeUrl } from '../ui/sanitize.js';
 import { isEditableTarget } from './shortcut-guard.js';
 import { setStartupPressed } from './startup-dm-aria.js';
+import { inviteRegenerationTarget } from './invite-scope.js';
 
 // popstate replays history entries whose state may have been pushed by an
 // older build, a deep link, or any same-origin script. Treat those values as
@@ -31,10 +32,12 @@ export function setupShellListeners() {
   // time, so a first-time user always got defaults and their selection took
   // effect on the NEXT invite.
   const regenerateInviteWithSettings = () => {
-    if (AppState.currentInviteServerId) {
-      window.createServerInvite(AppState.currentInviteServerId);
-    } else if (AppState.currentChannel) {
-      window.createChannelInvite(AppState.currentChannel.id);
+    const target = inviteRegenerationTarget(AppState);
+    if (!target) return;
+    if (target.type === 'server') {
+      window.createServerInvite(target.id);
+    } else {
+      window.createChannelInvite(target.id);
     }
   };
   document

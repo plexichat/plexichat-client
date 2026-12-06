@@ -108,9 +108,12 @@ async function createServerInvite(serverId) {
         return;
     }
     
-    // Store the current invite code
+    // Store the current invite code. The modal is shared with channel
+    // invites, so clear the other scope: the controls regenerate whichever
+    // invite was created last.
     AppState.currentInviteCode = result.code;
     AppState.currentInviteServerId = serverId;
+    AppState.currentInviteChannelId = null;
     
     // Update the invite code display
     const inviteCodeValue = document.getElementById('invite-code-value');

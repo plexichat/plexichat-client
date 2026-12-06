@@ -307,6 +307,14 @@ async function createChannelInvite(channelId) {
         return;
     }
     
+    // The Invite modal is shared with the server-invite flow. Record this
+    // invite's own scope (and drop any earlier server scope) so changing
+    // Expires After / Max Uses regenerates the link shown here instead of a
+    // stale server invite.
+    AppState.currentInviteCode = result.code;
+    AppState.currentInviteServerId = null;
+    AppState.currentInviteChannelId = channelId;
+    
     const inviteLink = document.getElementById('invite-link');
     if (inviteLink) {
         inviteLink.value = `${window.location.origin}/invite/${result.code}`;

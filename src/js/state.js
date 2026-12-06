@@ -44,6 +44,7 @@ var AppState = window.AppState || {
   db: null,
   currentInviteCode: null,
   currentInviteServerId: null,
+  currentInviteChannelId: null,
   unreadCounts: {},
   lastRead: {},
   currentUserStatus: "online",
