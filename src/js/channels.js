@@ -130,6 +130,7 @@ function showChannelContextMenu(e, channel) {
         && window.isChannelBookmarked(channel.id);
     const items = [
         { label: 'Edit Channel', action: 'edit', handler: () => openEditChannelModal(channel) },
+        { label: 'Topic history', action: 'topic-history', icon: 'clock-counter-clockwise', handler: () => { window.openChannelTopicHistory?.(channel); } },
         { label: 'Create Invite', action: 'invite', handler: () => window.createChannelInvite(channel.id) },
         { label: 'Slowmode', action: 'slowmode', handler: () => { if (typeof window.showSlowmodeDialog === 'function') window.showSlowmodeDialog(channel.id); } },
         {

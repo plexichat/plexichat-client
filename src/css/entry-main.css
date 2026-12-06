@@ -32,6 +32,7 @@
 @import './features/profile.css';
 @import './features/bookmarks.css';
 @import './features/channel-bookmarks.css';
+@import './features/channel-topic-history.css';
 @import './features/snippets.css';
 @import './features/reminders.css';
 @import './features/artifacts.css';
