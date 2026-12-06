@@ -1157,6 +1157,16 @@
 .plexiboard-tool:disabled {
     opacity: 0.45;
     cursor: not-allowed;
+
+    /* Read-only boards disable every canvas tool (readonly.js). Opacity alone
+       is a brightness/colour difference, so a colour-blind or low-vision
+       sighted reader gets no reliable cue that the tool is inert - the same
+       gap the active state above closed with a check glyph. Add a dashed
+       outline as a shape cue: `outline` is layout-neutral, so the 52px tool
+       keeps its box, and the rule is scoped to :disabled, leaving the enabled
+       and active states untouched. */
+    outline: 1px dashed var(--border-strong);
+    outline-offset: -1px;
 }
 
 .plexiboard-tool-icon {
