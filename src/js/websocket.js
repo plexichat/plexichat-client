@@ -140,6 +140,10 @@ var WebSocketManager = window.WebSocketManager || {
     sessionId: null,
     isTabHidden: false,
     wasConnectedBeforeHide: false,
+    // True when a backoff retry was queued at the moment the tab was hidden.
+    // The retry timer is cleared while hidden, so this flag is what lets the
+    // visibility handler resume the outage's reconnect loop on return.
+    reconnectPendingBeforeHide: false,
     // Per-tab identity stamped onto artifact ops so the server's ack/relay
     // echo can be recognized (and ignored) as our own edit instead of being
     // re-applied as a remote op. Unique per tab so cross-tab sync still works.
@@ -251,6 +255,11 @@ var WebSocketManager = window.WebSocketManager || {
             if (document.hidden) {
                 this.isTabHidden = true;
                 this.wasConnectedBeforeHide = this.isConnected();
+                // A retry may already be queued for an outage. Clearing it
+                // below used to strand the client offline for good: on return
+                // the handler only reconnected if the socket had been OPEN
+                // before hiding, which it is not while an outage is retrying.
+                this.reconnectPendingBeforeHide = Boolean(this.reconnectTimeout);
                 // Clear any pending reconnect attempts
                 if (this.reconnectTimeout) {
                     clearTimeout(this.reconnectTimeout);
@@ -258,8 +267,13 @@ var WebSocketManager = window.WebSocketManager || {
                 }
             } else {
                 this.isTabHidden = false;
-                // Tab became visible again - reconnect if we were connected before
-                if (this.wasConnectedBeforeHide && !this.isConnected()) {
+                const resumeReconnect = this.wasConnectedBeforeHide
+                    || this.reconnectPendingBeforeHide;
+                this.wasConnectedBeforeHide = false;
+                this.reconnectPendingBeforeHide = false;
+                // Tab became visible again - reconnect if the socket was live
+                // before hiding or an outage retry was in flight.
+                if (resumeReconnect && !this.isConnected()) {
                     console.log('Tab visible again, reconnecting WebSocket...');
                     AppState.wsReconnectAttempts = 0; // Reset attempts for fresh reconnect
                     this.connect();
@@ -1303,6 +1317,11 @@ var WebSocketManager = window.WebSocketManager || {
         // Set BEFORE closing so the resulting close event is recognised as
         // intentional and does not schedule a reconnect.
         this._intentionalDisconnect = true;
+        // A later tab-show must not resume a connection the user just left:
+        // the close event resets _intentionalDisconnect, so clear the
+        // visibility resume flags here while the intent is still known.
+        this.wasConnectedBeforeHide = false;
+        this.reconnectPendingBeforeHide = false;
         this.stopHeartbeat();
         if (this.reconnectTimeout) {
             clearTimeout(this.reconnectTimeout);
