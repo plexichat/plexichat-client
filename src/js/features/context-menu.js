@@ -10,6 +10,7 @@ export function getMessageContextMenuItems(message) {
     const items = [
         { label: 'Forward', action: 'forward', icon: 'share', handler: () => PlexiFeatures.showForwardModal(message) },
         { label: 'Bookmark', action: 'bookmark', icon: 'bookmark', handler: () => PlexiFeatures.addBookmarkFromMessage(message) },
+        { label: 'Save as snippet', action: 'save-snippet', icon: 'lightning', handler: () => PlexiFeatures.saveMessageAsSnippet(message) },
         {
             label: 'Remind me',
             action: 'remind-me',

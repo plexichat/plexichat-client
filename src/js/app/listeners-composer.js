@@ -900,6 +900,12 @@ this.resultTotal = 0;
         inputEl.value = '';
         return;
       }
+      if (cmd.name === '/snippets') {
+        // The snippet manager owns insertion; it closes itself after inserting.
+        window.PlexiFeatures?.showSnippetsModal?.();
+        inputEl.value = '';
+        return;
+      }
       if (cmd.name === '/help') {
         var helpMsg = 'Available commands:\n' +
           SlashCommands.commands.map(function(c) { return '  ' + c.name + ' - ' + c.description; }).join('\n');

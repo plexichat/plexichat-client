@@ -4,6 +4,7 @@ import * as ratchet from './ratchet.js';
 import * as state from './state.js';
 import * as bookmarks from './bookmarks.js';
 import * as channelBookmarks from './channel-bookmarks.js';
+import * as snippets from './snippets.js';
 import * as reminders from './reminders.js';
 import * as scheduled from './scheduled.js';
 import * as forward from './forward.js';
@@ -30,6 +31,7 @@ export {
     ratchet,
     bookmarks,
     channelBookmarks,
+    snippets,
     reminders,
     scheduled,
     forward,
@@ -68,6 +70,11 @@ const PlexiFeatures = {
     loadChannelBookmarks: channelBookmarks.loadChannelBookmarks,
     toggleChannelBookmark: channelBookmarks.toggleChannelBookmark,
     isChannelBookmarked: channelBookmarks.isChannelBookmarked,
+
+    // Saved snippets ("quick replies")
+    showSnippetsModal: snippets.showSnippetsModal,
+    saveMessageAsSnippet: snippets.saveMessageAsSnippet,
+    insertSnippetIntoComposer: snippets.insertSnippetIntoComposer,
 
     // Reminders
     showRemindersModal: reminders.showRemindersModal,

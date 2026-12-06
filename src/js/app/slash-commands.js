@@ -14,6 +14,7 @@ export const SLASH_COMMANDS = [
   { name: '/tableflip', description: 'Send a tableflip emoticon', category: 'fun' },
   { name: '/unflip', description: 'Send an unflip emoticon', category: 'fun' },
   { name: '/poll', description: 'Create a poll', category: 'interactive' },
+  { name: '/snippets', description: 'Insert a saved snippet', category: 'interactive' },
   { name: '/request-bot', description: 'Request a bot be added to this server', category: 'bots' },
   { name: '/help', description: 'Show available commands', category: 'info' },
 ];
