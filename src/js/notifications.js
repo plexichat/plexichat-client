@@ -663,6 +663,28 @@ var NotificationManager = window.NotificationManager || {
                 };
                 item.addEventListener('click', open);
                 item.addEventListener('keydown', (e) => {
+                    // The bell advertises a menu-like popup (aria-haspopup),
+                    // so rows answer the standard menu keys too: arrows step
+                    // between rows and Home/End jump to the edges. Without
+                    // this, reaching a later notification meant tabbing
+                    // through every row in between. Clamp at the edges
+                    // instead of wrapping: the feed can hold 30 rows in a
+                    // scroll viewport, so wrapping would jump focus across
+                    // the whole list.
+                    if (e.key === 'ArrowDown' || e.key === 'ArrowUp'
+                        || e.key === 'Home' || e.key === 'End') {
+                        e.preventDefault();
+                        const items = Array.from(list.querySelectorAll('.notification-item'));
+                        const index = items.indexOf(item);
+                        if (index < 0) return;
+                        let next = index;
+                        if (e.key === 'ArrowDown') next = Math.min(items.length - 1, index + 1);
+                        else if (e.key === 'ArrowUp') next = Math.max(0, index - 1);
+                        else if (e.key === 'Home') next = 0;
+                        else next = items.length - 1;
+                        if (next !== index) items[next].focus();
+                        return;
+                    }
                     if (e.key !== 'Enter' && e.key !== ' ') return;
                     e.preventDefault();
                     open();
