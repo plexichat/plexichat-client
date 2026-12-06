@@ -435,6 +435,15 @@
     gap: 10px;
     z-index: var(--z-dropdown);
     max-width: 400px;
+
+    /* The container grows upward from its bottom anchor and has no height
+       bound of its own. Each video is a fixed 135px tall row, so a call with
+       several cameras (worse at narrow widths, where tiles wrap one per row)
+       pushed the top tiles above the viewport with no way to reach them: at a
+       320x480 viewport three tiles already start at -25px. Keep a 20px top
+       gutter (80px bottom anchor + 20px) and let the stack scroll instead. */
+    max-height: calc(100dvh - 100px);
+    overflow-y: auto;
 }
 
 .voice-video-container.hidden {
@@ -486,6 +495,7 @@
     position: fixed;
     inset: 0;
     max-width: none;
+    max-height: none;
     background: rgb(0, 0, 0, 0.9);
     padding: 20px;
     justify-content: center;
