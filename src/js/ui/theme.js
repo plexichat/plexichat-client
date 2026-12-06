@@ -105,6 +105,20 @@ export function loadSavedTheme() {
     const hideTimestamps = readStorage('plexichat-hide-timestamps') === 'true';
     document.body.classList.toggle('hide-timestamps', hideTimestamps);
 
+    // Restore the saved font size. The settings slider and both cloud loaders
+    // mirror it into localStorage, but nothing re-applied it on the main app:
+    // loadCloudSettings only sets it when the server value DIFFERS from local,
+    // so an already-synced choice was silently dropped on reload and messages
+    // fell back to the 14px CSS default. The stored value is untrusted, so
+    // clamp it exactly like the slider and cloud loaders do.
+    const storedFontSize = readStorage('plexichat-font-size');
+    if (storedFontSize !== null) {
+        document.documentElement.style.setProperty(
+            '--font-size-base',
+            normalizeFontSize(storedFontSize) + 'px',
+        );
+    }
+
     // Load compact mode
     const isCompact = readStorage('plexichat-compact') === 'true';
     document.body.classList.toggle('compact-mode', isCompact);
