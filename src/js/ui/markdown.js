@@ -380,14 +380,19 @@ function renderMarkdownUncached(text) {
 
     const lines = src.split("\n");
     const out = [];
-    let listType = null;
-    let listItems = [];
+    // Open list levels, outermost first. Each level remembers the indentation
+    // of its marker so a deeper item nests inside the previous item and a
+    // shallower one closes back out; flat lists stay a single level.
+    const listRoots = [];
+    const listStack = [];
+    const renderList = (lvl) => `<${lvl.tag}>`
+        + lvl.items.map((it) => `<li>${applyInline(it.text)}${it.children.map(renderList).join("")}</li>`).join("")
+        + `</${lvl.tag}>`;
     const flushList = () => {
-        if (!listItems.length) return;
-        const tag = listType === "ol" ? "ol" : "ul";
-        out.push(`<${tag}>` + listItems.map((it) => `<li>${applyInline(it)}</li>`).join("") + `</${tag}>`);
-        listItems = [];
-        listType = null;
+        if (!listRoots.length) return;
+        out.push(listRoots.map(renderList).join(""));
+        listRoots.length = 0;
+        listStack.length = 0;
     };
 
     for (let i = 0; i < lines.length; i++) {
@@ -418,14 +423,26 @@ function renderMarkdownUncached(text) {
             continue;
         }
 
-        // Lists: - / * / + or 1.
-        const ul = line.match(/^\s*[-*+]\s+(.*)$/);
-        const ol = line.match(/^\s*\d+\.\s+(.*)$/);
+        // Lists: - / * / + or 1. Leading indentation nests an item inside the
+        // previous one instead of flattening every item into a single list.
+        const ul = line.match(/^(\s*)[-*+]\s+(.*)$/);
+        const ol = line.match(/^(\s*)\d+\.\s+(.*)$/);
         if (ul || ol) {
             const type = ul ? "ul" : "ol";
-            if (listType && listType !== type) flushList();
-            listType = type;
-            listItems.push(ul ? ul[1] : ol[1]);
+            const indent = (ul ? ul[1] : ol[1]).replace(/\t/g, "    ").length;
+            // Dedent: close every level this item no longer belongs to.
+            while (listStack.length && indent < listStack[listStack.length - 1].indent) listStack.pop();
+            // A same-depth marker of the other kind starts a sibling list.
+            if (listStack.length && indent === listStack[listStack.length - 1].indent
+                && listStack[listStack.length - 1].tag !== type) listStack.pop();
+            if (!listStack.length || indent > listStack[listStack.length - 1].indent) {
+                const node = { indent, tag: type, items: [] };
+                const parent = listStack[listStack.length - 1];
+                if (parent) parent.items[parent.items.length - 1].children.push(node);
+                else listRoots.push(node);
+                listStack.push(node);
+            }
+            listStack[listStack.length - 1].items.push({ text: ul ? ul[2] : ol[2], children: [] });
             continue;
         }
 
