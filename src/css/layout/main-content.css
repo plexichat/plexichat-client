@@ -207,9 +207,15 @@
     opacity: 0.6;
 }
 
+/* The boot skeleton is swapped for real `.channel-item` rows. Those rows are
+   35px tall (14px text at the 1.5 body line-height plus 7px vertical padding)
+   and carry a 1px vertical margin, while the placeholder was 36px tall with
+   4px margins. Five placeholders therefore reserved ~20px more than the list
+   they replaced and the sidebar jumped when channels arrived. Mirror the final
+   row box so the loading -> content swap is layout-neutral. */
 .skeleton-channel-row {
-    height: 36px;
-    margin: 4px 8px;
+    height: 35px;
+    margin: 1px 4px;
     border-radius: var(--radius);
 }
 
