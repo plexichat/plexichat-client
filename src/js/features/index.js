@@ -3,6 +3,7 @@
 import * as ratchet from './ratchet.js';
 import * as state from './state.js';
 import * as bookmarks from './bookmarks.js';
+import * as channelBookmarks from './channel-bookmarks.js';
 import * as reminders from './reminders.js';
 import * as scheduled from './scheduled.js';
 import * as forward from './forward.js';
@@ -28,6 +29,7 @@ import { isEditableTarget } from '../app/shortcut-guard.js';
 export {
     ratchet,
     bookmarks,
+    channelBookmarks,
     reminders,
     scheduled,
     forward,
@@ -61,6 +63,11 @@ const PlexiFeatures = {
     // Bookmarks
     showBookmarksModal: bookmarks.showBookmarksModal,
     addBookmarkFromMessage: bookmarks.addBookmarkFromMessage,
+
+    // Channel shortcuts
+    loadChannelBookmarks: channelBookmarks.loadChannelBookmarks,
+    toggleChannelBookmark: channelBookmarks.toggleChannelBookmark,
+    isChannelBookmarked: channelBookmarks.isChannelBookmarked,
 
     // Reminders
     showRemindersModal: reminders.showRemindersModal,
@@ -217,6 +224,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Expose slowmode dialog for channel context menu integration
     window.showSlowmodeDialog = (channelId) => PlexiFeatures.showThreadSlowmodeDialog(channelId);
+
+    // Channel shortcuts ("bookmark a channel"): paint the sidebar section
+    // and expose the context-menu / unread-repaint bridges. The list itself
+    // is fetched once the app has authenticated (see app/init.js).
+    channelBookmarks.initChannelShortcuts();
 
     // Save last chat on channel switch (hook into selectChannel)
     const _origSelectChannel = window.selectChannel;

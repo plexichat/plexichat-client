@@ -165,6 +165,13 @@ function updateUnreadUI() {
 
     // 3. Update global unread indicator (tab title)
     updateTotalUnreadBadge();
+
+    // 4. Channel shortcuts mirror the same per-channel counters in their
+    //    sidebar rows. The hook is optional so the feature module can be
+    //    absent (tests / stripped builds) without breaking unread updates.
+    if (typeof window.updateChannelShortcutUnreadBadges === 'function') {
+        window.updateChannelShortcutUnreadBadges();
+    }
 }
 
 function updateTotalUnreadBadge() {

@@ -327,6 +327,10 @@ export async function init() {
 
   // These can happen in background
   const relationshipsPromise = window.loadRelationships();
+  const channelShortcutsPromise =
+    typeof window.loadChannelBookmarks === "function"
+      ? window.loadChannelBookmarks()
+      : Promise.resolve();
   const settingsPromise =
     typeof loadCloudSettings === "function"
       ? loadCloudSettings()
@@ -363,6 +367,7 @@ export async function init() {
     relationshipsPromise,
     settingsPromise,
     routingPromise,
+    channelShortcutsPromise,
   ]).then((results) => {
     const routingResult = results[2];
     if (routingResult.status === "rejected") {

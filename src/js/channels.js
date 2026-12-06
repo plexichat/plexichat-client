@@ -126,10 +126,18 @@ function showChannelContextMenu(e, channel) {
     e.preventDefault();
     
     const unreadCount = AppState.unreadCounts[String(channel.id)] || 0;
+    const bookmarked = typeof window.isChannelBookmarked === 'function'
+        && window.isChannelBookmarked(channel.id);
     const items = [
         { label: 'Edit Channel', action: 'edit', handler: () => openEditChannelModal(channel) },
         { label: 'Create Invite', action: 'invite', handler: () => window.createChannelInvite(channel.id) },
         { label: 'Slowmode', action: 'slowmode', handler: () => { if (typeof window.showSlowmodeDialog === 'function') window.showSlowmodeDialog(channel.id); } },
+        {
+            label: bookmarked ? 'Remove channel shortcut' : 'Bookmark channel',
+            action: 'bookmark-channel',
+            icon: 'bookmark-simple',
+            handler: () => { void window.toggleChannelBookmark?.(channel); },
+        },
     ];
 
     if (unreadCount > 0) {
