@@ -110,10 +110,15 @@ export function setupComposerListeners() {
     specialBtn.addEventListener("mousedown", handlePlus);
     // Also keep pointerdown for touch devices
     specialBtn.addEventListener("pointerdown", handlePlus);
-    // Intercept click to prevent any other behaviors
+    // Intercept click to prevent any other behaviors. Keyboard activation of
+    // the focused button (Enter/Space) arrives as a click with detail 0 and no
+    // pointerdown/mousedown, so the pointer handlers above never ran; route it
+    // through the same opener instead of swallowing it, or keyboard users can
+    // never reach the Create/Attach menu (the paperclip button is hidden).
     specialBtn.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
+      if (e.detail === 0) handlePlus(e);
     });
   } else {
     console.error("Plus button (#special-create-btn) not found in DOM!");
