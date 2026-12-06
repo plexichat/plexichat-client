@@ -142,6 +142,19 @@
     -webkit-backdrop-filter: blur(4px);
 }
 
+/* Stacked dialogs: every .pcx-dialog carries its own full-viewport backdrop,
+   so an open child used to composite a second 55% black scrim (and a second
+   4px blur) over the dialog beneath it -- the page behind a two-dialog stack
+   measured ~52/52/52 on white instead of ~115/115/115. The covered dialog is
+   inert and marked data-pcx-ancestor-hidden by ui/dialog-stack.js; keep its
+   backdrop as an inert click target only and let the top dialog's backdrop be
+   the single scrim for the whole stack. */
+.pcx-dialog[data-pcx-ancestor-hidden='true'] .pcx-dialog-backdrop {
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
 .pcx-dialog-panel {
     position: relative;
     display: flex;
