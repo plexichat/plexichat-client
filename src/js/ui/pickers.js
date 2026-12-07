@@ -154,6 +154,8 @@ export const EmojiPicker = {
     currentServerId: null,
     currentCategory: 'Smileys',
     loadingServerEmojis: false,
+    /** Monotonic id of the latest loadServerEmojis() call; older responses are dropped. */
+    _serverEmojisRequest: 0,
     unicodeEmojis: {
         'Smileys': ['😀', '😃', '😄', '😁', '😆', '😅', '🤣', '😂', '🙂', '🙃', '😉', '😊', '😇', '🥰', '😍', '🤩', '😘', '😗', '😚', '😙', '😋', '😛', '😜', '🤪', '😝', '🤑', '🤗', '🤭', '🤫', '🤔', '🤐', '🤨', '😐', '😑', '😶', '😏', '😒', '🙄', '😬', '🤥', '😌', '😔', '😪', '🤤', '😴', '😷', '🤒', '🤕', '🤢', '🤮', '🤧', '🥵', '🥶', '🥴', '😵', '🤯', '🤠', '🥳', '😎', '🤓', '🧐', '😕', '😟', '🙁', '😮', '😯', '😲', '😳', '🥺', '😦', '😧', '😨', '😰', '😥', '😢', '😭', '😱', '😖', '😣', '😞', '😓', '😩', '😫', '🥱', '😤', '😡', '😠', '🤬', '😈', '👿', '💀', '☠️', '💩', '🤡', '👹', '👺', '👻', '👽', '👾', '🤖'],
         'Gestures': ['👋', '🤚', '🖐️', '✋', '🖖', '👌', '🤏', '✌️', '🤞', '🤟', '🤘', '🤙', '👈', '👉', '👆', '🖕', '👇', '☝️', '👍', '👎', '✊', '👊', '🤛', '🤜', '👏', '🙌', '👐', '🤲', '🤝', '🙏', '✍️', '💅', '🤳', '💪', '🦾', '🦵', '🦶', '👂', '🦻', '👃', '🧠', '🦷', '🦴', '👀', '👁️', '👅', '👄'],
@@ -349,8 +351,16 @@ export const EmojiPicker = {
     },
 
     async loadServerEmojis(serverId) {
+        // Every call supersedes the previous one, including the reset below.
+        // The picker is a single shared instance and the fetch is async, so
+        // without this token a slow response for a server the user already
+        // left (or a second open before the first response landed) could
+        // repaint its list over the newer one -- or resurrect a cleared list.
+        const requestId = ++this._serverEmojisRequest;
+
         if (!serverId) {
             this.serverEmojis = [];
+            this.loadingServerEmojis = false;
             this._renderTabs();
             this._renderPicker();
             return;
@@ -376,6 +386,10 @@ export const EmojiPicker = {
 
         try {
             const result = await PlexiAPI.getServerEmojis(serverId);
+            // A newer load (another server, a re-open or a reset) owns the
+            // picker now: this response must not paint, fail, or clear its
+            // loading indicator.
+            if (requestId !== this._serverEmojisRequest) return;
             if (result && !result.error && Array.isArray(result)) {
                 this.serverEmojis = capPickerItems(result.filter(e => e.available && e.url));
                 if (this.serverEmojis.length > 0 && this.currentCategory === 'Smileys') {
@@ -385,6 +399,7 @@ export const EmojiPicker = {
                 this.serverEmojis = [];
             }
         } catch (err) {
+            if (requestId !== this._serverEmojisRequest) return;
             console.warn('Failed to load server emojis:', err);
             this.serverEmojis = [];
         }
@@ -552,6 +567,8 @@ export const StickerPicker = {
     currentServerId: null,
     currentPackId: null,
     loadingServerStickers: false,
+    /** Monotonic id of the latest loadServerStickers() call; older responses are dropped. */
+    _serverStickersRequest: 0,
     /** Per-data-set id index; rebuilt on every render, never shared across swaps. */
     _stickerIndex: null,
     _stickerIndexSource: null,
@@ -581,8 +598,14 @@ export const StickerPicker = {
     },
 
     async loadServerStickers(serverId) {
+        // Same supersession rule as loadServerEmojis(): only the response for
+        // the latest request may paint, so a slow pack list for a server the
+        // user already left cannot overwrite the newer one or a reset.
+        const requestId = ++this._serverStickersRequest;
+
         if (!serverId) {
             this.serverPacks = [];
+            this.loadingServerStickers = false;
             this._render();
             return;
         }
@@ -604,6 +627,8 @@ export const StickerPicker = {
 
         try {
             const result = await PlexiAPI.getServerStickers(serverId);
+            // See loadServerEmojis(): a superseded response must be inert.
+            if (requestId !== this._serverStickersRequest) return;
             if (result && !result.error && Array.isArray(result)) {
                 this.serverPacks = capPickerItems(result);
                 if (this.serverPacks.length > 0) {
@@ -613,6 +638,7 @@ export const StickerPicker = {
                 this.serverPacks = [];
             }
         } catch (err) {
+            if (requestId !== this._serverStickersRequest) return;
             console.warn('Failed to load server stickers:', err);
             this.serverPacks = [];
         }
