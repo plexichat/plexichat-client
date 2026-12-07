@@ -1612,6 +1612,7 @@
     grid-template-columns: 18px 1fr auto auto;
     align-items: center;
     gap: 6px;
+
     /* The progress track is pinned to the row's bottom edge. upload.js sets
        this inline, but upload-queue.js builds the same track without any
        inline positioning, so the row itself must be the containing block. */

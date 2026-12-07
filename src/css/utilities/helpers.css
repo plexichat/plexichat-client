@@ -121,6 +121,7 @@
 .error-code {
     font-size: 8rem;
     font-weight: bold;
+
     /* --accent-ink, not the raw --accent: dark themes use the accent as-is,
        but the light theme keeps a light accent on a near-white page, where
        this 8rem code sat at ~1.7:1 -- below AA's 3:1 for large text. The ink

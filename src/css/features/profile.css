@@ -232,7 +232,7 @@
     color: var(--text-secondary);
     display: block;
     margin-bottom: 4px;
-    word-break: break-word;
+    overflow-wrap: anywhere;
 }
 
 /* Unset pronouns (or a profile the visibility projection withholds them
