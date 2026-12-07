@@ -69,11 +69,15 @@
    `.active` and `aria-current="page"` (server-list.js). Redraw the selection
    with the Highlight / HighlightText system colours; the normal theme is
    untouched. `background-color` is used instead of the `background` shorthand
-   so a server icon painted as an inline background-image survives. */
+   so a server icon painted as an inline background-image survives. That icon
+   is opaque and covers the Highlight fill, so a CanvasText edge is drawn on
+   top as well: it is the only part of the selection cue that stays visible on
+   a tile with a loaded icon. */
 @media (forced-colors: active) {
     .server-item.active,
     .server-item[aria-current="page"] {
         background-color: Highlight;
+        border: 2px solid CanvasText;
         color: HighlightText;
     }
 }
