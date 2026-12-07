@@ -316,6 +316,19 @@ window.MessageUI = window.MessageUI || (function () {
                 wanted.add(id);
                 const signature = this.messageSignature(message, this._shouldCompactAt(messages, index));
                 let el = existing.get(id);
+                // A reaction chip is a real <button>, and toggling it changes
+                // this row's render signature. patchMessages detaches and
+                // re-appends rows even when it reuses them, and a detached
+                // focused element drops focus onto <body>. Remember which chip
+                // owned focus so it can be handed back below; otherwise
+                // activating a reaction (by keyboard, or from the
+                // context-menu/picker popover that returns focus to its
+                // opener) strands the user at the top of the page.
+                const active = document.activeElement;
+                const focusedEmoji = el && active && typeof el.contains === 'function' && el.contains(active)
+                    && active.classList?.contains('reaction')
+                    ? (active.dataset?.emoji ?? null)
+                    : null;
                 if (el && el._signature === signature) {
                     result.reused += 1;
                 } else {
@@ -328,6 +341,15 @@ window.MessageUI = window.MessageUI || (function () {
                 // Re-appending an existing node preserves its identity while
                 // restoring the order of the channel's messages.
                 list.appendChild(el);
+
+                if (focusedEmoji != null) {
+                    const chip = Array.from(el.querySelectorAll('.reaction'))
+                        .find((candidate) => candidate.dataset.emoji === focusedEmoji);
+                    // If that chip is gone (the viewer removed their only
+                    // reaction), keep focus in the row -- itself a tab stop --
+                    // rather than losing it to <body>.
+                    (chip || el).focus?.({ preventScroll: true });
+                }
             });
             existing.forEach((el, id) => {
                 if (!wanted.has(id)) { el.remove(); result.removed += 1; }
