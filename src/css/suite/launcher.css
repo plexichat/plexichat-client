@@ -942,8 +942,13 @@
     cursor: pointer;
 }
 
+/* --accent is a fill token. As 12px hover ink on the light-theme
+   --bg-secondary surface it computes to ~1.85:1, far below AA. --accent-ink
+   is the accent-as-text counterpart (it aliases --accent on dark themes and
+   deepens it in the light theme), so the label clears AA while the surface
+   and the accent border stay as they were. */
 .plexisuite-bulk-btn:hover {
-    color: var(--accent);
+    color: var(--accent-ink);
     border-color: var(--accent);
 }
 
@@ -1487,9 +1492,11 @@ mark.plexisuite-search-match {
     cursor: pointer;
 }
 
+/* Same fill-vs-ink defect as .plexisuite-bulk-btn:hover: keep the accent
+   border, move only the label to the AA-safe accent-text token. */
 .plexisuite-import-action:hover {
     border-color: var(--accent);
-    color: var(--accent);
+    color: var(--accent-ink);
 }
 
 /* ── dialog overlay (upload-to-stash prompt) ───────────────────────────── */
