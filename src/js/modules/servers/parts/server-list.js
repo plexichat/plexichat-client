@@ -398,6 +398,18 @@ function updateServerIcon(item, server) {
     }
 }
 
+// The rail only shows an activity dot on servers that are not current:
+// renderServerList() and markServerActivity() both drop the dot and the shared
+// map marker as soon as a server becomes active. The direct switch path used
+// to skip that rule, so a server selected from the rail kept its unread dot
+// (and map entry) until an unrelated unread event re-rendered the rail.
+function clearRailActivity(item, serverId) {
+    if (!item) return;
+    item.classList.remove('has-activity');
+    item.querySelector('.activity-dot')?.remove();
+    if (serverId != null) serverActivity.delete(String(serverId));
+}
+
 async function _selectServer(serverId, autoSelectDefault = true) {
     console.log('[selectServer] Selecting server:', serverId);
     document.querySelectorAll('.server-item').forEach(el => {
@@ -423,8 +435,10 @@ async function _selectServer(serverId, autoSelectDefault = true) {
         // than re-opening the most recent DM (see #home-double-click).
         if (AppState.currentServer === null && !autoSelectDefault) {
             AppState.currentChannel = null;
-            document.querySelector('.server-item.home')?.classList.add('active');
-            document.querySelector('.server-item.home')?.setAttribute('aria-current', 'page');
+            const homeRailItem = document.querySelector('.server-item.home');
+            homeRailItem?.classList.add('active');
+            homeRailItem?.setAttribute('aria-current', 'page');
+            clearRailActivity(homeRailItem);
             document.getElementById('channel-header').querySelector('h2').textContent = 'Direct Messages';
             document.getElementById('members-sidebar')?.classList.add('hidden');
             mobileMembersBtn?.classList.add('hidden');
@@ -442,8 +456,10 @@ async function _selectServer(serverId, autoSelectDefault = true) {
         }
         AppState.currentServer = null;
         AppState.currentChannel = null;
-        document.querySelector('.server-item.home')?.classList.add('active');
-        document.querySelector('.server-item.home')?.setAttribute('aria-current', 'page');
+        const homeRailItem = document.querySelector('.server-item.home');
+        homeRailItem?.classList.add('active');
+        homeRailItem?.setAttribute('aria-current', 'page');
+        clearRailActivity(homeRailItem);
         document.getElementById('channel-header').querySelector('h2').textContent = 'Direct Messages';
         document.getElementById('members-sidebar')?.classList.add('hidden');
         mobileMembersBtn?.classList.add('hidden');
@@ -497,6 +513,7 @@ async function _selectServer(serverId, autoSelectDefault = true) {
     const activeServerItem = document.querySelector(`[data-server-id="${escapeCssSelector(serverId)}"]`);
     activeServerItem?.classList.add('active');
     activeServerItem?.setAttribute('aria-current', 'page');
+    clearRailActivity(activeServerItem, serverId);
     
     const header = document.getElementById('channel-header');
     if (header) {
