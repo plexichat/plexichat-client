@@ -1037,12 +1037,37 @@ window.MessageUI = window.MessageUI || (function () {
                     syncSaveSearchButton();
                     input.focus();
                 };
+                // Re-rendering the tray destroys the delete button that had
+                // focus, which would drop a keyboard user onto <body> and
+                // restart their tab order from the top of the page. Move focus
+                // to the entry that took the removed row's place (or the last
+                // one), then to the save action / search input once the tray
+                // is empty. Only do this when focus was inside the tray, so a
+                // pointer-driven delete never steals it from somewhere else.
+                const restoreSavedSearchFocus = (removedIndex) => {
+                    if (!savedSearchListEl) return;
+                    const rows = [...savedSearchListEl.querySelectorAll('.saved-search-item')];
+                    const target = rows[Math.min(removedIndex, rows.length - 1)];
+                    const next = target?.querySelector('.saved-search-run');
+                    if (next) {
+                        next.focus();
+                    } else if (saveSearchBtn && !saveSearchBtn.hidden) {
+                        saveSearchBtn.focus();
+                    } else {
+                        input.focus();
+                    }
+                };
                 const deleteSavedSearch = async (savedId) => {
                     const api = savedSearchApi();
                     if (!api || typeof api.deleteSavedSearch !== 'function') {
                         setSavedSearchStatus(SAVED_SEARCH_COPY.deleteError);
                         return;
                     }
+                    const hadFocus = !!savedSearchListEl
+                        && savedSearchListEl.contains(document.activeElement);
+                    const removedIndex = savedSearchItems.findIndex(
+                        (item) => String(item.id) === String(savedId),
+                    );
                     try {
                         const result = await api.deleteSavedSearch(savedId);
                         if (result?.error) {
@@ -1055,6 +1080,7 @@ window.MessageUI = window.MessageUI || (function () {
                             (item) => String(item.id) !== String(savedId),
                         );
                         renderSavedSearches();
+                        if (hadFocus) restoreSavedSearchFocus(Math.max(0, removedIndex));
                         setSavedSearchStatus(SAVED_SEARCH_COPY.deleted);
                     } catch {
                         setSavedSearchStatus(SAVED_SEARCH_COPY.deleteError);
