@@ -60,6 +60,23 @@
     box-shadow: inset 3px 0 0 var(--color-primary-contrast, #fff);
 }
 
+/* Windows High Contrast / `forced-colors: active`: the keyboard-selected
+   suggestion is marked only by an author `--accent` fill, a white ink and the
+   inset box-shadow bar above. forced-colors collapses the fill to the system
+   Canvas colour, forces the ink to CanvasText and drops the shadow, so the
+   arrow-key cursor becomes visually identical to every other row and Enter
+   picks an option the user cannot see. Redraw the selected row with the
+   Highlight / HighlightText system pair plus a CanvasText edge; the normal
+   theme keeps its tokens untouched. */
+@media (forced-colors: active) {
+    .mention-item.selected {
+        background: Highlight;
+        color: HighlightText;
+        outline: 2px solid CanvasText;
+        outline-offset: -2px;
+    }
+}
+
 .mention-avatar {
     width: 28px;
     height: 28px;
