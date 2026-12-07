@@ -64,3 +64,14 @@ test('composer attachment: decorative file icon is aria-hidden', () => {
   const text = src('src/js/app/attachments.js');
   assertHidden(tagAfter(text, '<div class="file-icon">'), 'file icon');
 });
+
+test('channel sidebar: decorative channel and add-channel icons are aria-hidden', () => {
+  const text = src('src/js/modules/servers/channels.js');
+  // The add-channel button and every channel row are already named (the row
+  // carries aria-label "<type> channel <name>"), so their glyphs are purely
+  // decorative and must not be exposed to assistive technology.
+  assertHidden(tagAfter(text, 'class="add-channel-btn"'), 'add-channel icon');
+  assertHidden(tagAfter(text, 'const icon = isVoice'), 'voice channel icon');
+  assert.equal(count(text, '<svg'), 3, 'three inline SVGs expected');
+  assert.equal(count(text, '<svg aria-hidden="true"'), 3, 'all three are decorated');
+});
