@@ -318,6 +318,43 @@ export function sanitizeUrl(url) {
 export { syncSettingToCloud } from '../ui/theme.js';
 
 /**
+ * Maps the server's `allow_dms_from` enum onto the binary "Allow DMs from
+ * server members" checkbox.
+ *
+ * The checkbox's change handler maps `checked=true` to `everyone` and
+ * `checked=false` to `friends` (settings/privacy/toggles.js), so only
+ * `everyone` may hydrate as checked. Treating `friends` as checked as well
+ * displayed a more open setting than the account actually stores, and the
+ * next off/on round-trip silently widened DMs from friends-only to everyone.
+ * `none` also renders unchecked: the binary control cannot express it, but it
+ * must never claim to be more open than it is.
+ *
+ * @param {string} value - Server value: 'everyone' | 'friends' | 'none'
+ * @returns {boolean} Whether the checkbox is on
+ * @function
+ * @export
+ * @name allowDmsFromToChecked
+ */
+export function allowDmsFromToChecked(value) {
+    return value === 'everyone';
+}
+
+/**
+ * Maps the "Allow DMs from server members" checkbox back onto the server's
+ * `allow_dms_from` enum. Off means friends-only, matching the UI description
+ * ("When disabled, only friends can send you DMs").
+ *
+ * @param {boolean} checked - Checkbox state
+ * @returns {'everyone'|'friends'} Server value to write
+ * @function
+ * @export
+ * @name checkedToAllowDmsFrom
+ */
+export function checkedToAllowDmsFrom(checked) {
+    return checked ? 'everyone' : 'friends';
+}
+
+/**
  * Applies a theme locally.
  *
  * The window bridge is the canonical ui/theme.js `applyTheme(theme,

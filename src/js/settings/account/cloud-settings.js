@@ -4,7 +4,7 @@
  */
 
 import { PlexiAPI } from '../../api.js';
-import { applyTheme, applyAccentColor, applyLayoutMode } from '../utils.js';
+import { applyTheme, applyAccentColor, applyLayoutMode, allowDmsFromToChecked } from '../utils.js';
 import { readStorage, writeStorage } from '../../storage.js';
 import { settingFlag } from '../../ui/theme.js';
 import { normalizeFontSize, findInputByValue } from '../appearance/safe-style.js';
@@ -201,7 +201,11 @@ export async function loadCloudSettingsForSettingsPage() {
             }
             if (msgResult.allow_dms_from !== undefined) {
                 const dmInput = document.getElementById('allow-dms');
-                if (dmInput) dmInput.checked = msgResult.allow_dms_from === 'everyone' || msgResult.allow_dms_from === 'friends';
+                // Hydrate through the same mapping the change handler writes
+                // back with: only 'everyone' is checked. Showing 'friends' as
+                // checked made the toggle lie about the stored privacy value
+                // and the next off/on round-trip widened DMs to everyone.
+                if (dmInput) dmInput.checked = allowDmsFromToChecked(msgResult.allow_dms_from);
             }
             if (msgResult.compact_messages_enabled !== undefined) {
                 const cmInput = document.getElementById('compact-messages');
