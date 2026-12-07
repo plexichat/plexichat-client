@@ -1581,6 +1581,18 @@ mark.plexisuite-search-match {
     border-color: var(--color-primary, var(--accent));
 }
 
+/* WCAG 1.4.1 - creators.js flags rejected dialog fields with
+   aria-invalid="true", but this sheet had no invalid rule: the field kept its
+   resting border and the only feedback was the red .plexisuite-dialog-error
+   text below it (colour alone). Match the app-wide invalid treatment used in
+   inputs.css, validated-fields.css and dialog-stack.css: keep a themed error
+   border and add a dashed outline as a shape cue that survives greyscale. */
+.plexisuite-field .form-input[aria-invalid='true'] {
+    border-color: var(--danger);
+    outline: 1px dashed var(--danger);
+    outline-offset: 1px;
+}
+
 .plexisuite-dialog .form-input:focus-visible,
 .plexisuite-dialog .btn:focus-visible {
     outline: none;
