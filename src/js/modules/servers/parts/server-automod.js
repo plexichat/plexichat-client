@@ -38,9 +38,31 @@ function prefersReducedMotion() {
 
 let currentEditingRuleId = null;
 
+/**
+ * Monotonic claim counter for the shared AutoMod tab. The server-settings
+ * modal and its #automod-rules-list are reused across server and account
+ * switches, so a slow response for a server the user already left could
+ * otherwise paint that abandoned server's rules over the newly selected
+ * server's tab (or cache them in AppState). Capture the request's server /
+ * account context and only paint when this is still the newest request for
+ * the server the modal shows.
+ */
+let automodSettingsLoadGeneration = 0;
+
 async function loadServerAutomod(serverId) {
     const rulesList = document.getElementById('automod-rules-list');
     if (!rulesList) return;
+
+    const accountId = String(globalThis.AppState?.currentUser?.id ?? '');
+    const contextServerId = String(serverId ?? '');
+    const generation = (automodSettingsLoadGeneration += 1);
+    const modalServerId = () =>
+        String(document.getElementById('server-settings-modal')?.dataset?.serverId ?? '');
+    const isCurrent = () =>
+        generation === automodSettingsLoadGeneration
+        && accountId === String(globalThis.AppState?.currentUser?.id ?? '')
+        // Direct callers outside the modal have no view context to compare.
+        && (modalServerId() === '' || contextServerId === modalServerId());
 
     showElementLoading(rulesList, 'Loading rules...');
     resetAutomodEditor();
@@ -48,15 +70,18 @@ async function loadServerAutomod(serverId) {
     // Ensure roles are loaded for the selector
     if (!AppState.roles || !AppState.roles[serverId]) {
         const rolesResult = await PlexiAPI.getRoles(serverId);
+        if (!isCurrent()) return;
         if (!rolesResult.error) {
             AppState.roles = AppState.roles || {};
             AppState.roles[serverId] = rolesResult;
         }
     }
 
+    if (!isCurrent()) return;
     populateAutomodRoleSelector(serverId);
 
     const result = await PlexiAPI.getServerAutomodRules(serverId);
+    if (!isCurrent()) return;
     if (result.error) {
         rulesList.innerHTML = '<div class="error automod-rules-error" role="alert"><p>Failed to load automod rules</p><button type="button" class="btn btn-secondary automod-rules-retry" aria-label="Retry loading automod rules">Retry</button></div>';
         rulesList.querySelector('.automod-rules-retry')?.addEventListener('click', () => { void loadServerAutomod(serverId); });
