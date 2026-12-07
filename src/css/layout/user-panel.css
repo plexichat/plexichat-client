@@ -599,3 +599,15 @@
         border: 1px solid CanvasText;
     }
 }
+
+/* Windows High Contrast / `forced-colors: active`: the voice speaking ring is
+   drawn with `box-shadow`, which forced-colors forces to `none`, so a talking
+   participant lost the ring entirely and only the small corner badge remained.
+   Redraw the ring as an outline (outlines survive forced-colors) in the system
+   CanvasText ink; the author ring and normal theming are untouched. */
+@media (forced-colors: active) {
+    .voice-participant.speaking .voice-participant-avatar {
+        outline: 2px solid CanvasText;
+        outline-offset: 0;
+    }
+}
