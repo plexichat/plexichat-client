@@ -2,6 +2,11 @@
  * Relationship and presence event handlers
  */
 
+import {
+    clearPresenceExpiry,
+    schedulePresenceExpiry,
+} from '../../presence-expiry.js';
+
 // The local block list is a privacy boundary owned by the user, not by the
 // gateway. A RELATIONSHIP_ADD frame is server-controlled (it can be forged by
 // a compromised gateway or a buggy relay), so a `pending_incoming` event for
@@ -78,11 +83,37 @@ export function handleRelationshipRemove(data) {
 export function handlePresenceUpdate(data) {
     // Handle both string and number user_id comparisons
     const userId = String(data.user_id);
+    const expiresAt = Number(data.custom_status_expires_at) || 0;
     const presenceData = {
         status: data.status,
         custom_status: data.custom_status,
-        custom_emoji: data.custom_emoji
+        custom_emoji: data.custom_emoji,
+        custom_status_expires_at: expiresAt > 0 ? expiresAt : null
     };
+
+    // A custom status may expire while it is on screen. Schedule exactly one
+    // timer per user (a newer event replaces it) and clear the displayed
+    // status in place when it fires; an event without an expiry (including a
+    // cleared status) cancels any pending timer.
+    if (expiresAt > 0) {
+        schedulePresenceExpiry(userId, expiresAt, () => {
+            const rel = AppState.relationships.find(r => String(r.user_id) === userId);
+            handlePresenceUpdate({
+                user_id: data.user_id,
+                status: rel?.presence?.status || data.status,
+                custom_status: null,
+                custom_emoji: null
+            });
+            if (typeof window.renderFriendsList === 'function') {
+                window.renderFriendsList();
+            }
+            if (typeof renderMembersList === 'function' && AppState.currentServer?.id) {
+                renderMembersList(AppState.currentServer.id);
+            }
+        });
+    } else {
+        clearPresenceExpiry(userId);
+    }
 
     // Update in relationships array
     const rel = AppState.relationships.find(r => String(r.user_id) === userId);

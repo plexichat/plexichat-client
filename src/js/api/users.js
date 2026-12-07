@@ -283,12 +283,15 @@ async function getUsersBatch(userIds) {
  * @param {string} status - 'online', 'idle', 'dnd', 'offline'
  * @param {string} [customStatus]
  * @param {string} [customEmoji]
+ * @param {string} [customStatusExpiry] - Preset token (30m, 1h, 4h, 8h, 1d,
+ *   7d) or ISO-8601 instant; the server caps it at 7 days.
  * @returns {Promise<ApiResponse<{success: boolean}>>}
  */
-async function updatePresence(status, customStatus = null, customEmoji = null) {
+async function updatePresence(status, customStatus = null, customEmoji = null, customStatusExpiry = null) {
   const data = { status };
   if (customStatus) data.custom_status = customStatus;
   if (customEmoji) data.custom_emoji = customEmoji;
+  if (customStatusExpiry) data.custom_status_expiry = customStatusExpiry;
   return request("PUT", "/users/@me/presence", data);
 }
 

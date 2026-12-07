@@ -1022,11 +1022,10 @@ var WebSocketManager = window.WebSocketManager || {
         return AppState.ws && AppState.ws.readyState === WebSocket.OPEN;
     },
 
-    updatePresence(status, customStatus = null, customEmoji = null) {
-        this.send({
-            op: WS_OPCODES.PRESENCE_UPDATE,
-            d: { status, custom_status: customStatus, custom_emoji: customEmoji }
-        });
+    updatePresence(status, customStatus = null, customEmoji = null, customStatusExpiry = null) {
+        const d = { status, custom_status: customStatus, custom_emoji: customEmoji };
+        if (customStatusExpiry) d.custom_status_expiry = customStatusExpiry;
+        this.send({ op: WS_OPCODES.PRESENCE_UPDATE, d });
     },
 
     /**

@@ -383,7 +383,11 @@ export function handleGatewayDispatch(manager, eventType, data) {
                         data.status === 'idle' ? 'Away' :
                             data.status === 'dnd' ? 'Busy' :
                                 data.status === 'invisible' ? 'Invisible' : 'Offline';
-                    statusDisplay.textContent = data.custom_status || statusText;
+                    // An event carrying an already-past expiry must not
+                    // render the stale custom status even once.
+                    const expiresAt = Number(data.custom_status_expires_at) || 0;
+                    const expired = expiresAt > 0 && expiresAt <= Date.now();
+                    statusDisplay.textContent = (!expired && data.custom_status) || statusText;
                 }
                 if (presenceDot) {
                     presenceDot.className = `presence-dot ${safePresenceClass(data.status)}`;

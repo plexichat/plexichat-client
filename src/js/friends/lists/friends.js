@@ -1,3 +1,5 @@
+import { isCustomStatusExpired } from '../../presence-expiry.js';
+
 /**
  * Create a friend item for the friends list
  * @param {Object} rel - Relationship object
@@ -19,7 +21,12 @@ export function createFriendItem(rel) {
     // Use the username from the relationship data (already enriched by server)
     const displayName = rel.username || 'User ' + String(rel.user_id).slice(-4);
     const presenceStatus = safePresence(rel.presence?.status);
-    const statusText = formatStatusText(presenceStatus, rel.presence?.custom_status);
+    // A cached presence may carry a custom status whose expiry passed while
+    // this page was closed: never render it as if it were still current.
+    const customStatus = isCustomStatusExpired(rel.presence?.custom_status_expires_at)
+        ? null
+        : rel.presence?.custom_status;
+    const statusText = formatStatusText(presenceStatus, customStatus);
     const initials = safeInitials(displayName);
 
     // Check if this is the current user (self-friend indicator)
