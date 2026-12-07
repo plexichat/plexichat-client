@@ -316,19 +316,6 @@ window.MessageUI = window.MessageUI || (function () {
                 wanted.add(id);
                 const signature = this.messageSignature(message, this._shouldCompactAt(messages, index));
                 let el = existing.get(id);
-                // A reaction chip is a real <button>, and toggling it changes
-                // this row's render signature. patchMessages detaches and
-                // re-appends rows even when it reuses them, and a detached
-                // focused element drops focus onto <body>. Remember which chip
-                // owned focus so it can be handed back below; otherwise
-                // activating a reaction (by keyboard, or from the
-                // context-menu/picker popover that returns focus to its
-                // opener) strands the user at the top of the page.
-                const active = document.activeElement;
-                const focusedEmoji = el && active && typeof el.contains === 'function' && el.contains(active)
-                    && active.classList?.contains('reaction')
-                    ? (active.dataset?.emoji ?? null)
-                    : null;
                 if (el && el._signature === signature) {
                     result.reused += 1;
                 } else {
@@ -341,15 +328,6 @@ window.MessageUI = window.MessageUI || (function () {
                 // Re-appending an existing node preserves its identity while
                 // restoring the order of the channel's messages.
                 list.appendChild(el);
-
-                if (focusedEmoji != null) {
-                    const chip = Array.from(el.querySelectorAll('.reaction'))
-                        .find((candidate) => candidate.dataset.emoji === focusedEmoji);
-                    // If that chip is gone (the viewer removed their only
-                    // reaction), keep focus in the row -- itself a tab stop --
-                    // rather than losing it to <body>.
-                    (chip || el).focus?.({ preventScroll: true });
-                }
             });
             existing.forEach((el, id) => {
                 if (!wanted.has(id)) { el.remove(); result.removed += 1; }
@@ -708,7 +686,7 @@ window.MessageUI = window.MessageUI || (function () {
                 modal = document.createElement("div");
                 modal.id = "search-modal";
                 modal.className = "modal hidden";
-                modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content search-modal-content"><div class="modal-header"><h2>Search Messages</h2><span id="search-backend-badge" class="search-backend-badge" title="Search backend"></span><button class="close-btn" data-close aria-label="Close message search dialog" title="Close message search dialog">&times;</button></div><div class="search-container"><div class="search-scope"><button class="scope-btn active" data-scope="channel" aria-pressed="true">This channel</button><button class="scope-btn" data-scope="server" aria-pressed="false">This server</button><button class="scope-btn" data-scope="global" aria-pressed="false">Everywhere</button></div><div class="form-group search-input-group"><input type="text" id="search-input" aria-label="Search messages" role="combobox" aria-autocomplete="list" aria-controls="search-suggestions" aria-expanded="false" placeholder='Search messages... (try: from:alice has:image "exact phrase")' autocomplete="off"><button type="button" id="search-clear" class="icon-btn search-clear" aria-label="Clear message search" title="Clear search" hidden>&times;</button><div id="search-suggestions" class="search-suggestions hidden" role="listbox" aria-label="Search suggestions"></div></div><div class="search-hint">Filters: <code>from:user</code> <code>in:#channel</code> <code>has:image</code> <code>before:2024-01-01</code> <code>mentions:me</code></div><div id="search-health-note" class="search-health-note hidden" role="status" aria-live="polite"></div><div class="search-results" id="search-results"></div></div></div>`;
+                modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content search-modal-content"><div class="modal-header"><h2>Search Messages</h2><span id="search-backend-badge" class="search-backend-badge" title="Search backend"></span><button class="close-btn" data-close aria-label="Close message search dialog" title="Close message search dialog">&times;</button></div><div class="search-container"><div class="search-scope"><button class="scope-btn active" data-scope="channel" aria-pressed="true">This channel</button><button class="scope-btn" data-scope="server" aria-pressed="false">This server</button><button class="scope-btn" data-scope="global" aria-pressed="false">Everywhere</button></div><div class="form-group search-input-group"><input type="text" id="search-input" aria-label="Search messages" role="combobox" aria-autocomplete="list" aria-controls="search-suggestions" aria-expanded="false" placeholder='Search messages... (try: from:alice has:image "exact phrase")' autocomplete="off"><button type="button" id="search-clear" class="icon-btn search-clear" aria-label="Clear message search" title="Clear search" hidden>&times;</button><div id="search-suggestions" class="search-suggestions hidden" role="listbox" aria-label="Search suggestions"></div></div><div class="search-hint">Filters: <code>from:user</code> <code>in:#channel</code> <code>has:image</code> <code>before:2024-01-01</code> <code>mentions:me</code></div><div class="saved-searches" id="saved-searches"><div class="saved-searches-header"><span id="saved-searches-title" class="saved-searches-title">Saved searches</span><button type="button" id="search-save" class="saved-search-save" hidden>Save search</button></div><div id="saved-searches-list" class="saved-searches-list" role="group" aria-labelledby="saved-searches-title"></div><div id="saved-searches-status" class="saved-searches-status" role="status" aria-live="polite"></div></div><div id="search-health-note" class="search-health-note hidden" role="status" aria-live="polite"></div><div class="search-results" id="search-results"></div></div></div>`;
                 document.body.appendChild(modal);
                 applyScopeRovingTabindex(modal.querySelectorAll('.scope-btn'), searchActiveScope);
                 modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
@@ -855,8 +833,202 @@ window.MessageUI = window.MessageUI || (function () {
                     container.removeAttribute("aria-busy");
                     container.innerHTML = '<div class="empty-state"><p>Type at least 2 characters to search</p></div>';
                     clearSearchResultsStatus();
+                    syncSaveSearchButton();
                     input.focus();
                 };
+                // --- Saved searches ---------------------------------------
+                // Per-user saved queries live on the backend
+                // (/search/saved-searches). The tray lists them inside the
+                // modal so a query can be re-run or deleted in place, with no
+                // page reload. The scope is part of the entry because "this
+                // channel" and "everywhere" mean different things for the
+                // same text. Bare PlexiAPI is the app-wide facade; tests and
+                // embeds may provide only part of it, hence the guards.
+                let savedSearchItems = [];
+                let savedSearchLoadToken = 0;
+                const savedSearchListEl = modal.querySelector('#saved-searches-list');
+                const savedSearchStatusEl = modal.querySelector('#saved-searches-status');
+                const saveSearchBtn = modal.querySelector('#search-save');
+                // Localizable copy for this surface (same convention as
+                // SEARCH_ERROR_MESSAGE above).
+                const SAVED_SEARCH_COPY = {
+                    empty: 'No saved searches yet.',
+                    loadError: 'Could not load saved searches.',
+                    saveError: 'Could not save this search.',
+                    deleteError: 'Could not delete that saved search.',
+                    saved: 'Search saved.',
+                    deleted: 'Saved search deleted.',
+                };
+                const SAVED_SEARCH_SCOPES = ['channel', 'server', 'global'];
+                const savedSearchApi = () => (
+                    typeof PlexiAPI !== 'undefined' ? PlexiAPI : undefined
+                );
+                const savedSearchScope = (scope) => (
+                    SAVED_SEARCH_SCOPES.includes(scope) ? scope : 'global'
+                );
+                const setSavedSearchStatus = (text) => {
+                    if (savedSearchStatusEl) savedSearchStatusEl.textContent = text || '';
+                };
+                const renderSavedSearches = () => {
+                    if (!savedSearchListEl) return;
+                    if (savedSearchItems.length === 0) {
+                        setSafeInnerHtml(
+                            savedSearchListEl,
+                            `<p class="saved-searches-empty">${escapeHtml(SAVED_SEARCH_COPY.empty)}</p>`,
+                        );
+                        return;
+                    }
+                    setSafeInnerHtml(savedSearchListEl, savedSearchItems.map((item) => {
+                        const id = escapeAttribute(String(item.id ?? ''));
+                        const name = escapeHtml(String(item.name ?? ''));
+                        const scope = savedSearchScope(item.scope);
+                        return `<div class="saved-search-item" data-saved-search-id="${id}"><button type="button" class="saved-search-run" title="Run saved search"><span class="saved-search-name">${name}</span><span class="saved-search-scope">${escapeHtml(scope)}</span></button><button type="button" class="saved-search-delete" aria-label="Delete saved search ${name}" title="Delete saved search">&times;</button></div>`;
+                    }).join(''));
+                };
+                const loadSavedSearches = async () => {
+                    const api = savedSearchApi();
+                    if (!api || typeof api.listSavedSearches !== 'function') {
+                        savedSearchItems = [];
+                        renderSavedSearches();
+                        return;
+                    }
+                    const token = ++savedSearchLoadToken;
+                    const account = searchAccount();
+                    try {
+                        const result = await api.listSavedSearches();
+                        // A newer load, or a same-tab account switch, must
+                        // never paint the previous account's entries.
+                        if (token !== savedSearchLoadToken || account !== searchAccount()) return;
+                        if (result?.error) {
+                            setSavedSearchStatus(SAVED_SEARCH_COPY.loadError);
+                            return;
+                        }
+                        const rows = result?.saved_searches;
+                        savedSearchItems = Array.isArray(rows) ? rows : [];
+                        renderSavedSearches();
+                    } catch {
+                        if (token === savedSearchLoadToken) {
+                            setSavedSearchStatus(SAVED_SEARCH_COPY.loadError);
+                        }
+                    }
+                };
+                const syncSaveSearchButton = () => {
+                    if (saveSearchBtn) saveSearchBtn.hidden = !input.value.trim();
+                };
+                const saveCurrentSearch = async () => {
+                    const api = savedSearchApi();
+                    const query = input.value.trim();
+                    if (!query) return;
+                    if (!api || typeof api.createSavedSearch !== 'function') {
+                        setSavedSearchStatus(SAVED_SEARCH_COPY.saveError);
+                        return;
+                    }
+                    // The query doubles as the entry name (capped like the
+                    // backend field). Saving the same name again refreshes
+                    // that entry's query and scope instead of duplicating it.
+                    const name = query.slice(0, 100);
+                    if (saveSearchBtn) saveSearchBtn.disabled = true;
+                    try {
+                        const result = await api.createSavedSearch(name, query, searchActiveScope);
+                        if (result?.error) {
+                            setSavedSearchStatus(result.error.message || SAVED_SEARCH_COPY.saveError);
+                            return;
+                        }
+                        const saved = result?.saved_search;
+                        if (saved && saved.id != null) {
+                            // Update the tray in place; no list reload needed.
+                            const index = savedSearchItems.findIndex(
+                                (item) => String(item.id) === String(saved.id),
+                            );
+                            if (index >= 0) savedSearchItems[index] = saved;
+                            else savedSearchItems.unshift(saved);
+                            renderSavedSearches();
+                        } else {
+                            await loadSavedSearches();
+                        }
+                        setSavedSearchStatus(SAVED_SEARCH_COPY.saved);
+                    } catch {
+                        setSavedSearchStatus(SAVED_SEARCH_COPY.saveError);
+                    } finally {
+                        if (saveSearchBtn) saveSearchBtn.disabled = false;
+                    }
+                };
+                const runSavedSearch = (item) => {
+                    if (!item) return;
+                    const query = String(item.query ?? '');
+                    if (!query) return;
+                    const scope = savedSearchScope(item.scope);
+                    input.value = query;
+                    if (clearBtn) clearBtn.hidden = false;
+                    resultsGate.cancel();
+                    suggGate.cancel();
+                    resultsWaitSeq += 1;
+                    suggWaitSeq += 1;
+                    setSearchSuggestionsExpanded(false);
+                    // Reuse the scope chip's own handler so active state,
+                    // aria-pressed, roving tabindex, the applied scope and the
+                    // search all stay on one path.
+                    const scopeBtn = modal.querySelector(`.scope-btn[data-scope="${scope}"]`);
+                    if (scopeBtn) {
+                        scopeBtn.click();
+                    } else {
+                        searchActiveScope = scope;
+                        void updateResults();
+                    }
+                    // The chip handler only searches for 2+ characters; a
+                    // shorter saved query still needs the short-query state.
+                    if (query.trim().length < 2) void updateResults();
+                    syncSaveSearchButton();
+                    input.focus();
+                };
+                const deleteSavedSearch = async (savedId) => {
+                    const api = savedSearchApi();
+                    if (!api || typeof api.deleteSavedSearch !== 'function') {
+                        setSavedSearchStatus(SAVED_SEARCH_COPY.deleteError);
+                        return;
+                    }
+                    try {
+                        const result = await api.deleteSavedSearch(savedId);
+                        if (result?.error) {
+                            setSavedSearchStatus(result.error.message || SAVED_SEARCH_COPY.deleteError);
+                            return;
+                        }
+                        // Drop the row locally: the tray updates in place,
+                        // with no page reload and no second list request.
+                        savedSearchItems = savedSearchItems.filter(
+                            (item) => String(item.id) !== String(savedId),
+                        );
+                        renderSavedSearches();
+                        setSavedSearchStatus(SAVED_SEARCH_COPY.deleted);
+                    } catch {
+                        setSavedSearchStatus(SAVED_SEARCH_COPY.deleteError);
+                    }
+                };
+                if (saveSearchBtn) {
+                    saveSearchBtn.addEventListener('click', () => { void saveCurrentSearch(); });
+                }
+                if (savedSearchListEl) {
+                    savedSearchListEl.addEventListener('click', (event) => {
+                        const itemEl = event.target?.closest?.('.saved-search-item');
+                        if (!itemEl) return;
+                        const item = savedSearchItems.find(
+                            (entry) => String(entry.id) === itemEl.dataset.savedSearchId,
+                        );
+                        if (event.target.closest('.saved-search-delete')) {
+                            void deleteSavedSearch(itemEl.dataset.savedSearchId);
+                            return;
+                        }
+                        if (event.target.closest('.saved-search-run')) runSavedSearch(item);
+                    });
+                }
+                input.addEventListener('input', syncSaveSearchButton);
+                // Reopen hooks: the modal element (and this closure) is reused,
+                // so a fresh open must hide the save action for the blanked
+                // input and re-read the list for the current account.
+                modal._savedSearchSync = syncSaveSearchButton;
+                modal._savedSearchRefresh = () => { void loadSavedSearches(); };
+                renderSavedSearches();
+                void loadSavedSearches();
                 input.addEventListener("input", () => {
                     if (clearBtn) clearBtn.hidden = !input.value;
                     const suggSeq = ++suggWaitSeq;
@@ -907,6 +1079,11 @@ window.MessageUI = window.MessageUI || (function () {
             const restoredScope = ['channel', 'server', 'global'].includes(returnSnapshot?.scope)
                 ? returnSnapshot.scope : 'channel';
             if (searchInputEl) searchInputEl.value = returnSnapshot ? returnSnapshot.query : "";
+            // Saved-search tray hooks installed by the creation block above:
+            // keep the save action in step with the restored query and re-read
+            // the list for whoever is signed in now.
+            modal._savedSearchSync?.();
+            modal._savedSearchRefresh?.();
             const searchClearBtn = modal.querySelector("#search-clear");
             if (searchClearBtn) searchClearBtn.hidden = !returnSnapshot;
             const defaultScopeBtn = modal.querySelector(`[data-scope="${restoredScope}"]`);

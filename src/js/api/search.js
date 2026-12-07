@@ -117,6 +117,41 @@ async function getSearchHealth() {
   return request('GET', '/search/health');
 }
 
+/**
+ * List the current user's saved searches.
+ * @returns {Promise<{saved_searches: Array, max: number}|{error: Object}>}
+ */
+async function listSavedSearches() {
+  // Always re-read: a just-saved or just-deleted entry must never come back
+  // from the GET cache.
+  return request('GET', '/search/saved-searches', null, false);
+}
+
+/**
+ * Save a search query together with the scope it was run under.
+ * @param {string} name
+ * @param {string} query
+ * @param {string} [scope] - channel | server | global
+ * @returns {Promise<{success: boolean, saved_search: Object}|{error: Object}>}
+ */
+async function createSavedSearch(name, query, scope) {
+  const body = { name, query };
+  if (scope) body.scope = scope;
+  return request('POST', '/search/saved-searches', body);
+}
+
+/**
+ * Delete one of the current user's saved searches.
+ * @param {string|number} searchId
+ * @returns {Promise<{success: boolean}|{error: Object}>}
+ */
+async function deleteSavedSearch(searchId) {
+  return request(
+    'DELETE',
+    `/search/saved-searches/${encodeURIComponent(String(searchId))}`,
+  );
+}
+
 export {
   searchMessagesGlobal,
   searchUsersGlobal,
@@ -125,5 +160,8 @@ export {
   listPublicServers,
   getDiscoveryCategories,
   getSearchHealth,
+  listSavedSearches,
+  createSavedSearch,
+  deleteSavedSearch,
   invalidateSearchCache,
 };

@@ -1,0 +1,129 @@
+/* Saved message searches inside the search modal.
+
+   The tray reuses the modal's existing surfaces and design tokens: a header
+   row with the save action, a wrapping list of query chips (each with a run
+   target and a delete control), and a polite status line. It stays compact so
+   it never pushes the result list out of view. */
+
+.search-modal-content .saved-searches {
+    margin-top: var(--space-sm);
+    padding-top: var(--space-sm);
+    border-top: 1px solid var(--border);
+}
+
+.search-modal-content .saved-searches-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    margin-bottom: 6px;
+}
+
+.search-modal-content .saved-searches-title {
+    font-size: var(--text-xs);
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.search-modal-content .saved-search-save {
+    padding: 2px 10px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    font-size: var(--text-2xs);
+    cursor: pointer;
+}
+
+.search-modal-content .saved-search-save:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+/* The button sets its own display, so the UA [hidden] rule needs a matching
+   override to keep the action out of the row while the query is empty. */
+.search-modal-content .saved-search-save[hidden] {
+    display: none;
+}
+
+.search-modal-content .saved-searches-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    max-height: 112px;
+    overflow-y: auto;
+}
+
+.search-modal-content .saved-searches-empty {
+    margin: 0;
+    font-size: var(--text-2xs);
+    color: var(--text-muted);
+}
+
+.search-modal-content .saved-search-item {
+    display: inline-flex;
+    align-items: stretch;
+    max-width: 100%;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--bg-secondary);
+    overflow: hidden;
+}
+
+.search-modal-content .saved-search-run {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 3px 8px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: var(--text-2xs);
+    cursor: pointer;
+}
+
+.search-modal-content .saved-search-run:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.search-modal-content .saved-search-name {
+    max-width: 200px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.search-modal-content .saved-search-scope {
+    flex-shrink: 0;
+    padding: 0 4px;
+    border-radius: 8px;
+    background: var(--bg-primary);
+    color: var(--text-muted);
+}
+
+.search-modal-content .saved-search-delete {
+    padding: 0 8px;
+    border: none;
+    border-left: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    cursor: pointer;
+}
+
+.search-modal-content .saved-search-delete:hover {
+    background: color-mix(in srgb, var(--danger) 14%, transparent);
+    color: var(--danger);
+}
+
+.search-modal-content .saved-searches-status {
+    margin-top: 4px;
+    font-size: var(--text-2xs);
+    color: var(--text-muted);
+}
+
+.search-modal-content .saved-searches-status:empty {
+    display: none;
+}
