@@ -22,11 +22,12 @@ export function createFriendItem(rel) {
     const displayName = rel.username || 'User ' + String(rel.user_id).slice(-4);
     const presenceStatus = safePresence(rel.presence?.status);
     // A cached presence may carry a custom status whose expiry passed while
-    // this page was closed: never render it as if it were still current.
-    const customStatus = isCustomStatusExpired(rel.presence?.custom_status_expires_at)
-        ? null
-        : rel.presence?.custom_status;
-    const statusText = formatStatusText(presenceStatus, customStatus);
+    // this page was closed: never render it as if it were still current. The
+    // emoji is part of the same status, so it expires with the text.
+    const customStatusExpired = isCustomStatusExpired(rel.presence?.custom_status_expires_at);
+    const customStatus = customStatusExpired ? null : rel.presence?.custom_status;
+    const customEmoji = customStatusExpired ? null : rel.presence?.custom_emoji;
+    const statusText = formatStatusText(presenceStatus, customStatus, customEmoji);
     const initials = safeInitials(displayName);
 
     // Check if this is the current user (self-friend indicator)

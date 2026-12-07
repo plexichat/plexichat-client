@@ -926,7 +926,9 @@ async function showMemberProfile(member) {
                           (status === 'online' ? 'Online' : 
                            status === 'idle' ? 'Away' : 
                            status === 'dnd' ? 'Do Not Disturb' : 'Offline');
-        statusEl.textContent = statusText;
+        const statusEmoji = typeof presenceData.custom_emoji === 'string'
+            ? presenceData.custom_emoji.trim() : '';
+        statusEl.textContent = statusEmoji ? `${statusEmoji} ${statusText}` : statusText;
         statusEl.className = `profile-status ${status}`;
     }
     

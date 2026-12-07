@@ -129,7 +129,7 @@ export async function showUserProfile(userId) {
         const status = safePresence(presence?.status);
         if (presenceDotEl) presenceDotEl.className = `profile-presence-dot ${status}`;
         if (statusEl) {
-            const statusText = formatStatusText(status, presence?.custom_status);
+            const statusText = formatStatusText(status, presence?.custom_status, presence?.custom_emoji);
             statusEl.textContent = statusText;
             statusEl.className = `profile-status ${status}`;
         }

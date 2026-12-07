@@ -125,7 +125,7 @@ export function handlePresenceUpdate(data) {
     if (userId === String(AppState.currentUser?.id)) {
         const statusDisplay = document.getElementById('status-display');
         if (statusDisplay) {
-            statusDisplay.textContent = formatStatusText(data.status, data.custom_status);
+            statusDisplay.textContent = formatStatusText(data.status, data.custom_status, data.custom_emoji);
         }
         // Update user panel presence dot. Presence is peer-controlled, so
         // whitelist it before it becomes a CSS class name.
@@ -145,7 +145,7 @@ export function handlePresenceUpdate(data) {
     if (friendItem) {
         const statusEl = friendItem.querySelector('.friend-status');
         if (statusEl && !statusEl.textContent.includes('request')) {
-            statusEl.textContent = formatStatusText(data.status, data.custom_status);
+            statusEl.textContent = formatStatusText(data.status, data.custom_status, data.custom_emoji);
         }
         const presenceDot = friendItem.querySelector('.presence-dot');
         if (presenceDot) {
@@ -204,19 +204,32 @@ export function updateMemberPresenceInPlace(userId, status) {
 
 /**
  * Format status text for display
+ *
+ * A custom status is a text + at most one emoji pair. The emoji is rendered
+ * beside the text (and beside the presence label for an emoji-only status),
+ * so every caller that shows a status line shows the same thing. Emoji come
+ * from the server/peers: they are only ever interpolated as text, and a
+ * non-string or blank value is ignored rather than stringified.
  * @param {string} status - Presence status
  * @param {string|null} customStatus - Custom status text
+ * @param {string|null} customEmoji - Custom status emoji
  * @returns {string} Formatted status text
  */
-export function formatStatusText(status, customStatus = null) {
-    if (customStatus) return customStatus;
-    switch (status) {
-        case 'online': return 'Online';
-        case 'idle': return 'Away';
-        case 'dnd': return 'Busy';
-        case 'invisible': return 'Invisible';
-        default: return 'Offline';
+export function formatStatusText(status, customStatus = null, customEmoji = null) {
+    let label;
+    if (customStatus) {
+        label = customStatus;
+    } else {
+        switch (status) {
+            case 'online': label = 'Online'; break;
+            case 'idle': label = 'Away'; break;
+            case 'dnd': label = 'Busy'; break;
+            case 'invisible': label = 'Invisible'; break;
+            default: label = 'Offline';
+        }
     }
+    const emoji = typeof customEmoji === 'string' ? customEmoji.trim() : '';
+    return emoji ? `${emoji} ${label}` : label;
 }
 
 /**

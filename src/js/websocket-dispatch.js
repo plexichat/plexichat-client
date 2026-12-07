@@ -17,7 +17,7 @@
  * through those bridges turned the innerHTML sinks below into stored XSS.
  */
 import { escapeHtml, escapeAttribute, escapeCssSelector } from './ui/sanitize.js';
-import { isBlockedUserId } from './friends/events/index.js';
+import { isBlockedUserId, formatStatusText } from './friends/events/index.js';
 
 // Payload fields below are interpolated into an HTML attribute. Escape with
 // the statically imported escaper, never a mutable window bridge. A hostile
@@ -379,15 +379,17 @@ export function handleGatewayDispatch(manager, eventType, data) {
                 const statusDisplay = document.getElementById('status-display');
                 const presenceDot = document.getElementById('user-presence-dot');
                 if (statusDisplay) {
-                    const statusText = data.status === 'online' ? 'Online' :
-                        data.status === 'idle' ? 'Away' :
-                            data.status === 'dnd' ? 'Busy' :
-                                data.status === 'invisible' ? 'Invisible' : 'Offline';
                     // An event carrying an already-past expiry must not
-                    // render the stale custom status even once.
+                    // render the stale custom status even once. Emoji rides
+                    // the same status, so it is dropped by the same check and
+                    // formatted identically to the friends/events handler.
                     const expiresAt = Number(data.custom_status_expires_at) || 0;
                     const expired = expiresAt > 0 && expiresAt <= Date.now();
-                    statusDisplay.textContent = (!expired && data.custom_status) || statusText;
+                    statusDisplay.textContent = formatStatusText(
+                        data.status,
+                        expired ? null : data.custom_status,
+                        expired ? null : data.custom_emoji,
+                    );
                 }
                 if (presenceDot) {
                     presenceDot.className = `presence-dot ${safePresenceClass(data.status)}`;

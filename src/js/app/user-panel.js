@@ -134,9 +134,20 @@ export async function updateUserPanel() {
   const displayStatus =
     preferredStatus === "invisible" ? "offline" : preferredStatus;
 
-  // Set status immediately from preference (don't wait for API)
+  // Set status immediately from preference (don't wait for API). A custom
+  // status is text + at most one emoji; when the cached user carries one it
+  // replaces the presence label exactly like a live PRESENCE_UPDATE does.
   if (status) {
-    status.textContent = formatUserStatus(displayStatus);
+    const customStatus =
+      typeof AppState.currentUser.custom_status === "string"
+        ? AppState.currentUser.custom_status
+        : "";
+    const customEmoji =
+      typeof AppState.currentUser.custom_emoji === "string"
+        ? AppState.currentUser.custom_emoji.trim()
+        : "";
+    const label = customStatus || formatUserStatus(displayStatus);
+    status.textContent = customEmoji ? `${customEmoji} ${label}` : label;
   }
   if (presenceDot) {
     presenceDot.className = `presence-dot ${safePresenceClass(displayStatus)}`;
