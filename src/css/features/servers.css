@@ -316,6 +316,52 @@
     text-overflow: ellipsis;
 }
 
+/* ==================== Destructive list-row icon actions ====================
+   Both server-settings Emoji and Sticker rows render a trash-only Delete
+   control, but neither had committed styling of its own: the emoji one is a
+   plain `.icon-btn` (server-settings-data.js) carrying the same neutral
+   --text-secondary ink as the adjacent Copy action, and the sticker one is a
+   bare `.delete-emoji-btn` (server-extras.js) with no class rule anywhere.
+   reset.css strips a bare button's padding, border and background, so the
+   sticker trash collapsed to its glyph -- a pointer target below the 24px
+   WCAG 2.5.8 minimum -- and had no hover state at all; in both rows the
+   destructive action was indistinguishable from a neutral one. Give the
+   shared class the themed error treatment already used by `.icon-btn.danger`,
+   a token-backed 24x24 hit box, an explicit hover tint and the shared focus
+   ring. The neutral Copy button and both row layouts are untouched. */
+#server-emoji-list .delete-emoji-btn,
+#server-sticker-list .delete-emoji-btn {
+    min-width: var(--space-6);
+    min-height: var(--space-6);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--error);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+}
+
+/* The sticker control never opted into `.icon-btn`: give it the transparent,
+   borderless chrome (plus a token pad) its emoji sibling gets from that class
+   instead of the reset's stripped bare-button box. */
+#server-sticker-list .delete-emoji-btn {
+    padding: var(--space-1);
+    background: transparent;
+    border: none;
+}
+
+#server-emoji-list .delete-emoji-btn:hover,
+#server-sticker-list .delete-emoji-btn:hover {
+    background: color-mix(in srgb, var(--error) 12%, transparent);
+    color: var(--error);
+}
+
+#server-emoji-list .delete-emoji-btn:focus-visible,
+#server-sticker-list .delete-emoji-btn:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
 /* ==================== Channel Settings ==================== */
 .settings-hint {
     font-size: var(--text-sm);
