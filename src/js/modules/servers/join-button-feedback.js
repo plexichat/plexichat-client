@@ -3,12 +3,14 @@
  *
  * A redeem can fail in two ways: PlexiAPI resolves with `{error}`
  * (invalid / expired / revoked / maxed invite), which joinServer() already
- * turns into an announced, actionable toast, or the request itself rejects
+ * turns into an announced, actionable toast, or the request itself fails
  * (offline / timeout / CORS), which used to leave the button pinned on
  * "Joining..." with no explanation at all. This helper owns the busy/idle
  * transitions for both paths and returns a scalar outcome, so the behaviour
  * is testable with plain stubs instead of a happy-dom DOM deep-diff.
  */
+
+import { INVITE_ERROR_MESSAGES } from './invite-error.js';
 
 export const JOIN_BUTTON_LABELS = Object.freeze({
   idle: 'Join Server',
@@ -16,8 +18,9 @@ export const JOIN_BUTTON_LABELS = Object.freeze({
   joined: 'Joined!',
 });
 
-export const JOIN_NETWORK_ERROR_MESSAGE =
-  'Could not reach the server. Check your connection and try again.';
+// One source of truth for the connectivity copy: the invite classifier
+// reports the same reason for a request that never got a response.
+export const JOIN_NETWORK_ERROR_MESSAGE = INVITE_ERROR_MESSAGES.network;
 
 /**
  * Run one redeem attempt against an injected button and join function.
