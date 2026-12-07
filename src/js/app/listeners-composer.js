@@ -532,6 +532,14 @@ export function setupComposerListeners() {
     'button[type="submit"], .send-btn',
   );
 
+  // The composer can be blocked outside a send: a server timeout or a channel
+  // where this account has no messages.send permission. updateMessageInputStatus
+  // publishes that through `composer:status`; keep the separate Send button in
+  // step so a blocked draft cannot be submitted by clicking it (the textarea
+  // is disabled, the button is its own tab stop). Seed from the DOM in case a
+  // channel was selected before these listeners were wired.
+  let composerBlocked = messageInput?.disabled === true;
+
   // Successful uploads keyed by the exact queued File object (and the channel
   // they were uploaded to). The queue surviving a refused send holds raw
   // Files, so without this a retry re-uploaded every file and orphaned a
@@ -541,10 +549,20 @@ export function setupComposerListeners() {
   function setComposerBusy(isBusy) {
     if (composerSubmitButton) {
       composerSubmitButton.disabled = isBusy;
+      // A blocked composer stays disabled after the in-flight send settles.
+      if (!isBusy && composerBlocked) composerSubmitButton.disabled = true;
       composerSubmitButton.setAttribute("aria-busy", isBusy ? "true" : "false");
     }
     messageInput?.setAttribute("aria-busy", isBusy ? "true" : "false");
   }
+
+  messageInput?.addEventListener("composer:status", (event) => {
+    composerBlocked = Boolean(event.detail?.blocked);
+    if (composerSubmitButton && !composerSendInFlight) {
+      composerSubmitButton.disabled = composerBlocked;
+      composerSubmitButton.setAttribute("aria-disabled", composerBlocked ? "true" : "false");
+    }
+  });
 
   function currentDraftChannelId() {
     return AppState.currentChannel?.id;
@@ -559,7 +577,7 @@ export function setupComposerListeners() {
 
   messageForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (composerSendInFlight) return;
+    if (composerSendInFlight || composerBlocked) return;
 
     var content = messageInput.value.trim();
     const hasAttachments =

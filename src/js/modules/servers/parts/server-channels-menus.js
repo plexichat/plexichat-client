@@ -24,6 +24,11 @@ import { focusAfterChannelSwitch, isRailTrigger } from '../../../app/channel-swi
 import { setStartupPressed } from '../../../app/startup-dm-aria.js';
 import { applyChannelRovingTabindex } from './channel-roving-tabindex.js';
 import { announceChannelSwitch, channelMentionCount } from '../../../app/channel-switch-announce.js';
+import {
+    COMPOSER_ACCESS,
+    isDirectConversation,
+    resolveComposerAccess,
+} from '../../../app/composer-access.js';
 
 const PREFETCH_QUEUE = [];
 let _prefetchRunning = false;
@@ -375,57 +380,78 @@ function showHomeMenu(x, y) {
 }
 
 /**
- * Update message input area based on user timeout status
+ * Update the message input area from the conversation's send state.
+ *
+ * The possible blocks are not interchangeable: a server timeout is temporary
+ * and counts down, a missing `messages.send` grant is a hard denial with no
+ * countdown, and "permissions not loaded yet" is neither -- hasPermission()
+ * cannot tell it apart from a denial, so it must fail open and let the server
+ * decide. The state decision lives in ../app/composer-access.js; this function
+ * only renders it and publishes `composer:status` so the Send button cannot
+ * submit a blocked draft.
  */
 function updateMessageInputStatus() {
     const input = document.getElementById('message-input');
     const container = document.getElementById('message-input-container');
     if (!input || !container) return;
 
-    // Reset status
-    input.disabled = false;
-    if (AppState.currentChannel) {
-        const isDM = AppState.currentChannel.channel_type === 'dm';
-        input.placeholder = isDM
-            ? `Message ${AppState.currentChannel.name}`
-            : `Message #${AppState.currentChannel.name}`;
-    } else {
-        input.placeholder = 'Select a channel';
-    }
-    container.classList.remove('timed-out');
-    const existingNotice = container.querySelector('.timeout-notice');
-    if (existingNotice) existingNotice.remove();
-
-    if (!AppState.currentServer) return;
-
-    const serverId = AppState.currentServer.id;
-    const members = AppState.members[serverId] || [];
+    const channel = AppState.currentChannel;
+    const serverId = AppState.currentServer?.id;
+    const members = (serverId && AppState.members?.[serverId]) || [];
     const myId = String(AppState.currentUser?.id);
     const myMember = members.find(m => String(m.user_id) === myId);
 
-    if (myMember && myMember.timeout_until) {
-        const now = Date.now();
-        if (myMember.timeout_until > now) {
-            // User is timed out
-            input.disabled = true;
-            const remaining = Math.ceil((myMember.timeout_until - now) / 1000);
-            const minutes = Math.floor(remaining / 60);
-            const seconds = remaining % 60;
-            const timeStr = minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
-            
-            input.placeholder = `You are timed out for another ${timeStr}`;
-            container.classList.add('timed-out');
+    const permissionsApply = Boolean(serverId) && !isDirectConversation(channel?.channel_type);
+    // Only an own entry in the per-server map is a loaded permission set.
+    const permissionsKnown = permissionsApply
+        && Boolean(AppState.permissions)
+        && Object.prototype.hasOwnProperty.call(AppState.permissions, serverId);
+    const canSendMessages = typeof window.hasPermission === 'function' && serverId
+        ? window.hasPermission(serverId, 'messages.send')
+        : true;
 
-            const notice = document.createElement('div');
-            notice.className = 'timeout-notice';
-            const reasonStr = myMember.timeout_reason ? ` Reason: ${myMember.timeout_reason}` : '';
-            notice.textContent = `You have been temporarily restricted from sending messages.${reasonStr}`;
-            container.insertBefore(notice, input);
+    const access = resolveComposerAccess({
+        hasChannel: Boolean(channel),
+        channelName: channel?.name || '',
+        isDM: channel?.channel_type === 'dm',
+        permissionsApply,
+        permissionsKnown,
+        canSendMessages,
+        timeoutUntilMs: serverId ? (myMember?.timeout_until ?? null) : null,
+        timeoutReason: myMember?.timeout_reason || '',
+        nowMs: Date.now(),
+    });
 
-            // Re-check after 1 second or when timeout expires
-            setTimeout(updateMessageInputStatus, 1000);
-        }
+    input.disabled = access.disabled;
+    input.placeholder = access.placeholder;
+
+    container.classList.remove('timed-out', 'cannot-send');
+    container.querySelector('.timeout-notice')?.remove();
+    container.querySelector('.permission-notice')?.remove();
+
+    if (access.kind === COMPOSER_ACCESS.TIMEOUT) {
+        container.classList.add('timed-out');
+        const notice = document.createElement('div');
+        notice.className = 'timeout-notice';
+        notice.textContent = access.noticeText;
+        container.insertBefore(notice, input);
+        // Re-check when the timeout may have expired.
+        setTimeout(updateMessageInputStatus, 1000);
+    } else if (access.kind === COMPOSER_ACCESS.NO_PERMISSION) {
+        container.classList.add('cannot-send');
+        const notice = document.createElement('div');
+        notice.className = 'permission-notice';
+        notice.id = 'composer-permission-notice';
+        // Inserted once per channel switch, so the live region speaks it once.
+        notice.setAttribute('role', 'status');
+        notice.textContent = access.noticeText;
+        container.insertBefore(notice, input);
     }
+
+    input.dispatchEvent(new CustomEvent('composer:status', {
+        bubbles: true,
+        detail: { blocked: access.disabled, kind: access.kind },
+    }));
 }
 
 /**

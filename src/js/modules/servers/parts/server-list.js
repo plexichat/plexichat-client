@@ -523,6 +523,10 @@ async function _selectServer(serverId, autoSelectDefault = true) {
                 AppState.permissions = AppState.permissions || {};
                 AppState.permissions[serverId] = perms;
                 updateServerManagementControls();
+                // The composer gate reads these permissions, and the channel
+                // may already have been auto-selected while this request was
+                // in flight (loadChannels selects inside the same batch).
+                window.updateMessageInputStatus?.();
             }
         }),
         loadChannels(serverId, autoSelectDefault),
