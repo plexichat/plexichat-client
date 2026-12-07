@@ -442,6 +442,13 @@ function showFieldError(inputId, message) {
 }
 
 async function handleRegisterSubmit() {
+  // Enter in a field fires submit even while the button is disabled, so the
+  // disabled flag alone is not a re-entry fence (the forgot-password page
+  // guards the same case). Without this check a second submit during the
+  // in-flight request sent a duplicate registration POST, whose error (for
+  // example "username taken") could paint over a signup that was succeeding.
+  const submitButton = document.querySelector('#register-form [type="submit"]');
+  if (submitButton?.disabled) return;
   clearFieldErrors();
   const serverInput = document.getElementById("server-address");
   const url = (serverInput?.value || "").trim();
