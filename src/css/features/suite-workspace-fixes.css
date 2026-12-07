@@ -880,12 +880,19 @@
     border: 0 !important;
 }
 
+/* Keyboard focus inside the PlexiSum local viewer and dialogs. --accent is
+   the mint *fill* token: ~1.86:1 on the near-white light-theme dialog surface,
+   below WCAG 1.4.11's 3:1 floor for a non-text focus indicator. --ring aliases
+   --accent in the dark themes and deepens to --accent-ink in the light theme.
+   The export and shortcut dialogs are capped scrollports (`overflow-y: auto`,
+   88vh), so the previous +2px offset also let the scrollport clip the ring at
+   its edges; the inset offset keeps it inside the focused element. */
 .plexisum-local-viewer :focus-visible,
 .plexisum-import-dialog :focus-visible,
 .plexisum-export-dialog :focus-visible,
 .pssh-dialog :focus-visible {
-    outline: 2px solid var(--accent, #4a90e2);
-    outline-offset: 2px;
+    outline: 2px solid var(--ring, var(--accent, #4a90e2));
+    outline-offset: -2px;
 }
 
 .plexisum-sheet-tab[tabindex="-1"] {
