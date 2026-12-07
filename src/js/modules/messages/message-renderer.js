@@ -6,6 +6,7 @@
 
 import { escapeAttribute, escapeHtml, sanitizeUrl, sanitizeCssColor, sanitizeMessageHtml, sanitizePresenceClass, setSafeInnerHtml } from './message-sanitize.js';
 import { shouldCompactMessage } from './message-grouping.js';
+import { formatAbsoluteTimestamp } from '../../ui/format.js';
 import { readStorage } from '../../storage.js';
 import { getReaderNames } from './reader-signature.js';
 import { mediaTranscriptButtonMarkup } from '../../ui/media-transcript.js';
@@ -226,9 +227,28 @@ function messageRowLabel(el, message) {
         return `System message: ${clipped}`;
     }
     const author = message.author_username || "Unknown User";
-    const time = formatTimestamp(message.created_at, true);
+    // The accessible name carries the exact date, not the short HH:MM label
+    // (which cannot distinguish messages from different days) and not the
+    // relative label (which goes stale while the row stays mounted).
+    const time = formatAbsoluteTimestamp(message.created_at);
     const head = time ? `${author}, ${time}` : author;
     return clipped ? `${head}: ${clipped}` : head;
+}
+
+/**
+ * `title` attribute with a message's absolute date and time.
+ *
+ * The visible label is relative ("Just now", "5m ago") on full rows and
+ * time-of-day only (HH:MM) on grouped rows, so hovering or focusing a
+ * timestamp is the only way to recover the exact instant. Empty when the
+ * timestamp cannot be parsed, so the attribute is omitted rather than set to
+ * an empty tooltip.
+ * @param {number|string} createdAt
+ * @returns {string}
+ */
+function timestampTitleAttr(createdAt) {
+    const absolute = formatAbsoluteTimestamp(createdAt);
+    return absolute ? ` title="${escapeAttribute(absolute)}"` : '';
 }
 
 /**
@@ -571,7 +591,7 @@ const MessageRenderer = {
         const isSystem = String(message.author_id) === "0";
         const actuallyCompact = shouldCompact && !isSystem;
         const compactClass = actuallyCompact ? " message-compact" : "";
-        const hoverTimestampHtml = `<div class="message-gutter-compact"><span class="message-hover-timestamp">${escapeHtml(formatTimestamp(message.created_at, true))}</span></div>`;
+        const hoverTimestampHtml = `<div class="message-gutter-compact"><span class="message-hover-timestamp"${timestampTitleAttr(message.created_at)}>${escapeHtml(formatTimestamp(message.created_at, true))}</span></div>`;
 
         // Inline artifact card: render a rich, distinct block when the message
         // carries the "artifact" message type (or references an artifact id).
@@ -590,7 +610,7 @@ const MessageRenderer = {
                         ${!actuallyCompact ? `
                         <div class="message-header">
                             <span class="message-author clickable-author" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">${escapeHtml(message.author_username || "Unknown User")}</span>
-                            <span class="message-timestamp">${escapeHtml(formatTimestamp(message.created_at))}</span>
+                            <span class="message-timestamp"${timestampTitleAttr(message.created_at)}>${escapeHtml(formatTimestamp(message.created_at))}</span>
                         </div>
                         ` : ""}
                         ${inlineCard}
@@ -614,7 +634,7 @@ const MessageRenderer = {
                     ${!actuallyCompact ? `
                     <div class="message-header">
                         <span class="message-author clickable-author" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">${escapeHtml(message.author_username || "Unknown User")}</span>
-                        <span class="message-timestamp">${escapeHtml(formatTimestamp(message.created_at))}</span>
+                        <span class="message-timestamp"${timestampTitleAttr(message.created_at)}>${escapeHtml(formatTimestamp(message.created_at))}</span>
                         ${(() => {
                         if (!isOwn || isSystem) return "";
                         if (AppState.messagingSettings?.read_receipts_enabled === false) return "";
@@ -668,7 +688,7 @@ const MessageRenderer = {
         const icon = escapeAttribute(SYSTEM_EVENT_ICONS[eventType] || DEFAULT_SYSTEM_ICON);
         const text = message.content || "Conversation updated";
         const time = formatTimestamp(message.created_at, true);
-        const timeHtml = time ? `<span class="message-system-time">${escapeHtml(time)}</span>` : "";
+        const timeHtml = time ? `<span class="message-system-time"${timestampTitleAttr(message.created_at)}>${escapeHtml(time)}</span>` : "";
         return `
             <div class="message message-system" role="note" data-message-id="${escapeAttribute(String(message.id ?? ''))}" data-author-id="${escapeAttribute(String(message.author_id ?? ''))}" data-event-type="${escapeAttribute(eventType)}">
                 <div class="message-system-inner">
@@ -708,7 +728,7 @@ const MessageRenderer = {
                 <div class="message-content">
                     <div class="message-header">
                         <span class="message-author clickable-author" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">${escapeHtml(authorName)}</span>
-                        <span class="message-timestamp">${escapeHtml(formatTimestamp(message.created_at))}</span>
+                        <span class="message-timestamp"${timestampTitleAttr(message.created_at)}>${escapeHtml(formatTimestamp(message.created_at))}</span>
                     </div>
                     <div class="message-tombstone-text">
                         <i class="ph ${isAutoMod ? "ph-shield-warning" : "ph-trash"}"></i>
