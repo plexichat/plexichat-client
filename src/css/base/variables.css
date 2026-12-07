@@ -486,10 +486,16 @@
     --danger: oklch(82% 0.21 25deg);
     --danger-hover: oklch(86% 0.21 25deg);
     --border: oklch(40% 0.01 250deg);
-    --accent: oklch(72% 0.1 210deg);
+
+    /* Accent ink. --accent-ink aliases --accent in every dark theme, so the
+       accent itself is the ink here. At 72% it only reached 4.18:1 on
+       --bg-elevated and 3.84:1 on --bg-hover -- below AA for the accent
+       labels/links that sit on Nord's much lighter surfaces. 82% (hover 78%)
+       clears AA on every Nord surface while staying darker on hover. */
+    --accent: oklch(82% 0.1 210deg);
     --accent-rgb: 136, 192, 208;
-    --accent-hover: oklch(68% 0.1 210deg);
-    --accent-soft: color-mix(in oklch, oklch(72% 0.1 210deg) 16%, transparent);
+    --accent-hover: oklch(78% 0.1 210deg);
+    --accent-soft: color-mix(in oklch, oklch(82% 0.1 210deg) 16%, transparent);
 }
 
 /* ==================== Font Size Variable Support ==================== */
