@@ -308,8 +308,17 @@ window.MessageUI = window.MessageUI || (function () {
             list.querySelectorAll('.message').forEach((el) => {
                 existing.set(String(el.dataset.messageId), el);
             });
+            // The unread divider is not a message row. Take it out before
+            // ordering: left in place it makes every row above it look out of
+            // position, so the minimal-move pass below would shuffle them all
+            // after it. It is re-seated once the rows are settled.
+            const dividers = list.querySelectorAll('.last-read-divider');
+            const divider = dividers[0] || null;
+            for (let i = 0; i < dividers.length; i += 1) dividers[i].remove();
+
             const wanted = new Set();
             const ordered = [];
+            const rendered = new Map();
             result.total = messages.length;
 
             messages.forEach((message, index) => {
@@ -327,6 +336,7 @@ window.MessageUI = window.MessageUI || (function () {
                     result.replaced += 1;
                 }
                 ordered.push(el);
+                rendered.set(id, el);
             });
             existing.forEach((el, id) => {
                 if (!wanted.has(id)) { el.remove(); result.removed += 1; }
@@ -345,7 +355,40 @@ window.MessageUI = window.MessageUI || (function () {
                 if (!inPlace) list.insertBefore(el, next);
                 next = el;
             }
+            this._placeLastReadDivider(list, channelId, messages, rendered, divider);
             return result;
+        },
+
+        /**
+         * Put the unread divider back at the read boundary after a patch.
+         *
+         * A full render inserts it before the first unread row; a patch used to
+         * leave it wherever it was while rows moved around it, and the first
+         * repaint (a reaction toggle, an edit, a presence refresh) dragged
+         * "New" above the whole channel. Derive the boundary from the live read
+         * marker again so a patch is positionally identical to a full render:
+         * before the first unread row, or gone when nothing is unread.
+         * `rendered` maps message id to its mounted row; `divider` is the
+         * detached node rescued from the list (or null).
+         */
+        _placeLastReadDivider(list, channelId, messages, rendered, divider = null) {
+            const lastRead = (AppState.lastRead || {})[String(channelId)];
+            const lastReadIndex = lastRead && lastRead.messageId
+                ? messages.findIndex((m) => String(m.id) === String(lastRead.messageId))
+                : -1;
+            const firstUnread = lastReadIndex >= 0 ? messages[lastReadIndex + 1] : null;
+            const target = firstUnread ? rendered.get(String(firstUnread.id ?? '')) : null;
+            if (!target) return;
+
+            let node = divider;
+            if (!node) {
+                node = document.createElement('div');
+                node.className = 'last-read-divider';
+                node.setAttribute('role', 'separator');
+                node.setAttribute('aria-label', 'New messages');
+                setSafeInnerHtml(node, '<span class="last-read-label">— New —</span>');
+            }
+            target.parentNode.insertBefore(node, target);
         },
 
         renderMessages(channelId, handlers, force) {
