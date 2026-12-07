@@ -102,6 +102,17 @@
 /* ==================== Modal Actions ==================== */
 .modal-actions {
     display: flex;
+
+    /* WCAG 1.4.10 / 1.4.4: `.btn` pins every label to one line
+       (`white-space: nowrap`), so this row's minimum width is the sum of its
+       buttons. At the 320px viewport required by 1.4.10 a `.modal-content`
+       is 90vw wide with `--space-lg` padding on each side -- a 240px content
+       box -- and the forced-username dialog's "Update Username" + "Logout"
+       pair already exceeds that (and overflows much earlier with 200% text
+       resizing). The row painted outside the dialog instead of stacking.
+       Wrapping is the smallest fix: it only kicks in when the items no
+       longer fit, so the normal single-row layout is untouched. */
+    flex-wrap: wrap;
     justify-content: flex-end;
     gap: var(--space-3);
     margin-top: var(--space-lg);
@@ -219,6 +230,10 @@
 
 .pcx-dialog-footer {
     display: flex;
+
+    /* Same reflow guard as .modal-actions: confirm/prompt footers hold nowrap
+       buttons and can overflow the panel on a narrow viewport. */
+    flex-wrap: wrap;
     justify-content: flex-end;
     gap: var(--space-sm);
     padding: 0 var(--space-lg) var(--space-lg);
