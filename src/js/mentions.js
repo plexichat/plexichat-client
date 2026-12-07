@@ -292,8 +292,28 @@ aria-selected="${i === this.selectedIndex ? 'true' : 'false'}"
         const mentionStart = this.mentionStart;
         if (!Number.isInteger(mentionStart) || mentionStart < 0 || mentionStart > value.length) return;
 
+        // The caret can move while the list stays open: a click elsewhere in
+        // the composer, Home/End or the arrow keys fire no `input` event, so
+        // mentionStart still points at the @ the suggestion was computed for.
+        // Splicing from there to the *live* caret used to delete every word in
+        // between ('hi @al there' + click at the end + Enter -> 'hi <@42> '),
+        // and a forward selection (Home, Shift+End) was left behind and
+        // duplicated ('<@42> @ali'). Only confirm while the span between the
+        // stored @ and the caret is still a single-token @query; otherwise
+        // dismiss the stale list and leave the message untouched.
+        const selStart = input.selectionStart == null ? value.length : input.selectionStart;
+        const selEnd = input.selectionEnd == null ? selStart : input.selectionEnd;
+        const cursor = Math.max(selStart, selEnd);
+        if (
+            cursor <= mentionStart ||
+            value[mentionStart] !== '@' ||
+            /\s/.test(value.substring(mentionStart + 1, cursor))
+        ) {
+            this.hide();
+            return;
+        }
+
         const beforeMention = value.substring(0, mentionStart);
-        const cursor = input.selectionStart == null ? value.length : Math.max(mentionStart, input.selectionStart);
         const afterCursor = value.substring(cursor);
         
         // Insert mention format: <@user_id>
