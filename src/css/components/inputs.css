@@ -809,6 +809,35 @@ input[type="range"]:disabled::-moz-range-thumb {
     transform: scale(0.94);
 }
 
+/* Composer character-limit counter (composer-limit.js). Hidden until the
+   account's message limit is within COMPOSER_WARN_REMAINING, so the ordinary
+   composer stays uncluttered. The over-limit state must not rely on colour
+   alone: the text itself says "N over" and gains a wavy underline + weight. */
+.composer-char-count {
+    align-self: center;
+    margin-right: var(--space-sm);
+    font-size: var(--text-2xs);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.composer-char-count.near {
+    color: var(--text-secondary);
+}
+
+.composer-char-count.over {
+    color: var(--danger);
+    font-weight: 600;
+    text-decoration: underline wavy;
+    text-underline-offset: 2px;
+}
+
+.composer-char-count[hidden] {
+    display: none;
+}
+
 /* ==================== Password-confirmation match state ====================
    register.js's validatePasswordMatch() toggles `.match` / `.mismatch` on the
    confirm field's `.form-group` while the user types. Those two state classes
