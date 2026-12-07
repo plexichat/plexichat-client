@@ -376,9 +376,18 @@ export async function showThreadsPane() {
         pane.querySelector('#threads-create-btn').addEventListener('click', () => showCreateThreadModal());
         pane.querySelector('#threads-archived-toggle').addEventListener('click', async (e) => {
             const btn = e.currentTarget;
+            // The pane element and this listener outlive channel switches, so
+            // resolve the channel at click time instead of closing over the
+            // one that first built the pane: otherwise "Show archived" (and
+            // the return to active) acted on the previous channel's list.
+            const targetChannelId = AppState.currentChannel?.id;
             const showingArchived = threadsShowArchived;
-            if (showingArchived) { threadsShowArchived = false; btn.dataset.mode=''; btn.textContent='Show archived'; setArchivedPressed(btn, false); renderThreadsList(getCachedThreads(channelId)); return; }
-            const res = await PlexiAPI.listArchivedThreads(channelId);
+            if (showingArchived) { threadsShowArchived = false; btn.dataset.mode=''; btn.textContent='Show archived'; setArchivedPressed(btn, false); renderThreadsList(targetChannelId ? getCachedThreads(targetChannelId) : []); return; }
+            if (!targetChannelId) { window.showToast('Select a channel first', 'error'); return; }
+            const res = await PlexiAPI.listArchivedThreads(targetChannelId);
+            // The channel can change while the request is in flight; never
+            // paint the old channel's archived rows into the current pane.
+            if (String(AppState.currentChannel?.id) !== String(targetChannelId)) return;
             // Read the failure from the result before flipping the button, so a
             // refused request leaves the toggle (and the list) where they were.
             if (res.error) {
