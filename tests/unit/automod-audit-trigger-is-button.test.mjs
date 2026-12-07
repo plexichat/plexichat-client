@@ -62,7 +62,7 @@ test('button appearance still matches the former link', () => {
     const close = css.indexOf('}', open);
     const rule = css.slice(open + 1, close);
     assert.match(rule, /text-decoration:\s*underline\s*;/, 'link-like underline preserved');
-    assert.match(rule, /color:\s*var\(--accent\)\s*;/, 'accent ink preserved');
+    assert.match(rule, /color:\s*var\(--accent-ink\)\s*;/, 'accent ink preserved (link-ink token, deepened for AA)');
     assert.match(rule, /padding:\s*0\s*;/, 'button UA padding neutralized to keep link appearance');
 });
 
