@@ -224,6 +224,16 @@
        fill like every other overlay. */
     --surface-2: var(--bg-elevated);
 
+    /* The PlexiScribe popover (features/plexiscribe.css) paints its floating
+       surface with var(--surface-1, #1c1c24), but --surface-1 was never
+       declared anywhere in the cascade. The fallback stayed near-black in
+       every theme while --text-primary flips to near-black ink in the light
+       theme, so the popover's title, empty state and symbol buttons were
+       unreadable on a white page. Alias it to the canonical elevated surface
+       like its --surface-2 / --surface-elevated / --surface siblings so it
+       follows each theme instead of a dark literal. */
+    --surface-1: var(--bg-elevated);
+
     /* Ring / focus
        Aliased to --accent rather than pinned to a literal. It used to be a
        fixed teal oklch() that no theme overrode and that theme-init.js never
