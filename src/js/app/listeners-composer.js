@@ -280,7 +280,7 @@ export function setupComposerListeners() {
   // instead of being rounded away when a channel is edited.
   const slowmodeSelect = document.getElementById("channel-slowmode");
   const slowmodeCustom = document.getElementById("channel-slowmode-custom");
-  if (slowmodeSelect && slowmodeSelect.options.length === 0) {
+  if (slowmodeSelect?.options?.length === 0) {
     for (const preset of SLOWMODE_PRESETS) {
       const option = document.createElement("option");
       option.value = String(preset.seconds);
