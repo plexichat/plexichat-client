@@ -9,8 +9,10 @@ import { normalizeFontSize, findInputByValue } from './safe-style.js';
 import {
     DM_NOTIFICATION_KEY,
     MENTION_NOTIFICATION_KEY,
+    DAILY_DIGEST_KEY,
     DM_NOTIFICATION_SETTING,
     MENTION_NOTIFICATION_SETTING,
+    DAILY_DIGEST_SETTING,
     readNotificationPreference,
     writeNotificationPreference,
 } from '../notification-preferences.js';
@@ -49,9 +51,9 @@ function persistBrowserPreference(key, enabled, input, label) {
  * switches. With an API the confirmation waits for the real write outcome so a
  * refused value is never reported as saved.
  */
-async function persistNotificationPreference(input, baseKey, settingKey, label) {
+async function persistNotificationPreference(input, baseKey, settingKey, label, fallback = true) {
     const requested = input.checked;
-    const previous = readNotificationPreference(baseKey);
+    const previous = readNotificationPreference(baseKey, fallback);
     if (!writeNotificationPreference(baseKey, requested)) {
         input.checked = previous;
         window.showToast(`${label} could not be saved in this browser`, 'error');
@@ -261,14 +263,24 @@ export function setupTheme() {
         );
     });
 
+    // The daily digest is opt-in: unlike DM/mention it defaults to off, so the
+    // revert-on-failure path must capture "off" as the previous value.
+    document.getElementById('daily-digest')?.addEventListener('change', (e) => {
+        void persistNotificationPreference(
+            e.target, DAILY_DIGEST_KEY, DAILY_DIGEST_SETTING, 'Daily digest', false,
+        );
+    });
+
     const desktopNotif = document.getElementById('desktop-notifications');
     const soundNotif = document.getElementById('notification-sounds');
     const dmNotif = document.getElementById('dm-notifications');
     const mentionNotif = document.getElementById('mention-notifications');
+    const digestNotif = document.getElementById('daily-digest');
     if (desktopNotif) desktopNotif.checked = readLocalSetting('plexichat-browser-notif') !== 'false';
     if (soundNotif) soundNotif.checked = readLocalSetting('plexichat-sound-enabled') !== 'false';
     if (dmNotif) dmNotif.checked = readNotificationPreference(DM_NOTIFICATION_KEY);
     if (mentionNotif) mentionNotif.checked = readNotificationPreference(MENTION_NOTIFICATION_KEY);
+    if (digestNotif) digestNotif.checked = readNotificationPreference(DAILY_DIGEST_KEY, false);
 
     document.getElementById('always-show-timestamps')?.addEventListener('change', async (e) => {
         const requested = e.target.checked;

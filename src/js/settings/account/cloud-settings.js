@@ -11,6 +11,7 @@ import { normalizeFontSize, findInputByValue } from '../appearance/safe-style.js
 import {
     DM_NOTIFICATION_KEY,
     MENTION_NOTIFICATION_KEY,
+    DAILY_DIGEST_KEY,
     readNotificationPreference,
     writeNotificationPreference,
 } from '../notification-preferences.js';
@@ -115,6 +116,17 @@ export async function loadCloudSettingsForSettingsPage() {
             }
             const mentionNotifInput = document.getElementById('mention-notifications');
             if (mentionNotifInput) mentionNotifInput.checked = enabled;
+        }
+
+        // The daily digest is opt-in, so a missing cloud value must not fall
+        // back to the enabled default the DM/mention mirrors use.
+        if (settings.daily_digest !== undefined) {
+            const enabled = settingFlag(settings.daily_digest);
+            if (enabled !== readNotificationPreference(DAILY_DIGEST_KEY, false)) {
+                writeNotificationPreference(DAILY_DIGEST_KEY, enabled);
+            }
+            const digestInput = document.getElementById('daily-digest');
+            if (digestInput) digestInput.checked = enabled;
         }
 
         if (settings.allow_friend_requests !== undefined) {
