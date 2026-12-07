@@ -304,6 +304,20 @@ window.MessageUI = window.MessageUI || (function () {
             if (list._virtual) { result.virtual = true; return result; }
 
             const messages = AppState.messages[channelId] || [];
+            // A row whose signature changed is rebuilt, destroying the control
+            // the reader was operating. A reaction toggle repaints exactly the
+            // row holding the activated chip, so a keyboard user who pressed
+            // Enter/Space on it was dropped to <body> and had to Tab from the
+            // top of the page again. Capture focus before the patch and put it
+            // back on the equivalent control afterwards.
+            const active = document.activeElement;
+            const focusedRow = active && typeof list.contains === 'function'
+                && list.contains(active) && typeof active.closest === 'function'
+                ? active.closest('.message')
+                : null;
+            const focusedChip = focusedRow && active.classList?.contains('reaction')
+                ? { messageId: String(focusedRow.dataset.messageId ?? ''), emoji: String(active.dataset?.emoji ?? '') }
+                : null;
             const existing = new Map();
             list.querySelectorAll('.message').forEach((el) => {
                 existing.set(String(el.dataset.messageId), el);
@@ -354,6 +368,22 @@ window.MessageUI = window.MessageUI || (function () {
                 const inPlace = next ? el.nextSibling === next : el === list.lastChild;
                 if (!inPlace) list.insertBefore(el, next);
                 next = el;
+            }
+            // Re-seat focus only when the focused row was actually rebuilt: a
+            // reused row still owns the original chip. When the toggled chip is
+            // gone (its count reached zero) fall back to the message row, which
+            // is a tabindex="0" landmark, rather than leaving focus on <body>.
+            if (focusedChip && rendered.get(focusedChip.messageId) !== focusedRow) {
+                const row = rendered.get(focusedChip.messageId);
+                if (row) {
+                    const chips = row.querySelectorAll('.reaction');
+                    let target = null;
+                    for (let i = 0; i < chips.length; i += 1) {
+                        if (String(chips[i].dataset?.emoji ?? '') === focusedChip.emoji) { target = chips[i]; break; }
+                    }
+                    if (!target && row.hasAttribute('tabindex')) target = row;
+                    if (target && typeof target.focus === 'function') target.focus({ preventScroll: true });
+                }
             }
             this._placeLastReadDivider(list, channelId, messages, rendered, divider);
             return result;

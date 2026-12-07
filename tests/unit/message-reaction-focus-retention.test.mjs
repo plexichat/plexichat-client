@@ -114,3 +114,21 @@ test('a repaint that reuses the row leaves focus alone', () => {
     assert.equal(rebuilt, 0, 'nothing was rebuilt');
     assert.equal(chipEmoji(), EMOJI, 'focus is untouched');
 });
+
+test('a repaint never steals focus from outside the message list', () => {
+    const oldRow = row('m4', chip(EMOJI, 1, false));
+    mount(oldRow);
+    const composer = document.createElement('button');
+    composer.className = 'composer';
+    document.body.appendChild(composer);
+    composer.focus();
+    assert.equal(document.activeElement === composer, true, 'the composer owns focus');
+
+    AppState.messages.c1 = [{ id: 'm4', reactions: [{ emoji: EMOJI, count: 2, me: true }] }];
+    MessageUI.createMessageElement = () => row('m4', chip(EMOJI, 2, true));
+
+    const patched = MessageUI.patchMessages('c1', {});
+
+    assert.equal(patched.replaced, 1, 'the changed row was rebuilt');
+    assert.equal(document.activeElement === composer, true, 'focus outside the list is untouched');
+});
