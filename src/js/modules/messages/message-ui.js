@@ -309,6 +309,7 @@ window.MessageUI = window.MessageUI || (function () {
                 existing.set(String(el.dataset.messageId), el);
             });
             const wanted = new Set();
+            const ordered = [];
             result.total = messages.length;
 
             messages.forEach((message, index) => {
@@ -325,13 +326,25 @@ window.MessageUI = window.MessageUI || (function () {
                     el = fresh;
                     result.replaced += 1;
                 }
-                // Re-appending an existing node preserves its identity while
-                // restoring the order of the channel's messages.
-                list.appendChild(el);
+                ordered.push(el);
             });
             existing.forEach((el, id) => {
                 if (!wanted.has(id)) { el.remove(); result.removed += 1; }
             });
+            // Place the rows in message order with the fewest DOM moves.
+            // Blindly re-appending every row forced n remove+insert pairs on
+            // every repaint even when nothing changed. Walking backwards from
+            // the last row and inserting only when a row is not already
+            // immediately before its successor costs zero moves for an
+            // unchanged list and moves only the rows that really changed
+            // position (identity, listeners and media state are still kept).
+            let next = null;
+            for (let i = ordered.length - 1; i >= 0; i -= 1) {
+                const el = ordered[i];
+                const inPlace = next ? el.nextSibling === next : el === list.lastChild;
+                if (!inPlace) list.insertBefore(el, next);
+                next = el;
+            }
             return result;
         },
 
