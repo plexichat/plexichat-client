@@ -88,13 +88,20 @@ test('the action row stacks under the title and wraps internally when needed', (
 });
 
 test('the arithmetic inputs that made the title collapse are unchanged', () => {
-    // 320px - 2*16px padding = 288px content, 40px menu + 2*12px gaps = 224px
-    // for title + actions, 5*40px buttons + 4*4px gaps = 216px -> 8px title.
+    // 320px - 2*16px padding = 288px content, 44px menu + 2*12px gaps = 220px
+    // for title + actions, 5*44px buttons + 4*4px gaps = 236px. The actions no
+    // longer fit beside the 128px title floor, so the header's flex-wrap moves
+    // them to their own row (they fit there: 236px < 288px); the point of this
+    // test is that the fixed arithmetic inputs stay pinned.
     const mobileBtn = blockFor(
         RESPONSIVE,
         'body.mobile-layout .content-header-actions .header-action-btn',
     );
-    assert.match(mobileBtn, /min-width:\s*40px\s*;/, 'mobile action buttons stay 40px wide');
+    assert.match(
+        mobileBtn,
+        /min-width:\s*44px\s*;/,
+        'mobile action buttons keep the documented 44px touch floor',
+    );
     assert.match(TOKENS, /--space-1:\s*4px\s*;/, '--space-1 must remain 4px');
     assert.match(TOKENS, /--space-2:\s*8px\s*;/, '--space-2 must remain 8px');
     assert.match(TOKENS, /--space-3:\s*12px\s*;/, '--space-3 must remain 12px');
