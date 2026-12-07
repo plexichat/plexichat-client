@@ -1612,6 +1612,36 @@
     grid-template-columns: 18px 1fr auto auto;
     align-items: center;
     gap: 6px;
+    /* The progress track is pinned to the row's bottom edge. upload.js sets
+       this inline, but upload-queue.js builds the same track without any
+       inline positioning, so the row itself must be the containing block. */
+    position: relative;
+}
+
+/* Shared upload progress track/fill for both queue-row renderers.
+   upload.js assigns these properties inline, but createUploadTaskRow()
+   (upload-queue.js) emits bare spans and only ever writes the fill's width:
+   an inline span ignores width, and a fill with no height or background
+   paints nothing, so the bar was invisible no matter what percent it
+   carried. Give the shared classes their geometry and theme ink once. */
+.plexistash-upload-bar-track {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 3px;
+    border-radius: 999px;
+    background: var(--bg-tertiary);
+    pointer-events: none;
+}
+
+.plexistash-upload-bar {
+    display: block;
+    width: 0;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--accent);
+    transition: width var(--dur-fast) linear;
 }
 
 /* PlexiStash upload queue filenames come straight from File.name, which can
