@@ -186,6 +186,31 @@ export function handlePresenceUpdate(data) {
 }
 
 /**
+ * Refresh a member-row presence dot in place.
+ *
+ * The dot is painted as `role="img"` with an accessible name derived from the
+ * allowlisted presence class, but the in-place presence paths used to rewrite
+ * only `className`. The retained node then kept announcing its old name (e.g.
+ * "Online" after the member went Away or Busy) until the whole row was
+ * rebuilt. Keep the visual class and the announced name in one place so they
+ * cannot drift again; both values derive from the same whitelisted token.
+ * @param {Element|null} presenceDot
+ * @param {unknown} status - Presence status (peer-controlled)
+ */
+function syncMemberPresenceDot(presenceDot, status) {
+    if (!presenceDot) return;
+    const presence = normalizePresenceStatus(status);
+    presenceDot.className = `presence-dot ${presence}`;
+    if (presenceDot.getAttribute('role') !== 'img') {
+        presenceDot.setAttribute('role', 'img');
+    }
+    const label = presenceDotLabel(presence);
+    if (presenceDot.getAttribute('aria-label') !== label) {
+        presenceDot.setAttribute('aria-label', label);
+    }
+}
+
+/**
  * Update member presence dot in place without re-rendering the entire list
  * @param {string|number} userId - User ID
  * @param {string} status - Presence status
@@ -193,10 +218,7 @@ export function handlePresenceUpdate(data) {
 export function updateMemberPresenceInPlace(userId, status) {
     const memberItem = document.querySelector(`.member-item[data-user-id="${escapeCssSelector(userId)}"]`);
     if (memberItem) {
-        const presenceDot = memberItem.querySelector('.presence-dot');
-        if (presenceDot) {
-            presenceDot.className = `presence-dot ${safePresence(status)}`;
-        }
+        syncMemberPresenceDot(memberItem.querySelector('.presence-dot'), status);
     }
 }
 
@@ -260,13 +282,11 @@ export function updateFriendPresence(userId, status) {
     // Update member item presence dot
     const memberItem = document.querySelector(`.member-item[data-user-id="${escapeCssSelector(userId)}"]`);
     if (memberItem) {
-        const presenceDot = memberItem.querySelector('.presence-dot');
-        if (presenceDot) {
-            presenceDot.className = `presence-dot ${safePresence(status)}`;
-        }
+        syncMemberPresenceDot(memberItem.querySelector('.presence-dot'), status);
     }
 }
 
 // Import dependencies (external modules are exposed as window globals)
 import { safePresence } from '../lists/render-safety.js';
 import { setFriendPresenceDotAccessibleName } from '../lists/presence-dot-accessible-name.js';
+import { normalizePresenceStatus, presenceDotLabel } from '../../ui/member-render-safety.js';
