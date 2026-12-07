@@ -93,13 +93,39 @@ function resolveServerAddress() {
     // null reference and aborts the whole script. Do nothing instead.
     if (!form || !errorMessage || !submitBtn || !tokenField) return;
 
+    var passwordField = document.getElementById("password");
+    var confirmField = document.getElementById("confirm-password");
+
+    // A mismatch flags the confirm field invalid and ties it to the assertive
+    // #error-message. Once either half of the pair is edited that state is
+    // stale: keeping aria-invalid and the error link makes a screen reader
+    // keep re-announcing a mismatch that may already be fixed. Drop it on the
+    // first correction, as login.js and register.js do for their fields.
+    function clearMismatchFeedback() {
+        if (!confirmField || confirmField.getAttribute("aria-invalid") !== "true") return;
+        confirmField.removeAttribute("aria-invalid");
+        var ids = (confirmField.getAttribute("aria-describedby") || "")
+            .split(/\s+/)
+            .filter(function (id) { return id && id !== "error-message"; });
+        if (ids.length) confirmField.setAttribute("aria-describedby", ids.join(" "));
+        else confirmField.removeAttribute("aria-describedby");
+        if (errorMessage.textContent === "Passwords do not match.") {
+            errorMessage.textContent = "";
+        }
+    }
+    if (passwordField && typeof passwordField.addEventListener === "function") {
+        passwordField.addEventListener("input", clearMismatchFeedback);
+    }
+    if (confirmField && typeof confirmField.addEventListener === "function") {
+        confirmField.addEventListener("input", clearMismatchFeedback);
+    }
+
     form.addEventListener("submit", async function (e) {
         e.preventDefault();
         errorMessage.textContent = "";
 
         // A mismatch is reported against this field, so start each attempt
         // from a clean state and keep it clean when the values do agree.
-        var confirmField = document.getElementById("confirm-password");
         if (confirmField) {
             confirmField.removeAttribute("aria-invalid");
             var priorDescribedBy = (confirmField.getAttribute("aria-describedby") || "")
