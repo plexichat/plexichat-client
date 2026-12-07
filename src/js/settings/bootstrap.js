@@ -15,7 +15,7 @@ import { setupAvatar } from './profile/index.js';
 import { load2FAStatus } from './security/twofa.js';
 import { loadPasskeys } from './security/passkeys.js';
 import { setupPasskeyListeners } from './security/index.js';
-import { loadSessions } from './sessions/index.js';
+import { loadSessions, setupRevokeAllSessions } from './sessions/index.js';
 import { setupSessionSettings } from './sessions/settings.js';
 import { setupTheme, loadSavedTheme } from './appearance/index.js';
 import { setupPrivacyToggles, setupDefaultDMSettings, setupTelemetrySettings } from './privacy/toggles.js';
@@ -156,6 +156,12 @@ export async function init() {
         await loadSessions();
     } catch (e) {
         console.error('Error loading sessions:', e);
+    }
+
+    try {
+        setupRevokeAllSessions();
+    } catch (e) {
+        console.error('Error setting up revoke-all sessions:', e);
     }
 
     try {
