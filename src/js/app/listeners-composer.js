@@ -1163,6 +1163,20 @@ this.resultTotal = 0;
 
   // === Composer formatting toolbar (Markdown-first, Slack-style) ===
   const composerFmtButtons = document.querySelectorAll(".composer .fmt-btn");
+
+  // setRangeText() (and the selection writes around it) fires no `input`
+  // event, so the auto-growing textarea and the character-limit counter keep
+  // describing the value from before the insert until the next keystroke.
+  // Request a remeasure through the same `composer:resize` channel that draft
+  // restore and edit start use; resizeComposer() and composer-limit.js both
+  // listen for it. Resolve Event from the input's own realm so the constructor
+  // matches the element in tests and non-browser hosts.
+  const requestComposerResize = (input) => {
+    const view = input?.ownerDocument?.defaultView;
+    const EventCtor = view?.Event || (typeof Event !== "undefined" ? Event : null);
+    if (EventCtor) input.dispatchEvent(new EventCtor("composer:resize"));
+  };
+
   composerFmtButtons.forEach((btn) => {
     // On mouse, prevent the button from stealing focus from the textarea
     // so the caret/selection stays put (desktop).  We deliberately do
@@ -1216,10 +1230,12 @@ this.resultTotal = 0;
             input.setRangeText(insertion, start, end, "end");
             const urlStart = start + label.length + 3;
             input.setSelectionRange(urlStart, urlStart + "https://".length);
+            requestComposerResize(input);
             return;
           }
           input.focus();
           input.setRangeText(`[${label}](${url})`, start, end, "end");
+          requestComposerResize(input);
           return;
         }
         case "ol":
@@ -1231,6 +1247,7 @@ this.resultTotal = 0;
             .join("\n");
           input.focus();
           input.setRangeText(prefixed, start, end, "end");
+          requestComposerResize(input);
           return;
         }
         default:
@@ -1274,6 +1291,7 @@ this.resultTotal = 0;
           input.focus();
           input.setRangeText(inner, from, to, "end");
           input.setSelectionRange(from, from + inner.length);
+          requestComposerResize(input);
           return;
         }
       }
@@ -1284,6 +1302,7 @@ this.resultTotal = 0;
       const selStart = start + before.length;
       const selEnd = selStart + text.length;
       input.setSelectionRange(selStart, selEnd);
+      requestComposerResize(input);
     });
   });
 
