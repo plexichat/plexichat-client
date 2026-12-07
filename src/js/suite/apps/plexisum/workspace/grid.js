@@ -282,7 +282,9 @@ function renderColumnHeaderStrip() {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'plexisum-col-header';
-        btn.setAttribute('role', 'columnheader');
+        // Keep the native button role: the strip is a filter affordance, not a
+        // table header row. role="columnheader" both overrode the button role
+        // and required a row/grid parent this standalone strip does not have.
         if (isFiltered) btn.classList.add('is-filtered');
         btn.title = isFiltered
             ? `Column ${columnLabel(col)} has an active filter`
