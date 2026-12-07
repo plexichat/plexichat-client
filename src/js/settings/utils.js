@@ -71,6 +71,12 @@ function dismissEntry(entry) {
 }
 
 function scheduleDismiss(entry) {
+    // A toast the user is interacting with must not vanish out from under
+    // them: auto-dismissing while its close button has focus strands keyboard
+    // focus on a removed node and hides the message mid-read (WCAG 2.2.1).
+    // A dedupe repeat also re-enters here, so this guard keeps a paused toast
+    // from being re-armed by a second identical message.
+    if (entry.paused) return;
     // A token (not a timer id) invalidates a superseded callback. Fake timers
     // reuse ids after reset(), so clearing a stale id can cancel a live timer.
     const token = (entry.token || 0) + 1;
@@ -146,8 +152,39 @@ export function showToast(message, type = 'info') {
     messageEl.className = 'pcx-toast-message';
     messageEl.textContent = message;
     toast.appendChild(messageEl);
-    const entry = { element: toast, messageEl, message, type: safeType, token: 0, timer: null, fadeTimer: null };
+    const entry = { element: toast, messageEl, message, type: safeType, token: 0, timer: null, fadeTimer: null, paused: false };
     attachDismissControl(toast, () => dismissEntry(entry));
+
+    // Pause the auto-dismiss clock while the toast is hovered or contains
+    // focus, matching ui/toast.js, toast-manager.js and toast-center.js.
+    // Without this the settings surface removed a toast (and its focused
+    // close button) on a fixed timer mid-interaction. Track the two sources
+    // separately so mouseleave cannot resume the clock while focus is still
+    // inside (or vice versa); resume with a fresh full delay.
+    let focusInside = false;
+    let pointerInside = false;
+    const refreshPause = () => {
+        const shouldPause = focusInside || pointerInside;
+        if (entry.paused === shouldPause) return;
+        entry.paused = shouldPause;
+        if (shouldPause) {
+            // Invalidate the pending callback by token instead of clearTimeout
+            // (see scheduleDismiss for why timer ids are not trusted here).
+            entry.token = (entry.token || 0) + 1;
+            entry.timer = null;
+        } else {
+            scheduleDismiss(entry);
+        }
+    };
+    toast.addEventListener('focusin', () => { focusInside = true; refreshPause(); });
+    toast.addEventListener('focusout', (event) => {
+        if (event.relatedTarget && toast.contains(event.relatedTarget)) return;
+        focusInside = false;
+        refreshPause();
+    });
+    toast.addEventListener('mouseenter', () => { pointerInside = true; refreshPause(); });
+    toast.addEventListener('mouseleave', () => { pointerInside = false; refreshPause(); });
+
     liveToasts.push(entry);
     container.appendChild(toast);
     scheduleDismiss(entry);
