@@ -55,6 +55,12 @@ function drag(type, target) {
     return event;
 }
 
+function key(target, init) {
+    target.dispatchEvent(new window.KeyboardEvent('keydown', {
+        bubbles: true, cancelable: true, ...init,
+    }));
+}
+
 test('tabs render with colour dots and correct selection state', () => {
     const h = makeHarness();
     const list = tabs(h);
@@ -127,4 +133,37 @@ test('sheet tab features are wired in source', () => {
     assert.match(grid, /function beginSheetRename\(/);
     assert.match(grid, /function cycleSheetColor\(/);
     assert.match(grid, /tab\.addEventListener\('dragstart'/);
+    assert.match(grid, /keyEvent\.altKey && \(/);
+});
+
+test('Alt+ArrowUp/Down reorders sheet tabs and persists the order', () => {
+    const h = makeHarness();
+    key(tabs(h)[0], { key: 'ArrowDown', altKey: true });
+    assert.deepEqual(h.state.sheets.map((sheet) => sheet.id), ['s2', 's1', 's3']);
+    assert.equal(h.state.activeSheetId, 's1');
+    assert.deepEqual(JSON.parse(localStorage.getItem('plexisum.sheetPrefs.w1')).order, ['s2', 's1', 's3']);
+    // A second press works on the freshly re-rendered tab (same id, new node).
+    const moved = tabs(h).find((tab) => tab.dataset.sheetId === 's1');
+    assert.ok(moved, 'moved tab is re-rendered with its sheet id');
+    key(moved, { key: 'ArrowUp', altKey: true });
+    assert.deepEqual(h.state.sheets.map((sheet) => sheet.id), ['s1', 's2', 's3']);
+});
+
+test('Alt+ArrowLeft/Right reorders sheet tabs too', () => {
+    const h = makeHarness();
+    key(tabs(h)[0], { key: 'ArrowRight', altKey: true });
+    assert.deepEqual(h.state.sheets.map((sheet) => sheet.id), ['s2', 's1', 's3']);
+    key(tabs(h)[2], { key: 'ArrowLeft', altKey: true });
+    assert.deepEqual(h.state.sheets.map((sheet) => sheet.id), ['s2', 's3', 's1']);
+});
+
+test('plain arrows, other modifiers and boundary Alt+Arrows never reorder', () => {
+    const h = makeHarness();
+    const tab = tabs(h)[0];
+    key(tab, { key: 'ArrowDown' });
+    key(tab, { key: 'ArrowDown', ctrlKey: true });
+    key(tab, { key: 'ArrowDown', shiftKey: true });
+    key(tab, { key: 'ArrowUp', altKey: true });
+    key(tabs(h)[2], { key: 'ArrowDown', altKey: true });
+    assert.deepEqual(h.state.sheets.map((sheet) => sheet.id), ['s1', 's2', 's3']);
 });

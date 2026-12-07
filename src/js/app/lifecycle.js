@@ -6,6 +6,7 @@ import {
 import { loadCurrentUser } from './user-panel.js';
 import { readStorage } from '../storage.js';
 import { revokeAvatarCaches } from '../ui/avatar.js';
+import { clearResponseCache } from '../api/cache.js';
 
 // Deep links feed decodeURIComponent and then network calls. A malformed
 // percent escape threw out of startup, and an unbounded add_friend / invite
@@ -174,11 +175,35 @@ function clearInMemoryUserState() {
   // must drop loaded and in-flight avatars so user A's image can never be
   // painted onto user B's element after the switch.
   try { revokeAvatarCaches(); } catch { /* avatar caches unavailable */ }
+  // The API response cache is keyed only by `METHOD:endpoint`, with no account
+  // identity. Cookie-only sessions have no JS-visible token, so request()'s
+  // credential-scope guard cannot invalidate it on a same-tab switch; without
+  // this the new account is served the previous account's /users/@me body.
+  try { clearResponseCache(); } catch { /* response cache unavailable */ }
+  // Server-activity markers are keyed by gateway-supplied server ids and are
+  // not namespaced by user. Drop them on a same-tab account switch so user A's
+  // activity dots can never leak into user B's session. Resolved via the window
+  // seam (set by the servers module) to avoid an import cycle during boot.
+  try { globalThis.window?.clearServerActivity?.(); } catch { /* activity map unavailable */ }
+  // A pending server switch is guarded per account, but a same-tab switch must
+  // still release any in-flight guard so the new account can navigate freely.
+  try { globalThis.window?.clearServerSwitchState?.(); } catch { /* switch guard unavailable */ }
   try {
     const state = globalThis.AppState || (globalThis.window && globalThis.window.AppState);
     if (!state) return;
     if (state.lastRead) state.lastRead = {};
     if (state.unreadCounts) state.unreadCounts = {};
+    // Server-keyed role/permission/member caches are not namespaced by the
+    // signed-in user. loadRolesForMembers() short-circuits on a cached
+    // AppState.roles[serverId], so without this a same-tab account switch (or a
+    // logout that wipes only localStorage) leaves the previous account's role
+    // names/colours/hoist flags and permission grants in memory: user B would
+    // render user A's cached roles for shared servers and hasPermission() could
+    // read a stale grant. Drop them so the next selectServer() refetches fresh,
+    // credentialed data under the new identity.
+    if (state.roles) state.roles = {};
+    if (state.permissions) state.permissions = {};
+    if (state.members) state.members = {};
   } catch {
     /* state not available in this context */
   }
@@ -194,6 +219,47 @@ function clearInMemoryUserState() {
 export function reconcileUserScopedCache(userId) {
   if (userId == null) return;
   const identity = String(userId);
+  // Observe the notification feed's owner on EVERY reconcile (not only on a
+  // switch) so a later switch is detectable. The inbox is private per-user
+  // content (titles, previews, sender ids); its feed array, unread badge and
+  // mute set are module-level state whose storage keys are namespaced by user,
+  // but the tab's in-memory copy is not. Without this, a same-tab account
+  // switch leaves user A's notifications mounted for user B. A window seam
+  // avoids an import cycle; notifications.js registers the hook when it loads.
+  try { globalThis.window?.syncNotificationFeedOwner?.(); } catch { /* notification feed unavailable */ }
+  // Observe the thread cache's owner on EVERY reconcile (not only on a switch)
+  // so a later switch is detectable. The threads pane caches private thread
+  // names/ids/states keyed only by channel id in module state; a same-tab
+  // account switch would otherwise leave user A's thread list mounted for
+  // user B. A window seam avoids an import cycle; features/thread.js registers
+  // the hook when it loads.
+  try { globalThis.window?.syncThreadCacheOwner?.(); } catch { /* thread cache unavailable */ }
+  // Observe the ratchet interval mirror's owner on EVERY reconcile (not only
+  // on a switch) so a later switch is detectable. PlexiRatchet's singleton
+  // caches private key material in a module-level, channel-id-keyed map that
+  // is consulted before the identity-scoped backing cache and the network.
+  // Without this, a same-tab account switch leaves user A's intervals usable
+  // for user B even when B's refresh is denied. A window seam avoids an import
+  // cycle; features/ratchet.js registers the hook when it loads.
+  try { globalThis.window?.syncRatchetCacheOwner?.(); } catch { /* ratchet cache unavailable */ }
+  // Observe the Stash thumbnail resolver's owner on EVERY reconcile (not only
+  // on a switch) so a later switch is detectable. The resolver caches resolved
+  // signed media URLs in a module-level, item-id-keyed map; a cache HIT runs no
+  // credential check, so without this a same-tab account switch would hand
+  // user B a still-valid URL minted for user A. A window seam avoids an import
+  // cycle; stash-home.js registers the hook when it loads.
+  try { globalThis.window?.syncStashThumbnailOwner?.(); } catch { /* thumbnail cache unavailable */ }
+  // Observe the connection status live region's owner on EVERY reconcile (not
+  // only on a switch) so a later switch is detectable. The persistent polite
+  // region mirrors connection copy; without this a prior account's status
+  // could be read out after a same-tab switch. connection/live-status.js
+  // registers the hook when it loads.
+  try { globalThis.window?.syncConnectionStatusLiveOwner?.(); } catch { /* connection status unavailable */ }
+  // Observe the message-search result live region's owner on EVERY reconcile
+  // so a later switch is detectable. Its polite region mirrors the result
+  // count; without this a prior account's count could be read out after a
+  // same-tab switch. modules/messages/search-live-status.js registers the hook.
+  try { globalThis.window?.syncSearchResultsOwner?.(); } catch { /* message search status unavailable */ }
   let switched = false;
   try {
     const key = "plexichat-active-user-id";

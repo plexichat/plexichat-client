@@ -13,6 +13,33 @@
 const FALLBACK_ORIGIN = 'https://localhost.invalid';
 
 /**
+ * Reject the obfuscated authority forms that the URL parser would otherwise
+ * silently normalize before `new URL()` sees the value.
+ *
+ * The WHATWG parser strips ASCII tab/LF/CR (and other C0 controls) from a URL
+ * *before* resolving it, so `"/\t/evil.example/x.png"` looks like a harmless
+ * root-relative path here yet resolves to the off-site authority
+ * `"//evil.example/x.png"`. For special (http/https) URLs a backslash is also
+ * treated as a slash, making `"/\evil.example"`, `"\/evil.example"` and
+ * `"\\evil.example"` the same authority form, and a literal `"//host"` is an
+ * authority directly. None of them may reach an `<img>/<video>/<audio>.src` or
+ * a download `<a>.href`. Every sibling gate (ui/sanitize.js,
+ * suite/shared/url-guard.js, api/url-safety.js, join.js, modules/messages/*)
+ * refuses these shapes; keep this gate consistent with them. Char-code checks
+ * avoid a `no-control-regex` lint failure and keep the behaviour uniform.
+ *
+ * @param {string} raw already-trimmed candidate
+ * @returns {boolean} false when the value is an obfuscated authority
+ */
+function hasObfuscatedAuthority(raw) {
+    for (let i = 0; i < raw.length; i += 1) {
+        const code = raw.charCodeAt(i);
+        if (code <= 0x1f || code === 0x7f) return true;
+    }
+    return /^[\\/]{2}/.test(raw);
+}
+
+/**
  * Resolve an app origin without throwing on policy-blocked `window.location`.
  * @returns {string} an http(s) origin to use as the URL base
  */
@@ -34,9 +61,11 @@ function safeBaseOrigin() {
  */
 export function safeMediaUrl(value) {
     if (typeof value !== 'string' || !value.trim()) return null;
+    const raw = value.trim();
+    if (hasObfuscatedAuthority(raw)) return null;
     let url;
     try {
-        url = new URL(value, safeBaseOrigin());
+        url = new URL(raw, safeBaseOrigin());
     } catch {
         return null;
     }

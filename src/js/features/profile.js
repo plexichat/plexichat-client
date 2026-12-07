@@ -1,5 +1,26 @@
 
 
+import { openModal, closeModal } from '../ui/modal.js';
+import {
+  DEFAULT_PROFILE_ACCENT,
+  normalizeProfileAccent,
+} from '../profile-accent.js';
+import {
+  PROFILE_DRAFT_FIELD_IDS,
+  profileDraftSnapshot,
+  isProfileDraftDirty,
+  mayDiscardProfileDraft,
+} from './profile-draft.js';
+
+/** Read the current draft values out of the cached dialog. */
+function readProfileDraft(modal) {
+    const values = {};
+    PROFILE_DRAFT_FIELD_IDS.forEach((id) => {
+        values[id] = modal.querySelector(`#${id}`)?.value ?? '';
+    });
+    return values;
+}
+
 export async function showEditProfileModal() {
     let modal = document.getElementById('edit-profile-modal');
     if (!modal) {
@@ -8,9 +29,9 @@ export async function showEditProfileModal() {
         modal.className = 'modal';
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content modal-large" role="dialog" aria-modal="true">
+            <div class="modal-content modal-large" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
                 <div class="modal-header">
-                    <h2><i class="ph ph-user"></i> Edit Profile</h2>
+                    <h2 id="profile-modal-title"><i class="ph ph-user"></i> Edit Profile</h2>
                     <button class="icon-btn" data-close aria-label="Close">&times;</button>
                 </div>
                 <form id="edit-profile-form">
@@ -46,6 +67,15 @@ export async function showEditProfileModal() {
                         <label for="profile-banner">Banner Image URL</label>
                         <input type="url" id="profile-banner" class="form-input" placeholder="https://example.com/banner.png">
                     </div>
+                    <div class="form-group">
+                        <label for="profile-accent">Profile Accent</label>
+                        <div class="profile-accent-row">
+                            <input type="color" id="profile-accent" class="profile-accent-input" value="#5865f2">
+                            <button type="button" id="profile-accent-reset" class="btn btn-secondary btn-sm">Use default</button>
+                        </div>
+                        <input type="hidden" id="profile-accent-value" value="">
+                        <p class="form-hint">Shown as a ring around your avatar on your profile.</p>
+                    </div>
                     <div class="settings-card">
                         <h3>Social Links</h3>
                         <div class="form-group">
@@ -61,7 +91,7 @@ export async function showEditProfileModal() {
                             <input type="url" id="profile-website" class="form-input" placeholder="https://yoursite.com">
                         </div>
                     </div>
-                    <div id="edit-profile-error" class="error-message"></div>
+                    <div id="edit-profile-error" class="error-message" role="alert" aria-live="assertive"></div>
                     <div class="modal-actions">
                         <button type="button" class="btn btn-secondary" data-close aria-label="Close">Cancel</button>
                         <button type="submit" class="btn btn-primary">Save Profile</button>
@@ -70,8 +100,55 @@ export async function showEditProfileModal() {
             </div>
         `;
         document.body.appendChild(modal);
-        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
-        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => modal.classList.add('hidden')));
+
+        // The dialog is routed through the shared openModal/closeModal stack,
+        // which captures/restores the opener and owns Escape and the Tab trap.
+        // Keep a single close alias on the cached element so the overlay, the
+        // buttons and a successful save all use the same close path.
+        const close = () => closeModal('edit-profile-modal');
+        modal._close = close;
+
+        // All dismissal paths funnel through closeModal(): the local X/Cancel
+        // and overlay handlers, the shared central Escape handler, and any
+        // programmatic close. The veto lives there so none of them can silently
+        // drop a typed bio or custom status. The snapshot is refreshed on every
+        // open below; a successful save clears it before closing so the user is
+        // never asked to "discard" values that were just persisted.
+        modal._mayClose = () => {
+            const dirty = isProfileDraftDirty(readProfileDraft(modal), modal._cleanDraft);
+            return mayDiscardProfileDraft(dirty, (message) => window.confirm?.(message));
+        };
+
+        // Escape is the standard dismissal key for a role="dialog". Once
+        // setupModalCloseHandlers() has run (the normal app path), the central
+        // listener owns Escape for the topmost stacked dialog, so defer to it.
+        // This local listener remains active only for hosts/tests that open the
+        // dialog without the central handlers, keeping Escape dismissal there.
+        document.addEventListener('keydown', (e) => {
+            if (document.documentElement.dataset.modalCloseHandlersBound === 'true') return;
+            if (e.key !== 'Escape') return;
+            if (modal.classList.contains('hidden')) return;
+            e.preventDefault();
+            close();
+        });
+
+        modal.querySelector('.modal-overlay').addEventListener('click', close);
+        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
+
+        // Accent colour: the native colour input is the control, the hidden
+        // input is the saved state. "Use default" clears the hidden value so
+        // the existing empty-string convention removes the stored accent;
+        // picking a colour re-arms it. Both live in the draft snapshot.
+        const accentInput = modal.querySelector('#profile-accent');
+        const accentValue = modal.querySelector('#profile-accent-value');
+        accentInput.addEventListener('input', () => {
+            accentValue.value = normalizeProfileAccent(accentInput.value);
+        });
+        modal.querySelector('#profile-accent-reset').addEventListener('click', () => {
+            accentValue.value = '';
+            accentInput.value = DEFAULT_PROFILE_ACCENT;
+            accentInput.focus();
+        });
 
         // The submit listener is bound ONCE at modal creation, so it must not
         // close over per-open locals. Prefill state lives on the modal
@@ -87,8 +164,8 @@ export async function showEditProfileModal() {
             // newer profile. Ignore re-entrant submits until one settles.
             if (modal._saving) return;
             modal._saving = true;
+            const errorEl = modal.querySelector('#edit-profile-error');
             try {
-                const errorEl = modal.querySelector('#edit-profile-error');
                 errorEl.textContent = '';
 
                 const prefilled = modal._prefilled;
@@ -128,6 +205,9 @@ export async function showEditProfileModal() {
                 const location = modal.querySelector('#profile-location').value.trim();
                 const timezone = modal.querySelector('#profile-timezone').value.trim();
                 const banner = modal.querySelector('#profile-banner').value.trim();
+                const accent = normalizeProfileAccent(
+                    modal.querySelector('#profile-accent-value').value
+                );
 
                 // Clearing semantics: the server treats an omitted/null field as
                 // "leave unchanged" and an empty string as "clear this field"
@@ -151,6 +231,7 @@ export async function showEditProfileModal() {
                 field('location', location);
                 field('timezone', timezone);
                 field('banner_url', banner);
+                field('accent_color', accent);
                 field('social_links', socialLinks);
 
                 const status = modal.querySelector('#profile-status').value.trim();
@@ -163,8 +244,18 @@ export async function showEditProfileModal() {
                     errorEl.textContent = result.error.message;
                 } else {
                     window.showToast('Profile updated!', 'success');
-                    modal.classList.add('hidden');
+                    // Values are persisted: there is no draft left to discard,
+                    // so the close must not raise the unsaved-changes warning.
+                    modal._cleanDraft = null;
+                    close();
                 }
+            } catch (err) {
+                // A fetch failure rejects instead of resolving to {error}.
+                // Without this catch the save silently fails: no inline error,
+                // no toast, and the saving guard just resets in finally.
+                const message = 'Failed to save profile: ' + (err?.message || 'network error');
+                errorEl.textContent = message;
+                window.showToast(message, 'error');
             } finally {
                 modal._saving = false;
             }
@@ -187,6 +278,8 @@ export async function showEditProfileModal() {
         if (!resp || resp.error) {
             modal._existingSocialLinks = [];
             modal._prefilled = false;
+            modal.querySelector('#profile-accent-value').value = '';
+            modal.querySelector('#profile-accent').value = DEFAULT_PROFILE_ACCENT;
         } else {
             modal._prefilled = true;
             modal.querySelector('#profile-bio').value = profile.bio || '';
@@ -198,6 +291,10 @@ export async function showEditProfileModal() {
             modal.querySelector('#profile-location').value = profile.location || '';
             modal.querySelector('#profile-timezone').value = profile.timezone || '';
             modal.querySelector('#profile-banner').value = profile.banner_url || '';
+            const accent = normalizeProfileAccent(profile.accent_color);
+            modal.querySelector('#profile-accent-value').value = accent;
+            modal.querySelector('#profile-accent').value =
+                accent || DEFAULT_PROFILE_ACCENT;
             // Only treat social_links as loaded when it is actually a
             // non-empty array; [] must not count as a successful prefill.
             if (Array.isArray(profile.social_links) && profile.social_links.length) {
@@ -214,7 +311,15 @@ export async function showEditProfileModal() {
         if (generation !== modal._prefillGeneration) return;
         modal._prefilled = false;
         modal._existingSocialLinks = [];
+        modal.querySelector('#profile-accent-value').value = '';
+        modal.querySelector('#profile-accent').value = DEFAULT_PROFILE_ACCENT;
     }
 
-    modal.classList.remove('hidden');
+    // Snapshot what this open showed the user -- including the failed-prefill
+    // case (all fields empty), where typing is still an unsaved edit.
+    modal._cleanDraft = profileDraftSnapshot(readProfileDraft(modal));
+    openModal('edit-profile-modal');
+    // openModal lands focus on the first focusable control (the X button).
+    // The bio field is this dialog's primary control, so focus it explicitly.
+    modal.querySelector('#profile-bio').focus();
 }

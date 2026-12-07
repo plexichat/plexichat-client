@@ -88,7 +88,7 @@ test('shortcut help overlay lists groups and closes on Escape', () => {
     assert.match(overlay.textContent, /Export…/);
     assert.match(overlay.textContent, /Keyboard shortcuts/);
     assert.match(overlay.textContent, /Ctrl\+Shift\+E/);
-    assert.equal(window.document.activeElement, overlay.querySelector('.pssh-close'));
+    assert.ok(window.document.activeElement === overlay.querySelector('.pssh-close'));
     overlay.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     assert.equal(window.document.body.contains(overlay), false);
     api.disposeShortcuts();

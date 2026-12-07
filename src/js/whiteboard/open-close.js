@@ -25,6 +25,7 @@ export function createOpenClose(ctx) {
   function resetView(...a) { return ctx.resetView(...a); }
   function onWheel(...a) { return ctx.onWheel(...a); }
   function extendStroke(...a) { return ctx.extendStroke(...a); }
+  function scheduleStrokeMove(...a) { return ctx.scheduleStrokeMove(...a); }
   function endStroke(...a) { return ctx.endStroke(...a); }
   function updateUndoButtons(...a) { return ctx.updateUndoButtons(...a); }
   function undo(...a) { return ctx.undo(...a); }
@@ -50,7 +51,9 @@ export function createOpenClose(ctx) {
   function insertImageFromFile(...a) { return ctx.insertImageFromFile(...a); }
   function renderMinimap(...a) { return ctx.renderMinimap(...a); }
   function minimapPointer(...a) { return ctx.minimapPointer(...a); }
+  function scheduleMinimapDrag(...a) { return ctx.scheduleMinimapDrag(...a); }
   function toggleMinimap(...a) { return ctx.toggleMinimap(...a); }
+  function wireMinimapKeyboard(...a) { return ctx.wireMinimapKeyboard(...a); }
   function onKeyup(...a) { return ctx.onKeyup(...a); }
   function onCanvasDblClick(...a) { return ctx.onCanvasDblClick(...a); }
   function onKeydown(...a) { return ctx.onKeydown(...a); }
@@ -140,6 +143,15 @@ export function createOpenClose(ctx) {
     if (redoBtn) redoBtn.disabled = state.readOnly;
     const colorField = document.querySelector("#" + MODAL_ID + " .whiteboard-field");
     if (colorField) colorField.classList.toggle("disabled", state.readOnly);
+    // The field is visually muted in read-only mode, but the native color
+    // input stayed focusable and was announced as actionable. Mirror the
+    // visual state in the accessibility tree like the other read-only tool
+    // controls do (native disabled + aria-disabled).
+    if (colorInput) {
+      colorInput.disabled = state.readOnly;
+      if (state.readOnly) colorInput.setAttribute("aria-disabled", "true");
+      else colorInput.removeAttribute("aria-disabled");
+    }
 
     const statusEl = $(MODAL_ID + "-status");
     if (statusEl) {
@@ -270,7 +282,7 @@ export function createOpenClose(ctx) {
      state.editingText = null;
  
      document.body.innerHTML =
-      '<div style="display:flex;flex-direction:column;height:100vh;background:#0e0e15;">' +
+      '<div role="main" style="display:flex;flex-direction:column;height:100vh;background:#0e0e15;">' +
         '<div class="whiteboard-toolbar" style="padding:8px 12px;background:#16161f;border-bottom:1px solid #2a2a36;display:flex;align-items:center;gap:12px;flex-shrink:0;">' +
           '<div class="whiteboard-field">' +
             '<label for="' + MODAL_ID + '-color-std"><i class="ph ph-palette"></i></label>' +
@@ -280,10 +292,10 @@ export function createOpenClose(ctx) {
             '<label for="' + MODAL_ID + '-width-std"><i class="ph ph-circle"></i></label>' +
             '<input type="range" id="' + MODAL_ID + '-width-std" aria-label="Stroke width" min="1" max="20" value="3">' +
           '</div>' +
-          '<button id="' + MODAL_ID + '-tool-pen-std" class="whiteboard-tool-btn active" title="Pen" aria-label="Pen"><i class="ph ph-pencil-simple"></i></button>' +
-          '<button id="' + MODAL_ID + '-tool-select-std" class="whiteboard-tool-btn" title="Select / move / resize" aria-label="Select / move / resize"><i class="ph ph-cursor"></i></button>' +
-          '<button id="' + MODAL_ID + '-tool-connector-std" class="whiteboard-tool-btn" title="Connector" aria-label="Connector"><i class="ph ph-arrows-left-right"></i></button>' +
-          '<button id="' + MODAL_ID + '-tool-frame-std" class="whiteboard-tool-btn" title="Frame / section" aria-label="Frame / section"><i class="ph ph-frame-corners"></i></button>' +
+          '<button id="' + MODAL_ID + '-tool-pen-std" class="whiteboard-tool-btn active" title="Pen" aria-label="Pen" aria-pressed="true"><i class="ph ph-pencil-simple"></i></button>' +
+          '<button id="' + MODAL_ID + '-tool-select-std" class="whiteboard-tool-btn" title="Select / move / resize" aria-label="Select / move / resize" aria-pressed="false"><i class="ph ph-cursor"></i></button>' +
+          '<button id="' + MODAL_ID + '-tool-connector-std" class="whiteboard-tool-btn" title="Connector" aria-label="Connector" aria-pressed="false"><i class="ph ph-arrows-left-right"></i></button>' +
+          '<button id="' + MODAL_ID + '-tool-frame-std" class="whiteboard-tool-btn" title="Frame / section" aria-label="Frame / section" aria-pressed="false"><i class="ph ph-frame-corners"></i></button>' +
           '<button id="' + MODAL_ID + '-undo-std" class="whiteboard-tool-btn" title="Undo" aria-label="Undo"><i class="ph ph-arrow-counter-clockwise"></i></button>' +
           '<button id="' + MODAL_ID + '-redo-std" class="whiteboard-tool-btn" title="Redo" aria-label="Redo"><i class="ph ph-arrow-clockwise"></i></button>' +
           '<button id="' + MODAL_ID + '-clear-std" class="whiteboard-tool-btn" title="Clear" aria-label="Clear"><i class="ph ph-trash"></i></button>' +
@@ -323,7 +335,7 @@ export function createOpenClose(ctx) {
           '<span class="whiteboard-toolbar-sep"></span>' +
           '<input type="file" id="' + MODAL_ID + '-image-file-std" accept="image/*" style="display:none">' +
           '<button id="' + MODAL_ID + '-image-std" class="whiteboard-tool-btn" title="Embed image" aria-label="Embed image"><i class="ph ph-image"></i></button>' +
-          '<button id="' + MODAL_ID + '-minimap-btn-std" class="whiteboard-tool-btn active" title="Toggle minimap" aria-label="Toggle minimap"><i class="ph ph-map-trifold"></i></button>' +
+          '<button id="' + MODAL_ID + '-minimap-btn-std" class="whiteboard-tool-btn active" title="Toggle minimap" aria-label="Toggle minimap" aria-pressed="true"><i class="ph ph-map-trifold"></i></button>' +
           '<span class="whiteboard-hint">Shift+click / drag: multi-select</span>' +
         '</div>' +
         '<div style="flex:1;position:relative;min-height:0;">' +
@@ -417,7 +429,7 @@ export function createOpenClose(ctx) {
      }
 
      state.canvas.addEventListener("pointerdown", beginStroke);
-    state.canvas.addEventListener("pointermove", extendStroke);
+    state.canvas.addEventListener("pointermove", scheduleStrokeMove);
     window.addEventListener("pointerup", endStroke);
     state.canvas.addEventListener("pointerleave", endStroke);
     state.canvas.addEventListener("wheel", onWheel, { passive: false });
@@ -481,7 +493,7 @@ export function createOpenClose(ctx) {
       sMinimap.height = 120;
       sMinimap.addEventListener("pointerdown", function (e) {
         minimapPointer(e);
-        var onMove = function (me) { minimapPointer(me); };
+        var onMove = function (me) { scheduleMinimapDrag(me); };
         var onUp = function () {
           window.removeEventListener("pointermove", onMove);
           window.removeEventListener("pointerup", onUp);
@@ -489,6 +501,8 @@ export function createOpenClose(ctx) {
         window.addEventListener("pointermove", onMove);
         window.addEventListener("pointerup", onUp);
       });
+      // Keyboard parity for the minimap viewport navigator (see minimap-notes.js).
+      wireMinimapKeyboard();
     }
 
     document.addEventListener("keydown", onKeydown);

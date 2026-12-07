@@ -11,6 +11,76 @@
 let nextTooltipId = 0;
 
 /**
+ * Pure scalar placement for the tooltip bubble.
+ *
+ * `position()` used to write `Math.max(0, centre)` for `left` and a raw
+ * `rect.bottom + 8` for bottom-placed tips. The left clamp only guarded the
+ * left edge, so a tooltip anchored to a control near the right edge was drawn
+ * past the viewport and clipped; a bottom-placed tip near the lower edge was
+ * clipped outright. Keep the same centring / 8px gap in the common case and
+ * only flip or clamp when the bubble would leave the viewport.
+ *
+ * Everything here is plain numbers in / plain numbers out, so the edge cases
+ * are testable without constructing a DOM.
+ *
+ * @param {{left:number, top:number, width:number, height:number, bottom?:number}} anchor
+ * @param {{width:number, height:number}} bubble
+ * @param {'top'|'bottom'} placement
+ * @param {{width:number, height:number}} viewport
+ * @param {number} [margin=0] - Minimum inset from a viewport edge (0 matches
+ *  the old `Math.max(0, ...)` clamps).
+ * @returns {{left:number, top:number}}
+ */
+export function resolveTooltipPosition(anchor, bubble, placement, viewport, margin = 0) {
+    const num = (value) => (Number.isFinite(value) ? value : 0);
+    const gap = 8;
+
+    const aLeft = num(anchor?.left);
+    const aTop = num(anchor?.top);
+    const aWidth = num(anchor?.width);
+    const aHeight = num(anchor?.height);
+    const aBottom = Number.isFinite(anchor?.bottom) ? anchor.bottom : aTop + aHeight;
+    const bWidth = num(bubble?.width);
+    const bHeight = num(bubble?.height);
+    const viewWidth = num(viewport?.width);
+    const viewHeight = num(viewport?.height);
+
+    // Horizontal: centre on the anchor, then clamp inside the viewport. The
+    // old code only did Math.max(0, centre), so the right edge was never
+    // guarded.
+    const centre = aLeft + aWidth / 2 - bWidth / 2;
+    const rightLimit = Math.max(margin, viewWidth - bWidth - margin);
+    const left = Math.min(Math.max(centre, margin), rightLimit);
+
+    // Vertical: prefer the requested side, flip when the other side fits, and
+    // clamp as a last resort so the bubble is never clipped at an edge.
+    let top;
+    if (placement === 'bottom') {
+        const preferred = aBottom + gap;
+        if (preferred + bHeight <= viewHeight - margin) {
+            top = preferred;
+        } else {
+            const flipped = aTop - bHeight - gap;
+            top = flipped >= margin
+                ? flipped
+                : Math.max(margin, Math.min(preferred, viewHeight - bHeight - margin));
+        }
+    } else {
+        const preferred = aTop - bHeight - gap;
+        if (preferred >= margin) {
+            top = preferred;
+        } else {
+            const flipped = aBottom + gap;
+            top = flipped + bHeight <= viewHeight - margin
+                ? flipped
+                : Math.max(margin, preferred);
+        }
+    }
+
+    return { left, top };
+}
+
+/**
  * Attach a tooltip to a trigger element.
  *
  * @param {Element} target - Trigger (typically an icon-only button).
@@ -50,16 +120,20 @@ export function attachTooltip(target, text, options = {}) {
 
     let timer = null;
     let visible = false;
+    let docKeydownAttached = false;
 
     function position() {
         if (typeof target.getBoundingClientRect !== 'function') return;
         const rect = target.getBoundingClientRect();
         const tip = tooltip.getBoundingClientRect();
-        const centre = rect.left + rect.width / 2 - tip.width / 2;
-        tooltip.style.left = `${Math.max(0, centre)}px`;
-        tooltip.style.top = placement === 'bottom'
-            ? `${rect.bottom + 8}px`
-            : `${Math.max(0, rect.top - tip.height - 8)}px`;
+        const { left, top } = resolveTooltipPosition(
+            { left: rect.left, top: rect.top, width: rect.width, height: rect.height, bottom: rect.bottom },
+            { width: tip.width, height: tip.height },
+            placement,
+            { width: window.innerWidth, height: window.innerHeight },
+        );
+        tooltip.style.left = `${left}px`;
+        tooltip.style.top = `${top}px`;
     }
 
     function show() {
@@ -70,6 +144,15 @@ export function attachTooltip(target, text, options = {}) {
             visible = true;
             tooltip.hidden = false;
             position();
+            // A hover-triggered tooltip is announced while the pointer stays on
+            // the trigger, so focus is usually still on <body>. Listening only
+            // on `target` left those tooltips undismissable by Escape (WCAG
+            // 1.4.13). Attach a document-level listener for as long as the
+            // bubble is visible and remove it as soon as it hides.
+            if (!docKeydownAttached) {
+                document.addEventListener('keydown', onDocumentKeydown);
+                docKeydownAttached = true;
+            }
         }, Math.max(0, Number(delay) || 0));
     }
 
@@ -78,6 +161,10 @@ export function attachTooltip(target, text, options = {}) {
         if (!visible) return;
         visible = false;
         tooltip.hidden = true;
+        if (docKeydownAttached) {
+            document.removeEventListener('keydown', onDocumentKeydown);
+            docKeydownAttached = false;
+        }
     }
 
     function onKeydown(event) {
@@ -85,6 +172,10 @@ export function attachTooltip(target, text, options = {}) {
             event.preventDefault();
             hide();
         }
+    }
+
+    function onDocumentKeydown(event) {
+        if (event.key === 'Escape' && visible) hide();
     }
 
     target.addEventListener('mouseenter', show);
@@ -98,6 +189,10 @@ export function attachTooltip(target, text, options = {}) {
         if (cleaned) return;
         cleaned = true;
         if (timer !== null) clearTimeout(timer);
+        if (docKeydownAttached) {
+            document.removeEventListener('keydown', onDocumentKeydown);
+            docKeydownAttached = false;
+        }
         target.removeEventListener('mouseenter', show);
         target.removeEventListener('focus', show);
         target.removeEventListener('mouseleave', hide);

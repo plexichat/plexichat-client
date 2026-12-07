@@ -19,6 +19,47 @@
 (function (root) {
     'use strict';
 
+    /**
+     * A mounted option is a keyboard target only while it is visible and
+     * enabled. Keep the suite roving helper's rules locally so this module can
+     * still be loaded as a plain script (and never park the tab stop on a
+     * disabled or aria-hidden row).
+     */
+    function isNavigableOption(node) {
+        if (!node || typeof node.getAttribute !== 'function') return false;
+        if (node.disabled === true || node.hidden === true) return false;
+        if (node.getAttribute('aria-hidden') === 'true') return false;
+        if (node.getAttribute('aria-disabled') === 'true') return false;
+        if (node.classList && node.classList.contains('hidden')) return false;
+        for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+            if (parent.hidden
+                || (parent.getAttribute && parent.getAttribute('aria-hidden') === 'true')
+                || (parent.classList && parent.classList.contains('hidden'))) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Write exactly one tab stop across the mounted options. `selected` is an
+     * absolute index: when its row is mounted and navigable it wins, otherwise
+     * the first navigable mounted option does. Focus is deliberately never
+     * moved here, so a combobox owner keeps focus in its input.
+     */
+    function applyOptionTabStop(nodes, selected, getIndex) {
+        const mounted = [...nodes.values()].filter(
+            (node) => node && node.getAttribute && node.getAttribute('role') === 'option',
+        );
+        if (!mounted.length) return -1;
+        const navigable = mounted.filter(isNavigableOption);
+        if (!navigable.length) {
+            mounted.forEach((node) => node.setAttribute('tabindex', '-1'));
+            return -1;
+        }
+        const target = navigable.find((node) => getIndex(node) === selected) || navigable[0];
+        mounted.forEach((node) => node.setAttribute('tabindex', node === target ? '0' : '-1'));
+        return getIndex(target);
+    }
+
     const BoundedList = {
         // Hard ceiling on mounted rows, regardless of viewport size.
         MAX_MOUNTED_ROWS: 120,
@@ -53,6 +94,11 @@
             return Number.isFinite(buffer) && buffer >= 0
                 ? buffer
                 : this.SCROLL_BUFFER;
+        },
+
+        _clampIndex(index, count) {
+            const max = count > 0 ? count - 1 : 0;
+            return Math.max(0, Math.min(max, Math.floor(Number(index) || 0)));
         },
 
         /**
@@ -112,6 +158,94 @@
             element.scrollTop = Math.max(0, Number(position) || 0);
         },
 
+        /**
+         * Pure, DOM-free scroll math for a selected absolute index (same row
+         * geometry as `computeWindow`). Implements `block: 'nearest'`: scroll
+         * only when the row is outside the viewport, by the smallest amount
+         * that brings it fully into view, so a keyboard selection never jumps
+         * the page. Kept scalar so selection regression tests can call it
+         * directly without deep-diffing DOM nodes.
+         */
+        computeScrollForIndex(index, viewport = {}, options = {}) {
+            const count = Math.max(0, Number(options.totalCount ?? options.count) || 0);
+            const idx = Math.max(0, Math.min(
+                count > 0 ? count - 1 : 0,
+                Math.floor(Number(index) || 0),
+            ));
+            const estimate = this._estimate(options);
+            const fallback = Number(options.fallbackViewportHeight)
+                || this.FALLBACK_VIEWPORT_HEIGHT;
+            const clientHeight = Math.max(0, Number(viewport.clientHeight) || 0);
+            const height = clientHeight > 0 ? clientHeight : fallback;
+            const current = Math.max(0, Number(viewport.scrollTop) || 0);
+            const rowTop = idx * estimate;
+            const rowBottom = rowTop + estimate;
+            if (rowTop < current) return rowTop;
+            if (rowBottom > current + height) return rowBottom - height;
+            return current;
+        },
+
+        /**
+         * Reveal the row at `index` for a hover/arrow-key selection. A mounted
+         * row uses the native `scrollIntoView({ block: 'nearest' })`; a row in
+         * the windowed (not-yet-mounted) range uses `computeScrollForIndex` so
+         * the next scroll swap brings it in. Focus stays in the owning input.
+         */
+        scrollIndexIntoView(container, index) {
+            const state = container && container.__boundedList;
+            if (!state) return false;
+            const idx = this._clampIndex(index, state.items.length);
+            // Selection and the tab stop move together; focus stays where the
+            // owning input (or the caller's key handler) left it.
+            state.selectedIndex = idx;
+            applyOptionTabStop(
+                state.nodes, idx, (node) => Number(node.dataset.boundedIndex),
+            );
+            if (state.windowed && state.window
+                && idx >= state.window.startIndex && idx < state.window.endIndex) {
+                const mounted = [...state.nodes.values()]
+                    .find((node) => Number(node.dataset.boundedIndex) === idx);
+                if (mounted && typeof mounted.scrollIntoView === 'function') {
+                    mounted.scrollIntoView({ block: 'nearest' });
+                }
+            }
+            const target = this.computeScrollForIndex(
+                idx,
+                this.measure(state.viewportContainer),
+                Object.assign({}, state.options, { totalCount: state.items.length }),
+            );
+            this.restoreScroll(state.viewportContainer, target);
+            return target;
+        },
+
+        /** Retarget the tab stop and reveal a row without stealing focus. */
+        setSelectedIndex(container, index) {
+            const state = container && container.__boundedList;
+            if (!state) return -1;
+            this.scrollIndexIntoView(container, index);
+            return state.selectedIndex;
+        },
+
+        /** Move the selection on arrow/Home/End keys (does not call focus()). */
+        handleSelectionKey(container, key, options = {}) {
+            const state = container && container.__boundedList;
+            if (!state || !state.items.length) return false;
+            const columns = Math.max(1, Math.floor(Number(options.columns) || 1));
+            const current = state.selectedIndex;
+            let next;
+            switch (key) {
+                case 'ArrowDown': next = current + columns; break;
+                case 'ArrowUp': next = current - columns; break;
+                case 'ArrowRight': next = current + 1; break;
+                case 'ArrowLeft': next = current - 1; break;
+                case 'Home': next = 0; break;
+                case 'End': next = state.items.length - 1; break;
+                default: return false;
+            }
+            this.setSelectedIndex(container, this._clampIndex(next, state.items.length));
+            return true;
+        },
+
         _spacer(position, height, estimate) {
             const spacer = document.createElement('div');
             spacer.className = `bounded-list-spacer bounded-list-spacer-${position}`;
@@ -151,11 +285,23 @@
                 // Small list: render everything exactly as the caller's full
                 // render path would, just stamped with its stable key.
                 const fragment = document.createDocumentFragment();
+                const nodes = new Map();
                 all.forEach((item, index) => {
                     const node = this._toNode(createItem(item, index));
-                    node.dataset.boundedKey = String(getKey(item, index));
+                    const key = String(getKey(item, index));
+                    node.dataset.boundedKey = key;
+                    node.dataset.boundedIndex = String(index);
+                    if (node.getAttribute && node.getAttribute('role') === 'option') {
+                        node.setAttribute('aria-setsize', String(all.length));
+                        node.setAttribute('aria-posinset', String(index + 1));
+                    }
+                    nodes.set(key, node);
                     fragment.appendChild(node);
                 });
+                const selected = this._clampIndex(options.selectedIndex, all.length);
+                const tabStop = applyOptionTabStop(
+                    nodes, selected, (node) => Number(node.dataset.boundedIndex),
+                );
                 container.replaceChildren(fragment);
                 container.__boundedList = {
                     container,
@@ -165,7 +311,8 @@
                     createItem,
                     options,
                     windowed: false,
-                    nodes: new Map(),
+                    nodes,
+                    selectedIndex: tabStop >= 0 ? tabStop : selected,
                     window: null,
                 };
                 return { windowed: false, renderCount: all.length };
@@ -180,6 +327,7 @@
                 options,
                 windowed: true,
                 nodes: new Map(),
+                selectedIndex: this._clampIndex(options.selectedIndex, all.length),
                 window: null,
                 _pending: false,
                 _onScroll: null,
@@ -237,7 +385,13 @@
                     node.dataset.boundedKey = key;
                 }
                 node.dataset.boundedIndex = String(index);
-                nextNodes.set(key, node);
+// Only a window of rows is mounted: announce the absolute position in
+// the full list, refreshed on every scroll swap.
+if (node.getAttribute && node.getAttribute('role') === 'option') {
+    node.setAttribute('aria-setsize', String(items.length));
+    node.setAttribute('aria-posinset', String(index + 1));
+}
+nextNodes.set(key, node);
                 fragment.appendChild(node);
             }
 
@@ -245,6 +399,12 @@
                 this._spacer('bottom', windowRegion.padBottom, windowRegion.estimate),
             );
             state.nodes = nextNodes;
+            // Re-establish the single tab stop on every window swap. Keyed
+            // nodes keep their attributes, but newly mounted rows do not, and
+            // a row that scrolls into the window must inherit the tab stop.
+            applyOptionTabStop(
+                nextNodes, state.selectedIndex, (node) => Number(node.dataset.boundedIndex),
+            );
             container.replaceChildren(fragment);
             this.restoreScroll(viewportContainer, priorScroll);
             state.window = windowRegion;

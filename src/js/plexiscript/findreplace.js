@@ -4,6 +4,8 @@
 import { getContent as getContentModule, setContent as setContentModule, hasSelection as hasSelectionModule, replaceSelection as replaceSelectionModule, focus as focusModule, getView as getViewModule } from "../plexiscript/editor.js";
 import { sanitizePath } from "../plexiscript/security.js";
 
+import { setFindReplaceExpanded } from "../plexiscript/find-expanded-aria.js";
+
 /**
  * Build a browser-safe download filename from an untrusted file name.
  *
@@ -37,6 +39,17 @@ export function createFindReplace(ctx) {
   function updateCursorPosition(...a) { return ctx.updateCursorPosition(...a); }
   function onLocalContentChange(...a) { return ctx.onLocalContentChange(...a); }
 
+  // The Find / Replace toolbar buttons are sibling disclosure triggers for
+  // the same find bar. Unlike the terminal toggle, they carried no
+  // aria-expanded at all. Paint it from the same open/close paths that toggle
+  // the region so the announced state cannot drift even after a toolbar
+  // re-render resets the markup to its collapsed default.
+  function syncFindReplaceTriggers(open) {
+    var controlsId = MODAL_ID + "-findbar";
+    setFindReplaceExpanded($(MODAL_ID + "-find"), open, controlsId);
+    setFindReplaceExpanded($(MODAL_ID + "-replace"), open, controlsId);
+  }
+
   // ---- Find & Replace ----
 
   function openFindReplace(replaceMode) {
@@ -54,14 +67,14 @@ export function createFindReplace(ctx) {
       state.findBarEl.className = "plexiscript-findbar";
       state.findBarEl.id = MODAL_ID + "-findbar";
       var html =
-        '<input type="text" class="plexiscript-find-input" id="' + MODAL_ID + '-find-input" placeholder="Find..." />' +
-        '<span class="find-count" id="' + MODAL_ID + '-find-count">0</span>' +
-        '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-prev" title="Previous"><i class="ph ph-arrow-up"></i></button>' +
-        '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-next" title="Next"><i class="ph ph-arrow-down"></i></button>' +
-        '<input type="text" class="plexiscript-find-input" id="' + MODAL_ID + '-replace-input" placeholder="Replace..." />' +
-        '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-replace" title="Replace">R</button>' +
-        '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-replace-all" title="Replace All">All</button>' +
-        '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-close" title="Close"><i class="ph ph-x"></i></button>';
+        '<input type="text" class="plexiscript-find-input" id="' + MODAL_ID + '-find-input" placeholder="Find..." aria-label="Find" />' +
+        '<span class="find-count" id="' + MODAL_ID + '-find-count" role="status" aria-label="0 matches">0</span>' +
+        '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-prev" title="Previous" aria-label="Previous"><i class="ph ph-arrow-up"></i></button>' +
+        '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-next" title="Next" aria-label="Next"><i class="ph ph-arrow-down"></i></button>' +
+        '<input type="text" class="plexiscript-find-input" id="' + MODAL_ID + '-replace-input" placeholder="Replace..." aria-label="Replace with" />' +
+        '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-replace" title="Replace" aria-label="Replace">R</button>' +
+        '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-replace-all" title="Replace All" aria-label="Replace All">All</button>' +
+        '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-close" title="Close" aria-label="Close"><i class="ph ph-x"></i></button>';
       state.findBarEl.innerHTML = html;
     }
 
@@ -86,6 +99,7 @@ export function createFindReplace(ctx) {
       wrap.insertBefore(state.findBarEl, container);
     }
     state.findBarEl.classList.remove("hidden");
+    syncFindReplaceTriggers(true);
     setTimeout(function () {
       var input = $(MODAL_ID + "-find-input");
       if (input) input.focus();
@@ -99,11 +113,26 @@ export function createFindReplace(ctx) {
       state.findBarEl.classList.add("hidden");
     }
     state.findBarVisible = false;
+    syncFindReplaceTriggers(false);
     if (state.editor) focusModule();
   }
 
   var findCurrentMatch = 0;
   var findMatches = [];
+
+  // The find-count span is created once and reused for every search, so a
+  // screen reader's view of it must be rewritten on every update -- not just
+  // painted into the initial markup. Its visible glyphs are a bare numeral,
+  // which names nothing on its own; role="status" plus a synced aria-label
+  // make the retained counter announce as "N matches". Every write path below
+  // goes through this helper so the text and the name can never drift apart.
+  function setFindCount(count) {
+    var countEl = $(MODAL_ID + "-find-count");
+    if (!countEl) return;
+    var n = Math.max(0, Number(count) || 0);
+    countEl.textContent = String(n);
+    countEl.setAttribute("aria-label", n + " match" + (n === 1 ? "" : "es"));
+  }
 
   function wireFindBar() {
     var input = $(MODAL_ID + "-find-input");
@@ -157,8 +186,7 @@ export function createFindReplace(ctx) {
     var query = input.value;
     var text = getContentModule();
     if (!query) {
-      var countEl2 = $(MODAL_ID + "-find-count");
-      if (countEl2) countEl2.textContent = "0";
+      setFindCount(0);
       clearSelection();
       return;
     }
@@ -173,8 +201,7 @@ export function createFindReplace(ctx) {
       idx += query.length;
     }
 
-    var countEl = $(MODAL_ID + "-find-count");
-    if (countEl) countEl.textContent = String(findMatches.length);
+    setFindCount(findMatches.length);
 
     if (findMatches.length === 0) {
       clearSelection();
@@ -238,8 +265,7 @@ export function createFindReplace(ctx) {
     onLocalContentChange(getContentModule());
 
     updateCursorPosition();
-    var countEl = $(MODAL_ID + "-find-count");
-    if (countEl) countEl.textContent = "0";
+    setFindCount(0);
   }
 
   function escapeRegExp(str) {

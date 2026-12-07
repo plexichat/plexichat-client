@@ -232,16 +232,20 @@ function expandTwoDigitYear(year) {
 }
 
 /**
- * Read Excel date text the way the server engine does.
+ * Constant date-text shape table for DATEVALUE().
  *
- * @param {unknown} text - The value to read as date text.
- * @returns {number|null} The Excel serial the text names, or null when it
- *   names no date.
+ * DATEVALUE is evaluated once per cell on every recalc, and the previous
+ * implementation built this nine-entry table -- nine RegExp objects plus nine
+ * closures -- inline on every call. The shapes never change, so build them
+ * once at module load and reuse the compiled expressions for the module's
+ * lifetime. DATE_TEXT_SHAPE_BUILDS exposes the construction count so a scalar
+ * test can assert the table is not rebuilt in the per-cell hot path.
  */
-export function dateTextSerial(text) {
-    const value = String(text).trim();
-    if (value === '') return null;
-    const shapes = [
+export const DATE_TEXT_SHAPE_BUILDS = { count: 0 };
+
+function createDateTextShapes() {
+    DATE_TEXT_SHAPE_BUILDS.count += 1;
+    return [
         // %Y-%m-%dT%H:%M:%S, %Y-%m-%d, %Y/%m/%d, %m/%d/%Y, %m-%d-%Y,
         // %d-%b-%Y, %b %d, %Y (the -B- and full-name forms share a shape),
         // %m/%d/%y and %d-%b-%y.
@@ -255,7 +259,21 @@ export function dateTextSerial(text) {
         [/^(\d{1,2})\/(\d{1,2})\/(\d{2})$/, (m) => [expandTwoDigitYear(Number(m[3])), Number(m[1]), Number(m[2])]],
         [/^(\d{1,2})-([A-Za-z]+)-(\d{2})$/, (m) => [expandTwoDigitYear(Number(m[3])), monthNumber(m[2]), Number(m[1])]]
     ];
-    for (const [shape, parts] of shapes) {
+}
+
+export const DATE_TEXT_SHAPES = Object.freeze(createDateTextShapes());
+
+/**
+ * Read Excel date text the way the server engine does.
+ *
+ * @param {unknown} text - The value to read as date text.
+ * @returns {number|null} The Excel serial the text names, or null when it
+ *   names no date.
+ */
+export function dateTextSerial(text) {
+    const value = String(text).trim();
+    if (value === '') return null;
+    for (const [shape, parts] of DATE_TEXT_SHAPES) {
         const match = value.match(shape);
         if (match === null) continue;
         const date = dateFromParts(...parts(match));

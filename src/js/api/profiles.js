@@ -25,6 +25,7 @@ async function getUserProfile(userId) {
  * @param {string} [data.location]
  * @param {string} [data.timezone]
  * @param {string} [data.banner_url]
+ * @param {string} [data.accent_color] - #RRGGBB; "" clears
  * @param {string} [data.status] - custom status text
  * @param {string} [data.status_emoji]
  * @returns {Promise<ApiResponse<UserProfile>>}

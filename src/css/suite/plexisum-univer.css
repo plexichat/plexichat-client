@@ -20,7 +20,7 @@
     --univer-primary-color-hover: var(--primary-hover, #5a4bd1);
     --univer-primary-color-light: color-mix(in srgb, var(--primary, #6c5ce7) 14%, transparent);
     --univer-brand-color: var(--primary, #6c5ce7);
-    --univer-scrollbar-thumb-color: var(--border-color, #3a3f4b);
+    --univer-scrollbar-thumb-color: var(--border-color, var(--border));
     --univer-scrollbar-thumb-hover-color: var(--text-muted, #8b93a7);
     --univer-font-family: inherit;
 
@@ -61,7 +61,7 @@
 .plexisum-univer-host .univer-container,
 .plexisum-univer-host .univer-render-canvas {
     background: var(--surface, #1e2128);
-    color: var(--text, #e6e9f0);
+    color: var(--text-primary);
 }
 
 .plexisum-univer-host .univer-toolbar,
@@ -70,12 +70,12 @@
 .plexisum-univer-host .univer-statusbar {
     background: var(--surface-elevated, #232733) !important;
     border-color: var(--border-color, #2f3440) !important;
-    color: var(--text, #e6e9f0) !important;
+    color: var(--text-primary) !important;
 }
 
 .plexisum-univer-host .univer-button,
 .plexisum-univer-host .univer-menu-item {
-    color: var(--text, #e6e9f0) !important;
+    color: var(--text-primary) !important;
 }
 
 .plexisum-univer-host .univer-button:hover,
@@ -89,8 +89,12 @@
     background: color-mix(in srgb, var(--primary, #6c5ce7) 18%, transparent) !important;
 }
 
+/* Active sheet tab: this is active *label* ink, so it follows --accent-ink
+   (deepened by the light theme for AA) instead of the raw --primary fill.
+   Only the bottom-edge state marker keeps its narrow !important override
+   against Univer's own border; the ink is a normal declaration again. */
 .plexisum-univer-host .univer-sheet-bar-tab.active {
-    color: var(--primary, #6c5ce7) !important;
+    color: var(--accent-ink);
     border-bottom-color: var(--primary, #6c5ce7) !important;
 }
 
@@ -140,6 +144,11 @@
     right: 16px;
     z-index: 30;
     width: 320px;
+
+    /* Right-anchored at `right: 16px`; a viewport narrower than the fixed
+       320px box pushes its left edge off-screen. `.plexisum-panel` caps its
+       own width, but this later-loaded rule overrides it, so cap it here. */
+    max-width: calc(100vw - 32px);
     max-height: 420px;
     overflow-y: auto;
     padding: 12px;
@@ -176,7 +185,7 @@
     border: 0;
     border-radius: 4px;
     background: transparent;
-    color: var(--text, #e6e9f0);
+    color: var(--text-primary);
     font: inherit;
     font-size: var(--text-sm, 12px);
     text-align: left;
@@ -203,7 +212,10 @@
 }
 
 .plexisum-sheet-tab.is-hidden {
-    opacity: 0.55;
+    /* The base --text-secondary ink clears AA on --bg-secondary in every
+       dark theme (7.61-10.53:1). Compositing the whole sheet name at
+       0.55 dragged the label down to 2.91-4.00:1; keep the token at full
+       opacity and let italic alone mark the sheet as hidden. */
     font-style: italic;
 }
 
@@ -217,8 +229,18 @@
 
 .plexisum-sheet-actions:hover,
 .plexisum-sheet-actions:focus-visible {
-    color: var(--text, #e6e9f0);
-    outline: 1px solid var(--primary, #6c5ce7);
+    color: var(--text-primary);
+}
+
+/* The "..." sheet-actions trigger is a role=button / tabindex=0 span, so its
+   keyboard ring must match the token-backed 2px ring used by the sibling
+   sheet controls. The old 1px outline was too thin; the shared box-shadow
+   token is layout-neutral. `outline: none` clears the author outline while
+   the forced-colors CanvasText !important outline in base/reset.css still
+   wins there. */
+.plexisum-sheet-actions:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
 }
 
 .plexisum-sheet-rename {
@@ -227,7 +249,7 @@
     border: 1px solid var(--primary, #6c5ce7);
     border-radius: 3px;
     background: var(--surface, #1e2128);
-    color: var(--text, #e6e9f0);
+    color: var(--text-primary);
     font: inherit;
 }
 
@@ -249,6 +271,19 @@
 .plexisum-col-resize-grip:hover,
 .plexisum-row-resize-grip:hover {
     background: color-mix(in srgb, var(--primary, #6c5ce7) 45%, transparent);
+}
+
+/* Keyboard focus for the resize separators. labelResizeGrip() makes each grip
+   a real tab stop and the pointer hover state paints a token-backed primary
+   tint; keyboard users get the same tint plus an inset ring built from the
+   shared focus token. The ring is inset so the 7px absolutely-positioned
+   handle keeps its geometry. No `outline: none` is declared here, so the
+   forced-colors CanvasText outline in base/reset.css still wins. */
+.plexisum-col-resize-grip:focus-visible,
+.plexisum-row-resize-grip:focus-visible {
+    background: color-mix(in srgb, var(--primary, #6c5ce7) 45%, transparent);
+    outline: 2px solid var(--ring, var(--primary, #6c5ce7));
+    outline-offset: -2px;
 }
 
 .plexisum-row-headers {
@@ -351,7 +386,7 @@
 .plexisum-formula-suggest-item {
     padding: 5px 8px;
     border-radius: 4px;
-    color: var(--text, #e6e9f0);
+    color: var(--text-primary);
     font-size: var(--text-sm, 12px);
     cursor: pointer;
 }
@@ -361,6 +396,15 @@
     background: color-mix(in srgb, var(--primary, #6c5ce7) 24%, transparent);
 }
 
+/* WCAG 1.4.1 - the highlighted formula suggestion shared the exact hover
+   fill, so the active option was marked by hue alone while every option kept
+   its own label. Pin an inset left bar as a shape cue: currentColor maps to
+   the themed ink, so it survives greyscale and forced-colors. The original
+   colour token and the hover state are untouched. */
+.plexisum-formula-suggest-item[aria-selected='true'] {
+    box-shadow: inset 3px 0 0 currentcolor;
+}
+
 .plexisum-name-box {
     width: 78px;
     min-width: 56px;
@@ -368,7 +412,7 @@
     border: 1px solid var(--border-color, #2f3440);
     border-radius: 4px;
     background: var(--surface-elevated, #232733);
-    color: var(--text, #e6e9f0);
+    color: var(--text-primary);
     font: inherit;
     font-size: var(--text-sm, 12px);
 }
@@ -401,7 +445,7 @@
     padding: 1px 5px;
     pointer-events: none;
     opacity: 0;
-    transition: opacity 120ms ease;
+    transition: opacity var(--dur-fast) ease;
 }
 
 .plexisum-grid-host:focus-visible .plexisum-grid-nav-hint {
@@ -414,4 +458,18 @@
     .plexisum-grid-host .plexisum-grid-nav-hint {
         transition: none;
     }
+}
+
+/* ---------- JS-applied sheet-tab renaming state ---------- */
+
+/* `startRenameSheet()` in workspace/panels-views.js adds `.is-renaming` to the
+   sheet tab while its inline editor replaces the label, and removes it once the
+   rename settles. The committed cascade had no rule for that state, so the
+   active tab carried no distinct cue of its own. Mark it with the themed accent
+   ink and a token-backed inset outline; both cues survive greyscale, matching
+   the sibling `.is-drop-target` / `.is-hidden` sheet-tab state rules here. */
+.plexisum-sheet-tab.is-renaming {
+    color: var(--color-primary);
+    outline: 1px solid var(--color-primary);
+    outline-offset: -1px;
 }

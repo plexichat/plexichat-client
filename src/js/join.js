@@ -8,6 +8,16 @@
  * - Join indicator badges
  */
 
+import {
+  joinHeaderLabel,
+  syncJoinHeaderCount,
+} from './join-header-count-aria.js';
+import {
+  joinedMembersLabel,
+  normalizeJoinMemberCount,
+  syncJoinedMembersCount,
+} from './join-member-count-aria.js';
+
 /**
  * Scheme allow-list for remote-user media URLs (mirrors the
  * MessageRenderer._normalizeMediaUrl pattern). Returns '' when the URL is
@@ -28,6 +38,19 @@ function joinSafeMediaUrl(url) {
     // authority as "//host" — reject a leading pair drawn from both
     // separators, not just "//". (Same rule as
     // plexiscribe/collaboration.js::isSafeUrl.)
+    // The WHATWG URL parser strips ASCII control characters *before* it
+    // resolves a URL. The separator guard above only inspects the first two
+    // code units, so `"/\t/evil.example/x.png"` looks like a safe relative
+    // path here yet the browser resolves it as the protocol-relative authority
+    // `//evil.example/x.png` and loads the avatar from the remote instance.
+    // Legitimate avatar URLs never contain raw control characters, so reject
+    // them outright — the same rule sanitizeUrl(), suite/shared/url-guard and
+    // MessageParser._isSafeUrl already apply. Char-code checks avoid a
+    // no-control-regex lint failure.
+    for (let i = 0; i < trimmed.length; i += 1) {
+        const code = trimmed.charCodeAt(i);
+        if (code < 0x20 || code === 0x7f) return '';
+    }
     if (/^[/\\][/\\]/.test(trimmed)) return '';
     const allowed = ['http:', 'https:', '/'];
     if (!allowed.some((scheme) => lower.startsWith(scheme))) return '';
@@ -107,6 +130,32 @@ function setBounded(map, key, value, cap) {
     map.set(key, value);
 }
 
+// `Join_message` / `Join_status` frames are controlled by a remote instance:
+// the detail object, its `payload`, and every id inside it are untrusted.
+// Object/array ids stringify to "[object Object]" and collide every peer onto
+// one cache key; a numeric id blows up `.slice()` in formatRemoteUser(). Only
+// scalar ids are meaningful, so coerce once here and drop everything else.
+function joinSafeId(value) {
+    if (typeof value === 'string') return value;
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+    return '';
+}
+
+function joinPayload(event) {
+    if (!event || typeof event !== 'object' || Array.isArray(event)) return null;
+    const payload = event.payload;
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
+    return payload;
+}
+
+// A composite key must not merge distinct remote ids. The old
+// `${instance_id}:${user_id}` concatenation mapped ("a", "b:c") and ("a:b",
+// "c") onto the same string, letting a hostile peer poison another user's
+// cached row. JSON-encoding the pair keeps the components separable.
+function joinUserKey(instanceId, userId) {
+    return JSON.stringify([joinSafeId(instanceId), joinSafeId(userId)]);
+}
+
 var PlexiJoin = window.PlexiJoin || {
     // Active Joins cache
     activeJoins: new Map(),
@@ -181,21 +230,28 @@ var PlexiJoin = window.PlexiJoin || {
      */
     handleJoinStatusUpdate(data) {
         console.log('[Join] Status update:', data);
-        
+        // A malformed/hostile federated frame can omit the detail object or
+        // carry object ids; never deref it blindly or cache a bogus join.
+        if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+        const joinId = joinSafeId(data.Join_id);
+        const remoteId = joinSafeId(data.remote_instance_id);
+
         switch (data.type) {
             case 'Join_created':
-                setBounded(this.activeJoins, data.Join_id, data, MAX_ACTIVE_JOINS);
-                this.showJoinNotification(`Join established with ${data.remote_instance_id}`);
+                if (!joinId) return;
+                setBounded(this.activeJoins, joinId, data, MAX_ACTIVE_JOINS);
+                this.showJoinNotification(`Join established with ${remoteId}`);
                 break;
             case 'Join_broken':
-                this.activeJoins.delete(data.Join_id);
-                this.showJoinNotification(`Join with ${data.remote_instance_id} has been broken`);
+                if (!joinId) return;
+                this.activeJoins.delete(joinId);
+                this.showJoinNotification(`Join with ${remoteId} has been broken`);
                 break;
             case 'Join_request':
                 this.showJoinRequestNotification(data);
                 break;
         }
-        
+
         // Refresh UI
         this.addJoinIndicators();
     },
@@ -205,7 +261,10 @@ var PlexiJoin = window.PlexiJoin || {
      */
     handleJoinMessage(data) {
         console.log('[Join] Message received:', data);
-        
+        // Federated WS payloads are untrusted: a missing/non-object detail used
+        // to throw inside this listener and abort the frame.
+        if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+
         switch (data.message_type) {
             case 'channel_message':
                 this.handleRemoteMessage(data);
@@ -226,28 +285,36 @@ var PlexiJoin = window.PlexiJoin || {
      * Handle channel message from remote instance
      */
     handleRemoteMessage(data) {
-        const { channel_id, author, content, instance_id } = data.payload;
-        
+        const payload = joinPayload(data);
+        if (!payload) return;
+        const { channel_id, author, content } = payload;
+        if (!author || typeof author !== 'object' || Array.isArray(author)) return;
+        const instanceId = joinSafeId(payload.instance_id);
+        const authorId = joinSafeId(author.id);
+        if (!authorId) return;
+
         // Cache remote user. The federated instance/user ids are untrusted and
         // unique ids can be streamed from a hostile peer, so this insert goes
-        // through the bounded setter rather than an unbounded Map.set().
-        const userKey = `${instance_id}:${author.id}`;
+        // through the bounded setter rather than an unbounded Map.set(). The
+        // composite key is collision-free and stores only scalar ids.
+        const userKey = joinUserKey(instanceId, authorId);
         setBounded(this.remoteUsers, userKey, {
             ...author,
-            instance_id,
+            id: authorId,
+            instance_id: instanceId,
             is_remote: true
         }, MAX_REMOTE_USERS);
-        
+
         // Add message to channel if currently viewing
         if (window.PlexiChannels && window.PlexiChannels.currentChannelId === channel_id) {
             window.PlexiMessages?.renderRemoteMessage({
                 id: `remote_${Date.now()}`,
-                author_id: author.id,
-                author: this.formatRemoteUser(author, instance_id),
+                author_id: authorId,
+                author: this.formatRemoteUser({ ...author, id: authorId }, instanceId),
                 content: content,
                 created_at: Date.now(),
                 is_remote: true,
-                instance_id
+                instance_id: instanceId
             });
         }
     },
@@ -256,18 +323,23 @@ var PlexiJoin = window.PlexiJoin || {
      * Handle remote DM
      */
     handleRemoteDM(data) {
-        const { author, content, instance_id } = data.payload;
-        
+        const payload = joinPayload(data);
+        if (!payload) return;
+        const { author, content } = payload;
+        if (!author || typeof author !== 'object' || Array.isArray(author)) return;
+        const instanceId = joinSafeId(payload.instance_id);
+        const username = joinSafeId(author.username) || 'Remote User';
+
         // Show notification
-        this.showJoinNotification(`New message from ${author.username} (remote)`);
-        
+        this.showJoinNotification(`New message from ${username} (remote)`);
+
         // Update DM list
         if (window.PlexiFriends) {
             window.PlexiFriends.addOrUpdateDM({
-                user: this.formatRemoteUser(author, instance_id),
+                user: this.formatRemoteUser({ ...author, username }, instanceId),
                 last_message: content,
                 is_remote: true,
-                instance_id
+                instance_id: instanceId
             });
         }
     },
@@ -276,17 +348,21 @@ var PlexiJoin = window.PlexiJoin || {
      * Handle remote typing indicator
      */
     handleRemoteTyping(data) {
-        const { channel_id, user_id, instance_id } = data.payload;
-        
+        const payload = joinPayload(data);
+        if (!payload) return;
+        const channelId = payload.channel_id;
+        const userId = joinSafeId(payload.user_id);
+        const instanceId = joinSafeId(payload.instance_id);
+        if (!userId) return;
+
         // Show typing indicator in channel
-        if (window.PlexiTyping && window.PlexiChannels?.currentChannelId === channel_id) {
-            const userKey = `${instance_id}:${user_id}`;
-            const user = this.remoteUsers.get(userKey);
-            
+        if (window.PlexiTyping && window.PlexiChannels?.currentChannelId === channelId) {
+            const user = this.remoteUsers.get(joinUserKey(instanceId, userId));
+
             window.PlexiTyping.showRemoteTyping({
-                user_id: user_id,
+                user_id: userId,
                 username: user?.username || 'Remote User',
-                instance_id,
+                instance_id: instanceId,
                 is_remote: true
             });
         }
@@ -296,33 +372,42 @@ var PlexiJoin = window.PlexiJoin || {
      * Handle remote presence update
      */
     handleRemotePresence(data) {
-        const { user_id, status, instance_id } = data.payload;
-        
+        const payload = joinPayload(data);
+        if (!payload) return;
+        const userId = joinSafeId(payload.user_id);
+        const instanceId = joinSafeId(payload.instance_id);
+        if (!userId) return;
+
         // Update cached user presence
-        const userKey = `${instance_id}:${user_id}`;
+        const userKey = joinUserKey(instanceId, userId);
         const user = this.remoteUsers.get(userKey);
         if (user) {
-            user.presence = status;
+            user.presence = payload.status;
             setBounded(this.remoteUsers, userKey, user, MAX_REMOTE_USERS);
         }
-        
+
         // Update UI
-        this.updateRemoteUserPresence(user_id, instance_id, status);
+        this.updateRemoteUserPresence(userId, instanceId, payload.status);
     },
     
     /**
      * Format remote user for display
      */
     formatRemoteUser(user, instance_id) {
+        // Federated fields are untrusted: a numeric instance_id has no .slice()
+        // and object ids must never survive into a cache key or markup path.
+        const id = joinSafeId(user && user.id);
+        const username = joinSafeId(user && user.username) || 'Remote User';
+        const instance = joinSafeId(instance_id);
         return {
             ...user,
-            id: user.id,
-            username: user.username,
-            discriminator: user.discriminator || '0000',
-            avatar_url: user.avatar_url,
+            id,
+            username,
+            discriminator: joinSafeId(user && user.discriminator) || '0000',
+            avatar_url: user && user.avatar_url,
             is_remote: true,
-            instance_id,
-            display_name: `${user.username}@${instance_id.slice(0, 8)}...`,
+            instance_id: instance,
+            display_name: `${username}@${instance.slice(0, 8)}...`,
             badge: {
                 type: 'Join',
                 text: 'Join',
@@ -335,6 +420,15 @@ var PlexiJoin = window.PlexiJoin || {
      * Add Join indicators to UI
      */
     addJoinIndicators() {
+        // The header chip is retained even after the last Join is broken:
+        // resync its count/name on every roster change before the empty guard.
+        const chip = document.querySelector('.app-header .Join-header-icon');
+        if (chip) syncJoinHeaderCount(chip, this.activeJoins.size);
+        // The Joined-members section header is retained too. Resync its painted
+        // count and accessible name before the empty guard so the last-Join-
+        // broken path cannot leave a stale number behind.
+        const joinedSection = document.querySelector('.Joined-members-section');
+        if (joinedSection) syncJoinedMembersCount(joinedSection, this.remoteUsers.size);
         if (this.activeJoins.size === 0) return;
         
         // Add Join badge to server list
@@ -376,8 +470,14 @@ var PlexiJoin = window.PlexiJoin || {
         const memberList = document.querySelector('.member-list');
         if (!memberList) return;
         
-        // Check if Joined section already exists
-        if (memberList.querySelector('.Joined-members-section')) return;
+        // The section is retained across roster changes. Resync the painted
+        // count and its accessible name in place instead of returning with a
+        // numeral frozen at first render (which assistive tech never heard).
+        const existingSection = memberList.querySelector('.Joined-members-section');
+        if (existingSection) {
+            syncJoinedMembersCount(existingSection, this.remoteUsers.size);
+            return;
+        }
         
         // Add Joined members section
         const JoinedSection = document.createElement('div');
@@ -385,7 +485,7 @@ var PlexiJoin = window.PlexiJoin || {
         JoinedSection.innerHTML = `
             <h3 class="member-category">
                 <i class="ph ph-sign-in"></i> Joined Members
-                <span class="count">${this.remoteUsers.size}</span>
+                <span class="count Joined-members-count" role="status" aria-live="polite" aria-atomic="true" aria-label="${joinedMembersLabel(this.remoteUsers.size)}">${normalizeJoinMemberCount(this.remoteUsers.size)}</span>
             </h3>
             <div class="Joined-members-list"></div>
         `;
@@ -419,7 +519,7 @@ var PlexiJoin = window.PlexiJoin || {
         avatarWrap.className = 'member-avatar';
         const img = document.createElement('img');
         img.src = joinSafeMediaUrl(user.avatar_url) || '/static/img/default-avatar.png';
-        img.alt = '';
+        img.alt = (user.username || 'Remote user') + ' avatar';
         const statusIndicator = document.createElement('div');
         statusIndicator.className =
             'status-indicator ' +
@@ -449,6 +549,21 @@ var PlexiJoin = window.PlexiJoin || {
         el.appendChild(avatarWrap);
         el.appendChild(info);
 
+        // The row is the only trigger that opens the remote user's profile,
+        // but it used to be a plain <div> reachable only by pointer. Make it
+        // a labelled button in the Tab order and route Enter / Space through
+        // the same el.click() path below, so keyboard users reach the exact
+        // profile a mouse click opens. Activation never removes this row, so
+        // focus stays on the persistent opener across the modal's open/close
+        // instead of being stranded on a detached node.
+        el.setAttribute('role', 'button');
+        el.tabIndex = 0;
+        el.setAttribute('aria-label', `View profile for ${user.username || 'remote user'}`);
+        el.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            e.preventDefault();
+            el.click();
+        });
         el.addEventListener('click', () => this.showRemoteUserProfile(user));
 
         return el;
@@ -466,9 +581,21 @@ var PlexiJoin = window.PlexiJoin || {
     updateRemoteUserPresence(userId, instanceId, status) {
         const wantedUser = String(userId ?? '');
         const wantedInstance = String(instanceId ?? '');
-        const memberEl = [...document.querySelectorAll('.member-item')].find(
-            (el) => el.dataset.userId === wantedUser && el.dataset.instanceId === wantedInstance
-        );
+        // Walk the NodeList directly and stop at the first match. The old
+        // `[...querySelectorAll(...)]` materialised an array of EVERY member
+        // row on every federated presence event (a presence burst can fire
+        // dozens of these per second), then scanned it — an O(rows) allocation
+        // even when the target row is first. `for...of` over the live NodeList
+        // keeps the exact dataset-equality semantics (ids are compared as JS
+        // strings, never interpolated into a selector, so quotes/brackets in a
+        // federated id still match nothing dangerous) and breaks at the match.
+        let memberEl = null;
+        for (const el of document.querySelectorAll('.member-item')) {
+            if (el.dataset.userId === wantedUser && el.dataset.instanceId === wantedInstance) {
+                memberEl = el;
+                break;
+            }
+        }
         
         if (memberEl) {
             const indicator = memberEl.querySelector('.status-indicator');
@@ -504,12 +631,12 @@ var PlexiJoin = window.PlexiJoin || {
                 <div class="modal-header">
                     <div class="user-banner Joined"></div>
                     <div class="user-avatar-large">
-                        <img alt="">
+                        <img alt="Remote user profile photo">
                         <div class="Join-badge-overlay" title="Joined User">
                             <i class="ph ph-sign-in"></i>
                         </div>
                     </div>
-                    <button class="modal-close">&times;</button>
+                    <button class="modal-close" aria-label="Close remote user profile" title="Close remote user profile">&times;</button>
                 </div>
                 <div class="modal-body">
                     <h2></h2>
@@ -525,7 +652,21 @@ var PlexiJoin = window.PlexiJoin || {
             </div>
         `;
 
+        // Remember the trigger before focus moves into the modal: removing the
+        // modal also removes its focused Close button, which would otherwise
+        // leave keyboard focus on <body> instead of the opening member row.
+        const activeBeforeProfile = typeof document.activeElement !== 'undefined'
+            ? document.activeElement : null;
+        const profileOpener = activeBeforeProfile && activeBeforeProfile !== document.body
+            && activeBeforeProfile !== document.documentElement ? activeBeforeProfile : null;
+
         document.body.appendChild(modal);
+
+        // The federated member row that opens this profile sits far from
+        // this body-appended modal in the Tab order. Land focus on the Close
+        // control so keyboard users can read the profile and dismiss it
+        // without a long Tab tour back through the member list.
+        modal.querySelector('.modal-close')?.focus?.();
 
         // SECURITY: the avatar URL is federated input. Set it via the DOM
         // property, never an interpolated HTML attribute — see the method
@@ -548,14 +689,21 @@ var PlexiJoin = window.PlexiJoin || {
                 this.startRemoteDM(user.id, user.instance_id);
             });
 
+        const closeProfile = () => {
+            modal.remove();
+            // The Close control held focus while the modal was open; removing it
+            // would otherwise drop focus to <body>. Hand focus back to the
+            // member row that opened this profile when it is still in the DOM.
+            if (profileOpener && document.contains(profileOpener)
+                && typeof profileOpener.focus === 'function') {
+                profileOpener.focus();
+            }
+        };
+
         // Close on backdrop click
-        modal.querySelector('.modal-backdrop').addEventListener('click', () => {
-            modal.remove();
-        });
-        
-        modal.querySelector('.modal-close').addEventListener('click', () => {
-            modal.remove();
-        });
+        modal.querySelector('.modal-backdrop').addEventListener('click', closeProfile);
+
+        modal.querySelector('.modal-close').addEventListener('click', closeProfile);
     },
     
     /**
@@ -744,17 +892,46 @@ var PlexiJoin = window.PlexiJoin || {
      */
     addJoinHeaderIcon() {
         const header = document.querySelector('.app-header');
-        if (!header || header.querySelector('.Join-header-icon')) return;
-        
+        if (!header) return;
+
+        // The chip is a retained node: addJoinIndicators() runs on every
+        // roster change, so an existing icon is refreshed in place instead
+        // of bailing out with a stale count and a stale accessible name.
+        const existing = header.querySelector('.Join-header-icon');
+        if (existing) {
+            syncJoinHeaderCount(existing, this.activeJoins.size);
+            return;
+        }
+
         const icon = document.createElement('div');
         icon.className = 'Join-header-icon';
         icon.innerHTML = `
-            <i class="ph ph-sign-in" title="${this.activeJoins.size} active Joins"></i>
-            <span class="Join-count">${this.activeJoins.size}</span>
+            <i class="ph ph-sign-in"></i>
+            <span class="Join-count" role="status" aria-live="polite" aria-atomic="true"></span>
         `;
-        icon.addEventListener('click', () => this.showJoinPanel());
         
+        // The active-Joins chip is a click-only <div> (cursor: pointer in
+        // join.css). Keyboard and screen-reader users had no way to open the
+        // Join panel from it. Make it a labelled button tab stop and route
+        // Enter / Space through the exact same showJoinPanel path a pointer
+        // click uses. showJoinPanel restores focus to the opener on close.
+        if (!icon.hasAttribute("role")) icon.setAttribute("role", "button");
+        if (!icon.hasAttribute("tabindex")) icon.setAttribute("tabindex", "0");
+        if (!icon.hasAttribute("aria-label")) {
+            icon.setAttribute("aria-label", joinHeaderLabel(this.activeJoins.size));
+        }
+        const openJoinPanel = () => this.showJoinPanel();
+        icon.addEventListener("click", openJoinPanel);
+        icon.addEventListener("keydown", (event) => {
+            if (event.key !== "Enter" && event.key !== " ") return;
+            event.preventDefault();
+            event.stopPropagation();
+            openJoinPanel();
+        });
         header.appendChild(icon);
+        // One write path for the painted count, glyph title and accessible
+        // name; reused by every later roster change.
+        syncJoinHeaderCount(icon, this.activeJoins.size);
     },
     
     /**
@@ -774,7 +951,7 @@ var PlexiJoin = window.PlexiJoin || {
             <div class="modal-content">
                 <div class="modal-header">
                     <h2><i class="ph ph-sign-in"></i> Join Connections</h2>
-                    <button class="modal-close" type="button">&times;</button>
+                    <button class="modal-close" type="button" aria-label="Close Join connections" title="Close Join connections">&times;</button>
                 </div>
                 <div class="modal-body">
                     <div class="Join-list"></div>
@@ -835,8 +1012,30 @@ var PlexiJoin = window.PlexiJoin || {
 
         document.body.appendChild(panel);
 
-        panel.querySelector('.modal-backdrop').addEventListener('click', () => panel.remove());
-        panel.querySelector('.modal-close').addEventListener('click', () => panel.remove());
+        // The header chip is the only opener. Remember whatever had focus when
+        // the panel opened (the chip for both pointer and keyboard activation)
+        // and return focus there on close, so Enter/Space never strands keyboard
+        // users on a detached node.
+        const returnFocus = document.activeElement && document.activeElement !== document.body
+            ? document.activeElement
+            : null;
+
+        // The chip that opens this panel lives in the app header, before this
+        // body-appended panel in DOM order, so activation left focus outside
+        // the panel. Land focus on its Close control on open so keyboard users
+        // can reach the connections list and dismiss the panel without a Tab
+        // tour of the whole page. returnFocus (captured above) still restores
+        // focus to the opener on close.
+        panel.querySelector('.modal-close')?.focus?.();
+
+        const closePanel = () => {
+            panel.remove();
+            if (returnFocus && returnFocus.isConnected && typeof returnFocus.focus === "function") {
+                returnFocus.focus();
+            }
+        };
+        panel.querySelector('.modal-backdrop').addEventListener('click', closePanel);
+        panel.querySelector('.modal-close').addEventListener('click', closePanel);
     },
     
     /**

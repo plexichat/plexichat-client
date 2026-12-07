@@ -3,6 +3,57 @@ import { escapeHtml, showToast, formatTimestamp } from './utils.js';
 // oversized API response must not mount one DOM node per entry. Installing
 // window.BoundedList here is a side effect (same pattern as bookmarks/bots).
 import '../ui/bounded-list.js';
+import { openModal, closeModal } from '../ui/modal.js';
+
+/**
+ * Field-level validation feedback for the report form.
+ *
+ * A failed client-side submit used to write only the form-level #report-error
+ * node: the offending control was not flagged, had no link to the message,
+ * kept focus on the submit button and stayed marked invalid after the user
+ * corrected it. Flag the control, announce the specific message, move focus
+ * there, and clear the state as soon as the value is corrected. Server-side
+ * errors keep writing to the same inline node and are deliberately untouched.
+ */
+const REPORT_FIELD_ERROR_HANDLER = Symbol('pcxReportFieldErrorHandler');
+
+function clearReportFieldError(fieldId, errorId) {
+    const field = document.getElementById?.(fieldId);
+    const error = document.getElementById?.(errorId);
+    if (field && field[REPORT_FIELD_ERROR_HANDLER]) {
+        field.removeEventListener('input', field[REPORT_FIELD_ERROR_HANDLER]);
+        delete field[REPORT_FIELD_ERROR_HANDLER];
+    }
+    if (field) {
+        field.removeAttribute('aria-invalid');
+        const kept = (field.getAttribute('aria-describedby') || '')
+            .split(/\s+/)
+            .filter((token) => token && token !== errorId);
+        if (kept.length) field.setAttribute('aria-describedby', kept.join(' '));
+        else field.removeAttribute('aria-describedby');
+    }
+    if (error) error.textContent = '';
+}
+
+function flagReportFieldError(fieldId, errorId, message) {
+    const field = document.getElementById?.(fieldId);
+    const error = document.getElementById?.(errorId);
+    if (!field || !error) return;
+    clearReportFieldError(fieldId, errorId);
+    error.textContent = message;
+    error.setAttribute('role', 'alert');
+    error.setAttribute('aria-live', 'assertive');
+    field.setAttribute('aria-invalid', 'true');
+    const describedBy = (field.getAttribute('aria-describedby') || '')
+        .split(/\s+/)
+        .filter((token) => token && token !== errorId);
+    describedBy.push(errorId);
+    field.setAttribute('aria-describedby', describedBy.join(' '));
+    field.focus();
+    const onCorrection = () => clearReportFieldError(fieldId, errorId);
+    field[REPORT_FIELD_ERROR_HANDLER] = onCorrection;
+    field.addEventListener('input', onCorrection);
+}
 
 export async function showEnhancedReportModal(message = null, userId = null) {
     let modal = document.getElementById('enhanced-report-modal');
@@ -12,9 +63,9 @@ export async function showEnhancedReportModal(message = null, userId = null) {
         modal.className = 'modal';
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content" role="dialog" aria-modal="true">
+            <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="report-modal-title">
                 <div class="modal-header">
-                    <h2><i class="ph ph-flag"></i> Report Content</h2>
+                    <h2 id="report-modal-title"><i class="ph ph-flag"></i> Report Content</h2>
                     <button class="icon-btn" data-close aria-label="Close">&times;</button>
                 </div>
                 <form id="enhanced-report-form">
@@ -48,7 +99,7 @@ export async function showEnhancedReportModal(message = null, userId = null) {
                         <label for="report-evidence-urls">Evidence URLs (one per line, optional)</label>
                         <textarea id="report-evidence-urls" class="form-input" rows="2" maxlength="8000" placeholder="https://..."></textarea>
                     </div>
-                    <div id="report-error" class="error-message"></div>
+                    <div id="report-error" class="error-message" role="alert" aria-live="assertive"></div>
                     <div class="modal-actions">
                         <button type="button" class="btn btn-secondary" data-close aria-label="Close">Cancel</button>
                         <button type="submit" class="btn btn-danger">Submit Report</button>
@@ -57,42 +108,106 @@ export async function showEnhancedReportModal(message = null, userId = null) {
             </div>
         `;
         document.body.appendChild(modal);
-        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
-        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => modal.classList.add('hidden')));
+
+        // The dialog is routed through the shared openModal/closeModal stack,
+        // which captures/restores the opener and owns Escape and Tab
+        // containment. `_focusFirst` stays as a small local helper so focus
+        // lands on a real control (not the modal wrapper) on every open,
+        // including repeat opens after an account switch.
+        const FOCUSABLE_SELECTOR = [
+            'a[href]',
+            'button:not([disabled])',
+            'input:not([disabled]):not([type="hidden"])',
+            'select:not([disabled])',
+            'textarea:not([disabled])',
+            '[tabindex]:not([tabindex="-1"])',
+        ].join(', ');
+        modal._focusFirst = () => {
+            const target = Array.from(modal.querySelectorAll(FOCUSABLE_SELECTOR)).find(
+                (el) => !el.disabled
+                    && el.getAttribute('aria-hidden') !== 'true'
+                    && !el.closest('[hidden]')
+                    && !el.closest('[aria-hidden="true"]'),
+            ) || modal;
+            if (typeof target.focus === 'function') target.focus();
+        };
+        const close = () => closeModal('enhanced-report-modal');
+        modal._close = close;
+
+        // Escape is the standard dismissal key for a role="dialog". Once
+        // setupModalCloseHandlers() has run (the normal app path), the central
+        // listener owns Escape for the topmost stacked dialog, so defer to it.
+        // This local listener remains active only for hosts/tests that open the
+        // dialog without the central handlers, keeping Escape dismissal there.
+        document.addEventListener('keydown', (e) => {
+            if (document.documentElement.dataset.modalCloseHandlersBound === 'true') return;
+            if (e.key !== 'Escape') return;
+            if (modal.classList.contains('hidden')) return;
+            e.preventDefault();
+            close();
+        });
+
+        modal.querySelector('.modal-overlay').addEventListener('click', close);
+        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
 
         modal.querySelector('#enhanced-report-form').addEventListener('submit', async (e) => {
             e.preventDefault();
-            const errorEl = modal.querySelector('#report-error');
-            errorEl.textContent = '';
-
-            const reason = modal.querySelector('#report-reason').value.trim();
-            if (!reason) { errorEl.textContent = 'Reason is required'; return; }
-
-            const evidenceUrls = modal.querySelector('#report-evidence-urls').value.trim();
-            const msgId = modal.querySelector('#report-message-id').value;
-            const userId = modal.querySelector('#report-user-id').value;
-
-            const data = {
-                target_type: msgId ? 'message' : 'user',
-                target_id: msgId || userId,
-                category: modal.querySelector('#report-category').value,
-                priority: modal.querySelector('#report-priority').value,
-                reason,
-                evidence_urls: evidenceUrls
-                    ? evidenceUrls.split(/\r?\n/).map(url => url.trim()).filter(Boolean)
-                    : null,
-            };
-
-            if (msgId) {
-                data.channel_id = String(AppState.currentChannel?.id || '');
+            const form = e.currentTarget;
+            const submitBtn = form?.querySelector?.('button[type="submit"]');
+            if (submitBtn?.disabled) return;
+            const originalLabel = submitBtn?.textContent;
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.setAttribute('aria-busy', 'true');
+                submitBtn.textContent = 'Sending…';
             }
+            form?.setAttribute?.('aria-busy', 'true');
 
-            const result = await PlexiAPI.submitEnhancedReport(data);
-            if (result.error) {
-                errorEl.textContent = result.error.message;
-            } else {
-                showToast('Report submitted. Thank you!', 'success');
-                modal.classList.add('hidden');
+            const errorEl = modal.querySelector('#report-error');
+            clearReportFieldError('report-reason', 'report-error');
+
+            try {
+                const reason = modal.querySelector('#report-reason').value.trim();
+                if (!reason) {
+                    flagReportFieldError('report-reason', 'report-error', 'Reason is required');
+                    return;
+                }
+
+                const evidenceUrls = modal.querySelector('#report-evidence-urls').value.trim();
+                const msgId = modal.querySelector('#report-message-id').value;
+                const userId = modal.querySelector('#report-user-id').value;
+
+                const data = {
+                    target_type: msgId ? 'message' : 'user',
+                    target_id: msgId || userId,
+                    category: modal.querySelector('#report-category').value,
+                    priority: modal.querySelector('#report-priority').value,
+                    reason,
+                    evidence_urls: evidenceUrls
+                        ? evidenceUrls.split(/\r?\n/).map(url => url.trim()).filter(Boolean)
+                        : null,
+                };
+
+                if (msgId) {
+                    data.channel_id = String(AppState.currentChannel?.id || '');
+                }
+
+                const result = await PlexiAPI.submitEnhancedReport(data);
+                if (result.error) {
+                    errorEl.textContent = result.error.message;
+                } else {
+                    showToast('Report submitted. Thank you!', 'success');
+                    modal._close();
+                }
+            } catch (err) {
+                errorEl.textContent = err?.message || 'Failed to submit report';
+            } finally {
+                form?.removeAttribute?.('aria-busy');
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.removeAttribute('aria-busy');
+                    if (originalLabel !== undefined) submitBtn.textContent = originalLabel;
+                }
             }
         });
     }
@@ -101,8 +216,10 @@ export async function showEnhancedReportModal(message = null, userId = null) {
     modal.querySelector('#report-user-id').value = userId || message?.author_id || '';
     modal.querySelector('#report-reason').value = '';
     modal.querySelector('#report-evidence-urls').value = '';
+    clearReportFieldError('report-reason', 'report-error');
 
-    modal.classList.remove('hidden');
+    openModal('enhanced-report-modal');
+    modal._focusFirst();
 }
 
 export async function showUserAuditLogsModal(serverId = null) {
@@ -120,9 +237,9 @@ export async function showUserAuditLogsModal(serverId = null) {
         modal.className = 'modal';
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content modal-large" role="dialog" aria-modal="true">
+            <div class="modal-content modal-large" role="dialog" aria-modal="true" aria-labelledby="audit-logs-modal-title">
                 <div class="modal-header">
-                    <h2><i class="ph ph-clipboard"></i> Your Audit Logs</h2>
+                    <h2 id="audit-logs-modal-title"><i class="ph ph-clipboard"></i> Your Audit Logs</h2>
                     <button class="icon-btn" data-close aria-label="Close">&times;</button>
                 </div>
                 <div class="modal-body">
@@ -136,8 +253,25 @@ export async function showUserAuditLogsModal(serverId = null) {
             </div>
         `;
         document.body.appendChild(modal);
-        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
-        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => modal.classList.add('hidden')));
+
+        const close = () => closeModal('user-audit-logs-modal');
+        modal._close = close;
+
+        // Escape is the standard dismissal key for a role="dialog". Once
+        // setupModalCloseHandlers() has run (the normal app path), the central
+        // listener owns Escape for the topmost stacked dialog, so defer to it.
+        // This local listener remains active only for hosts/tests that open the
+        // dialog without the central handlers, keeping Escape dismissal there.
+        document.addEventListener('keydown', (e) => {
+            if (document.documentElement.dataset.modalCloseHandlersBound === 'true') return;
+            if (e.key !== 'Escape') return;
+            if (modal.classList.contains('hidden')) return;
+            e.preventDefault();
+            close();
+        });
+
+        modal.querySelector('.modal-overlay').addEventListener('click', close);
+        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
 
         const filter = modal.querySelector('#audit-log-server-filter');
         // Build the option list in one parse instead of re-parsing the whole
@@ -170,7 +304,7 @@ export async function showUserAuditLogsModal(serverId = null) {
 
     const list = modal.querySelector('#user-audit-logs-list');
     _renderAuditLogEntries(list, entries, modal.querySelector('.modal-content'));
-    modal.classList.remove('hidden');
+    openModal('user-audit-logs-modal');
 }
 
 const actionIcons = {
@@ -197,19 +331,96 @@ function auditActionIcon(actionType) {
         : DEFAULT_ACTION_ICON;
 }
 
+// Bounded LRU memo for the per-row derivation. `_renderAuditLogEntries` asks
+// for a fresh row for every newly mounted window item (and on every scroll
+// swap), so the same action/server/timestamp triple was escaped, looked up and
+// formatted over and over. Only already-validated values are cached: the
+// own-key icon guard and both formatting helpers still run in full on every
+// miss, and a hit can only return what those guards produced for the very same
+// inputs. The key length-prefixes every input the row reads and tags its type,
+// so no two distinct inputs collide and no input change can serve stale data.
+// A hostile/large log cannot grow the cache past AUDIT_ROW_CACHE_CAP, and an
+// oversized key is still fully guarded but never retained.
+export const AUDIT_ROW_CACHE_CAP = 128;
+export const AUDIT_ROW_MAX_KEY_LENGTH = 4096;
+export const auditRowCache = new Map();
+export const auditRowStats = { computations: 0, hits: 0 };
+
+/** Diagnostics reset for perf regression tests. */
+export function resetAuditRowStats() {
+    auditRowStats.computations = 0;
+    auditRowStats.hits = 0;
+}
+
+/** Maintenance / memory-pressure escape hatch. */
+export function clearAuditRowCaches() {
+    auditRowCache.clear();
+}
+
+function _auditRowPart(value) {
+    const s = String(value == null ? '' : value);
+    return `${typeof value}:${s.length}:${s}`;
+}
+
+/** Every input the row derivation reads, unambiguously encoded. */
+function _auditRowKey(entry) {
+    const e = entry && typeof entry === 'object' ? entry : {};
+    return [
+        'a:' + _auditRowPart(e.action_type),
+        's:' + _auditRowPart(e.server_name),
+        'c:' + _auditRowPart(e.created_at),
+        't:' + _auditRowPart(e.timestamp),
+    ].join('|');
+}
+
+/**
+ * Derive the escaped / validated values for one audit row, memoized in a
+ * bounded LRU. On a hit the returned row is the exact frozen result an earlier
+ * full guarded computation produced for the same key.
+ */
+export function auditEntryRow(entry) {
+    const key = _auditRowKey(entry);
+    const cacheable = key.length <= AUDIT_ROW_MAX_KEY_LENGTH;
+    const cached = cacheable ? auditRowCache.get(key) : undefined;
+    if (cached !== undefined) {
+        auditRowStats.hits += 1;
+        // Refresh LRU recency without touching the immutable, validated row.
+        auditRowCache.delete(key);
+        auditRowCache.set(key, cached);
+        return cached;
+    }
+
+    auditRowStats.computations += 1;
+    const e = entry && typeof entry === 'object' ? entry : {};
+    const row = Object.freeze({
+        icon: auditActionIcon(e.action_type),
+        actionText: escapeHtml(e.action_type || 'Action'),
+        serverPrefix: e.server_name ? escapeHtml(e.server_name) + ' • ' : '',
+        timeText: formatTimestamp(e.created_at || e.timestamp),
+    });
+    if (cacheable) {
+        if (auditRowCache.size >= AUDIT_ROW_CACHE_CAP) {
+            auditRowCache.delete(auditRowCache.keys().next().value);
+        }
+        auditRowCache.set(key, row);
+    }
+    return row;
+}
+
 // The row markup the unwindowed renderer produced, kept as one template so the
 // mounted head of a large list is byte-for-byte identical to a small list's
-// full render. Every value still flows through the same escapers/helpers; only
+// full render. The memoized row supplies the already-validated values; only
 // the number of rows mounted by the caller changes.
-function auditEntryHtml(entry) {
+export function auditEntryHtml(entry) {
+    const row = auditEntryRow(entry);
     return `
         <div class="feature-list-item">
-            <div class="feature-item-icon">${auditActionIcon(entry.action_type)}</div>
+            <div class="feature-item-icon">${row.icon}</div>
             <div class="feature-item-content">
-                <div class="feature-item-title">${escapeHtml(entry.action_type || 'Action')}</div>
+                <div class="feature-item-title">${row.actionText}</div>
                 <div class="feature-item-meta">
-                    ${entry.server_name ? escapeHtml(entry.server_name) + ' • ' : ''}
-                    ${formatTimestamp(entry.created_at || entry.timestamp)}
+                    ${row.serverPrefix}
+                    ${row.timeText}
                 </div>
             </div>
         </div>

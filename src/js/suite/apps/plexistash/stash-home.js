@@ -12,6 +12,7 @@ import { renderStorageBreakdown } from './storage-breakdown.js';
 import { bindFileManagerKeyboard } from './file-manager-keys.js';
 import { formatStorageBytes, getStorageQuota } from '../../../api/storage-quota.js';
 import { safeMediaUrl } from './media-url.js';
+import { formatStashItemDate } from './item-date-format.js';
 
 // Activate drag-and-drop upload for the Stash home as soon as this module is
 // loaded in a browser context (no-op outside the DOM, idempotent).
@@ -142,7 +143,9 @@ export function createStashCardPreview(item, resolveUrl) {
     const thumb = document.createElement('div');
     thumb.className = 'plexisuite-card-thumb';
     thumb.dataset.previewKind = kind;
-    thumb.setAttribute('aria-hidden', 'true');
+    // Native audio controls are focusable; an aria-hidden wrapper would leave
+    // a keyboard-operable player unreachable by assistive tech.
+    if (kind !== 'audio') thumb.setAttribute('aria-hidden', 'true');
 
     const removeOnError = () => thumb.remove();
     let media;
@@ -153,12 +156,14 @@ export function createStashCardPreview(item, resolveUrl) {
         media.addEventListener('error', removeOnError);
     } else if (kind === 'video') {
         media = document.createElement('video');
+        media.setAttribute('aria-label', `Video preview: ${String(item.title || 'untitled')}`);
         media.preload = 'metadata';
         media.muted = true;
         media.playsInline = true;
         media.addEventListener('error', removeOnError);
     } else if (kind === 'audio') {
         media = document.createElement('audio');
+        media.setAttribute('aria-label', `Audio preview: ${String(item.title || 'untitled')}`);
         media.preload = 'metadata';
         media.controls = true;
         media.addEventListener('error', removeOnError);
@@ -238,6 +243,86 @@ export function setStashViewMode(mode, storage = null) {
 // only costs a fresh ticket the next time that item is rendered.
 export const THUMBNAIL_CACHE_LIMIT = 200;
 
+// A resolved thumbnail URL is a short-lived capability token minted with the
+// signed-in account's credentials. The resolver's cache is keyed ONLY by item
+// id, so a same-tab account switch would otherwise hand user B a still-valid
+// URL that was redeemed for user A (a cache HIT runs no credential check). The
+// ticket/redeem calls are credentialed at the API layer, but the cached URL is
+// not. Track the owner of every live resolver cache and drop them all on an
+// identity change. reconcileUserScopedCache() (app/lifecycle.js) drives this
+// seam, and the resolver also syncs on each call for fail-closed behavior (a
+// switch that bypassed the canonical hook can still never serve a stale URL).
+let _thumbnailOwner = undefined;
+/** Live resolver caches: `{ clear, size }` registrations from the factory. */
+const _thumbnailCaches = new Set();
+
+function currentThumbnailOwner() {
+    try {
+        const state = globalThis.window?.AppState || globalThis.AppState;
+        const id = state && state.currentUser ? state.currentUser.id : null;
+        return id === null || id === undefined || id === '' ? 'anonymous' : String(id);
+    } catch {
+        return 'anonymous';
+    }
+}
+
+/**
+ * Fail-closed account-switch seam for the in-memory signed-URL cache.
+ * reconcileUserScopedCache() calls this on an identity change; the resolver's
+ * entry points also call it so a stale signed URL is never served even if the
+ * canonical switch hook was bypassed.
+ * @returns {string} the owner whose caches are now current
+ */
+export function syncStashThumbnailOwner() {
+    const owner = currentThumbnailOwner();
+    if (owner === _thumbnailOwner) return owner;
+    const hadOwner = _thumbnailOwner !== undefined;
+    _thumbnailOwner = owner;
+    // First observation (module load / bare pre-boot render): the caches are
+    // empty, so only an actual *change* of owner drops state — otherwise a
+    // render before boot would wipe a URL a caller had just resolved.
+    if (!hadOwner) return owner;
+    for (const registration of _thumbnailCaches) {
+        try { registration.clear(); } catch { /* bad registration */ }
+    }
+    return owner;
+}
+if (typeof window !== 'undefined') window.syncStashThumbnailOwner = syncStashThumbnailOwner;
+
+/** Diagnostics seam: current owner and the number of live cached URLs. */
+export function getStashThumbnailCacheStats() {
+    let entries = 0;
+    for (const registration of _thumbnailCaches) {
+        try { entries += registration.size(); } catch { /* bad registration */ }
+    }
+    return { owner: _thumbnailOwner, resolvers: _thumbnailCaches.size, entries };
+}
+
+/**
+ * Invalidate cached signed capability URLs after an authorization change.
+ *
+ * A resolved thumbnail URL is a short-lived capability token. The account
+ * switch seam above drops them on identity change, but a REVOKE inside the
+ * same account (item trashed / Stash grant withdrawn) is an equally real loss
+ * of authorization: a cache HIT runs no permission check, so the still-unexpired
+ * URL minted while access existed would otherwise be handed out afterwards.
+ * `deleteStashItem()` / `revokeStashGrant()` call this through the window seam
+ * (they cannot import this UI module without a cycle via upload.js).
+ *
+ * @param {string|number} [itemId] drop only this item's cached URL; omit to
+ *   fail closed and drop every cached capability URL (used when a revoke only
+ *   carries a grant id, not the item id).
+ * @returns {number} the number of cached entries dropped
+ */
+export function invalidateStashCapability(itemId) {
+    let dropped = 0;
+    for (const registration of _thumbnailCaches) {
+        try { dropped += registration.invalidate(itemId); } catch { /* bad registration */ }
+    }
+    return dropped;
+}
+if (typeof window !== 'undefined') window.invalidateStashCapability = invalidateStashCapability;
+
 /**
  * Build a permission-checked thumbnail URL resolver with an in-memory cache.
  *
@@ -254,7 +339,30 @@ export function createThumbnailResolver({
     now = Date.now,
 } = {}) {
     const cache = new Map(); // itemId -> { url, expiresAt }
+    // Register this cache so the account-switch seam can clear it. The set is
+    // bounded in practice (one module-level resolver) but cap registrations so
+    // repeated factory calls cannot pin unbounded closures.
+    const registration = {
+        clear: () => cache.clear(),
+        size: () => cache.size,
+        invalidate: (itemId) => {
+            if (itemId === undefined || itemId === null) {
+                const n = cache.size;
+                cache.clear();
+                return n;
+            }
+            const key = String(itemId);
+            if (!cache.has(key)) return 0;
+            cache.delete(key);
+            return 1;
+        },
+    };
+    if (_thumbnailCaches.size < THUMBNAIL_CACHE_LIMIT) _thumbnailCaches.add(registration);
     return async function resolveThumbnail(itemId) {
+        // Never serve a previous account's signed URL: reconcile the owner
+        // before the cache lookup below can return a URL minted for someone
+        // else.
+        syncStashThumbnailOwner();
         const cached = cache.get(itemId);
         if (cached && cached.expiresAt > now()) return cached.url;
         cache.delete(itemId);
@@ -361,7 +469,7 @@ export function stashItemMetaLine(item) {
     const modifiedAt = Number(item.updated_at || item.modified_at || 0);
     if (modifiedAt > 0) {
         try {
-            parts.push(new Date(modifiedAt).toLocaleDateString());
+            parts.push(formatStashItemDate(modifiedAt));
         } catch {
             /* malformed timestamps are skipped */
         }
@@ -392,24 +500,40 @@ export function renderStashBreadcrumb({
     nav.className = 'plexistash-breadcrumb';
     nav.setAttribute('aria-label', 'Collection path');
 
+    // Ordered-list semantics so assistive tech announces an ordered trail,
+    // with the visual separator hidden from the accessibility tree.
+    const list = document.createElement('ol');
+    list.className = 'plexistash-breadcrumb-list';
+    nav.appendChild(list);
+
+    const rootItem = document.createElement('li');
+    rootItem.className = 'plexistash-breadcrumb-item';
     const root = document.createElement('button');
     root.type = 'button';
     root.className = 'plexistash-breadcrumb-root';
     root.textContent = 'All collections';
     root.addEventListener('click', () => onSelectCollection?.(null));
-    nav.appendChild(root);
+    rootItem.appendChild(root);
+    list.appendChild(rootItem);
 
+    const separatorItem = document.createElement('li');
+    separatorItem.className = 'plexistash-breadcrumb-item';
+    separatorItem.setAttribute('aria-hidden', 'true');
     const separator = document.createElement('span');
     separator.className = 'plexistash-breadcrumb-separator';
     separator.textContent = '/';
     separator.setAttribute('aria-hidden', 'true');
-    nav.appendChild(separator);
+    separatorItem.appendChild(separator);
+    list.appendChild(separatorItem);
 
+    const currentItem = document.createElement('li');
+    currentItem.className = 'plexistash-breadcrumb-item';
     const current = document.createElement('span');
     current.className = 'plexistash-breadcrumb-current';
-    current.setAttribute('aria-current', 'location');
+    current.setAttribute('aria-current', 'page');
     current.textContent = active?.name || `Collection ${activeCollectionId}`;
-    nav.appendChild(current);
+    currentItem.appendChild(current);
+    list.appendChild(currentItem);
 
     return nav;
 }
@@ -492,6 +616,7 @@ export function renderStashDashboard({
         button.className = 'plexistash-view-item';
         button.dataset.scope = scopeId || 'all';
         if (scopeId === activeScope && !activeCollectionId) button.classList.add('is-active');
+        button.setAttribute('aria-pressed', String(scopeId === activeScope && !activeCollectionId));
         button.append(
             iconElement(viewIcons[scopeId] || 'folder'),
             document.createTextNode(scope.label),
@@ -523,6 +648,7 @@ export function renderStashDashboard({
     allCollections.className = 'plexistash-view-item plexistash-collection';
     allCollections.dataset.collectionId = '';
     allCollections.classList.toggle('is-active', !activeCollectionId);
+    allCollections.setAttribute('aria-pressed', String(!activeCollectionId));
     allCollections.append(iconElement('folders'), document.createTextNode('All collections'));
     allCollections.addEventListener('click', () => onSelectCollection?.(null));
     collectionList.appendChild(allCollections);
@@ -533,6 +659,7 @@ export function renderStashDashboard({
             button.className = 'plexistash-view-item plexistash-collection';
             button.dataset.collectionId = String(collection.id);
             button.classList.toggle('is-active', String(collection.id) === String(activeCollectionId));
+            button.setAttribute('aria-pressed', String(String(collection.id) === String(activeCollectionId)));
             button.append(
                 iconElement('folder'),
                 document.createTextNode(collection.name || 'Untitled'),
@@ -560,6 +687,7 @@ export function renderStashDashboard({
     // ── Main pane: command ribbon, breadcrumb, selection, file host ────────
     const main = document.createElement('section');
     main.className = 'plexistash-main';
+    main.setAttribute('aria-label', 'Stash file manager');
 
     const ribbon = document.createElement('div');
     ribbon.className = 'plexistash-commandbar';
@@ -573,6 +701,10 @@ export function renderStashDashboard({
     const createRow = document.createElement('div');
     createRow.className = 'plexistash-command-row';
     const upload = commandButton('Upload', 'upload-simple', onUpload, true);
+    // The visible drop hint is the only in-context explanation of how
+    // files reach PlexiStash. Reference it from the Upload trigger so
+    // screen-reader users discover drag-and-drop on the same control.
+    upload.setAttribute('aria-describedby', 'plexistash-drop-hint');
     createRow.append(
         upload,
         commandButton('Folder', 'folder-plus', onNewFolder),
@@ -648,6 +780,11 @@ export function renderStashDashboard({
     selectionBar.hidden = true;
     const selectionText = document.createElement('strong');
     selectionText.dataset.stashSelectionText = '';
+    // The retained "N selected" counter is a status indicator: give it a role
+    // and a polite live region so the update path in home-view.js announces
+    // selection changes instead of only repainting the number (WCAG 4.1.3).
+    selectionText.setAttribute('role', 'status');
+    selectionText.setAttribute('aria-live', 'polite');
     selectionText.textContent = `${selectedCount} selected`;
     const selectionActions = document.createElement('div');
     selectionActions.className = 'plexistash-selection-actions';
@@ -667,6 +804,7 @@ export function renderStashDashboard({
     main.appendChild(items);
 
     const dropHint = document.createElement('div');
+    dropHint.id = 'plexistash-drop-hint';
     dropHint.className = 'plexistash-drop-hint';
     dropHint.innerHTML = '<i class="ph ph-upload-simple" aria-hidden="true"></i><span>Drop files to upload</span>';
     main.appendChild(dropHint);
@@ -738,11 +876,18 @@ export async function hydrateStashStorage(container) {
         head.append(title, value);
         card.appendChild(head);
         if (!status.unlimited && status.limit_bytes > 0) {
+            const percent = Math.min(100, Number(status.percent_used) || 0);
             const track = document.createElement('div');
             track.className = 'plexistash-storage-track';
+            track.setAttribute('role', 'progressbar');
+            track.setAttribute('aria-label', 'Storage used');
+            track.setAttribute('aria-valuemin', '0');
+            track.setAttribute('aria-valuemax', '100');
+            track.setAttribute('aria-valuenow', String(percent));
+            track.setAttribute('aria-valuetext', `${percent}%`);
             const fill = document.createElement('div');
             fill.className = 'plexistash-storage-fill';
-            fill.style.width = `${Math.min(100, Number(status.percent_used) || 0)}%`;
+            fill.style.width = `${percent}%`;
             fill.classList.toggle('is-high', Number(status.percent_used) >= 85);
             track.appendChild(fill);
             card.appendChild(track);

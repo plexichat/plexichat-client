@@ -65,7 +65,7 @@ test('next moves the current-occurrence marker', () => {
     next.click();
     const current = document.querySelectorAll('span.plexiscribe-misspelled.current');
     assert.equal(current.length, 1);
-    assert.notEqual(current[0], first);
+    assert.ok(current[0] !== first);
 });
 
 test('add to dictionary suppresses the word until the panel is closed', () => {

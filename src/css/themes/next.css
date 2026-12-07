@@ -268,8 +268,19 @@ body.theme-next .message {
     contain-intrinsic-size: auto 80px;
 }
 
-body.theme-next .message:hover {
-    background: var(--surface-hover);
+/* Author rows take the shared interactive tint from messages.css
+   (`.message:hover { background: var(--surface-hover) }`); this theme used to
+   override it with the opaque `--bg-hover`, which painted a solid block over
+   the row instead of the translucent overlay every other interactive surface
+   uses (see src/css/README.md, rule 4). */
+
+/* System events are non-interactive centred notes, not author rows: keep the
+   flat surface tint-free when hovered or focused. Scoped to the Next layout at
+   0,4,1 so no later author-row hover rule can reintroduce a tint. Author rows
+   keep their hover tint. */
+body.theme-next .message.message-system:hover,
+body.theme-next .message.message-system:focus-within {
+    background: transparent;
 }
 
 body.theme-next .message .message-author {
@@ -287,7 +298,6 @@ body.theme-next .message-avatar {
 
 body.theme-next .message-actions {
     opacity: 0;
-    transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur) var(--ease-spring);
     background: var(--bg-elevated);
     border-radius: var(--sq);
     corner-shape: var(--corner-smoothing);
@@ -300,6 +310,31 @@ body.theme-next .message-actions {
 body.theme-next .message:hover .message-actions {
     opacity: 1;
     transform: translateY(0);
+}
+
+/* Touch has no hover: mobile.js long-press reveals the toolbar by adding
+   `.show-actions`, and the base/touch rules already lay it out with
+   `display: flex`. Only :hover cleared the resting opacity above, so the
+   touch-revealed toolbar stayed invisible. Mirror the hover paint for the
+   touch state: paint/geometry only, no layout or display change. */
+body.theme-next .message.show-actions .message-actions {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+/* Keyboard focus must reach the message-action toolbar in the Next theme too.
+   The resting rule paints it at opacity:0 / translateY(-2px) and only :hover
+   declares visible paint; the .message:focus-within reveal in messages.css
+   relies solely on the `actions-pop` entrance, whose `to` frame is the only
+   authored opacity:1 / transform:none for this theme. When reduced motion
+   neutralises that entrance the focused toolbar stayed invisible. Restore the
+   keyframes' final paint/geometry values only: no layout, display, visibility
+   or ink property is changed. */
+@media (prefers-reduced-motion: reduce) {
+    body.theme-next .message:focus-within .message-actions {
+        opacity: 1;
+        transform: none;
+    }
 }
 
 body.theme-next .message .message-timestamp {
@@ -457,6 +492,18 @@ body.theme-next .btn-primary:hover:not(:disabled) {
     box-shadow: 0 8px 28px color-mix(in oklch, var(--accent) 40%, transparent);
 }
 
+/* Keyboard focus on the Next theme's primary button. `.btn:focus-visible`
+   (components/buttons.css) suppresses the outline and relies solely on
+   `box-shadow: var(--focus-ring)`, but the elevation shadow above wins at
+   (0,2,1) vs (0,2,0), so keyboard focus had no visible indicator. Restore
+   the shared token-backed ring on keyboard focus only, including when the
+   focused button is also hovered (that hover rule wins at (0,4,1)). */
+body.theme-next .btn-primary:focus-visible,
+body.theme-next .btn-primary:hover:focus-visible:not(:disabled) {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
 /* ==================== Presence Dots ==================== */
 body.theme-next .presence-dot {
     width: 10px;
@@ -479,13 +526,20 @@ body.theme-next ::-webkit-scrollbar-track {
     background: transparent;
 }
 
+/* The track is transparent, so the thumb is read against whatever surface
+   scrolls underneath it. --bg-hover is a state tint, not an ink: it sits at
+   1.08:1 on --bg-primary in midnight/abyss, 1.24:1 in dark and 1.40:1 in the
+   light theme (oklch 86% on a 97% page), far below WCAG 2.2 SC 1.4.11's 3:1
+   for a UI component -- the bar was effectively invisible. --text-muted
+   clears 5.3:1 on every theme's primary and secondary surface; hover steps
+   up to --text-secondary instead of reusing the resting colour. */
 body.theme-next ::-webkit-scrollbar-thumb {
-    background: var(--bg-hover);
+    background: var(--text-muted);
     border-radius: 3px;
 }
 
 body.theme-next ::-webkit-scrollbar-thumb:hover {
-    background: var(--text-muted);
+    background: var(--text-secondary);
 }
 
 /* ==================== Welcome Screen ==================== */
@@ -609,8 +663,8 @@ body.theme-next .input-wrapper {
     background: color-mix(in oklch, var(--bg-secondary) 85%, transparent);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
-    border: 1px solid var(--border);
-    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    border: 1px solid var(--text-muted);
+    transition: border-color var(--transition), box-shadow var(--transition);
 }
 
 body.theme-next .input-wrapper:focus-within {
@@ -678,6 +732,25 @@ body.theme-next :where(
     border-color: var(--ring);
     box-shadow: 0 0 0 2px color-mix(in oklch, var(--ring) 20%, transparent);
 }
+
+/* Keyboard focus: the :focus rule above sets `outline: none` at (0,2,1),
+   outranking the global :focus-visible outline in base/reset.css (0,1,0),
+   and its 20%-alpha --ring tint composites to near the field background in
+   both themes. Restore the shared double ring for keyboard users; the
+   composer keeps its own shell ring (higher-specificity override below). */
+body.theme-next :where(
+    .form-input,
+    input[type="text"],
+    input[type="password"],
+    input[type="email"],
+    input[type="number"],
+    input[type="search"],
+    select,
+    textarea
+):focus-visible {
+    box-shadow: var(--focus-ring);
+}
+
 
 /* The composer draws its own field shell (one squircle, focus ring on the
    shell). The generic field rule above was nesting a second bordered, filled

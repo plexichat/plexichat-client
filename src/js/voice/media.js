@@ -1,6 +1,8 @@
 // Voice state and the method groups merged onto VoiceManager by voice.js.
 // Media capture, video surfaces and device controls.
 import { readStorage, writeStorage } from '../storage.js';
+import { openModal, closeModal } from '../ui/modal.js';
+import { createVoiceConnectionAnnouncer, createVoiceDropAnnouncer } from './media-permission.js';
 
 // The participant strip is windowed: signalling already caps peers opened per
 // update (session.js MAX_PEERS_PER_UPDATE), but frames from several updates can
@@ -22,6 +24,7 @@ _showScreenShare(stream) {
             videoEl.autoplay = true;
             videoEl.muted = true;
             videoEl.playsInline = true;
+            videoEl.setAttribute('aria-label', 'Shared screen');
             container.appendChild(videoEl);
         }
         videoEl.srcObject = stream;
@@ -56,21 +59,21 @@ _setupVoiceUI() {
                 <div id="voice-recording-indicator" class="recording-indicator hidden">
                     <span class="recording-dot"></span> Recording
                 </div>
-                <div class="voice-participants" id="voice-participants"></div>
+                <div class="voice-participants" id="voice-participants" role="list" aria-label="Voice participants" tabindex="0"></div>
                 <div class="voice-controls">
-                    <button class="voice-btn" id="voice-ptt-btn" title="Push to Talk">
+                    <button class="voice-btn" id="voice-ptt-btn" title="Push to Talk" aria-label="Push to Talk" aria-pressed="false">
                         <i class="ph ph-keyboard"></i>
                     </button>
-                    <button class="voice-btn" id="voice-video-btn" title="Video">
+                    <button class="voice-btn" id="voice-video-btn" title="Video" aria-label="Video" aria-pressed="false">
                         <i class="ph ph-video-camera"></i>
                     </button>
-                    <button class="voice-btn" id="voice-screen-btn" title="Share Screen">
+                    <button class="voice-btn" id="voice-screen-btn" title="Share Screen" aria-label="Share Screen" aria-pressed="false">
                         <i class="ph ph-monitor"></i>
                     </button>
-                    <button class="voice-btn" id="voice-fullscreen-btn" title="Fullscreen Video">
+                    <button class="voice-btn" id="voice-fullscreen-btn" title="Fullscreen Video" aria-label="Fullscreen Video" aria-pressed="false">
                         <i class="ph ph-arrows-out"></i>
                     </button>
-                    <button class="voice-btn danger" id="voice-disconnect-btn" title="Disconnect">
+                    <button class="voice-btn danger" id="voice-disconnect-btn" title="Disconnect" aria-label="Disconnect">
                         <i class="ph ph-phone-slash"></i>
                     </button>
                 </div>
@@ -87,6 +90,10 @@ _setupVoiceUI() {
             document.getElementById('voice-disconnect-btn')?.addEventListener('click', () => this.leaveChannel());
             document.getElementById('voice-ptt-btn')?.addEventListener('click', () => this.togglePttMode());
             document.getElementById('voice-fullscreen-btn')?.addEventListener('click', () => this.toggleVideoFullscreen());
+            // Fullscreen is a toggle: keep its pressed state (and icon-only
+            // name) in sync with the real fullscreen element, including exits
+            // via Esc or the browser UI, not just clicks on this button.
+            document.addEventListener('fullscreenchange', () => this._syncVoiceFullscreenBtn());
         }
 
         // Video container
@@ -97,6 +104,19 @@ _setupVoiceUI() {
             videoContainer.className = 'voice-video-container hidden';
             document.querySelector('.content-area')?.appendChild(videoContainer);
         }
+    },
+
+_syncVoiceFullscreenBtn() {
+        const btn = document.getElementById('voice-fullscreen-btn');
+        if (!btn) return;
+        const container = document.getElementById('voice-video-container');
+        const active = Boolean(container && document.fullscreenElement && document.fullscreenElement === container);
+        btn.setAttribute('aria-pressed', String(active));
+        // Keep the icon-only accessible name in sync so a pressed toggle does
+        // not keep announcing the action that starts fullscreen again.
+        const label = active ? 'Exit fullscreen video' : 'Fullscreen Video';
+        btn.setAttribute('aria-label', label);
+        btn.title = label;
     },
 
 _emitVoiceState() {
@@ -111,37 +131,91 @@ _updateVoiceUI() {
         const voicePanel = document.getElementById('voice-panel');
         if (!voicePanel) return;
 
-        if (this.currentChannelId) {
+        // A join in flight has not been accepted yet: show the panel with a
+        // "Joining..." label, but do not mark the channel as connected.
+        const joining = this._joinInProgress && !this.currentChannelId;
+        if (this.currentChannelId || this._joinInProgress) {
             voicePanel.classList.remove('hidden');
+
+            const statusEl = document.getElementById('voice-connection-status');
+            if (statusEl) {
+                if (joining) {
+                    statusEl.textContent = 'Joining...';
+                    statusEl.className = 'voice-status joining';
+                } else if (statusEl.classList.contains('joining')) {
+                    // The join was accepted; hand the status back to the normal
+                    // connection flow (server ack / watchdog) from "Connecting...".
+                    statusEl.textContent = 'Connecting...';
+                    statusEl.className = 'voice-status';
+                }
+            }
 
             // Update channel name
             const channelName = voicePanel.querySelector('.voice-channel-name');
-            const channel = AppState.channels[AppState.currentServer?.id]?.find(c => c.id === this.currentChannelId);
+            const lookupId = this.currentChannelId || this._joiningChannelId;
+            const channel = AppState.channels?.[AppState.currentServer?.id]?.find(c => c.id === lookupId);
             if (channelName && channel) {
                 channelName.textContent = channel.name;
             }
 
             // Update button states
-            document.getElementById('voice-mute-btn')?.classList.toggle('active', this.isMuted);
-            document.getElementById('voice-deafen-btn')?.classList.toggle('active', this.isDeafened);
-            document.getElementById('voice-video-btn')?.classList.toggle('active', this.isVideoEnabled);
-            document.getElementById('voice-screen-btn')?.classList.toggle('active', this.isScreenSharing);
+            if (this.currentChannelId) {
+                document.getElementById('voice-mute-btn')?.classList.toggle('active', this.isMuted);
+                document.getElementById('voice-deafen-btn')?.classList.toggle('active', this.isDeafened);
+                const pttBtn = document.getElementById('voice-ptt-btn');
+                pttBtn?.classList.toggle('active', !!this._pttMode);
+                pttBtn?.setAttribute('aria-pressed', String(!!this._pttMode));
+                const videoBtn = document.getElementById('voice-video-btn');
+                videoBtn?.classList.toggle('active', this.isVideoEnabled);
+                videoBtn?.setAttribute('aria-pressed', String(!!this.isVideoEnabled));
+                const screenBtn = document.getElementById('voice-screen-btn');
+                screenBtn?.classList.toggle('active', this.isScreenSharing);
+                screenBtn?.setAttribute('aria-pressed', String(!!this.isScreenSharing));
+            }
         } else {
             voicePanel.classList.add('hidden');
         }
 
-        // Update channel list to show connected state
+        // Update channel list to show connected / joining state. The row is a
+        // join/leave toggle, but its aria-label was static in the renderer
+        // ("voice channel <name>"), so a screen-reader user got no cue that the
+        // row was connected or joining while the sighted view changed colour.
+        // Mirror those states onto aria-pressed and the accessible name here,
+        // the same choke point that already paints the classes on every join,
+        // leave and state refresh.
         document.querySelectorAll('.channel-item.voice-channel').forEach(el => {
-            el.classList.toggle('connected', el.dataset.channelId === this.currentChannelId);
+            const connected = !!this.currentChannelId && el.dataset.channelId === this.currentChannelId;
+            const joiningState = joining && el.dataset.channelId === this._joiningChannelId;
+            el.classList.toggle('connected', connected);
+            el.classList.toggle('joining', joiningState);
+            el.setAttribute('aria-pressed', String(connected));
+            // Cache the unadorned label once so repeated refreshes never stack
+            // state suffixes; a freshly rendered row has no cache and derives
+            // it from its creation-time label.
+            let base = el.dataset.voiceBaseLabel;
+            if (!base) {
+                base = (el.getAttribute('aria-label') || '')
+                    .replace(/, (connected|joining)$/, '') || 'Voice channel';
+                el.dataset.voiceBaseLabel = base;
+            }
+            el.setAttribute('aria-label', base + (connected ? ', connected' : joiningState ? ', joining' : ''));
         });
     },
 
 _updateLocalSpeakingUI(rms) {
         const localParticipant = document.querySelector('[data-voice-user="local"]');
         if (localParticipant) {
-            localParticipant.classList.toggle('speaking', this.isSpeaking);
+            this._setParticipantSpeaking(localParticipant, this.isSpeaking);
             const fill = localParticipant.querySelector('.voice-volume-fill');
             if (fill && rms !== undefined) {
+                // The mic-level meter repaints on every frame: keep the
+                // decorative bar hidden from assistive tech rather than
+                // exposing a value that would flood announcements.
+                const bar = fill.parentElement;
+                if (bar && bar.classList.contains('voice-volume-bar') &&
+                    bar.getAttribute('aria-hidden') !== 'true') {
+                    bar.setAttribute('aria-hidden', 'true');
+                }
                 const pct = Math.min(100, Math.round(rms * 100));
                 fill.style.width = pct + '%';
             }
@@ -191,18 +265,26 @@ _updateVoiceParticipants() {
             const localEl = document.createElement('div');
             localEl.className = 'voice-participant';
             localEl.dataset.voiceUser = 'local';
+            localEl.setAttribute('role', 'listitem');
+            localEl.setAttribute('aria-label', 'You');
             // Server-controlled username must not pass through the replaceable
             // `window.escapeHtml` bridge: a clobbered or missing bridge made it
             // live markup. Set it as text after the template is parsed instead.
             localEl.innerHTML = `
-                <div class="voice-participant-avatar" style="background: ${getAvatarColor(AppState.currentUser?.id)}"></div>
+                <div class="voice-participant-avatar" aria-hidden="true" style="background: ${getAvatarColor(AppState.currentUser?.id)}"></div>
                 <span class="voice-participant-name"></span>
                 ${this._pttMode ? '<span class="voice-participant-ptt-hint">Hold V to speak</span>' : ''}
                 ${this.isMuted ? '<span class="voice-participant-muted"><i class="ph ph-speaker-x"></i></span>' : ''}
-                <span class="voice-quality-dot" style="background:green"></span>
-                <div class="voice-volume-bar"><div class="voice-volume-fill" style="width:0%"></div></div>
+                <span class="voice-quality-dot" role="img" aria-label="Connection quality: Good" title="Connection quality: Good" style="background:green"></span>
+                <div class="voice-volume-bar" aria-hidden="true"><div class="voice-volume-fill" style="width:0%"></div></div>
             `;
             localEl.querySelector('.voice-participant-name').textContent = AppState.currentUser?.username || 'You';
+            // A rebuild recreates this row from the template, which carries
+            // no speaking state; reapply the live flag (and its accessible
+            // name suffix) so a rebuild mid-utterance does not clear it.
+            if (this.isSpeaking && typeof this._setParticipantSpeaking === 'function') {
+                this._setParticipantSpeaking(localEl, true);
+            }
             container.appendChild(localEl);
         }
 
@@ -211,16 +293,88 @@ _updateVoiceParticipants() {
             const el = document.createElement('div');
             el.className = 'voice-participant';
             el.dataset.voiceUser = safePeerId;
+            el.setAttribute('role', 'listitem');
+            el.setAttribute('aria-label', 'User');
+            // The participant row is the only trigger for its actions menu
+            // (Mute / Adjust Volume / View Profile) -- there is no button. Make
+            // it a keyboard target and advertise the popup so the standard
+            // Shift+F10 / ContextMenu-key invocation reaches those actions.
+            el.setAttribute('tabindex', '0');
+            el.setAttribute('aria-haspopup', 'menu');
             el.innerHTML = `
-                <div class="voice-participant-avatar" style="background: ${getAvatarColor(safePeerId)}"></div>
+                <div class="voice-participant-avatar" aria-hidden="true" style="background: ${getAvatarColor(safePeerId)}"></div>
                 <span class="voice-participant-name">User</span>
-                <span class="voice-quality-dot" style="background:green"></span>
-                <div class="voice-volume-bar"><div class="voice-volume-fill" style="width:0%"></div></div>
+                <span class="voice-quality-dot" role="img" aria-label="Connection quality: Good" title="Connection quality: Good" style="background:green"></span>
+                <div class="voice-volume-bar" aria-hidden="true"><div class="voice-volume-fill" style="width:0%"></div></div>
             `;
+            // A keyboard invocation reports clientX/clientY as 0,0, which would
+            // pin the menu to the viewport corner. Anchor it to the focused row
+            // instead, matching the member and friend context menus.
+            el.addEventListener('keydown', (e) => {
+                if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return;
+                e.preventDefault();
+                const rect = typeof el.getBoundingClientRect === 'function'
+                    ? el.getBoundingClientRect()
+                    : null;
+                const x = rect ? rect.left + 16 : e.clientX;
+                const y = rect ? rect.top + Math.min(rect.height, 20) : e.clientY;
+                this._showParticipantContextMenu({ clientX: x, clientY: y, preventDefault() {} }, peerId);
+            });
             el.addEventListener('contextmenu', (e) => this._showParticipantContextMenu(e, peerId));
             container.appendChild(el);
+            // Reapply the retained speaking flag on the rebuilt row:
+            // speaking frames are edge-triggered, so without this the
+            // indicator stayed cleared until the peer's next edge.
+            if (this._remoteSpeaking && typeof this._remoteSpeaking.get === 'function' &&
+                this._remoteSpeaking.get(peerId) &&
+                typeof this._setParticipantSpeaking === 'function') {
+                this._setParticipantSpeaking(el, true);
+            }
         }
     },
+
+ _getVoiceConnectionAnnouncer() {
+         const region = document.getElementById('voice-connection-status');
+         if (!this._voiceConnectionAnnouncer || this._voiceConnectionAnnouncerRegion !== region) {
+             this._voiceConnectionAnnouncer = createVoiceConnectionAnnouncer(region);
+             this._voiceConnectionAnnouncerRegion = region;
+         }
+         return this._voiceConnectionAnnouncer;
+     },
+
+     _announceVoiceConnect() {
+         return this._getVoiceConnectionAnnouncer().announceConnected();
+     },
+
+     _announceVoiceDisconnect() {
+         return this._getVoiceConnectionAnnouncer().announceDisconnected();
+     },
+
+ _getVoiceDropAnnouncer() {
+         const region = document.getElementById('voice-connection-status');
+         if (!this._voiceDropAnnouncer || this._voiceDropAnnouncerRegion !== region) {
+             this._voiceDropAnnouncer = createVoiceDropAnnouncer(
+                 region,
+                 (message, kind) => {
+                     if (typeof window.showToast === 'function') window.showToast(message, kind);
+                 },
+             );
+             this._voiceDropAnnouncerRegion = region;
+         }
+         return this._voiceDropAnnouncer;
+     },
+
+     _noteVoiceReconnectAttempt() {
+         this._getVoiceDropAnnouncer().noteAttempt();
+     },
+
+     _announceVoiceDrop() {
+         this._getVoiceDropAnnouncer().announceDrop();
+     },
+
+     _resetVoiceDropAnnouncer() {
+         if (this._voiceDropAnnouncer) this._voiceDropAnnouncer.reset();
+     },
 
 async _attemptReconnect() {
         const channelId = this.currentChannelId;
@@ -231,8 +385,14 @@ async _attemptReconnect() {
                 if (attempts >= 3) {
                     console.warn('Max reconnect attempts reached for', peerId);
                     this._removePeer(peerId);
+                    // The peer is gone for good. Without this the panel kept its
+                    // "Connected" label while that peer's audio was silently gone.
+                    this._announceVoiceDrop();
                     continue;
                 }
+                // A retry is progress, not a state change: keep it out of the
+                // live region so repeated frames cannot spam assistive tech.
+                this._noteVoiceReconnectAttempt();
                 this._peerReconnectAttempts.set(peerId, attempts + 1);
                 try { pc.close(); } catch { /* ignore */ }
                 this.peerConnections.delete(peerId);
@@ -260,7 +420,16 @@ async _attemptReconnect() {
     },
 
     _showCertificateInstructions(serverUrl) {
-        if (document.getElementById('voice-cert-modal')) return;
+        // The dialog is reused across voice retries: the shared closeModal()
+        // hides rather than removes it, so the old early return on its id left
+        // a stale hidden dialog that never re-opened on a retry.
+        let modal = document.getElementById('voice-cert-modal');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'voice-cert-modal';
+            modal.className = 'modal';
+            document.body.appendChild(modal);
+        }
 
         // The URL is interpolated into an href in a new tab. Only allow real
         // web origins so a javascript:/data: value cannot execute, and pair the
@@ -273,15 +442,15 @@ async _attemptReconnect() {
             }
         } catch {}
 
-        const modal = document.createElement('div');
-        modal.id = 'voice-cert-modal';
-        modal.className = 'modal';
+        // Rewrite the body on every open: closeModal() hides the dialog rather
+        // than deleting it, and replacing innerHTML gives the close controls
+        // fresh listeners instead of stacking them across retries.
         modal.innerHTML = `
             <div class="modal-overlay"></div>
             <div class="modal-content modal-warning">
                 <div class="modal-header">
                     <h2><i class="ph ph-warning"></i> Voice Chat Setup Required</h2>
-                    <button class="close-btn" data-close><i class="ph ph-x"></i></button>
+                    <button class="close-btn" data-close aria-label="Close voice chat setup dialog" title="Close voice chat setup dialog"><i class="ph ph-x"></i></button>
                 </div>
                 <div class="modal-body">
                     <p>Voice chat requires accepting the server's security certificate.</p>
@@ -293,23 +462,30 @@ async _attemptReconnect() {
                     </ol>
                 </div>
                 <div class="modal-actions">
-                    ${safeServerUrl ? `<a href="${safeServerUrl}/docs" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Open Server</a>` : ''}
+                    ${safeServerUrl ? `<a href="${safeServerUrl}/docs" target="_blank" rel="noopener noreferrer" class="btn btn-primary" aria-label="Open Server (opens in a new tab)">Open Server</a>` : ''}
                     <button class="btn btn-secondary" data-close>Close</button>
                 </div>
             </div>
         `;
-        document.body.appendChild(modal);
 
-        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.remove());
-        modal.querySelectorAll('[data-close]').forEach(btn => {
-            btn.addEventListener('click', () => modal.remove());
-        });
+        // Route both dismiss paths through the shared modal stack. openModal()
+        // lands focus on a real control and traps Tab inside the dialog;
+        // closeModal() returns focus to the voice control that opened it.
+        // Directly deleting the dialog used to remove the focused control and
+        // drop focus to <body> with no way for keyboard users to recover.
+        const close = () => closeModal('voice-cert-modal');
+        modal.querySelector('.modal-overlay').addEventListener('click', close);
+        modal.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', close));
+
+        openModal('voice-cert-modal');
     },
 
 _cleanup() {
         // Any pending "Connecting..." deadline belongs to the session being
         // torn down; leaving it armed would fire against the next join.
         this._clearConnectWatchdog();
+        this._resetVoiceDropAnnouncer();
+        if (typeof this._resetVoiceQualityAnnouncer === 'function') this._resetVoiceQualityAnnouncer();
 
         // Stop speaking detection
         if (this.speakingCheckInterval) {
@@ -378,6 +554,9 @@ _cleanup() {
         this._connectionQuality.clear();
         this._peerReconnectAttempts.clear();
         this._peerAudioElements.clear();
+        if (this._remoteSpeaking && typeof this._remoteSpeaking.clear === 'function') {
+            this._remoteSpeaking.clear();
+        }
 
         // Remove video elements
         document.getElementById('voice-video-local')?.remove();
@@ -520,6 +699,14 @@ _showRecordingIndicator() {
                 participants.parentNode.insertBefore(indicator, participants);
             }
         }
+        // "Recording" is a call-state status message: sighted users see it
+        // appear on this paint path. The indicator can come from the voice
+        // panel template or be created here, so attach live-region semantics
+        // to whichever node is mounted. Idempotent writes keep repeated
+        // recording frames from re-announcing.
+        if (indicator.getAttribute('role') !== 'status') indicator.setAttribute('role', 'status');
+        if (indicator.getAttribute('aria-live') !== 'polite') indicator.setAttribute('aria-live', 'polite');
+        if (indicator.getAttribute('aria-atomic') !== 'true') indicator.setAttribute('aria-atomic', 'true');
         indicator.classList.remove('hidden');
     }
     };

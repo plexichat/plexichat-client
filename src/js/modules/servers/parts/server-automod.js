@@ -15,8 +15,26 @@ import {
   escapeHtml,
   escapeAttribute,
 } from '../../../ui/sanitize.js';
+import {
+  validateAutomodTimeout,
+  AUTOMOD_TIMEOUT_DEFAULT,
+} from './validate-automod-timeout.js';
+import {
+  validateAutomodPriority,
+} from './validate-automod-priority.js';
+import {
+  clearFieldError,
+  flagFieldError,
+} from '../../../app/form-field-errors.js';
 
 // ==================== AutoMod Management ====================
+
+/** True when the user asked the OS to minimise non-essential motion. */
+function prefersReducedMotion() {
+    return typeof window !== 'undefined'
+        && typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
 
 let currentEditingRuleId = null;
 
@@ -40,7 +58,8 @@ async function loadServerAutomod(serverId) {
 
     const result = await PlexiAPI.getServerAutomodRules(serverId);
     if (result.error) {
-        rulesList.innerHTML = '<div class="error">Failed to load automod rules</div>';
+        rulesList.innerHTML = '<div class="error automod-rules-error" role="alert"><p>Failed to load automod rules</p><button type="button" class="btn btn-secondary automod-rules-retry" aria-label="Retry loading automod rules">Retry</button></div>';
+        rulesList.querySelector('.automod-rules-retry')?.addEventListener('click', () => { void loadServerAutomod(serverId); });
         return;
     }
 
@@ -56,7 +75,7 @@ function renderAutomodRules(serverId, rules) {
         return;
     }
     
-    let html = '<table class="settings-table"><thead><tr><th>Name</th><th>Type</th><th>Status</th><th>Actions</th></tr></thead><tbody>';
+    let html = '<table class="settings-table" aria-label="AutoMod rules"><thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead><tbody>';
     
     rules.forEach(rule => {
         html += `
@@ -151,6 +170,12 @@ function updateAutomodConfigVisibility(ruleType) {
 
 function resetAutomodEditor() {
     currentEditingRuleId = null;
+    // Clear the invalid state (aria-invalid, aria-describedby, correction
+    // listener and copy) as well as the visible text so a stale flag cannot
+    // survive an editor reset or an account switch.
+    clearFieldError('automod-rule-name', 'automod-rule-name-error');
+    clearFieldError('automod-rule-priority', 'automod-priority-error');
+    clearFieldError('automod-timeout-duration', 'automod-timeout-error');
     const title = document.getElementById('automod-editor-title');
     if (title) title.textContent = 'Create Rule';
     
@@ -385,15 +410,33 @@ async function editAutomodRule(serverId, ruleId) {
     }
     
     document.getElementById('automod-editor-section').classList.remove('hidden');
-    document.getElementById('automod-editor-section').scrollIntoView({ behavior: 'smooth' });
+    // A CSS @media rule cannot override a JS scroll behavior option. Fall
+    // back to an instant jump for reduced-motion users; everyone else keeps
+    // the smooth scroll.
+    const behavior = prefersReducedMotion() ? 'auto' : 'smooth';
+    document.getElementById('automod-editor-section').scrollIntoView({ behavior });
 }
 
 async function saveAutomodRule(serverId) {
+    // Keep the inline errors local to this save cycle so a stale message or
+    // invalid flag cannot survive an editor reset or an account switch (cloud
+    // settings are reloaded per account and the editor is rebuilt per modal
+    // open). Clear the full linked state, not just the visible copy.
+    clearFieldError('automod-rule-name', 'automod-rule-name-error');
+    clearFieldError('automod-rule-priority', 'automod-priority-error');
+    clearFieldError('automod-timeout-duration', 'automod-timeout-error');
+
     const name = document.getElementById('automod-rule-name').value.trim();
     const ruleType = document.getElementById('automod-rule-type').value;
     
     if (!name) {
-        window.showToast('Rule name is required', 'error');
+        // A toast alone left the offending control unflagged, unlinked and
+        // unfocused. Flag it through the shared helper (aria-invalid,
+        // aria-describedby, announcement, focus and clear-on-correction) and
+        // keep the toast copy unchanged for parity.
+        const message = 'Rule name is required';
+        flagFieldError('automod-rule-name', 'automod-rule-name-error', message);
+        window.showToast(message, 'error');
         return;
     }
     
@@ -537,6 +580,28 @@ async function saveAutomodRule(serverId) {
         config.severity = document.getElementById('automod-rule-severity').value;
     }
     
+    // The "Timeout User" action advertises a minimum of 60 seconds, but the
+    // old `parseInt(value) || 300` path sent sub-60 / negative / fractional /
+    // non-numeric values (or silently coerced them to 300) with no feedback.
+    // Validate once up front so a bad value stops the save with an inline error.
+    let timeoutDuration = AUTOMOD_TIMEOUT_DEFAULT;
+    if (document.querySelector('.automod-action-check[value="timeout_user"]')?.checked) {
+        const timeoutValidation = validateAutomodTimeout(
+            document.getElementById('automod-timeout-duration')?.value,
+        );
+        if (!timeoutValidation.ok) {
+            // Link the inline reason to the duration field, flag it, announce
+            // it and focus it so keyboard users land on what must be fixed.
+            flagFieldError(
+                'automod-timeout-duration',
+                'automod-timeout-error',
+                timeoutValidation.error,
+            );
+            return;
+        }
+        timeoutDuration = timeoutValidation.value;
+    }
+
     const actions = Array.from(document.querySelectorAll('.automod-action-check:checked')).map(cb => {
         const action = {
             action_type: cb.value,
@@ -544,9 +609,8 @@ async function saveAutomodRule(serverId) {
         };
         
         if (cb.value === 'timeout_user') {
-            const duration = parseInt(document.getElementById('automod-timeout-duration')?.value) || 300;
             const reason = document.getElementById('automod-timeout-reason')?.value || '';
-            action.duration_seconds = duration;
+            action.duration_seconds = timeoutDuration;
             action.reason = reason;
         }
         
@@ -554,14 +618,30 @@ async function saveAutomodRule(serverId) {
     });
 
     const appliedRoles = Array.from(document.querySelectorAll('.automod-role-check:checked')).map(cb => cb.value);
-    
+
+    // Priority used `parseInt(value) || 0`: fractional values were truncated,
+    // negatives / out-of-range values were sent unchanged and non-numeric input
+    // was silently coerced to 0 with no inline feedback. Validate it the same
+    // way as the other numeric fields so a bad value stops the save.
+    const priorityValidation = validateAutomodPriority(
+        document.getElementById('automod-rule-priority')?.value,
+    );
+    if (!priorityValidation.ok) {
+        flagFieldError(
+            'automod-rule-priority',
+            'automod-priority-error',
+            priorityValidation.error,
+        );
+        return;
+    }
+
     const data = {
         name,
         rule_type: ruleType,
         config,
         actions,
         applied_roles: appliedRoles,
-        priority: parseInt(document.getElementById('automod-rule-priority').value) || 0,
+        priority: priorityValidation.value,
         enabled: document.getElementById('automod-rule-enabled').checked,
         check_all: document.getElementById('automod-rule-check-all').checked
     };

@@ -27,6 +27,7 @@ import {
     isLinkedWorkbookId,
 } from './sheet-coords.js';
 import { installRender } from './local-viewer/render.js';
+import { installSelectionDrag } from './local-viewer/selection-drag.js';
 import { installEditing } from './local-viewer/editing.js';
 import { installFill } from './local-viewer/fill.js';
 import { installPersistence } from './local-viewer/persistence.js';
@@ -65,6 +66,7 @@ export function mountLocalPlexisum(container, {
 
     const runtime = new ClientFormulaRuntime(state.cells);
     const cellEls = new Map(); // numeric key -> <td>
+    let disposeErrorTooltips = null;
 
     // ── draft auto-save (survive reload) ──────────────────────────────────
     const linkedToServer = isLinkedWorkbookId(handle.workbook.id);
@@ -198,8 +200,14 @@ export function mountLocalPlexisum(container, {
 
     const gridWrap = document.createElement('div');
     gridWrap.className = 'plexisum-local-grid';
+    // The grid is a height-bounded scroll viewport (overflow:auto; max-height:70vh).
+    // Off-screen rows are reachable only by scrolling, so make the region
+    // keyboard-focusable and give it an accessible name for assistive tech.
+    gridWrap.setAttribute('tabindex', '0');
+    gridWrap.setAttribute('role', 'region');
+    gridWrap.setAttribute('aria-label', 'Spreadsheet grid');
     root.appendChild(gridWrap);
-    gridWrap.addEventListener('scroll', () => api.positionFillHandle());
+    // Fill-handle scroll listener now lives in installRender(), coalesced.
 
     // Fill-drag handle anchored to the selection's bottom-right corner. It is
     // (re)created inside buildGrid because setting gridWrap.innerHTML destroys
@@ -252,6 +260,26 @@ export function mountLocalPlexisum(container, {
 
     
 
+    // Mutable state shared by every phase module. Declared before the
+    // keyboard and drag listeners so installSelectionDrag() captures the
+    // very same objects without a temporal-dead-zone reference.
+    const live = {
+        activeEdit: null,
+        selectedKeys: new Set(),
+        fillTargetKeys: new Set(),
+        dragState: null,
+        suppressClick: false,
+        fillDrag: null,
+        fillHandle: null,
+        saveTimer: null,
+        syncing: false,
+    };
+
+    // Composition root: the phase modules receive this context instead of
+    // closing over the mount scope, so each phase lives in its own file.
+    const api = {};
+    api.announce = (message, tone) => announcer.announce(message, tone);
+
     // ── keyboard navigation (selection moves when not editing) ───────────
     root.addEventListener('keydown', (event) => {
         const target = event.target;
@@ -283,32 +311,18 @@ export function mountLocalPlexisum(container, {
         } else if (key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
             event.preventDefault(); api.startEditing(row, column, key);
         }
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(key)) {
+            disposeErrorTooltips?.showSelected?.();
+        }
     });
 
     // Cell selection via event delegation (one listener, not 26k): mousedown
     // starts the range, mousemove extends it while dragging, mouseup finishes
     // it, and the follow-up click is swallowed so it cannot collapse the range.
-    gridWrap.addEventListener('mousedown', (event) => {
-        if (event.button !== 0) return;
-        if (live.activeEdit) api.finishEdit(true, null);
-        const position = api.cellFromEvent(event);
-        if (!position) return;
-        api.selectCell(position.row, position.col, { extend: event.shiftKey });
-        live.dragState = { startX: event.clientX, startY: event.clientY, moved: false };
-        root.focus();
-    });
-    document.addEventListener('mousemove', (event) => {
-        if (!live.dragState) return;
-        const moved = Math.abs(event.clientX - live.dragState.startX) + Math.abs(event.clientY - live.dragState.startY) > 3;
-        if (!live.dragState.moved && !moved) return;
-        live.dragState.moved = true;
-        const position = api.cellFromEvent(event);
-        if (position) api.selectCell(position.row, position.col, { extend: true });
-    });
-    document.addEventListener('mouseup', () => {
-        if (!live.dragState) return;
-        live.suppressClick = live.dragState.moved;
-        live.dragState = null;
+    // The drag-extend burst is coalesced to one selection paint per frame.
+    const disposeDrag = installSelectionDrag({
+        api, live, gridWrap, root,
+        showSelected: () => disposeErrorTooltips?.showSelected?.(),
     });
     gridWrap.addEventListener('click', (event) => {
         if (live.suppressClick) {
@@ -319,6 +333,7 @@ export function mountLocalPlexisum(container, {
         if (!td) return;
         const { row, col } = decodeCellKey(Number(td.dataset.cell));
         api.selectCell(row, col);
+        disposeErrorTooltips?.showSelected?.();
         root.focus();
     });
     gridWrap.addEventListener('dblclick', (event) => {
@@ -340,23 +355,8 @@ export function mountLocalPlexisum(container, {
 
     
 
-    // Mutable state shared by every phase module.
-    const live = {
-        activeEdit: null,
-        selectedKeys: new Set(),
-        fillTargetKeys: new Set(),
-        dragState: null,
-        suppressClick: false,
-        fillDrag: null,
-        fillHandle: null,
-        saveTimer: null,
-        syncing: false,
-    };
-
     // Composition root: the phase modules receive this context instead of
     // closing over the mount scope, so each phase lives in its own file.
-    const api = {};
-    api.announce = (message, tone) => announcer.announce(message, tone);
     const ctx = {
         container,
         handle,
@@ -394,9 +394,10 @@ export function mountLocalPlexisum(container, {
 
     // Formula error tooltips: hovering (or focusing) a cell that evaluates to
     // #REF!/#VALUE!/#DIV/0! explains the error and offers jump-to-cause links.
-    const disposeErrorTooltips = attachFormulaErrorTooltips(gridWrap, {
+    disposeErrorTooltips = attachFormulaErrorTooltips(gridWrap, {
         cells: state.cells,
         keyFor: (row, column) => cellKey(row, column),
+        getSelectedCell: () => cellEls.get(cellKey(state.selected.row, state.selected.column)),
         onJump: (cause) => {
             if (cause.row == null || cause.column == null) return;
             api.selectCell(cause.row, cause.column);
@@ -412,6 +413,7 @@ export function mountLocalPlexisum(container, {
     return {
         dispose() {
             state.disposed = true;
+            disposeDrag();
             live.activeEdit = null;
             // Flush any pending draft write immediately so the final keystroke
             // survives navigation (pagehide also covers the unload path). The

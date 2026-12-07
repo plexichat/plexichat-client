@@ -16,7 +16,16 @@
     width: min(400px, calc(100vw - 32px));
     max-width: 400px;
     padding: 0;
-    overflow: hidden;
+
+    /* The base .modal-content caps this card at 90vh (and the mobile
+       override at calc(100dvh - 32px)), but `overflow: hidden` here
+       silently clipped longer profiles -- dynamic badges, status and
+       actions -- with no way to reach them. Keep the horizontal clip so
+       the banner stays inside the rounded corners, and let the bounded
+       box scroll vertically. `auto` draws no bar while the content fits
+       (short-content appearance is unchanged) and keeps focus scrolling
+       working for controls below the fold. */
+    overflow: hidden auto;
     border-radius: var(--radius-lg);
 }
 
@@ -73,7 +82,7 @@
 .profile-banner {
     width: 100%;
     height: 100px;
-    background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 60%, #000));
+    background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 60%, var(--color-primary-contrast)));
     position: relative;
 }
 
@@ -104,9 +113,32 @@
 .profile-avatar .avatar-initials {
     font-size: 2.25rem;
     font-weight: 700;
-    color: white;
+    color: var(--color-primary-contrast);
     line-height: 1;
     text-transform: uppercase;
+}
+
+/* Per-user profile accent: a ring around the modal avatar only. The custom
+   property is written by profile-accent.js from a validated #RRGGBB value, so
+   this rule never receives raw user CSS. Unset profiles simply lack the class
+   and keep the avatar's existing border/shadow untouched. */
+.profile-avatar.profile-accent-ring {
+    outline: 3px solid var(--profile-accent);
+    outline-offset: 3px;
+}
+
+/* Edit-profile accent control: native colour swatch next to a reset button. */
+.profile-accent-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.profile-accent-input {
+    width: 48px;
+    height: 36px;
+    padding: 2px;
+    cursor: pointer;
 }
 
 .profile-presence-dot {
@@ -126,6 +158,61 @@
 .profile-presence-dot.offline { background: var(--text-muted); }
 .profile-presence-dot.invisible { background: var(--text-muted); }
 
+/* WCAG 1.4.1 - the profile avatar dot used to encode online / idle / dnd /
+   offline / invisible purely through its background colour (green/yellow/
+   red/grey), and offline and invisible even shared the same grey. Overlay a
+   surface-coloured glyph so the states stay distinct in greyscale / for a
+   colour-blind user. --bg-secondary matches the dot's halo. The colour tokens
+   above are untouched; this only adds a shape cue, mirroring the avatar
+   `.presence-dot` rules. Keeping the cue in ::after lets it survive the
+   per-state `background` shorthands above. */
+.profile-presence-dot::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: transparent;
+}
+
+/* Idle: a crescent notch cut from the upper-left of the fill. */
+.profile-presence-dot.idle::after {
+    inset: 2px 6px 6px 2px;
+    background: var(--bg-secondary);
+}
+
+/* Do not disturb: a horizontal bar, the universal "busy" mark. */
+.profile-presence-dot.dnd::after {
+    inset: 6px 0;
+    border-radius: 0;
+    background: var(--bg-secondary);
+}
+
+/* Offline / invisible: a hollow ring instead of a solid disc. */
+.profile-presence-dot.offline::after,
+.profile-presence-dot.invisible::after {
+    background: var(--bg-secondary);
+    box-shadow: inset 0 0 0 4px var(--text-muted);
+}
+
+/* Windows High Contrast / `forced-colors: active`: the dot's halo border and
+   fill both collapse to the system Canvas colour, so the indicator vanishes
+   and every state looks identical. Map each state to the same distinct system
+   colours used by the member-list dots and give the halo a CanvasText edge so
+   the dot stays visible; normal theming is untouched. */
+@media (forced-colors: active) {
+    .profile-presence-dot {
+        border-color: CanvasText;
+        background: Canvas;
+    }
+
+    .profile-presence-dot.online { background: Highlight; }
+    .profile-presence-dot.idle { background: LinkText; }
+    .profile-presence-dot.dnd { background: ButtonText; }
+
+    .profile-presence-dot.offline,
+    .profile-presence-dot.invisible { background: GrayText; }
+}
+
 /* ==================== Profile Info ==================== */
 .profile-info {
     padding: 16px 24px 8px;
@@ -138,6 +225,20 @@
     color: var(--text-primary);
     margin: 0 0 4px;
     word-break: break-all;
+}
+
+.profile-pronouns {
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+    display: block;
+    margin-bottom: 4px;
+    overflow-wrap: break-word;
+}
+
+/* Unset pronouns (or a profile the visibility projection withholds them
+   from) leave no gap in the card. */
+.profile-pronouns.hidden {
+    display: none;
 }
 
 .profile-user-id {
@@ -155,6 +256,14 @@
     background: var(--bg-tertiary);
     border-radius: var(--radius);
     display: inline-block;
+
+    /* Custom status text is user-supplied (up to the 128-char field cap) and
+       may be one unbroken token. The profile card clips horizontally to keep
+       the banner inside its rounded corners, so an uncapped pill was cut
+       mid-word at both edges with no ellipsis and no way to read the tail.
+       Cap the pill at the content width and let long tokens break. */
+    max-width: 100%;
+    overflow-wrap: anywhere;
 }
 
 .profile-status.online { color: var(--success); }
@@ -194,6 +303,17 @@
     transform: translateY(-1px);
 }
 
+/* UI-169: tier-limit .profile-badge is a keyboard-focusable custom control
+   (role=button / tabindex=0 in members.js). The :hover cue above is pointer-
+   only; draw the shared token-backed, layout-neutral ring on keyboard focus.
+   The forced-colors global :focus-visible rule (CanvasText !important) still
+   wins once box-shadows are stripped. */
+.profile-badge:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
+
 .badge-icon {
     font-size: var(--text-sm);
 }
@@ -218,6 +338,18 @@
     -webkit-text-fill-color: transparent;
     background-clip: text;
     font-weight: 600;
+}
+
+/* Windows High Contrast / `forced-colors: active`: this badge label is a
+   gradient clipped to the glyphs with a transparent text fill. forced-colors
+   drops background images, leaving Canvas-on-Canvas and an invisible label.
+   Restore solid system text ink; the normal gradient above is untouched. */
+@media (forced-colors: active) {
+    .profile-badge[title*="Alpha"] .badge-name {
+        background: none;
+        -webkit-text-fill-color: CanvasText;
+        color: CanvasText;
+    }
 }
 
 @keyframes pulse-glow {
@@ -298,6 +430,59 @@
     border-radius: var(--radius);
 }
 
+/* ==================== Private Note (viewer-only) ==================== */
+.profile-private-note {
+    width: 100%;
+    padding: 12px 24px 16px;
+    border-top: 1px solid var(--border);
+    text-align: left;
+}
+
+.profile-private-note-title {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 0 0 2px;
+}
+
+.profile-private-note-hint {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    margin: 0 0 8px;
+}
+
+.profile-private-note-saved {
+    font-size: var(--text-sm);
+    color: var(--text-primary);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    margin: 0 0 8px;
+}
+
+.profile-private-note-saved.is-empty {
+    color: var(--text-muted);
+    font-style: italic;
+}
+
+.profile-private-note-input {
+    width: 100%;
+    resize: vertical;
+    margin: 0 0 8px;
+}
+
+.profile-private-note-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.profile-private-note-status {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    min-height: 1em;
+    margin: 8px 0 0;
+}
+
 
 /* ==================== Enhanced Badge Styling ==================== */
 
@@ -360,6 +545,12 @@
     padding: 8px 0;
     max-height: 300px;
     overflow-y: auto;
+
+    /* Reserve the 6px custom-scrollbar gutter up front. With zero horizontal
+       padding the bar would otherwise paint over right-edge row content on
+       overlay-scrollbar platforms, or pop in on first overflow and shift every
+       right-aligned limit value 6px on classic-scrollbar platforms. */
+    scrollbar-gutter: stable;
 }
 
 .tier-limit-row {
@@ -405,4 +596,18 @@
 
 .tier-limits-list::-webkit-scrollbar-thumb:hover {
     background: var(--text-muted);
+}
+
+/* The friends profile UI emits this state as `profile-status invisible`
+   (src/js/friends/lists/render-safety.js whitelists `invisible` and
+   formatStatusText() renders the label "Invisible"). The committed cascade
+   styled only the online / idle / dnd states, so this one fell back to the
+   bare base ink. Worse, the shared `.invisible { visibility: hidden; }`
+   helper is imported AFTER this file, so the label vanished entirely. Keep
+   the label visible and use the same muted ink as the offline/invisible
+   presence dot. Only this state is touched: sibling status rules and the
+   base pill are unchanged. */
+.profile-status.invisible {
+    visibility: visible;
+    color: var(--text-muted);
 }

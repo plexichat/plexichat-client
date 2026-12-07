@@ -1,5 +1,6 @@
 
 import { escapeAttribute, escapeHtml } from '../ui/sanitize.js';
+import { openModal, closeModal } from '../ui/modal.js';
 
 // Preset keys, names and descriptions are server-controlled and are rendered
 // into the innerHTML template below. Use the statically imported escapers,
@@ -22,9 +23,9 @@ export async function showOnboardingPresets(serverId) {
         modal.className = 'modal';
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content modal-large" role="dialog" aria-modal="true">
+            <div class="modal-content modal-large" role="dialog" aria-modal="true" aria-labelledby="onboarding-presets-modal-title">
                 <div class="modal-header">
-                    <h2><i class="ph ph-target"></i> Onboarding Presets</h2>
+                    <h2 id="onboarding-presets-modal-title"><i class="ph ph-target"></i> Onboarding Presets</h2>
                     <button class="icon-btn" data-close aria-label="Close">&times;</button>
                 </div>
                 <div class="modal-body">
@@ -34,8 +35,46 @@ export async function showOnboardingPresets(serverId) {
             </div>
         `;
         document.body.appendChild(modal);
-        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
-        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => modal.classList.add('hidden')));
+
+        // The dialog is routed through the shared openModal/closeModal stack,
+        // which captures/restores the opener and owns Escape and Tab
+        // containment. `_focusFirst` stays as a small local helper so focus
+        // lands on a real control (not the modal wrapper) on every open.
+        const FOCUSABLE_SELECTOR = [
+            'a[href]',
+            'button:not([disabled])',
+            'input:not([disabled]):not([type="hidden"])',
+            'select:not([disabled])',
+            'textarea:not([disabled])',
+            '[tabindex]:not([tabindex="-1"])',
+        ].join(', ');
+        modal._focusFirst = () => {
+            const target = Array.from(modal.querySelectorAll(FOCUSABLE_SELECTOR)).find(
+                (el) => !el.disabled
+                    && el.getAttribute('aria-hidden') !== 'true'
+                    && !el.closest('[hidden]')
+                    && !el.closest('[aria-hidden="true"]'),
+            ) || modal;
+            if (typeof target.focus === 'function') target.focus();
+        };
+        const close = () => closeModal('onboarding-presets-modal');
+        modal._close = close;
+
+        // Escape is the standard dismissal key for a role="dialog". Once
+        // setupModalCloseHandlers() has run (the normal app path), the central
+        // listener owns Escape for the topmost stacked dialog, so defer to it.
+        // This local listener remains active only for hosts/tests that open the
+        // dialog without the central handlers, keeping Escape dismissal there.
+        document.addEventListener('keydown', (e) => {
+            if (document.documentElement.dataset.modalCloseHandlersBound === 'true') return;
+            if (e.key !== 'Escape') return;
+            if (modal.classList.contains('hidden')) return;
+            e.preventDefault();
+            close();
+        });
+
+        modal.querySelector('.modal-overlay').addEventListener('click', close);
+        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
     }
 
     const presetIcons = {
@@ -44,14 +83,25 @@ export async function showOnboardingPresets(serverId) {
     };
 
     const grid = modal.querySelector('#onboarding-presets-grid');
-    grid.innerHTML = presets.map(preset => `
-        <div class="feature-preset-card" data-preset="${escapeAttribute(preset.key || preset)}">
-            <div class="feature-preset-icon">${presetIcons[preset.key || preset] || '<i class="ph ph-target"></i>'}</div>
+    grid.innerHTML = presets.map(preset => {
+        // `preset.key` is server-controlled. A bare lookup on the icon map
+        // resolves inherited keys (`__proto__`, `constructor`, or any key a
+        // prototype-pollution gadget planted on Object.prototype), which would
+        // interpolate an arbitrary value as live markup. Only the five known,
+        // developer-authored icons may ever reach this innerHTML position.
+        const key = preset.key || preset;
+        const icon = typeof key === 'string' && Object.prototype.hasOwnProperty.call(presetIcons, key)
+            ? presetIcons[key]
+            : '<i class="ph ph-target"></i>';
+        return `
+        <div class="feature-preset-card" data-preset="${escapeAttribute(key)}">
+            <div class="feature-preset-icon">${icon}</div>
             <div class="feature-preset-name">${escapeHtml(preset.name || preset.key || preset)}</div>
             <div class="feature-preset-desc">${escapeHtml(preset.description || 'Quick setup for your server')}</div>
             <button class="btn btn-primary btn-sm feature-apply-preset-btn" data-preset="${escapeAttribute(preset.key || preset)}" aria-label="Apply ${escapeAttribute(preset.name || preset.key || preset)} preset">Apply</button>
         </div>
-    `).join('');
+        `;
+    }).join('');
 
     grid.querySelectorAll('.feature-apply-preset-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
@@ -63,10 +113,11 @@ export async function showOnboardingPresets(serverId) {
                 window.showToast('Failed: ' + result.error.message, 'error');
             } else {
                 window.showToast('Preset applied!', 'success');
-                modal.classList.add('hidden');
+                modal._close();
             }
         });
     });
 
-    modal.classList.remove('hidden');
+    openModal('onboarding-presets-modal');
+    modal._focusFirst();
 }

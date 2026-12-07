@@ -1,4 +1,4 @@
-import { createEditor as createEditorModule, getContent as getContentModule, onHistoryChange as onHistoryChangeModule, onChange as onChangeModule, setTheme as setThemeModule, getCursorPosition as getCursorPositionModule, undo as undoModule, redo as redoModule, canUndo as canUndoModule, canRedo as canRedoModule, applyRemoteOp as applyRemoteOpModule, applyRemoteContent as applyRemoteContentModule, setRemoteCursor as setRemoteCursorModule, clearRemoteCursor as clearRemoteCursorModule, lineChToOffset as lineChToOffsetModule, destroy as destroyEditorModule } from './plexiscript/editor.js';
+import { createEditor as createEditorModule, getContent as getContentModule, onHistoryChange as onHistoryChangeModule, onChange as onChangeModule, setTheme as setThemeModule, getCursorPosition as getCursorPositionModule, undo as undoModule, redo as redoModule, canUndo as canUndoModule, canRedo as canRedoModule, applyRemoteOp as applyRemoteOpModule, applyRemoteContent as applyRemoteContentModule, setRemoteCursor as setRemoteCursorModule, clearRemoteCursor as clearRemoteCursorModule, lineChToOffset as lineChToOffsetModule, destroy as destroyEditorModule, REMOTE_CURSOR_CAP } from './plexiscript/editor.js';
 import { createIcons } from './plexiscript/icons.js';
 import { createMinimap } from './plexiscript/minimap.js';
 import { createToolbar } from './plexiscript/toolbar.js';
@@ -11,6 +11,7 @@ import { createFindReplace } from './plexiscript/findreplace.js';
 import { createQuickOpen } from './plexiscript/quick-open.js';
 import { createPersist } from './plexiscript/persist.js';
 import { createLifecycle } from './plexiscript/lifecycle.js';
+import { createScrollRefresher } from './plexiscript/scroll-refresh.js';
 import { diffReplaceOp } from './plexiscript/vcs.js';
 // Deep feature factories. These were authored as self-contained modules but
 // were never registered in this entry point, leaving their features unreachable
@@ -24,6 +25,13 @@ import { createDebugWorkbench } from './plexiscript/debug-workbench.js';
 import { createQuickOpenPalette } from './plexiscript/quick-open-palette.js';
 import { createIntellisenseUX } from './plexiscript/intellisense-ux.js';
 import { createVcsWorkbench } from './plexiscript/vcs-workbench.js';
+// Status-bar fields (notably the server-controlled artifact title) are
+// interpolated into innerHTML. Escape them with the canonical static helper:
+// the writable `window.escapeHtml` bridge can be replaced by a page script or
+// DOM-clobbering gadget, which used to turn the title into stored-XSS markup.
+import { escapeHtml } from './ui/sanitize.js';
+import { syncPresenceBadge } from './plexiscript/presence-badge-live-aria.js';
+import { syncStatusBarCounts } from './plexiscript/status-bar-count-aria.js';
 
 /**
  * Plexiscript Code Editor Artifact
@@ -162,13 +170,7 @@ var PlexiscriptManager = (function () {
   }
 
   function escapeHtmlText(text) {
-    if (typeof window.escapeHtml === "function") return window.escapeHtml(text);
-    return String(text == null ? "" : text)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
+    return escapeHtml(text);
   }
 
   function currentUserId() {
@@ -297,6 +299,14 @@ var PlexiscriptManager = (function () {
     });
     state.editor = view;
 
+    // Scroll bursts fire far above the paint rate. Each refresh rewrites the
+    // status bar (innerHTML) and the minimap viewport (layout reads + style
+    // writes), so coalesce both scroll listeners into one animation frame.
+    var scheduleEditorScrollRefresh = createScrollRefresher(function () {
+      updateCursorPosition();
+      updateMinimapViewport();
+    });
+
     onHistoryChangeModule(function () {
       state.dirty = true;
       updateUndoButtons();
@@ -370,11 +380,11 @@ var PlexiscriptManager = (function () {
         var line = view.state.doc.lineAt(lineBlock.from).number;
         __ctx.toggleBreakpointAtLine(line);
       });
-      view.dom.addEventListener("scroll", updateCursorPosition);
+      view.dom.addEventListener("scroll", scheduleEditorScrollRefresh);
     }
 
     if (view && view.scrollDOM) {
-      view.scrollDOM.addEventListener("scroll", updateMinimapViewport);
+      view.scrollDOM.addEventListener("scroll", scheduleEditorScrollRefresh);
     }
     renderMinimap();
     wireMinimapInteraction();
@@ -427,12 +437,18 @@ var PlexiscriptManager = (function () {
     var lines = (text || "").split("\n").length;
     var size = new Blob([text || ""]).size;
     var sizeKB = (size / 1024).toFixed(1);
-    statusEl.innerHTML =
-      '<span><i class="ph ph-file-code"></i> ' + escapeHtmlText(state.filename) + '</span>' +
-      '<span><i class="ph ph-code"></i> ' + escapeHtmlText(state.language) + '</span>' +
-      '<span><i class="ph ph-cursor"></i> Ln ' + state.currentLine + ', Col ' + state.currentCol + '</span>' +
-      '<span><i class="ph ph-text-align-left"></i> ' + lines + ' lines</span>' +
-      '<span><i class="ph ph-database"></i> ' + sizeKB + ' KB</span>';
+    // Paint the retained status strip through one helper so the cursor,
+    // line and size counters keep their status names/live semantics on every
+    // rebuild (cursor moves, edits, file switches, reopen -- see
+    // status-bar-count-aria.js for the rationale).
+    syncStatusBarCounts(statusEl, {
+      filename: escapeHtmlText(state.filename),
+      language: escapeHtmlText(state.language),
+      line: state.currentLine,
+      col: state.currentCol,
+      lines: lines,
+      sizeKB: sizeKB,
+    });
   }
 
 
@@ -643,7 +659,7 @@ var PlexiscriptManager = (function () {
     }
 
     document.body.innerHTML =
-      '<div style="display:flex;flex-direction:column;height:100vh;background:#0b0f19;">' +
+      '<div role="main" style="display:flex;flex-direction:column;height:100vh;height:100dvh;background:#0b0f19;">' +
         buildToolbarHtml() +
         '<div style="flex:1;display:flex;min-height:0;" id="' + MODAL_ID + '-container"></div>' +
         '<div class="plexiscript-statusbar" id="' + MODAL_ID + '-status">' +
@@ -748,7 +764,7 @@ var PlexiscriptManager = (function () {
     }
     var names = [];
     state.remotePeers.forEach(function (p) { names.push(p.name); });
-    badge.textContent = count + " editing: " + names.slice(0, 3).join(", ") + (names.length > 3 ? "…" : "");
+    syncPresenceBadge(badge, count, names);
   }
 
   function flashRemoteEditBadge() {
@@ -803,8 +819,25 @@ var PlexiscriptManager = (function () {
       if (String(actorId) === currentUserId()) return;
       if (op.cursor && op.cursor.line != null) {
         var pos = lineChToOffsetModule(op.cursor.line, op.cursor.ch);
-        state.remotePeers.set(String(actorId), { name: op.name || "User", ts: Date.now() });
-        setRemoteCursorModule(actorId, op.name || "User", pos);
+        var peerId = String(actorId);
+        var peerName = String(op.name || "User").slice(0, 40);
+        // Presence arrives over the gateway with an arbitrary actor id. Keep
+        // the peer set bounded: a flood of unique ids used to grow this map
+        // (and the editor's cursor map) without limit. Evict the stalest peer
+        // before inserting a new one at the cap, and clear its cursor too so
+        // no decoration is left behind for a peer we dropped.
+        while (state.remotePeers.size >= REMOTE_CURSOR_CAP && !state.remotePeers.has(peerId)) {
+          var stalestId = null;
+          var stalestTs = Infinity;
+          state.remotePeers.forEach(function (p, id) {
+            if (p.ts < stalestTs) { stalestTs = p.ts; stalestId = id; }
+          });
+          if (stalestId === null) break;
+          state.remotePeers.delete(stalestId);
+          clearRemoteCursorModule(stalestId);
+        }
+        state.remotePeers.set(peerId, { name: peerName, ts: Date.now() });
+        setRemoteCursorModule(peerId, peerName, pos);
         renderPresenceBadge();
       }
     }

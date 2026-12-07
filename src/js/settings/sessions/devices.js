@@ -47,12 +47,12 @@ export async function loadDevices() {
         container.addEventListener('click', (event) => {
             const rename = event.target.closest('.rename-device-btn');
             if (rename) {
-                renameDevice(rename.dataset.deviceId, rename.dataset.deviceName || '');
+                renameDevice(rename.dataset.deviceId, rename.dataset.deviceName || '', rename);
                 return;
             }
             const revoke = event.target.closest('.revoke-device-btn');
             if (revoke) {
-                revokeDevice(revoke.dataset.deviceId);
+                revokeDevice(revoke.dataset.deviceId, revoke);
             }
         });
         container.dataset.deviceHandlerBound = 'true';
@@ -97,20 +97,43 @@ export async function loadDevices() {
  * @export
  * @name renameDevice
  */
-export async function renameDevice(deviceId, currentName) {
+export async function renameDevice(deviceId, currentName, sourceBtn = null) {
+    const btn = sourceBtn || Array.from(document.querySelectorAll('.rename-device-btn'))
+        .find((b) => String(b.dataset.deviceId) === String(deviceId));
+    // A second click while a rename is in flight must not issue another write.
+    if (btn?.disabled) return;
     const name = prompt('Device name:', currentName || '');
     if (name === null) return;
     const trimmed = name.trim();
     if (!trimmed || trimmed === currentName) return;
 
-    const result = await PlexiAPI.renameDevice(deviceId, trimmed);
-    if (result && result.error) {
-        window.showToast('Failed to rename device: ' + result.error.message, 'error');
-        return;
+    // Disable the control and announce the pending save for the whole round-trip
+    // so an impatient double-click cannot fire a second PATCH /auth/devices.
+    if (btn) {
+        btn.disabled = true;
+        btn.setAttribute('aria-busy', 'true');
     }
 
-    window.showToast('Device renamed.', 'success');
-    await loadDevices();
+    try {
+        const result = await PlexiAPI.renameDevice(deviceId, trimmed);
+        if (result && result.error) {
+            window.showToast('Failed to rename device: ' + result.error.message, 'error');
+            return;
+        }
+
+        window.showToast('Device renamed.', 'success');
+        await loadDevices();
+    } catch (err) {
+        // PlexiAPI.request throws on a fetch failure (it only resolves with
+        // `{error}` for HTTP responses). Without this catch a dropped rename
+        // was silently swallowed: no toast and no explanation at all.
+        window.showToast('Failed to rename device: ' + (err?.message || 'network error'), 'error');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.removeAttribute('aria-busy');
+        }
+    }
 }
 
 /**
@@ -120,17 +143,67 @@ export async function renameDevice(deviceId, currentName) {
  * @export
  * @name revokeDevice
  */
-export async function revokeDevice(deviceId) {
+export async function revokeDevice(deviceId, sourceBtn = null) {
     if (!confirm('Forget this device? Every session created from it is revoked and it stops skipping two-factor prompts.')) return;
 
-    const result = await PlexiAPI.revokeDevice(deviceId);
-    if (result && result.error) {
-        window.showToast('Failed to forget device: ' + result.error.message, 'error');
-        return;
+    // The rebuild in loadDevices() detaches the clicked Forget button. If it
+    // held focus, remember its slot so focus can land on a live control
+    // afterwards instead of falling to <body>.
+    const btn = sourceBtn || Array.from(document.querySelectorAll('.revoke-device-btn'))
+        .find((b) => String(b.dataset.deviceId) === String(deviceId));
+    // Guard against a double click while the delete is still in flight.
+    if (btn?.disabled) return;
+
+    // The rebuild in loadDevices() detaches the clicked Forget button. If it
+    // held focus, remember its slot so focus can land on a live control
+    // afterwards instead of falling to <body>.
+    const hadFocus = btn ? document.activeElement === btn : false;
+    const row = btn?.closest('.device-item');
+    const list = document.getElementById('devices-list');
+    const slot = row && list
+        ? Array.prototype.indexOf.call(list.querySelectorAll('.device-item'), row)
+        : -1;
+
+    // Keep the button disabled and busy until the write settles; otherwise a
+    // second click can schedule two revokes of the same device.
+    if (btn) {
+        btn.disabled = true;
+        btn.setAttribute('aria-busy', 'true');
     }
 
-    window.showToast('Device forgotten.', 'success');
-    await loadDevices();
+    try {
+        const result = await PlexiAPI.revokeDevice(deviceId);
+        if (result && result.error) {
+            window.showToast('Failed to forget device: ' + result.error.message, 'error');
+            return;
+        }
+
+        window.showToast('Device forgotten.', 'success');
+        await loadDevices();
+
+        if (hadFocus && list) {
+            const rows = list.querySelectorAll('.device-item');
+            const nextRow = rows[Math.min(Math.max(slot, 0), rows.length - 1)];
+            const nextBtn = nextRow && nextRow.querySelector('.revoke-device-btn');
+            if (nextBtn) {
+                nextBtn.focus();
+            } else {
+                // No rows left: keep a focus stop in the list so the keyboard
+                // user is not dumped on <body>.
+                if (!list.hasAttribute('tabindex')) list.setAttribute('tabindex', '-1');
+                list.focus();
+            }
+        }
+    } catch (err) {
+        // A fetch failure rejects instead of resolving to `{error}`; without
+        // this catch the Forget action failed with no feedback whatsoever.
+        window.showToast('Failed to forget device: ' + (err?.message || 'network error'), 'error');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.removeAttribute('aria-busy');
+        }
+    }
 }
 
 // Attach for backward compatibility with the other settings pages.

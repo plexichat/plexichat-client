@@ -266,8 +266,23 @@ var LiveUpdate = window.LiveUpdate || (function () {
         // Remove DOM nodes for the affected messages if we're viewing that channel.
         var activeChannelId = AppState.currentChannel && AppState.currentChannel.id;
         if (channelId && String(activeChannelId) === String(channelId) && typeof escapeCssSelector === 'function') {
+            // A bulk delete can carry an arbitrary number of ids. Running one
+            // full-document CSS-selector query per id made the DOM pass O(n)
+            // scans for a single event. Index the rendered rows with one query
+            // and resolve each id with an O(1) Map lookup instead. The index is
+            // built fresh from the CURRENT DOM on every event and never retained
+            // at module scope, so a channel/account switch can never leave a
+            // stale element from the previous view in the lookup. Keying on the
+            // raw attribute value preserves first-match semantics without
+            // interpolating untrusted ids into a selector at all.
+            var rowsById = new Map();
+            var rows = document.querySelectorAll('[data-message-id]');
+            for (var r = 0; r < rows.length; r++) {
+                var rowId = rows[r].getAttribute('data-message-id');
+                if (rowId !== null && !rowsById.has(rowId)) rowsById.set(rowId, rows[r]);
+            }
             for (var i = 0; i < ids.length; i++) {
-                var el = document.querySelector('[data-message-id="' + escapeCssSelector(ids[i]) + '"]');
+                var el = rowsById.get(String(ids[i]));
                 if (el) el.remove();
             }
         }
@@ -361,6 +376,20 @@ var LiveUpdate = window.LiveUpdate || (function () {
         if (!d) return;
         var serverId = safeStateKey(d.guild_id);
         if (serverId !== null) {
+            // Losing a role we held can revoke role-derived `server.manage`,
+            // which the Stash manager uses to authorize preview/download of
+            // server-scoped items. Drop cached signed capability URLs only
+            // when the deleted role was actually ours - role deletions for
+            // other members must not bust a still-valid cache.
+            var me = AppState.currentUser && AppState.currentUser.id;
+            var roster = AppState.members && AppState.members[serverId];
+            var mine = Array.isArray(roster) ? roster.find(function (m) {
+                return m && String(m.user_id || m.id) === String(me);
+            }) : null;
+            if (me != null && mine && Array.isArray(mine.roles)
+                && mine.roles.some(function (r) { return String(r) === String(d.role_id); })) {
+                try { globalThis.window?.invalidateStashCapability?.(); } catch { /* no Stash UI */ }
+            }
             AppState.roles = AppState.roles || {};
             var roles = AppState.roles[serverId] || [];
             commitCacheList(AppState.roles, serverId, roles.filter(function (r) { return String(r.id) !== String(d.role_id); }));

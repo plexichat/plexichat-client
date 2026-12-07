@@ -8,12 +8,18 @@
     top: -4px;
     right: -4px;
     background: var(--error);
-    color: white;
+
+    /* White on the dark-theme --error fill is only ~3.4:1 (fails AA for the
+       11px bold count), but the light theme deepens --error to a mid tone
+       where a fixed black ink drops to ~3.2:1. --bg-primary is the
+       theme-aware page ink: near-black on the dark fills (~6.1:1) and
+       near-white on the light fill (~6.0:1), clearing AA in both directions. */
+    color: var(--bg-primary);
     font-size: var(--text-2xs);
-    font-weight: 600;
+    font-weight: var(--weight-bold);
     min-width: 16px;
     height: 16px;
-    border-radius: 8px;
+    border-radius: var(--radius);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -23,9 +29,11 @@
 /* ==================== Unread Count Badge ==================== */
 .unread-count-badge {
     background: var(--accent);
-    color: white;
+    color: var(--color-primary-contrast);
     font-size: var(--text-2xs);
     font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: var(--leading-tight);
     padding: 2px 6px;
     border-radius: 10px;
     margin-left: auto;
@@ -52,7 +60,7 @@
     padding: 2px 6px;
     background: var(--warning);
     color: var(--bg-primary);
-    border-radius: 4px;
+    border-radius: var(--radius-sm, 4px);
     margin-left: 4px;
     font-weight: 600;
 }
@@ -76,6 +84,14 @@
 
 .status-disabled {
     color: var(--text-secondary);
+}
+
+/* The server bot list emits `.status-active` for enabled bots; without a rule
+   here that label fell back to body ink and ran together with the bot name.
+   Match `.status-enabled` so an active bot reads as a distinct status badge. */
+.status-active {
+    color: var(--success);
+    font-weight: 500;
 }
 
 /* ==================== Profile Badges ==================== */
@@ -130,4 +146,25 @@
     margin-left: 4px;
     vertical-align: middle;
     line-height: 1;
+}
+
+/* Windows High Contrast / `forced-colors: active`: the unread-count badge is
+   separated from its channel row only by an author accent fill and a shadow.
+   forced-colors collapses the fill to the system Canvas colour and drops the
+   shadow, leaving the count with no visible pill boundary. Give the badge a
+   CanvasText edge so it stays distinct; normal theming is untouched. */
+@media (forced-colors: active) {
+    .unread-count-badge {
+        border: 1px solid CanvasText;
+    }
+}
+
+/* The global notification-count pill is separated from the icon/avatar it
+   overlays only by an author `--error` fill. forced-colors collapses that fill
+   to the system Canvas colour, removing the pill boundary entirely. Give it a
+   CanvasText edge so the count stays distinct; normal theming is untouched. */
+@media (forced-colors: active) {
+    .notification-badge {
+        border: 1px solid CanvasText;
+    }
 }

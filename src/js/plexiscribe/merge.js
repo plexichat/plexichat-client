@@ -6,7 +6,39 @@
  * unit-tested in isolation.
  */
 
+// Mail-merge data (CSV/JSON pasted by the user, or loaded from a shared source)
+// is untrusted. The "apply" path substitutes into `editor.innerHTML`, so a
+// record value carrying markup (e.g. `<img src=x onerror=...>`) used to become
+// a LIVE element in the document — and, once that document is saved, stored
+// XSS for everyone who opens it. Use the immutable static escaper, not the
+// clobberable `window.escapeHtml` bridge.
+import { escapeHtml } from '../ui/sanitize.js';
+
 const FIELD_RE = /\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g;
+
+// extractFields() runs on every mail-merge preview render -- twice per render
+// (once directly, once again inside missingFields()). The exec() loop needs its
+// own lastIndex cursor, so the old code compiled a brand-new global RegExp on
+// every call. Build that scanner lazily once and share it; lastIndex is reset
+// on every access so one call's scan can never leak into the next. FIELD_RE
+// itself stays untouched for applyRecord()'s String.replace() path.
+let _fieldScannerRegex = null;
+export const mergeFieldRegexStats = { builds: 0 };
+
+export function getMergeFieldRegex() {
+  if (_fieldScannerRegex === null) {
+    _fieldScannerRegex = new RegExp(FIELD_RE.source, "g");
+    mergeFieldRegexStats.builds += 1;
+  }
+  _fieldScannerRegex.lastIndex = 0;
+  return _fieldScannerRegex;
+}
+
+/** Diagnostics/maintenance seam: drop the shared scanner and reset its counter. */
+export function clearMergeFieldRegex() {
+  _fieldScannerRegex = null;
+  mergeFieldRegexStats.builds = 0;
+}
 
 /**
  * Parse a CSV string into an array of row objects (first row = headers).
@@ -92,7 +124,7 @@ export function parseJson(json) {
  */
 export function extractFields(text) {
   const out = [];
-  const re = new RegExp(FIELD_RE.source, "g");
+  const re = getMergeFieldRegex();
   let m;
   while ((m = re.exec(String(text == null ? "" : text))) !== null) {
     if (out.indexOf(m[1]) === -1) out.push(m[1]);
@@ -102,16 +134,31 @@ export function extractFields(text) {
 
 /**
  * Substitute a single record into a document body, replacing {{Field}} tokens.
- * Unknown fields become an empty string.
+ * Unknown/inherited fields become an empty string.
+ *
+ * Substituted values are HTML-escaped by default (FAIL CLOSED): the HTML mail-
+ * merge "apply" path injects the result into `editor.innerHTML`, so an
+ * unescaped field value such as `<img onerror=...>` is a stored-XSS vector.
+ * Callers that render the result as inert text (the plain-text preview, which
+ * appends via `document.createTextNode`) can opt out with
+ * `{ escapeValues: false }`.
+ *
  * @param {string} body
  * @param {Object} record
+ * @param {{escapeValues?: boolean}} [options]
  * @returns {string}
  */
-export function applyRecord(body, record) {
+export function applyRecord(body, record, options) {
   const rec = record || {};
+  const escapeValues = !options || options.escapeValues !== false;
   return String(body == null ? "" : body).replace(FIELD_RE, function (_m, name) {
+    // Own-property only: a field named `__proto__`, `constructor` or `toString`
+    // must never resolve to an inherited value (prototype pollution / injected
+    // "[object Object]" or function source).
+    if (!Object.prototype.hasOwnProperty.call(rec, name)) return "";
     const val = rec[name];
-    return val == null ? "" : String(val);
+    const text = val == null ? "" : String(val);
+    return escapeValues ? escapeHtml(text) : text;
   });
 }
 
@@ -120,11 +167,12 @@ export function applyRecord(body, record) {
  * @param {string} body
  * @param {Array<Object>} rows
  * @param {number} maxRows
+ * @param {{escapeValues?: boolean}} [options]
  * @returns {Array<string>}
  */
-export function mergeAll(body, rows, maxRows) {
+export function mergeAll(body, rows, maxRows, options) {
   const limit = Number.isFinite(maxRows) ? Math.max(1, maxRows) : 100;
-  return (rows || []).slice(0, limit).map((r) => applyRecord(body, r));
+  return (rows || []).slice(0, limit).map((r) => applyRecord(body, r, options));
 }
 
 /**

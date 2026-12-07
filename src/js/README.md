@@ -129,7 +129,7 @@ Open the whiteboard with:
 *   `window.openWhiteboard(artifact)`
 *   `window.createWhiteboard(scope)`
 
-Drawing uses pointer events. Strokes are broadcast as `ARTIFACT_OP` with `op_type: "stroke"`, cursors as `op_type: "cursor"` (throttled to 50 ms). Snapshots are persisted to `payload.snapshot` every 10 s and on close. The editor is read-only when the user lacks the `artifact.edit` permission.
+Drawing uses pointer events. Strokes are broadcast as `ARTIFACT_OP` with `op_type: "stroke"`, cursors as `op_type: "cursor"` (throttled to 50 ms). Snapshots are persisted to `payload.board` every 10 s and on close (`payload.snapshot` is only a legacy read fallback). The editor is read-only when the user lacks the `artifact.edit` permission.
 
 ## `plexiscribe.js` (OT editor)
 

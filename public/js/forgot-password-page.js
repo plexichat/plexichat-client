@@ -24,6 +24,10 @@ function isValidServerUrl(value) {
         var code = candidate.charCodeAt(i);
         if (code < 0x20 || code === 0x7f) return false;
     }
+    // http(s) treats a backslash as a slash, so `https:\evil.example` resolves
+    // to `https://evil.example/`. Reject any backslash so the reset request
+    // cannot reach a look-alike off-origin host.
+    if (candidate.includes("\\")) return false;
     try {
         var base = (window.location && window.location.href)
             ? window.location.href
@@ -67,14 +71,22 @@ function resolveServerAddress() {
 
     form.addEventListener("submit", async function (e) {
         e.preventDefault();
+        // Enter in a field fires submit even while the button is disabled, so
+        // the disabled flag alone is not a re-entry fence.
+        if (submitBtn.disabled) return;
         errorMessage.textContent = "";
         successMessage.textContent = "";
 
         var email = document.getElementById("email").value;
         var serverAddress = resolveServerAddress();
 
+        // Keep the same button node and expose the in-flight state to assistive
+        // tech; disabled plus a text swap is silent to screen readers.
+        var originalLabel = submitBtn.textContent;
         submitBtn.disabled = true;
+        submitBtn.setAttribute("aria-busy", "true");
         submitBtn.textContent = "Sending...";
+        form.setAttribute("aria-busy", "true");
 
         try {
             if (window.PlexiAPI && !window.PlexiAPI.baseUrl) {
@@ -84,7 +96,7 @@ function resolveServerAddress() {
             var apiUrl =
                 serverAddress.replace(/\/$/, "") +
                 "/api/v1/auth/password-reset/request";
-            await fetch(apiUrl, {
+            var response = await fetch(apiUrl, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -93,6 +105,15 @@ function resolveServerAddress() {
                 credentials: "include",
                 body: JSON.stringify({ email: email }),
             });
+
+            // fetch() resolves for 4xx/5xx too. Reporting those as success
+            // announced "check your email" and reset the form, silently
+            // discarding the address the user needed to correct.
+            if (!response.ok) {
+                errorMessage.textContent =
+                    "Could not send a reset token. Please try again later.";
+                return;
+            }
 
             // The API always returns success for privacy
             successMessage.textContent =
@@ -103,7 +124,9 @@ function resolveServerAddress() {
                 "An error occurred. Please try again later.";
         } finally {
             submitBtn.disabled = false;
-            submitBtn.textContent = "Send Reset Token";
+            submitBtn.removeAttribute("aria-busy");
+            submitBtn.textContent = originalLabel || "Send Reset Token";
+            form.removeAttribute("aria-busy");
         }
     });
 })();

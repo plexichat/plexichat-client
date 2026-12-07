@@ -1,0 +1,60 @@
+/* Channel topic history dialog. */
+
+#channel-topic-history-list.feature-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 0;
+    list-style: none;
+    max-height: 60vh;
+    overflow-y: auto;
+
+    /* Stable gutter so the row-end actions do not shift when the bar
+       appears on classic-scrollbar platforms. */
+    scrollbar-gutter: stable;
+}
+
+#channel-topic-history-list .feature-list-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 14px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+}
+
+#channel-topic-history-list .feature-item-icon {
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--accent);
+    border-radius: var(--radius);
+    color: var(--color-primary-contrast);
+    font-size: var(--text-sm);
+}
+
+#channel-topic-history-list .feature-item-content {
+    flex: 1;
+    min-width: 0;
+}
+
+.channel-topic-history-topic {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.channel-topic-history-cleared {
+    color: var(--text-muted);
+    font-style: italic;
+}
+
+.channel-topic-history-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}

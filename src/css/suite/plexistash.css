@@ -4,8 +4,25 @@
 .plexistash-inline-rename {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-xs, 6px);
+
+    /* WCAG 1.4.10 reflow: beginRename() swaps the workspace toolbar title for
+       this inline editor -- a 12rem-minimum name input followed by two
+       icon+label command buttons (Save / Cancel) and a live validation hint.
+       The PlexiStash workspace pane narrows inside the 232px-sidebar grid and
+       the embedded suite lane at 320px / 200% zoom, so the fixed 6px gap and
+       nowrap row pushed the buttons past the pane edge and broke alignment
+       against the input. Let the segments wrap onto token-spaced lines while
+       keeping one row whenever they fit; each labelled segment stays a
+       single line. Geometry only: colours, type, padding and the segment set
+       are unchanged. */
+    flex-wrap: wrap;
+    gap: var(--space-xs, 6px) var(--space-xs, 6px);
     min-width: 0;
+}
+
+/* Keep each labelled command atomic while the row wraps (geometry only). */
+.plexistash-inline-rename .plexistash-dialog-btn {
+    white-space: nowrap;
 }
 
 .plexistash-inline-rename-input {
@@ -26,7 +43,7 @@
 .plexistash-dialog-overlay {
     position: fixed;
     inset: 0;
-    z-index: 1000;
+    z-index: var(--z-modal);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -36,6 +53,8 @@
 
 .plexistash-dialog {
     width: min(28rem, 100%);
+    max-height: 90vh;
+    overflow-y: auto;
     padding: var(--space-lg);
     background: var(--bg-secondary, var(--bg-primary));
     border: 1px solid var(--border);
@@ -176,7 +195,7 @@
 }
 
 .plexistash-link-value {
-    color: var(--accent, var(--text-accent));
+    color: var(--accent-ink);
     word-break: break-all;
 }
 
@@ -395,6 +414,24 @@
     margin: 0 auto;
 }
 
+/* Fallback tile shown when an inline preview cannot load (preview.js
+   fallbackTile(), e.g. a broken image). Without this rule the tile was a
+   bare unstyled <div>, so the error state was effectively invisible. */
+.plexistash-preview-fallback {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 40px;
+    color: var(--text-muted);
+    text-align: center;
+}
+
+.plexistash-preview-fallback i {
+    color: var(--accent);
+    font-size: 2rem;
+}
+
 /* ── home dashboard (tabs, collections, quick actions) ──────────────────── */
 
 .plexistash-dashboard {
@@ -411,7 +448,7 @@
 }
 
 .plexistash-tab {
-    border: 1px solid var(--border, rgb(255, 255, 255, 0.1));
+    border: 1px solid var(--border);
     background: transparent;
     color: var(--text-muted, #9ca3af);
     border-radius: 999px;
@@ -422,7 +459,7 @@
 
 .plexistash-tab.is-active {
     background: var(--accent-soft);
-    color: var(--color-primary);
+    color: var(--accent-ink);
     border-color: transparent;
     font-weight: 600;
 }
@@ -457,7 +494,7 @@
 
 .plexistash-collection.is-active {
     background: var(--accent-soft);
-    color: var(--color-primary);
+    color: var(--accent-ink);
     font-weight: 600;
 }
 
@@ -486,6 +523,7 @@
 .plexistash-sidebar {
     position: sticky;
     top: 12px;
+    z-index: var(--z-sticky);
     display: flex;
     flex-direction: column;
     gap: 14px;
@@ -512,7 +550,7 @@
     height: 34px;
     border-radius: var(--radius-md);
     background: var(--accent-soft);
-    color: var(--accent);
+    color: var(--accent-ink);
     font-size: 1.1rem;
 }
 
@@ -568,7 +606,7 @@
 
 .plexistash-view-item.is-active {
     background: var(--surface-selected);
-    color: var(--accent);
+    color: var(--accent-ink);
     font-weight: 600;
 }
 
@@ -678,6 +716,7 @@
     padding: 7px 10px;
     border-bottom: 1px solid var(--border);
     overflow-x: auto;
+    overscroll-behavior: contain;
 }
 
 .plexistash-command-group {
@@ -723,7 +762,7 @@
     background: transparent;
     color: var(--text-secondary);
     font: inherit;
-    font-size: 12px;
+    font-size: var(--text-xs);
     white-space: nowrap;
     cursor: pointer;
 }
@@ -774,7 +813,15 @@
 
 .plexistash-view-toggle-btn.is-active {
     background: var(--surface-selected);
-    color: var(--accent);
+    color: var(--accent-ink);
+
+    /* WCAG 1.4.1 - the selected view mode was marked only by its author
+       fill/ink (`--surface-selected` / `--accent`). Each mode keeps its own
+       icon whether selected or not, so without colour perception - and in
+       forced-colors, which collapses both author colours to Canvas - the
+       active mode was indistinguishable. Inset a short bottom edge as a
+       shape cue; every original colour token is left untouched. */
+    box-shadow: inset 0 -2px 0 currentcolor;
 }
 
 .plexistash-sort-select {
@@ -784,7 +831,7 @@
     border-radius: var(--radius-sm);
     background: var(--bg-primary);
     color: var(--text-secondary);
-    font-size: 11px;
+    font-size: var(--text-2xs);
 }
 
 .plexistash-contextbar {
@@ -806,11 +853,80 @@
     font-size: 10px;
 }
 
+/* Collection breadcrumb (renderStashBreadcrumb()) had no CSS rule anywhere in
+   the cascade. When a collection filter is active it replaces the styled
+   .plexistash-context-title with a bare inline run: the "/" separator sat
+   flush against both labels, the root button had no link affordance / hover,
+   and a long collection name had no truncation. Lay it out as a token-spaced
+   line with themed crumb ink, mirroring the shared .plexisuite-breadcrumb. */
+.plexistash-breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    min-width: 0;
+    font-size: var(--text-sm);
+}
+
+.plexistash-breadcrumb-root {
+    background: transparent;
+    border: 0;
+    color: var(--text-secondary);
+    font-size: inherit;
+    padding: 2px 6px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+}
+
+.plexistash-breadcrumb-root:hover {
+    color: var(--accent-ink);
+    background: var(--accent-soft);
+}
+
+.plexistash-breadcrumb-separator {
+    color: var(--text-muted);
+}
+
+.plexistash-breadcrumb-current {
+    color: var(--text-primary);
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.plexistash-breadcrumb-list {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.plexistash-breadcrumb-item {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+}
+
 .plexistash-selectionbar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+
+    /* WCAG 1.4.10 reflow: the selection bar is a header variant of the
+       file-manager collection pane. createStashHome() mounts the "N selected"
+       counter beside .plexistash-selection-actions, which holds four
+       icon+label command buttons (Download / Pin / Delete / Clear). The main
+       pane narrows to ~76px inside the 232px-sidebar grid at 320px / 200%
+       zoom; with a fixed 10px gap and no wrapping the counter and the action
+       cluster could not stack, so the buttons broke alignment against the
+       counter. Let both rows wrap onto token-spaced lines, keeping one row
+       whenever they fit; each labelled segment stays a single line. Geometry
+       only: colours, type, padding and the segment set are unchanged. */
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space-3);
     padding: 6px 12px;
     border-bottom: 1px solid var(--border);
     background: var(--accent-soft);
@@ -825,8 +941,14 @@
 .plexistash-selection-actions {
     display: flex;
     align-items: center;
-    gap: 2px;
     flex-wrap: wrap;
+    gap: var(--space-3xs) var(--space-3xs);
+}
+
+/* Keep each header segment atomic while the two rows wrap (geometry only). */
+.plexistash-selectionbar [data-stash-selection-text],
+.plexistash-selectionbar .plexistash-selection-actions > * {
+    white-space: nowrap;
 }
 
 .plexistash-items {
@@ -920,7 +1042,7 @@
     height: 44px;
     border-radius: var(--radius-sm);
     background: var(--accent-soft);
-    color: var(--accent);
+    color: var(--accent-ink);
     font-size: 1.4rem;
 }
 
@@ -942,7 +1064,7 @@
 .plexistash-file-copy span {
     overflow: hidden;
     color: var(--text-muted);
-    font-size: 10px;
+    font-size: var(--text-xs);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -951,7 +1073,7 @@
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    color: var(--accent);
+    color: var(--accent-ink);
     font-size: 9px;
     font-weight: 600;
     text-transform: uppercase;
@@ -1003,11 +1125,12 @@
     display: flex;
     flex-direction: column;
     min-width: 142px;
+    max-width: calc(100vw - 16px);
     padding: 4px;
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
     background: var(--bg-elevated);
-    box-shadow: var(--shadow-md, 0 8px 24px rgb(0 0 0 / 0.3));
+    box-shadow: var(--shadow-md, var(--shadow-elevated));
 }
 
 .plexistash-card-menu[hidden] {
@@ -1024,7 +1147,7 @@
     background: transparent;
     color: var(--text-secondary);
     font: inherit;
-    font-size: 12px;
+    font-size: var(--text-xs);
     text-align: left;
     cursor: pointer;
 }
@@ -1136,7 +1259,18 @@
 .plexistash-viewer-head {
     display: flex;
     align-items: center;
-    gap: 10px;
+
+    /* WCAG 1.4.10 reflow: createFilePreview() mounts three segments here --
+       the file-type icon, the title/meta copy column and the actions cluster
+       ("Details" + "Download" icon+label buttons plus the close icon). The
+       viewer dialog (.plexistash-viewer) clips overflow and narrows toward
+       ~272px at a 320px viewport / 200% zoom, so the trailing actions were
+       pushed out of view with no way to scroll while the title collapsed.
+       Let both rows wrap onto token-spaced lines, keeping one row whenever
+       the segments fit; each labelled segment stays a single line.
+       Geometry only: colours, type, padding and the segment set are intact. */
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space-3);
     padding: 10px 12px;
     border-bottom: 1px solid var(--border);
     background: var(--bg-secondary);
@@ -1175,8 +1309,16 @@
 .plexistash-viewer-actions {
     display: flex;
     align-items: center;
-    gap: 4px;
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space-xs);
     margin-left: auto;
+}
+
+/* Keep each header segment atomic while the two rows wrap (geometry only). */
+.plexistash-viewer-head .plexistash-viewer-appicon,
+.plexistash-viewer-head .plexistash-viewer-copy strong,
+.plexistash-viewer-head .plexistash-viewer-actions > * {
+    white-space: nowrap;
 }
 
 .plexistash-viewer-close {
@@ -1206,11 +1348,28 @@
 .plexistash-preview-controls {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+
+    /* WCAG 1.4.10 reflow: createPreviewControls() mounts ten segments in this
+       one row -- eight 32px icon buttons plus the zoom and navigation
+       readouts ("100%", "1 / 12"). The viewer dialog (.plexistash-viewer)
+       clips overflow and shrinks toward ~272px at a 320px viewport / 200%
+       zoom, so the trailing fullscreen / previous / next segments were pushed
+       out of view with no way to scroll. Let them wrap onto token-spaced rows
+       while keeping one row whenever they fit; every labelled segment stays
+       a single line. Geometry only: colours, type, padding and the segment
+       set are unchanged. */
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space-xs);
     padding: 3px;
     border: 1px solid var(--border);
     border-radius: 999px;
     background: var(--bg-primary);
+}
+
+.plexistash-preview-controls .plexistash-preview-ctrl,
+.plexistash-preview-controls .plexistash-preview-zoom-readout,
+.plexistash-preview-controls .plexistash-preview-nav-readout {
+    white-space: nowrap;
 }
 
 .plexistash-preview-ctrl {
@@ -1227,7 +1386,7 @@
     cursor: pointer;
 }
 
-.plexistash-preview-ctrl:hover {
+.plexistash-preview-ctrl:hover:not(:disabled) {
     background: var(--bg-hover, rgb(127 127 127 / 15%));
 }
 
@@ -1252,7 +1411,7 @@
     width: 100%;
     min-height: 0;
     overflow: auto;
-    transition: transform 120ms ease-out;
+    transition: transform var(--dur-fast) ease-out;
 }
 
 .plexistash-viewer:fullscreen .plexistash-viewer-body {
@@ -1268,6 +1427,7 @@
 .plexistash-viewer-body .plexistash-preview-media {
     width: 100%;
     max-height: 76vh;
+    object-fit: contain;
 }
 
 .plexistash-viewer-body .plexistash-preview-audio {
@@ -1317,12 +1477,19 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
     background: var(--bg-primary);
-    color: var(--accent);
+    color: var(--accent-ink);
 }
 
+/* viewer.js linkNode() writes the full href verbatim into this anchor, which
+   is a flex child of the 90%-capped `.plexistash-viewer-link` row. A URL is one
+   unbreakable token, so the anchor's default `min-width: auto` kept its
+   min-content width and the row spilled past the cap instead of ellipsizing.
+   Let it shrink below that floor, matching `.plexistash-upload-name` in this
+   file. */
 .plexistash-viewer-link a {
+    min-width: 0;
     overflow: hidden;
-    color: var(--accent);
+    color: var(--accent-ink);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -1447,6 +1614,21 @@
     gap: 6px;
 }
 
+/* PlexiStash upload queue filenames come straight from File.name, which can
+   be one unbroken token. The row is a grid whose second track is `1fr` =
+   `minmax(auto, 1fr)`, so the filename's min-content width becomes the track
+   minimum: a long name widened the row past the viewport and the state / retry
+   controls were clipped or needed horizontal scrolling (WCAG 1.4.10). Let the
+   name cell shrink and ellipsize inside its existing track; ordinary short
+   filenames keep their exact single-line layout. Geometry only -- no colour,
+   spacing or content token is changed. */
+.plexistash-upload-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .plexistash-upload-actions {
     display: inline-flex;
     gap: 2px;
@@ -1480,6 +1662,22 @@
     text-decoration: line-through;
 }
 
+/* ── failed upload state ─────────────────────────────────────────────────── */
+
+/* Both live queue-row renderers mark a terminal failure with the .is-error
+   class (upload.js addQueueRow) and/or data-status="failed" (upload-queue.js
+   createUploadTaskRow), swapping only the icon glyph and the status copy. The
+   state text inherited the same neutral ink as "Done"/"Uploading…", so a
+   failed transfer read like a routine state -- unlike the canceled row just
+   above, which already has its own treatment. Give the failure themed error
+   ink and a bolder weight as a non-colour cue. Tokens only; row geometry, the
+   shared state layout and the action buttons stay untouched. */
+.plexistash-upload-row.is-error .plexistash-upload-state,
+.plexistash-upload-row[data-status="failed"] .plexistash-upload-state {
+    color: var(--error);
+    font-weight: 600;
+}
+
 .plexistash-version-history {
     display: flex;
     flex-direction: column;
@@ -1498,7 +1696,7 @@
     padding: 1px 6px;
     border-radius: 999px;
     background: var(--accent-soft);
-    color: var(--accent);
+    color: var(--accent-ink);
     font-size: var(--text-xs, 0.75rem);
 }
 
@@ -1586,6 +1784,54 @@
 
 .plexistash-storage-breakdown-value {
     font-variant-numeric: tabular-nums;
+}
+
+/* ── drag-and-drop feedback ──────────────────────────────────────────────── */
+
+/* The overlay is created while files are dragged over the Stash home. Without
+   a base rule it was an unstyled block in the document flow, so the "drop to
+   upload" prompt gave no usable feedback. pointer-events:none keeps
+   dragenter/dragleave hitting the elements underneath (the depth counter in
+   upload.js must stay accurate). */
+.plexistash-dropzone-live {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+
+.plexistash-dropzone {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal-backdrop, 1000);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: rgb(8, 9, 14, 0.82);
+    backdrop-filter: blur(4px);
+    pointer-events: none;
+}
+
+.plexistash-dropzone-inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 32px 48px;
+    border: 2px dashed var(--accent-color, #4f8cff);
+    border-radius: 16px;
+    color: var(--text-primary, #fff);
+    text-align: center;
+}
+
+.plexistash-dropzone-inner i {
+    font-size: 40px;
 }
 
 /* ── folder-aware dropzone hint ──────────────────────────────────────────── */
@@ -1727,5 +1973,23 @@
     .plexistash-file-card,
     .plexistash-viewer-stage {
         transition: none;
+    }
+}
+
+/* PlexiStash upload rows mount the Phosphor `ph-spinner` glyph as their
+   in-flight cue (aria-busy on the row in upload.js, .is-working in the queue
+   renderer). Phosphor only ships the glyph -- a `::before` content rule -- and
+   no spin loop, so a busy row read as a frozen icon while every shared PCX
+   loader animates. Reuse the existing `pcx-morph-spin` keyframe (defined in
+   utilities/animations.css, imported before this sheet) so the busy state has
+   a real visual spinner, and cancel that loop under reduced motion. No layout
+   property and no colour literal is introduced. */
+.plexistash-upload-row .ph-spinner {
+    animation: pcx-morph-spin 1.1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .plexistash-upload-row .ph-spinner {
+        animation: none !important;
     }
 }

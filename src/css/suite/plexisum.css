@@ -285,6 +285,16 @@
     min-width: 120px;
 }
 
+/* Field-level validation feedback for the named-range and scenario forms.
+   The shared form-field-errors helper links this message to its control via
+   aria-describedby; keep it legible as an error and on its own row. */
+.plexisum-grant-form-error {
+    flex: 0 0 100%;
+    min-height: 1em;
+    color: var(--error);
+    font-size: var(--text-xs);
+}
+
 .plexisum-grant-list {
     list-style: none;
     margin: 0;
@@ -337,7 +347,7 @@
 .plexisum-context-menu button:hover,
 .plexisum-context-menu button:focus-visible {
     background: var(--bg-hover);
-    color: var(--accent);
+    color: var(--accent-ink);
 }
 
 /* Load-more overlay inside the Univer host: the engine owns the host surface,
@@ -393,7 +403,8 @@
 .plexisum-format-btn.is-active {
     background: var(--accent-soft, var(--bg-hover));
     border-color: var(--accent);
-    color: var(--accent);
+    color: var(--accent-ink);
+    box-shadow: inset 0 -2px 0 currentcolor;
 }
 
 .plexisum-format-select {
@@ -428,7 +439,7 @@
     padding: 2px 8px;
     border-radius: 999px;
     background: var(--accent-soft, var(--bg-hover));
-    color: var(--accent);
+    color: var(--accent-ink);
     border: 1px solid var(--border);
 }
 
@@ -489,6 +500,15 @@
     border-radius: var(--radius-sm);
     font-size: var(--text-xs);
     color: var(--text-primary);
+}
+
+/* The JS adds .is-editing to the conditional-format rule row currently being
+   edited (panels-formatting.js), but that state had no CSS rule at all. Give
+   it the same themed accent edge/fill used by the other PlexiSum active
+   states so the state is visible without relying on a colour-only cue. */
+.plexisum-format-rule-row.is-editing {
+    border-color: var(--accent);
+    background: var(--accent-soft, var(--bg-hover));
 }
 
 /* ── data validation panel ─────────────────────────────────────────────── */
@@ -561,7 +581,10 @@
 }
 
 .plexisum-comment-item.is-resolved {
-    opacity: 0.6;
+    /* Resolved comments are de-emphasised by the line-through below and the
+       tokenised ink, not by alpha dimming: at 0.6 the 12px --text-secondary
+       meta line fell to 3.29-4.34:1 on the dark surfaces (below WCAG AA
+       4.5:1). Keep the tokens at full opacity. */
     text-decoration: line-through;
 }
 
@@ -692,7 +715,7 @@
 }
 
 .plexisum-col-header.is-filtered {
-    color: var(--accent);
+    color: var(--accent-ink);
     border-color: var(--accent);
     background: var(--accent-soft);
 }
@@ -738,6 +761,7 @@
 }
 
 .plexisum-data-table {
+    table-layout: fixed;
     width: 100%;
     border-collapse: collapse;
     font-size: var(--text-xs);
@@ -748,12 +772,28 @@
     padding: 6px 8px;
     border: 1px solid var(--border);
     text-align: left;
+
+    /* Sheet values (and CF preview cells) are user-authored and can be one
+       unbroken token. The table sits in .plexisum-data-table-stage, a
+       width:100% flex column with no horizontal clipping, so a long value's
+       min-content width widened the table past the panel and broke the
+       surrounding layout at narrow widths. Cap each cell and ellipsize it
+       exactly like the sibling .plexisum-local-table th, td. Short values keep
+       their exact single-line box; padding, border, alignment and ink tokens
+       are untouched. Fixed table layout sizes columns from the first row
+       instead of re-reading every cell on each re-render; the explicit width
+       keeps the same capped, ellipsised columns. */
+    width: 220px;
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
 }
 
 .plexisum-data-table thead th {
     position: sticky;
     top: 0;
+    z-index: var(--z-sticky);
     background: var(--bg-secondary);
     color: var(--text-secondary);
     font-weight: 600;
@@ -893,6 +933,21 @@
     color: var(--text-on-accent, #fff);
 }
 
+/* WCAG 1.4.1 (Use of Color): the picked cell was marked only by its accent
+   fill / border / ink, while hover paints the very same accent edge and the
+   A1 address label is byte-identical in either state. A greyscale or
+   colour-blind sighted reader could not tell which cell was picked (the JS
+   aria-selected / aria-pressed only help assistive tech). Pin a small Phosphor
+   check glyph before the address as a shape cue; leave every colour token and
+   the cell geometry untouched. */
+.plexisum-cellpicker-cell.is-selected::before {
+    content: "\f33e";
+    font-family: Phosphor, sans-serif;
+    font-size: var(--text-2xs);
+    color: var(--text-on-accent, #fff);
+    margin-right: 2px;
+}
+
 
 /* ── conditional-format / validation builders ─────────────────────────── */
 
@@ -934,13 +989,20 @@
     font-size: var(--text-sm);
 }
 
+/* Validation verdicts share one status region with the border-free neutral
+   state above. A 3px `border-left` on the verdict states consumed the first
+   3px of the content box (global box-sizing:border-box), so verdict text
+   jumped 3px right of the "Test value" label it answers as soon as a result
+   appeared. Paint the identical themed bar as a layout-neutral inset shadow:
+   success/error ink stays token-backed and text keeps its column in every
+   state. */
 .plexisum-val-result.is-valid {
-    border-left: 3px solid var(--success);
+    box-shadow: inset 3px 0 0 var(--success);
     color: var(--success);
 }
 
 .plexisum-val-result.is-invalid {
-    border-left: 3px solid var(--error);
+    box-shadow: inset 3px 0 0 var(--error);
     color: var(--error);
 }
 
@@ -968,7 +1030,7 @@
     flex-wrap: wrap;
     gap: var(--space-xs);
     align-items: center;
-    min-height: 24px;
+    min-height: var(--space-6);
 }
 
 .plexisum-builder-chip {
@@ -986,7 +1048,7 @@
     max-height: 260px;
 }
 
-.plexisum-view-section h4 {
+.plexisum-view-section h3 {
     margin: 0 0 var(--space-xs);
     font-size: var(--text-sm);
 }
@@ -1054,7 +1116,7 @@
 
 .plexisum-wizard-step-chip.is-active {
     border-color: var(--accent);
-    color: var(--accent);
+    color: var(--accent-ink);
     font-weight: 600;
 }
 
@@ -1254,13 +1316,20 @@
     white-space: nowrap;
 }
 
-.plexisum-local-table th {
+/* Only the column-header band is pinned to the top. The row-number gutter
+   cells are `th` too, so the old `.plexisum-local-table th` rule also gave
+   them `top: 0`: while scrolling they piled up on the top edge and painted
+   over the header row (the corner showed the last pinned row number). Scope
+   the vertical pin to thead and layer the three sticky surfaces explicitly:
+   gutter (1) < header band (2) < corner (3), since the corner is pinned on
+   both axes and is otherwise covered by whichever neighbour scrolls past. */
+.plexisum-local-table thead th {
     position: sticky;
     top: 0;
     background: var(--bg-elevated);
     color: var(--text-secondary);
     font-weight: 600;
-    z-index: 1;
+    z-index: 2;
 }
 
 .plexisum-local-corner,
@@ -1271,7 +1340,12 @@
     color: var(--text-muted);
     min-width: 44px;
     text-align: center;
+    font-weight: 600;
     z-index: 1;
+}
+
+.plexisum-local-table thead .plexisum-local-corner {
+    z-index: 3;
 }
 
 .plexisum-local-table td.is-selected {
@@ -1525,4 +1599,25 @@
     .plexisum-dialog {
         width: 100%;
     }
+}
+
+/* ── PlexiSum builder form-error states ─────────────────────────────────── */
+
+/* The Validation builder (panels-formatting.js) and the Filter builder
+   (panels-views.js) each render an empty role="alert" node that is filled
+   with the rejected rule/column reason. Neither selector had a rule anywhere
+   in the committed cascade, so the reason rendered in the panel's ordinary
+   text ink with no error cue. Give both states themed error ink, a token-
+   backed tint and a dashed outline as a non-colour shape cue. Tokens only;
+   :not(:empty) keeps the settled no-error state free of a stray border box. */
+.plexisum-val-form-error:not(:empty),
+.plexisum-filter-form-error:not(:empty) {
+    color: var(--error);
+    margin-top: var(--space-2xs);
+    padding: var(--space-xs) var(--space-sm);
+    border: 1px dashed color-mix(in srgb, var(--error) 45%, var(--border));
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--error) 6%, transparent);
+    font-size: var(--text-xs);
+    line-height: var(--leading-normal);
 }

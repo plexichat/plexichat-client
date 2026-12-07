@@ -58,9 +58,13 @@ var MentionAutocomplete = window.MentionAutocomplete || {
         const users = this.getMentionableUsers();
         const q = query.toLowerCase();
         
-        return users.filter(u => 
-            u.username?.toLowerCase().includes(q)
-        ).slice(0, 8); // Limit to 8 results
+        const all = users.filter(u =>
+u.username?.toLowerCase().includes(q)
+);
+// The popup renders only the first 8 matches; keep the true count so its
+// options can announce the full result set.
+this.matchTotal = all.length;
+return all.slice(0, 8); // Limit to 8 results
     },
     
     /**
@@ -70,8 +74,23 @@ var MentionAutocomplete = window.MentionAutocomplete || {
         console.warn(`[MentionAutocomplete.show] Showing for ${matches.length} matches`);
         this.matches = matches;
         this.selectedIndex = 0;
-        this.isVisible = true;
-        
+        // With zero matches the dropdown is only informational feedback
+        // ("No users found"). There is nothing to select, so leave the
+        // suggestion list inactive: the composer's keydown handler must not
+        // swallow Enter / arrow keys while no row can be confirmed.
+        this.isVisible = matches.length > 0;
+        this.input = input;
+
+        // Focus stays in the composer while the list is open, so the input
+        // owns the combobox role and drives the associated listbox.
+        input.setAttribute('role', 'combobox');
+        input.setAttribute('aria-autocomplete', 'list');
+        // With no matches the dropdown only renders the informational
+        // "No users found" status: isVisible stays false and no option can be
+        // confirmed. Keep aria-expanded in sync with that inactive suggestion
+        // list instead of announcing the combobox as open.
+        input.setAttribute('aria-expanded', matches.length > 0 ? 'true' : 'false');
+
         let dropdown = document.getElementById('mention-autocomplete');
         if (!dropdown) {
             dropdown = document.createElement('div');
@@ -81,6 +100,7 @@ var MentionAutocomplete = window.MentionAutocomplete || {
             dropdown.setAttribute('aria-label', 'Mentions');
             document.body.appendChild(dropdown);
         }
+        input.setAttribute('aria-controls', dropdown.id);
         
         // Position near input
         const inputRect = input.getBoundingClientRect();
@@ -92,6 +112,7 @@ var MentionAutocomplete = window.MentionAutocomplete || {
         dropdown.style.display = 'block'; // Ensure it's not display: none
         
         this.render();
+        this.updateSelection();
         dropdown.classList.remove('hidden');
         
         // Ensure it's within viewport bounds
@@ -106,10 +127,32 @@ var MentionAutocomplete = window.MentionAutocomplete || {
      */
     hide() {
         this.isVisible = false;
-        this.matches = [];
-        this.selectedIndex = 0;
-        this.mentionStart = -1;
-        
+this.matches = [];
+this.selectedIndex = 0;
+this.mentionStart = -1;
+this.matchTotal = 0;
+// A dismissed suggestion list must be reopenable by retyping the very same
+// query. handleMentionInput() skips searches whose query equals the last one
+// it deduplicated; without clearing that cache here, Escape / blur / a switch
+// to a slash query leaves the old query pinned and the identical @mention that
+// follows never renders suggestions again (or announces a combobox state).
+_lastMentionQuery = null;
+// Dismissal (Escape, blur, a slash query, or a channel switch swapping the
+// shared textarea's draft) must also cancel a search debounce scheduled just
+// before it. Without this the pending timer fires after hide() and resurrects
+// the dropdown -- with the outgoing channel's matches/mentionStart -- over
+// text the user has already dismissed or navigated away from.
+if (_mentionSearchTimer !== null) {
+    clearTimeout(_mentionSearchTimer);
+    _mentionSearchTimer = null;
+}
+
+        const input = this.input;
+        if (input) {
+            input.setAttribute('aria-expanded', 'false');
+            input.removeAttribute('aria-activedescendant');
+        }
+
         const dropdown = document.getElementById('mention-autocomplete');
         dropdown?.classList.add('hidden');
     },
@@ -140,8 +183,11 @@ var MentionAutocomplete = window.MentionAutocomplete || {
             
             return `
                 <div class="mention-item ${i === this.selectedIndex ? 'selected' : ''}" 
+                     id="mention-option-${i}"
                      role="option"
-                     aria-selected="${i === this.selectedIndex ? 'true' : 'false'}"
+aria-setsize="${Number(this.matchTotal) || this.matches.length}"
+aria-posinset="${i + 1}"
+aria-selected="${i === this.selectedIndex ? 'true' : 'false'}"
                      data-index="${i}" data-user-id="${escAttr(String(user.id ?? ''))}" data-username="${escAttr(String(user.username ?? ''))}">
                     <div class="mention-avatar" style="${escAttr(avatarStyle)}"></div>
                     <span class="mention-username">${escHtml(user.username)}</span>
@@ -159,9 +205,49 @@ var MentionAutocomplete = window.MentionAutocomplete || {
             
             item.addEventListener('mouseenter', () => {
                 this.selectedIndex = parseInt(item.dataset.index);
-                this.render();
+                // Selection changes never alter row content. Rebuilding the
+                // whole dropdown here re-escaped every username/avatar URL and
+                // re-bound a listener pair per row on every hover; patch the
+                // selected class/aria in place instead.
+                this.updateSelection();
             });
         });
+    },
+
+    /**
+     * Reflect `selectedIndex` onto the already-rendered rows.
+     *
+     * Hovering a row or pressing an arrow key only moves the highlight — the
+     * match list and its sanitized markup are unchanged. Touching just the two
+     * attributes we own keeps the escape bridge / URL guards intact (no markup
+     * is regenerated) and avoids discarding and re-attaching all row listeners
+     * on each keystroke-repeat. Missing dropdown or stale rows is a no-op.
+     */
+    updateSelection() {
+        const dropdown = document.getElementById('mention-autocomplete');
+        if (!dropdown) return;
+        const rows = [...dropdown.querySelectorAll('.mention-item')];
+        rows.forEach(item => {
+            const isSelected = Number(item.dataset.index) === this.selectedIndex;
+            item.classList.toggle('selected', isSelected);
+            item.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+        });
+        // The combobox's active descendant must follow the highlight (hover or
+        // arrow key). With no selectable rows, announce no active option.
+        const input = this.input;
+        if (!input) return;
+        const active = rows.find(item => Number(item.dataset.index) === this.selectedIndex);
+        if (this.matches.length > 0 && active) {
+            input.setAttribute('aria-activedescendant', active.id);
+            // Keep the highlighted option in view while focus/caret stays in
+            // the composer input. `nearest` scrolls only as far as needed and
+            // never jumps the page or moves focus out of the combobox.
+            if (typeof active.scrollIntoView === 'function') {
+                active.scrollIntoView({ block: 'nearest' });
+            }
+        } else {
+            input.removeAttribute('aria-activedescendant');
+        }
     },
     
     /**
@@ -170,7 +256,7 @@ var MentionAutocomplete = window.MentionAutocomplete || {
     selectNext() {
         if (this.matches.length === 0) return;
         this.selectedIndex = (this.selectedIndex + 1) % this.matches.length;
-        this.render();
+        this.updateSelection();
     },
     
     /**
@@ -179,7 +265,7 @@ var MentionAutocomplete = window.MentionAutocomplete || {
     selectPrev() {
         if (this.matches.length === 0) return;
         this.selectedIndex = (this.selectedIndex - 1 + this.matches.length) % this.matches.length;
-        this.render();
+        this.updateSelection();
     },
     
     /**
@@ -273,11 +359,11 @@ function handleMentionInput(input) {
         _mentionSearchTimer = null;
         MentionAutocomplete.mentionStart = atPos;
         const matches = MentionAutocomplete.search(query);
-        if (matches.length > 0) {
-            MentionAutocomplete.show(input, matches);
-        } else {
-            MentionAutocomplete.hide();
-        }
+        // Always show the dropdown, even with no matches: render() renders the
+        // "No users found" empty state so the user gets feedback instead of
+        // the popup silently vanishing. show() keeps isVisible false for an
+        // empty list, so Enter / arrows still behave normally.
+        MentionAutocomplete.show(input, matches);
     }, 60);
 }
 window.MentionAutocomplete = MentionAutocomplete;
@@ -300,8 +386,10 @@ const mentionDetectCache = new Map();
 const mentionEscapeCache = new Map();
 const mentionRenderCache = new Map();
 
-/** Diagnostics: how many detections / escapes / render bodies actually ran. */
-const mentionRenderComputes = { detects: 0, escapes: 0, count: 0 };
+/** Diagnostics: how many detections / escapes / render bodies actually ran.
+ * `resolveSteps` counts roster entries examined while resolving mention names;
+ * it is the signal the perf regression uses to pin the linear-scan fix. */
+const mentionRenderComputes = { detects: 0, escapes: 0, count: 0, resolveSteps: 0 };
 
 function _memoDerive(cache, key, compute) {
     if (cache.has(key)) {
@@ -394,6 +482,33 @@ function renderMentions(content) {
     // Resolve every token with the very same lookups the renderer always did.
     // These resolved values are part of the render key, so a name / role /
     // relationship / current-user change always misses and rebuilds markup.
+    //
+    // The old path ran a linear `.find()` over the whole roster for *every*
+    // token on *every* render (even memo hits, because the resolved names feed
+    // the key): O(tokens x roster). Build one index per list per call instead
+    // and look up in O(1), i.e. O(roster + tokens). The indexes are rebuilt from
+    // the current AppState on each call, so a rename/removal/server/account
+    // switch can never serve stale or cross-user names, and storing only the
+    // first occurrence per id preserves `.find()`'s first-match-wins behaviour.
+    // A single-token message keeps the direct scan - building three Maps would
+    // cost more than it saves there.
+    const useIndex = tokens.length > 1;
+    const makeIndex = (list, keyOf) => {
+        const map = new Map();
+        if (Array.isArray(list)) {
+            for (const item of list) {
+                if (item == null) continue;
+                mentionRenderComputes.resolveSteps += 1;
+                const key = keyOf(item);
+                if (!map.has(key)) map.set(key, item);
+            }
+        }
+        return map;
+    };
+    const roleById = useIndex ? makeIndex(roles, (r) => String(r.id)) : null;
+    const memberById = useIndex ? makeIndex(members, (m) => String(m.user_id || m.id)) : null;
+    const relById = useIndex ? makeIndex(relationships, (r) => String(r.user_id)) : null;
+
     const resolved = tokens.map(function (token) {
         const prefix = token[0];
         const id = token[1];
@@ -401,17 +516,23 @@ function renderMentions(content) {
         // Prefix '&' is a role mention.
         if (prefix === '&') {
             let roleName = null;
-            const role = roles.find(function (r) { return String(r.id) === id; });
+            const role = useIndex
+                ? roleById.get(id)
+                : roles.find(function (r) { mentionRenderComputes.resolveSteps += 1; return String(r.id) === id; });
             if (role) roleName = role.name;
             return { prefix: '&', id: id, displayName: roleName || `Role ${id}`, isMe: false };
         }
 
         // Otherwise it is a user mention (prefix is null or '!').
         let username = null;
-        const member = members.find(function (m) { return String(m.user_id || m.id) === id; });
+        const member = useIndex
+            ? memberById.get(id)
+            : members.find(function (m) { mentionRenderComputes.resolveSteps += 1; return String(m.user_id || m.id) === id; });
         if (member) username = member.username || member.display_name;
         if (!username && relationships) {
-            const rel = relationships.find(function (r) { return String(r.user_id) === id; });
+            const rel = useIndex
+                ? relById.get(id)
+                : relationships.find(function (r) { mentionRenderComputes.resolveSteps += 1; return String(r.user_id) === id; });
             if (rel) username = rel.username;
         }
         if (!username && meId === id) username = AppState.currentUser.username;

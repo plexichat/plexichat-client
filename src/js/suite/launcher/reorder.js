@@ -46,11 +46,66 @@ export function attachDragReorder(container, { itemSelector, onReorder, after = 
     const cleanupFns = [];
     let dragging = null;
 
+    // A polite live region announces a completed reorder. Without it the move
+    // is silent for screen-reader users even though the DOM node has moved.
+    const live = typeof document !== 'undefined' ? document.createElement('div') : null;
+    if (live) {
+        live.className = 'suite-sr-only plexisuite-reorder-announcer';
+        live.setAttribute('role', 'status');
+        live.setAttribute('aria-live', 'polite');
+        live.setAttribute('aria-atomic', 'true');
+        container.appendChild(live);
+    }
+    let lastAnnouncement = '';
+    const announce = (message) => {
+        if (!live || message === lastAnnouncement) return;
+        lastAnnouncement = message;
+        live.textContent = message;
+    };
+
+    const NATIVE_FOCUSABLE = new Set(['BUTTON', 'INPUT', 'SELECT', 'TEXTAREA']);
+    // The Alt+Arrow handler below is useless unless the reorderable node can
+    // receive keyboard focus. Launcher cards are plain <article>/<div> nodes,
+    // so add a tab stop when the caller has not supplied one (e.g. a roving
+    // tabindex owned by the file manager).
+    const ensureFocusable = (node) => {
+        if (node.hasAttribute?.('tabindex')) return;
+        const tag = String(node.tagName || '').toUpperCase();
+        if (NATIVE_FOCUSABLE.has(tag) || (tag === 'A' && node.hasAttribute('href'))) return;
+        node.tabIndex = 0;
+    };
+
+    const idOf = (node) => String(node?.dataset?.itemId || node?.dataset?.collectionId || '');
+
+    // The single move routine shared by mouse drag and keyboard reorder. Both
+    // paths move the same DOM node and report the same (from, to, after) triple.
+    const applyMove = (draggedNode, fromId, targetNode, placeAfter) => {
+        if (!draggedNode || !targetNode || draggedNode === targetNode) return;
+        const toId = idOf(targetNode);
+        if (!fromId || fromId === toId) return;
+        if (placeAfter) targetNode.after(draggedNode);
+        else targetNode.before(draggedNode);
+        onReorder?.(fromId, toId, placeAfter);
+        announce(`Moved ${fromId} ${placeAfter ? 'after' : 'before'} ${toId}`);
+    };
+
+    // Nearest reorderable element sibling, skipping non-item children (sort
+    // bars, sentinels) that may share the container.
+    const nearestItemSibling = (start, direction) => {
+        let cursor = start;
+        while (cursor) {
+            cursor = direction < 0 ? cursor.previousElementSibling : cursor.nextElementSibling;
+            if (cursor && idOf(cursor)) return cursor;
+        }
+        return null;
+    };
+
     container.querySelectorAll(itemSelector).forEach((node) => {
-        const id = String(node.dataset?.itemId || node.dataset?.collectionId || '');
+        const id = idOf(node);
         if (!id) return;
         node.setAttribute('draggable', 'true');
         node.classList.add('plexisuite-draggable');
+        ensureFocusable(node);
 
         const onDragStart = (event) => {
             dragging = node;
@@ -73,14 +128,31 @@ export function attachDragReorder(container, { itemSelector, onReorder, after = 
                 || dragging?.dataset?.itemId || dragging?.dataset?.collectionId || '',
             );
             if (!from || from === id || !dragging) return;
-            const placeAfter = after || Boolean(event.shiftKey);
-            if (placeAfter) node.after(dragging);
-            else node.before(dragging);
-            onReorder?.(from, id, placeAfter);
+            applyMove(dragging, from, node, after || Boolean(event.shiftKey));
         };
         const onDragEnd = () => {
             node.classList.remove('is-dragging', 'is-drop-target');
             dragging = null;
+        };
+        const onKeyDown = (event) => {
+            if (!event.altKey) return;
+            let sibling;
+            let placeAfter;
+            if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
+                sibling = nearestItemSibling(node, -1);
+                placeAfter = false;
+            } else if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
+                sibling = nearestItemSibling(node, 1);
+                placeAfter = true;
+            } else return;
+            if (!sibling) return;
+            event.preventDefault?.();
+            applyMove(node, id, sibling, placeAfter);
+            // before()/after() detach and re-insert the focused node, which
+            // drops keyboard focus to <body>. The file-tab and sheet-tab
+            // reorders restore focus to the moved item; do the same here so a
+            // second Alt+Arrow press keeps moving the same item.
+            if (typeof node.focus === 'function') node.focus();
         };
 
         node.addEventListener('dragstart', onDragStart);
@@ -88,17 +160,22 @@ export function attachDragReorder(container, { itemSelector, onReorder, after = 
         node.addEventListener('dragleave', onDragLeave);
         node.addEventListener('drop', onDrop);
         node.addEventListener('dragend', onDragEnd);
+        node.addEventListener('keydown', onKeyDown);
         cleanupFns.push(() => {
             node.removeEventListener('dragstart', onDragStart);
             node.removeEventListener('dragover', onDragOver);
             node.removeEventListener('dragleave', onDragLeave);
             node.removeEventListener('drop', onDrop);
             node.removeEventListener('dragend', onDragEnd);
+            node.removeEventListener('keydown', onKeyDown);
             node.removeAttribute('draggable');
         });
     });
 
-    return () => cleanupFns.forEach((fn) => fn());
+    return () => {
+        cleanupFns.forEach((fn) => fn());
+        live?.remove?.();
+    };
 }
 
 // A stored order is attacker-influencable (local storage is writable by any

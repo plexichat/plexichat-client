@@ -7,6 +7,30 @@ import { currentUser } from '../state.js';
 import { PlexiAPI } from '../../api.js';
 import { loadUser } from '../account/index.js';
 import { doEnable2FA } from '../security/twofa.js';
+import { captureBaseline } from '../edit-modal-dirty.js';
+import { clearFieldError, flagFieldError } from '../../app/form-field-errors.js';
+import { openModal, closeModal } from '../../ui/modal.js';
+
+// ─── field-level error association ─────────────────────────────────────────────
+// The visible validation error lives in #edit-error at the bottom of the form.
+// On its own it does not tell a keyboard or screen-reader user which control is
+// wrong. Route it through the shared helper so the message is also an assertive
+// alert (role=alert, aria-live=assertive), not visible-only text: the offending
+// control is flagged with aria-invalid, linked via aria-describedby, focused,
+// and cleared on the first correction. The visible copy is left untouched.
+const EDIT_ERROR_ID = 'edit-error';
+
+function clearEditError(input) {
+    clearFieldError(input?.id, EDIT_ERROR_ID);
+}
+
+function showEditError(input, message) {
+    if (!message) {
+        clearEditError(input);
+        return;
+    }
+    flagFieldError(input?.id, EDIT_ERROR_ID, message);
+}
 
 /**
  * Shows the edit modal for a specific field
@@ -21,12 +45,24 @@ export function showEditModal(field) {
     const label = document.getElementById('edit-label');
     const input = document.getElementById('edit-input');
     const passwordGroup = document.getElementById('password-confirm-group');
-    const error = document.getElementById('edit-error');
 
     if (!modal || !input) return;
 
     input.dataset.field = field;
-    error.textContent = '';
+    // WCAG 1.3.5: this single input is reused for several kinds of personal
+    // data, so its autocomplete token must follow the field being edited.
+    const autocompleteByField = {
+        username: 'username',
+        email: 'email',
+        password: 'new-password', // pragma: allowlist secret
+        '2fa-password': 'current-password', // pragma: allowlist secret
+    };
+    const autocompleteToken = autocompleteByField[field];
+    if (autocompleteToken) input.setAttribute('autocomplete', autocompleteToken);
+    // A previous attempt's error must not follow the user into a different
+    // field: clear the visible message and both controls' invalid state.
+    clearEditError(input);
+    clearEditError(document.getElementById('current-password'));
 
     switch (field) {
         case 'username':
@@ -59,7 +95,17 @@ export function showEditModal(field) {
             break;
     }
 
-    modal.classList.remove('hidden');
+    // Record clean values so the close handlers can warn before discarding
+    // anything the user types. Two slots: the main input and the
+    // current-password field (which starts empty for the password flow).
+    captureBaseline('edit-modal-input', input.value);
+    captureBaseline('edit-modal-password', document.getElementById('current-password')?.value);
+
+    // Route the Change Password / profile Edit dialog through the shared
+    // modal stack so it is announced as a named dialog, receives initial
+    // focus and traps Tab. A raw .hidden toggle left dismissal to drop
+    // keyboard focus to <body>.
+    openModal('edit-modal');
     input.focus();
 }
 
@@ -85,9 +131,9 @@ export async function handleEditSubmit(e) {
     e.preventDefault();
 
     const input = document.getElementById('edit-input');
+    const currentPasswordInput = document.getElementById('current-password');
     const field = input?.dataset.field;
     const value = input?.value.trim();
-    const error = document.getElementById('edit-error');
 
     // Guard against a double submit: nothing here disabled the button or set
     // aria-busy, so a double-click issued two PATCH /users/@me requests. The
@@ -97,23 +143,23 @@ export async function handleEditSubmit(e) {
     if (submitBtn?.disabled) return;
 
     if (!value) {
-        error.textContent = 'This field is required.';
+        showEditError(input, 'Enter a value before saving.');
         return;
     }
 
     const data = {};
 
     if (field === '2fa-password') {
-        document.getElementById('edit-modal')?.classList.add('hidden');
-        error.textContent = '';
+        closeModal('edit-modal');
+        clearEditError(input);
         doEnable2FA(value);
         return;
     }
 
     if (field === 'password') {
-        const currentPassword = document.getElementById('current-password')?.value;
+        const currentPassword = currentPasswordInput?.value;
         if (!currentPassword) {
-            error.textContent = 'Current password is required.';
+            showEditError(currentPasswordInput, 'Enter your current password.');
             return;
         }
         data.password = value;
@@ -134,7 +180,7 @@ export async function handleEditSubmit(e) {
         result = await PlexiAPI.updateMe(data);
     } catch (err) {
         console.error('Failed to save settings:', err);
-        error.textContent = 'Failed to save. Please try again.';
+        showEditError(input, 'Could not save. Check your connection and try again.');
         return;
     } finally {
         // Always re-enable, so a failed save does not lock the form.
@@ -147,15 +193,25 @@ export async function handleEditSubmit(e) {
 
     if (result.error) {
         let errorMsg = result.error.message;
-        if (result.error.code === 401) errorMsg = 'Invalid current password';
-        else if (result.error.code === 409) errorMsg = 'Username or email already taken';
-        else if (result.error.code === 400) errorMsg = 'Invalid input';
-        error.textContent = errorMsg;
+        let invalidInput = field === 'password' ? currentPasswordInput : input;
+        if (result.error.code === 401) {
+            errorMsg = 'Incorrect current password. Check it and try again.';
+            invalidInput = currentPasswordInput;
+        } else if (result.error.code === 409) {
+            errorMsg = 'That username or email is already in use. Choose another.';
+        } else if (result.error.code === 400) {
+            // The server's bare "Invalid input" is not actionable; explain what
+            // the user can change instead of replaying the generic text.
+            errorMsg = (errorMsg && !/^\s*invalid input\s*$/i.test(errorMsg))
+                ? errorMsg
+                : `Please check the ${document.getElementById('edit-label')?.textContent?.trim() || 'value'} and try again.`;
+        }
+        showEditError(invalidInput, errorMsg || 'Could not save. Please try again.');
         return;
     }
 
-    document.getElementById('edit-modal')?.classList.add('hidden');
-    error.textContent = '';
+    closeModal('edit-modal');
+    clearEditError(input);
     await loadUser();
     window.showToast('Settings updated!', 'success');
 }

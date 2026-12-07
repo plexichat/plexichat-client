@@ -257,9 +257,16 @@ You call these `/features/*` endpoints; they exist on the server:
 
 The client reaches bookmarks and scheduled messages from the message context menu and from `Ctrl+Shift+B` (bookmarks) and `Ctrl+Shift+S` (scheduled messages).
 
-## Endpoints that do not exist
+## Session and device endpoints
 
-Do not call these endpoints. They do not exist on the server:
+These exist on the server (see `plexichat/src/api/routes/auth/devices.py` and
+`plexichat/src/api/routes/auth/sessions.py`):
 
-- Per-session duration controls
-- Trusted devices APIs
+- `GET /auth/devices` — list known devices and their trusted status
+- `PATCH /auth/devices/{device_id}` — rename a device
+- `DELETE /auth/devices/{device_id}` — revoke (forget) a device
+- `POST /auth/devices/trust` / `POST /auth/devices/untrust` — set trusted status
+
+Session TTLs, including `sessions.trusted_expire_hours`, are configured on the
+server (`plexichat/src/config_defaults_authentication.py:111`) rather than set
+through a dedicated client endpoint.

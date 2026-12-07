@@ -61,7 +61,7 @@ test('inline rename shows an input on the tab and commits on Enter', async () =>
   const input = ctx.root.querySelector('.plexisum-inline-rename');
   assert.ok(input, 'inline editor rendered');
   assert.equal(input.value, 'Sheet1');
-  assert.equal(document.activeElement, input, 'editor receives focus');
+  assert.ok(document.activeElement === input, 'editor receives focus');
 
   input.value = '  Revenue  ';
   key(input, 'Enter');

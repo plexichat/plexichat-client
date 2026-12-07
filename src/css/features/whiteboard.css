@@ -39,9 +39,12 @@
     gap: 10px;
 }
 
+/* Phosphor glyphs are ink, not fills. The bare --accent fill token drops to
+   ~2-3:1 against the light surface (below the 3:1 non-text floor); the
+   theme-aware --accent-ink token is deepened in the light theme for ink. */
 .whiteboard-title-wrap i {
     font-size: var(--text-xl);
-    color: var(--accent);
+    color: var(--accent-ink);
 }
 
 .whiteboard-title-wrap h2 {
@@ -60,19 +63,36 @@
 .whiteboard-toolbar {
     display: flex;
     align-items: center;
-    gap: 12px;
+
+    /* WCAG 1.4.10 reflow: openWhiteboard() mounts ~20 icon+label segments in
+       this one row -- two field controls, the tool buttons, zoom readout,
+       live status, participant chips and the read-only badge. The modal shell
+       (.whiteboard-content) clips overflow and the embedded artifact host can
+       be ~195px wide, so the trailing status / participant / read-only
+       segments were pushed out of view with no way to scroll. Let them wrap
+       onto token-spaced rows while keeping one row whenever they fit; every
+       labelled segment stays a single line. Geometry only: colours, type,
+       padding and the segment set are unchanged. */
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space-3);
     padding: 8px 12px;
     border-bottom: 1px solid var(--border, var(--bg-tertiary));
     flex-shrink: 0;
     background: var(--bg-tertiary, var(--bg-secondary));
 }
 
+.whiteboard-toolbar .whiteboard-zoom-level,
+.whiteboard-toolbar .whiteboard-hint,
+.whiteboard-toolbar .whiteboard-readonly-badge {
+    white-space: nowrap;
+}
+
 .whiteboard-field {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-size: var(--text-xs, 12px);
-    color: var(--text-secondary, var(--text-secondary));
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
 }
 
 .whiteboard-field.disabled {
@@ -92,7 +112,7 @@
 
 .whiteboard-field input[type="range"] {
     width: 80px;
-    accent-color: var(--accent, var(--accent));
+    accent-color: var(--accent);
 }
 
 .whiteboard-tool-btn {
@@ -119,10 +139,18 @@
 .whiteboard-tool-btn:disabled {
     opacity: 0.35;
     cursor: default;
+
+    /* Opacity alone left disabled tool buttons indistinguishable to
+       colour-blind / low-vision users. A token-backed dashed outline is a
+       shape cue that survives without colour perception; `outline` takes no
+       layout space, so the 30x30 button keeps its box. Scoped to :disabled,
+       so the enabled state is untouched (hover is already :not(:disabled)). */
+    outline: 1px dashed var(--border, var(--text-secondary));
+    outline-offset: -1px;
 }
 
 .whiteboard-tool-btn:focus-visible {
-    outline: 2px solid var(--accent, var(--accent));
+    outline: 2px solid var(--ring);
     outline-offset: -2px;
 }
 
@@ -209,16 +237,23 @@
     inset: 0;
     width: 100%;
     height: 100%;
-    touch-action: none;
 }
 
 .whiteboard-canvas {
     background: transparent;
     cursor: crosshair;
+
+    /* Drawing surface is the real drag handle: keep browser pan/zoom out of
+       the stroke gesture so the canvas receives every pointer move. */
+    touch-action: none;
 }
 
 .whiteboard-overlay {
     pointer-events: none;
+
+    /* Decorative remote-cursor layer; never a hit target. Do not opt it out
+       of browser gestures - the blanket `none` belongs on the canvas. */
+    touch-action: auto;
 }
 
 /* ==================== Arrange toolbar (second row) ==================== */
@@ -242,10 +277,16 @@
     white-space: nowrap;
 }
 
+/* tools.js toggles .active on the current tool button and
+   minimap-notes.js toggles it on the minimap toggle. The old indigo
+   literals ignored the active theme and fell under the 3:1 non-text
+   floor on light surfaces. Bind fill and edge to the existing
+   theme-aware accent tokens; keep the already-themed --text-primary
+   ink untouched. */
 .whiteboard-tool-btn.active {
-    background: rgb(99 102 241 / 0.35);
-    color: var(--color-primary-contrast, #fff);
-    box-shadow: inset 0 0 0 1px rgb(99 102 241 / 0.6);
+    background: var(--accent-soft, var(--bg-hover));
+    color: var(--text-primary);
+    box-shadow: inset 0 0 0 1px var(--accent-ink, var(--border-strong));
 }
 
 /* ==================== Minimap ==================== */
@@ -337,8 +378,13 @@
   gap: 5px;
   padding: 2px 8px 2px 6px;
   border-radius: 999px;
-  background: rgb(255 255 255 / 0.06);
-  border: 1px solid rgb(255 255 255 / 0.08);
+
+  /* Presence roster chips are emitted by collab.js into the theme-aware
+     toolbar. The old white-alpha wash/edge were tuned for the dark board
+     only and disappeared on light surfaces (below the 3:1 non-text floor).
+     Bind both to existing theme tokens; geometry and ink stay unchanged. */
+  background: var(--bg-hover, var(--bg-tertiary));
+  border: 1px solid var(--border-strong, var(--border));
   font-size: var(--text-2xs);
   color: var(--text-secondary);
   white-space: nowrap;
@@ -386,5 +432,5 @@
 
 .whiteboard-template-btn i {
   font-size: var(--text-base);
-  color: var(--accent);
+  color: var(--accent-ink);
 }

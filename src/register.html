@@ -7,13 +7,14 @@
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <link rel="apple-touch-icon" href="/favicon.svg" />
         <link rel="preload" href="/fonts/inter/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
-        <script src="/config.js?v=1.0.0a147"></script>
+        <script src="/config.js?v=1.0.0a150"></script>
         <script src="/js/theme-init.js"></script>
         <link rel="stylesheet" href="/css/entry-main.css" />
     </head>
     <body class="auth-page">
+        <a class="skip-link" href="#main">Skip to main content</a>
 
-        <div class="auth-container">
+        <div class="auth-container" id="main" role="main" tabindex="-1">
             <div class="auth-card">
                 <div class="auth-header">
                     <h1>Plexichat</h1>
@@ -33,8 +34,9 @@
                             name="server_address"
                             value=""
                             placeholder="https://api.plexichat.com"
+                            aria-describedby="server-address-hint"
                         />
-                        <small class="hint">API server URL</small>
+                        <small class="hint" id="server-address-hint">API server URL</small>
                     </div>
 
                     <div class="form-group hidden" id="access-token-group">
@@ -43,6 +45,7 @@
                             type="text"
                             id="access-token"
                             name="access_token"
+                            aria-required="true"
                             autocomplete="off"
                         />
                         <small class="hint">Required by this server</small>
@@ -58,8 +61,9 @@
                             minlength="3"
                             maxlength="32"
                             autocomplete="username"
+                            aria-describedby="username-hint"
                         />
-                        <span class="hint">3-32 characters</span>
+                        <span class="hint" id="username-hint">3-32 characters</span>
                     </div>
 
                     <div class="form-group">
@@ -83,6 +87,7 @@
                                 required
                                 minlength="8"
                                 autocomplete="new-password"
+                                aria-describedby="password-requirements"
                             />
                             <button
                                 type="button"
@@ -97,11 +102,17 @@
                         <div
                             id="password-requirements"
                             class="password-requirements"
+                            role="meter"
+                            aria-label="Password strength"
+                            aria-valuemin="0"
+                            aria-valuemax="5"
+                            aria-valuenow="0"
+                            aria-valuetext="0 of 5 password requirements met"
                         >
                             <div class="requirement" data-req="length">
                                 <span class="req-icon"></span>
                                 <span class="req-text"
-                                    >At least 8 characters</span
+                                    >At least 12 characters</span
                                 >
                             </div>
                             <div class="requirement" data-req="uppercase">
@@ -168,13 +179,13 @@
 
                     <div class="form-group hidden" id="dob-gate-container">
                         <label for="dob">Date of Birth</label>
-                        <input type="date" id="dob" name="dob" />
+                        <input type="date" id="dob" name="dob" autocomplete="bday" aria-describedby="dob-hint" />
                         <span class="hint" id="dob-hint"
                             >You must be at least 13 years old.</span
                         >
                     </div>
 
-                    <div class="error-message" id="error-message"></div>
+                    <div class="error-message" id="error-message" role="alert"></div>
 
                     <button type="submit" class="btn btn-primary btn-full">
                         Create Account

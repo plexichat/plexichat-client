@@ -3,10 +3,14 @@
 import * as ratchet from './ratchet.js';
 import * as state from './state.js';
 import * as bookmarks from './bookmarks.js';
+import * as channelBookmarks from './channel-bookmarks.js';
+import * as channelTopicHistory from './channel-topic-history.js';
+import * as snippets from './snippets.js';
+import * as reminders from './reminders.js';
 import * as scheduled from './scheduled.js';
 import * as forward from './forward.js';
 import * as profile from './profile.js';
-import * as reports from './reports.js';
+import { reports } from './lazy-reports.js';
 import * as onboarding from './onboarding.js';
 import * as thread from './thread.js';
 import * as push from './push.js';
@@ -21,11 +25,16 @@ import {
     getRatchetFeatureCheckedAt,
     setRatchetFeatureCheckedAt,
 } from './state.js';
+import { isEditableTarget } from '../app/shortcut-guard.js';
 
 // Re-export all methods
 export {
     ratchet,
     bookmarks,
+    channelBookmarks,
+    channelTopicHistory,
+    snippets,
+    reminders,
     scheduled,
     forward,
     profile,
@@ -58,6 +67,23 @@ const PlexiFeatures = {
     // Bookmarks
     showBookmarksModal: bookmarks.showBookmarksModal,
     addBookmarkFromMessage: bookmarks.addBookmarkFromMessage,
+
+    // Channel shortcuts
+    loadChannelBookmarks: channelBookmarks.loadChannelBookmarks,
+    toggleChannelBookmark: channelBookmarks.toggleChannelBookmark,
+    isChannelBookmarked: channelBookmarks.isChannelBookmarked,
+
+    // Channel topic history
+    showChannelTopicHistory: channelTopicHistory.openChannelTopicHistory,
+
+    // Saved snippets ("quick replies")
+    showSnippetsModal: snippets.showSnippetsModal,
+    saveMessageAsSnippet: snippets.saveMessageAsSnippet,
+    insertSnippetIntoComposer: snippets.insertSnippetIntoComposer,
+
+    // Reminders
+    showRemindersModal: reminders.showRemindersModal,
+    addReminderFromMessage: reminders.addReminderFromMessage,
 
     // Scheduled messages
     showScheduledMessagesModal: scheduled.showScheduledMessagesModal,
@@ -139,6 +165,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const bookmarksBtn = document.getElementById('bookmarks-btn');
     if (bookmarksBtn) bookmarksBtn.addEventListener('click', () => PlexiFeatures.showBookmarksModal());
 
+    const remindersBtn = document.getElementById('reminders-btn');
+    if (remindersBtn) remindersBtn.addEventListener('click', () => PlexiFeatures.showRemindersModal());
+
     const scheduledBtn = document.getElementById('scheduled-btn');
     if (scheduledBtn) scheduledBtn.addEventListener('click', () => PlexiFeatures.showScheduledMessagesModal());
 
@@ -208,6 +237,11 @@ document.addEventListener('DOMContentLoaded', () => {
     // Expose slowmode dialog for channel context menu integration
     window.showSlowmodeDialog = (channelId) => PlexiFeatures.showThreadSlowmodeDialog(channelId);
 
+    // Channel shortcuts ("bookmark a channel"): paint the sidebar section
+    // and expose the context-menu / unread-repaint bridges. The list itself
+    // is fetched once the app has authenticated (see app/init.js).
+    channelBookmarks.initChannelShortcuts();
+
     // Save last chat on channel switch (hook into selectChannel)
     const _origSelectChannel = window.selectChannel;
     if (typeof _origSelectChannel === 'function') {
@@ -221,8 +255,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 });
 
-// Add keyboard shortcuts for features
+// Add keyboard shortcuts for features. Skip events from editable targets:
+// opening a modal while the user types moved focus and dropped in-progress text.
 document.addEventListener('keydown', (e) => {
+    if (isEditableTarget(e.target)) return;
     if (!(e.ctrlKey || e.metaKey) || !e.shiftKey) return;
     switch (e.key) {
         case 'B':

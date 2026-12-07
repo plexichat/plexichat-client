@@ -11,7 +11,11 @@
     display: block;
     margin-bottom: 6px;
     font-size: var(--text-sm);
-    font-weight: 500;
+
+    /* Match the semibold weight every sibling form label uses (validated fields,
+       dialog inputs, prompts). A raw 500 left login/register/settings labels
+       visibly thinner than otherwise identical labels elsewhere in the app. */
+    font-weight: var(--weight-semibold);
     color: var(--text-secondary);
 }
 
@@ -22,7 +26,13 @@
     width: 100%;
     padding: 12px;
     background: var(--bg-primary);
-    border: 1px solid color-mix(in srgb, var(--border) 65%, var(--text-muted) 35%);
+
+    /* SC 1.4.11: this 1px edge is the only thing that identifies the field
+       against --bg-primary. The old `var(--border)` sat at ~1.4:1, and the
+       later 65/35 mix with --text-muted still landed below 3:1 in 8 of the
+       9 themes (midnight ~1.75:1). --text-muted is the existing contrast
+       token (also used for the scrollbar thumb), clearing 5.3:1+ everywhere. */
+    border: 1px solid var(--text-muted);
     border-radius: var(--radius);
     color: var(--text-primary);
     font-size: var(--text-sm);
@@ -30,7 +40,7 @@
 }
 
 .form-group textarea {
-    resize: none;
+    resize: vertical;
     min-height: 84px;
 }
 
@@ -39,13 +49,59 @@
 .form-group select:focus-visible {
     outline: none;
     border-color: var(--accent);
-    box-shadow: 0 0 0 2px rgb(var(--accent-rgb), 0.12);
+    box-shadow: var(--focus-ring);
 }
 
 .form-group input::placeholder,
 .form-group textarea::placeholder {
     color: var(--text-muted);
     opacity: 1; /* Firefox dims placeholders on top of the colour; keep AA contrast. */
+}
+
+
+/* Create-channel name field: `.input-prefix` holds the channel-type glyph
+   (hash / speaker) that the form's sync handler swaps in. With no rule of its
+   own the glyph rendered as a bare inline element on its own line ABOVE the
+   name input. Anchor it inside the field's leading edge with token-backed ink
+   and reserve room so typed names never overlap it. */
+.input-with-prefix {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.input-prefix {
+  position: absolute;
+  left: 12px;
+  color: var(--text-muted);
+  pointer-events: none;
+  line-height: 1;
+}
+
+.input-with-prefix .form-input {
+  padding-left: 36px;
+}
+
+/* ==================== Read-only fields ====================
+   Read-only text inputs (the invite link, the custom-status emoji and the
+   generated PlexiStash share link) carry the very same box as editable
+   fields, so nothing tells a user that typing will do nothing. Mute the
+   surface and ink with existing theme tokens, drop the text cursor, and
+   switch the 1px edge to a dashed border so the state has a non-colour cue
+   as well. Scoped to text-entry types on purpose: the :read-only pseudo-class
+   also matches checkboxes, radios and buttons, which must not be restyled. */
+input[type="text"]:read-only,
+input[type="email"]:read-only,
+input[type="url"]:read-only,
+input[type="search"]:read-only,
+input[type="tel"]:read-only,
+input[type="password"]:read-only,
+input[type="number"]:read-only,
+textarea:read-only {
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    border-style: dashed;
+    cursor: default;
 }
 
 /* ==================== Hint Text ==================== */
@@ -62,6 +118,32 @@
     font-size: var(--text-sm);
     margin: 12px 0;
     min-height: 20px;
+}
+
+/* Field-level validation feedback (inline, tied to the control via
+   aria-describedby). Kept minimal: just make the message legible as an error. */
+.form-group .field-error {
+    display: block;
+
+    /* Match the label's breathing room above the control so the label/input/
+       error rhythm is symmetric; 4px left the error cramped against the input. */
+    margin-top: var(--space-2xs);
+    font-size: var(--text-xs);
+    color: var(--error);
+}
+
+/* WCAG 1.4.1 - a flagged field was announced only by the red error text.
+   The generic rule covered input alone and swapped only the border colour,
+   so the settings feedback textarea (and any select) had no cue at all, and
+   an input was still invisible without colour perception. Cover every
+   .form-group control and add a dashed outline: a shape cue that survives
+   greyscale, while keeping the existing themed error border. */
+.form-group input[aria-invalid='true'],
+.form-group textarea[aria-invalid='true'],
+.form-group select[aria-invalid='true'] {
+    border-color: var(--error);
+    outline: 1px dashed var(--error);
+    outline-offset: 1px;
 }
 
 /* ==================== Password Input Wrapper ==================== */
@@ -82,16 +164,61 @@
     align-items: stretch;
 }
 
+/* ==================== Invite Link Copy Group ====================
+   The Create Invite modal pairs its readonly link field with the Copy button
+   in `.copy-input-group`. That class had no rule, so the generic
+   `.form-group input { width: 100% }` forced the button onto its own line.
+   Mirror `.server-input-wrapper`: one stretched row where the field shrinks
+   and the button keeps its place when feedback changes its label from
+   "Copy" to "Copied!". */
+.copy-input-group {
+    display: flex;
+    gap: var(--space-sm);
+    align-items: stretch;
+}
+
+.copy-input-group .form-input {
+    flex: 1;
+    min-width: 0;
+}
+
+.copy-input-group .btn {
+    flex-shrink: 0;
+}
+
+/* ==================== Settings Emoji input + button row ====================
+   Profile > Custom Status pairs a readonly single-glyph emoji field with a
+   "Pick" button in `.input-with-button`. That class had no rule, so the
+   generic `.form-group input { width: 100% }` pushed the button onto its own
+   line and stretched the emoji preview across the whole settings card. Mirror
+   `.copy-input-group`: one stretched row where the field shrinks and the
+   button keeps its place. Geometry only; colours and text are untouched. */
+.input-with-button {
+    display: flex;
+    gap: var(--space-sm);
+    align-items: stretch;
+}
+
+.input-with-button input {
+    flex: 1;
+    min-width: 0;
+}
+
+.input-with-button .btn {
+    flex-shrink: 0;
+}
+
 /* Inline server reachability indicator next to the label */
 .server-status-dot {
     display: inline-block;
+    position: relative;
     width: 8px;
     height: 8px;
     border-radius: 50%;
     background: var(--text-muted, #555);
     margin-left: 6px;
     vertical-align: middle;
-    transition: background 0.3s ease;
+    transition: background var(--transition-slow);
 }
 
 .server-status-dot.checking {
@@ -107,6 +234,29 @@
     background: var(--error, #ef4444);
 }
 
+/* WCAG 1.4.1 - the settled reachability result was signalled only by green
+   vs red fill on otherwise identical discs (title is hover-only and empty
+   for many ok results). Overlay surface-coloured cut-outs so ok and err stay
+   distinct without colour, mirroring the presence-dot treatment. The colour
+   tokens above are untouched - this only adds a shape cue. */
+.server-status-dot.ok::after, .server-status-dot.err::after {
+    content: '';
+    position: absolute;
+    background: var(--bg-primary);
+}
+
+/* ok: a centre notch leaves a green ring around a surface-coloured hole. */
+.server-status-dot.ok::after {
+    inset: 2px;
+    border-radius: 50%;
+}
+
+/* err: a bar across the disc is a different silhouette from the ok ring. */
+.server-status-dot.err::after {
+    inset: 3px 0;
+    border-radius: 0;
+}
+
 @keyframes pulse-dot {
     0%,
     100% {
@@ -117,6 +267,18 @@
         opacity: 0.3;
     }
 }
+
+/* The inline server-reachability dot loops `pulse-dot` while a reachability
+   check is in flight. `base/reset.css` clamps loops to one 0.01ms iteration
+   under `prefers-reduced-motion: reduce`, but the dim-at-midpoint cycle still
+   fires and this sheet carried no local guard. Cancel the loop so the dot
+   rests at its solid muted fill; no layout or colour property is touched. */
+@media (prefers-reduced-motion: reduce) {
+    .server-status-dot.checking {
+        animation: none !important;
+    }
+}
+
 
 .server-input-wrapper input {
     flex: 1;
@@ -150,7 +312,12 @@
     width: 44px;
     height: 24px;
     background: var(--bg-tertiary);
-    border: 1px solid var(--border);
+
+    /* Boundary-only WCAG 1.4.11 fix: --border sat at 1.06–1.29:1 against the
+       --bg-tertiary fill and was the switch's only identifying edge.
+       --text-muted clears 3:1 in all nine themes (5.14–6.41:1); --border-strong
+       does not (1.13–2.03:1). The fill and checked state are unchanged. */
+    border: 1px solid var(--text-muted);
     border-radius: var(--radius-full);
     position: relative;
     transition: background var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out);
@@ -173,6 +340,17 @@
     transition: transform var(--dur) var(--ease-spring);
 }
 
+/* Reduced motion: cancel the toggle knob's decorative slide locally. The
+   checked state and its accessible state are unchanged; only the transform
+   tween is suppressed, so the thumb rests at its authored on/off position.
+   No layout, ink, or geometry property is touched. */
+@media (prefers-reduced-motion: reduce) {
+    .toggle-slider::after {
+        transition: none;
+    }
+}
+
+
 .toggle input:checked + .toggle-slider {
     background: var(--accent);
     border-color: transparent;
@@ -192,6 +370,17 @@
 
 .toggle:has(input:disabled) {
     cursor: not-allowed;
+
+    /* Opacity on the sibling slider was a literal, not a token-backed ink
+       change, and this label only advertised the disabled state through its
+       cursor: the text still read as enabled. Mute the label with a theme
+       token and add a dashed outline, a non-colour cue that takes no layout
+       space so the 44x24 slider and the label box keep their geometry.
+       Scoped to :has(input:disabled), so enabled toggles are untouched, and
+       reset.css's forced-colors GrayText mapping still applies. */
+    color: var(--text-muted);
+    outline: 1px dashed var(--border-strong);
+    outline-offset: -1px;
 }
 
 /* ==================== Checkbox Group ==================== */
@@ -207,8 +396,14 @@
 }
 
 .checkbox-group input[type="checkbox"] {
-    width: 18px;
-    height: 18px;
+    /* WCAG 2.5.8 (AA): the 18px box was below the 24x24px minimum target
+       size. Keep the themed accent; helpers.css repeats this rule later in
+       the cascade and is updated in step so it cannot re-shrink the box. */
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    min-height: 24px;
+    flex-shrink: 0;
     accent-color: var(--accent);
 }
 
@@ -217,7 +412,12 @@ input[type="color"] {
     width: 60px;
     height: 36px;
     padding: 2px;
-    border: 1px solid var(--border);
+
+    /* SC 1.4.11: this 1px edge is the only thing that identifies the swatch
+       against --bg-primary. `var(--border)` sat at 1.09–1.40:1 here, and even
+       `var(--border-strong)` only reaches 2.27:1; --text-muted is the lowest
+       existing token that clears 3:1 in all nine themes (5.30–8.00:1). */
+    border: 1px solid var(--text-muted);
     border-radius: var(--radius);
     background: var(--bg-primary);
     cursor: pointer;
@@ -265,13 +465,35 @@ input[type="range"]::-moz-range-thumb {
     border: none;
 }
 
+/* `appearance: none` strips the UA's disabled dimming, so a disabled range
+   was pixel-identical to an enabled one even though its sibling toggle switch
+   mutes and marks every disabled control. Mute the track and thumb with
+   existing tokens and drop the pointer affordance. Muted ink and a cursor
+   change alone are not enough (WCAG 1.4.1): add a dashed edge so the disabled
+   state is perceivable without colour perception. The outline is drawn inside
+   the box, so the 6px track, 3px radius and 16px thumb keep their geometry. */
+input[type="range"]:disabled {
+    background: var(--bg-secondary);
+    cursor: not-allowed;
+    outline: 1px dashed var(--border-strong);
+    outline-offset: -1px;
+}
+
+input[type="range"]:disabled::-webkit-slider-thumb {
+    background: var(--text-muted);
+}
+
+input[type="range"]:disabled::-moz-range-thumb {
+    background: var(--text-muted);
+}
+
 /* ==================== Message Input ==================== */
 .input-wrapper {
     display: flex;
     align-items: center;
     gap: 8px;
     background: var(--bg-secondary);
-    border: 1px solid var(--border);
+    border: 1px solid var(--text-muted);
     border-radius: var(--radius-lg);
     padding: 6px 12px;
     transition: var(--transition);
@@ -397,13 +619,16 @@ input[type="range"]::-moz-range-thumb {
 
 .forgot-password-link {
     font-size: 0.8125rem;
-    color: var(--accent);
-    text-decoration: none;
-    transition: color 0.15s ease;
+
+    /* Link ink, not the fill accent: in the light theme --accent sits near
+       2.8:1 on the white form surface, while --accent-ink is deepened for AA. */
+    color: var(--accent-ink);
+    text-decoration: underline;
+    transition: color var(--transition-fast);
 }
 
 .forgot-password-link:hover {
-    color: var(--accent-hover);
+    color: var(--accent-ink-hover);
     text-decoration: underline;
 }
 
@@ -464,10 +689,16 @@ input[type="range"]::-moz-range-thumb {
     display: flex;
     flex-direction: column;
     background: var(--bg-secondary);
-    border: 1px solid var(--border);
+    border: 1px solid var(--text-muted);
     border-radius: var(--sq-xl);
     corner-shape: var(--corner-smoothing);
-    overflow: hidden;
+
+    /* The slash-command menu is appended into this box and positioned
+       absolute at bottom:100%; keep the squircle itself unclipped so
+       the popup can overlay the message list. The textarea retains its
+       own overflow-x:hidden/overflow-y:auto inner clip. */
+    position: relative;
+    overflow: visible;
     transition: border-color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out), transform var(--dur) var(--ease-out);
 }
 
@@ -491,6 +722,7 @@ input[type="range"]::-moz-range-thumb {
     resize: none;
     min-height: 44px;
     max-height: 220px;
+    overflow: hidden auto;
     font-family: inherit;
 }
 
@@ -575,4 +807,40 @@ input[type="range"]::-moz-range-thumb {
 
 .composer .send-btn:active {
     transform: scale(0.94);
+}
+
+/* ==================== Password-confirmation match state ====================
+   register.js's validatePasswordMatch() toggles `.match` / `.mismatch` on the
+   confirm field's `.form-group` while the user types. Those two state classes
+   had NO rule anywhere in the committed tree: the only cue was the low-contrast
+   `.hint` text swap ("Passwords match" / "Passwords do not match"), so the
+   field chrome looked identical in both states. Reuse the existing success /
+   error ink tokens to give the control a themed edge and promote the hint, so
+   the outcome stays legible without relying on the words alone. */
+.form-group.match input {
+    border-color: var(--success);
+}
+
+.form-group.match .hint {
+    color: var(--success);
+}
+
+.form-group.mismatch input {
+    border-color: var(--error);
+}
+
+.form-group.mismatch .hint {
+    color: var(--error);
+}
+
+/* Windows High Contrast / `forced-colors: active`: the switch thumb is drawn
+   only by `background: white`, an author colour. forced-colors replaces author
+   backgrounds with the system Canvas colour - the same colour the slider track
+   collapses to - so the thumb vanished and the switch had no visible position
+   cue. Repaint the thumb with the CanvasText system colour, which contrasts with
+   Canvas; normal themes keep the white fill. */
+@media (forced-colors: active) {
+    .toggle-slider::after {
+        background: CanvasText;
+    }
 }

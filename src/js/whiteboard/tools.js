@@ -1,6 +1,7 @@
 // Extracted verbatim from whiteboard.js (lines 2270-2375)
 // by W3-RFB refactor. Behavior-preserving: cross-section references
 // resolve late through `ctx` so initialization order never matters.
+import { setToolPressed } from "./tool-aria.js";
 
 export function createToolsUi(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -42,7 +43,10 @@ export function createToolsUi(ctx) {
   function updateToolButtons() {
     TOOLS.forEach(function (tool) {
       var btn = $(MODAL_ID + "-tool-" + tool.id) || $(MODAL_ID + "-tool-" + tool.id + "-std");
-      if (btn) btn.classList.toggle("active", state.tool === tool.id);
+      if (btn) {
+        btn.classList.toggle("active", state.tool === tool.id);
+        setToolPressed(btn, state.tool === tool.id);
+      }
     });
   }
 

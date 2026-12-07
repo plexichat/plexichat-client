@@ -123,10 +123,32 @@
     color: var(--text-primary);
 }
 
+/* Keyboard focus: these chips are role=tab controls (roving tabindex) whose
+   only pointer cue is the :hover wash above. Restore the token-backed,
+   layout-neutral layered ring; the global forced-colors !important outline
+   still wins once box-shadows are stripped. */
+.artifact-type-btn:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
 .artifact-type-btn.active {
     background: rgb(var(--accent-rgb), 0.15);
-    color: var(--accent);
+    color: var(--accent-ink);
     border-color: rgb(var(--accent-rgb), 0.35);
+}
+
+/* WCAG 1.4.1 (Use of Color): the selected artifact type chip was marked
+   by background / ink / border colour alone, with identical label text
+   in both states. Append a Phosphor check glyph as a shape cue that
+   survives hue loss. Both the label and the glyph use --accent-ink, the
+   theme-aware ink counterpart of the --accent fill, so they clear AA on
+   the light tint wash. */
+.artifact-type-btn.active::after {
+    content: "\f33e";
+    font-family: Phosphor, sans-serif;
+    margin-left: 4px;
+    color: var(--accent-ink);
 }
 
 .artifacts-search-row {
@@ -174,8 +196,13 @@
 }
 
 /* ==================== List / Groups ==================== */
+
+/* Sole scroll region of the clipped (overflow: hidden) flex-column pane:
+   min-height: 0 lets it shrink below its content height instead of
+   growing past the pane and pushing/clipping the pane chrome. */
 .artifacts-list {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
     padding: 12px;
 }
@@ -251,7 +278,7 @@
     align-items: center;
     justify-content: center;
     background: rgb(var(--accent-rgb), 0.15);
-    color: var(--accent);
+    color: var(--accent-ink);
     font-size: var(--text-lg);
 }
 
@@ -320,19 +347,26 @@
     font-weight: 600;
 }
 
+/* Status inks on the artifact badge chips. Each variant painted a bright hex
+   ink over a 12% wash of the same hue: fine on the dark surfaces, but in the
+   light theme the wash sits on the white --bg-secondary card while the ink
+   stays bright, so the 11px label fell to ~1.6-2.2:1 -- far below WCAG AA's
+   4.5:1. Bind ink and wash to the same semantic token per state (the treatment
+   .plexisuite-status-badge already uses) so both halves follow the active
+   theme; the 12% tint and the chip geometry are unchanged. */
 .artifact-badge-recorded {
-    color: #ff7b7b;
-    background: rgb(255, 85, 85, 0.12);
+    color: var(--error);
+    background: color-mix(in srgb, var(--error) 12%, transparent);
 }
 
 .artifact-badge-transcript {
-    color: #36c5ff;
-    background: rgb(0, 183, 255, 0.12);
+    color: var(--accent-ink);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .artifact-badge-live {
-    color: #29d99b;
-    background: rgb(0, 200, 140, 0.12);
+    color: var(--success);
+    background: color-mix(in srgb, var(--success) 12%, transparent);
 }
 
 .artifact-card-footer {
@@ -344,7 +378,28 @@
     color: var(--text-muted);
 }
 
+/* WCAG 1.4.10: `artifact.author_username` is server-controlled and may be a
+   single unbreakable token. `.artifact-card-footer` is a space-between flex
+   row, so the author span's automatic `min-width: auto` kept the whole token
+   as the footer's min-content width: at the 320px CSS width produced by 400%
+   zoom the row outgrew `.artifact-card-body` (which paints inside the card)
+   and pushed the sibling `.artifact-card-time` out of the visible area. Let
+   the author shrink and break anywhere, and pin the timestamp so it stays in
+   the row. Geometry only -- colours, type and spacing are untouched. */
+.artifact-card-author {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.artifact-card-time {
+    flex-shrink: 0;
+}
+
 /* ==================== Inline Message Card ==================== */
+
+/* The inline chat card is a plain <div> with no click handler; only the
+   nested .message-artifact-open button acts. Drop the pointer affordance
+   from the container while leaving the button unchanged. */
 .message-artifact-card {
     display: flex;
     gap: 12px;
@@ -354,8 +409,22 @@
     border: 1px solid var(--border);
     border-left: 3px solid var(--accent);
     border-radius: var(--radius-lg);
-    cursor: pointer;
+    cursor: default;
     margin: 4px 0;
+}
+
+/* Inline artifact card head: the 40px icon and the text body are emitted
+   as siblings, but `.message-artifact-body` carries `flex: 1` with no
+   flex parent because this wrapper had no rule in the cascade. The icon
+   therefore stacked above the label/title instead of sitting beside it.
+   Make the head a token-spaced flex row so the body's flex declaration
+   takes effect and the icon stays pinned to the leading edge. */
+.message-artifact-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-width: 0;
+    flex: 1;
 }
 
 .message-artifact-icon {
@@ -367,7 +436,7 @@
     align-items: center;
     justify-content: center;
     background: rgb(var(--accent-rgb), 0.15);
-    color: var(--accent);
+    color: var(--accent-ink);
     font-size: var(--text-xl);
 }
 
@@ -382,11 +451,20 @@
     color: var(--text-muted);
 }
 
+/* WCAG 1.4.10: `message.artifact_title` is server-controlled and may be one
+   unbreakable token. `.message-artifact-card` is a flex row whose
+   `.message-artifact-body` shrinkable child had no line/clip rule on the
+   title, so a long token painted out over the trailing "Open in" action and
+   the badge row at the 320px CSS width produced by 400% zoom. Give the title
+   a shrinkable box and a wrap opportunity; short titles are laid out exactly
+   as before. Geometry only -- type, colour and spacing are untouched. */
 .message-artifact-title {
     font-size: var(--text-sm);
     font-weight: 600;
     color: var(--text-primary);
     margin-top: 2px;
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .message-artifact-badges {
@@ -394,6 +472,21 @@
     flex-wrap: wrap;
     gap: 6px;
     margin-top: 6px;
+}
+
+/* WCAG 1.4.10: `message-artifact-preview-text` is server-controlled preview
+   copy emitted by renderInlineArtifactCard() as a flex child of the
+   `.message-artifact-card` row. With the default `min-width: auto` a single
+   unbreakable token in the preview pins the row's min-content width and
+   pushes the trailing badges / "Open in" action past the 320px CSS width
+   produced by 400% zoom. Let the preview shrink and break, and read as
+   supporting copy in the existing secondary ink. Geometry + existing theme
+   tokens only; the surrounding card, head and title rules are unchanged. */
+.message-artifact-preview-text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
 }
 
 .artifact-inline-badge {
@@ -438,7 +531,7 @@
     align-items: center;
     justify-content: center;
     background: rgb(var(--accent-rgb), 0.15);
-    color: var(--accent);
+    color: var(--accent-ink);
     font-size: 1.375rem;
 }
 
@@ -503,6 +596,14 @@
     position: fixed;
     z-index: var(--z-dropdown, 400);
     min-width: 200px;
+
+    /* JS right-anchors this fixed menu to the "+" button via
+       `menu.style.right = window.innerWidth - rect.right`, with no left
+       floor. On a narrow viewport the 200px min-width pushes the menu's
+       left edge off-screen and its first items are unreachable. Cap the
+       used width to the viewport minus the 16px gutters used by the other
+       dropdowns (WCAG 1.4.10 reflow). */
+    max-width: calc(100vw - 16px);
     background: var(--bg-secondary, #1b1b24);
     border: 1px solid var(--border, #2a2a36);
     border-radius: var(--radius-lg, 12px);
@@ -550,7 +651,7 @@
     align-items: center;
     gap: 4px;
     font-size: var(--text-2xs);
-    color: var(--text-muted, #8a8a99);
+    color: var(--text-muted);
 }
 
 /* ==================== Convert to Edit Modal ==================== */
@@ -773,6 +874,8 @@
 }
 
 .plexiboard-template {
+    /* Anchor the Phosphor check glyph pinned to the active card corner. */
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -795,6 +898,23 @@
 .plexiboard-template.is-active {
     border-color: #b78bff;
     background: rgb(175 122 255 / 0.1);
+}
+
+/* WCAG 1.4.1: the chosen PlexiBoard template was marked only by its accent
+   border and background wash. Hover paints the same purple edge, and each
+   template's icon is identical whether active or not (aria-pressed only helps
+   assistive tech), so a greyscale or colour-blind reader could not tell which
+   template was selected. Pin a small Phosphor check glyph to the chosen card
+   as a shape cue; leave every original colour token intact. */
+.plexiboard-template.is-active::after {
+    content: "\f33e";
+    font-family: Phosphor, sans-serif;
+    position: absolute;
+    top: var(--space-xs);
+    right: var(--space-xs);
+    font-size: var(--text-xs);
+    color: var(--accent-ink);
+    line-height: 1;
 }
 
 .plexiboard-template:disabled {
@@ -1020,9 +1140,34 @@
     background: rgb(175 122 255 / 0.12);
 }
 
+/* WCAG 1.4.1 (Use of Color): the active canvas tool was marked only by its
+   purple ink / border / fill, while hover paints the same neutral wash and the
+   caption, icon and shortcut are byte-identical in either state. A greyscale or
+   colour-blind sighted reader could not tell which tool was active (the JS
+   aria-pressed only helps assistive tech). Pin a small Phosphor check glyph
+   after the shortcut as a shape cue; leave every colour token and the tool
+   geometry untouched. */
+.plexiboard-tool.is-active::after {
+    content: "\f33e";
+    font-family: Phosphor, sans-serif;
+    font-size: var(--text-2xs);
+    color: #b78bff;
+    margin-left: 2px;
+}
+
 .plexiboard-tool:disabled {
     opacity: 0.45;
     cursor: not-allowed;
+
+    /* Read-only boards disable every canvas tool (readonly.js). Opacity alone
+       is a brightness/colour difference, so a colour-blind or low-vision
+       sighted reader gets no reliable cue that the tool is inert - the same
+       gap the active state above closed with a check glyph. Add a dashed
+       outline as a shape cue: `outline` is layout-neutral, so the 52px tool
+       keeps its box, and the rule is scoped to :disabled, leaving the enabled
+       and active states untouched. */
+    outline: 1px dashed var(--border-strong);
+    outline-offset: -1px;
 }
 
 .plexiboard-tool-icon {
@@ -1087,7 +1232,7 @@
 .plexiboard-sync-fill {
     height: 100%;
     background: #b78bff;
-    transition: width 0.2s ease;
+    transition: width var(--transition);
 }
 
 .plexiboard-sync-status[data-connection="live"] .plexiboard-sync-fill {
@@ -1148,4 +1293,49 @@
     align-self: flex-start;
     font-size: var(--text-2xs);
     color: var(--text-muted);
+}
+
+/* Forced-colors mode collapses the author ink and translucent fill above onto
+   the system Canvas palette, so the toggled-on artifacts button looked exactly
+   like its resting header siblings even though aria-expanded stayed "true".
+   Highlight/HighlightText plus a CanvasText edge keeps the pressed state
+   visible without relying on colour. */
+@media (forced-colors: active) {
+    #artifacts-toggle-btn.active {
+        background: Highlight;
+        color: HighlightText;
+        border: 2px solid CanvasText;
+    }
+}
+
+
+/* ── artifacts panel load-error state ───────────────────────────────────── */
+
+/* loadArtifacts() painted the refused (`result.error`) and thrown-error
+   branches with the same bare `.artifacts-empty` class as "Loading artifacts…"
+   and the quiet empty panel, so a failed backend read exactly like a transient
+   or empty pane. Both failure branches now emit `.artifacts-load-error`; give
+   it themed error ink, a quiet token-backed error surface and a dashed outline
+   as a non-colour shape cue. Tokens only, and two-class specificity so the
+   shared empty-panel layout in utilities/helpers.css cannot override the ink. */
+.artifacts-empty.artifacts-load-error {
+    color: var(--error);
+    border: 1px dashed color-mix(in srgb, var(--error) 45%, var(--border));
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--error) 6%, transparent);
+}
+
+/* ==================== Inline artifact action wrapper ==================== */
+
+/* renderInlineArtifactCard() emits `.message-artifact-actions` only when the
+   artifact maps to a Suite app, i.e. it is a conditional state of the inline
+   card. The wrapper had no cascade rule at all: as a bare flex child of the
+   `.message-artifact-card` row the "Open in …" action could not trail the
+   icon/title body cleanly. Pin it to the trailing edge with existing spacing
+   tokens and keep its intrinsic width; the icon, title, preview and badge
+   rules are untouched. Geometry + theme tokens only. */
+.message-artifact-actions {
+    margin-left: auto;
+    padding-left: var(--space-sm);
+    flex-shrink: 0;
 }

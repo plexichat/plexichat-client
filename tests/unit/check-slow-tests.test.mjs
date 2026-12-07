@@ -174,6 +174,24 @@ test('a file-less testcase is identified by its name, not by the reporter\'s pla
     assert.equal(scanned.duration, 1.5);
 });
 
+test('a > inside a testcase name does not swallow the testcases after it', () => {
+    // Node's junit reporter escapes '<' but not '>', so a test named
+    // "...not <body>" arrives as ``&lt;body>``. A naive ``[^>]*`` tag match
+    // stops at that '>', treats the element as paired, and consumes
+    // everything up to the next ``</testcase>`` -- calibration included.
+    // Pipeline #2960's gate reported the calibration missing from a report
+    // that contained it, for exactly this reason.
+    const xml = ciReport([
+        { name: 'removing the focused bookmark moves focus to the remaining row, not &lt;body>', time: '0.065670' },
+        ciCalibration(CALIBRATION_REFERENCE_SECONDS * 2),
+        { name: 'after the angle bracket', time: '0.5' },
+    ]);
+    const tests = scanTests(xml);
+    assert.equal(tests.length, 3, 'every testcase is scanned, not swallowed by the one with a > in its name');
+    assert.equal(tests[0].duration, 0.065670);
+    assert.equal(loadFactor(tests), 2, 'the calibration after it is still found');
+});
+
 test('the calibration is found in a report that carries no file attribute', () => {
     const xml = ciReport([
         ciCalibration(CALIBRATION_REFERENCE_SECONDS * 3),

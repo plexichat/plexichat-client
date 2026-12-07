@@ -233,12 +233,30 @@ export function createUploadTaskRow(task, handlers = {}) {
     state.className = 'plexistash-upload-state';
     state.setAttribute('role', 'status');
     state.setAttribute('aria-live', 'polite');
+    // The percentage advances on every progress event. Keep it in a child
+    // with role=timer / aria-live=off so the parent status region announces
+    // the stable label once instead of re-reading "1%", "2%", ... per tick.
+    const stateMessage = document.createElement('span');
+    stateMessage.className = 'plexistash-upload-state-message';
+    const stateValue = document.createElement('span');
+    stateValue.className = 'plexistash-upload-state-value';
+    stateValue.setAttribute('role', 'timer');
+    stateValue.setAttribute('aria-live', 'off');
+    state.append(stateMessage, stateValue);
 
     const track = document.createElement('span');
     track.className = 'plexistash-upload-bar-track';
-    track.setAttribute('aria-hidden', 'true');
+    // The fill is visual only, but the bar represents real upload progress.
+    // Expose it as a named progressbar so assistive tech can report the value
+    // instead of encountering a hidden, silent bar.
+    track.setAttribute('role', 'progressbar');
+    track.setAttribute('aria-label', `Upload progress for ${task.name || 'file'}`);
+    track.setAttribute('aria-valuemin', '0');
+    track.setAttribute('aria-valuemax', '100');
+    track.setAttribute('aria-valuenow', String(clampPercent(task.progress)));
     const bar = document.createElement('span');
     bar.className = 'plexistash-upload-bar';
+    bar.setAttribute('aria-hidden', 'true');
     track.appendChild(bar);
 
     const actions = document.createElement('span');
@@ -264,8 +282,23 @@ export function createUploadTaskRow(task, handlers = {}) {
             + (t.status === UPLOAD_STATUS.done ? 'check-circle'
                 : (t.status === UPLOAD_STATUS.failed || t.status === UPLOAD_STATUS.canceled) ? 'warning-circle'
                     : (t.status === UPLOAD_STATUS.paused ? 'pause-circle' : 'upload-simple'));
-        state.textContent = uploadStatusLabel(t);
-        bar.style.width = `${clampPercent(t.progress)}%`;
+        // A failed task renders its error text here. Errors interrupt
+        // (role=alert / assertive); routine states (queued/uploading/paused/
+        // done/canceled) stay polite/status. The caller-supplied error copy is
+        // written verbatim below - only the live-region urgency changes.
+        const failed = t.status === UPLOAD_STATUS.failed;
+        state.setAttribute('role', failed ? 'alert' : 'status');
+        state.setAttribute('aria-live', failed ? 'assertive' : 'polite');
+        const label = uploadStatusLabel(t);
+        // Only the in-flight percentage changes rapidly. Route it into the
+        // aria-live=off timer child; the parent's live text stays the stable
+        // "Uploading…" label, announced once instead of on every percent.
+        const isTicking = t.status === UPLOAD_STATUS.uploading && t.progress > 0;
+        stateMessage.textContent = isTicking ? '' : label;
+        stateValue.textContent = isTicking ? label : '';
+        const percent = clampPercent(t.progress);
+        bar.style.width = `${percent}%`;
+        track.setAttribute('aria-valuenow', String(percent));
 
         pause.hidden = t.status !== UPLOAD_STATUS.uploading && t.status !== UPLOAD_STATUS.queued;
         resume.hidden = t.status !== UPLOAD_STATUS.paused;

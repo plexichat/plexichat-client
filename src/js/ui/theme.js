@@ -3,6 +3,13 @@
  */
 
 import { readStorage, writeStorage } from '../storage.js';
+import { normalizeFontSize } from '../settings/appearance/safe-style.js';
+import {
+    DM_NOTIFICATION_KEY,
+    MENTION_NOTIFICATION_KEY,
+    readNotificationPreference,
+    writeNotificationPreference,
+} from '../settings/notification-preferences.js';
 
 // F7: cloud settings arrive through the generic stringly-typed KV store,
 // but structured endpoints (and older clients) can deliver real booleans.
@@ -16,7 +23,13 @@ export function settingFlag(value) {
 
 export function applyTheme(theme, syncToCloud = false) {
     document.documentElement.setAttribute('data-theme', theme);
-    writeStorage('plexichat-theme', theme);
+    // Applying an already-persisted value (saved-theme bootstrap, a cloud copy
+    // identical to local, a reverted optimistic change) must not issue a
+    // synchronous localStorage write. Only persist when the value actually
+    // changes so theme-init.js still sees it on the next page load.
+    if (readStorage('plexichat-theme') !== theme) {
+        writeStorage('plexichat-theme', theme);
+    }
 
     // Sync to cloud if requested via the canonical debounced writer. Returns
     // the write outcome (a promise resolving {ok, error}) so a caller can
@@ -40,7 +53,10 @@ export function applyLayoutMode(mode, syncToCloud = false) {
     }
 
     document.documentElement.setAttribute('data-layout-mode', mode);
-    writeStorage('plexichat-layout-mode', mode);
+    // See applyTheme: skip redundant writes for a no-op re-apply.
+    if (readStorage('plexichat-layout-mode') !== mode) {
+        writeStorage('plexichat-layout-mode', mode);
+    }
     setupSidebarToggle();
     document.dispatchEvent(new CustomEvent('layoutModeChange', { detail: { mode } }));
 
@@ -55,7 +71,10 @@ export function applyAccentColor(color, syncToCloud = false) {
     const normalized = window.PlexiTheme && typeof window.PlexiTheme.applyAccentVariables === 'function'
         ? window.PlexiTheme.applyAccentVariables(color)
         : color;
-    writeStorage('plexichat-accent', normalized);
+    // See applyTheme: skip redundant writes for a no-op re-apply.
+    if (readStorage('plexichat-accent') !== normalized) {
+        writeStorage('plexichat-accent', normalized);
+    }
 
     // Sync to cloud if requested. Returns the write outcome; see applyTheme.
     if (syncToCloud && window.PlexiAPI) {
@@ -86,12 +105,39 @@ export function loadSavedTheme() {
     const hideTimestamps = readStorage('plexichat-hide-timestamps') === 'true';
     document.body.classList.toggle('hide-timestamps', hideTimestamps);
 
+    // Restore the saved font size. The settings slider and both cloud loaders
+    // mirror it into localStorage, but nothing re-applied it on the main app:
+    // loadCloudSettings only sets it when the server value DIFFERS from local,
+    // so an already-synced choice was silently dropped on reload and messages
+    // fell back to the 14px CSS default. The stored value is untrusted, so
+    // clamp it exactly like the slider and cloud loaders do.
+    const storedFontSize = readStorage('plexichat-font-size');
+    if (storedFontSize !== null) {
+        document.documentElement.style.setProperty(
+            '--font-size-base',
+            normalizeFontSize(storedFontSize) + 'px',
+        );
+    }
+
     // Load compact mode
     const isCompact = readStorage('plexichat-compact') === 'true';
     document.body.classList.toggle('compact-mode', isCompact);
 
     // Setup sidebar toggle if enabled
     setupSidebarToggle();
+}
+
+/**
+ * Mirror the sidebar's compact state onto the toggle button. The `.collapsed`
+ * class only conveys state visually; without `aria-expanded` assistive tech
+ * announced the control as a static "Collapse sidebar" button in both states.
+ */
+function syncSidebarToggleState(toggleBtn, channelSidebar) {
+    const collapsed = channelSidebar.classList.contains('compact');
+    toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    const name = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+    toggleBtn.setAttribute('aria-label', name);
+    toggleBtn.title = name;
 }
 
 /**
@@ -108,6 +154,7 @@ export function setupSidebarToggle() {
         toggleBtn.classList.add('hidden');
         toggleBtn.classList.remove('collapsed');
         channelSidebar.classList.remove('compact');
+        syncSidebarToggleState(toggleBtn, channelSidebar);
         return;
     }
 
@@ -122,11 +169,13 @@ export function setupSidebarToggle() {
             channelSidebar.classList.add('compact');
             toggleBtn.classList.add('collapsed');
         }
+        syncSidebarToggleState(toggleBtn, channelSidebar);
 
         // Toggle handler - use compact mode
         toggleBtn.onclick = () => {
             const isCompact = channelSidebar.classList.toggle('compact');
             toggleBtn.classList.toggle('collapsed', isCompact);
+            syncSidebarToggleState(toggleBtn, channelSidebar);
             writeStorage('plexichat-sidebar-collapsed', isCompact.toString());
             syncSettingToCloud('sidebar_collapsed', isCompact.toString());
         };
@@ -134,6 +183,7 @@ export function setupSidebarToggle() {
         toggleBtn.classList.add('hidden');
         channelSidebar.classList.remove('compact');
         toggleBtn.classList.remove('collapsed');
+        syncSidebarToggleState(toggleBtn, channelSidebar);
     }
 }
 
@@ -152,20 +202,27 @@ export async function loadCloudSettings() {
 
             // Apply cloud theme if different from local
             if (settings.theme && settings.theme !== readStorage('plexichat-theme')) {
+                // applyTheme already persists the value; a second writeStorage
+                // here was a redundant synchronous localStorage round-trip.
                 applyTheme(settings.theme);
-                writeStorage('plexichat-theme', settings.theme);
             }
 
             // Apply cloud accent color if different from local
             if (settings.accent_color && settings.accent_color !== readStorage('plexichat-accent')) {
                 applyAccentColor(settings.accent_color);
-                writeStorage('plexichat-accent', settings.accent_color);
             }
 
-            // Apply cloud font size if different from local
+            // Apply cloud font size if different from local. The value comes
+            // from the server-supplied KV store, so clamp it to the slider
+            // range before it reaches a CSS custom property or localStorage —
+            // the settings-page loader runs the exact same guard. A poisoned
+            // value such as `999999` would otherwise blow up
+            // `font-size: var(--font-size-base)`, and `14px; color:red` would
+            // be persisted as a CSS payload.
             if (settings.font_size && settings.font_size !== readStorage('plexichat-font-size')) {
-                document.documentElement.style.setProperty('--font-size-base', settings.font_size + 'px');
-                writeStorage('plexichat-font-size', settings.font_size);
+                const fontSize = normalizeFontSize(settings.font_size);
+                document.documentElement.style.setProperty('--font-size-base', fontSize + 'px');
+                writeStorage('plexichat-font-size', fontSize);
             }
 
             // Apply cloud compact mode if different from local
@@ -193,7 +250,22 @@ export async function loadCloudSettings() {
             // Apply cloud layout mode
             if (settings.layout_mode && settings.layout_mode !== readStorage('plexichat-layout-mode')) {
                 applyLayoutMode(settings.layout_mode);
-                writeStorage('plexichat-layout-mode', settings.layout_mode);
+            }
+
+            // Mirror the account's notification preferences so the in-app
+            // Settings modal opens on the server's values, not a stale local
+            // copy (and never another account's local copy).
+            if (settings.dm_notifications !== undefined) {
+                const enabled = settingFlag(settings.dm_notifications);
+                if (enabled !== readNotificationPreference(DM_NOTIFICATION_KEY)) {
+                    writeNotificationPreference(DM_NOTIFICATION_KEY, enabled);
+                }
+            }
+            if (settings.mention_notifications !== undefined) {
+                const enabled = settingFlag(settings.mention_notifications);
+                if (enabled !== readNotificationPreference(MENTION_NOTIFICATION_KEY)) {
+                    writeNotificationPreference(MENTION_NOTIFICATION_KEY, enabled);
+                }
             }
 
             // Store any other settings for later use

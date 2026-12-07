@@ -29,12 +29,42 @@ function clamp(value, min, max) {
     return Math.max(min, Math.min(max, Number(value) || 0));
 }
 
+// htmlToText() runs once per page segment on every status-bar tick
+// (updateStatusBar -> updatePageCount -> countPages -> estimateSegmentPages),
+// so the three /g matchers used to be compiled afresh on every pass. Build the
+// fixed bundle once lazily and share it. String.prototype.replace() resets a
+// global regex's lastIndex itself, but the getter resets each one anyway so an
+// exec()-based caller can never observe leftover state. Only one fixed bundle
+// is ever created, so it is bounded.
+let _htmlTextRegexes = null;
+export const htmlTextRegexStats = { builds: 0 };
+
+export function getHtmlTextRegexes() {
+    if (_htmlTextRegexes === null) {
+        _htmlTextRegexes = {
+            tags: /<[^>]*>/g,
+            nbsp: /&nbsp;/gi,
+            whitespace: /\s+/g,
+        };
+        htmlTextRegexStats.builds += 1;
+    }
+    for (const regex of Object.values(_htmlTextRegexes)) regex.lastIndex = 0;
+    return _htmlTextRegexes;
+}
+
+/** Diagnostics/maintenance seam: drop the shared bundle and reset its counter. */
+export function clearHtmlTextRegexes() {
+    _htmlTextRegexes = null;
+    htmlTextRegexStats.builds = 0;
+}
+
 /** Convert a snippet of HTML to readable text. */
 export function htmlToText(html) {
+    const re = getHtmlTextRegexes();
     return String(html == null ? '' : html)
-        .replace(/<[^>]*>/g, ' ')
-        .replace(/&nbsp;/gi, ' ')
-        .replace(/\s+/g, ' ')
+        .replace(re.tags, ' ')
+        .replace(re.nbsp, ' ')
+        .replace(re.whitespace, ' ')
         .trim();
 }
 
@@ -54,14 +84,37 @@ export function estimateSegmentPages(text, options = {}) {
     return Math.max(1, Math.ceil(length / charsPerPage));
 }
 
+// countPages() runs on every status-bar tick (updateStatusBar ->
+// updatePageCount -> countPages), so the /g page-break matcher used to be
+// compiled afresh on each pass. Build it once lazily and share it:
+// String.prototype.split() never consults lastIndex, but the getter resets it
+// anyway so an exec()-based caller can never observe leftover state. Only one
+// fixed expression is ever created, so the shared matcher is bounded.
+let _pageBreakRegex = null;
+export const pageBreakRegexStats = { builds: 0 };
+
+export function getPageBreakRegex() {
+    if (_pageBreakRegex === null) {
+        _pageBreakRegex = /<div[^>]*(?:data-page-break="true"|page-break-before:\s*always)[^>]*>/gi;
+        pageBreakRegexStats.builds += 1;
+    }
+    _pageBreakRegex.lastIndex = 0;
+    return _pageBreakRegex;
+}
+
+/** Diagnostics/maintenance seam: drop the shared matcher and reset its counter. */
+export function clearPageBreakRegex() {
+    _pageBreakRegex = null;
+    pageBreakRegexStats.builds = 0;
+}
+
 /**
  * Count the pages a document will print as, accounting for explicit page
  * breaks and the current paper size/orientation/margins.
  */
 export function countPages(html, options = {}) {
     const source = String(html == null ? '' : html);
-    const breakRe = /<div[^>]*(?:data-page-break="true"|page-break-before:\s*always)[^>]*>/gi;
-    const segments = source.split(breakRe);
+    const segments = source.split(getPageBreakRegex());
     let total = 0;
     segments.forEach((segment) => {
         total += estimateSegmentPages(htmlToText(segment) || ' ', options);

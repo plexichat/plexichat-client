@@ -4,6 +4,7 @@
 import { setContent as setContentModule, setLanguage as setLanguageModule } from "../plexiscript/editor.js";
 import { createCommit, pushCommit, sanitizeCommits, renderDiffText, diffFileBetween } from "../plexiscript/vcs.js";
 import { validateCommitMessage } from "../plexiscript/commit-message.js";
+import { formatVcsCommitTimestamp } from "./vcs-commit-date.js";
 
 export function createVcsPanel(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -35,10 +36,11 @@ export function createVcsPanel(ctx) {
     var panel = makeOverlayPanel("plexiscript-commit-panel");
     var head = document.createElement("div");
     head.className = "plexiscript-overlay-head";
-    head.innerHTML = "<strong>Local version control</strong>";
+    head.innerHTML = '<strong role="heading" aria-level="2">Local version control</strong>';
     var closeBtn = document.createElement("button");
     closeBtn.type = "button";
     closeBtn.className = "icon-btn";
+    closeBtn.setAttribute("aria-label", "Close commit panel");
     closeBtn.textContent = "\u00d7";
     closeBtn.addEventListener("click", function () { panel.remove(); });
     head.appendChild(closeBtn);
@@ -80,9 +82,16 @@ export function createVcsPanel(ctx) {
     form.appendChild(previewBtn);
     form.appendChild(commitBtn);
     panel.appendChild(form);
+    // The Commit trigger lives in the toolbar, far from this overlay in
+    // DOM order. Land focus on the message field on open so keyboard users
+    // can type and dismiss the panel without a long Tab tour.
+    input.focus();
 
     var list = document.createElement("div");
     list.className = "plexiscript-commit-list";
+    list.setAttribute("tabindex", "0");
+    list.setAttribute("role", "region");
+    list.setAttribute("aria-label", "Local version control commit history");
     panel.appendChild(list);
     renderCommitList(panel);
   }
@@ -91,16 +100,23 @@ export function createVcsPanel(ctx) {
     var panel = makeOverlayPanel("plexiscript-diff-panel");
     var head = document.createElement("div");
     head.className = "plexiscript-overlay-head";
-    head.innerHTML = "<strong>Uncommitted changes</strong>";
+    head.innerHTML = '<strong role="heading" aria-level="2">Uncommitted changes</strong>';
     var closeBtn = document.createElement("button");
     closeBtn.type = "button";
     closeBtn.className = "icon-btn";
+    closeBtn.setAttribute("aria-label", "Close uncommitted changes");
     closeBtn.textContent = "\u00d7";
     closeBtn.addEventListener("click", function () { panel.remove(); });
     head.appendChild(closeBtn);
     panel.appendChild(head);
+    // Diff panels are opened by a click on a commit/restore row. Move focus
+    // to the Close control so the new panel is reachable and dismissable.
+    closeBtn.focus();
     var pre = document.createElement("pre");
     pre.className = "plexiscript-diff-view";
+    pre.setAttribute("tabindex", "0");
+    pre.setAttribute("role", "region");
+    pre.setAttribute("aria-label", "Uncommitted changes diff");
     pre.textContent = renderDiffText(ops || []) || "(no changes since the last commit)";
     panel.appendChild(pre);
   }
@@ -137,7 +153,7 @@ export function createVcsPanel(ctx) {
         var message = document.createElement("strong");
         message.textContent = commit.message || "Commit";
         var stamp = document.createElement("span");
-        stamp.textContent = when.toLocaleString();
+        stamp.textContent = formatVcsCommitTimestamp(when.getTime());
         meta.appendChild(message);
         meta.appendChild(stamp);
         row.appendChild(meta);
@@ -166,16 +182,23 @@ export function createVcsPanel(ctx) {
     var panel = makeOverlayPanel("plexiscript-diff-panel");
     var head = document.createElement("div");
     head.className = "plexiscript-overlay-head";
-    head.innerHTML = "<strong>Diff: " + escapeHtmlText(name || "") + "</strong>";
+    head.innerHTML = '<strong role="heading" aria-level="2">Diff: ' + escapeHtmlText(name || "") + "</strong>";
     var closeBtn = document.createElement("button");
     closeBtn.type = "button";
     closeBtn.className = "icon-btn";
+    closeBtn.setAttribute("aria-label", "Close file diff");
     closeBtn.textContent = "\u00d7";
     closeBtn.addEventListener("click", function () { panel.remove(); });
     head.appendChild(closeBtn);
     panel.appendChild(head);
+    // Diff panels are opened by a click on a commit/restore row. Move focus
+    // to the Close control so the new panel is reachable and dismissable.
+    closeBtn.focus();
     var pre = document.createElement("pre");
     pre.className = "plexiscript-diff-view";
+    pre.setAttribute("tabindex", "0");
+    pre.setAttribute("role", "region");
+    pre.setAttribute("aria-label", "Commit diff");
     pre.textContent = renderDiffText(ops);
     panel.appendChild(pre);
   }

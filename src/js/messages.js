@@ -4,8 +4,17 @@
  */
 
 import { escapeHtml } from './ui/sanitize.js';
+import { bindMediaTranscriptButtons } from './ui/media-transcript.js';
+import { runJoinRequest } from './modules/servers/join-button-feedback.js';
+import { bindOpenServerButtons } from './modules/messages/server-invite-actions.js';
+import { applyPollOptionTabindex } from './modules/messages/poll-roving-tabindex.js';
 
 (function() {
+    // Focus target captured when an edit starts. Cancel (button, Escape or a
+    // successful save) hands focus back here instead of leaving keyboard users
+    // stranded in the now-empty composer.
+    let editReturnFocus = null;
+
     const findMessageElement = (messageId) => {
         if (messageId == null || messageId === '') return null;
         const target = String(messageId);
@@ -24,6 +33,36 @@ import { escapeHtml } from './ui/sanitize.js';
         return null;
     };
     window.findMessageElement = findMessageElement;
+
+    // Deleting a message detaches the focused row (or its Delete button),
+    // which otherwise drops keyboard focus onto <body>. Move focus to the
+    // adjacent message row -- the row that slid into the removed slot, or the
+    // next row when the last message went away -- and to the list container
+    // when the channel is empty. Only react when focus was inside the removed
+    // row so remote deletes never steal focus from the composer.
+    const removeMessageElement = (el) => {
+        if (!el) return;
+        const hadFocus = el.contains(document.activeElement);
+        const list = el.parentElement;
+        const adjacent = (step) => {
+            let sibling = step < 0 ? el.previousElementSibling : el.nextElementSibling;
+            while (sibling) {
+                if (sibling.matches?.('.message[tabindex]')) return sibling;
+                sibling = step < 0 ? sibling.previousElementSibling : sibling.nextElementSibling;
+            }
+            return null;
+        };
+        const nextRow = hadFocus ? (adjacent(-1) || adjacent(1)) : null;
+        el.remove();
+        if (!hadFocus) return;
+        if (nextRow?.isConnected && typeof nextRow.focus === 'function') {
+            nextRow.focus();
+        } else if (list?.isConnected) {
+            if (!list.hasAttribute('tabindex')) list.setAttribute('tabindex', '-1');
+            list.focus();
+        }
+    };
+
 
     const state = window.MessageState;
     const ui = window.MessageUI;
@@ -57,7 +96,7 @@ import { escapeHtml } from './ui/sanitize.js';
             if (activeChannelId && (String(activeChannelId) === String(eventChannelId) || !eventChannelId)) {
                 // SECURITY: Targeted DOM removal instead of full rerender
                 const el = findMessageElement(data.id || data.message_id);
-                if (el) el.remove();
+                removeMessageElement(el);
             }
         }
     });
@@ -114,7 +153,7 @@ import { escapeHtml } from './ui/sanitize.js';
                 // SECURITY: Targeted DOM removal instead of full rerender
                 const msgId = data.id || data.message_id;
                 const el = findMessageElement(msgId);
-                if (el) el.remove();
+                removeMessageElement(el);
                 
                 // Update AppState
                 if (AppState.messages[eventChannelId]) {
@@ -170,7 +209,22 @@ import { escapeHtml } from './ui/sanitize.js';
             window.showReadersList(message);
         });
 
-        element.querySelectorAll(".reaction").forEach(el => el.addEventListener("click", () => window.toggleReaction(message.id, el.dataset.emoji)));
+        // Reaction chips carry an aria-label in the renderer but no native
+        // tooltip, so sighted mouse users got no hover feedback on what a chip
+        // means or whether they had added it. Mirror the accessible name into
+        // a title, sourced from this message's own tally/ownership so an
+        // account switch (which re-renders the row) can never leave a stale
+        // tooltip behind.
+        element.querySelectorAll(".reaction").forEach(el => {
+            const reaction = (message.reactions || []).find(r => r.emoji === el.dataset.emoji);
+            if (reaction) {
+                const count = Number(reaction.count) || 0;
+                const noun = count === 1 ? "reaction" : "reactions";
+                const owned = reaction.me === true ? ", including yours" : "";
+                el.title = `${reaction.emoji}: ${count} ${noun}${owned}`;
+            }
+            el.addEventListener("click", () => window.toggleReaction(message.id, el.dataset.emoji));
+        });
 
         element.querySelectorAll(".automod-audit-link").forEach(link => link.addEventListener("click", (e) => {
             e.preventDefault();
@@ -189,19 +243,43 @@ import { escapeHtml } from './ui/sanitize.js';
             window.showReportImageModal(reportMsg, idx >= 0 ? idx : 0);
         }));
 
+        // Video/audio attachments expose the existing conversation transcript
+        // export instead of a placeholder caption toggle. Resolve the channel
+        // at click time so a switch never leaves a stale id bound.
+        bindMediaTranscriptButtons(element, () => message.channel_id || window.AppState?.currentChannel?.id);
+
         element.querySelectorAll(".join-server-btn").forEach(btn => btn.addEventListener("click", async (e) => {
             e.stopPropagation();
             if (typeof window.joinServer === 'function') {
-                btn.disabled = true; btn.textContent = 'Joining...';
-                if (await window.joinServer(btn.dataset.inviteCode)) { btn.textContent = 'Joined!'; btn.classList.add('success'); }
-                else { btn.textContent = 'Join Server'; btn.disabled = false; }
+                const outcome = await runJoinRequest(
+                    btn,
+                    () => window.joinServer(btn.dataset.inviteCode),
+                    (message) => window.showToast(message, 'error'),
+                );
+                if (outcome === 'joined') btn.classList.add('success');
             }
         }));
 
-        element.querySelectorAll(".clickable-pdf").forEach(card => card.addEventListener("click", (e) => {
-            e.stopPropagation();
-            window.openPdfPreview(card.dataset.url, card.dataset.filename);
-        }));
+        // "Already Joined" is an action, not a status badge: it must take the
+        // member to the server. The handler was lost in the renderer
+        // consolidation, leaving the button inert.
+        bindOpenServerButtons(element, (serverId) => window.selectServer(serverId));
+
+        element.querySelectorAll(".clickable-pdf").forEach(card => {
+            // One activation path shared by pointer and keyboard so Enter/Space
+            // open the very same preview a click does. openModal() records the
+            // focused tile and closeModal() restores focus back to it.
+            const openPreview = (e) => {
+                e.stopPropagation();
+                window.openPdfPreview(card.dataset.url, card.dataset.filename);
+            };
+            card.addEventListener("click", openPreview);
+            card.addEventListener("keydown", (e) => {
+                if (e.key !== "Enter" && e.key !== " ") return;
+                e.preventDefault();
+                openPreview(e);
+            });
+        });
 
         element.querySelector(".message-reply-ref")?.addEventListener("click", (e) => {
             e.stopPropagation();
@@ -214,22 +292,71 @@ import { escapeHtml } from './ui/sanitize.js';
             }
         };
 
-        // Poll event handlers
+        // Poll event handlers. Voting is an async round-trip: a rapid
+        // double-click (or a slow network) used to fire the same vote twice
+        // with no visual acknowledgement. Guard re-entry and expose an
+        // in-flight state on the clicked control. The flag is local to this
+        // handler setup, so a re-render (including an account switch that
+        // re-renders rows) starts with a clean state.
+        let pollVoteInFlight = false;
+        const submitPollVote = (btn, pollId, optionIds) => {
+            if (pollVoteInFlight) return;
+            pollVoteInFlight = true;
+            btn.disabled = true;
+            btn.setAttribute?.("aria-busy", "true");
+            const isChange = !!message._forceVoteMode; // Change-vote mode issues PUT, not POST
+            // _forceVoteMode stays set until the vote succeeds so a failed
+            // change-vote retries as a change (PUT) rather than a first vote.
+            const voteRequest = isChange
+                ? window.changePollVote(message.id, pollId, optionIds)
+                : window.voteOnPoll(message.id, pollId, optionIds);
+            Promise.resolve(voteRequest).then((ok) => {
+                if (ok !== false) message._forceVoteMode = false;
+            }).catch((error) => {
+                // A rejected request (network/transport failure) never reaches
+                // MessageState's error toast -- that path only handles a
+                // resolved { error } response. Without an announced failure
+                // here the control simply reverts to idle and the vote looks
+                // like it silently vanished. Surface an assertive error so AT
+                // hears it, and keep _forceVoteMode set so a failed change
+                // vote retries as a change (PUT), not a first vote (POST).
+                if (typeof window.showToast === "function") {
+                    const detail = error && error.message ? error.message : "network error";
+                    window.showToast("Failed to vote: " + detail, "error");
+                }
+            }).finally(() => {
+                // Restore so a failed vote can be retried; on success the
+                // results re-render replaces this element anyway.
+                pollVoteInFlight = false;
+                btn.disabled = false;
+                btn.removeAttribute?.("aria-busy");
+            });
+        };
+
         element.querySelectorAll(".poll-option-button").forEach(btn => btn.addEventListener("click", (e) => {
             e.stopPropagation();
             const pollContainer = btn.closest(".message-poll");
             const pollId = pollContainer.dataset.pollId;
             const optionId = btn.dataset.optionId;
-            const isChange = !!message._forceVoteMode; // Change-vote mode issues PUT, not POST
-            // _forceVoteMode stays set until the vote succeeds so a failed
-            // change-vote retries as a change (PUT) rather than a first vote.
-            const voteRequest = isChange
-                ? window.changePollVote(message.id, pollId, [optionId])
-                : window.voteOnPoll(message.id, pollId, [optionId]);
-            Promise.resolve(voteRequest).then((ok) => {
-                if (ok !== false) message._forceVoteMode = false;
-            }).catch(() => {});
+            submitPollVote(btn, pollId, [optionId]);
         }));
+            // Single-choice options expose role="radio" with a roving tabindex.
+            // Arrow/Home/End move focus between options without casting a vote;
+            // Enter/Space still activates the focused button via its native click.
+            const pollOptionButtons = Array.from(element.querySelectorAll(".poll-option-button"));
+            pollOptionButtons.forEach((btn, index) => btn.addEventListener("keydown", (e) => {
+                const forward = e.key === "ArrowRight" || e.key === "ArrowDown";
+                const backward = e.key === "ArrowLeft" || e.key === "ArrowUp";
+                if (!forward && !backward && e.key !== "Home" && e.key !== "End") return;
+                e.preventDefault();
+                let next;
+                if (e.key === "Home") next = 0;
+                else if (e.key === "End") next = pollOptionButtons.length - 1;
+                else next = (index + (forward ? 1 : -1) + pollOptionButtons.length) % pollOptionButtons.length;
+                applyPollOptionTabindex(pollOptionButtons, next);
+                const target = pollOptionButtons[next];
+                target.focus?.();
+            }));
 
         element.querySelectorAll(".poll-results-btn").forEach(btn => btn.addEventListener("click", (e) => {
             e.stopPropagation();
@@ -263,20 +390,46 @@ import { escapeHtml } from './ui/sanitize.js';
                 if (typeof showToast === 'function') window.showToast("Please select at least one option", "error");
                 return;
             }
-            const isChange = !!message._forceVoteMode; // Change-vote mode issues PUT, not POST
-            // _forceVoteMode stays set until the vote succeeds so a failed
-            // change-vote retries as a change (PUT) rather than a first vote.
-            const voteRequest = isChange
-                ? window.changePollVote(message.id, pollId, selectedOptions)
-                : window.voteOnPoll(message.id, pollId, selectedOptions);
-            Promise.resolve(voteRequest).then((ok) => {
-                if (ok !== false) message._forceVoteMode = false;
-            }).catch(() => {});
+            submitPollVote(btn, pollId, selectedOptions);
         }));
 
-        element.querySelector(".clickable-author")?.addEventListener("click", openProfile);
-        element.querySelector(".clickable-avatar")?.addEventListener("click", openProfile);
+        // The author name and avatar open the member profile on click, but were
+        // bare <span>/<div> nodes with no keyboard path. Make both labelled button
+        // tab stops and route Enter / Space through the same openProfile handler
+        // a pointer click uses. The profile dialog remembers its opener and
+        // restores focus on close, so activation never strands keyboard focus.
+        const profileOpenerLabel = `View profile of ${message.author_username || "user"}`;
+        const wireProfileTrigger = (selector) => {
+            const trigger = element.querySelector(selector);
+            if (!trigger) return;
+            if (!trigger.hasAttribute("role")) trigger.setAttribute("role", "button");
+            if (!trigger.hasAttribute("tabindex")) trigger.setAttribute("tabindex", "0");
+            if (!trigger.hasAttribute("aria-label")) trigger.setAttribute("aria-label", profileOpenerLabel);
+            if (trigger.dataset.profileKeybound === "1") return;
+            trigger.dataset.profileKeybound = "1";
+            trigger.addEventListener("click", openProfile);
+            trigger.addEventListener("keydown", (event) => {
+                if (event.key !== "Enter" && event.key !== " ") return;
+                event.preventDefault();
+                event.stopPropagation();
+                openProfile();
+            });
+        };
+        wireProfileTrigger(".clickable-author");
+        wireProfileTrigger(".clickable-avatar");
+        // The message row is the only trigger for its actions menu (Reply /
+        // React / Copy / Pin / Edit / Delete / Report ...). The renderer already
+        // makes it a focusable tab stop; add the standard Shift+F10 /
+        // ContextMenu-key invocation so keyboard and screen-reader users can
+        // reach those actions without a right-click. Focus into/out of the
+        // menu itself is handled by ContextMenu.show()/hide().
+        element.setAttribute('aria-haspopup', 'menu');
         element.addEventListener("contextmenu", (e) => window.showMessageContextMenu(e, message));
+        element.addEventListener("keydown", (e) => {
+            if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return;
+            e.preventDefault();
+            window.showMessageContextMenu(e, message);
+        });
     };
 
     window.setReplyTo = (message) => {
@@ -301,17 +454,65 @@ import { escapeHtml } from './ui/sanitize.js';
 
     window.clearReplyTo = () => {
         AppState.replyingTo = null;
-        document.querySelector(".reply-indicator")?.remove();
+        const indicator = document.querySelector(".reply-indicator");
+        // Cancelling via the indicator's × button (click, or keyboard
+        // Enter/Space on it) leaves focus on that button; removing the
+        // indicator then drops it onto <body>, stranding keyboard users at
+        // the top of the page -- the same trap cancelEdit already avoids.
+        // Only react when focus was inside the indicator being removed, so
+        // programmatic clears (post-send, Escape in the composer) never
+        // steal focus from wherever the user currently is.
+        const hadFocus = !!indicator?.contains(document.activeElement);
+        indicator?.remove();
+        if (hadFocus) {
+            document.getElementById("message-input")?.focus();
+        }
+    };
+
+    // Editing rewrites the shared composer textarea programmatically, so no
+    // `input` event fires and its inline auto-size height goes stale: a long
+    // message opens clipped behind a scrollbar, and cancelling an edit can
+    // leave an empty box pinned at the 220px cap. The composer listens for
+    // `composer:resize`; dispatch it from the input's own realm so the event
+    // constructor matches the element (non-browser hosts reject the global one).
+    const requestComposerResize = (input) => {
+        if (!input) return;
+        const view = input.ownerDocument?.defaultView;
+        const EventCtor = view?.Event || (typeof Event !== 'undefined' ? Event : null);
+        if (EventCtor) input.dispatchEvent(new EventCtor('composer:resize'));
     };
 
     window.startEditMessage = (message) => {
+        // Never silently discard a dirty edit draft: starting an edit for
+        // another message used to overwrite the composer, losing the text
+        // typed for the message already being edited. Warn and keep the
+        // current draft (and its return-focus target) until it is saved or
+        // cancelled. An untouched edit may still be switched away from.
+        const currentInput = document.getElementById("message-input");
+        const currentEdit = AppState.editingMessage;
+        if (currentEdit && currentInput &&
+            currentInput.value !== (currentEdit.content ?? "")) {
+            if (typeof window.showToast === "function") {
+                window.showToast(
+                    "You have unsaved changes. Save or cancel your current edit before starting another.",
+                    "warning",
+                );
+            }
+            currentInput.focus();
+            return;
+        }
         AppState.editingMessage = message;
+        // Capture the control the user came from before focusing the composer.
+        const trigger = document.activeElement;
+        editReturnFocus = trigger && trigger !== document.body && trigger.isConnected
+            ? trigger : null;
         const input = document.getElementById("message-input");
         const form = document.getElementById("message-form");
         if (input) {
             input.value = message.content;
             input.dataset.editId = message.id;
             input.focus();
+            requestComposerResize(input);
         }
         if (form) {
             form.classList.add("editing");
@@ -323,7 +524,9 @@ import { escapeHtml } from './ui/sanitize.js';
                 indicator.className = "edit-indicator";
                 document.getElementById("message-input-container")?.prepend(indicator);
             }
-            indicator.innerHTML = `<span>Editing message</span><button class="cancel-edit">&times;</button>`;
+            indicator.innerHTML = `<span>Editing message</span><span class="edit-hint">Enter to save &middot; Esc to cancel</span><button class="cancel-edit" aria-label="Cancel edit">&times;</button>`;
+            indicator.setAttribute("role", "status");
+            indicator.setAttribute("aria-live", "polite");
             indicator.querySelector(".cancel-edit").addEventListener("click", window.cancelEdit);
         }
     };
@@ -335,10 +538,18 @@ import { escapeHtml } from './ui/sanitize.js';
         if (input) {
             input.value = "";
             delete input.dataset.editId;
+            requestComposerResize(input);
         }
         if (form) {
             form.classList.remove("editing");
         }
         document.querySelector(".edit-indicator")?.remove();
+        const target = editReturnFocus;
+        editReturnFocus = null;
+        if (target && target.isConnected && typeof target.focus === "function") {
+            target.focus();
+        } else {
+            input?.focus();
+        }
     };
 })();

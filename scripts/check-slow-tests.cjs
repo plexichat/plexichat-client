@@ -150,12 +150,22 @@ const CALIBRATIONS = [
 ];
 
 // Matches a whole testcase element -- self-closing or paired -- so the
-// ``<skipped>`` child is visible to :func:`scanTests`. Attribute values never
-// contain a raw '>' in XML (it is escaped as &gt;), so the opening tag is
-// unambiguous. Both Node's junit reporter and Playwright's emit
+// ``<skipped>`` child is visible to :func:`scanTests`. Attribute values may
+// contain a raw '>' (Node's junit reporter escapes '<' as &lt; but leaves '>'
+// alone, so a test named "...not <body>" arrives as ``&lt;body>``): a plain
+// ``[^>]*`` therefore stops inside the name, treats the element as paired,
+// and swallows every following testcase up to the next ``</testcase>`` --
+// calibration included, which is how pipeline #2960's gate reported it
+// missing from a report that contained it. Quoted strings are consumed
+// whole so a '>' inside an attribute cannot end the tag. Both Node's junit
+// reporter and Playwright's emit
 // <testcase name=... classname=... file=... time=...>.
-const TESTCASE = /<testcase\b[^>]*\/>|<testcase\b[^>]*>[\s\S]*?<\/testcase>/g;
-const TESTCASE_OPEN = /<testcase\b[^>]*>/;
+const TAG_ATTRS = `(?:[^>"']|"[^"]*"|'[^']*')*`;
+const TESTCASE = new RegExp(
+    `<testcase\\b${TAG_ATTRS}\\/>|<testcase\\b${TAG_ATTRS}>[\\s\\S]*?<\\/testcase>`,
+    'g',
+);
+const TESTCASE_OPEN = new RegExp(`<testcase\\b${TAG_ATTRS}>`);
 const ATTR = (name) => new RegExp(`${name}="([^"]*)"`);
 
 /**

@@ -2,6 +2,8 @@
 // by W3-RFB refactor. Behavior-preserving: cross-section references
 // resolve late through `ctx` so initialization order never matters.
 
+import { createStageResizeCoalescer } from "./stage-resize-coalescer.js";
+
 export function createDraw(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
   function replayStrokes(...a) { return ctx.replayStrokes(...a); }
@@ -92,13 +94,19 @@ export function createDraw(ctx) {
     if (!target) return;
     if (state.stageResizeObserver && state.stageResizeObserverTarget === target) return;
     if (state.stageResizeObserver) state.stageResizeObserver.disconnect();
-    state.stageResizeObserver = new ResizeObserver(function () {
+    // A stage resize can deliver several observer notifications in a row.
+    // Reading layout (getBoundingClientRect on the stage and again inside
+    // resizeCanvasToDisplay) and rewriting the canvas backing store in each
+    // one thrashes the frame, so keep only one apply per animation frame.
+    var scheduleStageResize = createStageResizeCoalescer(function () {
       // Guard: skip while the panel is display:none / not laid out (a
       // getBoundingClientRect of 0 would clobber the backing store).
       const box = target.getBoundingClientRect();
       if (box.width < 1 || box.height < 1) return;
       resizeCanvasToDisplay();
     });
+    state.stageResizeObserver = new ResizeObserver(function () { scheduleStageResize(); });
+    state._cancelStageResize = scheduleStageResize.cancel;
     state.stageResizeObserver.observe(target);
     state.stageResizeObserverTarget = target;
   }
@@ -108,6 +116,10 @@ export function createDraw(ctx) {
       state.stageResizeObserver.disconnect();
       state.stageResizeObserver = null;
       state.stageResizeObserverTarget = null;
+    }
+    if (state._cancelStageResize) {
+      state._cancelStageResize();
+      state._cancelStageResize = null;
     }
   }
 
@@ -248,6 +260,35 @@ export function createDraw(ctx) {
     sendCursor(p);
   }
 
+  // A drawing drag fires pointermove far more often than the browser paints.
+  // Each extendStroke reads layout (getBoundingClientRect via pointerPos) and
+  // writes the canvas (drawSegment / replayStrokes), so coalesce a burst of
+  // moves into one animation frame and keep only the newest pointer position.
+  var strokeMoveFrame = 0;
+  var pendingStrokeEvent = null;
+  var scheduleStrokeFrame = (typeof globalThis.requestAnimationFrame === 'function')
+    ? globalThis.requestAnimationFrame.bind(globalThis)
+    : (cb) => setTimeout(cb, 0);
+  var cancelStrokeFrameRAF = (typeof globalThis.cancelAnimationFrame === 'function')
+    ? globalThis.cancelAnimationFrame.bind(globalThis)
+    : clearTimeout;
+  function applyStrokeMove() {
+    strokeMoveFrame = 0;
+    var e = pendingStrokeEvent;
+    pendingStrokeEvent = null;
+    if (e) extendStroke(e);
+  }
+  function scheduleStrokeMove(e) {
+    pendingStrokeEvent = e;
+    if (strokeMoveFrame) return;
+    strokeMoveFrame = scheduleStrokeFrame(applyStrokeMove);
+  }
+  function cancelStrokeMove() {
+    if (strokeMoveFrame) { try { cancelStrokeFrameRAF(strokeMoveFrame); } catch (err) {} }
+    strokeMoveFrame = 0;
+    pendingStrokeEvent = null;
+  }
+
   function extendStroke(e) {
     if (state.panning && state.panStart) {
       panBy(e.clientX - state.panStart.x, e.clientY - state.panStart.y);
@@ -290,6 +331,9 @@ export function createDraw(ctx) {
   }
 
   function endStroke(e) {
+    // pointerup / pointerleave carries the final position itself; drop any
+    // coalesced intermediate move so it cannot extend the stroke after close.
+    cancelStrokeMove();
     if (state.panning) {
       state.panning = false;
       state.panStart = null;
@@ -485,6 +529,8 @@ function isValidStrokeColor(color) {
     resetView,
     onWheel,
     extendStroke,
+    scheduleStrokeMove,
+    cancelStrokeMove,
     endStroke,
     drawFrameDraft,
     drawConnectorDraft,

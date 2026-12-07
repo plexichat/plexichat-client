@@ -7,6 +7,43 @@ import { toNumber, ErrorCodes, MAX_LOOP_ITERATIONS } from '../../evaluator.js';
 import { gaussian, gammaln, regGammaP, betai, numericValues } from './helpers.js';
 import { fact, combin } from './combinatorics.js';
 
+/**
+ * Shared, lazily built Acklam rational-approximation coefficient tables for
+ * NORMINV (also used by NORMSINV / NORMINVS, which delegate here).
+ *
+ * NORMINV is evaluated once per rendered cell in a sheet full of inverse
+ * normal formulas, and the old body rebuilt these four arrays (a fresh array
+ * literal each, 21 numbers in total) on every call. The coefficients are pure
+ * constants keyed on nothing (no cell/user state), so they are parsed once,
+ * frozen, and reused. `p`, `m` and `sd` are still read from the arguments on
+ * every call, so no output can go stale.
+ */
+let _normInvCoeffs = null;
+export const normInvCoeffStats = { builds: 0 };
+
+export function getNormInvCoeffs() {
+    if (_normInvCoeffs === null) {
+        _normInvCoeffs = Object.freeze({
+            a: Object.freeze([-39.6968302866538, 220.946098424521, -275.928510446969,
+                138.357751867269, -30.6647980661472, 2.50662827745924]),
+            b: Object.freeze([-54.4760987982241, 161.585836858041, -155.698979859887,
+                66.8013118877197, -13.2806815528857]),
+            c: Object.freeze([-0.00778489400243029, -0.322396458041136, -2.40075827716184,
+                -2.54973253934373, 4.37466414146497, 2.93816398269878]),
+            d: Object.freeze([0.00778469570904146, 0.32246712907004, 2.445134137143,
+                3.75440866190742]),
+        });
+        normInvCoeffStats.builds += 1;
+    }
+    return _normInvCoeffs;
+}
+
+/** Diagnostics/maintenance seam: drop the cached tables and reset the counter. */
+export function clearNormInvCoeffs() {
+    _normInvCoeffs = null;
+    normInvCoeffStats.builds = 0;
+}
+
 const DistributionFunctions = {
     NORMDIST: (args) => {
         if (args.length !== 4) throw new Error(ErrorCodes.VALUE);
@@ -30,11 +67,9 @@ const DistributionFunctions = {
         const m = toNumber(args[1]);
         const sd = toNumber(args[2]);
         if (p <= 0 || p >= 1 || sd <= 0) throw new Error(ErrorCodes.NUM);
-        // Acklam's rational approximation of inverse normal CDF
-        const a = [-39.6968302866538, 220.946098424521, -275.928510446969, 138.357751867269, -30.6647980661472, 2.50662827745924];
-        const b = [-54.4760987982241, 161.585836858041, -155.698979859887, 66.8013118877197, -13.2806815528857];
-        const c = [-0.00778489400243029, -0.322396458041136, -2.40075827716184, -2.54973253934373, 4.37466414146497, 2.93816398269878];
-        const d = [0.00778469570904146, 0.32246712907004, 2.445134137143, 3.75440866190742];
+        // Acklam's rational approximation of inverse normal CDF. The four
+        // coefficient tables are shared/immutable; only p/m/sd vary per call.
+        const { a, b, c, d } = getNormInvCoeffs();
         const plow = 0.02425, phigh = 1 - plow;
         let q, r;
         if (p < plow) {

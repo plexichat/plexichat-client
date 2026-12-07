@@ -79,9 +79,20 @@ export async function loadPersonalNotes() {
 
     list.innerHTML = notes.map(note => createNoteHTML(note)).join('');
 
+    // Index the snapshot once instead of running a linear notes.find() for
+    // every rendered element. With up to MAX_PERSONAL_NOTES notes the old
+    // per-element scan was O(n^2) on every open; this makes wiring O(n).
+    // First-wins preserves the old find() semantics for duplicate ids. The
+    // map is built from the exact `notes` snapshot used for the HTML above,
+    // so it can never surface stale or another account's data.
+    const notesById = new Map();
+    for (const note of notes) {
+        if (note && typeof note.id === 'string' && !notesById.has(note.id)) {
+            notesById.set(note.id, note);
+        }
+    }
     list.querySelectorAll('.message').forEach(el => {
-        const noteId = el.dataset.messageId;
-        const note = notes.find(n => n.id === noteId);
+        const note = notesById.get(el.dataset.messageId);
         if (note) setupNoteEventHandlers(el, note);
     });
 

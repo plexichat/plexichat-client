@@ -8,6 +8,12 @@ import { applyTheme, applyAccentColor, applyLayoutMode } from '../utils.js';
 import { readStorage, writeStorage } from '../../storage.js';
 import { settingFlag } from '../../ui/theme.js';
 import { normalizeFontSize, findInputByValue } from '../appearance/safe-style.js';
+import {
+    DM_NOTIFICATION_KEY,
+    MENTION_NOTIFICATION_KEY,
+    readNotificationPreference,
+    writeNotificationPreference,
+} from '../notification-preferences.js';
 
 /**
  * Loads cloud settings and applies them to the UI
@@ -32,15 +38,15 @@ export async function loadCloudSettingsForSettingsPage() {
         const appearanceTouched = window.PLEXICHAT_APPEARANCE_DIRTY === true;
 
         if (!appearanceTouched && settings.theme) {
+            // The apply* bridge already persists the value to localStorage; an
+            // extra writeStorage here was a redundant synchronous round-trip.
             applyTheme(settings.theme);
-            writeStorage('plexichat-theme', settings.theme);
             const themeInput = findInputByValue('theme', settings.theme);
             if (themeInput) themeInput.checked = true;
         }
 
         if (!appearanceTouched && settings.accent_color) {
             applyAccentColor(settings.accent_color);
-            writeStorage('plexichat-accent', settings.accent_color);
             const accentInput = findInputByValue('accent', settings.accent_color);
             if (accentInput) accentInput.checked = true;
         }
@@ -85,9 +91,30 @@ export async function loadCloudSettingsForSettingsPage() {
 
         if (!appearanceTouched && settings.layout_mode) {
             applyLayoutMode(settings.layout_mode);
-            writeStorage('plexichat-layout-mode', settings.layout_mode);
             const layoutModeInput = findInputByValue('layout-mode', settings.layout_mode);
             if (layoutModeInput) layoutModeInput.checked = true;
+        }
+
+        // Notification preferences are account settings. The server is the
+        // source of truth: reflect its values into the controls and the local
+        // mirror instead of leaving a toggle that shows one thing while the
+        // account is stored as another. A missing key keeps the local value.
+        if (settings.dm_notifications !== undefined) {
+            const enabled = settingFlag(settings.dm_notifications);
+            if (enabled !== readNotificationPreference(DM_NOTIFICATION_KEY)) {
+                writeNotificationPreference(DM_NOTIFICATION_KEY, enabled);
+            }
+            const dmNotifInput = document.getElementById('dm-notifications');
+            if (dmNotifInput) dmNotifInput.checked = enabled;
+        }
+
+        if (settings.mention_notifications !== undefined) {
+            const enabled = settingFlag(settings.mention_notifications);
+            if (enabled !== readNotificationPreference(MENTION_NOTIFICATION_KEY)) {
+                writeNotificationPreference(MENTION_NOTIFICATION_KEY, enabled);
+            }
+            const mentionNotifInput = document.getElementById('mention-notifications');
+            if (mentionNotifInput) mentionNotifInput.checked = enabled;
         }
 
         if (settings.allow_friend_requests !== undefined) {

@@ -49,13 +49,13 @@ test('opening a dialog exposes accessible metadata and traps focus on the top di
     assert.equal(dialog.element.getAttribute('aria-labelledby'), `${dialog.id}-title`);
     assert.equal(dialog.element.getAttribute('aria-describedby'), `${dialog.id}-description`);
     assert.equal(dialog.element.dataset.pcxDialogDepth, '1');
-    assert.equal(getActiveDialog(), dialog);
+    assert.ok(getActiveDialog() === dialog);
     assert.equal(getDialogStack().length, 1);
 
     keydown('Escape');
     assert.equal(dialog.isOpen, false);
     assert.equal(getActiveDialog(), null);
-    assert.equal(document.activeElement, trigger, 'focus returns to the opener');
+    assert.ok(document.activeElement === trigger, 'focus returns to the opener');
 });
 
 test('nested dialogs stack: only the top reacts, ancestors are inert, focus restores down the stack', () => {
@@ -86,11 +86,11 @@ test('nested dialogs stack: only the top reacts, ancestors are inert, focus rest
     assert.equal(parent.isOpen, true);
     assert.equal(parent.element.hasAttribute('inert'), false, 'ancestor is made interactive again');
     assert.equal(parent.element.hasAttribute('aria-hidden'), false);
-    assert.equal(document.activeElement, opener, 'focus restored to the opener inside the parent');
+    assert.ok(document.activeElement === opener, 'focus restored to the opener inside the parent');
 
     closeActiveDialog('done');
     assert.equal(parent.isOpen, false);
-    assert.equal(document.activeElement, trigger);
+    assert.ok(document.activeElement === trigger);
 });
 
 test('closing a lower dialog unwinds its descendants and restores the original opener', () => {
@@ -105,7 +105,7 @@ test('closing a lower dialog unwinds its descendants and restores the original o
     assert.equal(child.isOpen, false);
     assert.equal(grandchild.isOpen, false);
     assert.equal(getDialogStack().length, 0);
-    assert.equal(document.activeElement, trigger);
+    assert.ok(document.activeElement === trigger);
 });
 
 test('focus restoration falls back to the nearest open dialog when the opener is gone', () => {

@@ -66,7 +66,11 @@ const TEXT_DANGEROUS_TAGS = new Set([...DANGEROUS_TAGS, 'svg']);
 const ALLOWED_TAGS = new Set([
     'a', 'abbr', 'audio', 'b', 'blockquote', 'br', 'button', 'circle', 'code',
     'del', 'div', 'em', 'g', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'i',
-    'img', 'input', 'label', 'li', 'line', 'ol', 'p', 'path', 'polyline',
+    // `mark` is the wrapper search-result highlighting restores around a
+    // matched term. It is a non-active semantic tag with no execution sink
+    // (attributes are still scrubbed below), and dropping it used to delete the
+    // matched term's text along with the tag — leaving a hole in the snippet.
+    'img', 'input', 'label', 'li', 'line', 'mark', 'ol', 'p', 'path', 'polyline',
     'polygon', 'pre', 'rect', 's', 'small', 'source', 'span', 'strong', 'sub',
     'sup', 'svg', 'table', 'tbody', 'td', 'th', 'thead', 'tr', 'u', 'ul',
     'video',
@@ -79,7 +83,7 @@ const ALLOWED_TAGS = new Set([
  */
 const ALLOWED_ATTRS = new Set([
     'class', 'id', 'role', 'tabindex', 'title', 'aria-label', 'aria-labelledby',
-    'aria-hidden', 'aria-pressed', 'aria-roledescription', 'aria-live',
+    'aria-hidden', 'aria-pressed', 'aria-checked', 'aria-roledescription', 'aria-live',
     'aria-expanded', 'aria-controls', 'aria-describedby',
     // `name` is intentionally absent: named form controls are a DOM-clobbering
     // primitive and no message/embed/attachment renderer emits one.
@@ -110,6 +114,10 @@ const SAFE_CSS_COLOR_FALLBACK = '';
 const NAMED_ENTITIES = {
     amp: '&', lt: '<', gt: '>', quot: '"', apos: "'",
     tab: '\t', newline: '\n', nbsp: '\u00a0', colon: ':',
+    // Other HTML5 named entities the browser decodes on innerHTML assignment.
+    // `equals` matters for `onerror&equals;alert(1)` (a live handler once the
+    // entity is decoded), `sol` for `&sol;&sol;evil.example` authorities.
+    equals: '=', sol: '/', num: '#',
 };
 
 /** Decode HTML entities repeatedly so obfuscated `jav&#x61;script:` is caught. */
@@ -217,12 +225,61 @@ function scrubAttributes(element, changed, allowlist) {
 }
 
 /**
+ * Bounded LRU memo for the DOM-based sanitizer.
+ *
+ * `sanitizeMessageHtml` is the single sink behind `setSafeInnerHtml`, which
+ * every message render funnels through — including a full `html.join("")` of
+ * the visible message list. That path parses the markup into an inert
+ * `<template>`, walks every element and re-scrubs every attribute on each
+ * call, which is by far the most expensive step in a paint. The derivation is
+ * pure: its output depends only on the input string and the (session-stable)
+ * DOM implementation, never on the clock or the signed-in account.
+ *
+ * SECURITY: the key is the FULL input string, never a hash or prefix, so two
+ * distinct inputs cannot collide and a hit can only return the output the very
+ * same sanitizer produced earlier. The complete allowlist pass still runs on
+ * every miss — memoization never bypasses a guard. Oversized inputs are still
+ * sanitized in full but deliberately not retained, so a hostile/oversized
+ * payload cannot pin large strings in memory. The no-DOM `regexScrub` fallback
+ * is never cached because its result is environment-dependent.
+ */
+export const SANITIZE_MEMO_CAP = 128;
+/** Inputs longer than this are sanitized in full but never cached. */
+export const SANITIZE_MEMO_MAX_KEY_LENGTH = 4096;
+export const sanitizeMemoCache = new Map();
+export const sanitizeMemoStats = { hits: 0, misses: 0, evictions: 0, skipped: 0 };
+
+/** Test/maintenance helper: drop every memoized sanitization and its counters. */
+export function clearSanitizeMemo() {
+    sanitizeMemoCache.clear();
+    sanitizeMemoStats.hits = 0;
+    sanitizeMemoStats.misses = 0;
+    sanitizeMemoStats.evictions = 0;
+    sanitizeMemoStats.skipped = 0;
+}
+
+/** Test/diagnostic snapshot of the memo. */
+export function getSanitizeMemoStats() {
+    return {
+        size: sanitizeMemoCache.size,
+        cap: SANITIZE_MEMO_CAP,
+        hits: sanitizeMemoStats.hits,
+        misses: sanitizeMemoStats.misses,
+        evictions: sanitizeMemoStats.evictions,
+        skipped: sanitizeMemoStats.skipped,
+    };
+}
+
+/**
  * Parse markup in an inert <template> and scrub it in place. Only the tags,
  * attributes and URLs permitted above survive. When nothing needed removing
  * the original string is returned, so clean renderer output is byte-for-byte
  * unchanged (important for tests and for CSS that depends on exact markup).
+ *
+ * Exported un-memoized so tests can pin output parity and a benchmark can
+ * measure the "before" cost against the memoized `sanitizeMessageHtml` path.
  */
-export function sanitizeMessageHtml(html) {
+export function sanitizeMessageHtmlUncached(html) {
     if (!html) return html || '';
     const source = String(html);
     if (!/[<]/.test(source)) return source;
@@ -268,8 +325,55 @@ export function sanitizeMessageHtml(html) {
     return changed.value ? template.innerHTML : source;
 }
 
-/** Active-markup-only scrubber (no tag allowlist) used for message text. */
-export function stripDangerousMarkup(html) {
+/**
+ * Memoized entry point used by every message markup sink. Identical markup is
+ * sanitized once and reused; the full allowlist pass still runs on each miss.
+ */
+export function sanitizeMessageHtml(html) {
+    if (!html) return html || '';
+    const source = String(html);
+    if (!/[<]/.test(source)) return source;
+
+    // Only the deterministic DOM path is safe to cache. The no-DOM fallback
+    // and oversized values are still fully sanitized, just not retained.
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+        return regexScrub(source);
+    }
+    if (source.length > SANITIZE_MEMO_MAX_KEY_LENGTH) {
+        sanitizeMemoStats.skipped += 1;
+        return sanitizeMessageHtmlUncached(source);
+    }
+
+    const hit = sanitizeMemoCache.get(source);
+    if (hit !== undefined) {
+        sanitizeMemoStats.hits += 1;
+        // Refresh LRU recency; the sanitized string is immutable.
+        sanitizeMemoCache.delete(source);
+        sanitizeMemoCache.set(source, hit);
+        return hit;
+    }
+    sanitizeMemoStats.misses += 1;
+    const out = sanitizeMessageHtmlUncached(source);
+    if (sanitizeMemoCache.size >= SANITIZE_MEMO_CAP) {
+        const oldest = sanitizeMemoCache.keys().next().value;
+        if (oldest !== undefined) {
+            sanitizeMemoCache.delete(oldest);
+            sanitizeMemoStats.evictions += 1;
+        }
+    }
+    sanitizeMemoCache.set(source, out);
+    return out;
+}
+
+/**
+ * Active-markup-only scrubber (no tag allowlist) used for message text.
+ *
+ * Un-memoized implementation: parses the markup into an inert <template>,
+ * walks every element and re-scrubs every attribute on each call. Exported so
+ * tests can pin output parity and a benchmark can measure the "before" cost
+ * against the memoized `stripDangerousMarkup` entry point.
+ */
+export function stripDangerousMarkupUncached(html) {
     if (!html) return html || '';
     const source = String(html);
     if (!/[<]/.test(source)) return source;
@@ -300,25 +404,133 @@ export function stripDangerousMarkup(html) {
     return changed.value ? template.innerHTML : source;
 }
 
-/** Conservative fallback for environments without a DOM template. */
+/**
+ * Bounded LRU memo for the DOM-based text scrubber.
+ *
+ * `renderMessageContent()` funnels its FINISHED html through
+ * `stripDangerousMarkup()` on every render (as do `renderEmoji()` and
+ * `autoRenderInviteEmbed()`). That step parses the whole message into an inert
+ * <template> and walks every element — by far the most expensive single step
+ * in a paint — yet the derivation is pure: its output depends only on the
+ * input string and the (session-stable) DOM implementation, never on the
+ * clock, origin or signed-in account. Repeated renders of identical markup
+ * therefore skip the full parse.
+ *
+ * SECURITY: the key is the FULL input string, never a hash or prefix, so two
+ * distinct inputs cannot collide and a hit can only return exactly what this
+ * same scrubber produced earlier. The complete attribute/allowlist pass still
+ * runs on every miss — memoization never bypasses a guard. Oversized inputs
+ * are sanitized in full but deliberately not retained, so a hostile/oversized
+ * payload cannot pin large strings in memory. The no-DOM `regexScrub` fallback
+ * is never cached because its result is environment-dependent.
+ */
+export const STRIP_MEMO_CAP = 128;
+/** Inputs longer than this are scrubbed in full but never cached. */
+export const STRIP_MEMO_MAX_KEY_LENGTH = 4096;
+export const stripMemoCache = new Map();
+export const stripMemoStats = { hits: 0, misses: 0, evictions: 0, skipped: 0 };
+
+/** Test/maintenance helper: drop every memoized scrub and its counters. */
+export function clearStripMemo() {
+    stripMemoCache.clear();
+    stripMemoStats.hits = 0;
+    stripMemoStats.misses = 0;
+    stripMemoStats.evictions = 0;
+    stripMemoStats.skipped = 0;
+}
+
+/** Test/diagnostic snapshot of the memo. */
+export function getStripMemoStats() {
+    return {
+        size: stripMemoCache.size,
+        cap: STRIP_MEMO_CAP,
+        hits: stripMemoStats.hits,
+        misses: stripMemoStats.misses,
+        evictions: stripMemoStats.evictions,
+        skipped: stripMemoStats.skipped,
+    };
+}
+
+/** Memoized entry point used by every message-text scrub sink. */
+export function stripDangerousMarkup(html) {
+    if (!html) return html || '';
+    const source = String(html);
+    if (!/[<]/.test(source)) return source;
+
+    // Only the deterministic DOM path is safe to cache. The no-DOM fallback
+    // and oversized values are still fully scrubbed, just not retained.
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+        return regexScrub(source);
+    }
+    if (source.length > STRIP_MEMO_MAX_KEY_LENGTH) {
+        stripMemoStats.skipped += 1;
+        return stripDangerousMarkupUncached(source);
+    }
+
+    const hit = stripMemoCache.get(source);
+    if (hit !== undefined) {
+        stripMemoStats.hits += 1;
+        // Refresh LRU recency; the scrubbed string is immutable.
+        stripMemoCache.delete(source);
+        stripMemoCache.set(source, hit);
+        return hit;
+    }
+    stripMemoStats.misses += 1;
+    const out = stripDangerousMarkupUncached(source);
+    if (stripMemoCache.size >= STRIP_MEMO_CAP) {
+        const oldest = stripMemoCache.keys().next().value;
+        if (oldest !== undefined) {
+            stripMemoCache.delete(oldest);
+            stripMemoStats.evictions += 1;
+        }
+    }
+    stripMemoCache.set(source, out);
+    return out;
+}
+
+/**
+ * Conservative fallback for environments without a DOM template.
+ *
+ * SECURITY: this path runs when `document` is unavailable (e.g. SSR), so it
+ * cannot lean on the HTML parser. It must never "neutralise" a dangerous token
+ * by entity-encoding it: the browser decodes entities *again* when the string
+ * is finally assigned to innerHTML, so `javascript&#58;` becomes a live
+ * `javascript:` href and `onerror&#61;` becomes a live handler. Unsafe
+ * attributes are removed outright, in every quoting style the HTML parser
+ * accepts, and the safety decisions are made on the entity-DECODED value —
+ * the same value the browser will act on. Anything still scriptable after the
+ * attribute pass drops the whole tag (fail closed); rewriting is not safe
+ * because entity decoding is reversible.
+ */
 function regexScrub(html) {
-    let out = html.replace(/<[^>]*>/g, (tag) => {
-        let clean = tag;
-        if (/<\s*\/?\s*(?:script|iframe|object|embed|form|link|meta|base|style|foreignobject|animate|set|use)\b/i.test(clean)) {
+    const source = String(html);
+    return source.replace(/<[^>]*>/g, (tag) => {
+        // Decode only for the decisions below; never emit the decoded form —
+        // escaped text such as `&lt;` must stay escaped in the output.
+        const decodedTag = decodeEntitiesForCheck(tag);
+        if (/<\s*\/?\s*(?:script|iframe|object|embed|form|link|meta|base|style|foreignobject|animate|set|use)\b/i.test(decodedTag)) {
             return '';
         }
-        clean = clean.replace(/\s+on[a-z-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
-        clean = clean.replace(/\s+(?:href|src|srcdoc|action|formaction|xlink:href)\s*=\s*(?:"[^"]*"|'[^']*')/gi, (attr) => {
-            const value = attr.replace(/^[^=]*=\s*['"]?|['"]?$/g, '');
-            return isUnsafeUrlValue(value) ? '' : attr;
+
+        let clean = tag;
+        // Event handlers: `on...=` with whitespace OR '/' as the separator
+        // (`<img/onerror=...>` is a live handler) and quoted/unquoted values.
+        clean = clean.replace(/[\s/]+on[a-z-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+        // URL-bearing attributes: quoted, single-quoted AND unquoted values
+        // (the old pattern only checked quoted ones, so a bare
+        // `href=javascript:...` survived). Check the decoded value to match
+        // what the browser sees after it decodes entities on assignment.
+        clean = clean.replace(/[\s/]+(?:href|src|srcdoc|action|formaction|xlink:href|background|cite|longdesc)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi, (attr, dq, sq, uq) => {
+            const value = dq ?? sq ?? uq ?? '';
+            return isUnsafeUrlValue(decodeEntitiesForCheck(value)) ? '' : attr;
         });
+
+        // Fail closed on anything we could not parse/remove (split attribute
+        // names, entity-encoded '=' in `on...`, unusual separators, ...).
+        const stillDecoded = decodeEntitiesForCheck(clean);
+        if (/javascript\s*:/i.test(stillDecoded) || /[\s/]on[a-z-]+\s*=/i.test(stillDecoded)) return '';
         return clean;
     });
-    if (/javascript\s*:/i.test(out) || /on[a-z]+\s*=/i.test(out)) {
-        out = out.replace(/javascript\s*:/gi, 'javascript&#58;');
-        out = out.replace(/\son[a-z]+\s*=/gi, ' data-scrubbed-on=');
-    }
-    return out;
 }
 
 /**

@@ -11,7 +11,7 @@
 import { parseSuiteHash } from './shared/navigation.js';
 import { registerSuiteAction } from './shared/actions.js';
 import { getRecentApps, recordRecentApp } from './shared/recents.js';
-import { createRovingFocus } from './shared/roving-tabindex.js';
+import { createRovingFocus, isNavigable } from './shared/roving-tabindex.js';
 import { announceSuiteStatus, ensureLiveRegion } from './shared/status.js';
 import { wireSearchAnnouncements } from './shared/search-a11y.js';
 import { createPickerNavigation } from './shared/picker-navigation.js';
@@ -47,6 +47,14 @@ import {
 
 // Every shell-originated status change goes through one live region.
 let lastAnnouncedAppId = undefined;
+// Composite controllers for the suite chrome. Kept so route/state changes can
+// retarget a widget's single Tab stop without stealing focus.
+let railRoving = null;
+const ribbonRovings = [];
+// Controller for the Account ribbon row, which owns the settings menu
+// trigger. The settings menu reuses it so arrow keys keep wrapping and the
+// row keeps a single Tab stop while the menu is open.
+let settingsRowRoving = null;
 function suiteStatus(message, options) {
     return announceSuiteStatus(message, options);
 }
@@ -76,6 +84,16 @@ function syncRailActiveState() {
         if (isActive) item.setAttribute('aria-current', 'page');
         else item.removeAttribute('aria-current');
     }
+    // The rail group is built before the first route sync. Keep its single Tab
+    // stop on the item that now carries aria-current, without moving focus.
+    if (railRoving) {
+        const activeIndex = railRoving.getItems()
+            .findIndex((item) => item.classList.contains('active'));
+        if (activeIndex >= 0) railRoving.setActive(activeIndex);
+    }
+    // New/Browse are enabled and disabled with the active app. Revalidate each
+    // ribbon row so a disabled command cannot retain the row's Tab stop.
+    for (const roving of ribbonRovings) roving.refresh();
     const label = suiteTopbarTitleFor(activeAppId);
     const title = document.getElementById('suite-topbar-title');
     if (title) title.textContent = label;
@@ -110,6 +128,11 @@ function syncRailActiveState() {
         lastAnnouncedAppId = activeAppId;
         suiteStatus(activeAppId ? `${label} is open` : 'Suite home is open');
     }
+
+    // The stage scrim is a transient navigation affordance with no other
+    // completion signal. Leaving it mounted after the route sync covered the
+    // suite (and its header controls) for the rest of the session.
+    setStageLoading(document.getElementById('suite-stage'), false);
 }
 
 // history.pushState does not fire hashchange/popstate, but the launcher uses
@@ -146,7 +169,7 @@ function wireAppPicker() {
 
     // Single composite widget: one tab stop, arrow keys move inside it.
     const pickerNav = createPickerNavigation(picker);
-    setCompositeWidget(picker, { role: 'dialog', label: 'PlexiSuite apps' });
+    setCompositeWidget(picker, { role: 'dialog', labelledBy: 'suite-app-picker-title' });
 
     const close = (restoreFocus = false) => {
         picker.classList.add('hidden');
@@ -203,6 +226,12 @@ function wireAppPicker() {
         head.className = 'suite-app-picker-head';
         const copy = document.createElement('div');
         const title = document.createElement('strong');
+        // The dialog's visible title must also be a real heading so screen
+        // reader heading navigation can reach it; aria-labelledby names the
+        // dialog from this same element.
+        title.id = 'suite-app-picker-title';
+        title.setAttribute('role', 'heading');
+        title.setAttribute('aria-level', '2');
         title.textContent = 'PlexiSuite';
         const detail = document.createElement('span');
         detail.textContent = 'One workspace for chat, files, and focused apps.';
@@ -310,17 +339,24 @@ function wireRail() {
 // arrow keys move inside them. Buttons keep their native Enter/Space activation.
 function wireRovingFocus() {
     const rail = document.querySelector('.suite-rail');
+    railRoving = null;
     if (rail) {
         const items = [...rail.querySelectorAll('button, a')];
         const activeIndex = items.findIndex((item) => item.classList.contains('active'));
-        const roving = createRovingFocus(items, { orientation: 'vertical' });
-        if (activeIndex >= 0) roving.focusAt(activeIndex);
-        rail.addEventListener('keydown', (event) => roving.handleKeydown(event));
+        railRoving = createRovingFocus(items, { orientation: 'vertical' });
+        if (activeIndex >= 0) railRoving.focusAt(activeIndex);
+        rail.addEventListener('keydown', (event) => railRoving.handleKeydown(event));
     }
+    ribbonRovings.length = 0;
+    settingsRowRoving = null;
     for (const row of document.querySelectorAll('.suite-ribbon-row')) {
         const items = [...row.querySelectorAll('button, a')];
         if (!items.length) continue;
         const roving = createRovingFocus(items, { orientation: 'horizontal' });
+        ribbonRovings.push(roving);
+        if (row.contains(document.getElementById('suite-settings-menu'))) {
+            settingsRowRoving = roving;
+        }
         row.addEventListener('keydown', (event) => roving.handleKeydown(event));
     }
 }
@@ -369,6 +405,7 @@ function wireRibbon() {
         home: () => {
             if (typeof window.openSuiteHome === 'function') void window.openSuiteHome();
         },
+        shortcuts: () => shortcutOverlay?.open(),
     };
     for (const button of document.querySelectorAll('[data-suite-command]')) {
         const handler = commands[button.dataset.suiteCommand];
@@ -387,7 +424,6 @@ function registerSuiteCommands() {
         id: 'suite.home',
         label: 'Go to Suite home',
         group: 'Navigate',
-        hint: 'H',
         keywords: ['home', 'launcher', 'apps'],
         run: () => {
             if (typeof window.openSuiteHome === 'function') void window.openSuiteHome();
@@ -407,7 +443,6 @@ function registerSuiteCommands() {
         id: 'suite.search',
         label: 'Search PlexiSuite',
         group: 'Find',
-        hint: '/',
         keywords: ['find', 'filter', 'lookup'],
         run: () => document.getElementById('suite-global-search')?.focus(),
     });
@@ -455,12 +490,21 @@ function wireCommandPalette() {
             suiteStatus(`Running ${command.label}`);
             command.run();
         },
+        onShowShortcuts: () => shortcutOverlay?.open(),
     });
     document.addEventListener('keydown', (event) => {
         if (!isPaletteShortcut(event)) return;
         event.preventDefault();
         palette.toggle();
     });
+}
+
+// Only menuitems that are actually visible are keyboard-reachable. The shared
+// navigability filter excludes links under the menu's hidden ancestor.
+function settingsMenuItems() {
+    const menu = document.getElementById('suite-settings-menu');
+    if (!menu) return [];
+    return [...menu.querySelectorAll('[role="menuitem"]')].filter(isNavigable);
 }
 
 function wireSettingsMenu() {
@@ -470,13 +514,28 @@ function wireSettingsMenu() {
 
     setDisclosure(button, menu, false, { role: 'menu' });
     const close = (restoreFocus = false) => {
+        const focusInside = menu.contains(document.activeElement);
         menu.classList.add('hidden');
         setDisclosure(button, menu, false, { role: 'menu' });
-        if (restoreFocus) button.focus();
+        if (settingsRowRoving) {
+            const index = settingsRowRoving.getItems().indexOf(button);
+            if (index >= 0) settingsRowRoving.setActive(index);
+        }
+        if (restoreFocus || focusInside) button.focus();
     };
     const open = () => {
         menu.classList.remove('hidden');
         setDisclosure(button, menu, true, { role: 'menu' });
+        const first = settingsMenuItems()[0];
+        if (!first) return;
+        if (settingsRowRoving) {
+            const index = settingsRowRoving.getItems().indexOf(first);
+            if (index >= 0) {
+                settingsRowRoving.focusAt(index);
+                return;
+            }
+        }
+        first.focus();
     };
 
     button.addEventListener('click', (event) => {
@@ -660,8 +719,10 @@ function wireContextRestoreEditor() {
             if (next.serverId) params.set('server', next.serverId);
             if (next.channelId) params.set('channel', next.channelId);
             history.replaceState(null, '', `#${params.toString()}`);
-            window.dispatchEvent(new Event('suitenavigate'));
+            // Show the scrim before the navigation it covers: the route sync
+            // below is what clears it again.
             setStageLoading(document.getElementById('suite-stage'), true, { label: 'Restoring chat context' });
+            window.dispatchEvent(new Event('suitenavigate'));
             suiteStatus(`Chat context set to ${formatContextEdit(next) || 'your last chat'}`);
             form.remove();
             chip.classList.remove('hidden');

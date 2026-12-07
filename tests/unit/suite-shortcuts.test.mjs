@@ -51,7 +51,7 @@ test('shortcut overlay opens, renders groups and closes on Escape', () => {
     assert.equal(root.classList.contains('hidden'), false);
     assert.equal(root.querySelectorAll('.suite-shortcuts-group').length, 3);
     assert.equal(root.querySelectorAll('dt kbd').length, SUITE_SHORTCUTS.length);
-    assert.equal(window.document.activeElement, root.querySelector('.suite-shortcuts-close'));
+    assert.ok(window.document.activeElement === root.querySelector('.suite-shortcuts-close'));
 
     root.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     assert.equal(overlay.isOpen(), false);

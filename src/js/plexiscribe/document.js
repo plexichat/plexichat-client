@@ -74,7 +74,7 @@ var SAFE_MARK_KEYS = [
     "superscript", "subscript", "suggestion", "color", "highlight", "font", "size", "note",
 ];
 
-function sanitizeCssValue(value) {
+export function sanitizeCssValue(value) {
     var v = String(value == null ? "" : value).replace(/[<>;&"']/g, "").trim();
     if (/url\s*\(|expression\s*\(|javascript\s*:|vbscript\s*:|@import|-moz-binding|\\/i.test(v)) {
         return "";
@@ -102,6 +102,28 @@ export function sanitizeStyles(styles) {
         if (cleaned) out[key] = cleaned;
     });
     return out;
+}
+
+/**
+ * Sanitize a single `property`/`value` pair from a remote `format_text` op.
+ *
+ * A collaborator op used to be assigned straight to `node.style[property]`,
+ * so a crafted op could set `cssText` or `backgroundImage: url(https://…)`,
+ * turning another user's document into a tracking beacon / CSS-injection sink
+ * (and letting keys such as `__proto__` reach the style object). Remote style
+ * assignments must pass the same allowlist and value scrubbing as imported
+ * block styles; anything else is refused rather than clamped.
+ *
+ * @param {*} property CSS property name (camelCase, as used by CSSStyleDeclaration)
+ * @param {*} value proposed value
+ * @returns {{property: string, value: string}|null} a safe assignment, or null
+ */
+export function sanitizeStyleAssignment(property, value) {
+    if (typeof property !== "string" || SAFE_BLOCK_STYLE_KEYS.indexOf(property) === -1) {
+        return null;
+    }
+    var cleaned = sanitizeCssValue(value);
+    return cleaned ? { property: property, value: cleaned } : null;
 }
 
 export function sanitizeMarks(marks) {

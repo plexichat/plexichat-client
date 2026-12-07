@@ -3,6 +3,7 @@
 // resolve late through `ctx` so initialization order never matters.
 import { replaceSelectionText, getSelectedText, setLineSpacing, clearInlineFormatting, copyFormatting, applyFormattingSnapshot } from "../plexiscribe/format.js";
 import { changeCase as changeTextCase } from "../plexiscribe/case.js";
+import { setPainterPressed } from "./toolbar/painter-aria.js";
 
 export function createHomeCommands(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -47,11 +48,17 @@ export function createHomeCommands(ctx) {
       applyFormattingSnapshot(painterSnapshot);
       painterSnapshot = null;
       var painterBtn = document.querySelector('[data-action="format-painter"]');
-      if (painterBtn) painterBtn.classList.remove("active");
+      if (painterBtn) {
+        painterBtn.classList.remove("active");
+        setPainterPressed(painterBtn, false);
+      }
     } else {
       painterSnapshot = copyFormatting();
       var btn = document.querySelector('[data-action="format-painter"]');
-      if (btn) btn.classList.add("active");
+      if (btn) {
+        btn.classList.add("active");
+        setPainterPressed(btn, true);
+      }
       if (typeof window.showToast === "function") window.showToast("Format copied. Select text to apply.", "info");
     }
   }

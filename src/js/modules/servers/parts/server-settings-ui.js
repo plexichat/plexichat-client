@@ -44,6 +44,68 @@ import {
   openCreateRoleModal,
 } from './server-roles.js';
 
+import {
+  flagFieldError,
+  clearFieldError,
+} from '../../../app/form-field-errors.js';
+
+import {
+  openModal,
+  closeModal,
+} from '../../../ui/modal.js';
+
+import {
+  applyServerSettingsTabSemantics,
+  resolveServerSettingsTabIndex,
+  selectServerSettingsTab,
+} from './server-settings-tabs.js';
+
+import {
+  shouldReloadChannelSettings,
+} from './channel-settings-draft.js';
+
+import {
+  didChannelSettingsSave,
+} from './channel-settings-save.js';
+
+/** True when the user asked the OS to minimise non-essential motion. */
+function prefersReducedMotion() {
+  return typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+const MAX_REACTIONS_MIN = 1;
+const MAX_REACTIONS_MAX = 100;
+const MAX_REACTIONS_DEFAULT = 20;
+const MAX_REACTIONS_ERROR = 'Max reactions must be a whole number between 1 and 100.';
+
+// The overview form advertises a 1-100 range for "Max Reactions per Message",
+// but the submit path used `parseInt(value) || 20`: out-of-range, fractional or
+// non-numeric input was silently replaced by the default (or passed through
+// unchanged) with no inline feedback. Keep parsing in one place so the form
+// can tell the user what is wrong instead of guessing what they meant.
+function validateMaxReactions(rawValue) {
+  const raw = String(rawValue ?? '').trim();
+  if (raw === '') return { ok: true, value: MAX_REACTIONS_DEFAULT, error: '' };
+
+  const value = Number(raw);
+  if (!/^\d+$/.test(raw) || !Number.isInteger(value) ||
+      value < MAX_REACTIONS_MIN || value > MAX_REACTIONS_MAX) {
+    return { ok: false, value: null, error: MAX_REACTIONS_ERROR };
+  }
+  return { ok: true, value, error: '' };
+}
+
+// The Channels tab is rebuilt from saved state on every entry, so remember
+// the values it is currently showing. A later entry can then tell a real
+// unsaved edit from a plain reload and ask before discarding it.
+function markChannelSettingsLoaded(modal, serverId) {
+    modal.dataset.channelsLoadedFor = String(serverId ?? '');
+    modal.dataset.channelsSavedDefault = document.getElementById('default-channel-select')?.value || '';
+    modal.dataset.channelsSavedSystem = document.getElementById('system-channel-select')?.value || '';
+}
+
 function openServerSettings(server) {
     // Create server settings modal if it doesn't exist
     let modal = document.getElementById('server-settings-modal');
@@ -55,38 +117,38 @@ function openServerSettings(server) {
             <div class="modal-overlay"></div>
             <div class="modal-content modal-large modal-fullscreen">
                 <div class="server-settings-layout">
-                    <aside class="server-settings-sidebar">
+                    <aside class="server-settings-sidebar" aria-label="Server settings sidebar">
                         <div class="server-settings-header">
-                            <h3 id="settings-server-name">Server Settings</h3>
+                            <h2 id="settings-server-name">Server Settings</h2>
                         </div>
-                        <nav class="server-settings-nav">
-                            <button class="settings-tab active" data-tab="overview" title="General server settings">Overview</button>
-                            <button class="settings-tab" data-tab="channels" title="Channel settings">Channels</button>
-                            <button class="settings-tab" data-tab="roles" title="Manage server roles">Roles</button>
-                            <button class="settings-tab" data-tab="emoji" title="Manage custom emoji">Emoji</button>
-                            <button class="settings-tab" data-tab="stickers" title="Manage stickers">Stickers</button>
-                            <button class="settings-tab" data-tab="invites" title="View and manage invites">Invites</button><button class="settings-tab" data-tab="webhooks" title="Manage incoming webhooks">Webhooks</button>
-<button class="settings-tab" data-tab="bots" title="Manage bots and applications">Bots</button>
-<button class="settings-tab" data-tab="automod" title="Automatic moderation">AutoMod</button>
-                            <button class="settings-tab" data-tab="moderation" title="Moderation settings">Moderation</button>
-                            <button class="settings-tab" data-tab="audit-log" title="View server audit log">Audit Log</button>
-                            <button class="settings-tab" data-tab="onboarding" title="Set up onboarding for new members">Onboarding</button>
+                        <nav class="server-settings-nav" aria-label="Server settings">
+                            <button class="settings-tab active" data-tab="overview" title="General server settings" aria-selected="true">Overview</button>
+                            <button class="settings-tab" data-tab="channels" title="Channel settings" aria-selected="false">Channels</button>
+                            <button class="settings-tab" data-tab="roles" title="Manage server roles" aria-selected="false">Roles</button>
+                            <button class="settings-tab" data-tab="emoji" title="Manage custom emoji" aria-selected="false">Emoji</button>
+                            <button class="settings-tab" data-tab="stickers" title="Manage stickers" aria-selected="false">Stickers</button>
+                            <button class="settings-tab" data-tab="invites" title="View and manage invites" aria-selected="false">Invites</button><button class="settings-tab" data-tab="webhooks" title="Manage incoming webhooks" aria-selected="false">Webhooks</button>
+<button class="settings-tab" data-tab="bots" title="Manage bots and applications" aria-selected="false">Bots</button>
+<button class="settings-tab" data-tab="automod" title="Automatic moderation" aria-selected="false">AutoMod</button>
+                            <button class="settings-tab" data-tab="moderation" title="Moderation settings" aria-selected="false">Moderation</button>
+                            <button class="settings-tab" data-tab="audit-log" title="View server audit log" aria-selected="false">Audit Log</button>
+                            <button class="settings-tab" data-tab="onboarding" title="Set up onboarding for new members" aria-selected="false">Onboarding</button>
                             <div class="settings-divider"></div>
-                            <button class="settings-tab danger" data-tab="delete" title="Delete this server">Delete Server</button>
+                            <button class="settings-tab danger" data-tab="delete" title="Delete this server" aria-selected="false">Delete Server</button>
                         </nav>
-                        <button class="close-settings-btn" data-close title="Close settings">
+                        <button class="close-settings-btn" data-close title="Close settings" aria-label="Close settings">
                             <i class="ph ph-x"></i>
                             ESC
                         </button>
                     </aside>
-                    <main class="server-settings-main">
+                    <div class="server-settings-main" role="region" aria-label="Server settings content" tabindex="-1">
                         <div class="settings-panel active" id="panel-overview">
                             <h2>Server Overview</h2>
                             <form id="server-settings-form">
                                 <div class="settings-card">
                                     <div class="form-group">
                                         <label for="edit-server-name">Server Name</label>
-                                        <input type="text" id="edit-server-name" required minlength="2" maxlength="100" title="The name of your server">
+                                        <input type="text" id="edit-server-name" required aria-required="true" minlength="2" maxlength="100" title="The name of your server">
                                     </div>
                                     <div class="form-group">
                                         <label for="edit-server-description">Description</label>
@@ -121,7 +183,7 @@ function openServerSettings(server) {
                                     <h3>Server Icon</h3>
                                     <div class="server-icon-upload">
                                         <div class="server-icon-preview" id="server-icon-preview"></div>
-                                        <input type="file" id="server-icon-input" accept="image/*" hidden>
+                                        <input type="file" id="server-icon-input" accept="image/*" aria-label="Server icon" hidden>
                                         <button type="button" class="btn btn-secondary" id="change-server-icon-btn" title="Upload a new server icon">Change Icon</button>
                                     </div>
                                 </div>
@@ -138,6 +200,7 @@ function openServerSettings(server) {
                                 <h3>Default Channel</h3>
                                 <p class="settings-hint">The channel new members see when they join.</p>
                                 <div class="form-group">
+                                    <label for="default-channel-select">Default Channel</label>
                                     <select id="default-channel-select" class="form-select">
                                         <option value="">Loading channels...</option>
                                     </select>
@@ -147,6 +210,7 @@ function openServerSettings(server) {
                                 <h3>System Messages Channel</h3>
                                 <p class="settings-hint">Where system messages like welcome messages are sent.</p>
                                 <div class="form-group">
+                                    <label for="system-channel-select">System Messages Channel</label>
                                     <select id="system-channel-select" class="form-select">
                                         <option value="">None</option>
                                     </select>
@@ -173,8 +237,9 @@ function openServerSettings(server) {
                                     <i class="ph ph-plus"></i>
                                     Upload Emoji
                                 </button>
-                                <span class="emoji-limit-hint" id="emoji-limit-hint">0 / 50 slots used</span>
+                                <span class="emoji-limit-hint" id="emoji-limit-hint" role="status" aria-live="polite" aria-label="0 / 50 slots used">0 / 50 slots used</span>
                             </div>
+                            <div class="error-message" id="emoji-upload-error" role="alert" aria-live="assertive"></div>
                             <div class="emoji-list" id="server-emoji-list">
                                 ${renderMenuLoading('Loading emoji...')}
                             </div>
@@ -188,8 +253,9 @@ function openServerSettings(server) {
                                     <i class="ph ph-plus"></i>
                                     Upload Sticker
                                 </button>
-                                <span class="emoji-limit-hint" id="sticker-limit-hint">0 / 50 slots used</span>
+                                <span class="emoji-limit-hint" id="sticker-limit-hint" role="status" aria-live="polite" aria-label="0 / 50 slots used">0 / 50 slots used</span>
                             </div>
+                            <div class="error-message" id="sticker-upload-error" role="alert" aria-live="assertive"></div>
                             <div class="emoji-list" id="server-sticker-list">
                                 ${renderMenuLoading('Loading stickers...')}
                             </div>
@@ -197,7 +263,7 @@ function openServerSettings(server) {
                         <div class="settings-panel" id="panel-invites">
                             <h2>Invites</h2>
                             <p class="settings-description">Manage active invites to your server.</p>
-                            <div class="invites-list" id="server-invites-list">
+                            <div class="invites-list" id="server-invites-list" aria-live="polite">
                                 ${renderMenuLoading('Loading invites...')}
                             </div>
                         </div>
@@ -229,7 +295,8 @@ function openServerSettings(server) {
                                 <div class="form-actions">
                                     <button type="button" class="btn btn-primary" id="create-webhook-btn">Create Webhook</button>
                                 </div>
-                                <div id="webhook-create-result" class="settings-hint"></div>
+                                <div id="webhook-create-result" class="settings-hint" role="status" aria-live="polite"></div>
+                                <div id="webhook-create-error" class="error-message" aria-live="polite"></div>
                             </div>
 
                             <div class="settings-card">
@@ -245,11 +312,13 @@ function openServerSettings(server) {
                                 <div class="form-row">
                                     <div class="form-group">
                                         <label for="webhook-test-id">Webhook ID</label>
-                                        <input id="webhook-test-id" type="text" class="form-input" placeholder="123456789012345678">
+                                        <input id="webhook-test-id" type="text" class="form-input" placeholder="123456789012345678" aria-describedby="webhook-test-id-error">
+                                        <div id="webhook-test-id-error" class="error-message field-error" role="alert" aria-live="assertive"></div>
                                     </div>
                                     <div class="form-group">
                                         <label for="webhook-test-token">Webhook Token</label>
-                                        <input id="webhook-test-token" type="text" class="form-input" placeholder="webhook.123... or secret">
+                                        <input id="webhook-test-token" type="text" class="form-input" placeholder="webhook.123... or secret" aria-describedby="webhook-test-token-error">
+                                        <div id="webhook-test-token-error" class="error-message field-error" role="alert" aria-live="assertive"></div>
                                     </div>
                                 </div>
                                 <div class="form-group">
@@ -281,6 +350,7 @@ function openServerSettings(server) {
                                         <select id="bot-request-app-select" class="form-select">
                                             <option value="">Select an application...</option>
                                         </select>
+                                        <small id="bot-request-app-error" class="field-error" role="alert" aria-live="assertive"></small>
                                     </div>
                                     <div class="form-group">
                                         <label for="bot-request-reason">Reason (optional)</label>
@@ -290,7 +360,7 @@ function openServerSettings(server) {
                                 <div class="form-actions">
                                     <button type="button" class="btn btn-primary" id="request-bot-btn">Request Bot</button>
                                 </div>
-                                <div id="bot-request-result" class="settings-hint"></div>
+                                <div id="bot-request-result" class="settings-hint" role="status" aria-live="polite"></div>
                             </div>
 
                             <div class="settings-card">
@@ -322,6 +392,7 @@ function openServerSettings(server) {
                                     <div class="form-group">
                                         <label for="automod-rule-name">Rule Name</label>
                                         <input type="text" id="automod-rule-name" placeholder="e.g., Slur Filter" class="form-input">
+                                        <div id="automod-rule-name-error" class="error-message" aria-live="polite"></div>
                                     </div>
                                     <div class="form-row">
                                         <div class="form-group">
@@ -341,7 +412,8 @@ function openServerSettings(server) {
                                         </div>
                                         <div class="form-group">
                                             <label for="automod-rule-priority">Priority</label>
-                                            <input type="number" id="automod-rule-priority" value="0" class="form-input">
+                                            <input type="number" id="automod-rule-priority" value="0" min="0" max="100" class="form-input">
+                                            <div id="automod-priority-error" class="error-message" aria-live="polite"></div>
                                         </div>
                                     </div>
                                     
@@ -573,16 +645,16 @@ function openServerSettings(server) {
                                     </div>
 
                                     <div class="form-group">
-                                        <label for="automod-applied-roles">Applied Roles</label>
-                                        <div id="automod-applied-roles-list" class="checkbox-group role-selector-list">
+                                        <label id="automod-applied-roles-label">Applied Roles</label>
+                                        <div id="automod-applied-roles-list" class="checkbox-group role-selector-list" role="group" aria-labelledby="automod-applied-roles-label">
                                             <!-- Dynamically populated -->
                                         </div>
                                         <p class="settings-hint">Select which roles this rule applies to. If none selected, applies to everyone (including owners/admins unless exempt).</p>
                                     </div>
 
                                     <div class="form-group">
-                                        <label>Actions</label>
-                                        <div class="checkbox-group">
+                                        <label id="automod-actions-label">Actions</label>
+                                        <div class="checkbox-group" role="group" aria-labelledby="automod-actions-label">
                                             <label class="checkbox-label"><input type="checkbox" class="automod-action-check" value="delete_message" checked> Delete Message</label>
                                             <label class="checkbox-label"><input type="checkbox" class="automod-action-check" value="alert_moderators" checked> Alert Moderators</label>
                                             <label class="checkbox-label"><input type="checkbox" class="automod-action-check" value="timeout_user" id="automod-action-timeout-check"> Timeout User</label>
@@ -596,6 +668,7 @@ function openServerSettings(server) {
                                             <div class="form-group">
                                                 <label for="automod-timeout-duration">Duration (seconds)</label>
                                                 <input type="number" id="automod-timeout-duration" class="form-input" value="300" min="60">
+                                                <div id="automod-timeout-error" class="error-message" aria-live="polite"></div>
                                                 <p class="settings-hint">Default: 5 minutes (300s)</p>
                                             </div>
                                             <div class="form-group">
@@ -635,7 +708,7 @@ function openServerSettings(server) {
                         <div class="settings-panel" id="panel-audit-log">
                             <h2>Audit Log</h2>
                             <p class="settings-description">View recent actions taken in your server.</p>
-                            <div class="audit-log-list" id="audit-log-list">
+                            <div class="audit-log-list" id="audit-log-list" tabindex="0" role="region" aria-label="Audit log">
                                 ${renderMenuLoading('Loading audit log...')}
                             </div>
                         </div>
@@ -662,31 +735,57 @@ function openServerSettings(server) {
             </div>
         `;
         document.body.appendChild(modal);
+
+        // Expose the rail as a labelled ARIA tab widget. aria-selected alone
+        // leaves assistive tech with a list of buttons and no selected state.
+        applyServerSettingsTabSemantics({
+            tablist: modal.querySelector('.server-settings-nav'),
+            tabs: [...modal.querySelectorAll('.settings-tab')],
+            panels: [...modal.querySelectorAll('.settings-panel')],
+            dividers: [...modal.querySelectorAll('.settings-divider')],
+        });
         
         // Setup event handlers
-        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
+        modal.querySelector('.modal-overlay').addEventListener('click', () => closeModal('server-settings-modal'));
         modal.querySelectorAll('[data-close]').forEach(btn => {
-            btn.addEventListener('click', () => modal.classList.add('hidden'));
+            btn.addEventListener('click', () => closeModal('server-settings-modal'));
         });
         
         // ESC key to close
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape' && !modal.classList.contains('hidden')) {
-                modal.classList.add('hidden');
+                closeModal('server-settings-modal');
             }
         });
         
         // Tab switching
         modal.querySelectorAll('.settings-tab').forEach(tab => {
             tab.addEventListener('click', () => {
-                modal.querySelectorAll('.settings-tab').forEach(t => t.classList.remove('active'));
-                modal.querySelectorAll('.settings-panel').forEach(p => p.classList.remove('active'));
-                tab.classList.add('active');
-                document.getElementById(`panel-${tab.dataset.tab}`).classList.add('active');
+                selectServerSettingsTab({
+                    tabs: [...modal.querySelectorAll('.settings-tab')],
+                    panels: [...modal.querySelectorAll('.settings-panel')],
+                    selected: tab,
+                });
                 
                 const serverId = modal.dataset.serverId;
                 if (tab.dataset.tab === 'channels') {
-                    loadChannelSettings(serverId);
+                    // Re-entering rebuilds both selects from the saved server
+                    // state. Ask before throwing away edits made since the
+                    // last load; a declined warning skips the reload so the
+                    // draft stays on screen.
+                    const shouldReload = shouldReloadChannelSettings({
+                        loaded: modal.dataset.channelsLoadedFor === String(serverId),
+                        currentDefaultId: document.getElementById('default-channel-select')?.value,
+                        currentSystemId: document.getElementById('system-channel-select')?.value,
+                        savedDefaultId: modal.dataset.channelsSavedDefault,
+                        savedSystemId: modal.dataset.channelsSavedSystem,
+                        // Wrap so the browser method keeps its window receiver.
+                        confirmer: (message) => window.confirm(message),
+                    });
+                    if (shouldReload) {
+                        loadChannelSettings(serverId);
+                        markChannelSettingsLoaded(modal, serverId);
+                    }
                 } else if (tab.dataset.tab === 'roles') {
                     loadServerRoles(serverId);
                 } else if (tab.dataset.tab === 'emoji') {
@@ -711,6 +810,25 @@ function openServerSettings(server) {
             });
         });
         
+        // ARIA tabs keyboard model: one Tab stop, arrows / Home / End move
+        // focus and activate the target tab through the shared click path.
+        modal.querySelectorAll('.settings-tab').forEach(tab => {
+            tab.addEventListener('keydown', (event) => {
+                const tabs = [...modal.querySelectorAll('.settings-tab')];
+                const index = tabs.indexOf(document.activeElement);
+                if (index === -1) return;
+                const next = resolveServerSettingsTabIndex({
+                    count: tabs.length,
+                    current: index,
+                    key: event.key,
+                });
+                if (next === -1) return;
+                event.preventDefault();
+                tabs[next].focus();
+                tabs[next].click();
+            });
+        });
+
         modal.querySelector('#server-settings-form').addEventListener('submit', async (e) => {
             e.preventDefault();
             const serverId = modal.dataset.serverId;
@@ -718,13 +836,22 @@ function openServerSettings(server) {
             const description = document.getElementById('edit-server-description').value.trim();
             const verificationLevel = parseInt(document.getElementById('edit-server-verification').value);
             const defaultNotifications = parseInt(document.getElementById('edit-server-notifications').value);
-            const maxReactions = parseInt(document.getElementById('edit-server-max-reactions').value) || 20;
+            const rawMaxReactions = document.getElementById('edit-server-max-reactions').value;
             const error = document.getElementById('server-settings-error');
             
+            clearFieldError('edit-server-name', 'server-settings-error');
+            clearFieldError('edit-server-max-reactions', 'server-settings-error');
             if (!name) {
-                error.textContent = 'Server name is required';
+                flagFieldError('edit-server-name', 'server-settings-error', 'Server name is required');
                 return;
             }
+
+            const maxReactionsValidation = validateMaxReactions(rawMaxReactions);
+            if (!maxReactionsValidation.ok) {
+                flagFieldError('edit-server-max-reactions', 'server-settings-error', maxReactionsValidation.error);
+                return;
+            }
+            const maxReactions = maxReactionsValidation.value;
             
             const result = await updateServer(serverId, { 
                 name, 
@@ -748,44 +875,60 @@ function openServerSettings(server) {
                 window.showToast('Failed to delete server: ' + (result.error.message || 'request failed'), 'error');
                 return;
             }
-            modal.classList.add('hidden');
+            closeModal('server-settings-modal');
         });
         
         // Server icon upload
         const iconInput = modal.querySelector('#server-icon-input');
-        modal.querySelector('#change-server-icon-btn')?.addEventListener('click', () => iconInput?.click());
+        const changeIconBtn = modal.querySelector('#change-server-icon-btn');
+        changeIconBtn?.addEventListener('click', () => iconInput?.click());
         iconInput?.addEventListener('change', async (e) => {
             const file = e.target.files[0];
             if (!file) return;
-            
+
             if (file.size > 5 * 1024 * 1024) {
                 window.showToast('Icon must be less than 5MB', 'error');
+                iconInput.value = '';
                 return;
             }
-            
+
             const serverId = modal.dataset.serverId;
-            const result = await PlexiAPI.uploadServerIcon(serverId, file);
-            if (result.error) {
-                window.showToast('Failed to upload icon: ' + result.error.message, 'error');
-            } else {
-                window.showToast('Server icon updated!', 'success');
-                const cacheBust = Date.now();
-                // Update sidebar icon
-                const sidebarItem = document.querySelector(`.server-item[data-server-id="${escapeCssSelector(serverId)}"]`);
-                if (sidebarItem) {
-                    loadServerIconByServerId(sidebarItem, serverId, cacheBust);
+            // Keep the change control out of the activation path while the
+            // upload is in flight; every outcome releases it below.
+            if (changeIconBtn) changeIconBtn.disabled = true;
+            try {
+                const result = await PlexiAPI.uploadServerIcon(serverId, file);
+                if (result.error) {
+                    window.showToast('Failed to upload icon: ' + (result.error.message || 'request failed'), 'error');
+                } else {
+                    window.showToast('Server icon updated!', 'success');
+                    const cacheBust = Date.now();
+                    // Update sidebar icon
+                    const sidebarItem = document.querySelector(`.server-item[data-server-id="${escapeCssSelector(serverId)}"]`);
+                    if (sidebarItem) {
+                        loadServerIconByServerId(sidebarItem, serverId, cacheBust);
+                    }
+                    // Update preview in modal
+                    const preview = document.getElementById('server-icon-preview');
+                    if (preview) {
+                        loadServerIconByServerId(preview, serverId, cacheBust);
+                    }
+                    // Update global state after a short delay to ensure DB sync
+                    setTimeout(() => window.loadServers(), 500);
                 }
-                // Update preview in modal
-                const preview = document.getElementById('server-icon-preview');
-                if (preview) {
-                    loadServerIconByServerId(preview, serverId, cacheBust);
-                }
-                // Update global state after a short delay to ensure DB sync
-                setTimeout(() => window.loadServers(), 500);
+            } catch (err) {
+                // request() throws on a transport failure (it only resolves to
+                // {error} for HTTP responses). A bare rejection left the user
+                // with no announced reason; mirror the avatar flow and append
+                // the underlying cause to the same assertive error toast.
+                const reason = typeof err?.message === 'string' ? err.message.trim() : '';
+                window.showToast('Failed to upload icon: ' + (reason || 'request failed'), 'error');
+            } finally {
+                if (changeIconBtn) changeIconBtn.disabled = false;
+                iconInput.value = '';
             }
-            iconInput.value = '';
         });
-        
+
         // Channel settings save button
         modal.querySelector('#save-channel-settings-btn')?.addEventListener('click', async () => {
             const serverId = modal.dataset.serverId;
@@ -799,9 +942,25 @@ function openServerSettings(server) {
             // an empty select value means "None".
             payload.system_channel_id = systemChannelId ? String(systemChannelId) : '0';
 
-            const result = await updateServer(serverId, payload);
-            if (result) {
-                window.showToast('Channel settings saved', 'success');
+            try {
+                const result = await updateServer(serverId, payload);
+                // updateServer resolves to {error} for a refused save; the old
+                // `if (result)` toasted success anyway and dropped the saved
+                // baseline, so the rejected values looked saved until the next
+                // tab entry silently reloaded them.
+                if (didChannelSettingsSave(result)) {
+                    window.showToast('Channel settings saved', 'success');
+                    // The saved values are the new baseline; force the next
+                    // entry to reload instead of treating them as a draft.
+                    delete modal.dataset.channelsLoadedFor;
+                } else {
+                    window.showToast('Failed to save channel settings: ' + (result?.error?.message || 'request failed'), 'error');
+                }
+            } catch (err) {
+                // request() throws on a transport failure; without this the
+                // click handler rejected and the user saw no feedback at all.
+                const reason = typeof err?.message === 'string' ? err.message.trim() : '';
+                window.showToast('Failed to save channel settings: ' + (reason || 'request failed'), 'error');
             }
         });
         
@@ -811,11 +970,18 @@ function openServerSettings(server) {
         emojiInput?.addEventListener('change', async (e) => {
             const files = Array.from(e.target.files);
             if (!files.length) return;
+            clearFieldError('emoji-upload-input', 'emoji-upload-error');
             
             const serverId = modal.dataset.serverId;
             for (const file of files) {
                 if (file.size > 256 * 1024) {
-                    window.showToast(`${file.name} is too large (max 256KB)`, 'error');
+                    const message = `${file.name} is too large (max 256KB)`;
+                    flagFieldError('emoji-upload-input', 'emoji-upload-error', message);
+                    // The picker input is visually hidden; focus the visible
+                    // control that opened it so keyboard users land on the
+                    // failing field's proxy.
+                    modal.querySelector('#upload-emoji-btn')?.focus();
+                    window.showToast(message, 'error');
                     continue;
                 }
                 
@@ -824,7 +990,14 @@ function openServerSettings(server) {
                 
                 const result = await PlexiAPI.createEmoji(serverId, name, file);
                 if (result.error) {
-                    window.showToast(`Failed to upload ${file.name}: ${result.error.message}`, 'error');
+                    // A toast alone is transient and not associated with the
+                    // picker. Mirror the size check above: flag the hidden
+                    // input, link + announce the inline error and focus the
+                    // visible button that proxies it.
+                    const message = `Failed to upload ${file.name}: ${result.error.message || 'request failed'}`;
+                    flagFieldError('emoji-upload-input', 'emoji-upload-error', message);
+                    modal.querySelector('#upload-emoji-btn')?.focus();
+                    window.showToast(message, 'error');
                 } else {
                     window.showToast(`Emoji :${name}: uploaded!`, 'success');
                 }
@@ -839,11 +1012,18 @@ function openServerSettings(server) {
         stickerInput?.addEventListener('change', async (e) => {
             const files = Array.from(e.target.files);
             if (!files.length) return;
+            clearFieldError('sticker-upload-input', 'sticker-upload-error');
             
             const serverId = modal.dataset.serverId;
             for (const file of files) {
                 if (file.size > 512 * 1024) {
-                    window.showToast(`${file.name} is too large (max 512KB)`, 'error');
+                    const message = `${file.name} is too large (max 512KB)`;
+                    flagFieldError('sticker-upload-input', 'sticker-upload-error', message);
+                    // The picker input is visually hidden; focus the visible
+                    // control that opened it so keyboard users land on the
+                    // failing field's proxy.
+                    modal.querySelector('#upload-sticker-btn')?.focus();
+                    window.showToast(message, 'error');
                     continue;
                 }
                 
@@ -878,6 +1058,8 @@ function openServerSettings(server) {
     document.getElementById('edit-server-verification').value = server.verification_level || 0;
     document.getElementById('edit-server-notifications').value = server.default_message_notifications || 0;
     document.getElementById('server-settings-error').textContent = '';
+    clearFieldError('edit-server-name', 'server-settings-error');
+    clearFieldError('edit-server-max-reactions', 'server-settings-error');
     
     // Hide tabs based on permissions
     const serverId = server.id;
@@ -926,11 +1108,16 @@ function openServerSettings(server) {
         }
     }
     
-    // Reset to overview tab
-    modal.querySelectorAll('.settings-tab').forEach(t => t.classList.remove('active'));
-    modal.querySelectorAll('.settings-panel').forEach(p => p.classList.remove('active'));
-    modal.querySelector('[data-tab="overview"]').classList.add('active');
-    document.getElementById('panel-overview').classList.add('active');
+    // Reset to overview tab, including its roving Tab stop.
+    // A reopened modal starts from the server's values again; the Channels
+    // draft baseline from the previous session must not leak into this one.
+    delete modal.dataset.channelsLoadedFor;
+    const overviewTab = modal.querySelector('[data-tab="overview"]');
+    selectServerSettingsTab({
+        tabs: [...modal.querySelectorAll('.settings-tab')],
+        panels: [...modal.querySelectorAll('.settings-panel')],
+        selected: overviewTab,
+    });
     
     // AutoMod event handlers — wire ONCE per modal lifetime. This function
     // runs on every openServerSettings() call, and re-attaching here stacked
@@ -941,7 +1128,11 @@ function openServerSettings(server) {
         modal.querySelector('#create-automod-rule-btn')?.addEventListener('click', () => {
             resetAutomodEditor();
             document.getElementById('automod-editor-section').classList.remove('hidden');
-            document.getElementById('automod-editor-section').scrollIntoView({ behavior: 'smooth' });
+            // A CSS @media rule cannot override a JS scroll behavior option.
+            // Use an instant jump for reduced-motion users; everyone else
+            // keeps the smooth scroll.
+            const behavior = prefersReducedMotion() ? 'auto' : 'smooth';
+            document.getElementById('automod-editor-section').scrollIntoView({ behavior });
         });
 
         modal.querySelector('#automod-rule-type')?.addEventListener('change', (e) => {
@@ -965,11 +1156,12 @@ function openServerSettings(server) {
         });
     }
 
-    modal.classList.remove('hidden');
+    openModal('server-settings-modal');
 }
 
 // ==================== Role Management ====================
 
 export {
   openServerSettings,
+  validateMaxReactions,
 };

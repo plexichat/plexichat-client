@@ -11,6 +11,7 @@ import { createSparkline } from '../sparklines.js';
 // clobbering or another page script can replace with an identity function and
 // turn the field picker into a stored-XSS sink.
 import { escapeHtml } from '../../../../ui/sanitize.js';
+import { captureRebuildFocus, restoreRebuildFocus } from '../../../../ui/rebuild-focus.js';
 
 
 /** Escape a field name before it is interpolated into picker markup. */
@@ -21,6 +22,58 @@ function escapeFieldName(value) {
 
 /** Stable step labels for the chart wizard; exported for tests and a11y. */
 export const CHART_WIZARD_STEPS = ['Data', 'Style', 'Preview'];
+
+/**
+ * Saved-feature labels are built once, not once per card. openFeaturesPanel()
+ * used to construct this five-entry map (and, for unknown types, run two regex
+ * replacements) inside featureLabel() for every row of the saved-features list,
+ * even though every row draws from the same handful of type strings. Build the
+ * map lazily on first lookup and memoize fallback labels in a bounded Map.
+ * Both are pure functions of their input, so a hit can never return stale or
+ * cross-workbook data; unique server-supplied types cannot grow the memo past
+ * the cap.
+ */
+export const FEATURE_LABEL_MEMO_CAP = 256;
+export const featureLabelStats = { builds: 0, misses: 0, hits: 0 };
+let _featureLabels = null;
+const _featureLabelMemo = new Map();
+
+/** Diagnostic/maintenance seam: drop the hoisted table + memo, reset counters. */
+export function resetFeatureLabelStats() {
+    _featureLabels = null;
+    _featureLabelMemo.clear();
+    featureLabelStats.builds = 0;
+    featureLabelStats.misses = 0;
+    featureLabelStats.hits = 0;
+}
+
+function _buildFeatureLabels() {
+    featureLabelStats.builds += 1;
+    return Object.freeze({
+        chart: 'Chart',
+        pivot: 'Pivot table',
+        sparkline: 'Sparklines',
+        named_range: 'Named range',
+        scenario: 'Scenario',
+    });
+}
+
+/** Human-readable label for one saved-feature type. */
+export function featureLabel(type) {
+    if (_featureLabels === null) _featureLabels = _buildFeatureLabels();
+    const key = String(type || 'Feature');
+    if (Object.prototype.hasOwnProperty.call(_featureLabels, key)) return _featureLabels[key];
+    const hit = _featureLabelMemo.get(key);
+    if (hit !== undefined) {
+        featureLabelStats.hits += 1;
+        return hit;
+    }
+    featureLabelStats.misses += 1;
+    const label = key.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
+    if (_featureLabelMemo.size >= FEATURE_LABEL_MEMO_CAP) _featureLabelMemo.clear();
+    _featureLabelMemo.set(key, label);
+    return label;
+}
 
 
 /** Extract the header field names from a header-first data grid. */
@@ -209,10 +262,18 @@ export function installFeaturePanels(ctx) {
     body.appendChild(builder);
     const preview = document.createElement('div');
     preview.className = 'plexisum-pivot-stage';
+    preview.setAttribute('tabindex', '0');
+    preview.setAttribute('role', 'region');
+    preview.setAttribute('aria-label', 'Pivot table preview');
     body.appendChild(preview);
 
     const engine = new PivotTableEngine();
     const render = () => {
+        // render() clears builder.innerHTML on every state change (add/remove
+        // field, aggregation edit). The filter-value inputs live inside that
+        // host, so rebuild them from the model and then hand focus + caret
+        // back to the same logical filter instead of dropping them to <body>.
+        const focusState = captureRebuildFocus(document);
         builder.innerHTML = '';
         const bucketDefs = [
             { key: 'rows', label: 'Rows' },
@@ -246,6 +307,9 @@ export function installFeaturePanels(ctx) {
                         control.placeholder = 'value';
                         control.value = entry.value || '';
                         control.setAttribute('aria-label', `Filter value for ${entry.field}`);
+                        // Stable identity: the rebuilt input must be found by
+                        // restoreRebuildFocus() even though the node is new.
+                        control.setAttribute('data-rebuild-key', `pivot-filter-value-${def.key}-${index}`);
                         control.addEventListener('input', () => {
                             buckets.filters[index].value = control.value;
                             renderPreview();
@@ -278,6 +342,7 @@ export function installFeaturePanels(ctx) {
             row.appendChild(select);
             builder.appendChild(row);
         }
+        restoreRebuildFocus(focusState, document, builder);
         renderPreview();
     };
 
@@ -428,6 +493,9 @@ export function installFeaturePanels(ctx) {
         });
     } else if (feature.feature_type === 'pivot' && data) {
         stage.className = 'plexisum-pivot-stage';
+        stage.setAttribute('tabindex', '0');
+        stage.setAttribute('role', 'region');
+        stage.setAttribute('aria-label', 'Pivot table preview');
         const config = {
             rows: definition.rows || [],
             columns: definition.columns || [],
@@ -474,19 +542,6 @@ export function installFeaturePanels(ctx) {
     card.appendChild(stage);
     }
 
-    function featureLabel(type) {
-    const labels = {
-        chart: 'Chart',
-        pivot: 'Pivot table',
-        sparkline: 'Sparklines',
-        named_range: 'Named range',
-        scenario: 'Scenario',
-    };
-    if (labels[type]) return labels[type];
-    return String(type || 'Feature')
-        .replace(/_/g, ' ')
-        .replace(/\b\w/g, (char) => char.toUpperCase());
-    }
 
     async function saveFeature(featureType, definition) {
     try {
@@ -526,6 +581,8 @@ export function installFeaturePanels(ctx) {
     const head = document.createElement('div');
     head.className = 'plexisum-panel-head';
     const label = document.createElement('strong');
+    label.setAttribute('role', 'heading');
+    label.setAttribute('aria-level', '2');
     label.textContent = title;
     const close = document.createElement('button');
     close.type = 'button';
@@ -538,6 +595,11 @@ export function installFeaturePanels(ctx) {
     body.className = 'plexisum-panel-body';
     panel.append(head, body);
     root.appendChild(panel);
+    // Toolbar buttons (Chart, Data tools, ...) open these panels by
+    // click, but focus stayed on the trigger: keyboard users could not
+    // reach the Close control or any panel field without a long Tab tour
+    // of the workspace. Land focus on Close as soon as a panel opens.
+    close.focus?.();
     return { panel, body };
     }
 

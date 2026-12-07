@@ -5,8 +5,10 @@
  */
 
 import { escapeAttribute, escapeHtml, sanitizeUrl, sanitizeCssColor, sanitizeMessageHtml, sanitizePresenceClass, setSafeInnerHtml } from './message-sanitize.js';
-import { normalizeTimestampMs } from '../../ui/format.js';
+import { shouldCompactMessage } from './message-grouping.js';
 import { readStorage } from '../../storage.js';
+import { getReaderNames } from './reader-signature.js';
+import { mediaTranscriptButtonMarkup } from '../../ui/media-transcript.js';
 
 const REACTION_GROUP_LABEL = "Reactions";
 
@@ -26,6 +28,62 @@ const SYSTEM_EVENT_ICONS = {
 const DEFAULT_SYSTEM_ICON = "ph-info";
 
 /**
+ * Attachment extension tables used by renderAttachment().
+ *
+ * Every message render maps over its attachments and calls renderAttachment()
+ * once per file (virtual-list scroll, reconnect, thread open). The five
+ * constant arrays used to be rebuilt on every call. Build them once, lazily,
+ * and share the read-only tables across calls: only .includes() reads them,
+ * so sharing cannot leak per-account state. A build counter is exposed so one
+ * build across many renders can be asserted deterministically.
+ */
+let _attachmentExtSets = null;
+export const attachmentExtSetsStats = { builds: 0 };
+export function getAttachmentExtSets() {
+    if (_attachmentExtSets === null) {
+        _attachmentExtSets = {
+            image: ["jpg", "jpeg", "png", "gif", "webp", "svg"],
+            video: ["mp4", "webm", "mov", "avi"],
+            audio: ["mp3", "wav", "ogg", "flac", "m4a"],
+            text: ["txt", "md", "json", "xml", "csv", "log", "ini", "cfg", "yaml", "yml", "html", "css", "js", "ts", "py", "java", "c", "cpp", "h", "hpp", "sh", "bat", "ps1", "sql", "rb", "go", "rs", "php"],
+            pdf: ["pdf"],
+        };
+        attachmentExtSetsStats.builds += 1;
+    }
+    return _attachmentExtSets;
+}
+export function clearAttachmentExtSets() {
+    _attachmentExtSets = null;
+    attachmentExtSetsStats.builds = 0;
+}
+
+/**
+ * Build an id -> message lookup for reply references, once per render pass.
+ *
+ * Every row with `reply_to_id` used to run its own linear `.find()` over the
+ * whole channel array. For a busy channel where many messages are replies that
+ * made a full repaint O(replies x messages); with N replies the index makes it
+ * O(messages + replies) instead.
+ *
+ * The index carries the channel it was built for and is created afresh from the
+ * current `AppState` on every render, so an edited/removed message can never
+ * serve a stale reply preview and a different channel's map is never reused.
+ * First occurrence wins, matching the old `.find()` on duplicate ids.
+ * @param {string|number} channelId
+ * @param {Array} messages
+ * @returns {{channelId: string, byId: Map<string, object>}}
+ */
+function buildReplyIndex(channelId, messages) {
+    const byId = new Map();
+    for (const m of messages) {
+        if (!m || m.id == null) continue;
+        const key = String(m.id);
+        if (!byId.has(key)) byId.set(key, m);
+    }
+    return { channelId: String(channelId), byId };
+}
+
+/**
  * Accessible name for a reaction chip: the visible chip is an emoji glyph plus
  * a bare number, which reads as "thumbs up three" without context.
  * @param {string} emoji
@@ -36,6 +94,98 @@ function reactionChipLabel(emoji, count, mine) {
     const noun = count === 1 ? "reaction" : "reactions";
     const owned = mine ? ", including yours" : "";
     return `${emoji}: ${count} ${noun}${owned}`;
+}
+
+/**
+/**
+ * Accessible name for the avatar presence dot. In a message row the state is
+ * painted only as a coloured/shaped glyph on an otherwise empty <span>, so
+ * assistive tech announces nothing. Give that non-text cue a text alternative
+ * derived only from the allowlisted presence class (no shared state).
+ * @param {string} status allowlisted presence status
+ */
+function presenceDotLabel(status) {
+    switch (status) {
+        case "online": return "Online";
+        case "idle": return "Away";
+        case "dnd": return "Busy";
+        case "invisible": return "Invisible";
+        default: return "Offline";
+    }
+}
+
+/**
+ * Short "size · TYPE" hint rendered beside a downloaded file so its weight and
+ * kind are visible *before* the user clicks. Mirrors the composer preview's
+ * `.file-size`; derived only from this call's arguments (no shared state), so
+ * it stays correct across account switches. Returns '' when there is nothing
+ * useful to show (older messages without a `size` field).
+ */
+function formatAttachmentMeta(filename, size) {
+    let sizeLabel = "";
+    if (size !== null && size !== undefined && size !== "") {
+        const bytes = Number(size);
+        if (Number.isFinite(bytes) && bytes >= 0) {
+            if (bytes < 1024) sizeLabel = `${bytes} B`;
+            else if (bytes < 1024 * 1024) sizeLabel = `${(bytes / 1024).toFixed(1)} KB`;
+            else sizeLabel = `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+        }
+    }
+    const ext = String(filename || "").split(".").pop().toLowerCase();
+    const typeLabel = ext && ext.length <= 8 ? ext.toUpperCase() : "";
+    return [sizeLabel, typeLabel].filter(Boolean).join(" · ");
+}
+
+/**
+ * Accessible name for an icon-only attachment download link. Video, audio,
+ * text and PDF previews expose just a download glyph, so without a name a
+ * screen reader announces only "link" with no way to tell what it downloads.
+ * Pure and derived only from this call's filename (no shared state), so it
+ * stays correct across account switches.
+ * @param {string} filename
+ */
+function attachmentDownloadLabel(filename) {
+    const name = String(filename || "").trim();
+    return name ? `Download ${name}` : "Download attachment";
+}
+
+/**
+ * Accessible name for the clickable PDF preview tile. The tile is a bare
+ * <div> with only a click handler, so keyboard and screen-reader users had no
+ * way to open the preview a pointer click opens. Pure and derived from this
+ * call's filename (no shared state), so it stays correct across account
+ * switches.
+ * @param {string} filename
+ */
+function attachmentPdfPreviewLabel(filename) {
+    const name = String(filename || "").trim();
+    return name ? `Preview PDF: ${name}` : "Preview PDF attachment";
+}
+
+/**
+ * Accessible name for the image preview link. The <img> alt keeps the filename
+ * as the image's own text alternative; the link itself used to have no name at
+ * all, so assistive tech announced only "link" with no hint that activation
+ * opens a preview in a new tab. Pure and derived from this call's filename.
+ */
+function attachmentPreviewLabel(filename) {
+    const name = String(filename || "").trim();
+    return name ? `Preview ${name} in a new tab` : "Preview attachment in a new tab";
+}
+
+/**
+ * Accessible name for a media element in a message attachment. Native controls
+ * are keyboard operable but expose no name of their own; without this a screen
+ * reader announces only "video"/"audio", with no clue which file it belongs to.
+ * Pure and derived only from this call's filename/kind (no shared state), so it
+ * stays correct across account switches.
+ * @param {string} filename
+ * @param {'video'|'audio'} kind
+ */
+function attachmentMediaLabel(filename, kind = "media") {
+    const name = String(filename || "").trim();
+    const noun = kind === "video" ? "Video" : kind === "audio" ? "Audio" : "Media";
+    return name ? `${noun}: ${name}` : `${noun} attachment`;
 }
 
 /**
@@ -126,6 +276,8 @@ const MessageRenderer = {
             setSafeInnerHtml(list, this.emptyStateHTML());
             return;
         }
+        // One index per render pass, not one linear scan per reply reference.
+        const replyIndex = buildReplyIndex(channelId, messages);
 
         // Large channels use windowed rendering: only the visible slice (plus
         // a buffer) becomes DOM nodes, with spacers preserving scroll height.
@@ -142,7 +294,7 @@ const MessageRenderer = {
             return window.MessageVirtualList.renderWindow(
                 list,
                 messages,
-                (msg, all, index, h) => this.createMessageElement(msg, all, index, h),
+                (msg, all, index, h) => this.createMessageElement(msg, all, index, h, replyIndex),
                 window.MessageVirtualList.measure(container),
                 { handlers, lastReadIndex, channelId, container },
             );
@@ -176,11 +328,13 @@ const MessageRenderer = {
             if (!dividerInserted && lastReadIndex >= 0 && globalIndex > lastReadIndex) {
                 const divider = document.createElement("div");
                 divider.className = "last-read-divider";
+                divider.setAttribute("role", "separator");
+                divider.setAttribute("aria-label", "New messages");
                 setSafeInnerHtml(divider, '<span class="last-read-label">— New —</span>');
                 fragment.appendChild(divider);
                 dividerInserted = true;
             }
-            const el = this.createMessageElement(msg, messages, globalIndex, handlers);
+            const el = this.createMessageElement(msg, messages, globalIndex, handlers, replyIndex);
             fragment.appendChild(el);
         });
 
@@ -199,6 +353,7 @@ const MessageRenderer = {
         const list = document.getElementById("messages-list");
         const messages = AppState.messages[channelId] || [];
         if (!list || messages.length === 0) return;
+        const replyIndex = buildReplyIndex(channelId, messages);
 
         const lastReadInfo = AppState.lastRead[String(channelId)];
         let lastReadIndex = -1;
@@ -207,23 +362,15 @@ const MessageRenderer = {
         }
 
         const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (readStorage('plexichat-compact-messages-enabled') !== 'false');
-        const COMPACT_THRESHOLD = 5 * 60 * 1000;
 
         const html = [];
         messages.forEach((msg, i) => {
             // Insert last-read divider before the first unread message
             if (lastReadIndex >= 0 && i === lastReadIndex + 1) {
-                html.push('<div class="last-read-divider"><span class="last-read-label">— New —</span></div>');
+                html.push('<div class="last-read-divider" role="separator" aria-label="New messages"><span class="last-read-label">— New —</span></div>');
             }
-            let shouldCompact = false;
-            if (compactEnabled && i > 0) {
-                const prev = messages[i - 1];
-                const timeDiff = Math.abs(normalizeTimestampMs(msg.created_at) - normalizeTimestampMs(prev.created_at));
-                if (String(msg.author_id) === String(prev.author_id) && timeDiff < COMPACT_THRESHOLD && !msg.reply_to_id) {
-                    shouldCompact = true;
-                }
-            }
-            html.push(this.createMessageHTML(msg, shouldCompact));
+            const shouldCompact = compactEnabled && shouldCompactMessage(messages, i);
+            html.push(this.createMessageHTML(msg, shouldCompact, replyIndex));
         });
         setSafeInnerHtml(list, html.join(""));
 
@@ -289,22 +436,36 @@ const MessageRenderer = {
     },
 
     /**
+     * Accessible name for the avatar presence dot. The in-place presence
+     * refresh reuses this helper so a live status change cannot leave the
+     * retained dot's aria-label naming the previous status.
+     * @param {string} status allowlisted presence class token
+     */
+    presenceDotLabel(status) {
+        return presenceDotLabel(status);
+    },
+
+    /**
+     * Accessible name for the inert sent/delivery-status tick. Unlike the read
+     * tick these are plain glyphs with no readers list to open, but they are
+     * still the only way a screen-reader user can tell how far their message
+     * progressed. Kept here beside readReceiptLabel so both render paths
+     * (initial row build and live status update) share the same wording.
+     * @param {'sent'|'delivered'} state
+     */
+    deliveryStatusLabel(state) {
+        return state === 'delivered' ? 'Delivered' : 'Sent';
+    },
+
+    /**
      * Create a DOM element for a single message.
      */
-    createMessageElement(msg, messages, globalIndex, handlers) {
+    createMessageElement(msg, messages, globalIndex, handlers, replyIndex = null) {
         const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (readStorage('plexichat-compact-messages-enabled') !== 'false');
-        let shouldCompact = false;
-        const COMPACT_THRESHOLD = 5 * 60 * 1000;
-        if (compactEnabled && globalIndex > 0) {
-            const prev = messages[globalIndex - 1];
-            const timeDiff = Math.abs(normalizeTimestampMs(msg.created_at) - normalizeTimestampMs(prev.created_at));
-            if (String(msg.author_id) === String(prev.author_id) && timeDiff < COMPACT_THRESHOLD && !msg.reply_to_id) {
-                shouldCompact = true;
-            }
-        }
+        const shouldCompact = compactEnabled && shouldCompactMessage(messages, globalIndex);
 
         const temp = document.createElement("div");
-        setSafeInnerHtml(temp, this.createMessageHTML(msg, shouldCompact));
+        setSafeInnerHtml(temp, this.createMessageHTML(msg, shouldCompact, replyIndex));
         const el = temp.firstElementChild;
 
         if (handlers && typeof handlers.setupMessageEventHandlers === 'function') {
@@ -322,7 +483,7 @@ const MessageRenderer = {
     /**
      * Generate HTML for a single message.
      */
-    createMessageHTML(message, shouldCompact = false) {
+    createMessageHTML(message, shouldCompact = false, replyIndex = null) {
         // Tombstone rendering is flag-driven only: a user typing "Message
         // deleted by user" or "Message removed by Automod" is never affected.
         const isDeletedTombstone = message.deleted === true;
@@ -342,7 +503,14 @@ const MessageRenderer = {
         let replyRef = "";
         if (message.reply_to_id) {
             const channelId = message.channel_id || AppState.currentChannel?.id;
-            const replyMsg = AppState.messages[channelId]?.find(m => String(m.id) === String(message.reply_to_id));
+            // The per-render index resolves the target in O(1) instead of
+            // scanning the whole channel once per reply. Only use it when it
+            // was built for this exact channel; otherwise (direct/legacy
+            // callers, or an inconsistent payload pointing at another channel)
+            // fall back to the original lookup so the result is unchanged.
+            const replyMsg = replyIndex && replyIndex.channelId === String(channelId)
+                ? replyIndex.byId.get(String(message.reply_to_id))
+                : AppState.messages[channelId]?.find(m => String(m.id) === String(message.reply_to_id));
             const replyId = escapeAttribute(String(message.reply_to_id ?? ''));
             // A <button> so the reference is keyboard-reachable; it jumps to
             // the original message on click (see setupMessageEventHandlers).
@@ -414,7 +582,7 @@ const MessageRenderer = {
                     ${!actuallyCompact ? `
                     <div class="message-avatar clickable-avatar" style="background: ${escapeHtml(avatarColor)}" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">
                         <span class="avatar-initials">${escapeHtml(initials)}</span>
-                        <span class="presence-dot ${escapeAttribute(presenceClass)}"></span>
+                        <span class="presence-dot ${escapeAttribute(presenceClass)}" role="img" aria-label="${escapeAttribute(presenceDotLabel(presenceClass))}"></span>
                     </div>
                     ` : hoverTimestampHtml}
                     <div class="message-content">
@@ -438,7 +606,7 @@ const MessageRenderer = {
                 ${!actuallyCompact ? `
                 <div class="message-avatar clickable-avatar" style="background: ${escapeHtml(avatarColor)}" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">
                     <span class="avatar-initials">${escapeHtml(initials)}</span>
-                    <span class="presence-dot ${escapeAttribute(presenceClass)}"></span>
+                    <span class="presence-dot ${escapeAttribute(presenceClass)}" role="img" aria-label="${escapeAttribute(presenceDotLabel(presenceClass))}"></span>
                 </div>
                 ` : hoverTimestampHtml}
                 <div class="message-content">
@@ -455,11 +623,11 @@ const MessageRenderer = {
                         // Keep the names raw and escape at the attribute: escaping
                         // here as well made the aria-label doubly escaped, so
                         // `Tom & Jerry` was announced as "Tom and amp Jerry".
-                        const readerNames = (message.read_by || []).map(r => r.username || r.id).join(', ');
+                        const readerNames = getReaderNames(message);
                         const readerInfo = readerNames ? ` title="Read by: ${escapeAttribute(readerNames)}"` : '';
                         if (readCount > 0) return `<button type="button" class="status-icon read"${readerInfo} aria-label="${escapeAttribute(this.readReceiptLabel(readCount, readerNames))}"><i class="ph ph-checks" aria-hidden="true"></i></button>`;
-                        if (deliveryCount > 0) return '<button type="button" class="status-icon delivered" disabled><i class="ph ph-checks" aria-hidden="true"></i></button>';
-                        return '<button type="button" class="status-icon sent" disabled><i class="ph ph-check" aria-hidden="true"></i></button>';
+                        if (deliveryCount > 0) return `<button type="button" class="status-icon delivered" disabled aria-label="${escapeAttribute(this.deliveryStatusLabel('delivered'))}"><i class="ph ph-checks" aria-hidden="true"></i></button>`;
+                        return `<button type="button" class="status-icon sent" disabled aria-label="${escapeAttribute(this.deliveryStatusLabel('sent'))}"><i class="ph ph-check" aria-hidden="true"></i></button>`;
                     })()}</div>
                     ` : ""}
                     <div class="message-text">${this.getParsedContent(message)}${edited}</div>
@@ -468,7 +636,7 @@ const MessageRenderer = {
                     const content = message.content || "";
                     const rendered = message.attachments
                         .filter(att => !content.includes(att.url))
-                        .map(att => this.renderAttachment(att.filename, att.url, att.hash))
+                        .map(att => this.renderAttachment(att.filename, att.url, att.hash, att.size))
                         .join("");
                     return rendered ? `<div class="message-attachments">${rendered}</div>` : "";
                 })()}
@@ -527,7 +695,7 @@ const MessageRenderer = {
         if (isAutoMod && this._canViewAutoModAudit()) {
             const violationId = message.metadata?.automod_violation_id;
             if (violationId) {
-                auditLink = `<a href="#" class="automod-audit-link" data-violation-id="${escapeAttribute(String(violationId))}">View audit log</a>`;
+                auditLink = `<button type="button" class="automod-audit-link" data-violation-id="${escapeAttribute(String(violationId))}">View audit log</button>`;
             }
         }
 
@@ -535,7 +703,7 @@ const MessageRenderer = {
             <div class="message message-tombstone${isAutoMod ? " message-tombstone-automod" : " message-tombstone-deleted"}" role="article" aria-roledescription="Message" tabindex="0" data-message-id="${escapeAttribute(String(message.id ?? ''))}" data-author-id="${escapeAttribute(String(message.author_id ?? ''))}">
                 <div class="message-avatar clickable-avatar" style="background: ${escapeHtml(avatarColor)}" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">
                     <span class="avatar-initials">${escapeHtml(initials)}</span>
-                    <span class="presence-dot offline"></span>
+                    <span class="presence-dot offline" role="img" aria-label="${escapeAttribute(presenceDotLabel('offline'))}"></span>
                 </div>
                 <div class="message-content">
                     <div class="message-header">
@@ -569,14 +737,16 @@ const MessageRenderer = {
     /**
      * Render attachments (images, video, audio, text, PDF, files).
      * Rich variant: image report overlay, text previews, clickable PDF card.
+     *
+     * `size` is the byte count supplied by the upload path (`att.size`); it was
+     * previously dropped here, so a received file only ever showed its name and
+     * the user had no idea of its weight before committing to a download. The
+     * hint is derived purely from its arguments -- no account-scoped state is
+     * cached -- so switching accounts can never leak one account's metadata.
      */
-    renderAttachment(filename, url, hash = null) {
+    renderAttachment(filename, url, hash = null, size = null) {
         const ext = filename.split(".").pop().toLowerCase();
-        const imageExts = ["jpg", "jpeg", "png", "gif", "webp", "svg"];
-        const videoExts = ["mp4", "webm", "mov", "avi"];
-        const audioExts = ["mp3", "wav", "ogg", "flac", "m4a"];
-        const textExts = ["txt", "md", "json", "xml", "csv", "log", "ini", "cfg", "yaml", "yml", "html", "css", "js", "ts", "py", "java", "c", "cpp", "h", "hpp", "sh", "bat", "ps1", "sql", "rb", "go", "rs", "php"];
-        const pdfExts = ["pdf"];
+        const { image: imageExts, video: videoExts, audio: audioExts, text: textExts, pdf: pdfExts } = getAttachmentExtSets();
         const resolvedUrl = this._normalizeMediaUrl(url);
 
         const downloadUrl = resolvedUrl + (resolvedUrl.includes("?") ? "&" : "?") + "download=1";
@@ -585,27 +755,32 @@ const MessageRenderer = {
         const attrHash = hash ? escapeAttribute(hash) : '';
         const safeFilename = escapeHtml(filename);
         const uniqueId = "media-" + Math.random().toString(36).substr(2, 9);
+        const metaLabel = formatAttachmentMeta(filename, size);
+        const metaHtml = metaLabel
+            ? `<small class="attachment-meta" title="${escapeAttribute(metaLabel)}">${escapeHtml(metaLabel)}</small>`
+            : "";
+        const transcriptBtnHtml = mediaTranscriptButtonMarkup();
 
         if (imageExts.includes(ext)) {
             setTimeout(() => { if (typeof this.loadSecureMedia === 'function') this.loadSecureMedia(uniqueId, resolvedUrl, 'img'); }, 0);
             return sanitizeMessageHtml(`<div class="attachment attachment-image" data-attachment-url="${escapeAttribute(attrUrl)}" data-attachment-filename="${safeFilename}" data-attachment-hash="${attrHash}">
-                <a href="${escapeAttribute(attrUrl)}" target="_blank" rel="noopener" class="attachment-preview-link"><img id="${uniqueId}" src="" alt="${safeFilename}" loading="lazy" class="attachment-preview loading"></a>
-                <div class="attachment-actions-overlay"><button class="attachment-report-btn" title="Report Image" data-url="${escapeAttribute(attrUrl)}"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M14.4 6L14 4H5v17h2v-7h5.6l.4 2h7V6h-5.6z"/></svg></button></div>
-                <div class="attachment-footer"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name" title="Download ${safeFilename}">${safeFilename}</a><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download-btn" title="Download"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div>
+                <a href="${escapeAttribute(attrUrl)}" target="_blank" rel="noopener noreferrer" class="attachment-preview-link" aria-label="${escapeAttribute(attachmentPreviewLabel(filename))}"><img id="${uniqueId}" src="" alt="${safeFilename}" loading="lazy" class="attachment-preview loading"></a>
+                <div class="attachment-actions-overlay"><button class="attachment-report-btn" title="Report Image" aria-label="Report Image" data-url="${escapeAttribute(attrUrl)}"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M14.4 6L14 4H5v17h2v-7h5.6l.4 2h7V6h-5.6z"/></svg></button></div>
+                <div class="attachment-footer"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name" title="Download ${safeFilename}">${safeFilename}</a>${metaHtml}<a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download-btn" title="Download" aria-label="Download"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div>
             </div>`);
         } else if (videoExts.includes(ext)) {
             setTimeout(() => { if (typeof this.loadSecureMedia === 'function') this.loadSecureMedia(uniqueId, resolvedUrl, 'video'); }, 0);
-            return sanitizeMessageHtml(`<div class="attachment attachment-video" data-attachment-hash="${attrHash}"><video id="${uniqueId}" controls preload="metadata" class="attachment-preview loading"></video><div class="attachment-footer"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div>`);
+            return sanitizeMessageHtml(`<div class="attachment attachment-video" data-attachment-hash="${attrHash}"><video id="${uniqueId}" controls preload="metadata" aria-label="${escapeAttribute(attachmentMediaLabel(filename, 'video'))}" class="attachment-preview loading"></video><div class="attachment-footer"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a>${metaHtml}${transcriptBtnHtml}<a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download-btn" aria-label="${escapeAttribute(attachmentDownloadLabel(filename))}" title="Download"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div>`);
         } else if (audioExts.includes(ext)) {
             setTimeout(() => { if (typeof this.loadSecureMedia === 'function') this.loadSecureMedia(uniqueId, resolvedUrl, 'audio'); }, 0);
-            return sanitizeMessageHtml(`<div class="attachment attachment-audio" data-attachment-hash="${attrHash}"><div class="audio-preview-container"><div class="audio-icon"><svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg></div><div class="audio-info"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><audio id="${uniqueId}" controls preload="metadata" class="loading"></audio></div><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div>`);
+            return sanitizeMessageHtml(`<div class="attachment attachment-audio" data-attachment-hash="${attrHash}"><div class="audio-preview-container"><div class="audio-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg></div><div class="audio-info"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a>${metaHtml}${transcriptBtnHtml}<audio id="${uniqueId}" controls preload="metadata" aria-label="${escapeAttribute(attachmentMediaLabel(filename, 'audio'))}" class="loading"></audio></div><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download-btn" aria-label="${escapeAttribute(attachmentDownloadLabel(filename))}" title="Download"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div>`);
         } else if (textExts.includes(ext)) {
             setTimeout(() => { if (typeof this.loadSecureMedia === 'function') this.loadSecureMedia(uniqueId, resolvedUrl, 'text'); }, 0);
-            return sanitizeMessageHtml(`<div class="attachment attachment-text" data-attachment-hash="${attrHash}"><div class="text-preview-header"><svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="text-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div><pre class="text-preview-content" id="${uniqueId}"><code>Loading...</code></pre></div>`);
+            return sanitizeMessageHtml(`<div class="attachment attachment-text" data-attachment-hash="${attrHash}"><div class="text-preview-header"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" width="20" height="20"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a>${metaHtml}<a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="text-download-btn" aria-label="${escapeAttribute(attachmentDownloadLabel(filename))}" title="Download"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div><pre class="text-preview-content" id="${uniqueId}"><code>Loading...</code></pre></div>`);
         } else if (pdfExts.includes(ext)) {
-            return sanitizeMessageHtml(`<div class="attachment attachment-pdf" title="Click to preview PDF" data-attachment-hash="${attrHash}"><div class="pdf-preview-card"><div id="${uniqueId}" class="pdf-icon clickable-pdf" data-url="${escapeAttribute(attrUrl)}" data-filename="${safeFilename}"><svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M20 2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-8.5 7.5c0 .83-.67 1.5-1.5 1.5H9v2H7.5V7H10c.83 0 1.5.67 1.5 1.5v1zm5 2c0 .83-.67 1.5-1.5 1.5h-2.5V7H15c.83 0 1.5.67 1.5 1.5v3zm4-3H19v1h1.5V11H19v2h-1.5V7h3v1.5zM9 9.5h1v-1H9v1zM4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm10 5.5h1v-3h-1v3z"/></svg></div><div class="pdf-info"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="pdf-download"><svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div></div>`);
+            return sanitizeMessageHtml(`<div class="attachment attachment-pdf" title="Click to preview PDF" data-attachment-hash="${attrHash}"><div class="pdf-preview-card"><div id="${uniqueId}" class="pdf-icon clickable-pdf" role="button" tabindex="0" aria-label="${escapeAttribute(attachmentPdfPreviewLabel(filename))}" data-url="${escapeAttribute(attrUrl)}" data-filename="${safeFilename}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M20 2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-8.5 7.5c0 .83-.67 1.5-1.5 1.5H9v2H7.5V7H10c.83 0 1.5.67 1.5 1.5v1zm5 2c0 .83-.67 1.5-1.5 1.5h-2.5V7H15c.83 0 1.5.67 1.5 1.5v3zm4-3H19v1h1.5V11H19v2h-1.5V7h3v1.5zM9 9.5h1v-1H9v1zM4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm10 5.5h1v-3h-1v3z"/></svg></div><div class="pdf-info"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a>${metaHtml}<a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="pdf-download" aria-label="${escapeAttribute(attachmentDownloadLabel(filename))}" title="Download"><svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div></div>`);
         } else {
-            return sanitizeMessageHtml(`<div class="attachment attachment-file" data-attachment-hash="${attrHash}"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download"><svg viewBox="0 0 24 24" fill="currentColor" width="24" height="24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11zm-3-7v4h-2v-4H9l4-4 4 4h-4z"/></svg><span>${safeFilename}</span></a></div>`);
+            return sanitizeMessageHtml(`<div class="attachment attachment-file" data-attachment-hash="${attrHash}"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" width="24" height="24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11zm-3-7v4h-2v-4H9l4-4 4 4h-4z"/></svg><span>${safeFilename}</span>${metaHtml}</a></div>`);
         }
     },
 

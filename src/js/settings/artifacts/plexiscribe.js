@@ -1,3 +1,6 @@
+import { clearFieldError, flagFieldError } from '../../app/form-field-errors.js';
+import { validatePlexiscribeAutoSave } from './validate-auto-save.js';
+
 function syncSetting(key, value) {
   const payload = {};
   payload[key] = value;
@@ -28,6 +31,12 @@ function applyPlexiscribeSetting(key, value) {
 }
 
 export async function initPlexiscribeSettings() {
+  // Keep the inline error local to this init cycle so a stale message cannot
+  // survive an account switch (cloud settings are reloaded per account). The
+  // shared helper also drops any aria-invalid/description and correction
+  // listener left behind by a previous cycle.
+  clearFieldError('plexiscribe-auto-save', 'plexiscribe-auto-save-error');
+
   try {
     if (window.PlexiAPI && window.PlexiAPI.getSettings) {
       const result = await window.PlexiAPI.getSettings();
@@ -63,5 +72,16 @@ export async function initPlexiscribeSettings() {
   const defaultZoom = document.getElementById('plexiscribe-default-zoom');
   defaultZoom?.addEventListener('change', () => syncSetting('plexiscribe_default_zoom', defaultZoom.value));
   const autoSave = document.getElementById('plexiscribe-auto-save');
-  autoSave?.addEventListener('change', () => syncSetting('plexiscribe_auto_save', autoSave.value));
+  autoSave?.addEventListener('change', () => {
+    const validation = validatePlexiscribeAutoSave(autoSave.value);
+    if (!validation.ok) {
+      // Announce through the same assertive-alert path as the settings edit
+      // modal (b87af379): role=alert, aria-live=assertive, aria-invalid,
+      // aria-describedby and focus, cleared on the first correction.
+      flagFieldError('plexiscribe-auto-save', 'plexiscribe-auto-save-error', validation.error);
+      return;
+    }
+    clearFieldError('plexiscribe-auto-save', 'plexiscribe-auto-save-error');
+    syncSetting('plexiscribe_auto_save', validation.value);
+  });
 }

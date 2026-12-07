@@ -19,12 +19,22 @@
 
 import { uploadStashFile, uploadStashFileWithProgress } from '../../../api/stash.js';
 import { createUploadQueue, formatUploadSummary } from './upload-queue.js';
+import { syncUploadQueueCount } from './upload-count-aria.js';
 import { safeUploadFilename, safeUploadRelativePath } from './upload-path.js';
 
 export { safeUploadFilename, safeUploadRelativePath } from './upload-path.js';
 
 /** How long a succeeded queue row lingers before auto-dismiss (ms). */
 const QUEUE_SUCCESS_LINGER_MS = 6000;
+
+/**
+ * Label shown once every byte has been sent (XHR progress reaches 100%) but
+ * the server has not returned the created item yet. Large files can spend
+ * noticeable time in this gap; freezing the last sub-100 percent next to a
+ * full bar makes a healthy upload look stuck. Keep the ellipsis convention
+ * used by the other in-flight label ('Uploading…').
+ */
+const UPLOAD_PROCESSING_LABEL = 'Processing…';
 
 let queuePanel = null;
 let queueList = null;
@@ -33,6 +43,7 @@ let queueHideTimer = null;
 let dropzoneInstalled = false;
 let dragDepth = 0;
 let dropOverlay = null;
+let dropAnnouncer = null;
 
 // Mirrors each visible row so pause/cancel/retry and partial-failure
 // reporting are decided by one controller instead of ad-hoc flags.
@@ -68,18 +79,46 @@ function bytesToBase64(bytes) {
  * Best-effort content type from the filename when the browser supplies none
  * (dragged files from some sources arrive with an empty ``type``).
  */
-function guessContentType(filename) {
-    const ext = String(filename || '').toLowerCase().match(/\.([a-z0-9]+)$/);
-    const map = {
-        txt: 'text/plain', md: 'text/markdown', csv: 'text/csv',
-        json: 'application/json', pdf: 'application/pdf',
-        png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
-        gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml',
-        mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg',
-        mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime',
-        zip: 'application/zip',
-    };
-    return ext ? (map[ext[1]] || '') : '';
+/**
+ * Extension -> MIME table used by guessContentType().
+ *
+ * guessContentType() runs once per file in an upload batch (uploadStashFiles
+ * loops over every picked/dropped file), and this table plus its extension
+ * RegExp used to be rebuilt on every call. Build the read-only table once and
+ * share it: lookups are the only use, so sharing cannot leak per-account
+ * state. A build counter is exposed so one build across many files can be
+ * asserted deterministically.
+ */
+const CONTENT_TYPE_EXT_RE = /\.([a-z0-9]+)$/;
+let _contentTypeByExt = null;
+export const contentTypeMapStats = { builds: 0 };
+export function getContentTypeMap() {
+    if (_contentTypeByExt === null) {
+        _contentTypeByExt = Object.freeze({
+            txt: 'text/plain', md: 'text/markdown', csv: 'text/csv',
+            json: 'application/json', pdf: 'application/pdf',
+            png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
+            gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml',
+            mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg',
+            mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime',
+            zip: 'application/zip',
+        });
+        contentTypeMapStats.builds += 1;
+    }
+    return _contentTypeByExt;
+}
+export function clearContentTypeMap() {
+    _contentTypeByExt = null;
+    contentTypeMapStats.builds = 0;
+}
+
+/**
+ * Best-effort content type from the filename when the browser supplies none
+ * (dragged files from some sources arrive with an empty ``type``).
+ */
+export function guessContentType(filename) {
+    const ext = String(filename || '').toLowerCase().match(CONTENT_TYPE_EXT_RE);
+    return ext ? (getContentTypeMap()[ext[1]] || '') : '';
 }
 
 /**
@@ -141,7 +180,7 @@ function updateQueueCount() {
     if (!queueCountEl || !queueList) return;
     const rows = queueList.querySelectorAll('.plexistash-upload-row');
     const done = queueList.querySelectorAll('.plexistash-upload-row.is-done').length;
-    queueCountEl.textContent = rows.length ? `${done} of ${rows.length}` : '';
+    syncUploadQueueCount(queueCountEl, done, rows.length);
 }
 
 /**
@@ -164,6 +203,8 @@ function ensureQueuePanel() {
     const head = document.createElement('div');
     head.className = 'plexistash-upload-queue-head';
     const title = document.createElement('strong');
+    title.setAttribute('role', 'heading');
+    title.setAttribute('aria-level', '2');
     title.textContent = 'Uploads';
     queueCountEl = document.createElement('span');
     queueCountEl.className = 'plexistash-upload-queue-count';
@@ -200,6 +241,7 @@ export function addQueueRow(filename, size) {
     row.dataset.filename = String(filename || '');
     const queueTask = uploadQueue.add({ name: String(filename || 'file'), size });
     row.setAttribute('aria-label', `Upload ${filename || 'file'}`);
+    row.setAttribute('aria-busy', 'true');
 
     const icon = document.createElement('i');
     icon.className = 'ph ph-spinner';
@@ -212,7 +254,22 @@ export function addQueueRow(filename, size) {
 
     const state = document.createElement('span');
     state.className = 'plexistash-upload-state';
-    state.textContent = 'Uploading…';
+    // The row lives inside the queue panel's polite live region. Advance the
+    // percent in an aria-live=off role=timer child so the parent status region
+    // does not re-announce every tick; the stable label stays in the live
+    // message child and is announced once.
+    const stateMessage = document.createElement('span');
+    stateMessage.className = 'plexistash-upload-state-message';
+    const stateValue = document.createElement('span');
+    stateValue.className = 'plexistash-upload-state-value';
+    stateValue.setAttribute('role', 'timer');
+    stateValue.setAttribute('aria-live', 'off');
+    state.append(stateMessage, stateValue);
+    function setUploadState(text, ticking = false) {
+        stateMessage.textContent = ticking ? '' : text;
+        stateValue.textContent = ticking ? text : '';
+    }
+    setUploadState('Uploading…');
 
     // Recovery controls. Cancel is available while a transfer is in flight;
     // Retry reappears after a failure or a cancellation. Both are labelled
@@ -244,22 +301,26 @@ export function addQueueRow(filename, size) {
     pause.textContent = '⏸';
     actions.append(pause);
     let paused = false;
+    // The pause control is a retained node across retries: a reset must refresh
+    // its name/glyph/title together with `paused`, or a row paused before cancel
+    // still announces "Resume upload" while the next click actually pauses.
+    // One helper keeps the click path and the reset path in sync.
+    function syncPauseControl() {
+        pause.textContent = paused ? '▶' : '⏸';
+        pause.title = paused ? 'Resume upload' : 'Pause upload';
+        pause.setAttribute('aria-label', `${paused ? 'Resume' : 'Pause'} upload of ${filename || 'file'}`);
+    }
     pause.addEventListener('click', (event) => {
         event.stopPropagation();
         paused = !paused;
         if (paused) {
             uploadQueue.pause(queueTask.id);
-            state.textContent = 'Paused';
-            pause.textContent = '▶';
-            pause.title = 'Resume upload';
-            pause.setAttribute('aria-label', `Resume upload of ${filename || 'file'}`);
+            setUploadState('Paused');
         } else {
             uploadQueue.resume(queueTask.id);
-            state.textContent = 'Uploading…';
-            pause.textContent = '⏸';
-            pause.title = 'Pause upload';
-            pause.setAttribute('aria-label', `Pause upload of ${filename || 'file'}`);
+            setUploadState('Uploading…');
         }
+        syncPauseControl();
     });
 
     let cancelled = false;
@@ -270,7 +331,11 @@ export function addQueueRow(filename, size) {
     // percent readout in the state slot (width is always driven from JS).
     const barTrack = document.createElement('span');
     barTrack.className = 'plexistash-upload-bar-track';
-    barTrack.setAttribute('aria-hidden', 'true');
+    barTrack.setAttribute('role', 'progressbar');
+    barTrack.setAttribute('aria-label', `Upload progress for ${filename || 'file'}`);
+    barTrack.setAttribute('aria-valuemin', '0');
+    barTrack.setAttribute('aria-valuemax', '100');
+    barTrack.setAttribute('aria-valuenow', '0');
     Object.assign(barTrack.style, {
         position: 'absolute', left: '0', right: '0', bottom: '0',
         height: '3px', borderRadius: '999px', background: 'transparent',
@@ -278,9 +343,10 @@ export function addQueueRow(filename, size) {
     });
     const bar = document.createElement('span');
     bar.className = 'plexistash-upload-bar';
+    bar.setAttribute('aria-hidden', 'true');
     Object.assign(bar.style, {
         display: 'block', width: '0%', height: '100%', borderRadius: 'inherit',
-        background: 'var(--accent-color, #4f8cff)', transition: 'width 120ms linear', opacity: '0',
+        background: 'var(--accent-color, #4f8cff)', transition: 'width var(--dur-fast) linear', opacity: '0',
     });
     barTrack.appendChild(bar);
 
@@ -295,13 +361,16 @@ export function addQueueRow(filename, size) {
         paused = false;
         uploadQueue.start(queueTask.id);
         pause.hidden = false;
+        syncPauseControl();
         row.classList.remove('is-done', 'is-error', 'is-cancelled');
         row.classList.add('is-working');
         icon.className = 'ph ph-spinner';
-        state.textContent = 'Uploading…';
+        setUploadState('Uploading…');
         bar.style.background = 'var(--accent-color, #4f8cff)';
         bar.style.width = '0%';
+        barTrack.setAttribute('aria-valuenow', '0');
         barTrack.style.display = '';
+        row.setAttribute('aria-busy', 'true');
         cancel.hidden = false;
         retry.hidden = true;
         updateQueueCount();
@@ -316,8 +385,9 @@ export function addQueueRow(filename, size) {
         row.classList.remove('is-working', 'is-error', 'is-done');
         row.classList.add('is-cancelled');
         icon.className = 'ph ph-prohibit';
-        state.textContent = 'Cancelled';
+        setUploadState('Cancelled');
         cancel.hidden = true;
+        row.setAttribute('aria-busy', 'false');
         retry.hidden = false;
         barTrack.style.display = 'none';
         updateQueueCount();
@@ -336,33 +406,50 @@ export function addQueueRow(filename, size) {
             const value = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
             bar.style.opacity = '1';
             bar.style.width = `${value}%`;
+            barTrack.setAttribute('aria-valuenow', String(value));
             if (value > 0 && value < 100) {
                 icon.className = 'ph ph-upload-simple';
-                state.textContent = `${value}%`;
+                setUploadState(`${value}%`, true);
+            } else if (value === 100) {
+                // Bytes are all on the wire, but the server is still decoding
+                // and storing the item. Keep the spinner up and say so instead
+                // of leaving a stale percent next to a full progress bar.
+                icon.className = 'ph ph-spinner';
+                setUploadState(UPLOAD_PROCESSING_LABEL);
             }
         },
         markDone(message = 'Done') {
+            // A result that lands after the user cancelled must not repaint the
+            // row as a success. Keep the existing "Cancelled" label/state (no
+            // new UI string) and leave the cooperative queue state untouched.
+            if (cancelled) return;
             uploadQueue.complete(queueTask.id);
             pause.hidden = true;
             row.classList.remove('is-working', 'is-error', 'is-cancelled');
             row.classList.add('is-done');
             icon.className = 'ph ph-check-circle';
-            state.textContent = message;
+            setUploadState(message);
             bar.style.width = '100%';
+            barTrack.setAttribute('aria-valuenow', '100');
             barTrack.style.display = 'none';
+            row.setAttribute('aria-busy', 'false');
             cancel.hidden = true;
             retry.hidden = true;
             updateQueueCount();
             scheduleQueueDismiss();
         },
         markFailed(message = 'Failed') {
+            // Same late-result guard as markDone: a cancelled row keeps its
+            // "Cancelled" preview instead of flipping to Failed + Retry.
+            if (cancelled) return;
             uploadQueue.fail(queueTask.id, message);
             pause.hidden = true;
             row.classList.remove('is-working', 'is-done', 'is-cancelled');
             row.classList.add('is-error');
             icon.className = 'ph ph-warning-circle';
-            state.textContent = message;
+            setUploadState(message);
             bar.style.background = 'var(--danger-color, #e5484d)';
+            row.setAttribute('aria-busy', 'false');
             cancel.hidden = true;
             retry.hidden = false;
             updateQueueCount();
@@ -541,8 +628,46 @@ function stashHomeVisible() {
     return Boolean(document.querySelector('.plexisuite-stash-home'));
 }
 
+/**
+ * Screen-reader counterpart to the visual drop overlay. The overlay is
+ * pointer-events:none decoration and aria-hidden to avoid duplicate output;
+ * a persistent live region announces the drop state instead of colour/blur.
+ */
+function ensureDropAnnouncer() {
+    if (dropAnnouncer?.isConnected) return dropAnnouncer;
+    dropAnnouncer = document.createElement('div');
+    dropAnnouncer.className = 'plexistash-dropzone-live';
+    dropAnnouncer.setAttribute('role', 'status');
+    dropAnnouncer.setAttribute('aria-live', 'polite');
+    dropAnnouncer.setAttribute('aria-atomic', 'true');
+    dropAnnouncer.textContent = '';
+    document.body.appendChild(dropAnnouncer);
+    return dropAnnouncer;
+}
+
+/**
+ * Write a message into the persistent drop live region only when it changes.
+ *
+ * A file drag fires `dragenter` on every nested element it crosses, so
+ * showDropOverlay() runs repeatedly with the same copy. Rewriting identical
+ * text into a polite live region replaces the text node on each pass and makes
+ * assistive tech re-announce the same stale status (WCAG 4.1.3). Guard the
+ * write so the announcement fires once per actual state change. Pure and
+ * DOM-shallow: a stub with a `textContent` property is enough to test it.
+ *
+ * @returns {boolean} true when the region text actually changed
+ */
+export function setDropAnnouncement(region, text) {
+    if (!region) return false;
+    const message = typeof text === 'string' ? text : '';
+    if (region.textContent === message) return false;
+    region.textContent = message;
+    return true;
+}
+
 function showDropOverlay() {
     if (!stashHomeVisible()) return;
+    setDropAnnouncement(ensureDropAnnouncer(), 'Drop files or folders to upload to Stash');
     const home = document.querySelector('.plexisuite-stash-home');
     if (!home) return;
     if (dropOverlay && dropOverlay.isConnected) return;
@@ -565,6 +690,7 @@ function hideDropOverlay() {
     dropOverlay?.remove();
     dropOverlay = null;
     dragDepth = 0;
+    setDropAnnouncement(dropAnnouncer, '');
 }
 
 // ---- Dropped folder traversal --------------------------------------------
@@ -645,22 +771,49 @@ export async function collectDroppedFiles(dataTransfer) {
 }
 
 /**
+ * A drag only counts as a file drop when the transfer advertises files. Text
+ * drags (launcher tiles, selection, tab reorder) must keep their native
+ * behaviour, but a file drag must never be allowed to fall through to the
+ * browser: dropping a file on a page with no drop target navigates away from
+ * the app and loses the composer draft and all in-memory state.
+ */
+function isFileDrag(event) {
+    const transfer = event.dataTransfer;
+    if (!transfer) return false;
+    if (transfer.types && Array.from(transfer.types).includes('Files')) return true;
+    if (transfer.files && transfer.files.length) return true;
+    return Boolean(transfer.items && Array.from(transfer.items).some(
+        (item) => item && item.kind === 'file',
+    ));
+}
+
+/**
  * Install document-level drag-and-drop handlers that activate whenever the
  * Stash app home is on screen. Idempotent — safe to call repeatedly.
  */
 export function ensureStashDropzone() {
     if (dropzoneInstalled || typeof document === 'undefined') return;
+    // Minimal DOM shims (unit tests, SSR) expose a document stub without the
+    // element factories/body this module needs. Defer activation until a real
+    // DOM is present instead of throwing while the module is evaluated.
+    if (typeof document.createElement !== 'function'
+        || typeof document.addEventListener !== 'function'
+        || !document.body) return;
     dropzoneInstalled = true;
+    ensureDropAnnouncer();
 
     document.addEventListener('dragenter', (event) => {
-        if (!stashHomeVisible()) return;
+        if (!isFileDrag(event) || !stashHomeVisible()) return;
         event.preventDefault();
         dragDepth += 1;
         showDropOverlay();
     });
     document.addEventListener('dragover', (event) => {
-        if (!stashHomeVisible()) return;
+        if (!isFileDrag(event)) return;
+        // Suppress navigation even when Stash is not on screen: this is the
+        // only handler standing between a stray file drop and a full reload.
         event.preventDefault();
+        if (!stashHomeVisible()) return;
         if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
     });
     document.addEventListener('dragleave', () => {
@@ -669,13 +822,28 @@ export function ensureStashDropzone() {
         if (dragDepth === 0) hideDropOverlay();
     });
     document.addEventListener('drop', (event) => {
-        if (!stashHomeVisible()) return;
+        if (!isFileDrag(event)) return;
+        // Keep the user in the app regardless of where the file was dropped.
         event.preventDefault();
+        if (!stashHomeVisible()) {
+            window.showToast?.('Open Stash to upload dropped files', 'info');
+            return;
+        }
         hideDropOverlay();
         const transfer = event.dataTransfer;
-        void collectDroppedFiles(transfer).then((files) => {
-            if (files && files.length) void uploadStashFiles(files);
-        });
+        void collectDroppedFiles(transfer)
+            .then((files) => {
+                if (files && files.length) {
+                    void uploadStashFiles(files);
+                } else {
+                    // An empty folder drop (or entries the browser refused
+                    // to read) resolves to zero files. Without a reason
+                    // here the drop vanished silently: the overlay cleared
+                    // and nothing was queued or explained.
+                    window.showToast?.('No readable files in that drop', 'error');
+                }
+            })
+            .catch(() => window.showToast?.('Could not read dropped files', 'error'));
     });
 }
 

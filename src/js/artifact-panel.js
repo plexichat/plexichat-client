@@ -27,6 +27,12 @@
  */
 
 import { escapeHtml as canonicalEscapeHtml } from './ui/sanitize.js';
+import {
+  resizeFromDelta,
+  resizeDeltaFromKey,
+  panelSize,
+  labelResizeHandle,
+} from './artifact-panel-resize-keyboard.js';
 
 var ArtifactPanel = (function () {
   "use strict";
@@ -52,6 +58,19 @@ var ArtifactPanel = (function () {
 
   function $(id) {
     return document.getElementById(id);
+  }
+
+  // Single writer for both pointer and keyboard resizing: keeps the CSS
+  // size and the separator's announced value in lockstep.
+  function applyPanelSize(panel, handle, size) {
+    panel.style.width = size.width + "px";
+    panel.style.height = size.height + "px";
+    panel.style.transform = "none";
+    if (handle && handle.setAttribute) {
+      handle.setAttribute("aria-valuenow", String(size.width));
+      handle.setAttribute("aria-valuetext", size.width + " by " + size.height + " pixels");
+    }
+    return size;
   }
 
   function hasUnsafeCssText(value) {
@@ -337,7 +356,6 @@ var ArtifactPanel = (function () {
   "padding:8px 12px;" +
   "border-bottom:1px solid var(--border,#2a2a36);" +
   "flex-shrink:0;" +
-  "user-select:none;" +
 "}" +
 ".artifact-panel-drag-handle{" +
   "display:flex;" +
@@ -346,6 +364,7 @@ var ArtifactPanel = (function () {
   "cursor:grab;" +
   "flex:1;" +
   "min-width:0;" +
+  "user-select:none;" +
 "}" +
 ".artifact-panel-drag-handle:active{cursor:grabbing;}" +
 ".artifact-panel-drag-handle i{" +
@@ -360,6 +379,7 @@ var ArtifactPanel = (function () {
   "overflow:hidden;" +
   "text-overflow:ellipsis;" +
   "white-space:nowrap;" +
+  "user-select:text;" +
 "}" +
 ".artifact-panel-controls{" +
   "display:flex;" +
@@ -384,6 +404,10 @@ var ArtifactPanel = (function () {
 ".artifact-panel-btn:hover{" +
   "background:var(--bg-tertiary,#2a2a36);" +
   "color:var(--text-primary,#e6e6f0);" +
+"}" +
+".artifact-panel-btn:focus-visible{" +
+  "outline:none;" +
+  "box-shadow:var(--focus-ring);" +
 "}" +
 ".artifact-panel-btn.artifact-panel-close:hover{" +
   "background:var(--danger,#e44);" +
@@ -547,6 +571,11 @@ var ArtifactPanel = (function () {
         existingRecord.element.classList.add("artifact-panel-embedded");
         existingRecord.element.classList.remove("hidden");
         existingRecord.element.removeAttribute("aria-hidden");
+        // A panel record created for the floating chat modal carries
+        // aria-modal="true". Re-homing that retained node inline makes it a
+        // non-modal dialog, so mirror the semantic change into ARIA exactly
+        // as the freshly-embedded creation branch below does.
+        existingRecord.element.setAttribute("aria-modal", "false");
         config.attachTo.appendChild(existingRecord.element);
       }
       return existingRecord;
@@ -567,7 +596,7 @@ var ArtifactPanel = (function () {
       '<div class="artifact-panel-header">' +
         '<div class="artifact-panel-drag-handle">' +
           '<i class="ph ' + escapeHtml(icon) + '"></i>' +
-          '<span class="artifact-panel-title" id="' + escapeHtml(config.modalId) + '-title">' + escapeHtml(title) + '</span>' +
+          '<span class="artifact-panel-title" role="heading" aria-level="2" id="' + escapeHtml(config.modalId) + '-title">' + escapeHtml(title) + '</span>' +
         '</div>' +
         '<div class="artifact-panel-controls">' +
           '<button class="artifact-panel-btn" data-action="minimize" title="Minimize" aria-label="Minimize"><i class="ph ph-minus"></i></button>' +
@@ -642,10 +671,23 @@ var ArtifactPanel = (function () {
           origTop: rect.top,
         };
 
-         function onMouseMove(me) {
+         // A drag fires mousemove far more often than paint. Each run reads
+         // layout (offsetWidth / offsetHeight) and writes inline styles, so
+         // coalesce a burst into one animation frame; the last event in the
+         // burst wins so the panel still lands on the final pointer position.
+         var dragFrame = 0;
+         var dragClientX = 0;
+         var dragClientY = 0;
+         var scheduleFrame = (typeof globalThis.requestAnimationFrame === 'function')
+           ? globalThis.requestAnimationFrame.bind(globalThis)
+           : (cb) => setTimeout(cb, 0);
+         var cancelFrame = (typeof globalThis.cancelAnimationFrame === 'function')
+           ? globalThis.cancelAnimationFrame.bind(globalThis)
+           : clearTimeout;
+         function applyDrag() {
            if (!record.dragData) return;
-           var dx = me.clientX - record.dragData.startX;
-           var dy = me.clientY - record.dragData.startY;
+           var dx = dragClientX - record.dragData.startX;
+           var dy = dragClientY - record.dragData.startY;
            var newLeft = record.dragData.origLeft + dx;
            var newTop = record.dragData.origTop + dy;
            var panelW = panel.offsetWidth;
@@ -660,9 +702,20 @@ var ArtifactPanel = (function () {
            panel.style.top = newTop + "px";
            panel.style.transform = "none";
          }
+         function onMouseMove(me) {
+           if (!record.dragData) return;
+           dragClientX = me.clientX;
+           dragClientY = me.clientY;
+           if (dragFrame) return;
+           dragFrame = scheduleFrame(function () {
+             dragFrame = 0;
+             applyDrag();
+           });
+         }
 
         function onMouseUp() {
           record.dragData = null;
+          if (dragFrame) { try { cancelFrame(dragFrame); } catch (e) {} dragFrame = 0; }
           document.removeEventListener("mousemove", onMouseMove);
           document.removeEventListener("mouseup", onMouseUp);
           document.body.style.userSelect = "";
@@ -678,6 +731,7 @@ var ArtifactPanel = (function () {
 
     var resizeHandle = panel.querySelector(".artifact-panel-resize-handle");
     if (!embedded && resizeHandle) {
+      labelResizeHandle(resizeHandle, panelSize(panel, panel.getBoundingClientRect ? panel.getBoundingClientRect() : null));
       resizeHandle.addEventListener("mousedown", function (e) {
         if (record.state !== PANEL_STATE.NORMAL) return;
         if (e.button !== 0) return;
@@ -696,11 +750,7 @@ var ArtifactPanel = (function () {
           if (!record.resizeData) return;
           var dw = me.clientX - record.resizeData.startX;
           var dh = me.clientY - record.resizeData.startY;
-          var newW = Math.max(320, record.resizeData.origW + dw);
-          var newH = Math.max(200, record.resizeData.origH + dh);
-          panel.style.width = newW + "px";
-          panel.style.height = newH + "px";
-          panel.style.transform = "none";
+          applyPanelSize(panel, resizeHandle, resizeFromDelta(record.resizeData.origW, record.resizeData.origH, dw, dh));
         }
 
         function onMouseUp() {
@@ -713,6 +763,18 @@ var ArtifactPanel = (function () {
         document.addEventListener("mousemove", onMouseMove);
         document.addEventListener("mouseup", onMouseUp);
         document.body.style.userSelect = "none";
+      });
+
+      // Keyboard parity: arrow keys nudge width/height through the same
+      // clamped size state as the pointer path (Shift = larger step).
+      resizeHandle.addEventListener("keydown", function (e) {
+        if (record.state !== PANEL_STATE.NORMAL) return;
+        var delta = resizeDeltaFromKey(e.key, e.shiftKey);
+        if (!delta) return;
+        e.preventDefault();
+        e.stopPropagation();
+        var size = panelSize(panel, panel.getBoundingClientRect ? panel.getBoundingClientRect() : null);
+        applyPanelSize(panel, resizeHandle, resizeFromDelta(size.width, size.height, delta.dw, delta.dh));
       });
     }
 
@@ -732,6 +794,16 @@ var ArtifactPanel = (function () {
     record.element.removeAttribute("aria-hidden");
     if (record.state === PANEL_STATE.MINIMIZED) {
       restorePanel(panelId);
+    }
+    // The artifact card / Suite "open in window" trigger that opens this
+    // body-appended dialog lives outside it in DOM order. Without an explicit
+    // move, focus stays on the trigger and keyboard users cannot reach the
+    // dialog's controls or dismiss it. Land focus on the named Close control
+    // when a floating (non-embedded) panel opens; embedded panels keep their
+    // host's focus model.
+    if (!record.embedded) {
+      var closeBtn = record.element.querySelector(".artifact-panel-close");
+      if (closeBtn && typeof closeBtn.focus === "function") closeBtn.focus();
     }
   }
 

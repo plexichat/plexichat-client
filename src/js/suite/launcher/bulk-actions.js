@@ -42,6 +42,10 @@ export function renderBulkActionBar({
     const text = document.createElement('strong');
     text.className = 'plexisuite-bulk-count';
     text.dataset.bulkCount = '';
+    // The bulk "N selected" counter is a status indicator; announce it rather
+    // than only repainting the number (the bar is rebuilt on selection change).
+    text.setAttribute('role', 'status');
+    text.setAttribute('aria-live', 'polite');
     text.textContent = `${count} selected`;
     bar.appendChild(text);
 

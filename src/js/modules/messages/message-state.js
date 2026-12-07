@@ -6,6 +6,7 @@
 import { retryWhenTransient } from '../../api/retry.js';
 import { setSafeInnerHtml } from './message-sanitize.js';
 import { invalidateReactionAggregate } from './reaction-aggregate.js';
+import { invalidateReaderSignature } from './reader-signature.js';
 
 /**
  * Service-generated event (join, leave, rename). These carry author_id 0 and
@@ -35,10 +36,124 @@ function isSafeStateKey(value) {
     return value !== null && value !== undefined && !UNSAFE_STATE_KEYS.has(String(value));
 }
 
+// TYPING_START frames carry a caller-supplied user_id. The per-channel typing
+// map (AppState.typingUsers[channelId]) used to accept an unlimited number of
+// distinct actors, and every insert installed a fresh 7s setTimeout. A hostile
+// or compromised gateway could stream thousands of unique user_ids for the
+// active channel inside one timeout window, growing the map and the live timer
+// set without bound until the tab ran out of memory. Cap the number of actors
+// admitted per channel; once full, admitting a brand-new actor first evicts the
+// stalest existing one (and cancels its timer) so the map and timer count stay
+// bounded. Re-presenting an already-typing actor never evicts anything.
+const MAX_TYPING_USERS_PER_CHANNEL = 100;
+function evictOldestTypingActor(channelTyping) {
+    let oldestKey = null;
+    let oldestTs = Infinity;
+    for (const key of Object.keys(channelTyping)) {
+        const entry = channelTyping[key];
+        const ts = (entry && Number.isFinite(entry.timestamp)) ? entry.timestamp : 0;
+        if (ts < oldestTs) {
+            oldestTs = ts;
+            oldestKey = key;
+        }
+    }
+    if (oldestKey === null) return;
+    const stale = channelTyping[oldestKey];
+    if (stale && stale.timeoutId) clearTimeout(stale.timeoutId);
+    delete channelTyping[oldestKey];
+}
+
+/**
+ * Identity of the account currently owning the in-memory message caches. All
+ * of the maps below (AppState.messages, messagesFetchedAt, _inflight,
+ * _isLoading, _presenceMemo) are keyed by channel id or author id alone. Two
+ * accounts can share a channel, and a same-tab account switch does not reload
+ * this module, so without an explicit scope check user A's message bodies,
+ * per-channel fetch timings and in-flight response promises would be handed to
+ * user B under the same channel id.
+ */
+function currentMessageAccountScope() {
+    try {
+        const state = globalThis.AppState || (globalThis.window && globalThis.window.AppState);
+        const id = state?.currentUser?.id ?? state?.currentUser?.user_id;
+        return id == null ? '' : String(id);
+    } catch {
+        return '';
+    }
+}
+
 window.MessageState = window.MessageState || (function() {
     return {
         messagesFetchedAt: {},
         MESSAGES_CACHE_TTL_MS: 120000,
+
+        // Last account observed by this module. ``null`` means "not yet seen".
+        _accountScope: null,
+
+        // In-flight DELETE keys (account scope + channel + message id). A
+        // repeated delete click while the first request is pending must not
+        // issue the same DELETE twice. Keys carry the account scope so a
+        // same-tab account switch cannot inherit another account's guard.
+        _deleting: new Set(),
+
+        // In-flight PATCH keys (account scope + channel + message id). The
+        // composer has a send guard, but a channel row, a thread row and a
+        // re-render can all reach editMessage directly; collapse them while
+        // one PATCH is pending so a retry cannot apply the same edit twice.
+        _editing: new Set(),
+
+        // In-flight reaction-toggle keys (account scope + channel + message id
+        // + emoji). A rapid double-click on a reaction chip flips `me`
+        // optimistically between clicks, so without a guard the pair issues two
+        // opposite PUT/DELETE requests that race the server and desync the
+        // chip. Keys carry the account scope so a same-tab account switch
+        // cannot inherit another account's guard.
+        _reacting: new Set(),
+
+        // In-flight poll-vote keys (account scope + message id + poll id +
+        // option ids). The UI guard in messages.js is a boolean local to one
+        // rendered row and is reset on every re-render, so two callers (e.g. a
+        // channel row and a thread row for the same message, or a click racing
+        // a POLL_UPDATE repaint) can still POST/PUT the same vote twice and
+        // leave the tally stale. Keys carry the account scope so a same-tab
+        // account switch cannot inherit another account's guard.
+        _voting: new Set(),
+
+        /**
+         * Drop every channel-keyed in-memory cache when the signed-in account
+         * changes. Called at the start of each public message-loading entry
+         * point so a switch is reconciled before any stale data is painted or
+         * any per-channel request memo is consulted.
+         * @returns {string} the now-current account scope
+         */
+        _syncAccountScope() {
+            const scope = currentMessageAccountScope();
+            if (scope === this._accountScope) return scope;
+            this._accountScope = scope;
+            const state = globalThis.AppState || (globalThis.window && globalThis.window.AppState);
+            if (state && state.messages) state.messages = {};
+            this.messagesFetchedAt = {};
+            this._inflight = {};
+            this._isLoading = {};
+            // A different account must not inherit per-channel scroll offsets
+            // captured while the previous account was signed in.
+            this._scrollPositions = {};
+            this._activeChannelId = null;
+            // A pending delete guard belongs to the previous account; do not
+            // let the new account inherit it under an identical message id.
+            this._deleting.clear();
+            // Pending edits belong to the previous account too.
+            this._editing.clear();
+            // Same for in-flight reaction toggles: a late release from the old
+            // account must not suppress the new account's toggle, nor vice
+            // versa.
+            this._reacting.clear();
+            // Pending poll votes belong to the previous account too; a late
+            // release must not suppress the new account's vote, nor vice versa.
+            this._voting.clear();
+            if (this._presenceMemo) this._presenceMemo.clear();
+            return scope;
+        },
 
         setCacheTTL(ttlMs) {
             this.MESSAGES_CACHE_TTL_MS = ttlMs;
@@ -92,16 +207,65 @@ window.MessageState = window.MessageState || (function() {
         _isLoading: {},
         _inflight: {},
 
+        // Monotonic token for the most recent loadMessages() request. Rapid
+        // channel switches start several loads concurrently; without this
+        // guard the slowest channel's late network response paints its rows
+        // into the shared #messages-list after the user has already moved on,
+        // showing the wrong channel's content. Only the newest load may paint.
+        _loadGeneration: 0,
+
+        // Per-account, per-channel scroll offsets. A channel switch repaints
+        // the single shared #messages-list, so the reader's place in the
+        // outgoing channel is captured before the swap and replayed when that
+        // channel is opened again. Keyed by account scope first and wiped on
+        // account switch (see _syncAccountScope) so one account can never
+        // inherit another account's offset for a channel id they both use.
+        _scrollPositions: {},
+        _activeChannelId: null,
+
+        _currentListContainer() {
+            const list = (typeof document !== 'undefined') && document.getElementById('messages-list');
+            return list ? (list.closest?.('.messages-container') || list.parentElement || null) : null;
+        },
+
+        // Remember the outgoing channel's scrollTop before a new channel
+        // repaints the shared list. No DOM read when there is nothing to save.
+        _captureActiveScroll(scope) {
+            const outgoing = this._activeChannelId;
+            if (!outgoing) return;
+            const container = this._currentListContainer();
+            if (!container) return;
+            const perAccount = this._scrollPositions[scope]
+                || (this._scrollPositions[scope] = Object.create(null));
+            perAccount[outgoing] = Math.max(0, Number(container.scrollTop) || 0);
+        },
+
+        // Saved offset for this channel in this account, or null when the
+        // channel has never been visited here (caller then pins to bottom).
+        _scrollTargetFor(scope, channelId) {
+            const perAccount = this._scrollPositions[scope];
+            if (!perAccount || !Object.prototype.hasOwnProperty.call(perAccount, channelId)) return null;
+            // The saved offset is already a number (see _captureActiveScroll);
+            // channelId is only the lookup key, so no snowflake is coerced.
+            const value = perAccount[channelId];
+            return Number.isFinite(value) ? Math.max(0, value) : null;
+        },
+
         // Fetch messages from the network and store them in memory + IndexedDB.
         // Deduped per-channel so a hover prefetch and a click share one request
         // (returns the same promise instead of firing two API calls).
         async _fetchAndStore(channelId) {
+            const scopeAtStart = this._syncAccountScope();
             const cid = String(channelId);
             if (this._inflight[cid]) return this._inflight[cid];
 
             const p = (async () => {
                 const result = await PlexiAPI.getMessages(cid, 50);
                 if (result && result.error) return null;
+                // The account may have changed while this GET was in flight.
+                // Never land user A's response in user B's in-memory or
+                // IndexedDB (per-user namespaced) message cache.
+                if (currentMessageAccountScope() !== scopeAtStart) return null;
                 let messages = Array.isArray(result) ? result : [];
                 // Server responses are plaintext; this only touches ENC:3:
                 // ratchet envelopes so a ciphertext blob is never rendered as
@@ -134,43 +298,83 @@ window.MessageState = window.MessageState || (function() {
         },
 
         async loadMessages(channelId, renderCallback, scrollCallback) {
+            // Reconcile before the instant-paint step below: a stale in-memory
+            // copy from the previous account must never be rendered.
+            const scopeAtStart = this._syncAccountScope();
             const cid = String(channelId);
+            // Claim the newest load. A rapid channel switch supersedes any
+            // earlier in-flight load; the older one must not paint once it
+            // settles, or the shared list ends up on the wrong channel. Also
+            // pin the account scope so a same-tab account switch that lands
+            // without a fresh load cannot let an old response repaint.
+            const generation = ++this._loadGeneration;
+            const isCurrent = () =>
+                generation === this._loadGeneration &&
+                currentMessageAccountScope() === scopeAtStart;
+
+            // Capture where the reader was in the channel currently painted in
+            // the shared list before this load replaces it, and remember the
+            // offset to replay for the channel being opened. This is the newest
+            // load (we just claimed its generation), so it is the one that
+            // will own the list; older loads never reach this point late.
+            this._captureActiveScroll(scopeAtStart);
+            const scrollTarget = this._scrollTargetFor(scopeAtStart, cid);
+            this._activeChannelId = cid;
+            const applyScroll = () => {
+                if (typeof scrollCallback === 'function') {
+                    scrollCallback(scrollTarget === null ? true : scrollTarget);
+                }
+            };
 
             // 1) Instant paint. Prefer the in-memory copy warmed by prefetch, then
             //    fall back to the IndexedDB cache. This makes channel switches feel
             //    instant even while the fresh network fetch is still in flight.
-            let painted = false;
+            const list = (typeof document !== 'undefined') && document.getElementById('messages-list');
             if ((AppState.messages[cid] || []).length > 0) {
-                renderCallback(cid);
-                this._setupScrollBack(cid);
-                if (typeof scrollCallback === 'function') scrollCallback(true);
-                painted = true;
-            } else if (typeof getCachedMessages === 'function') {
-                const cached = await getCachedMessages(cid);
-                if (cached.length > 0) {
-                    AppState.messages[cid] = cached;
+                if (isCurrent()) {
                     renderCallback(cid);
                     this._setupScrollBack(cid);
-                    if (typeof scrollCallback === 'function') scrollCallback(true);
-                    painted = true;
+                    applyScroll();
                 }
-            }
-
-            if (!painted) {
-                // Nothing cached yet: show skeleton while we fetch.
-                const list = document.getElementById('messages-list');
-                if (list && typeof renderSkeletonMessages === 'function') {
-                    setSafeInnerHtml(list, renderSkeletonMessages(8));
+            } else {
+                // Nothing in memory: paint the skeleton BEFORE awaiting the
+                // cache. The IndexedDB read is async, and leaving the outgoing
+                // channel's rows on screen under the newly selected channel
+                // flashes the wrong conversation until it resolves. A cache
+                // hit repaints over the skeleton below. The shimmer is purely
+                // visual, so mark the shared list busy for assistive tech
+                // until the network fetch settles.
+                if (isCurrent() && list) {
+                    list.setAttribute?.('aria-busy', 'true');
+                    if (typeof renderSkeletonMessages === 'function') {
+                        setSafeInnerHtml(list, renderSkeletonMessages(8));
+                    }
+                }
+                if (typeof getCachedMessages === 'function') {
+                    const cached = await getCachedMessages(cid);
+                    if (cached.length > 0) {
+                        AppState.messages[cid] = cached;
+                        if (isCurrent()) {
+                            renderCallback(cid);
+                            this._setupScrollBack(cid);
+                            applyScroll();
+                        }
+                    }
                 }
             }
 
             // 2) Always revalidate from the network (deduped with any in-flight
             //    prefetch). Cache stays on screen if the fetch fails.
             const messages = await this._fetchAndStore(cid);
+            // A newer channel switch landed while this GET was in flight. Drop
+            // its result and leave the busy flag to the load that now owns the
+            // shared list.
+            if (!isCurrent()) return;
+            if (list) list.setAttribute?.('aria-busy', 'false');
             if (messages === null) return;
 
             renderCallback(cid, true);
-            if (typeof scrollCallback === 'function') scrollCallback(true);
+            applyScroll();
             this._setupScrollBack(cid);
         },
 
@@ -178,6 +382,7 @@ window.MessageState = window.MessageState || (function() {
         // that a subsequent click renders instantly from cache (see loadMessages).
         async prefetchMessages(channelId) {
             if (!channelId) return;
+            this._syncAccountScope();
             const cid = String(channelId);
             if (this._inflight[cid]) return;
             const now = Date.now();
@@ -202,6 +407,7 @@ window.MessageState = window.MessageState || (function() {
         },
 
         async loadMoreMessages(channelId, container) {
+            this._syncAccountScope();
             if (this._isLoadingMore && this._isLoadingMore[channelId]) return;
             if (!this._isLoadingMore) this._isLoadingMore = {};
             
@@ -221,6 +427,30 @@ window.MessageState = window.MessageState || (function() {
 
                 const olderMessages = result;
                 olderMessages.sort((a, b) => a.created_at - b.created_at);
+
+                // A re-render rebuilds #messages-list from scratch, destroying the
+                // node the reader had focused. Capture it before the paint so
+                // keyboard/screen-reader users keep their place after older
+                // messages are prepended.
+                const list = document.getElementById("messages-list");
+                const active = document.activeElement;
+                const focusedRow = active && list && typeof list.contains === 'function' && list.contains(active)
+                    ? active : null;
+                const focusedMsgId = focusedRow
+                    ? (focusedRow.dataset?.messageId
+                        || (typeof focusedRow.closest === 'function'
+                            ? focusedRow.closest('.message')?.dataset?.messageId
+                            : null))
+                    : null;
+                const firstNewId = olderMessages[0]?.id;
+                const findRow = (id) => {
+                    if (id == null || !list || typeof list.querySelectorAll !== 'function') return null;
+                    const rows = list.querySelectorAll('.message');
+                    for (const row of rows) {
+                        if (String(row.dataset?.messageId) === String(id)) return row;
+                    }
+                    return null;
+                };
 
                 // Merge and update state
                 const combined = [...olderMessages, ...messages];
@@ -253,6 +483,21 @@ window.MessageState = window.MessageState || (function() {
                         if (grew || frames >= MAX_ANCHOR_FRAMES) {
                             container.scrollTop =
                                 scrollTopBefore + (container.scrollHeight - scrollHeightBefore);
+
+                            // Move focus back into the freshly built list. Keep the
+                            // reader on the same message when possible; if the
+                            // trigger was not a row (e.g. the Load-older button),
+                            // land on the first newly loaded message instead.
+                            // preventScroll preserves the anchor applied above.
+                            if (focusedRow) {
+                                const target = findRow(focusedMsgId) || findRow(firstNewId);
+                                if (target && typeof target.focus === 'function') {
+                                    if (typeof target.hasAttribute === 'function' && !target.hasAttribute('tabindex')) {
+                                        target.setAttribute?.('tabindex', '-1');
+                                    }
+                                    target.focus({ preventScroll: true });
+                                }
+                            }
                             return;
                         }
                         frames += 1;
@@ -270,8 +515,30 @@ window.MessageState = window.MessageState || (function() {
         async sendMessage(content, replyToId = null, attachments = null, embeds = null, poll = null) {
             if (!AppState.currentChannel) return null;
             if (typeof window.stopTypingIndicator === 'function') window.stopTypingIndicator();
+            // Pin the destination before the first await, as editMessage and
+            // deleteMessage below already do. The user can switch channels
+            // while this send is in flight; re-reading AppState.currentChannel
+            // at resolution time attributed the result (and handleNewMessage's
+            // filing/rendering) to the NEW channel when the server result
+            // omitted channel_id, and threw outright if the channel was gone.
+            const sendChannelId = AppState.currentChannel.id;
 
-            const result = await PlexiAPI.sendMessage(AppState.currentChannel.id, content, replyToId, attachments, embeds, poll);
+            let result;
+            try {
+                result = await PlexiAPI.sendMessage(sendChannelId, content, replyToId, attachments, embeds, poll);
+            } catch (err) {
+                // A transport failure rejects instead of resolving to an {error}
+                // envelope. The rejection used to escape every caller's `sent ===
+                // null` guard: no path-specific error was announced (only the
+                // generic global handler, when installed) and the send looked
+                // like it vanished. Mirror the refused-send path: announce an
+                // assertive error toast and return the same null sentinel so the
+                // composer keeps the draft and the user can retry.
+                if (typeof window.showToast === 'function') {
+                    window.showToast("Failed to send message: " + (err?.message || 'network error'), "error");
+                }
+                return null;
+            }
             if (result.error) {
                 if (typeof showToast === 'function') window.showToast("Failed to send message: " + result.error.message, "error");
                 // Explicit failure signal. Resolving with no value made a
@@ -282,48 +549,109 @@ window.MessageState = window.MessageState || (function() {
             }
 
             if (result && result.id) {
-                result.channel_id = result.channel_id || AppState.currentChannel.id;
+                result.channel_id = result.channel_id || sendChannelId;
                 result._isOwnMessage = true;
                 if (typeof window.handleNewMessage === 'function') window.handleNewMessage(result);
             }
-            if (typeof window.clearReplyTo === 'function') window.clearReplyTo();
+            // Only clear the reply this send consumed, and only while it is
+            // still the current one: after a mid-flight channel switch the
+            // reply target may belong to the new channel (or a fresh reply
+            // started in this one), and clearing it would silently drop it.
+            const replyUnchanged = replyToId == null
+                ? !AppState.replyingTo
+                : String(AppState.replyingTo?.id ?? '') === String(replyToId);
+            if (replyUnchanged
+                && String(AppState.currentChannel?.id) === String(sendChannelId)
+                && typeof window.clearReplyTo === 'function') window.clearReplyTo();
             return result;
         },
 
         async editMessage(messageId, content) {
             if (!AppState.currentChannel) return null;
-            // Optimistic-concurrency token from the RENDERED message: the
-            // server rejects the edit (409 EDIT_CONFLICT) when someone else
-            // modified it since we last saw it.
-            const rendered = (AppState.messages[AppState.currentChannel.id] || [])
-                .find((m) => String(m.id) === String(messageId));
-            const expectedEditedAt = rendered
-                ? (rendered.edited_at ?? rendered.created_at ?? null)
-                : null;
-            const result = await PlexiAPI.editMessage(AppState.currentChannel.id, messageId, content, expectedEditedAt);
-            if (result.error) {
-                if (typeof showToast === 'function') window.showToast("Failed to edit message: " + result.error.message, "error");
+            const channelId = AppState.currentChannel.id;
+            const editKey = `${currentMessageAccountScope()}|${channelId}|${messageId}`;
+            // Collapse a second edit of the same message while the first PATCH
+            // is pending (two rendered rows or a submit racing a repaint).
+            if (this._editing.has(editKey)) return null;
+            this._editing.add(editKey);
+            try {
+                // Optimistic-concurrency token from the RENDERED message: the
+                // server rejects the edit (409 EDIT_CONFLICT) when someone else
+                // modified it since we last saw it.
+                const rendered = (AppState.messages[channelId] || [])
+                    .find((m) => String(m.id) === String(messageId));
+                const expectedEditedAt = rendered
+                    ? (rendered.edited_at ?? rendered.created_at ?? null)
+                    : null;
+                const result = await PlexiAPI.editMessage(channelId, messageId, content, expectedEditedAt);
+                if (result.error) {
+                    const err = (result.error && typeof result.error === 'object')
+                        ? result.error : { message: String(result.error) };
+                    const code = String(err.code ?? err.reason ?? '').toUpperCase();
+                    const detail = String(err.message ?? '');
+                    const status = Number(result.status ?? err.status ?? err.code ?? 0);
+                    let toastMessage;
+                    if (status === 409 || code.includes('EDIT_CONFLICT') ||
+                        /conflict|modified since|changed since|out of date|stale/i.test(detail)) {
+                        toastMessage = "This message changed while you were editing it. Copy your text, reload the message, and try again.";
+                    } else if (code.includes('EDIT_WINDOW') || code.includes('EDIT_EXPIRED') ||
+                        code.includes('TOO_LATE') ||
+                        /edit (window|time).*(expired|passed)|too late to edit|no longer be edited/i.test(detail)) {
+                        toastMessage = "This message can no longer be edited — the edit window has passed.";
+                    } else {
+                        toastMessage = "Failed to edit message: " + detail;
+                    }
+                    if (typeof showToast === 'function') window.showToast(toastMessage, "error");
+                    return null;
+                }
+                if (result && result.id) {
+                    if (typeof window.handleMessageUpdate === 'function') window.handleMessageUpdate(result);
+                }
+                // cancelEdit tears down state + indicator DOM + focus, so a
+                // successful save restores focus to the message row too.
+                if (typeof window.cancelEdit === 'function') window.cancelEdit();
+                if (typeof showToast === 'function') window.showToast("Message edited", "success");
+                return result;
+            } catch (err) {
+                // A thrown PATCH (transport failure, aborted request, or a
+                // throwing API stub) never reaches the resolved-{error} branch
+                // above. The composer has no catch around editMessage, so the
+                // user got no announcement and the in-flight edit looked lost.
+                // Surface an assertive error like a refused save and resolve
+                // null: the composer keeps the buffer and its idle state so
+                // the edit can be retried, and the guard below is released.
+                const detail = err && err.message ? err.message : "network error";
+                if (typeof showToast === 'function') window.showToast("Failed to edit message: " + detail, "error");
                 return null;
+            } finally {
+                this._editing.delete(editKey);
             }
-            if (result && result.id) {
-                if (typeof window.handleMessageUpdate === 'function') window.handleMessageUpdate(result);
-            }
-            if (typeof window.cancelEdit === 'function') window.cancelEdit();
-            if (typeof showToast === 'function') window.showToast("Message edited", "success");
-            return result;
         },
 
         async deleteMessage(messageId, handlers) {
             if (!AppState.currentChannel) return;
-            if (!confirm("Delete this message?")) return;
             const msgIdStr = String(messageId);
-            const result = await PlexiAPI.deleteMessage(AppState.currentChannel.id, msgIdStr);
-            if (result.error) {
-                if (typeof showToast === 'function') window.showToast("Failed to delete message: " + result.error.message, "error");
-                return;
+            const channelId = AppState.currentChannel.id;
+            // Collapse repeat clicks on the same message while its DELETE is
+            // pending. The key includes the account scope so a same-tab account
+            // switch cannot suppress the new account's delete of the same id.
+            const deleteKey = `${currentMessageAccountScope()}|${channelId}|${msgIdStr}`;
+            if (this._deleting.has(deleteKey)) return;
+            if (!confirm("Delete this message?")) return;
+            this._deleting.add(deleteKey);
+            try {
+                const result = await PlexiAPI.deleteMessage(channelId, msgIdStr);
+                if (result.error) {
+                    if (typeof showToast === 'function') window.showToast("Failed to delete message: " + result.error.message, "error");
+                    return;
+                }
+                this.handleMessageDelete({ id: msgIdStr, channel_id: channelId }, handlers);
+                if (typeof showToast === 'function') window.showToast("Message deleted", "success");
+            } finally {
+                // Always release, including on a refused or thrown request, so
+                // a later click can delete again.
+                this._deleting.delete(deleteKey);
             }
-            this.handleMessageDelete({ id: msgIdStr, channel_id: AppState.currentChannel.id }, handlers);
-            if (typeof showToast === 'function') window.showToast("Message deleted", "success");
         },
 
         // Reaction add/remove live in modules/messages/message-reactions.js,
@@ -337,89 +665,114 @@ window.MessageState = window.MessageState || (function() {
             const message = messages.find((m) => String(m.id) === String(messageId));
             if (!message) return;
 
-            const reaction = message.reactions?.find((r) => r.emoji === emoji);
-            const isRemoving = !!reaction?.me;
+            // Collapse repeat clicks on the same reaction while its PUT/DELETE
+            // is pending. The optimistic toggle flips `me` between two rapid
+            // clicks, so without this guard they issue opposite requests that
+            // race the server. The key includes the account scope so a same-tab
+            // account switch cannot suppress the new account's toggle under an
+            // identical message id + emoji.
+            const reactionKey = `${currentMessageAccountScope()}|${channelId}|${String(messageId)}|${emoji}`;
+            if (this._reacting.has(reactionKey)) return;
+            this._reacting.add(reactionKey);
+            try {
+                const reaction = message.reactions?.find((r) => r.emoji === emoji);
+                const isRemoving = !!reaction?.me;
 
-            // OPTIMISTIC UPDATE
-            if (!message.reactions) message.reactions = [];
-            const existing = message.reactions.find(r => r.emoji === emoji);
+                // OPTIMISTIC UPDATE
+                if (!message.reactions) message.reactions = [];
+                const existing = message.reactions.find(r => r.emoji === emoji);
 
-            if (isRemoving) {
-                if (existing) {
-                    existing.count--;
-                    existing.me = false;
-                    if (existing.count <= 0) message.reactions = message.reactions.filter(r => r.emoji !== emoji);
-                }
-            } else {
-                if (existing) {
-                    existing.count++;
-                    existing.me = true;
-                } else {
-                    message.reactions.push({ emoji: emoji, count: 1, me: true });
-                }
-            }
-            // The render signature is memoized; an in-place tally change must
-            // drop the cached entry before the optimistic repaint below.
-            invalidateReactionAggregate(messageId);
-
-            // Resolve callback: caller-provided explicit parameter wins,
-            // otherwise fall back to the bound instance property, then to
-            // the global `renderMessages` shim.  Without this fallback
-            // chain the optimistic update silently fails to repaint the
-            // message row (the bug report from the audit).
-            const callback =
-                (typeof renderCallback === 'function' && renderCallback) ||
-                (typeof this.renderCallback === 'function' && this.renderCallback) ||
-                null;
-            if (callback) {
-                callback(channelId);
-            } else if (typeof window.renderMessages === 'function') {
-                window.renderMessages(channelId);
-            }
-
-            // A reaction PUT/DELETE is idempotent, so a transient failure (a
-            // dropped connection, a 503) gets one quiet retry before the
-            // optimistic toggle is rolled back. retryWhenTransient also
-            // normalises a thrown call — a wrapper can reject before it reaches
-            // request(), e.g. encodeURIComponent on a malformed emoji — into
-            // the same {error} shape, so a rejection never leaves the toggle
-            // half-applied either.
-            const result = await retryWhenTransient(() =>
-                isRemoving
-                    ? PlexiAPI.removeReaction(channelId, messageId, emoji)
-                    : PlexiAPI.addReaction(channelId, messageId, emoji)
-            );
-
-            if (result && result.error) {
                 if (isRemoving) {
-                    const rollbackReaction = message.reactions.find((r) => r.emoji === emoji);
-                    if (rollbackReaction) {
-                        rollbackReaction.count++;
-                        rollbackReaction.me = true;
+                    if (existing) {
+                        existing.count--;
+                        existing.me = false;
+                        if (existing.count <= 0) message.reactions = message.reactions.filter(r => r.emoji !== emoji);
+                    }
+                } else {
+                    if (existing) {
+                        existing.count++;
+                        existing.me = true;
                     } else {
                         message.reactions.push({ emoji: emoji, count: 1, me: true });
                     }
-                } else {
-                    const rollbackReaction = message.reactions.find((r) => r.emoji === emoji);
-                    if (rollbackReaction) {
-                        rollbackReaction.count--;
-                        rollbackReaction.me = false;
-                        if (rollbackReaction.count <= 0) {
-                            message.reactions = message.reactions.filter((r) => r.emoji !== emoji);
-                        }
-                    }
                 }
+                // The render signature is memoized; an in-place tally change must
+                // drop the cached entry before the optimistic repaint below.
                 invalidateReactionAggregate(messageId);
 
+                // Resolve callback: caller-provided explicit parameter wins,
+                // otherwise fall back to the bound instance property, then to
+                // the global `renderMessages` shim.  Without this fallback
+                // chain the optimistic update silently fails to repaint the
+                // message row (the bug report from the audit).
+                const callback =
+                    (typeof renderCallback === 'function' && renderCallback) ||
+                    (typeof this.renderCallback === 'function' && this.renderCallback) ||
+                    null;
                 if (callback) {
                     callback(channelId);
                 } else if (typeof window.renderMessages === 'function') {
                     window.renderMessages(channelId);
                 }
 
-                if (typeof showToast === 'function') {
-                    window.showToast("Failed to update reaction: " + result.error.message, "error");
+                // A reaction PUT/DELETE is idempotent, so a transient failure (a
+                // dropped connection, a 503) gets one quiet retry before the
+                // optimistic toggle is rolled back. retryWhenTransient also
+                // normalises a thrown call — a wrapper can reject before it reaches
+                // request(), e.g. encodeURIComponent on a malformed emoji — into
+                // the same {error} shape, so a rejection never leaves the toggle
+                // half-applied either.
+                const result = await retryWhenTransient(() =>
+                    isRemoving
+                        ? PlexiAPI.removeReaction(channelId, messageId, emoji)
+                        : PlexiAPI.addReaction(channelId, messageId, emoji)
+                );
+
+                if (result && result.error) {
+                    if (isRemoving) {
+                        const rollbackReaction = message.reactions.find((r) => r.emoji === emoji);
+                        if (rollbackReaction) {
+                            rollbackReaction.count++;
+                            rollbackReaction.me = true;
+                        } else {
+                            message.reactions.push({ emoji: emoji, count: 1, me: true });
+                        }
+                    } else {
+                        const rollbackReaction = message.reactions.find((r) => r.emoji === emoji);
+                        if (rollbackReaction) {
+                            rollbackReaction.count--;
+                            rollbackReaction.me = false;
+                            if (rollbackReaction.count <= 0) {
+                                message.reactions = message.reactions.filter((r) => r.emoji !== emoji);
+                            }
+                        }
+                    }
+                    invalidateReactionAggregate(messageId);
+
+                    if (callback) {
+                        callback(channelId);
+                    } else if (typeof window.renderMessages === 'function') {
+                        window.renderMessages(channelId);
+                    }
+
+                    if (typeof showToast === 'function') {
+                        window.showToast("Failed to update reaction: " + result.error.message, "error");
+                    }
+                } else if (typeof showToast === 'function') {
+                    // The optimistic repaint moves aria-pressed and the chip's
+                    // accessible name, but used to announce nothing on success:
+                    // screen readers only heard failures. Route the successful
+                    // outcome through the same announcer (pin/unpin already do),
+                    // naming the emoji and what happened.
+                    window.showToast(
+                        `Reaction ${isRemoving ? "removed" : "added"}: ${emoji}`,
+                        "success"
+                    );
                 }
+            } finally {
+                // Release on success, refusal, or a thrown call so a later
+                // click can toggle again -- the guard must never get stuck.
+                this._reacting.delete(reactionKey);
             }
         },
 
@@ -437,16 +790,20 @@ window.MessageState = window.MessageState || (function() {
         },
 
         async unpinMessage(messageId) {
-            if (!AppState.currentChannel) return;
+            if (!AppState.currentChannel) return false;
             const result = await PlexiAPI.unpinMessage(AppState.currentChannel.id, messageId);
-            if (result.error) {
+            if (result?.error) {
                 if (typeof showToast === 'function') window.showToast("Failed to unpin message: " + result.error.message, "error");
-                return;
+                return false;
             }
             const messages = AppState.messages[AppState.currentChannel.id] || [];
             const message = messages.find((m) => String(m.id) === String(messageId));
             if (message) message.pinned = false;
             if (typeof showToast === 'function') window.showToast("Message unpinned", "success");
+            // Callers that paint from local pin state (the pinned-messages
+            // modal) need an explicit outcome: resolving undefined on both
+            // branches made a failed unpin indistinguishable from success.
+            return true;
         },
 
         async searchMessages(query, opts = {}) {
@@ -470,6 +827,9 @@ window.MessageState = window.MessageState || (function() {
             const scopeChannelId = searchOpts.channelId || AppState.currentChannel?.id || null;
             const scopeServerId = searchOpts.serverId || AppState.currentServer?.id || null;
             const useGlobal = typeof PlexiAPI.searchMessagesGlobal === 'function';
+            // A structured {error} page must reach the caller instead of being
+            // swallowed by the fallback path below.
+            let globalSearchError = null;
             if (useGlobal) {
                 try {
                     const globalParams = { limit: 25 };
@@ -490,7 +850,12 @@ window.MessageState = window.MessageState || (function() {
                     }
                     if (searchOpts.cursor) globalParams.cursor = searchOpts.cursor;
                     const page = await PlexiAPI.searchMessagesGlobal(trimmed, globalParams);
-                    if (page && !page.error) {
+                    if (page && page.error) {
+                        // Record the failure rather than falling through: the old
+                        // path returned [] and the UI rendered "No messages found",
+                        // so a broken search looked like an empty result set.
+                        globalSearchError = page.error;
+                    } else if (page && !page.error) {
                         const results = page.results || page;
                         if (Array.isArray(results) && results.length > 0) return results.slice(0, 25);
                         // If global returned structured page with no results, fall through to local/legacy
@@ -498,6 +863,13 @@ window.MessageState = window.MessageState || (function() {
                     }
                 } catch (e) {
                     console.warn('Global search failed, falling back:', e);
+                }
+                if (globalSearchError) {
+                    const detail = (globalSearchError && globalSearchError.message)
+                        ? globalSearchError.message : String(globalSearchError);
+                    // Throw outside the try/catch above so the message-search UI
+                    // reaches its distinct error branch instead of rendering [].
+                    throw new Error(detail || 'Search failed');
                 }
             }
 
@@ -541,24 +913,51 @@ window.MessageState = window.MessageState || (function() {
             return Array.isArray(result) ? result : (result.results || []);
         },
 
+        // Guard key for a poll vote: scoped to the signed-in account, the
+        // message and poll, and the option(s) themselves (sorted so multi-select
+        // order does not matter). A repeat click on the same option while its
+        // POST/PUT is pending is collapsed; different options stay independent.
+        _pollVoteKey(messageId, pollId, optionIds) {
+            const options = Array.isArray(optionIds)
+                ? optionIds.map(String).sort().join(',')
+                : String(optionIds ?? '');
+            return `${currentMessageAccountScope()}|${String(messageId)}|${String(pollId)}|${options}`;
+        },
+
         async voteOnPoll(messageId, pollId, optionIds) {
-            const result = await PlexiAPI.voteOnPoll(pollId, optionIds);
-            if (result.error) {
-                if (typeof showToast === 'function') window.showToast("Failed to vote: " + result.error.message, "error");
-                return false;
+            const voteKey = this._pollVoteKey(messageId, pollId, optionIds);
+            if (this._voting.has(voteKey)) return;
+            this._voting.add(voteKey);
+            try {
+                const result = await PlexiAPI.voteOnPoll(pollId, optionIds);
+                if (result.error) {
+                    if (typeof showToast === 'function') window.showToast("Failed to vote: " + result.error.message, "error");
+                    return false;
+                }
+                this._applyPollResults(messageId, result);
+                return true;
+            } finally {
+                // Always release, including on a refused or thrown request, so
+                // a retry is never permanently blocked.
+                this._voting.delete(voteKey);
             }
-            this._applyPollResults(messageId, result);
-            return true;
         },
 
         async changePollVote(messageId, pollId, optionIds) {
-            const result = await PlexiAPI.changeVoteOnPoll(pollId, optionIds);
-            if (result.error) {
-                if (typeof showToast === 'function') window.showToast("Failed to change vote: " + result.error.message, "error");
-                return false;
+            const voteKey = this._pollVoteKey(messageId, pollId, optionIds);
+            if (this._voting.has(voteKey)) return;
+            this._voting.add(voteKey);
+            try {
+                const result = await PlexiAPI.changeVoteOnPoll(pollId, optionIds);
+                if (result.error) {
+                    if (typeof showToast === 'function') window.showToast("Failed to change vote: " + result.error.message, "error");
+                    return false;
+                }
+                this._applyPollResults(messageId, result);
+                return true;
+            } finally {
+                this._voting.delete(voteKey);
             }
-            this._applyPollResults(messageId, result);
-            return true;
         },
 
         _applyPollResults(messageId, result) {
@@ -773,6 +1172,9 @@ window.MessageState = window.MessageState || (function() {
                     const known = m.read_by.some(r => String((r && r.id) ?? r) === ackUserId);
                     if (!known) {
                         m.read_by.push({ id: ackUserId, username });
+                        // read_by is mutated in place: drop the memoized
+                        // signature before any repaint reads messageSignature().
+                        invalidateReaderSignature(m.id);
                         m.read_count = Math.max(m.read_count || 0, m.read_by.length);
                         updatedMessages.push(m);
                         stateChanged = true;
@@ -888,7 +1290,16 @@ window.MessageState = window.MessageState || (function() {
             if (String(data.channel_id) !== String(AppState.currentChannel?.id)) return;
             if (String(data.user_id) === String(AppState.currentUser?.id)) return;
             if (!AppState.typingUsers[data.channel_id]) AppState.typingUsers[data.channel_id] = {};
-            const existingEntry = AppState.typingUsers[data.channel_id][data.user_id];
+            const channelTyping = AppState.typingUsers[data.channel_id];
+            // Bound the actor set: a flood of unique user_ids must not grow the
+            // map or the live timer count without limit. Before admitting a
+            // brand-new actor into a full bucket, evict the stalest one. An
+            // existing actor re-announcing merely refreshes its own entry.
+            if (!Object.prototype.hasOwnProperty.call(channelTyping, data.user_id) &&
+                Object.keys(channelTyping).length >= MAX_TYPING_USERS_PER_CHANNEL) {
+                evictOldestTypingActor(channelTyping);
+            }
+            const existingEntry = channelTyping[data.user_id];
             if (existingEntry?.timeoutId) clearTimeout(existingEntry.timeoutId);
             const timeoutId = setTimeout(() => {
                 if (AppState.typingUsers[data.channel_id]?.[data.user_id]) {
@@ -896,7 +1307,7 @@ window.MessageState = window.MessageState || (function() {
                     if (typeof window.updateTypingIndicator === 'function') window.updateTypingIndicator();
                 }
             }, 7000);
-            AppState.typingUsers[data.channel_id][data.user_id] = { username: data.username || "Someone", timestamp: Date.now(), timeoutId };
+            channelTyping[data.user_id] = { username: data.username || "Someone", timestamp: Date.now(), timeoutId };
             if (typeof window.updateTypingIndicator === 'function') window.updateTypingIndicator();
         },
 
@@ -952,6 +1363,10 @@ window.MessageState = window.MessageState || (function() {
             if (channelTyping) {
                 Object.values(channelTyping).forEach(entry => { if (entry.timeoutId) clearTimeout(entry.timeoutId); });
                 delete AppState.typingUsers[channelId];
+                // The indicator is one shared DOM element. Dropping the state
+                // without refreshing leaves the previous channel's typists on
+                // screen until somebody in the new channel sends TYPING_START.
+                if (typeof window.updateTypingIndicator === 'function') window.updateTypingIndicator();
             }
         },
 
@@ -959,6 +1374,9 @@ window.MessageState = window.MessageState || (function() {
             Object.keys(AppState.typingUsers).forEach(id => this.clearTypingStateForChannel(id));
             AppState.typingUsers = {};
             this.stopTypingIndicator();
+            // Account/server switches wipe every map; make sure no typing label
+            // belonging to the previous account is left painted in the DOM.
+            if (typeof window.updateTypingIndicator === 'function') window.updateTypingIndicator();
         },
 
         // Presence updates change a dot class, not the message itself. Apply
@@ -996,8 +1414,16 @@ window.MessageState = window.MessageState || (function() {
             if (!scrollBtn || scrollBtn.classList.contains("hidden")) return;
             AppState.unreadBelowCount = (AppState.unreadBelowCount || 0) + 1;
             const countEl = scrollBtn.querySelector(".new-messages-count");
-            if (countEl && AppState.unreadBelowCount > 0) {
-                countEl.textContent = AppState.unreadBelowCount > 99 ? "99+" : AppState.unreadBelowCount;
+            const count = AppState.unreadBelowCount;
+            if (countEl && count > 0) {
+                countEl.textContent = count > 99 ? "99+" : count;
+                // The button's static aria-label ("Scroll to bottom") masks its subtree,
+                // so the visual count was silent to assistive tech. Name the exact count
+                // on both the live status span and the focusable button, keeping each in
+                // step with the value shown on screen at every count change.
+                const label = `${count} new message${count === 1 ? "" : "s"} below`;
+                countEl.setAttribute("aria-label", label);
+                scrollBtn.setAttribute("aria-label", `Scroll to bottom, ${label}`);
             }
         }
     };

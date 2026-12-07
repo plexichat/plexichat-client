@@ -37,7 +37,7 @@ test('cursor layer shows a named, colored badge at the edited cell', () => {
     const host = window.document.createElement('div');
     window.document.body.appendChild(host);
     const layer = createCursorLayer(host, window.document);
-    assert.equal(host.querySelector('.plexisum-collab-cursors'), layer);
+    assert.ok(host.querySelector('.plexisum-collab-cursors') === layer);
 
     const badge = layer.show({
         userId: 42,

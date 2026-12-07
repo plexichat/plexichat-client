@@ -35,6 +35,9 @@ import * as forwarding from './forwarding.js';
 import * as scheduled from './scheduled.js';
 import * as thread from './thread.js';
 import * as bookmarks from './bookmarks.js';
+import * as channelBookmarks from './channel-bookmarks.js';
+import * as snippets from './snippets.js';
+import * as reminders from './reminders.js';
 import * as lastChat from './last-chat.js';
 import * as transcripts from './transcripts.js';
 import * as webhooks from './webhooks.js';
@@ -50,6 +53,12 @@ import * as health from './health.js';
 import * as artifacts from './artifacts.js';
 import * as search from './search.js';
 import * as features from './features.js';
+
+// Constant guard tables used by the API-base discovery filter below. The
+// filter runs once per candidate; build these once instead of allocating a
+// fresh array literal inside the callback for every candidate.
+const NULLISH_URL_TOKENS = ['null', 'undefined'];
+const SERVER_URL_PROTOCOLS = ['http:', 'https:'];
 
 /**
  * Assemble the flat method surface from every domain module.
@@ -83,6 +92,9 @@ const methods = {
   ...scheduled,
   ...thread,
   ...bookmarks,
+  ...channelBookmarks,
+  ...snippets,
+  ...reminders,
   ...lastChat,
   ...transcripts,
   ...webhooks,
@@ -183,16 +195,17 @@ if (typeof window !== "undefined") {
       window.location.origin,
     ];
     const initialApiUrl = candidates.find((candidate) => {
-      if (typeof candidate !== 'string' || !candidate.trim()) return false;
+      if (typeof candidate !== 'string') return false;
       const value = candidate.trim();
-      if (['null', 'undefined'].includes(value.toLowerCase())) return false;
+      if (!value) return false;
+      if (NULLISH_URL_TOKENS.includes(value.toLowerCase())) return false;
       try {
         // Only accept absolute HTTP(S) server URLs here. Passing a relative
         // value into core.init() would otherwise create malformed bases such
         // as `api/api/v1`; callers that need same-origin use the final origin
         // fallback below.
         const parsed = new URL(value);
-        return ['http:', 'https:'].includes(parsed.protocol) && Boolean(parsed.hostname);
+        return SERVER_URL_PROTOCOLS.includes(parsed.protocol) && Boolean(parsed.hostname);
       } catch {
         return false;
       }

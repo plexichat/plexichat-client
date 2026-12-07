@@ -114,22 +114,25 @@ test('the unit job bounds test-file concurrency by the container CPU budget', ()
 });
 
 test('the slow-test gate judges every report a job publishes', () => {
-    // The invocation is a block scalar that builds its argument lists (e2e is
-    // sharded, so the number of e2e reports is not known when the file is
-    // written), so read the whole block rather than one line.
+    // The gate may run in a push (unit-only) or full (all reports) mode, so it
+    // can contain more than one invocation. The full-mode invocation is the one
+    // that names every heavy test job's ceiling.
     const lines = jobLines(GATE_JOB).map((line) => line.trim());
-    const run = lines.findIndex((line) => line.includes('node scripts/check-slow-tests.cjs'));
-    assert.notEqual(run, -1, 'the performance job does not run the gate');
-    const gate = lines.slice(0, run + 1).join('\n');
+    const runs = lines
+        .map((line, index) => ({ line, index }))
+        .filter(({ line }) => line.includes('node scripts/check-slow-tests.cjs'));
+    assert.notEqual(runs.length, 0, 'the performance job does not run the gate');
+    const gate = lines.join('\n');
 
     // The jobs named with a literal ceiling. e2e is the sharded one: it gets a
     // --job per shard from the loop, because one shard's report cannot speak
-    // for the whole suite.
-    const jobs = [...gate.matchAll(/--job\s+(test:[a-z_]+)=/g)].map((match) => match[1]);
+    // for the whole suite. Deduped because the push-mode command also names
+    // test:unit.
+    const jobs = [...new Set([...gate.matchAll(/--job\s+(test:[a-z_]+)=/g)].map((match) => match[1]))];
     assert.deepEqual(
         jobs,
         ['test:unit', 'test:formula_parity', 'test:bench'],
-        'the gate must hand every test job its own ceiling, in report order',
+        'the gate must hand every test job its own ceiling in the full-mode run, in report order',
     );
     assert.match(
         gate,

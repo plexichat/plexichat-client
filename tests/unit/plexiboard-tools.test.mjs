@@ -65,6 +65,7 @@ test('renderToolPalette renders active state and fires onSelect', () => {
 
 test('renderToolPalette disables every button when requested', () => {
     const palette = renderToolPalette({ disabled: true, onSelect: () => { throw new Error('no'); } });
+    assert.equal(palette.querySelectorAll('button').length, 8, 'disabled palette still renders all eight tool buttons');
     assert.ok([...palette.querySelectorAll('button')].every((button) => button.disabled));
 });
 

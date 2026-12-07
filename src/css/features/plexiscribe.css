@@ -42,9 +42,11 @@
   min-width: 0;
 }
 
+/* Title glyphs are ink, not fills: --accent is the pale fill token and
+   drops below the 3:1 non-text floor on the light theme's header. */
 .plexiscribe-title-wrap i {
   font-size: var(--text-xl);
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .plexiscribe-title-wrap h2 {
@@ -72,15 +74,24 @@
   user-select: none;
 }
 
+/* The five labelled tabs are wider than the phone-width modal, whose content
+   clips overflow. Let the strip scroll horizontally (the same pattern as the
+   PlexiSum and PlexiStash command ribbons) and keep each tab at its full
+   labelled width, so References / Review stay reachable instead of clipped.
+   Geometry only: no colours, type sizes or theme tokens are changed. */
 .plexiscribe-ribbon-tabs {
   display: flex;
   gap: 0;
   padding: 0 12px;
   border-bottom: 1px solid var(--border-strong);
   background: #0f1520;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
 }
 
 .plexiscribe-ribbon-tab {
+  flex: 0 0 auto;
   padding: 6px 16px;
   font-size: var(--text-xs);
   font-weight: 500;
@@ -98,9 +109,22 @@
   background: rgb(255, 255, 255, 0.04);
 }
 
+/* Keyboard focus for the ribbon tablist. wireRibbonActions() in
+   plexiscribe/toolbar/actions.js gives each tab `role="tab"` and a roving
+   tabindex, while the `:hover` rule above is the pointer-only cue. This file
+   had no component-level `:focus-visible` rule for the tabs. Draw the shared
+   `--focus-ring` token as a box-shadow so the tab keeps its geometry; no
+   `!important` outline is declared here, so the global forced-colors
+   `:focus-visible { outline: 2px solid CanvasText !important }` still wins. */
+.plexiscribe-ribbon-tab:focus-visible {
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+
 .plexiscribe-ribbon-tab.active {
   color: var(--accent);
   border-bottom-color: var(--accent);
+  font-weight: 700;
 }
 
 .plexiscribe-ribbon-panels {
@@ -171,7 +195,7 @@
 
 .ribbon-btn:hover {
   background: rgb(255, 255, 255, 0.06);
-  border-color: rgb(255, 255, 255, 0.1);
+  border-color: var(--border-subtle);
 }
 
 .ribbon-btn:active {
@@ -181,7 +205,7 @@
 .ribbon-btn.active {
   background: rgb(99, 102, 241, 0.15);
   border-color: rgb(99, 102, 241, 0.3);
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .ribbon-btn i {
@@ -341,6 +365,7 @@
    therefore be dark. */
 .plexiscribe-editor {
   width: 100%;
+  box-sizing: border-box;
   max-width: 210mm;
   min-height: 297mm;
   padding: 25.4mm 30mm;
@@ -349,7 +374,7 @@
   border-radius: 4px;
   box-shadow: 0 2px 16px rgb(0, 0, 0, 0.35), 0 1px 4px rgb(0, 0, 0, 0.25);
   color: var(--bg-tertiary);
-  font-family: Inter, system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans);
   font-size: 12pt;
   line-height: 1.6;
   outline: none;
@@ -359,6 +384,15 @@
 
 .plexiscribe-editor:focus {
   border-color: var(--ring, #10b981);
+}
+
+/* The page-sized contenteditable is Tab-focusable. Its base rule strips the
+   outline, and the border-colour change above is a colour-only cue shared by
+   mouse focus. Draw a real inset ring for keyboard focus; inset keeps it
+   inside the page box and does not replace the paper's elevation shadow. */
+.plexiscribe-editor:focus-visible {
+  outline: 2px solid var(--ring, #10b981);
+  outline-offset: -2px;
 }
 
 .plexiscribe-editor h1 {
@@ -430,11 +464,17 @@
   overflow-x: auto;
 }
 
+/* Inline code used --border as its chip surface, but --border is a hairline
+   token tuned 5-9 lightness points from --bg-tertiary in every theme, so the
+   --bg-tertiary ink sat at 1.06-1.29:1 on its own chip (below AA, effectively
+   invisible). Mirror the sibling <pre> above: --bg-tertiary ink on the
+   --text-primary surface clears 10.36-16.43:1 in every theme, and the
+   `pre code` reset below keeps block code on that same pair. */
 .plexiscribe-editor code {
   font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
   font-size: 0.9em;
   padding: 0 4px;
-  background: var(--border);
+  background: var(--text-primary);
   color: var(--bg-tertiary);
   border-radius: 3px;
 }
@@ -532,6 +572,42 @@
   border-radius: 2px;
 }
 
+/* ---- Inline equations -------------------------------------------------- */
+
+/* renderEquation()/equationTokenHtml() insert contenteditable=false
+   .plexiscribe-equation spans into the paper-white editor page, carrying
+   .plexiscribe-equation-frac / .plexiscribe-equation-sqrt helpers. None of
+   those classes had a CSS rule anywhere in the tree, so a fraction painted
+   its numerator directly against its denominator with no bar, and a radical's
+   radicand ran into the surrounding body text. Stack the parts and draw the
+   conventional bars with the editor's existing ink token. */
+.plexiscribe-editor .plexiscribe-equation {
+  display: inline-block;
+  color: var(--bg-tertiary);
+  line-height: 1.2;
+}
+
+.plexiscribe-editor .plexiscribe-equation-frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+}
+
+.plexiscribe-editor .plexiscribe-equation-frac .num {
+  padding: 0 2px;
+  border-bottom: 1px solid var(--bg-tertiary);
+}
+
+.plexiscribe-editor .plexiscribe-equation-frac .den {
+  padding: 0 2px;
+}
+
+.plexiscribe-editor .plexiscribe-equation-sqrt .rad {
+  padding: 0 2px;
+  border-top: 1px solid var(--bg-tertiary);
+}
+
 .plexiscribe-editor[contenteditable="false"] {
   opacity: 0.85;
   cursor: default;
@@ -541,7 +617,18 @@
 .plexiscribe-statusbar {
   display: flex;
   align-items: center;
-  gap: 16px;
+
+  /* WCAG 1.4.10 reflow: updateStatusBar() mounts six icon+label
+     segments (words, chars, page, language, save state, zoom)
+     in this one row. With a fixed 16px gap and no wrapping the
+     row over-constrains in the narrow artifact panel, shrinking
+     the segments until their labels wrap inside each one and
+     break the single-line alignment. Let segments wrap onto
+     token-spaced rows while keeping one row whenever they fit.
+     Geometry only: colours, sizes, padding and segment set are
+     unchanged. */
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-md);
   padding: 4px 16px;
   border-top: 1px solid var(--border-strong);
   background: var(--bg-secondary);
@@ -554,6 +641,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  white-space: nowrap;
 }
 
 .plexiscribe-statusbar i {
@@ -586,6 +674,15 @@
   display: flex;
   align-items: center;
   gap: 6px;
+
+  /* The modal shell clips its content (overflow: hidden) and this bar mounts
+     two 160px inputs, a count and seven controls in one nowrap flex row. At a
+     320px viewport the row was wider than the clipped modal, so Replace All
+     and Close ran off the right edge (WCAG 1.4.10 reflow). Let the controls
+     wrap onto token-spaced rows while keeping the single-row layout when they
+     fit; the input sizes, action set and every colour token are unchanged. */
+  flex-wrap: wrap;
+  row-gap: var(--space-xs);
   padding: 6px 12px;
   background: var(--bg-tertiary);
   border-bottom: 1px solid var(--border-strong);
@@ -641,7 +738,7 @@
   background: var(--bg-secondary);
   border: 1px solid var(--border-strong);
   border-radius: 8px;
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+  box-shadow: var(--shadow-menu);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -662,6 +759,22 @@
 
 .plexiscribe-table-menu button:hover {
   background: rgb(99 102 241 / 0.2);
+}
+
+/* `appearance: none`, `border: 0` and a transparent fill strip the native
+   button chrome (and its focus ring); the hover wash is a colour-only cue
+   shared with pointer input. Give keyboard focus a token-backed ring like the
+   other borderless buttons, and keep it visible in forced-colors where author
+   colours collapse to the system palette. */
+.plexiscribe-table-menu button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+@media (forced-colors: active) {
+  .plexiscribe-table-menu button:focus-visible {
+    outline: 2px solid CanvasText;
+  }
 }
 
 /* Page-number field marker in the header/footer dialogs. */
@@ -728,10 +841,10 @@
   border-bottom: 1px solid var(--border-color, var(--bg-tertiary));
 }
 
-.plexiscribe-history-head h4 {
+.plexiscribe-history-head h3 {
   margin: 0;
   font-size: var(--text-sm);
-  color: var(--text-primary, var(--text-primary));
+  color: var(--text-primary);
 }
 
 .plexiscribe-history-list {
@@ -744,7 +857,7 @@
   padding: 20px 8px;
   text-align: center;
   font-size: 0.8125rem;
-  color: var(--text-muted, var(--text-muted));
+  color: var(--text-muted);
 }
 
 .plexiscribe-history-row {
@@ -778,6 +891,19 @@
 .plexiscribe-history-actor {
   font-size: var(--text-2xs);
   color: var(--text-muted, var(--text-muted));
+
+  /* WCAG 1.4.10: `version.actor` is server-controlled and may arrive as a
+     single unbreakable token. This bare block child of the shrinkable
+     `.plexiscribe-history-meta` column had no line/clip rule, so a long actor
+     painted out of the column and over the sibling Preview/Restore buttons at
+     the 320px CSS width produced by 400% zoom (the panel is `overflow: hidden`,
+     so the tail was clipped with no way to scroll to the actions). Give it the
+     same single-line ellipsis as `.plexiscribe-history-label` above. Geometry
+     only -- colours, type, spacing and the element set are untouched. */
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ==================== Comments panel ==================== */
@@ -793,7 +919,14 @@
   border: 1px solid var(--bg-tertiary);
   border-radius: 12px;
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
-  z-index: 999;
+
+  /* renderComments() appends this panel to <body>, not inside the editor
+     modal, so its z-index competes at the root against .modal
+     (var(--z-modal) = 1000). The old bare 999 sat one step UNDER the modal:
+     the panel painted beneath the editor's backdrop and could not be read
+     or clicked. Sit just above the modal layer (below --z-context-menu)
+     so menus/tooltips launched from the panel still win over it. */
+  z-index: calc(var(--z-modal, 1000) + 10);
   overflow: hidden;
 }
 
@@ -805,7 +938,7 @@
   border-bottom: 1px solid var(--bg-tertiary);
 }
 
-.plexiscribe-comments-head h4 {
+.plexiscribe-comments-head h3 {
   margin: 0;
   font-size: var(--text-sm);
   color: var(--text-primary, var(--text-primary));
@@ -813,6 +946,13 @@
 
 .plexiscribe-comments-list {
   overflow-y: auto;
+
+  /* Reserve the global 6px scrollbar gutter up front. This is the
+     fixed-height comment-thread / reply scroll viewport; without a
+     stable gutter the bar pops in on first overflow and reflows every
+     comment row and reply action by 6px on classic-scrollbar platforms,
+     and encroaches on the padded right edge on overlay platforms. */
+  scrollbar-gutter: stable;
   padding: 8px;
 }
 
@@ -821,7 +961,7 @@
   padding: 20px 8px;
   text-align: center;
   font-size: 0.8125rem;
-  color: var(--text-muted, var(--text-muted));
+  color: var(--text-muted);
 }
 
 .plexiscribe-comment-row {
@@ -846,9 +986,28 @@
   color: var(--text-primary, var(--text-primary));
 }
 
+/* WCAG 1.4.10: the comments-panel meta row is a flex line of the
+   server-supplied author name (.plexiscribe-comment-author, from
+   artifact.payload.comments[].author_name) followed by the timestamp.
+   author_name is typically one unbreakable token; as a flex child with the
+   default min-width:auto it fixed the row's min-content width, so at the
+   320px CSS width produced by 400% zoom a long name widened the row and
+   pushed the timestamp out of the fixed-width panel. Let the name shrink
+   and ellipsize, and stop the timestamp from shrinking out. Geometry only
+   -- colours, type and spacing tokens are untouched. The reply-author span
+   shares the base class but is not a flex child, so the guard is scoped to
+   the meta row only and reply wrapping is unchanged. */
+.plexiscribe-comment-meta .plexiscribe-comment-author {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .plexiscribe-comment-time {
   font-size: var(--text-2xs);
   color: var(--text-muted, var(--text-muted));
+  flex-shrink: 0;
 }
 
 .plexiscribe-comment-body {
@@ -876,7 +1035,7 @@
   max-height: 60vh;
   overflow-y: auto;
   padding: 12px;
-  border: 1px solid var(--border-subtle, rgb(255 255 255 / 0.08));
+  border: 1px solid var(--border-subtle);
   border-radius: 10px;
   background: var(--surface-1, #1c1c24);
   color: var(--text-primary, var(--text-primary));
@@ -897,7 +1056,7 @@
 .plexiscribe-symbol-cat {
   font-size: var(--text-xs);
   font-weight: 600;
-  color: var(--text-muted, var(--text-muted));
+  color: var(--text-muted);
   margin: 10px 0 4px;
 }
 
@@ -927,7 +1086,7 @@
   box-sizing: border-box;
   padding: 6px 8px;
   margin-bottom: 8px;
-  border: 1px solid var(--border-subtle, rgb(255 255 255 / 0.1));
+  border: 1px solid var(--border-subtle);
   border-radius: 6px;
   background: rgb(0 0 0 / 0.25);
   color: var(--text-primary, var(--text-primary));
@@ -949,7 +1108,7 @@
   flex-direction: column;
   gap: 4px;
   padding: 6px 0;
-  border-top: 1px solid var(--border-subtle, rgb(255 255 255 / 0.06));
+  border-top: 1px solid var(--border-subtle);
 }
 
 .plexiscribe-spell-word {
@@ -1033,7 +1192,7 @@
 /* ---- Table of contents ---- */
 
 .plexiscribe-toc {
-  border: 1px solid var(--border-subtle, rgb(255 255 255 / 0.1));
+  border: 1px solid var(--border-subtle);
   border-radius: 8px;
   padding: 12px 16px;
   margin: 12px 0;
@@ -1064,7 +1223,7 @@
   width: 100%;
   box-sizing: border-box;
   padding: 8px;
-  border: 1px solid var(--border-subtle, rgb(255 255 255 / 0.1));
+  border: 1px solid var(--border-subtle);
   border-radius: 6px;
   background: rgb(0 0 0 / 0.25);
   color: var(--text-primary, var(--text-primary));
@@ -1097,6 +1256,7 @@
   border-left: 2px solid rgb(99 102 241 / 0.6);
   background: rgb(255 255 255 / 0.03);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .plexiscribe-mailmerge-preview-label {
@@ -1143,7 +1303,6 @@
   vertical-align: super;
   color: var(--accent);
   cursor: pointer;
-  user-select: none;
   margin: 0 1px;
 }
 
@@ -1211,7 +1370,7 @@
   border-bottom: 1px solid transparent;
   transition: border-color 0.15s ease;
   white-space: pre-wrap;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .plexiscribe-note-item-body:focus {
@@ -1332,7 +1491,7 @@
 }
 
 .plexiscribe-form-input:focus {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -1415,10 +1574,17 @@
   z-index: 2;
 }
 
-.plexiscribe-margin-handle:hover,
-.plexiscribe-margin-handle:focus-visible {
+.plexiscribe-margin-handle:hover {
   background: rgb(99 102 241 / 0.55);
   outline: none;
+}
+
+/* A stronger background tint alone is a colour cue identical to hover, so
+   keyboard focus needs a real ring. Draw it inset: the ruler clips overflow. */
+.plexiscribe-margin-handle:focus-visible {
+  background: rgb(99 102 241 / 0.55);
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
 }
 
 .plexiscribe-margin-handle::after {
@@ -1464,7 +1630,7 @@
   border-bottom: 1px solid var(--border-strong);
 }
 
-.plexiscribe-outline-head h4 {
+.plexiscribe-outline-head h3 {
   margin: 0;
   font-size: 0.85rem;
   font-weight: 600;
@@ -1492,8 +1658,15 @@
   background: rgb(99 102 241 / 0.14);
 }
 
+/* WCAG 1.4.1 - the active outline row shared the exact hover fill, so the
+   current heading was marked by hue alone. Add an inset left bar (a shape
+   cue) while leaving every colour token and the hover state untouched. */
+.plexiscribe-outline-list .plexiscribe-toc-row.active {
+  box-shadow: inset 3px 0 0 var(--accent, #6366f1);
+}
+
 .plexiscribe-outline-list .plexiscribe-toc-row.active a {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .plexiscribe-outline-nav {
@@ -1515,9 +1688,23 @@
 }
 
 .plexiscribe-findbar .find-option[aria-pressed="true"] {
-  color: var(--accent);
+  color: var(--accent-ink);
   border-color: var(--accent);
   background: rgb(99 102 241 / 0.14);
+}
+
+/* Windows High Contrast / `forced-colors: active`: the pressed find option is
+   marked only with author colours (an accent colour/border plus a translucent
+   background). forced-colors collapses author colours to the system palette,
+   so the pressed option becomes visually identical to its siblings. Redraw it
+   with the Highlight / HighlightText system colours plus a CanvasText edge,
+   leaving the normal theme untouched. */
+@media (forced-colors: active) {
+  .plexiscribe-findbar .find-option[aria-pressed="true"] {
+    background: Highlight;
+    border: 2px solid CanvasText;
+    color: HighlightText;
+  }
 }
 
 .plexiscribe-editor mark.plexiscribe-find-highlight {
@@ -1537,6 +1724,13 @@
   right: 0;
   bottom: 0;
   width: 280px;
+
+  /* Right-anchored at `right: 0` with a fixed 280px width and no left
+     edge; this panel is appended to the editor's parent (or <body>), so a
+     viewport narrower than 280px pushes its left edge off-screen and its
+     proofing controls are unreachable. Cap to the viewport minus the usual
+     16px gutters (WCAG 1.4.10 reflow). */
+  max-width: calc(100vw - 16px);
   z-index: 6;
   display: flex;
   flex-direction: column;
@@ -1553,7 +1747,7 @@
   border-bottom: 1px solid var(--border-strong);
 }
 
-.plexiscribe-proof-head h4 {
+.plexiscribe-proof-head h3 {
   margin: 0;
   font-size: 0.85rem;
   font-weight: 600;
@@ -1625,7 +1819,7 @@
 /* ==================== Comment threads ================================== */
 .plexiscribe-comment-thread {
   padding: 8px 6px;
-  border-bottom: 1px solid var(--border-subtle, rgb(255 255 255 / 0.08));
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .plexiscribe-comment-thread.resolved {
@@ -1739,6 +1933,20 @@
   background: rgb(100, 116, 139, 0.25);
 }
 
+/* ---- Open comment markers ---------------------------------------------
+   attachCommentAnchors() in comment-nav.js appends `.open` to the count
+   badge whenever a block still has unresolved threads. Only the neutral
+   base and the `.resolved` variant had CSS rules, so an open marker painted
+   exactly like an unclassified badge - no distinct ink or weight cue
+   (WCAG 1.4.1). Give the open state the same accent-ink-on-tint treatment
+   used by other pressed/active chips in this file, plus a bold weight, so
+   live threads read clearly and stay distinct from resolved ones. */
+.plexiscribe-editor mark.plexiscribe-comment-marker.open {
+  background: rgb(99 102 241 / 0.32);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
 .plexiscribe-editor [data-block-id].plexiscribe-has-comments {
   border-left: 3px solid rgb(99, 102, 241, 0.6);
   padding-left: 6px;
@@ -1746,6 +1954,14 @@
 
 .plexiscribe-editor [data-block-id].plexiscribe-anchor-active {
   background: rgb(99, 102, 241, 0.12);
+
+  /* WCAG 1.4.1 - the active comment anchor was marked only by a faint author
+     background tint. Every commented block already shares the same
+     `.plexiscribe-has-comments` left border, so in greyscale the block
+     owning the focused thread looked identical to its siblings. Inset a
+     solid accent bar on the active block as a shape cue; every original
+     colour token is left untouched. */
+  box-shadow: inset 3px 0 0 var(--accent, #6366f1);
 }
 
 /* ==================== Track-changes review ============================= */
@@ -1755,6 +1971,13 @@
   top: 0;
   bottom: 0;
   width: 300px;
+
+  /* Right-anchored at `right: 0` with a fixed 300px width and no left
+     edge; this panel is appended to <body>, so a viewport narrower than
+     300px pushes its left edge off-screen and its review rows are
+     unreachable. Cap to the viewport minus the usual 16px gutters
+     (WCAG 1.4.10 reflow). */
+  max-width: calc(100vw - 16px);
   z-index: 6;
   display: flex;
   flex-direction: column;
@@ -1771,7 +1994,7 @@
   border-bottom: 1px solid var(--border-strong);
 }
 
-.plexiscribe-review-head h4 {
+.plexiscribe-review-head h3 {
   margin: 0;
   font-size: 0.85rem;
   font-weight: 600;
@@ -1794,7 +2017,7 @@
   align-items: flex-start;
   gap: 6px;
   padding: 8px 2px;
-  border-bottom: 1px solid var(--border-subtle, rgb(255 255 255 / 0.08));
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .plexiscribe-review-badge {

@@ -9,6 +9,39 @@ import { handlePresenceSubmit } from './profile/status.js';
 import { showPasswordModal } from './profile/edit.js';
 import { copyUserId } from './profile/status.js';
 import { setup2FAListeners } from './security/twofa.js';
+import {
+  isSlotDirty,
+  mayDiscard,
+  clearBaseline,
+} from './edit-modal-dirty.js';
+import { closeModal } from '../ui/modal.js';
+
+/**
+ * Close a modal, but not before warning about unsaved edits in the profile edit
+ * modal. A confirmed discard (or a clean form) clears the baselines; a cancelled
+ * warning leaves the modal open so the typed text is preserved.
+ */
+function requestCloseModal(modal) {
+  if (!modal) return;
+  if (modal.id === 'edit-modal') {
+    const dirty = isSlotDirty('edit-modal-input', document.getElementById('edit-input')?.value)
+      || isSlotDirty('edit-modal-password', document.getElementById('current-password')?.value);
+    if (!mayDiscard(dirty, (message) => window.confirm(message))) return;
+    clearBaseline('edit-modal-input');
+    clearBaseline('edit-modal-password');
+  }
+  // The Edit dialog must hand focus back to its opener instead of leaving
+  // keyboard users on <body>. Other settings modals keep their toggle.
+  if (modal.id === 'edit-modal') {
+    // Hide the dialog element we were handed directly: the generic close
+    // helper looks it up by document id and is a no-op if that lookup fails,
+    // which would leave a confirmed/clean dismissal visibly open.
+    modal.classList.add('hidden');
+    closeModal('edit-modal');
+    return;
+  }
+  modal.classList.add('hidden');
+}
 
 /**
  * Sets up all form handlers
@@ -41,13 +74,13 @@ export function setupForms() {
 
     document.querySelectorAll('[data-close]').forEach(btn => {
         btn.addEventListener('click', () => {
-            btn.closest('.modal')?.classList.add('hidden');
+            requestCloseModal(btn.closest('.modal'));
         });
     });
 
     document.querySelectorAll('.modal-overlay').forEach(overlay => {
         overlay.addEventListener('click', () => {
-            overlay.closest('.modal')?.classList.add('hidden');
+            requestCloseModal(overlay.closest('.modal'));
         });
     });
 

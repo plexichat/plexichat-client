@@ -34,6 +34,10 @@ test('a hostile ICE list is reduced to well-formed STUN/TURN entries', () => {
   assert.ok(flat.includes('turn:turn.example.org:3478?transport=udp'));
   assert.ok(!flat.some((u) => /^https?:/.test(u)), 'http(s) URL was not dropped');
   assert.ok(!flat.some((u) => /^javascript:/.test(u)), 'javascript: URL was not dropped');
+  // Exact non-vacuity guard for the .every below: of the six hostile entries
+  // only the stun entry, the turn entry (its https URL dropped), and the
+  // authenticated turn entry survive; javascript:, non-string, and null drop.
+  assert.equal(vm.iceServers.length, 3, 'exactly the three well-formed entries survive');
   assert.ok(vm.iceServers.every((s) => typeof s.urls === 'string' || Array.isArray(s.urls)));
 });
 

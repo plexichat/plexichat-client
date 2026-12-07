@@ -20,6 +20,36 @@ document.addEventListener("DOMContentLoaded", function () {
         document.body.appendChild(overlay);
     }
 
+    /**
+     * The hamburger trigger sits outside the settings sidebar in DOM order, so
+     * opening the drawer left focus on the button and keyboard users had to Tab
+     * the whole settings page before reaching the nav links or any dismiss
+     * control. Focus the sidebar's first visible control on every open path,
+     * falling back to the sidebar itself (already a tabindex=0 scroll region).
+     */
+    function focusSidebarOnOpen(panel) {
+        if (!panel) return;
+        var selector = [
+            'a[href]',
+            'button:not([disabled])',
+            'input:not([disabled])',
+            'select:not([disabled])',
+            'textarea:not([disabled])',
+            '[tabindex]:not([tabindex="-1"])',
+        ].join(', ');
+        var first = Array.from(panel.querySelectorAll(selector)).find(function (el) {
+            return !el.hasAttribute('hidden')
+                && !el.classList.contains('hidden')
+                && el.getAttribute('aria-hidden') !== 'true';
+        });
+        if (first && typeof first.focus === 'function') {
+            first.focus();
+            return;
+        }
+        if (!panel.hasAttribute('tabindex')) panel.setAttribute('tabindex', '-1');
+        if (typeof panel.focus === 'function') panel.focus();
+    }
+
     function toggleSidebar() {
         var isOpen = sidebar.classList.contains("open");
         if (isOpen) {
@@ -28,6 +58,9 @@ document.addEventListener("DOMContentLoaded", function () {
         } else {
             sidebar.classList.add("open");
             overlay.classList.add("active");
+            // Move focus off the trigger into the freshly opened drawer so
+            // keyboard users can reach the settings nav and dismiss it.
+            focusSidebarOnOpen(sidebar);
         }
     }
 

@@ -76,6 +76,8 @@ test('renderBulkProgress exposes a progressbar, live status and retry CTA', () =
         onRetry: () => { retried += 1; },
     });
     const bar = panel.querySelector('[role="progressbar"]');
+    assert.equal(bar.getAttribute('aria-label'), 'Bulk operation progress');
+    assert.equal(bar.getAttribute('aria-valuetext'), '2 of 4 processed');
     assert.equal(bar.getAttribute('aria-valuenow'), '2');
     assert.equal(bar.getAttribute('aria-valuemax'), '4');
     assert.equal(panel.querySelector('[aria-live]').getAttribute('role'), 'status');

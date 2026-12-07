@@ -77,9 +77,9 @@ test('context menu is keyboard navigable', () => {
     const menu = document.querySelector('.plexisum-context-menu');
     assert.ok(menu);
     assert.equal(menu.getAttribute('role'), 'menu');
-    assert.equal(document.activeElement, menuButton('First'));
+    assert.ok(document.activeElement === menuButton('First'));
     keyOnMenu('ArrowDown');
-    assert.equal(document.activeElement, menuButton('Second'));
+    assert.ok(document.activeElement === menuButton('Second'));
     keyOnMenu('Enter');
     assert.equal(called, 'second');
     assert.equal(document.querySelector('.plexisum-context-menu'), null);

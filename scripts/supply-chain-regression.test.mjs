@@ -167,6 +167,23 @@ test('an unlocked npm install is rejected', () => {
     assert.match(result.stderr, /use 'npm ci'/);
 });
 
+test('an npm i shorthand install is rejected', () => {
+    const dir = fixture({
+        '.gitlab-ci.yml': [
+            'stages:',
+            '  - test',
+            'install:',
+            '  stage: test',
+            '  script:',
+            '    - npm i evil-package',
+            '',
+        ].join('\n'),
+    });
+    const result = run(SCRIPTS.checksums, ['--root', dir]);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /CI uses 'npm i evil-package'; use 'npm ci'/);
+});
+
 test('a checksum sidecar mismatch is rejected on direct verification', () => {
     const dir = fixture({
         'artifact.bin': 'good bytes',

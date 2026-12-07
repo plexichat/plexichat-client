@@ -1,12 +1,29 @@
 import './api';
 import { readSessionStorage, readStorage, removeSessionStorage, removeStorage, writeSessionStorage } from './storage.js';
 import { resolveSafeNavigationTarget, prepareFetch } from './api/url-safety.js';
+import { isValidBootServerUrl } from './app/boot-config.js';
 
 // Provider allow-list (M5): `provider` arrives from URL params and used to
 // be spliced straight into the callback fetch URL, so ?provider=../../admin
 // made the browser fetch an arbitrary same-origin path. Restrict to the
 // providers the server actually implements.
 const OAUTH_PROVIDERS = new Set(['google', 'github', 'gitlab', 'microsoft']);
+
+/**
+ * A failed / denied / expired OAuth flow must surface an announced,
+ * actionable error instead of a blank page or a silent redirect. Assigning
+ * role=alert announces the failure assertively; focus() moves keyboard and
+ * screen-reader users onto the message so they can act on it before the page
+ * navigates away.
+ * @param {HTMLElement|null} statusEl
+ * @param {string} message
+ */
+function showOAuthError(statusEl, message) {
+    if (!statusEl) return;
+    statusEl.textContent = message;
+    statusEl.setAttribute('role', 'alert');
+    statusEl.focus();
+}
 
 /**
  * `resolveSafeNavigationTarget()` returns a normalized *path*, which is safe
@@ -41,16 +58,41 @@ document.addEventListener('DOMContentLoaded', async () => {
     const rawRedirectUri = params.get('redirect_uri') || readStorage('plexichat_oauth_redirect_uri');
     const redirectUri = safeOAuthRedirectUri(resolveSafeNavigationTarget(rawRedirectUri))
         || window.location.origin + '/oauth-callback.html';
+
+    // The authorization code, state and redirect hint arrived in the query
+    // string. They are single-use credentials: left in the address bar they
+    // persist in browser history and become the Referer of the navigation to
+    // /app.html below. Every value needed downstream has been captured into
+    // locals (or storage) above, so strip the query from history now, before
+    // any await or navigation.
+    if (window.history && typeof window.history.replaceState === "function") {
+        window.history.replaceState(null, "", window.location.origin + window.location.pathname);
+    }
     const statusEl = document.getElementById('oauth-status');
 
     if (!code || !state || !provider || !OAUTH_PROVIDERS.has(String(provider).toLowerCase())) {
-        if (statusEl) statusEl.textContent = 'OAuth error: unknown or missing provider.';
+        showOAuthError(statusEl, 'OAuth error: unknown or missing provider.');
         setTimeout(() => { window.location.href = '/index.html'; }, 3000);
         return;
     }
     const safeProvider = String(provider).toLowerCase();
 
-    const apiUrl = (window.PLEXICHAT_CONFIG?.serverUrl || '').trim() || window.PLEXICHAT_DEFAULT_SERVER || readStorage('plexichat_server_url') || readStorage('plexichat_server_address') || '';
+    // The config/stored sources are untrusted: this address becomes the target
+    // of a POST whose body carries the OAuth authorization code and the PKCE
+    // verifier. A tampered config or a poisoned stored value could otherwise
+    // make prepareFetch accept an uncredentialed cross-origin target and ship
+    // both to an attacker origin. Validate every candidate with the same gate
+    // init.js applies to the API base before any of them is used.
+    const serverCandidates = [
+        window.PLEXICHAT_CONFIG?.serverUrl,
+        window.PLEXICHAT_DEFAULT_SERVER,
+        readStorage('plexichat_server_url'),
+        readStorage('plexichat_server_address'),
+        window.location.origin,
+    ];
+    const apiUrl = serverCandidates
+        .filter((candidate) => isValidBootServerUrl(candidate))
+        .map((candidate) => String(candidate).trim())[0] || '';
     if (window.PlexiAPI) {
         window.PlexiAPI.init(apiUrl, null);
     }
@@ -63,7 +105,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             { credentials: 'include', headers: oauthHeaders },
         );
         if (!prepared) {
-            if (statusEl) statusEl.textContent = 'Sign-in failed: unsafe server address.';
+            showOAuthError(statusEl, 'Sign-in failed: unsafe server address.');
             setTimeout(() => { window.location.href = '/index.html'; }, 3000);
             return;
         }
@@ -87,7 +129,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         removeSessionStorage('plexichat_oauth_code_verifier');
 
         if (result.error) {
-            if (statusEl) statusEl.textContent = 'Sign-in failed: ' + (result.error.message || 'Unknown error');
+            showOAuthError(statusEl, 'Sign-in failed: ' + (result.error.message || 'Unknown error'));
             setTimeout(() => { window.location.href = '/index.html'; }, 3000);
             return;
         }
@@ -102,7 +144,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 // cannot finish the 2FA step, so do not navigate away.
                 const parked = writeSessionStorage('plexichat_oauth_challenge_token', result.challenge_token);
                 if (!parked) {
-                    if (statusEl) statusEl.textContent = 'Sign-in failed: unable to keep the 2FA challenge.';
+                    showOAuthError(statusEl, 'Sign-in failed: unable to keep the 2FA challenge.');
                     return;
                 }
             }
@@ -126,7 +168,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         window.location.href = '/app.html';
     } catch (err) {
-        if (statusEl) statusEl.textContent = 'Sign-in failed: ' + err.message;
+        showOAuthError(statusEl, 'Sign-in failed: ' + err.message);
         setTimeout(() => { window.location.href = '/index.html'; }, 3000);
     }
 });

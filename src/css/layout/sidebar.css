@@ -44,6 +44,12 @@
 /* Squircle morphs to a circle on hover — playful, dynamic affordance */
 .server-item:hover {
     border-radius: var(--radius-full);
+
+    /* The squircle corner shape must not survive the morph: a squircle at a
+       50% radius is a superellipse, not a circle. Reset `corner-shape` to its
+       `round` initial value so `--radius-full` yields a true circle on hover
+       (including the theme-next topbar, whose hover rule only changes radius). */
+    corner-shape: round;
     transform: scale(1.06);
     color: var(--text-primary);
     background: var(--surface-active);
@@ -55,9 +61,58 @@
     box-shadow: 0 4px 14px rgb(var(--accent-rgb), 0.3);
 }
 
+/* Windows High Contrast / `forced-colors: active`: the selected server rail
+   tile is marked only by its author accent fill, contrast ink and a
+   box-shadow glow. forced-colors collapses the author fill/ink onto the
+   Canvas / CanvasText pair and strips the shadow, so the active tile becomes
+   visually identical to every inactive tile even though it still carries
+   `.active` and `aria-current="page"` (server-list.js). Redraw the selection
+   with the Highlight / HighlightText system colours; the normal theme is
+   untouched. `background-color` is used instead of the `background` shorthand
+   so a server icon painted as an inline background-image survives. */
+@media (forced-colors: active) {
+    .server-item.active,
+    .server-item[aria-current="page"] {
+        background-color: Highlight;
+        color: HighlightText;
+    }
+}
+
+/* The server rail appends an activity dot to an icon when that server (or
+   Home's DMs) has unread traffic. It had no styling and so rendered as an
+   empty, zero-size block: users could not see which server had new messages.
+   Anchor it to the icon so it sits on the corner without shifting the glyph. */
+.server-item.has-activity {
+    position: relative;
+}
+
+.server-item .activity-dot {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 12px;
+    height: 12px;
+    border-radius: var(--radius-full);
+    background: var(--accent);
+    border: 2px solid var(--bg-primary);
+    pointer-events: none;
+}
+
 .server-item svg {
     width: 24px;
     height: 24px;
+}
+
+/* The Home rail tile's mark is a Phosphor glyph (<i class="ph ph-house"> in
+   renderServerList and the retained app.html tile), not a 24px inline SVG
+   like the other server icons. `.server-item svg` sizes those, but the
+   `home` modifier emitted by the sidebar JS had no rule of its own: the
+   glyph fell back to the tile's body-text metrics (--text-lg, 18px) and sat
+   visibly smaller than every other rail icon. Give just the Home glyph the
+   same icon scale and a single tight line box using existing type tokens. */
+.server-item.home i.ph {
+    font-size: var(--text-2xl);
+    line-height: 1;
 }
 
 .server-item.add-server {
@@ -73,6 +128,31 @@
     transform: scale(1.06);
 }
 
+/* ----- Disabled rail tiles during an in-flight server switch -----------
+   server-list.js marks every `.server-item` `aria-disabled="true"` while a
+   switch is in flight, but the rail had no matching rule: the tiles kept the
+   pointer cursor, the active tile kept its accent fill/shadow and every tile
+   kept the squircle hover lift, so a busy rail still read as clickable. Give
+   the state the same cue as the other disabled tiles (muted token surface and
+   ink, a dashed edge as a non-colour shape cue, not-allowed cursor) and
+   neutralise the hover affordance at higher specificity. No `outline` is
+   declared, so the global :focus-visible ring stays intact on these tab stops.
+   Enabled tiles are untouched. */
+.server-item[aria-disabled="true"],
+.server-item[aria-disabled="true"]:hover {
+    background: var(--bg-tertiary);
+    color: var(--text-muted);
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--sq-lg);
+
+    /* A busy tile keeps its resting squircle even while hovered - the hover
+       reset above must not turn it into a round-cornered square. */
+    corner-shape: var(--corner-smoothing);
+    box-shadow: none;
+    cursor: not-allowed;
+    transform: none;
+}
+
 .server-divider {
     width: 24px;
     height: 1px;
@@ -85,7 +165,7 @@
     width: var(--channel-sidebar-width);
     display: flex;
     flex-direction: column;
-    transition: width 0.3s ease, transform 0.3s ease;
+    transition: width var(--transition-slow), transform var(--transition-slow);
     flex-shrink: 0;
     background: var(--bg-primary);
     border-right: 1px solid var(--border);
@@ -161,7 +241,7 @@
 .sidebar-toggle-btn svg {
     width: 16px;
     height: 16px;
-    transition: transform 0.3s ease;
+    transition: transform var(--transition-slow);
 }
 
 .sidebar-toggle-btn.collapsed {
@@ -234,9 +314,50 @@
     border-left: none;
 }
 
+/* Channel names are rendered in an unclassed <span> (see createChannelItem):
+   without min-width:0 a long name refuses to shrink in the flex row and pushes
+   the unread badge out of the 240px sidebar. Truncate the name with an ellipsis
+   instead — the same pattern .member-name already uses. */
+.channel-item > span:not(.unread-count-badge):not(.channel-muted-badge) {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Per-channel timed-mute indicator (bell-slash + remaining window).
+   Colour alone never carries the state: the badge always includes the
+   remaining label text, and the row aria-label names the mute too. */
+.channel-muted-badge {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.channel-muted-badge i {
+    font-size: var(--text-sm);
+}
+
 .channel-item:hover {
     background: var(--surface-hover);
     color: var(--text-primary);
+}
+
+/* Keyboard focus: `.channel-item` is a focusable custom control (role="button",
+   tabindex="0" set in modules/servers/channels.js) with a `:hover` background
+   cue and `cursor: pointer`, but sidebar.css had no component-level
+   `:focus-visible` rule. Add a token-backed, layout-neutral ring here; the
+   forced-colors block in reset.css restores a CanvasText outline with
+   `!important`, so the indicator survives high-contrast mode. */
+.channel-item:focus-visible {
+    box-shadow: var(--focus-ring);
+    outline: none;
 }
 
 .channel-item.active {
@@ -249,6 +370,30 @@
 .channel-item.active i,
 .channel-item.active svg {
     color: var(--accent-ink);
+}
+
+/* Windows High Contrast / `forced-colors: active`: the selected channel is
+   marked only by an author background (`--surface-selected`) plus a subtle
+   font-weight bump - there is no real border (the base rule sets
+   `border-left: none`). forced-colors collapses author backgrounds to the
+   system Canvas colour, so the active channel looks identical to every other
+   channel and the selection is lost. Redraw it with system colours so it
+   stays distinguishable, leaving the normal theme untouched. The icon gets
+   HighlightText too, otherwise forced-colors forces its `--accent-ink` colour
+   to CanvasText, which is unreadable on the Highlight background. */
+@media (forced-colors: active) {
+    .channel-item.active,
+    .channel-item[aria-current="page"] {
+        background: Highlight;
+        color: HighlightText;
+    }
+
+    .channel-item.active i,
+    .channel-item.active svg,
+    .channel-item[aria-current="page"] i,
+    .channel-item[aria-current="page"] svg {
+        color: HighlightText;
+    }
 }
 
 .channel-item svg {
@@ -270,6 +415,17 @@
 .channel-item.voice-channel.connected {
     color: var(--success);
     background: rgb(var(--good-rgb), 0.1);
+    opacity: 1;
+}
+
+/* A voice join is asynchronous (ICE config fetch + mic permission prompt).
+   _updateVoiceUI() (src/js/voice/media.js) marks the matching sidebar row with
+   `.joining`, but the committed tree had no rule for it: the row stayed at the
+   idle 0.75 opacity, so the sidebar gave no in-progress feedback while the
+   panel showed "Joining...". Mirror the amber in-progress cue used by
+   `.voice-status.joining` in user-panel.css; leave idle/connected untouched. */
+.channel-item.voice-channel.joining {
+    color: var(--warning);
     opacity: 1;
 }
 
@@ -321,6 +477,15 @@
     font-size: 0.8125rem;
     color: var(--text-primary);
     flex: 1;
+
+    /* This name is a `flex: 1` child of the `.voice-channel-participant` row
+       inside the 250px-capped participants popover. Without a zero floor its
+       automatic minimum size pins it to the full min-content width of a long,
+       unbroken username, so it refuses to shrink and overflows the popover
+       instead of ellipsizing. Sibling flex text children (`.channel-item > span`,
+       `.voice-participant-name`) already set `min-width: 0`; match them.
+       Geometry only -- colours, type and spacing are untouched. */
+    min-width: 0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -332,6 +497,30 @@
 
 .voice-channel-participant.speaking .voice-channel-participant-avatar {
     box-shadow: 0 0 0 2px var(--success);
+    position: relative;
+}
+
+/* WCAG 1.4.1 - speaking was signalled only by the green name text and the green
+   avatar ring, so a talking participant was indistinguishable without colour.
+   Overlay a small Phosphor "activity" glyph on the avatar while speaking: a
+   shape cue that survives without colour. Colours and the existing ring are
+   untouched; only the speaking state gains the badge. */
+.voice-channel-participant.speaking .voice-channel-participant-avatar::after {
+    content: "\f230";
+    font-family: Phosphor, sans-serif;
+    position: absolute;
+    right: -3px;
+    bottom: -3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 12px;
+    height: 12px;
+    border-radius: var(--radius-full);
+    background: var(--bg-primary);
+    color: var(--success);
+    font-size: var(--text-2xs);
+    line-height: 1;
 }
 
 /* Voice channel video preview in hover */
@@ -362,12 +551,40 @@
     color: var(--text-muted);
 }
 
+/* Category labels are server-controlled (<span>${category.name}</span> in
+   renderChannelList) and flex items default to min-width:auto. A long name
+   then refuses to shrink in the 240px channel sidebar: it wraps to several
+   lines or forces horizontal overflow, pushing the add-channel button out
+   of the row. Let the label shrink and ellipsize exactly like a channel name. */
+.channel-category > span {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Category names are server-controlled user text. The header keeps its caps
+   treatment for genuine UI labels (the static "Channels" row and the friend
+   section headings); the typed name must render exactly as authored so
+   selection/copy preserves the original case. */
+.channel-category > span.channel-category-name {
+    text-transform: none;
+}
+
 .channel-category .add-channel-btn {
     opacity: 0;
     transition: var(--transition);
 }
 
 .channel-category:hover .add-channel-btn {
+    opacity: 1;
+}
+
+/* Keyboard users tab into the Create Channel button too: keep the hover
+   reveal and add the matching focus reveal so the button (and its
+   focus outline) is never invisible under a focused pointerless row. */
+.channel-category:focus-within .add-channel-btn {
     opacity: 1;
 }
 
@@ -419,6 +636,14 @@
     padding: 20px;
     display: flex;
     flex-direction: column;
+
+    /* The settings shell is fixed-height: `.settings-page` clips overflow and
+       `.settings-container` is 100dvh. The sidebar stacks four nav sections,
+       a divider and Log Out; on a short desktop viewport that column is taller
+       than the shell, so the lower links were clipped with no way to reach
+       them. Let the sidebar scroll its own column (the mobile drawer already
+       does). Geometry and ink are untouched. */
+    overflow-y: auto;
 }
 
 .settings-header {
@@ -452,8 +677,17 @@
     flex-shrink: 0;
 }
 
+/* Six settings sidebar links lead with a Phosphor icon (Documentation plus
+   the five PlexiSuite sections). As a plain block link the glyph and label
+   shared the line-box baseline and only a single authored text space, so the
+   icon sat off-centre and hugged its label while the plain-text links used a
+   roomier rhythm. Make each link a flex row: the whitespace-only text node
+   between icon and label collapses, leaving one --space-sm gap, and both
+   share a centre line. Text-only links keep their exact appearance. */
 .settings-nav a {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
     padding: 8px 12px;
     border-radius: var(--sq-sm);
     corner-shape: var(--corner-smoothing);
@@ -481,6 +715,22 @@
     background: color-mix(in srgb, var(--error) 12%, transparent);
 }
 
+/* Windows High Contrast / `forced-colors: active`: the selected settings
+   section is marked only by an author background (`--surface-selected`) plus
+   a subtle font-weight bump - the active rule has no border, shadow or
+   pseudo-shape. forced-colors collapses author backgrounds to the system
+   Canvas colour, so the active link looks identical to every other link and
+   the current section is lost. Redraw the selection with system colours;
+   normal themes are untouched. navigation.js also sets aria-current="page"
+   on the active link, so that semantic hook is covered too. */
+@media (forced-colors: active) {
+    .settings-nav a.active,
+    .settings-nav a[aria-current="page"] {
+        background: Highlight;
+        color: HighlightText;
+    }
+}
+
 .nav-divider {
     height: 1px;
     background: var(--border);
@@ -491,10 +741,13 @@
     margin-bottom: 20px;
 }
 
-.nav-section h4 {
+.nav-section h4,
+.nav-section .nav-section-heading {
     font-size: var(--text-xs);
     font-weight: 600;
+    line-height: var(--leading-tight);
     color: var(--text-muted);
+    margin: 1.33em 0;
     padding: 8px 12px;
 }
 
@@ -514,7 +767,7 @@
     margin-bottom: 12px;
 }
 
-.server-settings-header h3 {
+.server-settings-header h2 {
     font-size: var(--text-sm);
     font-weight: 600;
     color: var(--text-primary);
@@ -552,6 +805,7 @@
 .server-settings-nav .settings-tab.active {
     background: var(--accent);
     color: var(--color-primary-contrast);
+    box-shadow: inset 3px 0 0 currentcolor;
 }
 
 .server-settings-nav .settings-tab.danger {
@@ -560,6 +814,21 @@
 
 .server-settings-nav .settings-tab.danger:hover {
     background: color-mix(in srgb, var(--error) 12%, transparent);
+}
+
+/* Keyboard focus for the server-settings rail tabs. Each `.settings-tab` is a
+   focusable custom control (role="tab", roving tabindex set in
+   modules/servers/parts/server-settings-tabs.js) with a `cursor: pointer` base
+   and a `:hover` background/ink cue. sidebar.css had no component-level
+   `:focus-visible` rule for these tabs, so the token-backed, layout-neutral
+   ring used by the other button-like controls was missing. `outline: none`
+   overrides the normal-theme global outline at this specificity (this rule
+   follows `.active`, so the ring also wins over its inset box-shadow); the
+   global forced-colors `:focus-visible` rule (!important, CanvasText) in
+   reset.css still wins once box-shadows are stripped. */
+.server-settings-nav .settings-tab:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
 }
 
 .server-settings-nav .settings-divider {
@@ -607,4 +876,30 @@
     height: 22px;
     border-radius: 5px;
     display: block;
+}
+
+/* ==================== Channel list error / retry ==================== */
+
+/* renderChannelList() paints a terminal error panel with only
+   .channel-list-empty .channel-list-error plus a .channel-list-retry button.
+   None of those classes had a rule anywhere in the cascade, so the failure
+   copy and its action rendered as bare browser-default text/controls inside
+   the themed channel sidebar. Lay them out as a token-spaced column with
+   themed error ink so both stay legible and tappable in the narrow rail. */
+.channel-list-error {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    padding: var(--space-md) var(--space-sm);
+    color: var(--error);
+}
+
+.channel-list-error p {
+    margin: 0;
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+}
+
+.channel-list-retry {
+    align-self: flex-start;
 }

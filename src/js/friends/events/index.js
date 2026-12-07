@@ -2,13 +2,33 @@
  * Relationship and presence event handlers
  */
 
+// The local block list is a privacy boundary owned by the user, not by the
+// gateway. A RELATIONSHIP_ADD frame is server-controlled (it can be forged by
+// a compromised gateway or a buggy relay), so a `pending_incoming` event for
+// an id the user has blocked must not be rendered as a friend request — doing
+// so re-opened the exact channel the block was meant to close (toast, friend
+// request notification and a relationship row for the blocked actor). Fail
+// closed: derive the blocked set from the CURRENT local roster on every event
+// and drop any add for a blocked id, except the block record itself.
+export function isBlockedUserId(userId) {
+    const target = String(userId);
+    const relationships = Array.isArray(AppState.relationships) ? AppState.relationships : [];
+    return relationships.some(r => r && r.status === 'blocked' && String(r.user_id) === target);
+}
+
 /**
  * Handle relationship add event
  * @param {Object} data - Event data
  */
 export function handleRelationshipAdd(data) {
+    if (!data || data.user_id === undefined || data.user_id === null) return;
     // Handle both string and number user_id comparisons
     const userId = String(data.user_id);
+    // A block is expressed as a RELATIONSHIP_ADD with status 'blocked' for the
+    // blocked id; that one event must always be admitted, otherwise blocking
+    // itself would stop working. Every other kind of add for a blocked id is
+    // ignored before it can reach the cache, the sidebar or the toast path.
+    if (data.status !== 'blocked' && isBlockedUserId(userId)) return;
     const existingIndex = AppState.relationships.findIndex(r => String(r.user_id) === userId);
 
     if (existingIndex !== -1) {
@@ -99,6 +119,7 @@ export function handlePresenceUpdate(data) {
         const presenceDot = friendItem.querySelector('.presence-dot');
         if (presenceDot) {
             presenceDot.className = `presence-dot ${safePresence(data.status)}`;
+            setFriendPresenceDotAccessibleName(presenceDot, data.status);
         }
     }
 
@@ -190,6 +211,7 @@ export function updateFriendPresence(userId, status) {
         const presenceDot = friendItem.querySelector('.presence-dot');
         if (presenceDot) {
             presenceDot.className = `presence-dot ${safePresence(status)}`;
+            setFriendPresenceDotAccessibleName(presenceDot, status);
         }
     }
 
@@ -205,3 +227,4 @@ export function updateFriendPresence(userId, status) {
 
 // Import dependencies (external modules are exposed as window globals)
 import { safePresence } from '../lists/render-safety.js';
+import { setFriendPresenceDotAccessibleName } from '../lists/presence-dot-accessible-name.js';

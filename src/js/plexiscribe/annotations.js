@@ -3,7 +3,9 @@
 // resolve late through `ctx` so initialization order never matters.
 import { diffText, renderTrackedHtml, acceptAll, rejectAll, toChangeRecords, listChanges, resolveChangeAt } from "../plexiscribe/track.js";
 import { setToggleActive } from "./toolbar/a11y.js";
+import { setReplyExpanded } from "./comment-reply-disclosure.js";
 import { promptCommentText } from "./prompt-dialogs.js";
+import { setPageRegionHidden } from "./header-footer-aria.js";
 import {
   openCount as openCommentCount,
   visibleThreads as visibleCommentThreads,
@@ -23,6 +25,13 @@ export function createAnnotations(ctx) {
   function formatTimestamp(...a) { return ctx.formatTimestamp(...a); }
 
   // ---- Comments & tracked changes ---------------------------------------
+
+  // Control that had focus when the change-review panel opened. The panel is
+  // appended to <body>, far from the ribbon Review button that opens it, and
+  // openChangeReview() moves focus onto the panel's Close control. Closing it
+  // removed that focused node and stranded keyboard focus on <body>; remember
+  // the opener so every dismissal path can hand focus back to it.
+  var changeReviewOpener = null;
 
   function nextCommentId() {
     return "cmt-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
@@ -92,15 +101,15 @@ export function createAnnotations(ctx) {
     if (!$(MODAL_ID + "-header")) {
       var header = document.createElement("div");
       header.id = MODAL_ID + "-header";
-      header.className = "plexiscribe-page-header hidden";
-      header.setAttribute("aria-hidden", "true");
+      header.className = "plexiscribe-page-header";
+      setPageRegionHidden(header, true);
       container.appendChild(header);
     }
     if (!$(MODAL_ID + "-footer")) {
       var footer = document.createElement("div");
       footer.id = MODAL_ID + "-footer";
-      footer.className = "plexiscribe-page-footer hidden";
-      footer.setAttribute("aria-hidden", "true");
+      footer.className = "plexiscribe-page-footer";
+      setPageRegionHidden(footer, true);
       container.appendChild(footer);
     }
   }
@@ -113,11 +122,11 @@ export function createAnnotations(ctx) {
     var footer = $(MODAL_ID + "-footer");
     if (header) {
       header.textContent = renderFieldText(state.headerText);
-      header.classList.toggle("hidden", !state.headerText);
+      setPageRegionHidden(header, !state.headerText);
     }
     if (footer) {
       footer.textContent = renderFieldText(state.footerText);
-      footer.classList.toggle("hidden", !state.footerText);
+      setPageRegionHidden(footer, !state.footerText);
     }
   }
 
@@ -173,6 +182,9 @@ export function createAnnotations(ctx) {
       created_at: Date.now(),
       body: text,
     });
+    // Sending a reply dismisses its own composer; clear the tracked
+    // disclosure so the rebuilt list paints that trigger collapsed.
+    state.openReplyId = null;
     state.dirty = true;
     renderComments();
     void persistSnapshot(true);
@@ -297,6 +309,16 @@ export function createAnnotations(ctx) {
   function closeChangeReview() {
     var panel = document.getElementById("plexiscribe-change-review-panel");
     if (panel && panel.parentNode) panel.parentNode.removeChild(panel);
+    var opener = changeReviewOpener;
+    changeReviewOpener = null;
+    // The Close / Accept all / Reject all controls live inside the panel, so
+    // removing it drops keyboard focus to <body>. Restore focus to the control
+    // that opened it, but never to a node that was detached or hidden meanwhile.
+    if (opener && opener.isConnected !== false && typeof opener.focus === "function" &&
+        opener.getAttribute("aria-hidden") !== "true" && !opener.closest("[inert]") &&
+        !opener.closest("[hidden]")) {
+      opener.focus();
+    }
   }
 
   function resolveChange(index, accept) {
@@ -311,7 +333,14 @@ export function createAnnotations(ctx) {
   }
 
   function openChangeReview() {
+    var wasOpen = !!document.getElementById("plexiscribe-change-review-panel");
     closeChangeReview();
+    // Capture the opener before focus moves into the new panel. On a re-open
+    // closeChangeReview() has just restored focus to the previous opener, so
+    // the element focused here is still the real trigger (the ribbon button).
+    var opener = document.activeElement;
+    changeReviewOpener = (opener && opener !== document.body && opener !== document.documentElement)
+      ? opener : null;
     var el = editorRoot();
     if (!el) return null;
     if (!Array.isArray(state.trackRecords) || !state.trackRecords.length) {
@@ -327,7 +356,7 @@ export function createAnnotations(ctx) {
 
     var head = document.createElement("div");
     head.className = "plexiscribe-review-head";
-    var title = document.createElement("h4");
+    var title = document.createElement("h3");
     var insertCount = state.trackRecords.filter(function (r) { return r.type === "insert"; }).length;
     var deleteCount = state.trackRecords.length - insertCount;
     title.textContent = "Track changes (" + state.trackRecords.length + ") · +" + insertCount + " added · −" + deleteCount + " removed";
@@ -393,6 +422,12 @@ export function createAnnotations(ctx) {
     footer.append(acceptAll, rejectAll);
     panel.appendChild(footer);
     document.body.appendChild(panel);
+    // The ribbon "Review" button that opens this right-side panel lives
+    // outside it in DOM order, so focus used to stay on the trigger and
+    // keyboard users could neither reach the review rows nor dismiss the
+    // panel without a long Tab tour. Land focus on the Close control when
+    // the panel is first opened (not on accept/reject re-renders).
+    if (!wasOpen && close && typeof close.focus === "function") close.focus();
     return panel;
   }
 
@@ -406,7 +441,7 @@ export function createAnnotations(ctx) {
     panel.setAttribute("aria-label", "Comments");
     var head = document.createElement("div");
     head.className = "plexiscribe-comments-head";
-    var title = document.createElement("h4");
+    var title = document.createElement("h3");
     title.textContent = "Comments (" + openCommentCount(state.comments) + " open / " + state.comments.length + ")";
     var controls = document.createElement("div");
     controls.className = "plexiscribe-comments-controls";
@@ -500,11 +535,14 @@ export function createAnnotations(ctx) {
         replyBtn.type = "button";
         replyBtn.className = "plexiscribe-comment-reply-btn";
         replyBtn.textContent = "Reply";
-        replyBtn.setAttribute("aria-expanded", "false");
         actions.append(resolve, jump, replyBtn);
         row.appendChild(actions);
 
         var composer = document.createElement("div");
+        // Stable per-thread id so the trigger's aria-controls never points at
+        // a detached composer after renderComments() rebuilds the list.
+        var replyId = MODAL_ID + "-reply-" + String(c.id).replace(/[^A-Za-z0-9_-]/g, "_");
+        composer.id = replyId;
         composer.className = "plexiscribe-comment-composer hidden";
         var input = document.createElement("textarea");
         input.rows = 2;
@@ -518,10 +556,16 @@ export function createAnnotations(ctx) {
           if (replyToComment(c.id, input.value)) renderComments();
         });
         composer.append(input, send);
+        // The list is rebuilt from state on filter/resolve/add/reply. Paint
+        // the disclosure from the tracked open thread instead of the static
+        // collapsed markup so an open composer survives those re-renders.
+        var replyOpen = String(state.openReplyId ?? '') === String(c.id);
+        setReplyExpanded(replyBtn, composer, replyOpen, replyId);
         replyBtn.addEventListener("click", function () {
-          composer.classList.toggle("hidden");
-          replyBtn.setAttribute("aria-expanded", composer.classList.contains("hidden") ? "false" : "true");
-          if (!composer.classList.contains("hidden")) input.focus();
+          var willOpen = String(state.openReplyId ?? '') !== String(c.id);
+          state.openReplyId = willOpen ? String(c.id) : null;
+          setReplyExpanded(replyBtn, composer, willOpen, replyId);
+          if (willOpen && typeof input.focus === "function") input.focus();
         });
         row.appendChild(composer);
         list.appendChild(row);

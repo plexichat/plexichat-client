@@ -1,5 +1,6 @@
 // Split editor view: a secondary editable pane beside the CodeMirror primary.
 import { secondaryFileFor, swapActiveId } from './split.js';
+import { setTogglePressed } from './toggle-aria.js';
 
 export function createSplitView(ctx) {
     const MODAL_ID = ctx.MODAL_ID;
@@ -15,12 +16,19 @@ export function createSplitView(ctx) {
         var box = container();
         if (box) box.classList.toggle('plexiscript-split', !!state.splitView);
         var btn = $(MODAL_ID + '-split-view');
-        if (btn) btn.classList.toggle('active', !!state.splitView);
+        if (btn) {
+            btn.classList.toggle('active', !!state.splitView);
+            setTogglePressed(btn, !!state.splitView);
+        }
         if (state.splitView) {
             var secondary = secondaryFileFor(state.files, state.activeFileId);
             if (!secondary) {
                 state.splitView = false;
                 if (box) box.classList.remove('plexiscript-split');
+                if (btn) {
+                    btn.classList.remove('active');
+                    setTogglePressed(btn, false);
+                }
                 if (typeof window.showToast === 'function') {
                     window.showToast('Add another file before splitting the editor.', 'info');
                 }

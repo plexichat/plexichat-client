@@ -49,18 +49,48 @@ const parse = (html) => {
     return host;
 };
 
-test('source audit: no innerHTML assignment interpolates a template value', () => {
+// A template interpolation on an innerHTML line is safe only when the whole
+// expression is wrapped in a canonical escaper/sanitiser re-exported from
+// ui/sanitize.js via the messages facade (escapeAttribute/escapeHtml/...).
+// A bare `${value}` is the classic stored-XSS sink and must still be rejected.
+const SAFE_HTML_WRAPPER = /^(?:escapeHtml|escapeAttribute|escapeCssSelector|sanitizeUrl|sanitizeCssColor|sanitizeMessageHtml|stripDangerousMarkup|setSafeInnerHtml)\s*\(/;
+
+function unsafeInterpolations(line) {
+    const unsafe = [];
+    const re = /\$\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g;
+    for (const match of line.matchAll(re)) {
+        const expression = match[1].trim();
+        if (!SAFE_HTML_WRAPPER.test(expression)) unsafe.push(expression);
+    }
+    return unsafe;
+}
+
+test('source audit: no innerHTML assignment interpolates an unescaped value', () => {
     const dir = fileURLToPath(new URL('../../src/js/modules/messages/', import.meta.url));
     const files = readdirSync(dir).filter((name) => name.endsWith('.js') && name !== 'message-sanitize.js');
     for (const name of files) {
         const source = readFileSync(`${dir}${name}`, 'utf8');
         source.split('\n').forEach((line, index) => {
             if (/\.innerHTML\s*=/.test(line)) {
-                assert.doesNotMatch(line, /\$\{/,
-                    `${name}:${index + 1} interpolates into a raw innerHTML sink`);
+                const unsafe = unsafeInterpolations(line);
+                assert.deepEqual(unsafe, [],
+                    `${name}:${index + 1} interpolates unescaped value(s) into a raw innerHTML sink: ${unsafe.join(', ')}`);
             }
         });
     }
+});
+
+test('source audit still rejects a raw innerHTML interpolation', () => {
+    assert.deepEqual(
+        unsafeInterpolations('modal.innerHTML = `<b>${user.content}</b>`;'),
+        ['user.content'],
+        'raw interpolation must keep failing the guard',
+    );
+    assert.deepEqual(
+        unsafeInterpolations('modal.innerHTML = `<b>${escapeHtml(user.content)}</b>`;'),
+        [],
+        'canonical escaper wrapper is the authoritative safe pattern',
+    );
 });
 
 test('message parser escapes hostile content before any markup is produced', () => {

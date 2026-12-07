@@ -9,17 +9,40 @@
 
 const MODIFIER_ORDER = ['Ctrl', 'Alt', 'Shift', 'Meta'];
 
+/**
+ * US-layout shifted characters -> their unshifted base key.
+ *
+ * A real keydown for the shortcut help binding (Shift+/) reports
+ * `key: '?'`, not `key: '/'`, and Alt+Shift+1 reports `key: '!'`. Canonicalising
+ * only through the raw `key` made those registered combos (`Shift+/`,
+ * `Alt+Shift+1`..`9`) unreachable: the event combo never equalled the binding.
+ * Layouts that produce the base character directly (`key: '1'` with Shift on
+ * AZERTY) are unaffected -- the base keys are not in this map.
+ */
+const SHIFTED_BASE_KEYS = Object.freeze({
+    '!': '1', '@': '2', '#': '3', '$': '4', '%': '5', '^': '6', '&': '7',
+    '*': '8', '(': '9', ')': '0', '_': '-', '+': '=', '{': '[', '}': ']',
+    '|': '\\', ':': ';', '"': "'", '<': ',', '>': '.', '~': '`', '?': '/',
+});
+
 /** Normalize a combo string to a canonical, comparable form. */
 export function normalizeCombo(combo) {
     const parts = String(combo || '').split('+').map((part) => part.trim()).filter(Boolean);
     const keys = new Set();
     for (const part of parts) {
         const lower = part.toLowerCase();
+        // '?' is the shifted face of the '/' key: canonicalise every spelling
+        // of the help chord ('?', 'Shift+?', 'Shift+/') to 'Shift+/'.
+        if (part === '?') {
+            keys.add('Shift');
+            keys.add('/');
+            continue;
+        }
         const canonical = {
             control: 'Ctrl', ctrl: 'Ctrl', cmd: 'Meta', command: 'Meta',
             meta: 'Meta', option: 'Alt', alt: 'Alt', shift: 'Shift',
             plus: '+', space: ' ', esc: 'Escape', del: 'Delete',
-        }[lower] || (part.length === 1 ? part.toUpperCase() : part);
+        }[lower] || (part.length === 1 ? (SHIFTED_BASE_KEYS[part] || part.toUpperCase()) : part);
         keys.add(canonical);
     }
     return MODIFIER_ORDER.filter((key) => keys.has(key))
@@ -29,11 +52,24 @@ export function normalizeCombo(combo) {
 
 /** Build a combo string from a keyboard event. */
 export function comboFromEvent(event) {
-    const key = event.key === ' ' ? 'Space' : event.key;
+    let key = event.key === ' ' ? 'Space' : event.key;
+    let shift = Boolean(event.shiftKey);
+    if (key === '?') {
+        // US Shift+/ yields '?'; some layouts yield '?' unshifted. Either way
+        // it is the Shift+/ chord listed in the help overlay.
+        shift = true;
+        key = '/';
+    } else if (typeof key === 'string' && key.length === 1 && SHIFTED_BASE_KEYS[key]
+        && (shift || key === '+')) {
+        // De-shift symbol/digit faces ('!' -> '1', '+' -> '=') so they match
+        // bindings written with the base key. '+' is translated even without
+        // Shift because a literal '+' cannot survive the join/split below.
+        key = SHIFTED_BASE_KEYS[key];
+    }
     const parts = [];
     if (event.ctrlKey) parts.push('Ctrl');
     if (event.altKey) parts.push('Alt');
-    if (event.shiftKey) parts.push('Shift');
+    if (shift) parts.push('Shift');
     if (event.metaKey) parts.push('Meta');
     parts.push(key.length === 1 ? key.toUpperCase() : key);
     return normalizeCombo(parts.join('+'));
@@ -47,23 +83,65 @@ function isTextTarget(target) {
 
 export function createShortcutRegistry() {
     const bindings = new Map();
+    // Dispatch index: normalized combo -> bindings registered for that combo,
+    // kept in the same order as `bindings` so first-match-wins is preserved.
+    // This makes handleKey O(1) in the total shortcut count instead of
+    // scanning every binding on every keypress. Bounded by the binding count
+    // and kept in sync by register/unregister (no stale entries).
+    const byCombo = new Map();
+    const seqById = new Map(); // id -> stable first-registration order
+    let nextSeq = 0;
+
+    function addToIndex(binding) {
+        let bucket = byCombo.get(binding.combo);
+        if (!bucket) {
+            bucket = [];
+            byCombo.set(binding.combo, bucket);
+        }
+        const seq = seqById.get(String(binding.id));
+        let at = bucket.length;
+        while (at > 0 && seqById.get(String(bucket[at - 1].id)) > seq) at -= 1;
+        bucket.splice(at, 0, binding);
+    }
+
+    function removeFromIndex(binding) {
+        const bucket = byCombo.get(binding.combo);
+        if (!bucket) return;
+        const at = bucket.indexOf(binding);
+        if (at !== -1) bucket.splice(at, 1);
+        if (bucket.length === 0) byCombo.delete(binding.combo);
+    }
 
     function register({ id, combo, label, handler, group = 'Actions', allowInInput = false } = {}) {
         if (!id || !combo) return null;
         const normalized = normalizeCombo(combo);
+        const key = String(id);
+        const previous = bindings.get(key);
+        if (previous) {
+            removeFromIndex(previous);
+        } else {
+            seqById.set(key, nextSeq += 1);
+        }
         const binding = { id, combo: normalized, label: label || id, handler, group, allowInInput };
-        bindings.set(String(id), binding);
+        bindings.set(key, binding);
+        addToIndex(binding);
         return binding;
     }
 
     function unregister(id) {
-        bindings.delete(String(id));
+        const key = String(id);
+        const binding = bindings.get(key);
+        if (!binding) return;
+        removeFromIndex(binding);
+        bindings.delete(key);
+        seqById.delete(key);
     }
 
     function handleKey(event) {
         const combo = comboFromEvent(event);
-        for (const binding of bindings.values()) {
-            if (binding.combo !== combo) continue;
+        const bucket = byCombo.get(combo);
+        if (!bucket) return null;
+        for (const binding of bucket) {
             if (isTextTarget(event.target) && !binding.allowInInput) continue;
             if (typeof binding.handler !== 'function') continue;
             event.preventDefault();
@@ -90,7 +168,7 @@ export function createShortcutRegistry() {
         return true;
     }
 
-    return { register, unregister, handleKey, list, byId, invoke, bindings };
+    return { register, unregister, handleKey, list, byId, invoke, bindings, byCombo };
 }
 
 const HELP_COMBO = 'Shift+/';
@@ -98,7 +176,10 @@ const HELP_COMBO = 'Shift+/';
 /** The canonical PlexiSum ribbon catalog used by both workspaces. */
 export const RIBBON_SHORTCUTS = [
     { id: 'export-dialog', combo: 'Ctrl+Shift+E', label: 'Export… (format and scope)' },
-    { id: 'export-csv', combo: 'Ctrl+Shift+D', label: 'Export CSV' },
+    // Ctrl+Shift+D belongs to the sheet-level "Duplicate sheet" action (grid
+    // and sheet menu). The registry dispatches in the capture phase, so a
+    // global binding on the same chord would make that shortcut unreachable.
+    { id: 'export-csv', combo: 'Ctrl+Shift+C', label: 'Export CSV' },
     { id: 'export-xlsx', combo: 'Ctrl+Shift+X', label: 'Export XLSX' },
     { id: 'import-csv', combo: 'Ctrl+Shift+I', label: 'Import CSV' },
     { id: 'import-xlsx', combo: 'Ctrl+Alt+I', label: 'Import XLSX' },
@@ -182,7 +263,18 @@ export function installShortcuts(ctx) {
             existing.focus();
             return existing;
         }
+        // The overlay moves focus onto its Close button when it opens. Remember
+        // the control that had focus so Escape / Close dismissal hands focus
+        // back instead of dropping it to <body>.
+        const prior = doc.activeElement;
+        const helpOpener = (prior && prior !== doc.body && prior.isConnected !== false) ? prior : null;
         const overlay = doc.createElement('div');
+        function dismissHelp() {
+            overlay.remove();
+            if (helpOpener && helpOpener.isConnected !== false && typeof helpOpener.focus === 'function') {
+                helpOpener.focus();
+            }
+        }
         overlay.className = 'plexisum-shortcut-help';
         const panel = doc.createElement('div');
         panel.className = 'pssh-dialog';
@@ -202,6 +294,7 @@ export function installShortcuts(ctx) {
         for (const [group, items] of groups) {
             const section = doc.createElement('section');
             section.className = 'pssh-group';
+            section.setAttribute('aria-label', `${group} shortcuts`);
             const title = doc.createElement('h3');
             title.textContent = group;
             section.appendChild(title);
@@ -223,11 +316,11 @@ export function installShortcuts(ctx) {
         close.className = 'btn btn-primary pssh-close';
         close.textContent = 'Close';
         close.dataset.autofocus = 'true';
-        close.addEventListener('click', () => overlay.remove());
+        close.addEventListener('click', dismissHelp);
         panel.appendChild(close);
         overlay.appendChild(panel);
         overlay.addEventListener('keydown', (event) => {
-            if (event.key === 'Escape') overlay.remove();
+            if (event.key === 'Escape') dismissHelp();
         });
         doc.body.appendChild(overlay);
         close.focus();

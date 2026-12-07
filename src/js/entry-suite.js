@@ -8,8 +8,11 @@
 
 import './api';
 import './ui';
+// The standalone Suite shell mounts artifact workspaces synchronously, so it
+// keeps the panel view eager; the chat shell loads it on demand instead.
+import './artifact-panel';
 import './suite/launcher';
-import './plexiscribe';
-import './plexiscript';
-import './whiteboard';
+// The editor adapters install their globals synchronously so deep links
+// and launcher create flows keep working while the modules load on demand.
+import './lazy-editors';
 import './suite/shell';

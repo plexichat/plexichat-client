@@ -6,6 +6,60 @@
 import { currentUser } from '../state.js';
 import { settingsEscapeHtml, sanitizeUrl } from '../utils.js';
 import { PlexiAPI } from '../../api.js';
+import {
+    announceTwoFAStatus,
+    clearTwoFAStatus,
+    syncTwoFALiveOwner,
+} from './twofa-live-status.js';
+
+/**
+ * Field-level validation feedback for the two 2FA settings forms.
+ *
+ * A failed submit used to write only a form-level .error-message node: the
+ * offending control was not flagged, had no link to the message, kept focus on
+ * the submit button, and stayed marked invalid after the user fixed it. Flag
+ * the control, announce the specific message, move focus there, and clear the
+ * state as soon as the value is corrected.
+ */
+const TWOFA_FIELD_ERROR_HANDLER = Symbol('pcxTwofaFieldErrorHandler');
+
+function clearTwoFAFieldError(fieldId, errorId) {
+    const field = document.getElementById?.(fieldId);
+    const error = document.getElementById?.(errorId);
+    if (field && field[TWOFA_FIELD_ERROR_HANDLER]) {
+        field.removeEventListener('input', field[TWOFA_FIELD_ERROR_HANDLER]);
+        delete field[TWOFA_FIELD_ERROR_HANDLER];
+    }
+    if (field) {
+        field.removeAttribute('aria-invalid');
+        const kept = (field.getAttribute('aria-describedby') || '')
+            .split(/\s+/)
+            .filter((token) => token && token !== errorId);
+        if (kept.length) field.setAttribute('aria-describedby', kept.join(' '));
+        else field.removeAttribute('aria-describedby');
+    }
+    if (error) error.textContent = '';
+}
+
+function flagTwoFAFieldError(fieldId, errorId, message) {
+    const field = document.getElementById?.(fieldId);
+    const error = document.getElementById?.(errorId);
+    if (!field || !error) return;
+    clearTwoFAFieldError(fieldId, errorId);
+    error.textContent = message;
+    error.setAttribute('role', 'alert');
+    error.setAttribute('aria-live', 'assertive');
+    field.setAttribute('aria-invalid', 'true');
+    const describedBy = (field.getAttribute('aria-describedby') || '')
+        .split(/\s+/)
+        .filter((token) => token && token !== errorId);
+    describedBy.push(errorId);
+    field.setAttribute('aria-describedby', describedBy.join(' '));
+    field.focus();
+    const onCorrection = () => clearTwoFAFieldError(fieldId, errorId);
+    field[TWOFA_FIELD_ERROR_HANDLER] = onCorrection;
+    field.addEventListener('input', onCorrection);
+}
 
 /**
  * Remove every one-time credential the setup flow renders into the DOM.
@@ -112,7 +166,22 @@ export async function doEnable2FA(password) {
     // Drop credentials from any earlier attempt before rendering new ones.
     clear2FASetupCredentials();
 
-    const result = await PlexiAPI.enable2FA(password);
+    let result;
+    try {
+        result = await PlexiAPI.enable2FA(password);
+    } catch (err) {
+        // PlexiAPI.request rejects on a network/fetch failure; it only resolves
+        // with `{error}` for HTTP responses. Without this catch the setup
+        // panel stays open with no message at all, so the user cannot tell the
+        // enable request never reached the server. Mirror the failure into the
+        // visible error, the assertive failure region and an error toast.
+        const message = 'Failed to enable 2FA: ' + (err?.message || 'network error');
+        const error = document.getElementById('2fa-error');
+        if (error) error.textContent = message;
+        announceTwoFAStatus(message);
+        window.showToast(message, 'error');
+        return;
+    }
 
     if (result.error) {
         let errorMsg = result.error.message;
@@ -175,7 +244,22 @@ export function cancelDisable2FA() {
     document.getElementById('2fa-actions').classList.remove('hidden');
     document.getElementById('disable-2fa-password').value = '';
     document.getElementById('disable-2fa-code').value = '';
-    document.getElementById('disable-2fa-error').textContent = '';
+    clearTwoFAFieldError('disable-2fa-password', 'disable-2fa-error');
+    clearTwoFAFieldError('disable-2fa-code', 'disable-2fa-error');
+}
+
+/**
+ * Hand keyboard focus off to the revealed 2FA action after a success hides the
+ * panel that held the focused submit button. Disabling the button blurs it in
+ * most browsers; hiding the panel then strands focus on an invisible control.
+ * The now-visible action in #2fa-actions is the sensible target.
+ */
+function focusRevealed2FAAction(containerId, focusedBefore) {
+    const panel = document.getElementById?.(containerId);
+    if (!focusedBefore || !panel || typeof panel.contains !== 'function') return;
+    if (!panel.contains(focusedBefore)) return;
+    const next = document.getElementById?.('setup-2fa-btn');
+    if (next && typeof next.focus === 'function') next.focus();
 }
 
 /**
@@ -187,27 +271,67 @@ export function cancelDisable2FA() {
  */
 export async function handleDisable2FA(e) {
     e.preventDefault();
+    const form = e.target;
+    const submitBtn = form?.querySelector?.('button[type="submit"]');
+    const focusedBefore = document.activeElement;
+    if (submitBtn?.disabled) return;
+    const originalLabel = submitBtn?.textContent;
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.setAttribute('aria-busy', 'true');
+        submitBtn.textContent = 'Disabling…';
+    }
+    form?.setAttribute?.('aria-busy', 'true');
+
+    try {
+        // Observe the 2FA live region's owner at point of use; a same-tab account
+    // switch clears a prior account's outcome even when the shared hook is
+    // unavailable. Reset any prior copy so a repeated failure is announced.
+    syncTwoFALiveOwner();
+    clearTwoFAStatus();
+    clearTwoFAFieldError('disable-2fa-password', 'disable-2fa-error');
+    clearTwoFAFieldError('disable-2fa-code', 'disable-2fa-error');
     const password = document.getElementById('disable-2fa-password').value;
     const code = document.getElementById('disable-2fa-code').value.trim();
     const error = document.getElementById('disable-2fa-error');
 
     if (!password) {
-        error.textContent = 'Password is required';
+        flagTwoFAFieldError('disable-2fa-password', 'disable-2fa-error', 'Password is required');
+        announceTwoFAStatus('Password is required');
         return;
     }
 
     if (!code) {
-        error.textContent = '2FA code is required';
+        flagTwoFAFieldError('disable-2fa-code', 'disable-2fa-error', '2FA code is required');
+        announceTwoFAStatus('2FA code is required');
         return;
     }
 
-    const result = await PlexiAPI.disable2FA(password, code);
+    let result;
+    try {
+        result = await PlexiAPI.disable2FA(password, code);
+    } catch (err) {
+        // PlexiAPI.request rejects on a network/fetch failure; it only resolves
+        // with `{error}` for HTTP responses. Without this catch the disable
+        // panel stays open with no message at all, so the user cannot tell the
+        // request never reached the server. Mirror the failure into the visible
+        // error, the assertive failure region and an error toast.
+        const message = 'Failed to disable 2FA: ' + (err?.message || 'network error');
+        error.textContent = message;
+        announceTwoFAStatus(message);
+        window.showToast(message, 'error');
+        return;
+    }
 
     if (result.error) {
         let errorMsg = result.error.message;
         if (result.error.code === 401) errorMsg = 'Invalid password or 2FA code';
         else if (result.error.code === 400) errorMsg = 'Invalid request';
         error.textContent = errorMsg;
+        // The visible error element has no live region; mirror the same
+        // localizable copy into the persistent assertive region so assistive tech
+        // learns the async disable failed.
+        announceTwoFAStatus(errorMsg);
         return;
     }
 
@@ -220,10 +344,21 @@ export async function handleDisable2FA(e) {
     document.getElementById('2fa-actions').classList.remove('hidden');
     document.getElementById('disable-2fa-password').value = '';
     document.getElementById('disable-2fa-code').value = '';
-    error.textContent = '';
+    clearTwoFAFieldError('disable-2fa-password', 'disable-2fa-error');
+    clearTwoFAFieldError('disable-2fa-code', 'disable-2fa-error');
+    clearTwoFAStatus();
 
-    if (currentUser) currentUser.totp_enabled = false;
-    await load2FAStatus();
+        if (currentUser) currentUser.totp_enabled = false;
+        await load2FAStatus();
+        focusRevealed2FAAction('2fa-disable-container', focusedBefore);
+    } finally {
+        form?.removeAttribute?.('aria-busy');
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.removeAttribute('aria-busy');
+            if (originalLabel !== undefined) submitBtn.textContent = originalLabel;
+        }
+    }
 }
 
 /**
@@ -235,21 +370,60 @@ export async function handleDisable2FA(e) {
  */
 export async function handleConfirm2FA(e) {
     e.preventDefault();
+    const form = e.target;
+    const submitBtn = form?.querySelector?.('button[type="submit"]');
+    const focusedBefore = document.activeElement;
+    if (submitBtn?.disabled) return;
+    const originalLabel = submitBtn?.textContent;
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.setAttribute('aria-busy', 'true');
+        submitBtn.textContent = 'Verifying…';
+    }
+    form?.setAttribute?.('aria-busy', 'true');
+
+    try {
+        // Same owner reset as the disable handler: no stale cross-account copy.
+    syncTwoFALiveOwner();
+    clearTwoFAStatus();
+    clearTwoFAFieldError('2fa-confirm-code', '2fa-error');
     const code = document.getElementById('2fa-confirm-code').value.trim();
-    const error = document.getElementById('2fa-error');
 
     if (!code || code.length !== 6) {
-        error.textContent = 'Please enter a 6-digit code from your authenticator app';
+        const message = 'Please enter a 6-digit code from your authenticator app';
+        flagTwoFAFieldError('2fa-confirm-code', '2fa-error', message);
+        announceTwoFAStatus(message);
         return;
     }
 
-    const result = await PlexiAPI.confirm2FA(code);
+    let result;
+    try {
+        result = await PlexiAPI.confirm2FA(code);
+    } catch (err) {
+        // PlexiAPI.request rejects on a network/fetch failure; it only resolves
+        // with `{error}` for HTTP responses. Without this catch the setup panel
+        // stays open with no message at all, so the user cannot tell the
+        // confirmation never reached the server. Mirror the failure into the
+        // visible error, the assertive failure region and an error toast.
+        const message = 'Failed to confirm 2FA: ' + (err?.message || 'network error');
+        flagTwoFAFieldError('2fa-confirm-code', '2fa-error', message);
+        announceTwoFAStatus(message);
+        window.showToast(message, 'error');
+        return;
+    }
 
     if (result.error) {
         let errorMsg = result.error.message;
         if (result.error.code === 401) errorMsg = 'Invalid code. Make sure you entered the code from your authenticator app.';
         else if (result.error.code === 400) errorMsg = 'Invalid code format';
-        error.textContent = errorMsg;
+        // A server-rejected code is the same failure as the malformed-code
+        // check above, just reported asynchronously. Writing only the inline
+        // text left #2fa-confirm-code unflagged, unlinked and unfocused while
+        // the sibling validation branch used the field-error contract. Route
+        // the rejection through the same helper so the control is flagged,
+        // linked to the visible message, focused and cleared on correction.
+        flagTwoFAFieldError('2fa-confirm-code', '2fa-error', errorMsg);
+        announceTwoFAStatus(errorMsg);
         return;
     }
 
@@ -257,7 +431,8 @@ export async function handleConfirm2FA(e) {
     document.getElementById('2fa-setup-container').classList.add('hidden');
     document.getElementById('2fa-actions').classList.remove('hidden');
     document.getElementById('2fa-confirm-code').value = '';
-    error.textContent = '';
+    clearTwoFAFieldError('2fa-confirm-code', '2fa-error');
+    clearTwoFAStatus();
 
     // Setup is complete. Hiding the panel is not enough: the QR URL encodes
     // the TOTP secret and the secret + backup codes are still live, valid
@@ -266,8 +441,17 @@ export async function handleConfirm2FA(e) {
     // copy now (the same way cancel and disable already do).
     clear2FASetupCredentials();
 
-    if (currentUser) currentUser.totp_enabled = true;
-    await load2FAStatus();
+        if (currentUser) currentUser.totp_enabled = true;
+        await load2FAStatus();
+        focusRevealed2FAAction('2fa-setup-container', focusedBefore);
+    } finally {
+        form?.removeAttribute?.('aria-busy');
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.removeAttribute('aria-busy');
+            if (originalLabel !== undefined) submitBtn.textContent = originalLabel;
+        }
+    }
 }
 
 /**
@@ -284,7 +468,7 @@ export function handleCancel2FA() {
     document.getElementById('2fa-setup-container').classList.add('hidden');
     document.getElementById('2fa-actions').classList.remove('hidden');
     document.getElementById('2fa-confirm-code').value = '';
-    document.getElementById('2fa-error').textContent = '';
+    clearTwoFAFieldError('2fa-confirm-code', '2fa-error');
 }
 
 /**

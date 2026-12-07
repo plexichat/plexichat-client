@@ -219,14 +219,44 @@ export function gaussian(z) {
 }
 
 /**
+ * Shared, lazily built Lanczos coefficient table for gammaln().
+ *
+ * gammaln() is evaluated once per rendered cell (GAMMALN / GAMMADIST /
+ * GAMMAINV / BETADIST / BETAINV, plus the internal regGammaP / betai calls
+ * those functions make). The published coefficients are decimal strings:
+ * several carry more digits than a double can represent exactly, so they
+ * must be parsed with Number() rather than written as imprecise floating
+ * literals. The old body rebuilt that six-string array and ran `.map(Number)`
+ * (a fresh closure plus six string parses) on every call. It is now parsed
+ * once, frozen, and reused. The table is a pure constant keyed on nothing
+ * (no cell/user state), and `g` is still read from the argument on every
+ * call, so no output can go stale.
+ */
+let _gammalnCof = null;
+export const gammalnCofStats = { builds: 0 };
+
+export function getGammalnCof() {
+    if (_gammalnCof === null) {
+        _gammalnCof = Object.freeze([
+            '76.18009172947146', '-86.50532032941677', '24.01409824083091',
+            '-1.231739572450155', '0.1208650973866179e-2', '-0.5395239384953e-5',
+        ].map(Number));
+        gammalnCofStats.builds += 1;
+    }
+    return _gammalnCof;
+}
+
+/** Diagnostics/maintenance seam: drop the cached table and reset its counter. */
+export function clearGammalnCof() {
+    _gammalnCof = null;
+    gammalnCofStats.builds = 0;
+}
+
+/**
  * Natural log of the gamma function (Lanczos approximation, g > 0).
  */
 export function gammaln(g) {
-    // Published Lanczos coefficients as decimal strings: several carry more
-    // digits than a double can represent exactly, so parse them at runtime
-    // instead of writing imprecise floating literals.
-    const cof = ['76.18009172947146', '-86.50532032941677', '24.01409824083091',
-        '-1.231739572450155', '0.1208650973866179e-2', '-0.5395239384953e-5'].map(Number);
+    const cof = getGammalnCof();
     let x = g, tmp = x + 5.5;
     tmp -= (x + 0.5) * Math.log(tmp);
     let ser = Number('1.000000000190015');

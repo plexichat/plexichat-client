@@ -6,6 +6,15 @@
  */
 
 import { request, requestWithProgress } from './core.js';
+import { state } from './state.js';
+// The collections GET opts out of the response cache (useCache=false) and is
+// issued by two components in one deep-linked Stash workspace mount: the
+// domain-home loader and the workspace's collection picker. Those calls are
+// sequential, so the coalesced in-flight GET layer cannot dedup them. Reuse the
+// bounded, credential-scoped config memo instead: one real request per
+// origin/identity/server within the short TTL.
+import { fetchScopedConfig, configCacheKey } from './config-dedup.js';
+import { credentialFingerprint } from './request-dedup.js';
 
 function boundedLimit(value = 50) {
     return Math.max(1, Math.min(100, Number(value) || 50));
@@ -22,6 +31,39 @@ async function getStashItems({ limit = 50, offset = 0, search = '', scope = '', 
     if (pinned !== undefined) params.set('pinned', pinned ? 'true' : 'false');
     if (collectionId !== '' && collectionId !== null && collectionId !== undefined) params.set('collection_id', String(collectionId));
     return request('GET', `/suite/stash/items?${params.toString()}`, null, false);
+}
+
+/**
+ * Credential- and origin-scoped memo key for a single Stash item GET.
+ * Mirrors stashCollectionsScope but keyed by item id: two components in one
+ * deep-linked Stash item mount (the domain-workspace loader and the workspace's
+ * authoritative re-fetch) issue the same credentialed GET
+ * /suite/stash/items/:id (useCache=false). Those calls are sequential, so the
+ * coalesced in-flight GET layer cannot dedup them. Refresh-after-mutation
+ * callers keep using the raw getStashItem so they always see fresh data.
+ * @param {string|number} itemId
+ * @returns {string}
+ */
+export function stashItemScope(itemId) {
+    const baseUrl = String(state.baseUrl || globalThis.window?.PLEXICHAT_API_URL || '');
+    const identity = `${state.token || state.accessToken || ''}|${globalThis.window?.AppState?.currentUser?.id || ''}`;
+    return `${configCacheKey(baseUrl, credentialFingerprint(identity))}|/suite/stash/items/item:${String(itemId ?? '')}`;
+}
+
+/**
+ * Run a single Stash item loader through the bounded config memo. `load` and
+ * `now` are injectable so a test can count real requests without a network.
+ * @param {{itemId: string|number, load?: () => Promise<*>, now?: () => number}} opts
+ * @returns {Promise<*>}
+ */
+export function getStashItemDeduped({ itemId, load, now } = {}) {
+    return fetchScopedConfig({
+        scope: stashItemScope(itemId),
+        load: typeof load === 'function'
+            ? load
+            : () => request('GET', `/suite/stash/items/${encodeURIComponent(itemId)}`, null, false),
+        ...(typeof now === 'function' ? { now } : {}),
+    });
 }
 
 async function getStashItem(itemId) {
@@ -64,19 +106,68 @@ async function pinStashItem(itemId, pinned) {
     return request('POST', `/suite/stash/items/${encodeURIComponent(itemId)}/pin`, { pinned: Boolean(pinned) }, false);
 }
 
+/**
+ * Drop cached signed capability URLs when a Stash authorization changes.
+ *
+ * Resolved thumbnail URLs are cached by item id in stash-home.js and a cache
+ * hit runs no permission check. A trashed item or withdrawn grant must not
+ * leave a still-unexpired URL minted under the old permission usable. The UI
+ * module cannot be imported here (it pulls in upload.js -> this module), so
+ * invoke its registered seam through window; the call is a no-op in contexts
+ * that never mounted the Stash home.
+ * @param {string|number} [itemId] when omitted, all cached URLs are dropped
+ */
+function invalidateCapability(itemId) {
+    try { globalThis.window?.invalidateStashCapability?.(itemId); } catch { /* cache unavailable */ }
+}
+
 async function deleteStashItem(itemId) {
-    return request('DELETE', `/suite/stash/items/${encodeURIComponent(itemId)}`, null, false);
+    const result = await request('DELETE', `/suite/stash/items/${encodeURIComponent(itemId)}`, null, false);
+    if (!result?.error) invalidateCapability(itemId);
+    return result;
 }
 
 async function restoreStashItem(itemId) {
     return request('POST', `/suite/stash/items/${encodeURIComponent(itemId)}/restore`, null, false);
 }
 
+/**
+ * Credential- and origin-scoped memo key for the Stash collections config GET.
+ * The raw bearer never enters the key: it is reduced to the same one-way
+ * fingerprint the rest of the API dedup layer uses, combined with the signed-in
+ * user id so a cookie-auth account switch cannot serve another user's data.
+ * The endpoint and server id keep this entry separate from other config memos.
+ * @param {string} [serverId]
+ * @returns {string}
+ */
+export function stashCollectionsScope(serverId = '') {
+    const baseUrl = String(state.baseUrl || globalThis.window?.PLEXICHAT_API_URL || '');
+    const identity = `${state.token || state.accessToken || ''}|${globalThis.window?.AppState?.currentUser?.id || ''}`;
+    return `${configCacheKey(baseUrl, credentialFingerprint(identity))}|/suite/stash/collections|${String(serverId ?? '')}`;
+}
+
+/**
+ * Run a real collections loader through the bounded config memo. `load` and
+ * `now` are injectable so a test can count real requests without a network.
+ * @param {{serverId?: string, load: () => Promise<*>, now?: () => number}} opts
+ * @returns {Promise<*>}
+ */
+export function getStashCollectionsDeduped({ serverId = '', load, now } = {}) {
+    return fetchScopedConfig({
+        scope: stashCollectionsScope(serverId),
+        load,
+        ...(typeof now === 'function' ? { now } : {}),
+    });
+}
+
 async function getStashCollections(serverId = '') {
     const query = serverId === '' || serverId === null || serverId === undefined
         ? ''
         : `?server_id=${encodeURIComponent(String(serverId))}`;
-    return request('GET', `/suite/stash/collections${query}`, null, false);
+    return getStashCollectionsDeduped({
+        serverId,
+        load: () => request('GET', `/suite/stash/collections${query}`, null, false),
+    });
 }
 
 async function createStashCollection(body = {}) {
@@ -130,7 +221,11 @@ async function revokeStashGrant(grantId) {
     if (grantId === undefined || grantId === null || grantId === '') {
         return { error: { code: 400, message: 'Grant id is required' } };
     }
-    return request('DELETE', `/suite/stash/grants/${encodeURIComponent(grantId)}`, null, false);
+    const result = await request('DELETE', `/suite/stash/grants/${encodeURIComponent(grantId)}`, null, false);
+    // A grant id does not identify the item on this layer, so fail closed and
+    // drop every cached capability URL rather than serve a stale one.
+    if (!result?.error) invalidateCapability();
+    return result;
 }
 
 export {

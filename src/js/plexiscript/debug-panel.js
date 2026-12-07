@@ -5,6 +5,7 @@ import { getContent as getContentModule, getCursorPosition as getCursorPositionM
 import { isRunnableInBrowser } from "../plexiscript/runtime.js";
 import { instrumentForDebug, buildDebugWorkerSource, supportsPausing } from "../plexiscript/debugger.js";
 import { evaluateWatchExpression, formatWatchValue } from "../plexiscript/watch.js";
+import { syncBreakpointCount } from "./breakpoint-count-aria.js";
 
 export function createDebugPanel(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -13,6 +14,7 @@ export function createDebugPanel(ctx) {
   function $(...a) { return ctx.$(...a); }
   function appendTerminalLine(...a) { return ctx.appendTerminalLine(...a); }
   function clearTerminal(...a) { return ctx.clearTerminal(...a); }
+  function syncTerminalDisclosure(...a) { return ctx.syncTerminalDisclosure(...a); }
 
   // ---- Debugger ----------------------------------------------------------
 
@@ -40,7 +42,7 @@ export function createDebugPanel(ctx) {
         chip.className = "breakpoint-chip";
         statusEl.appendChild(chip);
       }
-      chip.textContent = state.breakpoints.length + " breakpoint" + (state.breakpoints.length === 1 ? "" : "s");
+      syncBreakpointCount(chip, state.breakpoints.length);
     } else if (chip) {
       chip.remove();
     }
@@ -93,8 +95,9 @@ export function createDebugPanel(ctx) {
     state.debugRunning = true;
     state.debugSource = source;
     state.debugDepths = prepared.depths;
-    var term = $(MODAL_ID + "-terminal");
-    if (term) term.classList.remove("hidden");
+    // Debug runs reveal the same terminal region; paint the disclosure state
+    // through the shared path so the toolbar trigger stays announced correctly.
+    syncTerminalDisclosure(true);
     clearTerminal();
     appendTerminalLine("$ debug " + state.filename, "cmd");
     openDebugOverlay();
@@ -201,6 +204,8 @@ export function createDebugPanel(ctx) {
     var header = document.createElement("div");
     header.className = "plexiscript-debug-header";
     var title = document.createElement("strong");
+    title.setAttribute("role", "heading");
+    title.setAttribute("aria-level", "2");
     title.textContent = "Debugging";
     header.appendChild(title);
     panel.appendChild(header);
@@ -226,24 +231,40 @@ export function createDebugPanel(ctx) {
     var grid = document.createElement("div");
     grid.className = "plexiscript-debug-grid";
     grid.innerHTML =
-      '<div class="plexiscript-debug-col"><h4>Breakpoints</h4><div class="plexiscript-debug-bps"></div></div>' +
-      '<div class="plexiscript-debug-col"><h4>Call stack</h4><div class="plexiscript-debug-stack"></div></div>' +
-      '<div class="plexiscript-debug-col"><h4>Locals</h4><div class="plexiscript-debug-vars"></div></div>' +
+      '<div class="plexiscript-debug-col"><h4>Breakpoints</h4><div class="plexiscript-debug-bps" tabindex="0" role="region" aria-label="Breakpoints"></div></div>' +
+      '<div class="plexiscript-debug-col"><h4>Call stack</h4><div class="plexiscript-debug-stack" tabindex="0" role="region" aria-label="Call stack"></div></div>' +
+      '<div class="plexiscript-debug-col"><h4>Locals</h4><div class="plexiscript-debug-vars" tabindex="0" role="region" aria-label="Locals"></div></div>' +
       '<div class="plexiscript-debug-col plexiscript-debug-watch-col"><h4>Watch</h4><div class="plexiscript-debug-watch"></div>' +
         '<div class="plexiscript-debug-watch-add"><input type="text" class="plexiscript-debug-watch-input" aria-label="Watch expression" placeholder="expression" />' +
         '<button type="button" class="btn btn-sm btn-secondary plexiscript-debug-watch-btn">Add</button></div></div>' +
-      '<div class="plexiscript-debug-col plexiscript-debug-source"><h4>Source</h4><pre class="plexiscript-debug-code"></pre></div>';
+      '<div class="plexiscript-debug-col plexiscript-debug-source"><h4>Source</h4><pre class="plexiscript-debug-code" tabindex="0" role="region" aria-label="Debug source"></pre></div>';
     panel.appendChild(grid);
 
     document.body.appendChild(panel);
+
+    // The Debug button in the PlexiScript toolbar opens this overlay through
+    // runDebug(), but focus stayed on that trigger: keyboard users could not
+    // reach the Step/Resume/Stop controls or the watch-expression field, nor
+    // dismiss the overlay, without a long Tab tour of the editor. Land focus
+    // on the first control as soon as the overlay opens.
+    panel.querySelector('button')?.focus?.();
+
     updateDebugOverlay();
   }
 
   function renderDebugBreakpoints(panel) {
     var box = panel.querySelector(".plexiscript-debug-bps");
     if (!box) return;
-    box.innerHTML = "";
     var bps = (state.breakpoints || []).slice().sort(function (a, b) { return a - b; });
+    // updateDebugOverlay() re-runs on every debugger step/resume/pause and on
+    // worker start, even when the breakpoint set is unchanged. The strip is a
+    // pure function of the sorted breakpoints, so skip tearing it down on
+    // those unrelated debug events. Keep the key on the host so a rebuilt
+    // overlay cannot reuse it; an externally cleared strip forces a rebuild.
+    var key = JSON.stringify(bps);
+    if (key === box._breakpointRenderKey && box.firstChild) return;
+    box._breakpointRenderKey = key;
+    box.innerHTML = "";
     if (!bps.length) {
       box.textContent = "None";
       return;
@@ -273,16 +294,28 @@ export function createDebugPanel(ctx) {
   function renderDebugStack(panel) {
     var box = panel.querySelector(".plexiscript-debug-stack");
     if (!box) return;
-    box.innerHTML = "";
     var stack = state.debugState && state.debugState.stack ? state.debugState.stack : [];
-    if (!stack.length) {
+    // updateDebugOverlay() re-runs on every debugger step/resume/pause and on
+    // breakpoint changes, even when the call stack is unchanged. The strip is
+    // a pure function of the reversed frames (and the paused empty-state
+    // label), so skip teardown/rebuild on those unrelated syncs. Keep the key
+    // on the host so a rebuilt overlay cannot reuse it; force a rebuild if the
+    // strip was externally cleared.
+    var frames = stack.slice().reverse().map(function (f) {
+      return (f.name || "(anonymous)") + "() : line " + f.line;
+    });
+    var key = JSON.stringify({ frames: frames, paused: !!(state.debugState && state.debugState.paused) });
+    if (key === box._stackRenderKey && box.firstChild) return;
+    box._stackRenderKey = key;
+    box.innerHTML = "";
+    if (!frames.length) {
       box.textContent = state.debugState && state.debugState.paused ? "(top level)" : "";
       return;
     }
-    stack.slice().reverse().forEach(function (f) {
+    frames.forEach(function (label) {
       var item = document.createElement("div");
       item.className = "plexiscript-debug-frame";
-      item.textContent = (f.name || "(anonymous)") + "() : line " + f.line;
+      item.textContent = label;
       box.appendChild(item);
     });
   }
@@ -309,20 +342,32 @@ export function createDebugPanel(ctx) {
   function renderDebugWatch(panel) {
     var box = panel.querySelector(".plexiscript-debug-watch");
     if (!box) return;
-    box.innerHTML = "";
     var watches = Array.isArray(state.watchExpressions) ? state.watchExpressions : [];
-    if (!watches.length) { box.textContent = "(no watches — add one below)"; return; }
     var vars = state.debugState && state.debugState.vars ? state.debugState.vars : {};
-    watches.forEach(function (expr, i) {
+    // The signature covers every value the strip paints. updateDebugOverlay()
+    // re-runs on each debugger step/resume/pause and on breakpoint changes,
+    // even when neither the expressions nor their displayed values changed;
+    // skip the teardown/rebuild on those unrelated syncs. Keep the key on the
+    // host so a rebuilt overlay cannot reuse it, and force a rebuild if the
+    // strip was externally cleared.
+    var results = watches.map(function (expr) {
+      var result = evaluateWatchExpression(expr, vars);
+      return { expr: expr, display: result.ok ? formatWatchValue(result.value) : result.error };
+    });
+    var key = JSON.stringify(results);
+    if (key === box._watchRenderKey && box.firstChild) return;
+    box._watchRenderKey = key;
+    box.innerHTML = "";
+    if (!results.length) { box.textContent = "(no watches — add one below)"; return; }
+    results.forEach(function (result, i) {
       var row = document.createElement("div");
       row.className = "plexiscript-debug-watch-row";
-      var result = evaluateWatchExpression(expr, vars);
       var label = document.createElement("span");
       label.className = "plexiscript-debug-watch-expr";
-      label.textContent = expr;
+      label.textContent = result.expr;
       var value = document.createElement("span");
       value.className = "plexiscript-debug-watch-value";
-      value.textContent = result.ok ? formatWatchValue(result.value) : result.error;
+      value.textContent = result.display;
       var remove = document.createElement("button");
       remove.type = "button";
       remove.className = "plexiscript-debug-bp-x";
@@ -348,9 +393,21 @@ export function createDebugPanel(ctx) {
   function renderDebugVars(panel) {
     var box = panel.querySelector(".plexiscript-debug-vars");
     if (!box) return;
-    box.innerHTML = "";
     var vars = state.debugState && state.debugState.vars ? state.debugState.vars : {};
+    // updateDebugOverlay() re-runs on every debugger step/resume/pause and on
+    // breakpoint changes, even when the observed locals are unchanged. The
+    // strip is a pure function of the locals (and the paused empty-state
+    // label), so skip teardown/rebuild on those unrelated syncs. Keep the key
+    // on the host so a rebuilt overlay cannot reuse it; force a rebuild if the
+    // strip was externally cleared.
     var keys = Object.keys(vars);
+    var key = JSON.stringify({
+      vars: keys.map(function (k) { return [k, String(vars[k])]; }),
+      paused: !!(state.debugState && state.debugState.paused),
+    });
+    if (key === box._varsRenderKey && box.firstChild) return;
+    box._varsRenderKey = key;
+    box.innerHTML = "";
     if (!keys.length) {
       box.textContent = state.debugState && state.debugState.paused ? "(no locals observed)" : "";
       return;

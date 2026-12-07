@@ -8,18 +8,22 @@ import {
   commitTargetFiles,
   diffStats,
   diffStatsLabel,
-  stagingSummary,
 } from './staging.js';
+import { syncStagingSummary } from './staging-summary-aria.js';
 import {
   validateCommitMessage,
   commitCounter,
+  commitCounterLabel,
   isOverLimit,
   commitSummary,
 } from './commit-message-editor.js';
+import { flagFieldError, clearFieldError } from '../app/form-field-errors.js';
 
 export function createVcsWorkbench(ctx) {
   var MODAL_ID = ctx.MODAL_ID;
   var state = ctx.state;
+  var MESSAGE_INPUT_ID = 'ps-vcs-commit-message';
+  var MESSAGE_ERROR_ID = 'ps-vcs-commit-error';
   function $(...a) { return ctx.$(...a); }
 
   var panel = null;
@@ -37,29 +41,36 @@ export function createVcsWorkbench(ctx) {
     panel = document.createElement('div');
     panel.className = 'plexiscript-overlay plexiscript-vcs-workbench';
     panel.id = 'plexiscript-vcs-workbench';
+    // The counter is a retained visual-only "N/200" span. Give it a named
+    // status role so assistive tech can read what is counted; aria-live=off
+    // keeps per-keystroke updates from spamming the live region. Its name is
+    // rewritten alongside the text in updateMessageUI().
     panel.innerHTML =
       '<div class="plexiscript-overlay-head">' +
-        '<strong>Local version control</strong>' +
-        '<span class="ps-vcs-summary"></span>' +
+        '<strong role="heading" aria-level="2">Local version control</strong>' +
+        '<span class="ps-vcs-summary" role="status" aria-live="polite" aria-label="0 staged \u00b7 0 unstaged"></span>' +
         '<button type="button" class="icon-btn ps-vcs-close" aria-label="Close VCS workbench">\u00d7</button>' +
       '</div>' +
       '<div class="ps-vcs-message">' +
-        '<textarea class="ps-vcs-message-input" rows="3" placeholder="Commit message" aria-label="Commit message"></textarea>' +
+        '<textarea class="ps-vcs-message-input" id="ps-vcs-commit-message" rows="3" placeholder="Commit message" aria-label="Commit message"></textarea>' +
         '<div class="ps-vcs-message-foot">' +
-          '<span class="ps-vcs-counter">0/200</span>' +
-          '<span class="ps-vcs-error" role="alert"></span>' +
+          '<span class="ps-vcs-counter" role="status" aria-live="off" aria-label="0 of 200 characters used">0/200</span>' +
+          '<span class="ps-vcs-error" id="ps-vcs-commit-error" role="alert"></span>' +
           '<button type="button" class="btn btn-primary btn-sm ps-vcs-commit">Commit staged</button>' +
         '</div>' +
       '</div>' +
-      '<div class="ps-vcs-section ps-vcs-staged"><h4>Staged changes</h4><div class="ps-vcs-file-list"></div></div>' +
-      '<div class="ps-vcs-section ps-vcs-unstaged"><h4>Unstaged changes</h4><div class="ps-vcs-file-list"></div></div>' +
-      '<div class="ps-vcs-section ps-vcs-history"><h4>History</h4><div class="ps-vcs-history-list"></div></div>';
+      '<div class="ps-vcs-section ps-vcs-staged"><h3>Staged changes</h3><div class="ps-vcs-file-list"></div></div>' +
+      '<div class="ps-vcs-section ps-vcs-unstaged"><h3>Unstaged changes</h3><div class="ps-vcs-file-list"></div></div>' +
+      '<div class="ps-vcs-section ps-vcs-history"><h3>History</h3><div class="ps-vcs-history-list"></div></div>';
     document.body.appendChild(panel);
 
     panel.querySelector('.ps-vcs-close').addEventListener('click', close);
     panel.querySelector('.ps-vcs-message-input').addEventListener('input', updateMessageUI);
     panel.querySelector('.ps-vcs-commit').addEventListener('click', commit);
     render();
+    // Opened from the toolbar / Ctrl+Shift+G: land focus inside the panel so
+    // keyboard users can work the commit editor and reach the Close control.
+    panel.querySelector('.ps-vcs-message-input')?.focus?.();
   }
 
   function close() {
@@ -78,9 +89,19 @@ export function createVcsWorkbench(ctx) {
     var commitBtn = panel.querySelector('.ps-vcs-commit');
     if (counter) {
       counter.textContent = commitCounter(input.value);
+      counter.setAttribute('aria-label', commitCounterLabel(input.value));
       counter.classList.toggle('over-limit', isOverLimit(input.value));
     }
-    if (errorEl) errorEl.textContent = input.value.trim() ? (validation.error || '') : '';
+    // Route the visible reason through the shared field-error helper:
+    // flag aria-invalid, link it via aria-describedby, announce it and
+    // focus the editor; the first correction clears the whole state.
+    var message = input.value.trim() ? (validation.error || '') : '';
+    if (message) {
+      flagFieldError(MESSAGE_INPUT_ID, MESSAGE_ERROR_ID, message);
+    } else {
+      clearFieldError(MESSAGE_INPUT_ID, MESSAGE_ERROR_ID);
+      if (errorEl) errorEl.textContent = '';
+    }
     if (commitBtn) commitBtn.disabled = !validation.valid;
   }
 
@@ -88,7 +109,7 @@ export function createVcsWorkbench(ctx) {
     if (!panel) return;
     var parts = partitionFiles(state.files || [], stagedIds());
     var summary = panel.querySelector('.ps-vcs-summary');
-    if (summary) summary.textContent = stagingSummary(state.files || [], stagedIds());
+    syncStagingSummary(summary, state.files || [], stagedIds());
     renderFileSection(panel.querySelector('.ps-vcs-staged .ps-vcs-file-list'), parts.staged, true);
     renderFileSection(panel.querySelector('.ps-vcs-unstaged .ps-vcs-file-list'), parts.unstaged, false);
     renderHistory();
@@ -165,6 +186,8 @@ export function createVcsWorkbench(ctx) {
     head.className = 'plexiscript-overlay-head';
     var heading = document.createElement('strong');
     heading.textContent = title;
+    heading.setAttribute('role', 'heading');
+    heading.setAttribute('aria-level', '2');
     head.appendChild(heading);
     if (subtitle) {
       var sub = document.createElement('span');
@@ -175,6 +198,7 @@ export function createVcsWorkbench(ctx) {
     var closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'icon-btn';
+    closeBtn.setAttribute('aria-label', 'Close diff panel');
     closeBtn.textContent = '\u00d7';
     closeBtn.addEventListener('click', closeDiff);
     head.appendChild(closeBtn);
@@ -184,6 +208,9 @@ export function createVcsWorkbench(ctx) {
     pre.textContent = text;
     diffPanel.appendChild(pre);
     document.body.appendChild(diffPanel);
+    // The diff panel is opened by a Diff button click; move focus to Close
+    // after mounting so keyboard users can reach and dismiss the panel.
+    closeBtn.focus();
   }
 
   function closeDiff() {
@@ -228,13 +255,13 @@ export function createVcsWorkbench(ctx) {
     var input = panel.querySelector('.ps-vcs-message-input');
     var validation = validateCommitMessage(input ? input.value : '');
     if (!validation.valid) {
-      var errorEl = panel.querySelector('.ps-vcs-error');
-      if (errorEl) errorEl.textContent = validation.error;
+      flagFieldError(MESSAGE_INPUT_ID, MESSAGE_ERROR_ID, validation.error);
       return false;
     }
     flush();
     var targets = commitTargetFiles(state.files || [], stagedIds());
     if (!targets.length) {
+      clearFieldError(MESSAGE_INPUT_ID, MESSAGE_ERROR_ID);
       var errorEl2 = panel.querySelector('.ps-vcs-error');
       if (errorEl2) errorEl2.textContent = 'Nothing to commit.';
       return false;

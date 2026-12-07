@@ -39,7 +39,7 @@ test('dialog exposes labelled format/scope groups and derives the default filena
     assert.equal(filename.value, 'Q3 report.csv');
     assert.match(panel.querySelector('.plexisum-export-summary').textContent, /Active sheet|Sales/);
     await Promise.resolve();
-    assert.equal(window.document.activeElement, panel.querySelector('[data-autofocus]'));
+    assert.ok(window.document.activeElement === panel.querySelector('[data-autofocus]'));
 });
 
 test('choosing a format updates the filename and the scope summary', () => {

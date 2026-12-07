@@ -7,6 +7,7 @@ import { setStatus } from './ui.js';
 import { elements } from './ui.js';
 import { renderBulkActionBar, runBulkAction } from './bulk-actions.js';
 import { makeMenuKeyboardOperable } from './keyboard-menu.js';
+import { formatSuiteCardDate } from './card-date.js';
 // Suite home and feed rendering: the app grid, jump-back-in, recents, the
 // activity feeds, and the per-card Stash action menu.
 
@@ -54,6 +55,7 @@ import {
     PLEXISUITE_APP_MANIFESTS,
     getSuiteAppManifest,
 } from '../registry/app-manifests.js';
+import { createAppIndex } from './recent-app-index.js';
 import {
 } from '../shared/navigation.js';
 import {
@@ -105,6 +107,7 @@ export function updateBreadcrumb(items = []) {
         } else {
             const span = document.createElement('span');
             span.className = 'plexisuite-breadcrumb-link is-current';
+            span.setAttribute('aria-current', 'page');
             span.textContent = item.label;
             li.appendChild(span);
         }
@@ -166,6 +169,10 @@ export function renderApps() {
 export function renderRecent(items = state.recent) {
     const { recentGrid } = elements();
     if (!recentGrid) return;
+    // Search results / recents are rendered a card at a time. Index the app and
+    // manifest catalogs once per render instead of running three linear scans
+    // for every card (see recent-app-index.js).
+    const appIndex = createAppIndex(state.apps, PLEXISUITE_APP_MANIFESTS);
     recentGrid.classList.remove('plexisuite-workspace-grid', 'plexisuite-domain-grid');
     recentGrid.innerHTML = '';
     const visible = Array.isArray(items) ? items.slice(0, MAX_HOME_ITEMS) : [];
@@ -184,13 +191,12 @@ export function renderRecent(items = state.recent) {
     }
 
     for (const item of visible) {
-        const manifest = getSuiteAppManifest(item.appId) ||
-            PLEXISUITE_APP_MANIFESTS.find((entry) => entry.artifactTypes.includes(item.artifactType));
+        const manifest = appIndex.manifestFor(item);
         const card = document.createElement('button');
         card.type = 'button';
         card.className = 'plexisuite-recent-card';
         card.dataset.itemId = item.id || '';
-        const recentApp = state.apps.find((app) => app.id === manifest?.id) || manifest;
+        const recentApp = appIndex.appFor(manifest);
         if (!isAppOpenable(recentApp)) {
             card.disabled = true;
             card.setAttribute('aria-disabled', 'true');
@@ -215,7 +221,7 @@ export function renderRecent(items = state.recent) {
 
         const status = document.createElement('span');
         status.className = 'plexisuite-recent-status';
-        status.textContent = item.updatedAt ? new Date(item.updatedAt).toLocaleDateString() : '';
+        status.textContent = item.updatedAt ? formatSuiteCardDate(item.updatedAt) : '';
         card.appendChild(status);
         recentGrid.appendChild(card);
     }
@@ -223,6 +229,7 @@ export function renderRecent(items = state.recent) {
 
 export function renderFeedItems(items, grid, status, emptyTitle, emptyDetail, icon = 'sparkle') {
     if (!grid) return;
+    const appIndex = createAppIndex(state.apps, PLEXISUITE_APP_MANIFESTS);
     grid.innerHTML = '';
     const visible = Array.isArray(items) ? items.slice(0, MAX_HOME_ITEMS) : [];
     if (!visible.length) {
@@ -236,6 +243,9 @@ export function renderFeedItems(items, grid, status, emptyTitle, emptyDetail, ic
         empty.append(heading, detail);
         grid.appendChild(empty);
         setStatus(status, 'Nothing yet');
+        // Both suite.html and app.html ship this grid hardcoded to aria-busy="true";
+        // rendering has now completed, so the region is no longer busy.
+        grid.setAttribute('aria-busy', 'false');
         return;
     }
 
@@ -259,10 +269,10 @@ export function renderFeedItems(items, grid, status, emptyTitle, emptyDetail, ic
         const value = Number(item.updatedAt || item.createdAt);
         if (Number.isFinite(value) && value > 0) {
             timestamp.dateTime = new Date(value).toISOString();
-            timestamp.textContent = new Date(value).toLocaleDateString();
+            timestamp.textContent = formatSuiteCardDate(value);
         }
         card.appendChild(timestamp);
-        if (manifest && isAppOpenable(state.apps.find((app) => app.id === manifest.id) || manifest)) {
+        if (manifest && isAppOpenable(appIndex.appFor(manifest))) {
             card.addEventListener('click', () => ctx.openAppHome(manifest.id, item));
         } else {
             card.disabled = true;
@@ -271,6 +281,10 @@ export function renderFeedItems(items, grid, status, emptyTitle, emptyDetail, ic
         grid.appendChild(card);
     }
     setStatus(status, `${visible.length} item${visible.length === 1 ? '' : 's'}`);
+    // Every render path (including callers that skip loadSuiteData, e.g. a
+    // router navigation rendering cached feeds) must retire the initial
+    // aria-busy="true" so assistive tech does not treat the feed as loading.
+    grid.setAttribute('aria-busy', 'false');
 }
 
 export function setUniversalHomeVisible(visible) {
@@ -304,11 +318,11 @@ export function renderJumpBackIn() {
         grid.appendChild(empty);
         return;
     }
+    const appIndex = createAppIndex(state.apps, PLEXISUITE_APP_MANIFESTS);
     for (const item of items) {
-        const manifest = getSuiteAppManifest(item.appId) ||
-            PLEXISUITE_APP_MANIFESTS.find((entry) => entry.artifactTypes.includes(item.artifactType));
+        const manifest = appIndex.manifestFor(item);
         if (!manifest) continue;
-        const app = state.apps.find((entry) => entry.id === manifest.id) || manifest;
+        const app = appIndex.appFor(manifest);
         const card = document.createElement('button');
         card.type = 'button';
         card.className = `plexisuite-jump-card suite-app-${manifest.color || manifest.id}`;
@@ -336,7 +350,7 @@ export function renderJumpBackIn() {
         const value = Number(item.updatedAt || item.createdAt);
         if (Number.isFinite(value) && value > 0) {
             stamp.dateTime = new Date(value).toISOString();
-            stamp.textContent = new Date(value).toLocaleDateString();
+            stamp.textContent = formatSuiteCardDate(value);
         }
         meta.appendChild(stamp);
         card.append(icon, copy, meta);
@@ -415,8 +429,14 @@ export function updateStashSelectionUi() {
     if (bar) bar.hidden = count === 0;
     if (text) text.textContent = `${count} selected`;
     root.querySelectorAll('[data-stash-select]').forEach((checkbox) => {
-        checkbox.checked = state.stashSelection.has(String(checkbox.dataset.itemId || ''));
-        checkbox.closest('.plexistash-file-card')?.classList.toggle('is-selected', checkbox.checked);
+        const isSelected = state.stashSelection.has(String(checkbox.dataset.itemId || ''));
+        checkbox.checked = isSelected;
+        const card = checkbox.closest('.plexistash-file-card');
+        card?.classList.toggle('is-selected', isSelected);
+        // Keep the option's announced selection state in sync with the visual
+        // highlight and the checkbox: bulk select/clear and freshly rendered
+        // cards otherwise leave a stale or missing aria-selected.
+        card?.setAttribute('aria-selected', String(isSelected));
     });
 
     // Launcher-owned bulk bar: move / share / tag / export alongside the
@@ -546,6 +566,12 @@ export function createStashCardMenu(item, appId) {
         event.stopPropagation();
         const willOpen = menu.hidden;
         document.querySelectorAll('.plexistash-card-menu').forEach((other) => { other.hidden = true; });
+        // Hiding a sibling menu must also retract its trigger's announced
+        // state. This click path stops propagation, so the document-level
+        // outside-click reset below never runs for it.
+        document.querySelectorAll('.plexistash-card-more[aria-expanded="true"]').forEach((button) => {
+            button.setAttribute('aria-expanded', 'false');
+        });
         menu.hidden = !willOpen;
         trigger.setAttribute('aria-expanded', String(willOpen));
     });

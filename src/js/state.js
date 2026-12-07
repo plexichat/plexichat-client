@@ -7,8 +7,8 @@ import {
   RELATIONSHIP_STORE,
   getNamespacedDBName as _getNamespacedDBName,
   getRelationshipStorageKey as _getRelationshipStorageKey,
-  normalizeCreatedAt,
   normalizeMessageRecord,
+  sortByNormalizedCreatedAt,
 } from "./state-helpers.js";
 import {
   evictMessagesByIds as _evictMessagesByIds,
@@ -44,6 +44,7 @@ var AppState = window.AppState || {
   db: null,
   currentInviteCode: null,
   currentInviteServerId: null,
+  currentInviteChannelId: null,
   unreadCounts: {},
   lastRead: {},
   currentUserStatus: "online",
@@ -511,8 +512,10 @@ async function getCachedMessages(channelId, limit = 50) {
     }
   }
 
-  messages.sort((a, b) => normalizeCreatedAt(a.created_at) - normalizeCreatedAt(b.created_at));
-  return messages.slice(-boundedLimit);
+  // Normalize each timestamp once (bounded by this batch) instead of O(n log n)
+  // times inside the comparator. Returns a new array, so the shared cache rows
+  // are not reordered in place by this read path.
+  return sortByNormalizedCreatedAt(messages).slice(-boundedLimit);
 }
 
 async function clearChannelMessages(channelId) {
@@ -689,9 +692,35 @@ async function getCachedUser(userId) {
   });
 }
 
+/**
+ * Relationship snapshots arrive from the REST API and from gateway events;
+ * neither is a trusted bound. They are persisted verbatim into localStorage,
+ * bypassing the size bound the guarded storage helpers enforce, and read back
+ * into AppState.relationships. Normalize once on both paths so a hostile or
+ * buggy payload cannot grow the stored value without limit or surface
+ * non-record entries in state. The server snapshot stays authoritative.
+ */
+export const MAX_CACHED_RELATIONSHIPS = 5000;
+
+/** @returns {Array<Object>} a bounded, de-duplicated list of relationship rows */
+export function normalizeCachedRelationships(relationships) {
+  if (!Array.isArray(relationships)) return [];
+  const rows = [];
+  const seen = new Set();
+  for (const rel of relationships) {
+    if (!rel || typeof rel !== "object" || Array.isArray(rel)) continue;
+    const key = String(rel.user_id ?? "");
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    rows.push(rel);
+    if (rows.length >= MAX_CACHED_RELATIONSHIPS) break;
+  }
+  return rows;
+}
+
 async function cacheRelationships(relationships) {
   await ensureDbForCurrentUser();
-  const rels = Array.isArray(relationships) ? relationships : [];
+  const rels = normalizeCachedRelationships(relationships);
   // H3: namespace localStorage key per user; encrypt if crypto ready
   const relKey = getRelationshipStorageKey();
   // Prefer dedicated relationships store (M3) — avoids colliding with users store
@@ -740,18 +769,21 @@ async function getCachedRelationships() {
   const relKey = getRelationshipStorageKey();
   const tryParse = async (raw) => {
     if (raw == null) return null;
+    // Every decoded value is an untrusted snapshot: bound and shape-check it
+    // before it can become AppState.relationships.
+    const decode = (value) => {
+      try {
+        return normalizeCachedRelationships(typeof value === "string" ? JSON.parse(value) : value);
+      } catch {
+        return [];
+      }
+    };
     // Detect encrypted payload
     if (typeof raw === "string" && raw.startsWith("ENC:C")) {
       if (window.PlexiCrypto && PlexiCrypto.isReady()) {
         try {
           const dec = await PlexiCrypto.decrypt(raw);
-          if (dec != null) {
-            try {
-              return typeof dec === "string" ? JSON.parse(dec) : dec;
-            } catch {
-              return dec;
-            }
-          }
+          if (dec != null) return decode(dec);
         } catch {
           return [];
         }
@@ -759,11 +791,7 @@ async function getCachedRelationships() {
       // Encrypted but crypto not ready — fail closed, return empty rather than stale plaintext
       return [];
     }
-    try {
-      return JSON.parse(raw);
-    } catch {
-      return [];
-    }
+    return decode(raw);
   };
   try {
     // Prefer namespaced key, then fallback to IndexedDB store, then legacy global key (migrate)
@@ -785,8 +813,10 @@ async function getCachedRelationships() {
         req.onerror = () => resolve([]);
       });
       if (fromDb.length > 0) {
-        // Return as relationship list shape
-        return fromDb.map((r) => ({ ...r, user_id: r.user_id || r.id }));
+        // Return as relationship list shape, with the same bound as storage.
+        return normalizeCachedRelationships(
+          fromDb.map((r) => ({ ...r, user_id: r.user_id || r.id })),
+        );
       }
     }
     // Legacy fallback: check old global key and migrate to namespaced
@@ -797,9 +827,10 @@ async function getCachedRelationships() {
     if (legacy != null && relKey !== "plexichat_relationships") {
       const parsed = await tryParse(legacy);
       if (parsed && parsed.length) {
-        // Migrate to namespaced key
+        // Migrate to namespaced key. Re-serialize the bounded, validated value
+        // so the legacy key's unbounded payload is not copied forward.
         try {
-          localStorage.setItem(relKey, legacy);
+          localStorage.setItem(relKey, JSON.stringify(parsed));
           localStorage.removeItem("plexichat_relationships");
         } catch {}
         return parsed;

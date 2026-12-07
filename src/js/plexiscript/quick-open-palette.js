@@ -2,6 +2,22 @@
 // Ranking lives in the DOM-free quick-open-rank.js / recent-files.js modules.
 import { rankQuickOpen, matchBadge } from './quick-open-rank.js';
 import { touchRecent, pruneRecent } from './recent-files.js';
+import { createQuickOpenDebouncer } from './quick-open-debounce.js';
+import { isEditableTarget } from '../app/shortcut-guard.js';
+
+/**
+ * True for the global Ctrl/Cmd+P quick-open chord, except when the event came
+ * from a text field or an editable region. open() focuses its own search
+ * input, so firing the chord there moved focus and dropped in-progress text.
+ * Shared with the document-level listener below so both agree on the guard.
+ *
+ * @param {KeyboardEvent} event
+ */
+export function isQuickOpenShortcut(event) {
+  if (!event || isEditableTarget(event.target)) return false;
+  return Boolean(event.ctrlKey || event.metaKey)
+    && String(event.key).toLowerCase() === 'p';
+}
 
 export function createQuickOpenPalette(ctx) {
   var MODAL_ID = ctx.MODAL_ID;
@@ -14,6 +30,12 @@ export function createQuickOpenPalette(ctx) {
   var entries = [];
   var activeIndex = 0;
   var globalKeyHandler = null;
+  var opener = null;
+  var count = null;
+  // Free-text typing rescans every project file (rankQuickOpen) and rebuilds
+  // up to 50 result rows. Coalesce keystroke bursts into one application;
+  // opening the palette and arrow-key navigation stay synchronous.
+  var filterDebouncer = createQuickOpenDebouncer(function (value) { render(value); });
 
   function recent() {
     if (!Array.isArray(state.recentFiles)) state.recentFiles = [];
@@ -26,7 +48,15 @@ export function createQuickOpenPalette(ctx) {
   }
 
   function open() {
+    // Remember the control that opened the palette so dismissal can hand
+    // focus back instead of dropping it on <body>. A re-open while the
+    // palette still holds focus keeps the original opener.
+    var active = typeof document !== 'undefined' ? document.activeElement : null;
+    var inside = !!(panel && active && panel.contains && panel.contains(active));
+    var priorOpener = opener;
     close();
+    opener = inside ? priorOpener
+      : (active && active !== document.body && typeof active.focus === 'function' ? active : null);
     panel = document.createElement('div');
     panel.className = 'plexiscript-overlay plexiscript-quick-open';
     panel.id = 'plexiscript-quick-open-v2';
@@ -39,22 +69,40 @@ export function createQuickOpenPalette(ctx) {
     input.placeholder = 'Go to file… (fuzzy + recent)';
     input.setAttribute('aria-label', 'Quick open file');
     input.setAttribute('role', 'combobox');
+    input.setAttribute('aria-autocomplete', 'list');
     input.setAttribute('aria-expanded', 'true');
-    input.addEventListener('input', function () { render(input.value); });
+    input.setAttribute('aria-controls', 'plexiscript-quick-open-v2-list');
+    input.addEventListener('input', function () { filterDebouncer.schedule(input.value); });
     var closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'icon-btn';
+    closeBtn.setAttribute('aria-label', 'Close quick open');
     closeBtn.textContent = '\u00d7';
     closeBtn.title = 'Close (Esc)';
-    closeBtn.addEventListener('click', close);
+    closeBtn.addEventListener('click', () => close(true));
     head.appendChild(input);
     head.appendChild(closeBtn);
     panel.appendChild(head);
 
     var list = document.createElement('div');
+    list.id = 'plexiscript-quick-open-v2-list';
     list.className = 'plexiscript-quick-open-list';
     list.setAttribute('role', 'listbox');
+    list.setAttribute('aria-label', 'Quick open files');
     panel.appendChild(list);
+
+    // Dynamic result-count copy ("No matching files" / "N matching files")
+    // is a status message. Keep it in ONE polite live region created here,
+    // not inside render(), so assistive tech observes text changes across
+    // queries rather than a node torn down on every render.
+    count = document.createElement('div');
+    count.id = 'plexiscript-quick-open-v2-count';
+    count.className = 'plexiscript-quick-open-count pcx-sr-only';
+    count.setAttribute('role', 'status');
+    count.setAttribute('aria-live', 'polite');
+    count.setAttribute('aria-atomic', 'true');
+    count.textContent = '';
+    panel.appendChild(count);
 
     var hint = document.createElement('div');
     hint.className = 'plexiscript-quick-open-hint';
@@ -67,12 +115,31 @@ export function createQuickOpenPalette(ctx) {
     input.focus();
   }
 
-  function close() {
-    if (panel) panel.remove();
+  function close(restoreFocus = false) {
+    // Drop a queued filter application so it cannot repaint a closed palette.
+    filterDebouncer.cancel();
+    if (panel) {
+      if (input) {
+        input.setAttribute('aria-expanded', 'false');
+        input.removeAttribute('aria-activedescendant');
+      }
+      panel.remove();
+    }
     panel = null;
     input = null;
+    count = null;
     entries = [];
     activeIndex = 0;
+    // Removing the focused combobox drops focus to <body>. Escape and the
+    // explicit close button hand focus back to the invoking control; Tab
+    // and selection let focus move on naturally.
+    var previous = opener;
+    opener = null;
+    if (restoreFocus && previous && previous.isConnected !== false &&
+        typeof previous.focus === 'function' &&
+        (typeof document.contains !== 'function' || document.contains(previous))) {
+      previous.focus();
+    }
   }
 
   function render(query) {
@@ -80,14 +147,23 @@ export function createQuickOpenPalette(ctx) {
     var list = panel.querySelector('.plexiscript-quick-open-list');
     if (!list) return;
     entries = rankQuickOpen(query || '', state.files || [], recent(), { limit: 50 });
-    activeIndex = 0;
+var totalMatches = Number(entries.totalMatches) || entries.length;
+activeIndex = 0;
     list.innerHTML = '';
+
+    // Mirror the count into the persistent live region. Compare before
+    // writing so an unchanged query does not re-announce stale text.
+    var countText = entries.length === 0
+      ? 'No matching files'
+      : String(entries.length) + (entries.length === 1 ? ' matching file' : ' matching files');
+    if (count && count.textContent !== countText) count.textContent = countText;
 
     if (!entries.length) {
       var empty = document.createElement('div');
       empty.className = 'plexiscript-quick-open-empty';
       empty.textContent = 'No matching files';
       list.appendChild(empty);
+      syncActiveDescendant();
       return;
     }
 
@@ -95,9 +171,12 @@ export function createQuickOpenPalette(ctx) {
       var row = document.createElement('button');
       row.type = 'button';
       row.className = 'plexiscript-quick-open-row' + (index === activeIndex ? ' active' : '');
+      row.id = 'plexiscript-quick-open-v2-option-' + index;
       row.setAttribute('data-index', String(index));
       row.setAttribute('role', 'option');
-      row.setAttribute('aria-selected', index === activeIndex ? 'true' : 'false');
+row.setAttribute('aria-setsize', String(totalMatches));
+row.setAttribute('aria-posinset', String(index + 1));
+row.setAttribute('aria-selected', index === activeIndex ? 'true' : 'false');
 
       var name = document.createElement('span');
       name.className = 'qo-name';
@@ -115,6 +194,21 @@ export function createQuickOpenPalette(ctx) {
       row.addEventListener('click', function () { select(index); });
       list.appendChild(row);
     });
+    syncActiveDescendant();
+  }
+
+  // Focus stays in the combobox while the list is open, so its
+  // aria-activedescendant must follow the highlighted option. With no
+  // selectable rows, announce no active option.
+  function syncActiveDescendant() {
+    if (!panel || !input) return;
+    var rows = panel.querySelectorAll('.plexiscript-quick-open-row');
+    var active = rows[activeIndex];
+    if (entries.length && active && active.id) {
+      input.setAttribute('aria-activedescendant', active.id);
+    } else {
+      input.removeAttribute('aria-activedescendant');
+    }
   }
 
   function setActive(next) {
@@ -127,6 +221,7 @@ export function createQuickOpenPalette(ctx) {
       row.classList.toggle('active', active);
       row.setAttribute('aria-selected', active ? 'true' : 'false');
     });
+    syncActiveDescendant();
     if (rows[activeIndex] && rows[activeIndex].scrollIntoView) {
       rows[activeIndex].scrollIntoView({ block: 'nearest' });
     }
@@ -145,7 +240,7 @@ export function createQuickOpenPalette(ctx) {
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      close();
+      close(true);
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
       setActive(activeIndex + 1);
@@ -155,6 +250,10 @@ export function createQuickOpenPalette(ctx) {
     } else if (e.key === 'Enter') {
       e.preventDefault();
       select(activeIndex);
+    } else if (e.key === 'Tab') {
+      // Dismiss on Tab and let the browser move focus on normally. Closing
+      // keeps focus from escaping to background controls while still open.
+      close();
     }
   }
 
@@ -162,10 +261,9 @@ export function createQuickOpenPalette(ctx) {
   function bindGlobalShortcut() {
     if (globalKeyHandler) return;
     globalKeyHandler = function (e) {
-      if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'p') {
-        e.preventDefault();
-        open();
-      }
+      if (!isQuickOpenShortcut(e)) return;
+      e.preventDefault();
+      open();
     };
     document.addEventListener('keydown', globalKeyHandler);
   }

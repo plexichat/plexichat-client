@@ -14,6 +14,20 @@
  */
 
 /**
+ * @typedef {Object} Reminder
+ * @property {string} id
+ * @property {string} message_id
+ * @property {string} conversation_id
+ * @property {string} [channel_id]
+ * @property {string} [preset] - one_hour, tomorrow, next_week, or custom
+ * @property {number} [due_at] - epoch milliseconds
+ * @property {string} [due_at_iso] - ISO-8601 due instant
+ * @property {boolean} [due] - computed: due_at is at or before now
+ * @property {string} [channel_name]
+ * @property {string} [content_preview]
+ */
+
+/**
  * @typedef {Object} ScheduledMessage
  * @property {string} id
  * @property {string} content

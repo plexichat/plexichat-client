@@ -53,7 +53,7 @@
     background: rgb(0, 184, 148, 0.1);
     border-radius: 8px;
     cursor: pointer;
-    transition: background-color, border-color, color, box-shadow, transform, opacity 0.2s ease;
+    transition: background-color, border-color, color, box-shadow, transform, opacity var(--transition);
     border: 1px solid rgb(0, 184, 148, 0.2);
 }
 
@@ -62,6 +62,25 @@
     border-color: rgb(0, 184, 148, 0.4);
     animation: pulse 1s ease infinite;
 }
+
+/* Keyboard focus ring for the active-Joins header chip. join.js promotes
+   `.Join-header-icon` to a role="button", tabindex="0" control with Enter /
+   Space activation; the base rule supplies `cursor: pointer` and the :hover
+   rule above adds a background / border / pulse cue. join.css had no
+   component-level `:focus-visible` rule, so the shared token-backed,
+   layout-neutral ring used by the other button-like controls was missing.
+   `outline: none` suppresses only the normal-theme global outline; the
+   global `@media (forced-colors: active)` `:focus-visible` outline
+   (!important, CanvasText) still wins once box-shadows are stripped.
+   `box-shadow` is layout-neutral - the chip keeps its 6px / 12px geometry -
+   and `animation: none` stops the hover pulse (itself a box-shadow
+   animation) from masking the ring when hover and focus coincide. */
+.Join-header-icon:focus-visible {
+    outline: none;
+    animation: none;
+    box-shadow: var(--focus-ring);
+}
+
 
 .Join-header-icon i {
     color: #00b894;
@@ -175,6 +194,10 @@
     height: 100px;
     border-radius: 50%;
     border: 6px solid var(--background-primary);
+
+    /* Placeholder fill while the federated avatar loads (or if it fails).
+       Sits behind the image, so a successfully loaded avatar is unchanged. */
+    background: var(--bg-tertiary);
     overflow: hidden;
 }
 
@@ -240,24 +263,32 @@
     align-items: center;
     padding: 16px;
     background: var(--background-tertiary);
-    border-radius: 12px;
+    border-radius: var(--sq);
+    corner-shape: var(--corner-smoothing);
     border: 1px solid var(--background-modifier-accent);
 }
 
 .Join-info {
     flex: 1;
+    min-width: 0;
 }
 
 .Join-instance {
     font-weight: 600;
     color: var(--text-normal);
     margin-bottom: 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .Join-url {
     font-size: var(--text-xs);
     color: var(--text-muted);
     margin-bottom: 8px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .Join-status {
@@ -283,9 +314,13 @@
     border-radius: 50%;
 }
 
+/* The bare amber (#faa61a) on a 15% amber wash measured ~1.6:1 in the
+   light theme, so a pending Join read as inert text. Route the ink
+   through the theme-aware warning token (the same in-progress ink the
+   voice status row uses); dark theme keeps its bright amber. */
 .Join-status.pending {
     background: rgb(250, 166, 26, 0.15);
-    color: #faa61a;
+    color: var(--warning);
 }
 
 .Join-status.broken {
@@ -320,7 +355,8 @@
     gap: 16px;
     padding: 20px;
     background: var(--background-floating);
-    border-radius: 16px;
+    border-radius: var(--sq-lg);
+    corner-shape: var(--corner-smoothing);
     box-shadow: 0 8px 32px rgb(0, 0, 0, 0.3);
     border: 1px solid rgb(0, 184, 148, 0.3);
 }
@@ -340,6 +376,19 @@
     font-size: var(--text-2xl);
 }
 
+/* The Join-request toast is a fixed-position flex row (icon / text / actions).
+   `.notification-text` is emitted by `showJoinRequestNotification` (join.js)
+   with the server-supplied federated instance id inside its `<p>`. The wrapper
+   had no rule of its own, so as a flex item it kept `min-width: auto` -- its
+   min-content width is the full, unbroken hostname/URL. A long id refused to
+   shrink and pushed the Approve/Deny actions off the toast. Let the child shrink
+   and clip the id line with the standard ellipsis pattern (the same guard the
+   active-Join `.Join-info` row uses); normal-length ids render unchanged. */
+.Join-request-notification .notification-text {
+    flex: 1;
+    min-width: 0;
+}
+
 .Join-request-notification .notification-text h4 {
     margin: 0 0 4px;
     color: var(--text-normal);
@@ -350,6 +399,9 @@
     margin: 0;
     color: var(--text-muted);
     font-size: 0.8125rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .Join-request-notification .notification-actions {

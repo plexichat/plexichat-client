@@ -215,6 +215,130 @@ function complexCosh(z) {
     return { re: Math.cosh(z.re) * Math.cos(z.im), im: Math.sinh(z.re) * Math.sin(z.im) };
 }
 
+/**
+ * Bounded, shared CONVERT unit table.
+ *
+ * CONVERT() is evaluated once per rendered cell; a PlexiSum recalc runs it over
+ * tens of thousands of cells. The catalogue is a pure constant: every entry
+ * maps an upper-cased unit name to [dimension, factor-to-base] and is read
+ * only. Building its 176-entry object inline allocated a fresh table on
+ * every cell. It is now built lazily exactly once and reused, so memory is
+ * O(1) regardless of sheet size. Only the immutable table is shared; the
+ * converted value and both unit names are still read from the cell on every
+ * call, so no cell/user state can leak through the cache.
+ */
+let _convertUnitsTable = null;
+export const convertUnitsTableStats = { builds: 0 };
+
+export function getConvertUnitsTable() {
+    if (_convertUnitsTable === null) {
+        const units = {
+            // Length (base: meter)
+            'M': ['length', 1], 'METER': ['length', 1], 'METERS': ['length', 1], 'METRE': ['length', 1],
+            'CM': ['length', 0.01], 'CENTIMETER': ['length', 0.01], 'CENTIMETERS': ['length', 0.01],
+            'MM': ['length', 0.001], 'MILLIMETER': ['length', 0.001], 'MILLIMETERS': ['length', 0.001],
+            'KM': ['length', 1000], 'KILOMETER': ['length', 1000], 'KILOMETERS': ['length', 1000],
+            'IN': ['length', 0.0254], 'INCH': ['length', 0.0254], 'INCHES': ['length', 0.0254],
+            'FT': ['length', 0.3048], 'FOOT': ['length', 0.3048], 'FEET': ['length', 0.3048],
+            'YD': ['length', 0.9144], 'YARD': ['length', 0.9144], 'YARDS': ['length', 0.9144],
+            'MI': ['length', 1609.344], 'MILE': ['length', 1609.344], 'MILES': ['length', 1609.344],
+            'NMI': ['length', 1852], 'NAUTMI': ['length', 1852],
+            // Mass (base: gram)
+            'G': ['mass', 1], 'GRAM': ['mass', 1], 'GRAMS': ['mass', 1], 'GR': ['mass', 1],
+            'KG': ['mass', 1000], 'KILOGRAM': ['mass', 1000], 'KILOGRAMS': ['mass', 1000],
+            'MG': ['mass', 0.001], 'MILLIGRAM': ['mass', 0.001], 'MILLIGRAMS': ['mass', 0.001],
+            'LB': ['mass', 453.59237], 'LBM': ['mass', 453.59237], 'POUND': ['mass', 453.59237], 'POUNDS': ['mass', 453.59237],
+            'OZ': ['mass', 28.349523125], 'OUNCE': ['mass', 28.349523125], 'OUNCES': ['mass', 28.349523125],
+            'STONE': ['mass', 6350.29318],
+            'TON': ['mass', 907184.74], 'UK_TON': ['mass', 1016046.9088], 'LTON': ['mass', 1016046.9088], 'MTON': ['mass', 1000000],
+            // Time (base: second)
+            'SEC': ['time', 1], 'SECOND': ['time', 1], 'SECONDS': ['time', 1], 'S': ['time', 1],
+            'MIN': ['time', 60], 'MINUTE': ['time', 60], 'MINUTES': ['time', 60], 'MN': ['time', 60],
+            'HR': ['time', 3600], 'HOUR': ['time', 3600], 'HOURS': ['time', 3600],
+            'DAY': ['time', 86400], 'DAYS': ['time', 86400], 'DY': ['time', 86400],
+            'WK': ['time', 604800], 'WEEK': ['time', 604800], 'WEEKS': ['time', 604800],
+            'YR': ['time', 31536000], 'YEAR': ['time', 31536000], 'YEARS': ['time', 31536000],
+            // Volume (base: liter)
+            'L': ['volume', 1], 'LITER': ['volume', 1], 'LITERS': ['volume', 1], 'LTR': ['volume', 1],
+            'ML': ['volume', 0.001], 'MILLILITER': ['volume', 0.001], 'MILLILITERS': ['volume', 0.001],
+            'CUP': ['volume', 0.2365882365], 'CUPS': ['volume', 0.2365882365],
+            'GAL': ['volume', 3.785411784], 'GALLON': ['volume', 3.785411784], 'GALLONS': ['volume', 3.785411784],
+            'QT': ['volume', 0.946352946], 'QUART': ['volume', 0.946352946], 'QUARTS': ['volume', 0.946352946],
+            'PT': ['volume', 0.473176473], 'PINT': ['volume', 0.473176473], 'PINTS': ['volume', 0.473176473],
+            'TSP': ['volume', 0.00492892159375], 'TEASPOON': ['volume', 0.00492892159375],
+            'TBSP': ['volume', 0.01478676478125], 'TABLESPOON': ['volume', 0.01478676478125],
+            'FL_OZ': ['volume', 0.0295735295625], 'OZ_FL': ['volume', 0.0295735295625],
+            // Pressure (base: pascal)
+            'PA': ['pressure', 1], 'PASCAL': ['pressure', 1],
+            'ATM': ['pressure', 101325], 'ATMOSPHERE': ['pressure', 101325],
+            'MMHG': ['pressure', 133.322387415],
+            'PSI': ['pressure', 6894.757293168],
+            // Excel's "at" is an alias of the standard atmosphere, not the
+            // technical atmosphere (98066.5 Pa) it used to hold.
+            'BAR': ['pressure', 100000], 'AT': ['pressure', 101325],
+            // Force (base: newton)
+            'N': ['force', 1], 'NEWTON': ['force', 1], 'NEWTONS': ['force', 1],
+            'DYN': ['force', 0.00001], 'DYNE': ['force', 0.00001], 'DYNES': ['force', 0.00001],
+            'LBF': ['force', 4.4482216152605], 'POUND_FORCE': ['force', 4.4482216152605],
+            // Energy (base: joule)
+            'J': ['energy', 1], 'JOULE': ['energy', 1], 'JOULES': ['energy', 1],
+            // Excel's energy unit "e" is the erg (1e-7 J). E used to hold a
+            // stray 1e-18 that corresponds to no energy unit Excel knows.
+            'E': ['energy', 1e-7], 'ERG': ['energy', 1e-7], 'ERGS': ['energy', 1e-7],
+            // Excel's "cal" is the IT calorie (4.1868 J). Its thermodynamic
+            // calorie "c" (4.184 J) cannot be expressed here: unit matching
+            // is case-insensitive and "C" is already Celsius.
+            'CAL': ['energy', 4.1868], 'CALORIE': ['energy', 4.1868], 'CALORIES': ['energy', 4.1868],
+            'KWH': ['energy', 3600000], 'BTU': ['energy', 1055.05585262],
+            'EV': ['energy', 1.602176634e-19], 'ELECTRONVOLT': ['energy', 1.602176634e-19],
+            // Power (base: watt)
+            'W': ['power', 1], 'WATT': ['power', 1], 'WATTS': ['power', 1],
+            'HP': ['power', 745.6998715822702], 'HORSEPOWER': ['power', 745.6998715822702],
+            // Temperature (base: kelvin) - offset scales
+            'C': ['temperature', null], 'CELSIUS': ['temperature', null], 'CEL': ['temperature', null],
+            'F': ['temperature', null], 'FAHRENHEIT': ['temperature', null], 'FAH': ['temperature', null],
+            'K': ['temperature', null], 'KELVIN': ['temperature', null], 'KEL': ['temperature', null],
+            // Speed
+            // "m/h" is metres per hour; "mph" (and the "mi/h" spelling) is miles
+            // per hour. "m/h" used to carry the mph factor.
+            'M/H': ['speed', 1 / 3600], 'M/HR': ['speed', 1 / 3600],
+            'MPH': ['speed', 0.44704], 'MI/H': ['speed', 0.44704],
+            'KM/H': ['speed', 0.2777777778], 'KMH': ['speed', 0.2777777778], 'KPH': ['speed', 0.2777777778],
+            'KN': ['speed', 0.5144444444], 'KNOT': ['speed', 0.5144444444], 'KNOTS': ['speed', 0.5144444444],
+            'M/S': ['speed', 1], 'MPS': ['speed', 1], 'M/SEC': ['speed', 1],
+            'FT/S': ['speed', 0.3048], 'FPS': ['speed', 0.3048],
+            // Bits/bytes
+            'BIT': ['data', 1], 'BITS': ['data', 1],
+            'BYTE': ['data', 8], 'BYTES': ['data', 8], 'B': ['data', 8],
+            // "KB"/"MB"/... are the conventional decimal multiples (powers of
+            // 10), while "KIB"/"MIB"/... are the binary ones (powers of 2).
+            // KB used to hold the binary factor too, which left the decimal
+            // kilobyte with no way to be named.
+            'KB': ['data', 8000], 'KIB': ['data', 8192], 'KIBIBYTE': ['data', 8192],
+            'MB': ['data', 8000000], 'MIB': ['data', 8388608], 'MIBIBYTE': ['data', 8388608],
+            'GB': ['data', 8000000000], 'GIB': ['data', 8589934592], 'GIBIBYTE': ['data', 8589934592],
+            'TB': ['data', 8000000000000], 'TIB': ['data', 8796093022208], 'TEBIBYTE': ['data', 8796093022208],
+            // Units are matched after upper-casing (see CONVERT below), so
+            // these keys must be upper-case too. The decimal bit units used
+            // to be spelled 'Kbit'/'Mbit'/'Gbit'/'Tbit' and were therefore
+            // unreachable: CONVERT(1, "kbit", "bit") was #N/A.
+            'KBIT': ['data', 1000], 'KIBIT': ['data', 1024],
+            'MBIT': ['data', 1000000], 'MIBIT': ['data', 1048576],
+            'GBIT': ['data', 1000000000], 'GIBIT': ['data', 1073741824],
+            'TBIT': ['data', 1000000000000], 'TIBIT': ['data', 1099511627776]
+        };
+        _convertUnitsTable = Object.freeze(units);
+        convertUnitsTableStats.builds += 1;
+    }
+    return _convertUnitsTable;
+}
+
+/** Maintenance/test seam: drop the shared table and reset the build counter. */
+export function clearConvertUnitsTable() {
+    _convertUnitsTable = null;
+    convertUnitsTableStats.builds = 0;
+}
+
 export const EngineeringFunctions = {
     // ---- Base conversions ----
     BIN2DEC: (args) => {
@@ -708,103 +832,7 @@ export const EngineeringFunctions = {
         const from = String(args[1]).trim().toUpperCase();
         const to = String(args[2]).trim().toUpperCase();
 
-        // Unit table: each entry is [dimension, factor-to-base].
-        // Base units: meter, gram, second, liter, pascal, newton, joule, watt.
-        const units = {
-            // Length (base: meter)
-            'M': ['length', 1], 'METER': ['length', 1], 'METERS': ['length', 1], 'METRE': ['length', 1],
-            'CM': ['length', 0.01], 'CENTIMETER': ['length', 0.01], 'CENTIMETERS': ['length', 0.01],
-            'MM': ['length', 0.001], 'MILLIMETER': ['length', 0.001], 'MILLIMETERS': ['length', 0.001],
-            'KM': ['length', 1000], 'KILOMETER': ['length', 1000], 'KILOMETERS': ['length', 1000],
-            'IN': ['length', 0.0254], 'INCH': ['length', 0.0254], 'INCHES': ['length', 0.0254],
-            'FT': ['length', 0.3048], 'FOOT': ['length', 0.3048], 'FEET': ['length', 0.3048],
-            'YD': ['length', 0.9144], 'YARD': ['length', 0.9144], 'YARDS': ['length', 0.9144],
-            'MI': ['length', 1609.344], 'MILE': ['length', 1609.344], 'MILES': ['length', 1609.344],
-            'NMI': ['length', 1852], 'NAUTMI': ['length', 1852],
-            // Mass (base: gram)
-            'G': ['mass', 1], 'GRAM': ['mass', 1], 'GRAMS': ['mass', 1], 'GR': ['mass', 1],
-            'KG': ['mass', 1000], 'KILOGRAM': ['mass', 1000], 'KILOGRAMS': ['mass', 1000],
-            'MG': ['mass', 0.001], 'MILLIGRAM': ['mass', 0.001], 'MILLIGRAMS': ['mass', 0.001],
-            'LB': ['mass', 453.59237], 'LBM': ['mass', 453.59237], 'POUND': ['mass', 453.59237], 'POUNDS': ['mass', 453.59237],
-            'OZ': ['mass', 28.349523125], 'OUNCE': ['mass', 28.349523125], 'OUNCES': ['mass', 28.349523125],
-            'STONE': ['mass', 6350.29318],
-            'TON': ['mass', 907184.74], 'UK_TON': ['mass', 1016046.9088], 'LTON': ['mass', 1016046.9088], 'MTON': ['mass', 1000000],
-            // Time (base: second)
-            'SEC': ['time', 1], 'SECOND': ['time', 1], 'SECONDS': ['time', 1], 'S': ['time', 1],
-            'MIN': ['time', 60], 'MINUTE': ['time', 60], 'MINUTES': ['time', 60], 'MN': ['time', 60],
-            'HR': ['time', 3600], 'HOUR': ['time', 3600], 'HOURS': ['time', 3600],
-            'DAY': ['time', 86400], 'DAYS': ['time', 86400], 'DY': ['time', 86400],
-            'WK': ['time', 604800], 'WEEK': ['time', 604800], 'WEEKS': ['time', 604800],
-            'YR': ['time', 31536000], 'YEAR': ['time', 31536000], 'YEARS': ['time', 31536000],
-            // Volume (base: liter)
-            'L': ['volume', 1], 'LITER': ['volume', 1], 'LITERS': ['volume', 1], 'LTR': ['volume', 1],
-            'ML': ['volume', 0.001], 'MILLILITER': ['volume', 0.001], 'MILLILITERS': ['volume', 0.001],
-            'CUP': ['volume', 0.2365882365], 'CUPS': ['volume', 0.2365882365],
-            'GAL': ['volume', 3.785411784], 'GALLON': ['volume', 3.785411784], 'GALLONS': ['volume', 3.785411784],
-            'QT': ['volume', 0.946352946], 'QUART': ['volume', 0.946352946], 'QUARTS': ['volume', 0.946352946],
-            'PT': ['volume', 0.473176473], 'PINT': ['volume', 0.473176473], 'PINTS': ['volume', 0.473176473],
-            'TSP': ['volume', 0.00492892159375], 'TEASPOON': ['volume', 0.00492892159375],
-            'TBSP': ['volume', 0.01478676478125], 'TABLESPOON': ['volume', 0.01478676478125],
-            'FL_OZ': ['volume', 0.0295735295625], 'OZ_FL': ['volume', 0.0295735295625],
-            // Pressure (base: pascal)
-            'PA': ['pressure', 1], 'PASCAL': ['pressure', 1],
-            'ATM': ['pressure', 101325], 'ATMOSPHERE': ['pressure', 101325],
-            'MMHG': ['pressure', 133.322387415],
-            'PSI': ['pressure', 6894.757293168],
-            // Excel's "at" is an alias of the standard atmosphere, not the
-            // technical atmosphere (98066.5 Pa) it used to hold.
-            'BAR': ['pressure', 100000], 'AT': ['pressure', 101325],
-            // Force (base: newton)
-            'N': ['force', 1], 'NEWTON': ['force', 1], 'NEWTONS': ['force', 1],
-            'DYN': ['force', 0.00001], 'DYNE': ['force', 0.00001], 'DYNES': ['force', 0.00001],
-            'LBF': ['force', 4.4482216152605], 'POUND_FORCE': ['force', 4.4482216152605],
-            // Energy (base: joule)
-            'J': ['energy', 1], 'JOULE': ['energy', 1], 'JOULES': ['energy', 1],
-            // Excel's energy unit "e" is the erg (1e-7 J). E used to hold a
-            // stray 1e-18 that corresponds to no energy unit Excel knows.
-            'E': ['energy', 1e-7], 'ERG': ['energy', 1e-7], 'ERGS': ['energy', 1e-7],
-            // Excel's "cal" is the IT calorie (4.1868 J). Its thermodynamic
-            // calorie "c" (4.184 J) cannot be expressed here: unit matching
-            // is case-insensitive and "C" is already Celsius.
-            'CAL': ['energy', 4.1868], 'CALORIE': ['energy', 4.1868], 'CALORIES': ['energy', 4.1868],
-            'KWH': ['energy', 3600000], 'BTU': ['energy', 1055.05585262],
-            'EV': ['energy', 1.602176634e-19], 'ELECTRONVOLT': ['energy', 1.602176634e-19],
-            // Power (base: watt)
-            'W': ['power', 1], 'WATT': ['power', 1], 'WATTS': ['power', 1],
-            'HP': ['power', 745.6998715822702], 'HORSEPOWER': ['power', 745.6998715822702],
-            // Temperature (base: kelvin) - offset scales
-            'C': ['temperature', null], 'CELSIUS': ['temperature', null], 'CEL': ['temperature', null],
-            'F': ['temperature', null], 'FAHRENHEIT': ['temperature', null], 'FAH': ['temperature', null],
-            'K': ['temperature', null], 'KELVIN': ['temperature', null], 'KEL': ['temperature', null],
-            // Speed
-            // "m/h" is metres per hour; "mph" (and the "mi/h" spelling) is miles
-            // per hour. "m/h" used to carry the mph factor.
-            'M/H': ['speed', 1 / 3600], 'M/HR': ['speed', 1 / 3600],
-            'MPH': ['speed', 0.44704], 'MI/H': ['speed', 0.44704],
-            'KM/H': ['speed', 0.2777777778], 'KMH': ['speed', 0.2777777778], 'KPH': ['speed', 0.2777777778],
-            'KN': ['speed', 0.5144444444], 'KNOT': ['speed', 0.5144444444], 'KNOTS': ['speed', 0.5144444444],
-            'M/S': ['speed', 1], 'MPS': ['speed', 1], 'M/SEC': ['speed', 1],
-            'FT/S': ['speed', 0.3048], 'FPS': ['speed', 0.3048],
-            // Bits/bytes
-            'BIT': ['data', 1], 'BITS': ['data', 1],
-            'BYTE': ['data', 8], 'BYTES': ['data', 8], 'B': ['data', 8],
-            // "KB"/"MB"/... are the conventional decimal multiples (powers of
-            // 10), while "KIB"/"MIB"/... are the binary ones (powers of 2).
-            // KB used to hold the binary factor too, which left the decimal
-            // kilobyte with no way to be named.
-            'KB': ['data', 8000], 'KIB': ['data', 8192], 'KIBIBYTE': ['data', 8192],
-            'MB': ['data', 8000000], 'MIB': ['data', 8388608], 'MIBIBYTE': ['data', 8388608],
-            'GB': ['data', 8000000000], 'GIB': ['data', 8589934592], 'GIBIBYTE': ['data', 8589934592],
-            'TB': ['data', 8000000000000], 'TIB': ['data', 8796093022208], 'TEBIBYTE': ['data', 8796093022208],
-            // Units are matched after upper-casing (see CONVERT below), so
-            // these keys must be upper-case too. The decimal bit units used
-            // to be spelled 'Kbit'/'Mbit'/'Gbit'/'Tbit' and were therefore
-            // unreachable: CONVERT(1, "kbit", "bit") was #N/A.
-            'KBIT': ['data', 1000], 'KIBIT': ['data', 1024],
-            'MBIT': ['data', 1000000], 'MIBIT': ['data', 1048576],
-            'GBIT': ['data', 1000000000], 'GIBIT': ['data', 1073741824],
-            'TBIT': ['data', 1000000000000], 'TIBIT': ['data', 1099511627776]
-        };
+        const units = getConvertUnitsTable();
 
         const fromUnit = units[from];
         const toUnit = units[to];

@@ -1,4 +1,4 @@
-import { stringifySnowflakeIds, normalizeIceServers } from './ids.js';
+import { stringifySnowflakeIds, normalizeIceServers, redactVoiceCredentialsForLog } from './ids.js';
 // Voice state and the method groups merged onto VoiceManager by voice.js.
 // Signalling, speaking detection and reconnects.
 
@@ -11,6 +11,11 @@ const MAX_VOICE_ID_LENGTH = 64;
 // hostile stream of them grew _connectionQuality without limit. Keep the
 // telemetry map bounded by evicting the oldest entry when it fills.
 const MAX_TRACKED_QUALITY_PEERS = 128;
+
+// Speaking flags retained for strip rebuilds are likewise server-driven;
+// cap the retained set (only currently-speaking peers are stored) so a
+// stream of speaking frames for churned ids cannot grow it without bound.
+const MAX_TRACKED_SPEAKING_PEERS = 128;
 
 // Quality / speaking frames are telemetry from the server, not trusted numbers.
 // A NaN, Infinity, negative or huge value used to be stored or written to an
@@ -80,11 +85,14 @@ handleQualityUpdate(data) {
     },
 
 handleVoiceServerUpdate(data) {
-        console.log('Voice server update received:', data);
+        console.log('Voice server update received:', redactVoiceCredentialsForLog(data));
 
         // The join is acknowledged: stop the watchdog that would otherwise
         // tear the channel down on a slow but working connection.
         this._clearConnectWatchdog();
+        // A new acknowledgement means the session is healthy again. Clear the
+        // one-shot drop announcement so a later drop can be surfaced anew.
+        this._resetVoiceDropAnnouncer();
 
         // Update ICE servers if provided, after bounding the list.
         const normalizedIce = normalizeIceServers(data.ice_servers);
@@ -118,10 +126,11 @@ handleVoiceServerUpdate(data) {
         }
         this._updateVoiceParticipants();
 
-        // Update connection status
+        // Announce the accepted join through one deduplicated polite region
+        // instead of rewriting the text on every acknowledgement.
+        this._announceVoiceConnect?.();
         const statusEl = document.getElementById('voice-connection-status');
         if (statusEl) {
-            statusEl.textContent = 'Connected to voice server';
             statusEl.className = 'voice-status connected';
         }
     },
@@ -133,12 +142,40 @@ handleSpeakingUpdate(data) {
         if (!idStr || idStr.length > MAX_VOICE_ID_LENGTH) return;
         const speaking = data.speaking === true;
 
+        // Retain the flag in the model, not just the paint below: speaking
+        // frames are edge-triggered, so a later strip rebuild must be able
+        // to repaint a still-speaking peer without waiting for their next
+        // edge. Only peers with a live remote stream are retained, and the
+        // map holds only currently-speaking peers, capped like quality.
+        if (this._remoteSpeaking && typeof this._remoteSpeaking.set === 'function' &&
+            this.remoteStreams && typeof this.remoteStreams.has === 'function' &&
+            this.remoteStreams.has(idStr)) {
+            if (speaking) {
+                if (!this._remoteSpeaking.has(idStr) &&
+                    this._remoteSpeaking.size >= MAX_TRACKED_SPEAKING_PEERS) {
+                    const oldest = this._remoteSpeaking.keys().next().value;
+                    if (oldest !== undefined) this._remoteSpeaking.delete(oldest);
+                }
+                this._remoteSpeaking.set(idStr, true);
+            } else if (typeof this._remoteSpeaking.delete === 'function') {
+                this._remoteSpeaking.delete(idStr);
+            }
+        }
+
         const safePeerId = this._sanitizePeerId(idStr);
         const participantEl = document.querySelector(`[data-voice-user="${safePeerId}"]`);
         if (participantEl) {
-            participantEl.classList.toggle('speaking', speaking);
+            this._setParticipantSpeaking(participantEl, speaking);
             const fill = participantEl.querySelector('.voice-volume-fill');
             if (fill && data.volume !== undefined) {
+                // The mic-level meter repaints on every frame: keep the
+                // decorative bar hidden from assistive tech rather than
+                // exposing a value that would flood announcements.
+                const bar = fill.parentElement;
+                if (bar && bar.classList.contains('voice-volume-bar') &&
+                    bar.getAttribute('aria-hidden') !== 'true') {
+                    bar.setAttribute('aria-hidden', 'true');
+                }
                 const volume = clampVoiceNumber(data.volume, 0, 1);
                 const pct = Math.round(volume * 100);
                 fill.style.width = pct + '%';
@@ -338,6 +375,11 @@ _addRemoteAudio(peerId, stream) {
 
 _removeRemoteStream(peerId) {
         this.remoteStreams.delete(String(peerId));
+        // A departed peer is no longer speaking here; drop the retained
+        // flag so a later rebuild/rejoin cannot resurrect it.
+        if (this._remoteSpeaking && typeof this._remoteSpeaking.delete === 'function') {
+            this._remoteSpeaking.delete(String(peerId));
+        }
         const safePeerId = this._sanitizePeerId(peerId);
 
         const audioEl = document.getElementById(`voice-audio-${safePeerId}`);

@@ -90,12 +90,20 @@
 }
 
 .message:focus-visible .message-hover-timestamp {
-  opacity: 0.7 !important;
+  opacity: 1 !important;
 }
 
 .message.has-mention {
   background: rgb(var(--accent-rgb), 0.08);
   box-shadow: inset 2px 0 0 var(--accent);
+}
+
+/* Artifact message state: createMessageHTML() tags the row with
+   `.message-artifact` when the inline rich card is rendered. Mark that row
+   with the selected-surface token so the artifact state reads distinctly
+   from an ordinary message; hover/focus rules keep their existing ink. */
+.message-artifact {
+  background: var(--surface-selected);
 }
 
 /* ==================== System Events ====================
@@ -144,7 +152,10 @@
   color: var(--text-muted);
   font-size: var(--text-2xs);
   font-variant-numeric: tabular-nums;
-  opacity: 0.65;
+
+  /* --text-muted already clears AA on --bg-secondary in every dark theme
+     (5.25-6.83:1). Compositing the whole timestamp at 0.65 dragged it down
+     to 2.74-3.80:1; keep the token at full opacity instead. */
 }
 
 /* Base message content */
@@ -159,13 +170,25 @@
   display: flex;
   align-items: baseline;
   gap: var(--space-sm);
-  margin-bottom: 2px;
+  margin-bottom: var(--space-2xs);
 }
 
 .message-author {
   font-weight: 600;
   color: var(--text-primary);
   font-size: var(--text-sm);
+
+  /* User-supplied display names are a single unbreakable word. As a flex
+     child of the nowrap .message-header row, its automatic minimum size
+     kept the whole word, so a long name widened the header past the
+     message bubble and ran off-screen at narrow widths / 200% zoom.
+     Let the child shrink below its min-content width so the single-line
+     ellipsis (same treatment as .member-name / .reader-name) keeps it
+     inside the row. No new magic numbers; existing tokens untouched. */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .clickable-author:hover {
@@ -199,17 +222,23 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
   cursor: pointer;
   display: inline-block;
   vertical-align: middle;
-  transition: color 0.2s ease;
+  transition: color var(--transition);
 }
 
 .status-icon.sent {
   color: var(--text-muted);
-  opacity: 0.6;
+
+  /* De-emphasis stays in the --text-muted token and the single-check glyph.
+     Alpha-dimming the 12px sent tick at 0.6 dropped it to 2.48-3.46:1 on all
+     dark surfaces (below WCAG AA 4.5:1); the muted ink already clears
+     5.25-6.83:1 at full opacity. */
 }
 
 .status-icon.delivered {
   color: var(--accent);
-  opacity: 0.8;
+
+  /* Same rationale: 0.8 alpha dropped the accent tick to 3.91-4.20:1 in the
+     sunset and nord themes; the accent token clears 5.61-11.22:1 undimmed. */
 }
 
 .status-icon.read {
@@ -267,6 +296,17 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
     overflow-y: auto;
     max-height: 350px;
     padding-right: 4px;
+
+    /* Reserve the global 6px scrollbar gutter up front. This is the readers
+       modal's fixed-height scroll viewport (max-height 350px). Each
+       .reader-item is a flex row with a flex-shrink:0 avatar and a
+       .reader-name that ellipsises via min-width:0. Without a stable gutter
+       the global 6px bar (utilities/effects.css) pops in on first overflow
+       and reflows the flex content by 6px on classic-scrollbar platforms, or
+       paints over the right padding / reader name on overlay-scrollbar ones.
+       The 4px padding-right cannot absorb a 6px bar. Gutter-only: the 350px
+       cap and row layout stay intact. */
+    scrollbar-gutter: stable;
 }
 
 .reader-item {
@@ -281,6 +321,21 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
 
 .reader-item:hover {
     background: var(--bg-hover);
+}
+
+/* Keyboard focus for the readers-list rows. In message-ui.js each
+   `.reader-item` is a focusable custom control (role="button", tabindex="0")
+   whose pointer affordance is the `:hover` fill plus `cursor: pointer`. It had
+   no component-level `:focus-visible` rule of its own, so the token-backed
+   layered ring used by the other button-like rows was missing.
+   `box-shadow: var(--focus-ring)` is layout-neutral: the flex row and its 32px
+   avatar keep their geometry. `outline: none` overrides the normal-theme
+   global outline at this specificity; in forced-colors the global
+   `:focus-visible` rule (!important, CanvasText) still wins once box-shadows
+   are stripped. */
+.reader-item:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
 }
 
 .reader-avatar {
@@ -306,6 +361,7 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
 .reader-name {
     font-weight: 500;
     color: var(--text-primary);
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -322,8 +378,21 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
   color: var(--text-primary);
   overflow-wrap: break-word;
   font-size: var(--font-size-base);
-  line-height: 1.4;
+  line-height: var(--leading-normal);
   overflow: visible;
+}
+
+/* Inline links in message / markdown content need a persistent, non-colour
+   cue so they stay distinguishable from surrounding text for colour-blind
+   readers (WCAG 1.4.1). The base `a` rule only underlines on :hover, which is
+   colour-and-interaction dependent; keep a hairline underline in the link's
+   own colour and lift it onto the existing 2px spacing token so nothing else
+   about the link's appearance changes. */
+.message-text a,
+.message-link {
+  text-decoration: underline;
+  text-decoration-color: currentcolor;
+  text-underline-offset: var(--space-3xs);
 }
 
 /* ==================== Message Grouping (flat list, no boxes) ====================
@@ -366,7 +435,7 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
 .message-avatar {
   border-radius: var(--sq-sm);
   corner-shape: var(--corner-smoothing);
-  box-shadow: inset 0 0 0 1px rgb(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px var(--border-subtle, rgb(255, 255, 255, 0.06));
 }
 
 .message-avatar img {
@@ -392,7 +461,7 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
 }
 
 .message:hover .message-hover-timestamp {
-  opacity: 0.7 !important;
+  opacity: 1 !important;
 }
 
 body.compact-mode .message {
@@ -428,7 +497,7 @@ body.compact-mode .message-avatar {
   cursor: pointer;
   box-shadow: 0 4px 12px rgb(0, 0, 0, 0.4);
   z-index: 1000;
-  transition: background-color, border-color, color, box-shadow, transform, opacity 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  transition: background-color, border-color, color, box-shadow, transform, opacity 0.2s var(--ease-spring);
   font-size: var(--text-xs);
   font-weight: 500;
 }
@@ -449,7 +518,12 @@ body.compact-mode .message-avatar {
 
 .new-messages-count {
   background: var(--accent);
-  color: white;
+
+  /* This 11px bold unread count sits on the --accent fill. Literal white
+     ink measured 1.84-3.56:1 across every theme (below WCAG AA's 4.5:1),
+     while the label-on-accent token the other unread badges already use
+     clears AA in every theme. Keep the fill and pill geometry unchanged. */
+  color: var(--color-primary-contrast);
   font-size: var(--text-2xs);
   font-weight: bold;
   padding: 2px 6px;
@@ -486,8 +560,11 @@ body.compact-mode .message-avatar {
 
 .reply-author {
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-ink);
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .reply-content {
@@ -507,6 +584,16 @@ body.compact-mode .message-avatar {
   font-size: var(--text-lg);
   cursor: pointer;
   padding: 0 4px;
+
+  /* WCAG 2.5.8: a bare 18px 'x' with zero vertical padding was an 18x18
+     pointer target. Grow the hit box to 24x24 with the existing --space-6
+     token and centre the glyph; the transparent fill, borderless chrome,
+     muted ink and 18px glyph are unchanged. */
+  min-width: var(--space-6);
+  min-height: var(--space-6);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   line-height: 1;
 }
 
@@ -524,14 +611,20 @@ body.compact-mode .message-avatar {
   text-align: left;
   color: var(--text-muted);
   cursor: pointer;
-  padding: 0 4px;
+
+  /* Kept at full opacity: --text-muted already clears AA on --bg-secondary
+     in every dark theme, while compositing it at 0.8 drops the default
+     ocean surface to ~4:1. */
+
+  /* Parent-message link: breathe off the 2px accent bar and the author row
+     instead of hugging them (was `padding: 0 4px`). */
+  padding: var(--space-3xs) var(--space-2);
   width: fit-content;
   max-width: 100%;
   background: transparent;
   border: none;
   border-left: 2px solid var(--accent);
   transition: color 0.2s ease;
-  opacity: 0.8;
 }
 
 .message-reply-ref:hover {
@@ -607,7 +700,7 @@ body.compact-mode .message-avatar {
   padding: 10px 12px;
   background: var(--bg-tertiary);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   overflow-x: auto;
 }
 
@@ -636,7 +729,10 @@ body.compact-mode .message-avatar {
   color: var(--text-muted);
   margin-left: 6px;
   font-style: italic;
-  opacity: 0.7;
+
+  /* --text-muted already clears AA on --bg-secondary in every dark theme
+     (5.25-6.83:1). Compositing the whole label at 0.7 dragged the "(edited)"
+     marker down to 3.28-4.16:1; keep the token at full opacity instead. */
 }
 
 /* ==================== Message Actions ==================== */
@@ -695,9 +791,15 @@ body.compact-mode .message-avatar {
   margin-top: 4px;
 }
 
+/* A reaction chip is a single-line pill: its emoji and count must never wrap
+   inside it. `.message-reactions` already wraps whole chips, but a squeezed
+   group (narrow viewport, or a long custom-emoji fallback name) can shrink a
+   chip below its content width and break the label onto a second line. Keep
+   the chip's own text nowrap; whole chips still wrap in the flex container. */
 .reaction {
   display: inline-flex;
   align-items: center;
+  white-space: nowrap;
   gap: 6px;
   min-height: 24px;
   padding: 2px 9px;
@@ -734,6 +836,25 @@ body.compact-mode .message-avatar {
 
 .reaction.me:hover {
   background: rgb(var(--accent-rgb), 0.24);
+
+  /* The generic `.reaction:hover` border cue is overridden here: `.reaction.me`
+     has equal specificity and comes later, so hovering one of the viewer's own
+     chips only deepened the fill tint. Switch the solid border to dashed as a
+     shape cue that survives greyscale/low-contrast themes; the accent colour
+     tokens and the check glyph are untouched. */
+  border-style: dashed;
+}
+
+/* WCAG 1.4.1 - "this is your reaction" was signalled only by the accent
+   tint/border/ink colour, so in greyscale a viewer could not pick out their own
+   chips. Add a small Phosphor check glyph as a non-colour cue. The existing
+   colours are untouched; only the own-reaction state gains the mark. */
+.reaction.me::after {
+  content: "\f33e";
+  font-family: Phosphor, sans-serif;
+  font-size: var(--text-2xs);
+  color: var(--accent-ink);
+  line-height: 1;
 }
 
 .reaction-emoji {
@@ -749,13 +870,37 @@ body.compact-mode .message-avatar {
   object-fit: contain;
 }
 
+/* Inline custom emoji in message text are first-paint content, but their
+   sizing lived only in components/emoji-picker.css, which entry-main.css
+   deliberately keeps off the critical path: css-deferred.js fetches it at
+   idle (requestIdleCallback, 1500ms timeout). Until that sheet arrived an
+   inline `<img class="custom-emoji inline">` (message-parser.js) fell back
+   to the reset's `display: block; max-width: 100%` at intrinsic size --
+   oversized, on its own line, then snapping to 1.5em inline when the
+   deferred sheet landed (layout shift on every emoji-bearing message).
+   Reaction chips never showed this because `.reaction-emoji img` above is
+   in this main bundle and caps them at 16px from first paint.
+   Mirror the deferred geometry here (emoji-picker.css keeps its copy for
+   picker/other contexts; keep the two in sync) and spell out the base
+   `.custom-emoji` declarations it relies on -- `display` and
+   `vertical-align: middle` -- so the inline box is correctly sized and
+   baseline-aligned before, and after, the deferred sheet loads. */
+.custom-emoji.inline {
+  display: inline-block;
+  width: 1.5em;
+  height: 1.5em;
+  object-fit: contain;
+  vertical-align: middle;
+  margin: -0.15em 0.05em;
+}
+
 .reaction-count {
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
 
 .reaction.me .reaction-count {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 /* ==================== Stickers ==================== */
@@ -764,7 +909,7 @@ body.compact-mode .message-avatar {
   max-height: 160px;
   margin-top: 8px;
   cursor: pointer;
-  transition: transform 0.2s ease;
+  transition: transform var(--transition);
 }
 
 .message-sticker:hover {
@@ -826,7 +971,17 @@ body.compact-mode .message-avatar {
 .preview-image-wrapper img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+}
+
+/* Non-image previews: fill the tile and center the file-type icon the same way
+   .preview-image-wrapper centers image thumbnails, keeping it aligned with the
+   filename label below. */
+.file-icon {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .file-info {
@@ -844,12 +999,27 @@ body.compact-mode .message-avatar {
   color: white;
 }
 
+/* Composer attachment previews render a size hint (`.file-size`) in the same
+   `.file-info` strip as the filename. That strip always has a 50%-black
+   backing, but the hint had no colour rule of its own: it inherited
+   `--text-primary`, which flips to oklch(15%) near-black in the light theme,
+   leaving the size unreadable on the dark strip while the sibling `.file-name`
+   (explicitly white) stayed legible. Give the hint the same light ink in every
+   theme; no layout or other surface changes. */
+.attachment-preview-item .file-size {
+  color: white;
+}
+
+/* WCAG 2.5.8: this icon-only remove badge was a 20x20px pointer target,
+   below the 24px minimum. Grow the circle to 24x24px; top/right stay at
+   4px so it remains fully inside the 100px overflow:hidden preview tile,
+   and the centred glyph (font-size below) is unchanged. */
 .remove-attachment {
   position: absolute;
-  top: -4px;
-  right: -4px;
-  width: 20px;
-  height: 20px;
+  top: 4px;
+  right: 4px;
+  width: 24px;
+  height: 24px;
   background: #e94560;
   color: white;
   border: none;
@@ -880,6 +1050,45 @@ body.compact-mode .message-avatar {
 .attachment-image, .attachment-video {
   background: transparent;
   border: none;
+}
+
+/* Image attachments render a report control in `.attachment-actions-overlay`.
+   `.attachment` is a column flex card, so without a positioned overlay rule the
+   control became a normal in-flow flex row between the preview and the footer:
+   it pushed the footer down and showed a browser-default button. Restore the
+   floating overlay, revealed on hover or keyboard focus, over the image. */
+.attachment-actions-overlay {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  display: flex;
+  gap: var(--space-1);
+  opacity: 0;
+  transition: opacity var(--transition);
+  z-index: 2;
+}
+
+.attachment-image:hover .attachment-actions-overlay,
+.attachment-image:focus-within .attachment-actions-overlay {
+  opacity: 1;
+}
+
+.attachment-report-btn {
+  width: var(--space-8);
+  height: var(--space-8);
+  border-radius: 50%;
+  background: rgb(0, 0, 0, 0.7);
+  border: none;
+  color: white;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.attachment-report-btn svg {
+  width: 16px;
+  height: 16px;
 }
 
 .attachment-preview {
@@ -923,9 +1132,147 @@ body.compact-mode .message-avatar {
   overflow: hidden;
   text-overflow: ellipsis;
   flex: 1;
+
+  /* User-supplied filenames can be a single unbroken token. As a flex child
+     the automatic minimum size would keep that whole token, widening the row
+     past the clipped `.attachment` card. Let it shrink so the ellipsis engages
+     and the download sibling stays in view at ~320px (WCAG 1.4.10). */
+  min-width: 0;
 }
 
 
+
+
+/* Non-footer attachment rows (PDF, audio, text) also carry the user-supplied
+   filename in `.attachment-name`. Their row wrappers were plain block
+   containers, so the `flex: 1` / `min-width: 0` / ellipsis declarations on
+   `.attachment-name` (added for the image/video footer) had no effect here:
+   a long unbroken filename widened the row past the clipped `.attachment` card
+   and its tail was cut off, leaving part of the name unreachable at ~320px
+   (WCAG 1.4.10). Make these rows flex so the same shrink + ellipsis rules
+   engage; the icon and download siblings keep their intrinsic size. */
+.attachment-pdf .pdf-info,
+.attachment-audio .audio-info,
+.attachment-text .text-preview-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.attachment-pdf .pdf-download,
+.attachment-text .text-download-btn {
+  flex-shrink: 0;
+}
+
+/* Generic "other file" attachments (the fallback branch of renderAttachment()
+   for extensions outside image/video/audio/text/pdf, e.g. a .docx or .zip)
+   carry the user-supplied filename in a bare <span> inside an inline
+   `.attachment-download` link -- not in `.attachment-name`, so the earlier
+   filename-reflow fix did not reach them. With no layout rule that inline row
+   held the min-content width of a long unbroken filename, so the tail was
+   clipped by `.attachment`'s overflow:hidden on a ~320px screen (WCAG 1.4.10).
+   Make the link a shrinkable flex row and let the filename ellipsize while the
+   icon and size hint keep their intrinsic size. */
+.attachment-file .attachment-download {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.attachment-file .attachment-download > svg {
+  flex-shrink: 0;
+}
+
+.attachment-file .attachment-download .attachment-meta {
+  flex-shrink: 0;
+}
+
+.attachment-file .attachment-download > span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Text-attachment previews render the first lines of a user-supplied file in
+   a `<pre>`, whose UA default `white-space: pre` keeps every line at its full
+   intrinsic width. A single long line (minified JSON, base64 blob, log) widened
+   the row past the clipped `.attachment` card and its tail was unreachable at
+   narrow widths (WCAG 1.4.10). Wrap long lines inside the card while keeping
+   the preview's own line breaks and indentation. */
+.attachment-text .text-preview-content {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Media attachments open the existing conversation transcript export through
+   a labelled icon control, scoped to video/audio attachments only. */
+.attachment-transcript-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+/* Keyboard focus on this icon-only control: the base `border: 0` removes the
+   native boundary, and the combined hover/focus rule below only shifts ink and
+   plate - identical to a pointer hover - with no ring of its own. Draw the
+   documented token-backed layered ring with `box-shadow` so the 24px control
+   keeps its geometry; `outline: none` suppresses the normal-theme global
+   outline at this component specificity to avoid a double ring, while the
+   global forced-colors `:focus-visible { outline: 2px solid CanvasText
+   !important }` still wins once box-shadows are stripped. */
+.attachment-transcript-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.attachment-transcript-btn:hover,
+.attachment-transcript-btn:focus-visible {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+/* Media attachments (image/video/audio) put a label-only download <a> in the
+   `.attachment-footer`, beside `.attachment-name` and (for video/audio) the
+   `.attachment-transcript-btn`. This icon-only control had no rule anywhere in
+   the cascade, so it inherited the global link ink (--accent-ink, underline on
+   hover) instead of the muted icon styling of its sibling transcript button,
+   its inline SVG sat on the text baseline rather than centred, and it had no
+   flex floor so a long filename could squeeze it. Give it the same token-backed,
+   non-shrinking centred icon-control treatment as `.attachment-transcript-btn`.
+   No markup, token values or sibling surfaces change. */
+.attachment-download-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.attachment-download-btn:hover,
+.attachment-download-btn:focus-visible {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
 
 .poll-option-choice {
   display: flex;
@@ -1008,11 +1355,17 @@ body.compact-mode .message-avatar {
   background: var(--bg-hover);
 }
 
+/* Poll selected state: message-parser.js emits .poll-option-selected /
+   .selected on the voted option. Its wash inlined the accent colour
+   (rgb(var(--accent-rgb), 0.1)) instead of the design-system token, so the
+   chosen surface drifted from --surface-selected (0.1 dark / 0.12 light)
+   and ignored the active theme. Bind the selected wash to the token; the
+   accent edge and the hover/focus inks are unchanged. */
 .poll-option-selected,
 .poll-option-choice.selected,
 .poll-option-button.selected {
   border-color: var(--accent);
-  background: rgb(var(--accent-rgb), 0.1) !important;
+  background: var(--surface-selected) !important;
 }
 
 .poll-option-header {
@@ -1055,7 +1408,7 @@ body.compact-mode .message-avatar {
 .poll-option-choice.selected,
 .poll-option-button.selected {
   border-color: var(--accent);
-  background: rgb(var(--accent-rgb), 0.1) !important;
+  background: var(--surface-selected) !important;
 }
 
 .poll-option-results.poll-option-selected {
@@ -1065,7 +1418,7 @@ body.compact-mode .message-avatar {
 .poll-voted-badge {
   font-size: var(--text-2xs);
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-ink);
   background: rgb(var(--accent-rgb), 0.15);
   padding: 2px 8px;
   border-radius: 10px;
@@ -1169,6 +1522,166 @@ body.compact-mode .message-avatar {
   gap: 12px;
 }
 
+/* `.embed-body` is a flex child that held its min-content width, so a single
+   unbroken token in user-controlled embed text (title, description, footer or
+   field value) widened `.embed-content` past the card and was clipped by
+   `.message-embed`'s `overflow: hidden` on a ~320px screen (WCAG 1.4.10).
+   Let it shrink and break long tokens; word-spaced text is laid out exactly
+   as before, and every descendant inherits the wrap rule. */
+.message-embed .embed-body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Link-preview and server-invite thumbnails are inserted with a bare <img
+   src>, so without a reserved frame each load grows the flex row and shifts
+   every message below it. Token-backed square frame: height is known before
+   the bytes arrive, and `contain` keeps the loaded image uncropped. */
+
+/* Embed thumbnails sit in the flex `.embed-content` row. With that row's
+   default `align-items: stretch`, the reserved square frame was stretched
+   to the taller `.embed-body` while its token width stayed fixed, so the
+   frame became a tall strip and its contained image was letterboxed. Pin
+   the frame to the top of the row so the square aspect ratio holds. */
+.message-embed .embed-thumbnail {
+  flex-shrink: 0;
+  width: var(--space-12);
+  aspect-ratio: 1;
+  align-self: flex-start;
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.message-embed .embed-thumbnail img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* Generic link-preview embeds render their main image as a bare <img> inside
+   `.embed-image` (renderGenericEmbed()). That class had no CSS rule, so a
+   typical large OG image kept its intrinsic width: as an in-flow replaced
+   element inside the shrinkable `.embed-body` flex item it overflowed the
+   card and was cut off by `.message-embed`'s `overflow: hidden` on a narrow
+   screen (WCAG 1.4.10). Let the image scale to the card width and keep its
+   aspect ratio; the reserved thumbnail frame and video poster are untouched. */
+.message-embed .embed-image img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+/* Server-invite embeds with no icon URL fall back to a colored square holding
+   the server initials in a bare <span> (renderServerInviteEmbed()). The
+   reserved `.embed-thumbnail` frame had no display rule, so the initials sat
+   at its top-left corner like loose text instead of being centered the way
+   every other avatar in the client is. Center them in the frame and use the
+   design system's label-on-fill ink so they stay legible on the generated
+   avatar color. The reserved frame itself is unchanged. */
+.message-embed .embed-thumbnail-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-primary-contrast);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* Video/gifv link previews render a static poster in `.embed-video-poster`
+   with a play affordance in `.embed-video-badge`. Neither had a CSS rule:
+   the poster is a flex item beside `.embed-body`, so without `min-width: 0`
+   its automatic minimum size is the `<img>`'s intrinsic width — a large
+   poster widened `.embed-content` past `.message-embed`'s `overflow: hidden`
+   cap and clipped the title/description/footer. The badge was a plain inline
+   sibling after the block image, so the play glyph sat below the poster
+   instead of on it. Give the poster a shrinkable positioning context and
+   center the badge over it. */
+.message-embed .embed-video-poster {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+
+  /* The poster is a flex item of the `.embed-content` row, whose default
+     `align-items: stretch` grew it to the height of the text column: a 16:9
+     poster sat at the top of a tall frame and the play badge centred in the
+     empty space below the image. Pin it to the top like the reserved
+     thumbnail frame so its box hugs the image. */
+  align-self: flex-start;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.message-embed .embed-video-badge {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+/* Discord-style embed fields arrive as
+   `<span class="field-name">…</span><span class="field-value">…</span>`
+   inside a plain `<div class="embed-field">`, with no whitespace between the
+   spans. With no CSS rule both stayed inline, so the label and its
+   user-supplied value ran together on one line ("Members5") and the field was
+   unreadable. Stack the value under the label with a token gap and let long
+   values wrap inside the clipped card. */
+.message-embed .embed-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+/* Discord-style embeds group their fields in `.embed-fields` (one or more
+   `.embed-field` label/value pairs). The wrapper had no CSS rule anywhere in
+   the tree, so it stayed a plain block: consecutive fields ran together with
+   no token gap and a long field could widen the clipped card instead of
+   shrinking inside it. Stack the group with token spacing and let it shrink. */
+.message-embed .embed-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* Server-invite embeds the viewer sent themselves carry `.greyed-out`
+   (renderServerInviteEmbed()), but the class had no CSS rule anywhere:
+   the whole card - server icon thumbnail, accent border, title,
+   description and member field - rendered at full emphasis while only
+   its disabled button marked the state. Dim the card so a self-sent
+   invite cannot be mistaken for one the viewer can still act on. */
+.message-embed.greyed-out {
+  opacity: 0.6;
+}
+
+/* Discord-style embeds render secondary metadata (e.g. "Invited by ...") in
+   `.embed-footer`, an escaped text string that had no CSS rule of its own. It
+   inherited full-size `--text-primary` body ink, so the footer read with the
+   same emphasis as the description immediately above it and the card's visual
+   hierarchy collapsed. Give it muted, smaller ink and a token top gap so it
+   reads as secondary metadata. No already-fixed surface is touched. */
+.message-embed .embed-footer {
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+/* Discord-style embeds render their headline in `.embed-header > .embed-title`
+   (renderGenericEmbed() / renderServerInviteEmbed()). Neither the title nor its
+   header wrapper had a CSS rule: the title inherited the same body-size,
+   normal-weight --text-primary ink as the `.embed-description` directly below
+   it, so a link-preview headline could not be told apart from its own
+   description and the card's hierarchy collapsed once the footer was
+   de-emphasized. Give the title a semibold weight and explicit primary ink so
+   it reads as the card's headline. Description, fields, thumbnails, images and
+   the already-de-emphasized footer are untouched. */
+.message-embed .embed-title {
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+}
+
 /* ==================== Typing Indicator ==================== */
 .typing-indicator {
   padding: 4px 16px;
@@ -1178,6 +1691,35 @@ body.compact-mode .message-avatar {
   display: flex;
   align-items: center;
   gap: 8px;
+
+  /* The row sits in the chat column, so it must be allowed to shrink to the
+     column width instead of growing to its longest unbroken typist name. */
+  min-width: 0;
+}
+
+/* The typist label is server-supplied and can be one long unbroken token
+   (32-char handle, federated id, wide-script name). As a flex item it would
+   otherwise default to `min-width: auto` and refuse to shrink below that
+   token, pushing the row past the chat column on narrow/mobile panes. Keep it
+   on one line and ellipsize it; the full names remain in the polite live
+   region, which is what assistive tech announces. */
+.typing-indicator > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The typing renderer emits the `.typing-dots` wrapper with three bare spans
+   and no whitespace between them. With no rule of its own, those inline-block
+   spans sit flush and read as one continuous bar. The canonical `.pcx-dots`
+   group keeps its dots apart with a token-based gap; give the wrapper the same
+   separated inline-flex row. Span geometry, the bounce animation and the
+   reduced-motion guard are untouched. */
+.typing-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
 }
 
 .typing-dots span {
@@ -1282,6 +1824,13 @@ body.compact-mode .message-avatar {
 .interaction-button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+
+  /* Opacity alone left disabled bot buttons indistinguishable to
+     colour-blind / low-vision users. Switch the solid border to a dashed one
+     as a shape cue that survives without colour perception; border-width and
+     the per-style border colour are untouched, and the hover lift is already
+     scoped to `:not(:disabled)`, so the enabled button is unchanged. */
+  border-style: dashed;
 }
 
 .interaction-button.loading {
@@ -1292,6 +1841,14 @@ body.compact-mode .message-avatar {
 .interaction-button.loading::after {
   content: '';
   position: absolute;
+
+  /* Centre the spinner without using translate(): the spin keyframes animate
+     rotation on the transform property, so a translate-based centre would be
+     overwritten on every frame and the spinner would snap back to its static
+     (main-start) position. `inset: 0` + `margin: auto` centres a fixed-size
+     box in the positioned button's padding box. */
+  inset: 0;
+  margin: auto;
   width: 14px;
   height: 14px;
   border: 2px solid transparent;
@@ -1302,7 +1859,7 @@ body.compact-mode .message-avatar {
 
 .interaction-button.style-1 {
   background: var(--accent);
-  color: white;
+  color: var(--color-primary-contrast);
   border-color: var(--accent);
 }
 
@@ -1339,6 +1896,16 @@ body.compact-mode .message-avatar {
   border-color: var(--accent);
 }
 
+.interaction-select:disabled {
+  /* Bot payloads can disable a select (`sel.disabled` -> `disabled` in
+     bot-interaction.js). The base rule sets `cursor: pointer` for every
+     select, so a disabled menu still invited clicks while offering no
+     non-colour cue for its state. Match the disabled button's dashed-border
+     shape cue and drop the pointer affordance; the enabled menu is unchanged. */
+  cursor: not-allowed;
+  border-style: dashed;
+}
+
 .interaction-emoji {
   width: 18px;
   height: 18px;
@@ -1355,7 +1922,7 @@ body.compact-mode .message-avatar {
   padding: 1px 6px;
   border-radius: 4px;
   background: var(--accent-soft);
-  color: var(--color-primary);
+  color: var(--accent-ink);
   margin-left: 6px;
   line-height: 1.4;
 }
@@ -1376,7 +1943,7 @@ body.compact-mode .message-avatar {
   right: 0;
   max-height: 240px;
   overflow-y: auto;
-  background: var(--bg-secondary);
+  background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: 0 -4px 20px rgb(0,0,0,0.3);
@@ -1414,6 +1981,56 @@ body.compact-mode .message-avatar {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Live slash-command autocomplete. listeners-composer.js emits
+   `.autocomplete-menu.slash-command-menu` with `.autocomplete-item` rows
+   (toggling `.selected`) and a `.slash-command-empty` row. None of those
+   classes had a CSS rule anywhere in the committed tree — the legacy
+   `.slash-autocomplete*` rules above are never emitted — so the popup
+   rendered as a bare, borderless, background-less list with no row padding
+   and no hover/selection cue. Style the classes that are actually emitted,
+   using only design tokens so every theme gets a distinct floating surface. */
+.slash-command-menu {
+  max-height: 240px;
+  overflow-y: auto;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-menu);
+  z-index: var(--z-dropdown);
+  padding: var(--space-1);
+}
+
+.slash-command-menu .autocomplete-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: background var(--transition);
+}
+
+.slash-command-menu .autocomplete-item:hover,
+.slash-command-menu .autocomplete-item.selected {
+  background: var(--bg-hover);
+}
+
+/* WCAG 1.4.1 (Use of Color): the keyboard-highlighted row was marked by
+   `background: var(--bg-hover)` alone -- the exact wash :hover paints -- so a
+   greyscale or colour-blind sighted reader could not tell which command the
+   arrow keys had selected (aria-selected only helps assistive tech). An inset
+   accent bar is a shape cue that survives hue loss; the colour tokens above
+   are untouched. */
+.slash-command-menu .autocomplete-item.selected {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.slash-command-menu .slash-command-empty {
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
 }
 
 /* OAuth consent modal */
@@ -1501,7 +2118,7 @@ body.compact-mode .message-avatar {
   background: var(--bg-secondary);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  transition: border-color 0.2s ease;
+  transition: border-color var(--transition);
 }
 
 .application-card:hover {
@@ -1529,6 +2146,18 @@ body.compact-mode .message-avatar {
   font-weight: 600;
   font-size: 0.9375rem;
   color: var(--text-primary);
+
+  /* Application names are user-authored (up to 100 chars) and may be a single
+     unbroken token. The Applications list card is a flex row with no overflow
+     clip, so a long name spilled past `.application-info` over the Edit /
+     Token / Delete actions and the card edge (WCAG 1.4.10). Give the name the
+     same single-line ellipsis as `.application-description` directly below;
+     `.application-info` already carries `min-width: 0`, so short names are
+     laid out exactly as before. Geometry only -- type, colour and content
+     tokens are untouched. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .application-description {
@@ -1575,6 +2204,7 @@ body.compact-mode .message-avatar {
 
 .bot-token-display {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 10px 14px;
@@ -1585,6 +2215,16 @@ body.compact-mode .message-avatar {
   font-size: var(--text-xs);
   color: var(--text-secondary);
   word-break: break-all;
+}
+
+/* Settings bot tokens are 64-character urlsafe secrets with no spaces. In the
+   flex row the three action buttons consumed a narrow settings card, and
+   because `word-break: break-all` gives the token a one-character min-content
+   width the span collapsed to a single character per line (over 1000px tall).
+   Let the row wrap and give the token a character-based width floor so the
+   secret breaks into readable lines with the actions flowing below it. */
+.bot-token-display #bot-token-value {
+  min-width: 12ch;
 }
 
 .bot-status-badge {
@@ -1616,18 +2256,32 @@ body.compact-mode .message-avatar {
   position: relative;
 }
 
+/* The two rules flanking the label are the divider's only visual cue. They
+   painted the raw --accent *fill* at half opacity: on the light theme's white
+   pane that composites to ~1.4:1, i.e. the divider is invisible. --accent-ink
+   is the declared accent-as-ink counterpart (dark themes alias it to --accent,
+   light deepens it), and 0.7 keeps the hairline subtle while clearing the 3:1
+   non-text contrast floor on --bg-secondary in every theme. */
 .last-read-divider::before {
   content: '';
   flex: 1;
   height: 1px;
-  background: var(--accent);
-  opacity: 0.5;
+  background: var(--accent-ink);
+  opacity: 0.7;
+}
+
+.last-read-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--accent-ink);
+  opacity: 0.7;
 }
 
 .last-read-label {
   font-size: var(--text-2xs);
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-ink);
   padding: 0 12px;
   white-space: nowrap;
 }
@@ -1682,7 +2336,10 @@ body.compact-mode .message-avatar {
 
 /* Tombstone messages: deleted-by-user and removed-by-AutoMod */
 .message-tombstone {
-  opacity: 0.75;
+  /* De-emphasis stays in the --text-muted token + italic on
+     .message-tombstone-text. Alpha-dimming the whole row at 0.75
+     dropped the 14px label to 3.32-4.54:1 on dark surfaces (below
+     WCAG AA); the muted ink already clears 5.25-6.83:1 at full opacity. */
 }
 
 .message-tombstone .message-avatar .presence-dot {
@@ -1709,7 +2366,9 @@ body.compact-mode .message-avatar {
 }
 
 .message-tombstone-automod {
-  opacity: 0.85;
+  /* Same rationale as .message-tombstone: 0.85 alpha dropped the
+     --text-muted timestamp/label below AA on several dark themes;
+     keep the token ink at full opacity instead. */
 }
 
 .message-tombstone-automod .message-tombstone-text i {
@@ -1721,16 +2380,26 @@ body.compact-mode .message-avatar {
 }
 
 .automod-audit-link {
-  color: var(--accent);
+  /* Link-ink tokens, not the raw fill accent: --accent sits at ~2.1-2.3:1
+     on the light-theme message surfaces (below WCAG AA), whereas
+     --accent-ink is deepened there to clear AA. In dark themes
+     --accent-ink aliases --accent, so the appearance is unchanged. */
+  color: var(--accent-ink);
   text-decoration: underline;
   cursor: pointer;
   font-style: normal;
   font-size: 0.8rem;
+  padding: 0;
   margin-left: 4px;
 }
 
 .automod-audit-link:hover {
-  text-decoration: none;
+  /* Keep the underline (the only cue that this inline tombstone text is a
+     link) and shift to the link-ink hover instead; dropping the underline
+     on hover inverted the affordance used by every other link in the app.
+     --accent-ink-hover aliases --accent-hover in dark themes and is
+     deepened for AA in the light theme, unlike raw --accent-hover. */
+  color: var(--accent-ink-hover);
 }
 
 /* AutoMod audit modal details */
@@ -1765,4 +2434,309 @@ body.compact-mode .message-avatar {
   background: var(--surface-raised, rgb(255 255 255 / 0.05));
   padding: 4px 8px;
   border-radius: 6px;
+}
+
+/* ==================== Message audio player placement ==================== */
+
+/* `.attachment-audio` renders the native <audio controls> player inside
+   `.audio-info`, which the filename-reflow fix turned into a single-line flex
+   row. A native player has a UA intrinsic width (~300px) and `min-width: auto`,
+   so it refused to shrink: it stayed on the same line as the filename, squeezed
+   the name down to a few pixels and pushed the metadata and player past the
+   clipped `.attachment` card (WCAG 1.4.10). Let the row wrap and give the player
+   its own full-width line; the filename / meta / transcript controls keep their
+   existing single-line layout on the first row. */
+.attachment-audio .audio-info {
+  flex-wrap: wrap;
+}
+
+.attachment-audio .audio-info audio {
+  flex: 0 0 100%;
+  min-width: 0;
+  width: 100%;
+}
+
+/* ==================== PDF attachment click affordance ==================== */
+
+/* `renderAttachment()` emits the PDF glyph as
+   `<div class="pdf-icon clickable-pdf" data-url=…>` and `messages.js` binds a
+   click handler to `.clickable-pdf` that opens the preview. The class had no
+   CSS rule anywhere, so the one clickable part of the card rendered exactly
+   like a static icon: no pointer cursor and no hover feedback. Give it a
+   visible affordance without changing the filename/meta/download row. */
+.attachment-pdf .clickable-pdf {
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.attachment-pdf .clickable-pdf:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+/* Keyboard focus for the clickable PDF glyph. `renderAttachment()` emits it
+   as `<div class="pdf-icon clickable-pdf" role="button" tabindex="0">` and
+   `messages.js` wires Enter/Space to the same openPreview path as a pointer
+   click. Its pointer affordance is `cursor: pointer` plus the `:hover`
+   colour/background wash, but messages.css had no component-level
+   `:focus-visible` rule, so the token-backed layered ring used by the other
+   button-like controls was absent. `box-shadow: var(--focus-ring)` is
+   layout-neutral: the 32px glyph and its info row keep their geometry.
+   `outline: none` overrides the normal-theme global outline at this
+   specificity, while the global forced-colors `:focus-visible` rule
+   (!important, CanvasText) still wins once box-shadows are stripped. */
+.attachment-pdf .clickable-pdf:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* ==================== Server-invite embed action placement ==================== */
+
+/* `renderServerInviteEmbed()` emits the Join Server / Already Joined / You sent
+   this button inside a bare `.embed-actions` div. `.embed-body` is a plain
+   block with no gap between its children and `.embed-actions` had no CSS rule
+   anywhere, so the button sat flush against the `Members` field value directly
+   above it. Give the row a token top gap so the action reads as a separate
+   step; the button, field stack and every other embed surface are untouched. */
+.message-embed .embed-actions {
+  margin-top: var(--space-2);
+}
+
+/* ==================== Audio attachment icon row ==================== */
+
+/* `renderAttachment()` emits `.audio-preview-container` with a leading
+   `.audio-icon` tile and a trailing download control, but neither class had a
+   CSS rule in the modular stylesheet (they only lived in the removed legacy
+   stylesheet). As plain blocks the 32px music-note SVG sat orphaned above the
+   filename and the download link fell below the player, unlike the icon/name/
+   download header row the text attachment uses. Give the container a compact
+   flex row and the icon a fixed, centred accent tile; the filename reflow and
+   player-wrap rules are untouched. */
+.attachment-audio .audio-preview-container {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.attachment-audio .audio-icon {
+  flex: 0 0 auto;
+  width: var(--space-12);
+  height: var(--space-12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+
+  /* Accent as *ink*, not as a fill: the 32px music-note glyph is a small icon
+     on the --bg-secondary tile, and raw --accent sits at ~1.9:1 on that near-
+     white surface in the light theme (below the 3:1 WCAG 1.4.11 floor for
+     graphics) - the file-type icon was effectively invisible. --accent-ink is
+     deepened in the light theme to clear it, and aliases --accent in every
+     dark theme, so only the unreadable light-theme case changes. */
+  color: var(--accent-ink);
+}
+
+/* Discord-style embed descriptions are escaped verbatim into a plain
+   `<div class="embed-description">`, so an author-supplied newline reaches the
+   DOM as a literal line break rather than a `<br>` element. With the UA
+   default `white-space: normal` those breaks collapsed to spaces and a
+   multi-line description ("Line 1\nLine 2\nLine 3") rendered as one run-on
+   paragraph. Preserve the breaks without disabling wrapping: `pre-line`
+   honours newlines while still collapsing space runs, and the inherited
+   `overflow-wrap: anywhere` from `.embed-body` keeps long tokens inside the
+   clipped card. Only the description is affected; title, footer, fields,
+   thumbnails and images are unchanged. */
+.message-embed .embed-description {
+  white-space: pre-line;
+}
+
+/* ==================== PDF attachment icon/info row ==================== */
+
+/* `renderAttachment()` emits the 32px PDF glyph in `.pdf-icon` followed by
+   `.pdf-info` (filename / size hint / download) inside `.pdf-preview-card`.
+   Neither `.pdf-preview-card` nor `.pdf-icon` had a CSS rule anywhere in the
+   tree, so both stayed block-level: the glyph sat orphaned on its own line
+   above the filename in the wide card, unlike the icon/name/download row the
+   text and audio attachments use. Make the card a compact flex row and pin
+   the icon so the info row takes the remaining width. The `.clickable-pdf`
+   hover affordance and the filename shrink/ellipsis rules are untouched. */
+.attachment-pdf .pdf-preview-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.attachment-pdf .pdf-icon {
+  flex: 0 0 auto;
+  display: flex;
+}
+
+/* ==================== Embed-suppressed system note ==================== */
+
+/* `renderMessage()` emits
+   `<div class="message-embed-suppressed-note">Embeds suppressed</div>` when a
+   server flags the message with `metadata.embeds_suppressed`. The class had no
+   CSS rule anywhere in the tree, so this moderation status inherited full
+   body-size `--text-primary` ink and sat flush under the message text: it read
+   like user-authored content rather than a system note. De-emphasize it with
+   muted, smaller ink and a token top gap. No embed card or attachment surface
+   is touched. */
+.message-embed-suppressed-note {
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+/* ==================== Unloaded reply reference ==================== */
+
+/* `renderMessage()` emits
+   `<span class="reply-preview reply-not-loaded">Click to load original message</span>`
+   inside a `.message-reply-ref` button when the replied-to message lies outside
+   the loaded window. The shared `.reply-preview` rule paints it as the same
+   small italic excerpt used for a real quoted body, so the call to action read
+   like static quoted content rather than something to click. Give the fallback
+   distinct accent, non-italic token ink so it reads as an actionable control. */
+.reply-preview.reply-not-loaded {
+  color: var(--accent);
+  font-style: normal;
+}
+
+/* ==================== Edit-mode shortcut hint ==================== */
+
+/* The edit indicator's "Enter to save · Esc to cancel" hint is secondary
+   guidance, not the "Editing message" status label. messages.js emitted the
+   class with no rule anywhere, so the hint inherited the indicator's 13px
+   --text-secondary ink and outranked the label. Step it down with tokens only. */
+.edit-hint {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+/* ==================== Secure-media load error status ==================== */
+
+/* `MessageParser._showMediaLoadError()` appends a
+   `<div class="attachment-error" role="alert">Could not load <media> — <filename></div>`
+   inside the clipped `.attachment` card when a signed-media load fails. The
+   class had no CSS rule anywhere in the tree, so the alert inherited full-size
+   `--text-primary` body ink and sat flush against the card with no padding:
+   it read like ordinary message content rather than an error status. Give it
+   token-backed smaller error ink, a top gap and horizontal padding, and let a
+   long user-supplied filename wrap inside the card at ~320px (WCAG 1.4.10).
+   No other attachment surface is touched. */
+.attachment-error {
+  margin-top: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+/* ==================== Older-messages load-more control ==================== */
+
+/* Windowed rendering (`renderInitialMessages` in message-ui.js and
+   `renderFullConversation` in message-renderer.js) emits a
+   `.messages-load-more-placeholder` strip holding a single `.btn-load-more`
+   button above the loaded message window. Neither class had a CSS rule
+   anywhere in the committed tree, and the global
+   `button { background: none; border: none }` reset left the only path to
+   older messages as bare body copy with no affordance. Centre the strip with
+   token spacing and give the control a real themed button surface. No other
+   message surface is touched. */
+.messages-load-more-placeholder {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-3) var(--space-4);
+}
+
+.messages-load-more-placeholder .btn-load-more {
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-tertiary);
+  color: var(--accent-ink);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.messages-load-more-placeholder .btn-load-more:hover {
+  background: var(--bg-hover);
+  border-color: var(--accent);
+}
+
+/* ==================== Forward Message preview ==================== */
+
+/* forward.js paints the quoted source message in the Forward dialog with
+   .feature-forward-preview > .feature-forward-msg. Neither class had a rule
+   anywhere in the committed cascade, so the quote rendered as a bare
+   browser-default <strong>/<p> pair: UA paragraph margins, no themed plate,
+   and no height cap, so a long source message pushed the dialog actions off
+   screen. Present it as a token-backed quote plate with a themed left rule,
+   a scroll floor, and themed author/body ink. */
+.feature-forward-preview {
+    margin-bottom: var(--space-md);
+}
+
+.feature-forward-msg {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    padding: var(--space-sm) var(--space-md);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: var(--radius-md);
+    max-height: 8rem;
+    overflow-y: auto;
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+}
+
+.feature-forward-msg strong {
+    color: var(--text-primary);
+    font-weight: 600;
+}
+
+.feature-forward-msg p {
+    margin: 0;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
+
+
+/* ── applications list load-error state ───────────────────────────────────── */
+
+/* loadApplications() paints both async getMyApplications() failure branches
+   with a bare `.error` div — a class with no rule of its own — so a refused
+   fetch rendered as plain body text, visually identical to normal content and
+   with no error cue beside the themed loading placeholder and empty-state
+   panel. Scope a treatment to this state: themed error ink, a quiet token-
+   backed tint and a dashed outline as a non-colour shape cue. Tokens only. */
+#applications-list .error {
+    color: var(--error);
+    padding: var(--space-sm) var(--space-md);
+    border: 1px dashed color-mix(in srgb, var(--error) 45%, var(--border));
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--error) 6%, transparent);
+}
+
+/* ==================== Tombstone state caption ==================== */
+
+/* `renderTombstoneHTML()` (src/js/modules/messages/message-renderer.js) paints
+   the state caption in a bare `<span class="tombstone-label">` — "Message
+   deleted by user" / "Message removed by Automod". The class had no CSS rule
+   anywhere in the committed tree, so the caption inherited the row's normal
+   body weight and read at the same emphasis as its timestamp while the
+   optional `.automod-audit-link` beside it carried accent ink and an
+   underline: the state message read as secondary to its own audit link. Give
+   the caption a semibold weight from the existing type-scale token so it
+   leads the tombstone. Colour and font-style are deliberately untouched —
+   the deleted (muted) and AutoMod (warning) ink states stay exactly as
+   authored, and no other tombstone surface changes. */
+.tombstone-label {
+  font-weight: var(--weight-semibold);
 }

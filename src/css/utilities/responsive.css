@@ -48,6 +48,20 @@
     }
 }
 
+/* ==================== Message action toolbar focus cue ====================
+   The default Next theme fades `.message-actions` in on `.message:hover` only
+   (opacity: 0 -> 1). Keyboard focus reaches the very same buttons through
+   `.message:focus-within`, which the base messages.css already treats as a
+   reveal trigger, but the theme override omits it: tabbing into the toolbar
+   leaves it (and its focus outlines) invisible. Restore the reveal here so it
+   applies after the theme layer, in every theme, and mark the focused toolbar
+   with the existing --accent border token as a clear, token-backed cue. */
+.message:focus-within .message-actions {
+    opacity: 1;
+    transform: translateY(0);
+    border-color: var(--accent);
+}
+
 /* ==================== Large Desktop ==================== */
 @media (width >= 1600px) {
     .members-sidebar {
@@ -295,6 +309,15 @@ body.mobile-layout .mobile-nav-item {
 body.mobile-layout .mobile-nav-item.active {
     background: rgb(var(--accent-rgb), 0.14);
     color: var(--accent);
+
+    /* WCAG 1.4.1 - the current bottom-nav destination was marked only by its
+       accent wash and ink; the base rule sets `border: none` and every item
+       keeps the same icon + label structure, so the active destination was
+       invisible without colour perception (and collapsed in forced-colors).
+       Inset a short bottom edge as a shape cue that survives greyscale;
+       `currentColor` maps to CanvasText in forced-colors. Original tokens
+       are untouched. */
+    box-shadow: inset 0 -2px 0 currentcolor;
 }
 
 body.mobile-layout .mobile-nav-icon {
@@ -358,6 +381,18 @@ body.mobile-layout .welcome-actions .btn {
     left: 0;
     right: 0;
     bottom: 0;
+
+    /* The servers sheet is a bottom-anchored drawer with an unbounded grid of
+       server tiles. With a long server list at the 320px CSS width produced by
+       400% zoom (or a small phone), the grid grew past the top of the viewport:
+       since the drawer is anchored by `bottom: 0`, its header and Close button
+       were pushed off-screen and could no longer be reached by touch. Cap the
+       drawer to the visual viewport and make only its body scroll, so the
+       header stays pinned and every server remains reachable. The closed/open
+       transform animation is untouched. */
+    display: flex;
+    flex-direction: column;
+    max-height: min(85dvh, 640px);
     transform: translateY(100%);
     transition: transform var(--transition-slow);
     background: var(--bg-secondary);
@@ -372,11 +407,16 @@ body.mobile-layout .welcome-actions .btn {
     justify-content: space-between;
     gap: var(--space-md);
     margin-bottom: var(--space-md);
+
+    /* Keep the Close control visible above the scrollable body. */
+    flex-shrink: 0;
 }
 
 .mobile-sheet-close {
-    width: 40px;
-    height: 40px;
+    /* Sheet dismissal is the primary touch target here; meet the same
+       44px coarse-pointer floor used by the header icon controls. */
+    width: 44px;
+    height: 44px;
     border: none;
     border-radius: 999px;
     background: var(--bg-hover);
@@ -386,6 +426,14 @@ body.mobile-layout .welcome-actions .btn {
 .mobile-sheet-body {
     display: grid;
     gap: var(--space-lg);
+
+    /* Scroll the server list inside the capped drawer rather than growing the
+       drawer off-screen. `min-height: 0` lets the flex item shrink below its
+       content's min-content height; `overscroll-behavior: contain` keeps the
+       scroll chain from reaching the page behind the open sheet. */
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
 }
 
 .mobile-servers-grid {
@@ -572,4 +620,138 @@ body.settings-page.mobile-layout .accent-row {
 body.settings-page.mobile-layout .security-grid,
 body.settings-page.mobile-layout .backup-codes-grid {
     grid-template-columns: 1fr;
+}
+
+/* ==================== Narrow server settings modal ====================
+   The fullscreen server-settings modal is a two-column row: a 220px sidebar
+   plus a main pane with 40px/60px padding. At the 320px CSS width produced by
+   400% zoom those fixed tracks add up to ~340px, so the settings content was
+   pushed out of the modal and clipped. Stack the columns and switch to the
+   standard spacing token below the mobile breakpoint; the desktop row is
+   untouched because every rule here is media-query scoped. */
+@media (width <= 768px) {
+    .server-settings-layout {
+        flex-direction: column;
+        height: 100%;
+    }
+
+    .server-settings-sidebar {
+        flex: 0 0 auto;
+        width: 100%;
+        max-width: 100%;
+        max-height: 35vh;
+        overflow-y: auto;
+        padding: var(--space-md);
+    }
+
+    .server-settings-header {
+        padding: 0 0 var(--space-sm);
+        margin-bottom: var(--space-sm);
+    }
+
+    .server-settings-main {
+        flex: 1 1 auto;
+        min-width: 0;
+        width: 100%;
+        padding: var(--space-md);
+    }
+
+    /* ==================== Narrow role-permissions dialog ====================
+       The create/edit role dialog is a .modal-content (90% width, 24px padded)
+       with a fixed two-column .permissions-list (1fr 1fr, gap --space-sm) and
+       a one-row filter toolbar. At the 320px CSS width produced by 400% zoom
+       the content box is ~240px, so each grid track is ~116px: labels such as
+       "Administrator (Full Access)" are wider than that, and the auto-sized
+       grid children push the list past the dialog's paint-containment edge and
+       clip it. Stack the checkboxes into one column and let the toolbar wrap
+       below the mobile breakpoint; the desktop two-column grid and single-row
+       toolbar are untouched because every rule here is media-query scoped. */
+    .permissions-list {
+        grid-template-columns: 1fr;
+    }
+
+    .permissions-toolbar {
+        flex-wrap: wrap;
+    }
+
+    .permissions-toolbar input {
+        min-width: 0;
+    }
+
+    /* ==================== Narrow create-server template picker ====================
+       The "Create Your Server" dialog is a .modal-content (90% width, 24px
+       padding, contain: layout paint). Its picker is a fixed three-column
+       .server-templates grid (repeat(3, 1fr), gap --space-sm) of .template-card
+       tiles with 16px padding. At the 320px CSS width produced by 400% zoom the
+       content box is ~240px: each 1fr track has an auto minimum of ~86px (32px
+       card padding plus an unbreakable word such as "Marketing"/"Business"), so
+       the three tracks plus two --space-sm gaps need ~280px and the grid pushes
+       past the modal's paint-containment edge, clipping the last card. Stack the
+       tiles into one column below the mobile breakpoint; the desktop three-column
+       row is untouched because the rule is media-query scoped. */
+    .server-templates {
+        grid-template-columns: 1fr;
+    }
+
+    /* ==================== Narrow emoji / sticker picker panels ====================
+       The fixed 320px .emoji-picker popover hosts a paint-contained panel
+       (#emoji-grid / .emoji-grid, layout/paint containment, overflow-y: auto).
+       That panel lays its .emoji-category children out in a fixed repeat(8, 1fr)
+       grid, and each category's .emoji-category-grid is a second repeat(8, 1fr)
+       of 36px .emoji-item tiles (2px gaps, 2px side padding). The sticker
+       picker reuses the panel and forces a repeat(3, 1fr) .sticker-grid-layout
+       with !important. At the 320px CSS width produced by 400% zoom the panel
+       content box is ~298px, but eight 36px tiles plus seven 2px gaps need
+       302px, and the nested 8-column grid gives each outer track a 302px
+       min-content contribution so the outer grid needs thousands of pixels.
+       Paint containment clips everything past the panel edge, so whole
+       categories and the last emoji in each row disappear. Stack both grids
+       into one column below the mobile breakpoint; the desktop grids are
+       untouched because every rule here is media-query scoped. */
+    .emoji-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .emoji-category-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .sticker-grid-layout {
+        grid-template-columns: 1fr !important;
+    }
+
+    /* ==================== Narrow reply rows ====================
+       `.reply-author` is a flex child of both the composer's `.reply-indicator`
+       and the `.message-reply-ref` button. It keeps `white-space: nowrap` but
+       had no `min-width: 0`, so its automatic minimum size pinned it to the
+       full min-content width of a user-supplied display name. One long name
+       widened the row past the composer / message column and was clipped at
+       the 320px CSS width produced by 400% zoom (WCAG 1.4.10). Let it shrink
+       and ellipsize; the preview text and cancel button keep their positions. */
+    .reply-author {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+/* The mobile settings sidebar slides in over 250ms. That travel is decorative:
+   the .open end state carries the meaning, so reduced-motion users get the same
+   panel without the motion. Scoped to the sidebar only; normal-motion users
+   keep the original transform tween. */
+@media (prefers-reduced-motion: reduce) {
+    body.settings-page.mobile-layout .settings-sidebar {
+        transition-duration: 0.01ms !important;
+    }
+
+    /* The dimming backdrop is toggled in lockstep with that drawer
+       (settings-page.js and settings/navigation.js add/remove .active on both)
+       and carries the same 0.25s tween in this sheet. The guard above covered
+       only the drawer, so reduced-motion users got an instant panel behind a
+       still-fading overlay. Clamp the backdrop the same way; its .active end
+       state and every paint/geometry declaration stay exactly as authored. */
+    body.settings-page.mobile-layout .mobile-overlay {
+        transition-duration: 0.01ms !important;
+    }
 }

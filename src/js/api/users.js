@@ -79,6 +79,7 @@ async function getMe(useCache = true) {
  * @param {string} [data.location] - "" clears
  * @param {string} [data.timezone] - "" clears
  * @param {string} [data.banner_url] - "" clears
+ * @param {string} [data.accent_color] - #RRGGBB; "" clears
  * @param {Array<{platform: string, url: string}>} [data.social_links] - [] clears
  * @returns {Promise<ApiResponse<User>>}
  */
@@ -358,6 +359,42 @@ async function updateMyProfile(data) {
   return request("PATCH", "/features/users/@me/profile", data);
 }
 
+/**
+ * Get the caller's private note about a user.
+ *
+ * Owner-scoped on the server: returns the signed-in user's own note about
+ * `userId` (`note: null` when none exists), never anyone else's. The GET
+ * bypasses the response cache so a note saved or deleted moments ago in
+ * the same session is never masked by a stale cached payload.
+ * @param {string|number} userId
+ * @returns {Promise<ApiResponse<{id: string|null, target_user_id: string, note: string|null, created_at: number|null, updated_at: number|null}>>}
+ */
+async function getPrivateNoteAboutUser(userId) {
+  const safeUserId = encodeURIComponent(String(userId));
+  return request("GET", `/users/${safeUserId}/note`, null, false);
+}
+
+/**
+ * Create or replace the caller's private note about a user.
+ * @param {string|number} userId
+ * @param {string} note - 1-10000 characters (server-enforced cap)
+ * @returns {Promise<ApiResponse<{id: string, target_user_id: string, note: string, created_at: number, updated_at: number}>>}
+ */
+async function savePrivateNoteAboutUser(userId, note) {
+  const safeUserId = encodeURIComponent(String(userId));
+  return request("PUT", `/users/${safeUserId}/note`, { note });
+}
+
+/**
+ * Delete the caller's private note about a user.
+ * @param {string|number} userId
+ * @returns {Promise<ApiResponse<{success: boolean, message?: string}>>}
+ */
+async function deletePrivateNoteAboutUser(userId) {
+  const safeUserId = encodeURIComponent(String(userId));
+  return request("DELETE", `/users/${safeUserId}/note`);
+}
+
 export {
   getMe,
   updateMe,
@@ -385,4 +422,7 @@ export {
   searchMessages,
   getUserProfile,
   updateMyProfile,
+  getPrivateNoteAboutUser,
+  savePrivateNoteAboutUser,
+  deletePrivateNoteAboutUser,
 };

@@ -10,7 +10,7 @@
     padding: 10px 12px;
     border-radius: var(--radius);
     cursor: pointer;
-    transition: var(--transition);
+    transition: background var(--transition), color var(--transition), box-shadow var(--transition);
 }
 
 .friend-item:hover {
@@ -18,8 +18,35 @@
 }
 
 .friend-item.friend-request {
+    /* The accented friend rows share #channel-list with plain .friend-item /
+       .channel-item rows. A 3px border-left consumed the first 3px of the
+       content box (global box-sizing:border-box), indenting this row's avatar
+       3px from every sibling row's icon. Paint the same var(--accent) bar as a
+       layout-neutral inset shadow so all rows start at the same x. */
     background: var(--bg-tertiary);
-    border-left: 3px solid var(--accent);
+    box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* Keyboard focus ring for friend-list rows. `createFriendItem` and
+   `createSelfItem` (friends/lists/*.js) render each row as a role="button",
+   tabindex="0" div with a `cursor: pointer` base and a `:hover` background
+   cue. This component-level `:focus-visible` rule restores the shared
+   token-backed ring; `outline: none` only suppresses the normal-theme global
+   outline, and the global forced-colors `!important` CanvasText outline still
+   wins. box-shadow is layout-neutral: row geometry is unchanged. */
+.friend-item:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
+/* Accented rows paint their left bar as an inset shadow; keep that cue beside
+   the focus ring instead of letting the ring replace it. */
+.friend-item.friend-request:focus-visible {
+    box-shadow: var(--focus-ring), inset 3px 0 0 var(--accent);
+}
+
+.friend-item.self-item:focus-visible {
+    box-shadow: var(--focus-ring), inset 3px 0 0 var(--accent);
 }
 
 /* ==================== Friend Info ==================== */
@@ -31,12 +58,22 @@
     gap: 2px;
 }
 
+/* Friend rows are flex rows: avatar / info / Message button. Usernames have
+   no spaces, so a long one is a single unbreakable word. `.friend-name` is a
+   flex container whose text becomes an anonymous flex item with the default
+   `min-width: auto` (its full min-content width); with no overflow guard the
+   name spills across the row and over the Message button. Let it clip with an
+   ellipsis so long names truncate instead of overlapping the row's actions. */
 .friend-name {
     font-weight: 500;
     color: var(--text-primary);
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2xs);
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .friend-status {
@@ -75,16 +112,30 @@
 
 .friend-actions .btn-accept {
     background: var(--success);
-    color: white;
+    color: var(--bg-primary);
 }
 
 .friend-actions .btn-accept:hover {
     filter: brightness(1.1);
 }
 
+.friend-actions .btn-accept:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+
+    /* Opacity alone is not a non-colour cue: colour-blind / low-vision users
+       cannot tell a disabled action from an enabled one. A dashed outline is
+       a shape cue that survives without colour perception; `outline` is
+       layout-neutral (this button has `border: none`) and scoped to
+       `:disabled`, so the enabled button and its hover affordance are
+       untouched. */
+    outline: 1px dashed var(--border-strong);
+    outline-offset: -1px;
+}
+
 .friend-actions .btn-decline {
     background: var(--error);
-    color: white;
+    color: var(--bg-primary);
 }
 
 .friend-actions .btn-decline:hover {
@@ -104,7 +155,9 @@
 /* ==================== Self Item (Personal Notes) ==================== */
 .self-item {
     background: linear-gradient(135deg, var(--bg-tertiary), var(--bg-secondary));
-    border-left: 3px solid var(--accent);
+
+    /* Layout-neutral accent bar (see .friend-item.friend-request above). */
+    box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .self-indicator {
@@ -141,9 +194,44 @@
     background: var(--bg-hover);
 }
 
+/* Keyboard focus ring for the friend-modal tabs. Each `.friend-tab` is a
+   focusable custom control (role="tab", roving tabindex set in
+   friends/index.js) with a `cursor: pointer` base and a `:hover` ink/background
+   cue. friends.css had no component-level `:focus-visible` rule, so the
+   token-backed, layout-neutral ring used by the other button-like controls was
+   missing. `outline: none` overrides the normal-theme global outline at
+   component specificity; the global forced-colors `:focus-visible` rule
+   (!important, CanvasText) still wins once box-shadows are stripped. */
+.friend-tab:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
 .friend-tab.active {
     background: var(--bg-secondary);
     color: var(--text-primary);
+
+    /* WCAG 1.4.1 - the selected Friends tab was marked only by its author
+       background and text colour (aria-selected helps AT only); unlike the
+       sibling invite tabs it had no bottom edge. Bold the label so the
+       selection survives greyscale / colour-blind viewing. Tokens untouched. */
+    font-weight: 700;
+}
+
+/* Windows High Contrast / `forced-colors: active`: the selected Friends
+   modal tab was marked only by an author background (`--bg-secondary`) and a
+   text-colour change; the base `.friend-tab` rule sets `border: none` and
+   there is no box-shadow. forced-colors collapses author backgrounds to the
+   system Canvas colour and text ink to CanvasText, so the active tab became
+   visually identical to its siblings and the selection disappeared. Redraw
+   it with the Highlight / HighlightText system colours plus a CanvasText
+   bottom edge, leaving the normal theme untouched. */
+@media (forced-colors: active) {
+    .friend-tab.active {
+        background: Highlight;
+        color: HighlightText;
+        border-bottom: 2px solid CanvasText;
+    }
 }
 
 .friend-tab-content {
@@ -252,4 +340,99 @@
     font-size: var(--text-xs);
     color: var(--text-muted);
     margin-top: var(--space-sm);
+}
+
+/* Friends sections cap the visible rows and append a `.friend-section-show-more`
+   button to reveal the rest (src/js/friends/index.js). That button had no rule
+   anywhere in the committed cascade, and the base `button` reset strips its
+   background and border, so it rendered as flat inherited text with no cue that
+   it was an action. Give it a token-backed compact accent control; every other
+   surface is untouched. */
+.friend-section-show-more {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: var(--space-sm);
+    padding: var(--space-xs) var(--space-md);
+    border-radius: var(--sq-sm);
+    background: rgb(var(--accent-rgb), 0.12);
+    color: var(--accent);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+}
+
+.friend-section-show-more:hover {
+    background: rgb(var(--accent-rgb), 0.2);
+}
+
+/* ==================== QR Scanner Status Text ==================== */
+
+/* src/js/friends/qr.js emits its camera/scanner messages as an inline
+   `<span class="status-text">…</span>` inside `.qr-scanner-status`
+   ("Starting camera...", "Point camera at a QR code", "Camera access
+   denied", "Click to start camera", ...). That class had no rule anywhere
+   in the committed cascade, so the status copy rendered as flat inherited
+   body text with no type treatment of its own. Give it a token-backed label
+   style. Colour and font-size stay owned by the parent `.qr-scanner-status`
+   (and its `.success` / `.error` tones), so a child colour here would mask
+   those state cues. */
+.status-text {
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-snug);
+}
+
+/* ==================== Active Self / Personal Notes Row ==================== */
+
+/* src/js/friends/index.js adds `.active` to the Personal Notes row built by
+   createSelfItem() — a `.friend-item.self-item` — whenever
+   `AppState.currentChannel?.channel_type === 'notes'` (via
+   `selfItem.classList.add('active')`). That selected state had no rule anywhere
+   in the committed cascade: `.channel-item.active` does not match this row and
+   there is no bare `.active` rule, so the active row rendered identically to an
+   inactive one. Give it a token-backed selected wash plus a bold friend name —
+   a non-colour cue that survives greyscale — while the layout-neutral inset
+   accent bar from `.self-item` stays untouched. The three-class selector keeps
+   this above `body.theme-next .friend-item` in the cascade. */
+.friend-item.self-item.active {
+    background: var(--surface-selected);
+    color: var(--text-primary);
+}
+
+.friend-item.self-item.active .friend-name {
+    font-weight: var(--weight-bold);
+}
+
+/* forced-colors collapses the author `--surface-selected` wash to Canvas, so
+   redraw the selection with system colours and a HighlightText edge. */
+@media (forced-colors: active) {
+    .friend-item.self-item.active {
+        background: Highlight;
+        color: HighlightText;
+        outline: 2px solid HighlightText;
+        outline-offset: -2px;
+    }
+}
+
+/* ==================== Friends list load error / retry ==================== */
+
+/* renderFriendsListNow() paints a terminal load-failure panel into
+   #channel-list with only `.empty-state .friend-list-error` and a
+   `.friend-list-retry` button. With no rule of its own the failure copy
+   inherited the muted empty-state ink used by "No pending friend requests" /
+   "No blocked users", so a failed fetch read as an ordinary empty list with no
+   recovery affordance. Give the panel themed error ink and let Retry sit at
+   the start of the stacked column; the shared empty-state layout and button
+   styling stay untouched. */
+.friend-list-error {
+    color: var(--error);
+}
+
+.friend-list-error p {
+    margin: 0;
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+}
+
+.friend-list-retry {
+    align-self: flex-start;
 }

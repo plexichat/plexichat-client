@@ -1,0 +1,131 @@
+/**
+ * Plexichat Reminders Styles
+ *
+ * The reminders dialog (src/js/features/reminders.js) renders the same
+ * `.feature-list*` row template as the bookmarks panel, scoped under
+ * #reminders-list. The base layout mirrors the bookmark rows; here only the
+ * reminders-specific bits live: the due state (accent border + badge) so a
+ * reminder whose instant has passed is obvious at a glance.
+ */
+
+#reminders-list.feature-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 0;
+    list-style: none;
+    max-height: 60vh;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+}
+
+#reminders-list .feature-list-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 14px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+#reminders-list .feature-list-item:hover {
+    background: var(--bg-hover);
+    border-color: var(--accent);
+}
+
+#reminders-list .feature-list-item:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
+/* Due rows get the accent border at rest (not just on hover) plus a badge,
+   so "due" never depends on colour alone. */
+#reminders-list .feature-list-item.is-due {
+    border-color: var(--accent);
+}
+
+#reminders-list .feature-item-due-badge {
+    margin-left: var(--space-1);
+    padding: 0 var(--space-1);
+    border: 1px solid var(--accent);
+    border-radius: var(--radius-sm);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    font-size: var(--text-2xs);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+#reminders-list .feature-item-icon {
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--accent);
+    border-radius: var(--radius);
+    color: var(--color-primary-contrast);
+    font-size: var(--text-sm);
+}
+
+#reminders-list .feature-item-content {
+    flex: 1;
+    min-width: 0;
+}
+
+#reminders-list .feature-item-title {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-primary);
+    line-height: 1.4;
+    margin-bottom: 2px;
+    overflow-wrap: anywhere;
+}
+
+#reminders-list .feature-item-preview {
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+#reminders-list .feature-item-meta {
+    font-size: var(--text-2xs);
+    color: var(--text-muted);
+}
+
+#reminders-list .feature-item-remove {
+    flex-shrink: 0;
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: background-color, border-color, color, box-shadow, transform, opacity 0.15s ease;
+    font-size: var(--text-sm);
+}
+
+#reminders-list .feature-item-remove:hover {
+    background: rgb(239, 68, 68, 0.1);
+    border-color: rgb(239, 68, 68, 0.3);
+    color: #ef4444;
+}
+
+#reminders-list .feature-item-remove:disabled,
+#reminders-list .feature-item-remove:disabled:hover,
+#reminders-list .feature-item-remove[aria-busy='true'],
+#reminders-list .feature-item-remove[aria-busy='true']:hover {
+    background: var(--bg-tertiary);
+    border: 1px dashed var(--border-strong);
+    color: var(--text-muted);
+    cursor: not-allowed;
+}

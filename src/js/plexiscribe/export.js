@@ -22,7 +22,7 @@ export function exportToHtml(doc) {
     html.push('th,td{border:1px solid #ddd;padding:8px;text-align:left;}');
     html.push('th{background:#f3f4f6;font-weight:600;}');
     html.push('hr{border:none;border-top:1px solid #ddd;margin:1.5em 0;}');
-    html.push('</style></head><body>');
+    html.push('</style></head><body><main>');
 
     doc.blocks.forEach(function (block) {
         var type = block.type || "paragraph";
@@ -47,7 +47,7 @@ export function exportToHtml(doc) {
         }
     });
 
-    html.push('</body></html>');
+    html.push('</main></body></html>');
     return html.join("");
 }
 

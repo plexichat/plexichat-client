@@ -71,6 +71,38 @@ test('createRestoreDialog confirms explicitly and is cancellable', () => {
     second.close();
 });
 
+test('createRestoreDialog exposes its visible title as a heading (WCAG 1.3.1/2.4.6)', () => {
+    const handle = createRestoreDialog({
+        version: { created_at: 1000 },
+        itemName: 'Notes.txt',
+    });
+    document.body.appendChild(handle.element);
+    const dialog = handle.element.querySelector('[role="alertdialog"]');
+    assert.ok(dialog, 'restore dialog is an alertdialog');
+
+    const title = dialog.querySelector('strong');
+    assert.ok(title, 'visible dialog title element exists');
+    assert.match(title.textContent, /restore this version/i, 'title text preserved');
+
+    const tag = title.tagName.toLowerCase();
+    const role = title.getAttribute('role');
+    const nativeHeading = /^h[2-6]$/.test(tag);
+    const explicitHeading = role === 'heading';
+    assert.equal(
+        nativeHeading || explicitHeading,
+        true,
+        `dialog title is a heading (tag=${tag}, role=${role})`,
+    );
+
+    let level = Number(title.getAttribute('aria-level'));
+    if (!level && nativeHeading) level = Number(tag[1]);
+    assert.ok(
+        level >= 2 && level <= 6,
+        `dialog title has an appropriate aria-level (got ${title.getAttribute('aria-level')})`,
+    );
+    handle.close();
+});
+
 test('createVersionHistory restores only after confirmation and compares two picks', () => {
     const restored = [];
     const compared = [];

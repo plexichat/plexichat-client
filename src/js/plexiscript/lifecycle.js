@@ -31,12 +31,12 @@ export function createLifecycle(ctx) {
        '<div class="plexiscript-terminal hidden" id="' + MODAL_ID + '-terminal">' +
          '<div class="plexiscript-terminal-head">' +
            '<span>Terminal</span>' +
-           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-terminal-clear" title="Clear"><i class="ph ph-trash"></i></button>' +
+           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-terminal-clear" title="Clear" aria-label="Clear"><i class="ph ph-trash"></i></button>' +
          '</div>' +
-         '<div class="plexiscript-terminal-out" id="' + MODAL_ID + '-terminal-out"></div>' +
+         '<div class="plexiscript-terminal-out" id="' + MODAL_ID + '-terminal-out" tabindex="0" role="region" aria-label="Terminal output"></div>' +
          '<div class="plexiscript-terminal-inputrow">' +
            '<span class="plexiscript-terminal-prompt">&gt;</span>' +
-           '<input type="text" class="plexiscript-terminal-input" id="' + MODAL_ID + '-terminal-input" placeholder="Evaluate a JS expression…" />' +
+           '<input type="text" class="plexiscript-terminal-input" id="' + MODAL_ID + '-terminal-input" placeholder="Evaluate a JS expression…" aria-label="Evaluate a JS expression" />' +
          '</div>' +
        '</div>';
 
@@ -91,10 +91,11 @@ export function createLifecycle(ctx) {
 
      var header = document.createElement('div');
      header.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#1e1e2e;color:#fff;cursor:move;user-select:none;';
-     header.innerHTML = '<span style="font-weight:bold;">Plexiscript</span>';
+     header.innerHTML = '<span style="font-weight:bold;user-select:text;">Plexiscript</span>';
 
      var closeBtnEl = document.createElement('button');
      closeBtnEl.style.cssText = 'background:none;border:none;color:#fff;cursor:pointer;font-size:18px;padding:4px 8px;';
+     closeBtnEl.setAttribute('aria-label', 'Close Plexiscript modal');
      closeBtnEl.textContent = '\u00d7';
      closeBtnEl.addEventListener('click', closePlexiscript);
      header.appendChild(closeBtnEl);
@@ -108,6 +109,22 @@ export function createLifecycle(ctx) {
      overlay.appendChild(modal);
 
      var offsetX = 0, offsetY = 0, isDragging = false;
+     // Coalesce the drag burst into one animation frame. mousemove fires far
+     // more often than paint and each run writes inline styles, so keep the
+     // latest pointer position and apply it once per frame (last event wins).
+     var dragFrame = 0;
+     var dragClientX = 0;
+     var dragClientY = 0;
+     var scheduleFrame = (typeof globalThis.requestAnimationFrame === 'function')
+       ? globalThis.requestAnimationFrame.bind(globalThis)
+       : (cb) => setTimeout(cb, 0);
+     var cancelFrame = (typeof globalThis.cancelAnimationFrame === 'function')
+       ? globalThis.cancelAnimationFrame.bind(globalThis)
+       : clearTimeout;
+     function applyDrag() {
+       modal.style.left = (dragClientX - offsetX) + 'px';
+       modal.style.top = (dragClientY - offsetY) + 'px';
+     }
      header.addEventListener('mousedown', function (e) {
        isDragging = true;
        offsetX = e.clientX - modal.offsetLeft;
@@ -115,11 +132,17 @@ export function createLifecycle(ctx) {
      });
      document.addEventListener('mousemove', function (e) {
        if (!isDragging) return;
-       modal.style.left = (e.clientX - offsetX) + 'px';
-       modal.style.top = (e.clientY - offsetY) + 'px';
+       dragClientX = e.clientX;
+       dragClientY = e.clientY;
+       if (dragFrame) return;
+       dragFrame = scheduleFrame(function () {
+         dragFrame = 0;
+         applyDrag();
+       });
      });
      document.addEventListener('mouseup', function () {
        isDragging = false;
+       if (dragFrame) { try { cancelFrame(dragFrame); } catch (e) {} dragFrame = 0; }
      });
 
      document.body.appendChild(overlay);

@@ -1,3 +1,4 @@
+import { applyChannelItemTabindex, channelItemTabIndex } from './channels-roving-tabindex.js';
 import { readStorage, writeStorage, removeStorage } from '../../storage.js';
 import { getUnreadBadgeHtml } from '../../unread-badge-memo.js';
 import {
@@ -5,6 +6,12 @@ import {
     emptyChannelBucket,
     getCachedChannelGroups,
 } from './channels-list-memo.js';
+// Server-provided category/channel names are untrusted. Use the static
+// escaper, never the writable `window.escapeHtml` bridge: a clobbered bridge
+// turns every rendered name into a stored-XSS sink.
+import { escapeHtml } from '../../ui/sanitize.js';
+import { createEmptyState } from '../../ui/empty-state.js';
+import { setStartupPressed } from '../../app/startup-dm-aria.js';
 /**
  * Channels Module
  * Channels rendering, category toggle, and category grouping logic.
@@ -22,8 +29,36 @@ function escapeCssSelector(value) {
         .replace(/"/g, '\\"');
 }
 
+// Monotonic token for the newest channel load. A server switch (or an account
+// switch that clears the sidebar) leaves getCachedChannels/getServerChannels
+// requests in flight; only the newest one may paint into the shared
+// #channel-list. This is a local request number, not cached user data, so it
+// stays clean across same-tab account switches.
+let channelsLoadGeneration = 0;
+
+// A failed fetch is not an empty server. Failures are kept per server id so a
+// switch can never paint another server's error panel or reuse its Retry.
+const channelLoadFailed = new Set();
+
 async function loadChannels(serverId, autoSelect = true) {
+    const generation = ++channelsLoadGeneration;
+    const key = String(serverId);
+    // A plain server-id check is not enough: an A -> B -> A switch would let
+    // the oldest response win when the id matches again, so require the
+    // newest request as well. Clearing currentServer on an account switch
+    // makes every in-flight request from the old account stale.
+    const isCurrent = () =>
+        generation === channelsLoadGeneration &&
+        key === String(AppState.currentServer?.id);
+
+    // Clear this server's stale failure before retrying and expose the
+    // in-flight request to assistive tech.
+    channelLoadFailed.delete(key);
+    const list = document.getElementById('channel-list');
+    list?.setAttribute?.('aria-busy', 'true');
+
     const cached = await getCachedChannels(serverId);
+    if (!isCurrent()) return;
     if (cached.length > 0) {
         AppState.channels[serverId] = cached;
         bumpChannelStateVersion();
@@ -31,14 +66,23 @@ async function loadChannels(serverId, autoSelect = true) {
     }
 
     const result = await PlexiAPI.getServerChannels(serverId);
+    if (!isCurrent()) return;
     if (result.error) {
+        // A failed fetch must not be painted as an empty server: flag it and
+        // let renderChannelList offer a real recovery action.
+        channelLoadFailed.add(key);
+        bumpChannelStateVersion();
+        renderChannelList(serverId);
         window.showToast('Failed to load channels: ' + result.error.message, 'error');
+        list?.removeAttribute?.('aria-busy');
         return;
     }
 
     AppState.channels[serverId] = Array.isArray(result) ? result : [];
     bumpChannelStateVersion();
     await cacheChannels(serverId, AppState.channels[serverId]);
+    if (!isCurrent()) return;
+    list?.removeAttribute?.('aria-busy');
     renderChannelList(serverId);
 
     if (autoSelect && AppState.channels[serverId].length > 0 && !AppState.currentChannel) {
@@ -50,6 +94,21 @@ async function loadChannels(serverId, autoSelect = true) {
 function renderChannelList(serverId) {
     const list = document.getElementById('channel-list');
     if (!list) return;
+
+    const key = String(serverId);
+    const failed = channelLoadFailed.has(key);
+    // Include the failure flag in the render key: an error -> empty/retry
+    // transition must never be skipped the way an unchanged row list is.
+    const renderKey = JSON.stringify([failed, key]);
+    if (failed) {
+        if (list._channelErrorRenderKey !== renderKey) {
+            list.innerHTML = '<div class="channel-list-empty channel-list-error" role="alert"><p>Could not load channels.</p><button type="button" class="btn btn-secondary channel-list-retry" aria-label="Retry loading channels">Retry</button></div>';
+            list.querySelector('.channel-list-retry')?.addEventListener('click', () => { void loadChannels(key, false); });
+            list._channelErrorRenderKey = renderKey;
+        }
+        return;
+    }
+    list._channelErrorRenderKey = null;
 
     const channels = AppState.channels[serverId] || [];
     // Grouping is cached per (server, channel-state version); the old code
@@ -71,7 +130,7 @@ function renderChannelList(serverId) {
         addChannelBtn.className = 'channel-category';
         addChannelBtn.innerHTML = `
             <span>Channels</span>
-            <button class="add-channel-btn" title="Create Channel">
+            <button class="add-channel-btn" title="Create Channel" aria-label="Create Channel">
                 <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
             </button>
         `;
@@ -92,13 +151,30 @@ function renderChannelList(serverId) {
     categories.forEach(category => {
         const catEl = document.createElement('div');
         catEl.className = 'channel-category';
-        catEl.innerHTML = `<span>${window.escapeHtml(category.name)}</span>`;
+        catEl.innerHTML = `<span class="channel-category-name">${escapeHtml(category.name)}</span>`;
         list.appendChild(catEl);
 
         (byCategory.get(category.id) || emptyChannelBucket()).forEach(channel => {
             list.appendChild(createChannelItem(channel));
         });
     });
+
+    // A server with no channels used to render a blank sidebar (the + button
+    // only appears for users who can manage channels), leaving no explanation
+    // and no way to tell whether the list was still loading.
+    if (channels.length === 0) {
+        list.appendChild(createEmptyState({
+            icon: '#',
+            title: 'No channels yet',
+            message: "This server doesn't have any channels. Ask a server admin to create one.",
+            className: 'channel-list-empty',
+        }));
+    }
+    // Render path: keep exactly one tab stop, on the active channel row.
+    const channelRows = [...list.querySelectorAll('.channel-item')];
+    const activeIndex = channelRows.findIndex(
+        (row) => row.getAttribute?.('aria-current') === 'page');
+    applyChannelItemTabindex(channelRows, activeIndex);
 }
 
 function createChannelItem(channel) {
@@ -106,8 +182,17 @@ function createChannelItem(channel) {
     item.className = 'channel-item';
     item.dataset.channelId = channel.id;
     item.setAttribute('role', 'button');
-    item.tabIndex = 0;
+    // Derive the tab stop from the active flag at creation time; the
+    // render pass and selectChannel() re-derive it as selection moves.
+    item.tabIndex = channelItemTabIndex(
+        String(AppState.currentChannel?.id) === String(channel.id));
     item.setAttribute('aria-label', `${channel.channel_type} channel ${channel.name}`);
+    // The row is the only focusable trigger for its actions menu (Edit
+    // Channel / Create Invite / Slowmode / Mark as Read / Export Transcript /
+    // Delete Channel). Advertise the popup and expose the standard Shift+F10 /
+    // ContextMenu-key invocation so keyboard and screen-reader users can reach
+    // those actions without a right-click.
+    item.setAttribute('aria-haspopup', 'menu');
 
     const isVoice = channel.channel_type === 'voice' || channel.channel_type === 'stage';
     const icon = isVoice
@@ -119,7 +204,7 @@ function createChannelItem(channel) {
     // markup, and memoizes the result by count value across re-renders.
     const badgeHtml = getUnreadBadgeHtml(AppState.unreadCounts[channel.id]);
 
-    item.innerHTML = `${icon}<span>${window.escapeHtml(channel.name)}</span>${badgeHtml}`;
+    item.innerHTML = `${icon}<span>${escapeHtml(channel.name)}</span>${badgeHtml}`;
 
     if (AppState.currentChannel?.id === channel.id) {
         item.classList.add('active');
@@ -159,6 +244,19 @@ function createChannelItem(channel) {
         }
     });
 
+    // A keyboard invocation reports clientX/clientY as 0,0. Anchor the menu to
+    // the focused row instead of pinning it to the viewport corner, matching
+    // the member, message, friend and voice-participant context menus.
+    item.addEventListener('keydown', (e) => {
+        if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return;
+        e.preventDefault();
+        const rect = typeof item.getBoundingClientRect === 'function'
+            ? item.getBoundingClientRect()
+            : null;
+        const x = rect ? rect.left + 16 : e.clientX;
+        const y = rect ? rect.top + Math.min(rect.height, 20) : e.clientY;
+        showChannelContextMenu({ clientX: x, clientY: y, preventDefault() {} }, channel);
+    });
     item.addEventListener('contextmenu', (e) => {
         if (typeof showChannelContextMenu === 'function') {
             showChannelContextMenu(e, channel);
@@ -183,6 +281,10 @@ async function selectChannel(channelId) {
     console.log('[selectChannel] Selecting channel:', channelId);
     document.querySelectorAll('.channel-item').forEach(el => el.classList.remove('active'));
     document.querySelector(`[data-channel-id="${escapeCssSelector(channelId)}"]`)?.classList.add('active');
+    // Selection path: move the sole tab stop to the newly active row.
+    const channelRows = [...document.querySelectorAll('.channel-item')];
+    const activeIndex = channelRows.findIndex((row) => row.classList?.contains('active'));
+    applyChannelItemTabindex(channelRows, activeIndex);
 
     const serverId = AppState.currentServer?.id;
     const channel = serverId ? AppState.channels[serverId]?.find(c => String(c.id) === String(channelId)) : null;
@@ -241,9 +343,11 @@ async function selectChannel(channelId) {
             const currentBehavior = readStorage('plexichat-default-dm-behavior');
             if (currentBehavior === 'fixed' && String(currentStartupId) === String(channelId)) {
                 startupBtn.classList.add('active');
+                setStartupPressed(startupBtn, true);
                 startupBtn.title = 'Current startup conversation';
             } else {
                 startupBtn.classList.remove('active');
+                setStartupPressed(startupBtn, false);
                 startupBtn.title = 'Set as startup conversation';
             }
         } else {
@@ -322,7 +426,26 @@ async function selectChannel(channelId) {
     // Mark messages as read
     const channelTypeForAck = AppState.currentChannel?.channel_type;
     if (channelTypeForAck !== 'voice' && channelTypeForAck !== 'stage' && document.hasFocus()) {
-        PlexiAPI.acknowledgeMessages(channelId).catch(err => {
+        PlexiAPI.acknowledgeMessages(channelId).then(result => {
+            // PlexiAPI resolves with {error} rather than throwing, so the
+            // old catch-only handler never saw a refused ack -- and on
+            // success it cleared nothing locally either: the badge only
+            // went away if the gateway ack echo arrived and passed
+            // MessageState.handleMessageAck's gates (messages already
+            // loaded, read receipts enabled). Visiting a channel thus
+            // left its unread badge (and the tab-title total) stale.
+            // Mirror "Mark as Read" (channels.js): clear locally only
+            // what the server actually cleared, for the still-current
+            // channel only, and repaint via updateUnreadUI's sweep.
+            if (result && result.error) {
+                console.warn('Failed to acknowledge messages:', result.error);
+                return;
+            }
+            if (String(AppState.currentChannel?.id) === String(channelId)) {
+                delete AppState.unreadCounts[String(channelId)];
+                if (typeof updateUnreadUI === 'function') updateUnreadUI();
+            }
+        }).catch(err => {
             console.warn('Failed to acknowledge messages:', err);
         });
     }

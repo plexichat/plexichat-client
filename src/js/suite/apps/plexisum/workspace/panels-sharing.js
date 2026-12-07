@@ -3,6 +3,36 @@
 import { MAX_COLUMNS, MAX_ROWS, cellAddress, displayValue, parseCellAddress } from './helpers.js';
 import { listSumGrants, listSumRangePermissions, listSumSnapshots, restoreSumSnapshot, revokeSumGrant, grantSumWorkbook, setSumRangePermission, removeSumRangePermission } from '../../../../api/sum.js';
 import { isSheetProtected, isFullSheetProtection } from '../protection.js';
+import { createShareLinkCopyButton } from './share-copy.js';
+import { validateShareExpiryDays, SHARE_EXPIRY_MAX_DAYS } from './validate-share-expiry.js';
+import { inertDialogSiblings } from '../../../../ui/dialog-inert.js';
+import { getDateTimeFormatter } from '../../../../ui/format.js';
+import { flagFieldError, clearFieldError } from '../../../../app/form-field-errors.js';
+
+// Each sharing panel instance needs its own title id so stacked dialogs never
+// share an aria-labelledby target.
+let sharingPanelTitleSeq = 0;
+
+// The versions panel renders one row per snapshot. Each row used to call
+// `Date.prototype.toLocaleString()`, which constructs a fresh Intl.DateTimeFormat
+// on every call, so reopening a panel with many snapshots paid that constructor
+// cost once per row. Reuse the shared bounded formatter from ui/format.js: only
+// the immutable formatter is cached (one per call site + literal options), the
+// date is still passed to .format() on every call, so no label can go stale and
+// no caller-supplied value is retained as a key. The options below are the
+// ECMA-402 ToDateTimeOptions fill-in for a bare toLocaleString(), keeping the
+// emitted text byte-for-byte identical in every locale.
+const SNAPSHOT_TIME_FORMAT_KIND = 'plexisum-snapshot-time';
+const SNAPSHOT_TIME_FORMAT_OPTIONS = Object.freeze({
+    year: 'numeric', month: 'numeric', day: 'numeric',
+    hour: 'numeric', minute: 'numeric', second: 'numeric',
+});
+
+/** Format a snapshot timestamp for the versions panel with a shared formatter. */
+export function formatSnapshotTime(createdAt) {
+    const ms = Number(createdAt) || Date.now();
+    return getDateTimeFormatter(SNAPSHOT_TIME_FORMAT_KIND, SNAPSHOT_TIME_FORMAT_OPTIONS).format(new Date(ms));
+}
 
 
 /** Actions shown in the permission matrix, in display order. */
@@ -53,10 +83,11 @@ export function installSharingPanels(ctx) {
             const panel = document.createElement('div');
             panel.className = 'plexisum-panel';
             panel.setAttribute('role', 'dialog');
-            panel.setAttribute('aria-label', 'Workbook versions');
+            const versionsTitleId = `plexisum-versions-title-${++sharingPanelTitleSeq}`;
+            panel.setAttribute('aria-labelledby', versionsTitleId);
             panel.innerHTML = `
                 <div class="plexisum-panel-head">
-                    <strong>Versions & snapshots</strong>
+                    <strong id="${versionsTitleId}" role="heading" aria-level="2">Versions & snapshots</strong>
                     <button type="button" class="icon-btn plexisum-panel-close" aria-label="Close">×</button>
                 </div>
                 <div class="plexisum-panel-body"></div>
@@ -66,6 +97,7 @@ export function installSharingPanels(ctx) {
             const body = panel.querySelector('.plexisum-panel-body');
             body.innerHTML = window.renderSpinner('md', 'sweep');
             root.appendChild(panel);
+            close.focus?.();
             const result = await listSumSnapshots(state.workbookId);
             body.innerHTML = '';
             if (result?.error) {
@@ -88,9 +120,8 @@ export function installSharingPanels(ctx) {
             for (const snap of state.snapshots) {
                 const item = document.createElement('li');
                 const label = document.createElement('span');
-                const when = new Date(Number(snap.created_at) || Date.now());
                 const count = Number(snap.cell_count) ? ` · ${snap.cell_count} cells` : '';
-                label.textContent = `Revision ${snap.revision || 0} · ${when.toLocaleString()}${count}`;
+                label.textContent = `Revision ${snap.revision || 0} · ${formatSnapshotTime(snap.created_at)}${count}`;
                 item.appendChild(label);
                 const restore = document.createElement('button');
                 restore.type = 'button';
@@ -120,10 +151,11 @@ export function installSharingPanels(ctx) {
             const panel = document.createElement('div');
             panel.className = 'plexisum-panel';
             panel.setAttribute('role', 'dialog');
-            panel.setAttribute('aria-label', 'Share workbook');
+            const sharePanelTitleId = `plexisum-share-title-${++sharingPanelTitleSeq}`;
+            panel.setAttribute('aria-labelledby', sharePanelTitleId);
             panel.innerHTML = `
                 <div class="plexisum-panel-head">
-                    <strong>Share workbook</strong>
+                    <strong id="${sharePanelTitleId}" role="heading" aria-level="2">Share workbook</strong>
                     <button type="button" class="icon-btn plexisum-panel-close" aria-label="Close">×</button>
                 </div>
                 <div class="plexisum-panel-body"></div>
@@ -139,6 +171,7 @@ export function installSharingPanels(ctx) {
             matrixBtn.addEventListener('click', () => api.openPermissionMatrixPanel());
             body.appendChild(matrixBtn);
             root.appendChild(panel);
+            close.focus?.();
         }
 
     function renderGrantList(body) {
@@ -151,6 +184,11 @@ export function installSharingPanels(ctx) {
             userId.inputMode = 'numeric';
             userId.placeholder = 'User ID';
             userId.setAttribute('aria-label', 'User ID to share with');
+            userId.id = 'plexisum-grant-user-id';
+            const userIdError = document.createElement('small');
+            userIdError.id = 'plexisum-grant-user-id-error';
+            userIdError.className = 'plexisum-grant-form-error';
+            userIdError.setAttribute('role', 'alert');
             const perms = document.createElement('select');
             perms.setAttribute('aria-label', 'Permission level');
             perms.innerHTML = '<option value="view">View</option><option value="edit">Edit</option>';
@@ -161,6 +199,7 @@ export function installSharingPanels(ctx) {
             share.addEventListener('click', async () => {
                 const subjectId = String(userId.value).trim();
                 if (!/^\d+$/.test(subjectId) || BigInt(subjectId) < 1n) {
+                    flagFieldError(userId.id, userIdError.id, 'Enter a valid user ID');
                     window.showToast('Enter a valid user ID', 'warning');
                     return;
                 }
@@ -173,11 +212,12 @@ export function installSharingPanels(ctx) {
                     window.showToast(`Could not share: ${result.error.message || 'request failed'}`, 'error');
                     return;
                 }
+                clearFieldError(userId.id, userIdError.id);
                 window.showToast('Workbook shared', 'success');
                 await api.loadGrants();
                 api.renderGrantList(body);
             });
-            form.append(userId, perms, share);
+            form.append(userId, perms, share, userIdError);
             body.appendChild(form);
 
             const list = document.createElement('ul');
@@ -221,10 +261,11 @@ export function installSharingPanels(ctx) {
             const panel = document.createElement('div');
             panel.className = 'plexisum-panel';
             panel.setAttribute('role', 'dialog');
-            panel.setAttribute('aria-label', 'Range permissions');
+            const rangeTitleId = `plexisum-range-title-${++sharingPanelTitleSeq}`;
+            panel.setAttribute('aria-labelledby', rangeTitleId);
             panel.innerHTML = `
                 <div class="plexisum-panel-head">
-                    <strong>Range permissions</strong>
+                    <strong id="${rangeTitleId}" role="heading" aria-level="2">Range permissions</strong>
                     <button type="button" class="icon-btn plexisum-panel-close" aria-label="Close">×</button>
                 </div>
                 <div class="plexisum-panel-body"></div>
@@ -234,6 +275,7 @@ export function installSharingPanels(ctx) {
             const body = panel.querySelector('.plexisum-panel-body');
             api.renderRangeList(body);
             root.appendChild(panel);
+            close.focus?.();
         }
 
     function renderRangeList(body) {
@@ -244,6 +286,11 @@ export function installSharingPanels(ctx) {
             range.type = 'text';
             range.placeholder = 'e.g. A1:C10';
             range.setAttribute('aria-label', 'Range to protect');
+            range.id = 'plexisum-range-permission-input';
+            const rangeError = document.createElement('small');
+            rangeError.id = 'plexisum-range-permission-error';
+            rangeError.className = 'plexisum-grant-form-error';
+            rangeError.setAttribute('role', 'alert');
             const perm = document.createElement('select');
             perm.setAttribute('aria-label', 'Permission');
             perm.innerHTML = '<option value="read_only">Read only</option><option value="editable">Editable</option>';
@@ -254,6 +301,7 @@ export function installSharingPanels(ctx) {
             apply.addEventListener('click', async () => {
                 const bounds = api.parseRangeBounds(range.value);
                 if (!bounds) {
+                    flagFieldError(range.id, rangeError.id, 'Enter a valid range like A1:C10');
                     window.showToast('Enter a valid range like A1:C10', 'warning');
                     return;
                 }
@@ -268,11 +316,12 @@ export function installSharingPanels(ctx) {
                     window.showToast(`Could not protect range: ${result.error.message || 'request failed'}`, 'error');
                     return;
                 }
+                clearFieldError(range.id, rangeError.id);
                 window.showToast('Range permission saved', 'success');
                 await api.loadRanges();
                 api.renderRangeList(body);
             });
-            form.append(range, perm, apply);
+            form.append(range, perm, apply, rangeError);
             body.appendChild(form);
 
             // Sheet-level protection: protect or unprotect the entire sheet by
@@ -392,12 +441,14 @@ export function installSharingPanels(ctx) {
     function renderTable(grid) {
     const table = document.createElement('table');
     table.className = 'plexisum-data-table';
+    table.setAttribute('aria-label', 'Data table');
     const thead = document.createElement('thead');
     const tbody = document.createElement('tbody');
     grid.forEach((row, rIdx) => {
         const tr = document.createElement('tr');
         row.forEach((value) => {
             const cell = document.createElement(rIdx === 0 ? 'th' : 'td');
+            if (rIdx === 0) cell.scope = 'col';
             cell.textContent = value == null ? '' : String(value);
             tr.appendChild(cell);
         });
@@ -419,10 +470,14 @@ export function installSharingPanels(ctx) {
     dialog.setAttribute('aria-modal', 'true');
     dialog.setAttribute('aria-label', 'Permission matrix and link sharing');
     dialog.setAttribute('tabindex', '-1');
+    dialog.setAttribute('aria-labelledby', 'plexisum-permission-matrix-title');
 
     const head = document.createElement('div');
     head.className = 'plexisum-dialog-head';
     const heading = document.createElement('strong');
+    heading.id = 'plexisum-permission-matrix-title';
+    heading.setAttribute('role', 'heading');
+    heading.setAttribute('aria-level', '2');
     heading.textContent = 'Permissions';
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
@@ -441,10 +496,23 @@ export function installSharingPanels(ctx) {
 
     let closed = false;
     const releaseTrap = api.trapFocus(dialog);
+    // The opener is a sibling of the backdrop. Move focus into the dialog
+    // before hiding the page behind it, otherwise the still-focused opener is
+    // left inside inert + aria-hidden content. The shared setter's restore is
+    // idempotent and close() is guarded, so every dismissal path releases it
+    // exactly once.
+    let restoreInert = () => {};
+    let inertActivated = false;
+    const activateInert = () => {
+        if (inertActivated) return;
+        inertActivated = true;
+        restoreInert = inertDialogSiblings(backdrop);
+    };
     const close = () => {
         if (closed) return;
         closed = true;
         releaseTrap();
+        restoreInert();
         if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
         if (opener && typeof opener.focus === 'function' && document.contains(opener)) opener.focus();
     };
@@ -462,6 +530,10 @@ export function installSharingPanels(ctx) {
         const model = permissionMatrixModel(state.grants || [], state.ranges || [], linkPermissions);
         const table = document.createElement('table');
         table.className = 'plexisum-permission-table';
+        // The table needs its own accessible name so assistive tech can
+        // identify it independently of the surrounding dialog (mirrors the
+        // PlexiStash permission matrix).
+        table.setAttribute('aria-label', 'Permission matrix');
         const headRow = document.createElement('tr');
         const corner = document.createElement('th');
         corner.scope = 'col';
@@ -507,13 +579,23 @@ export function installSharingPanels(ctx) {
     const expiry = document.createElement('input');
     expiry.type = 'number';
     expiry.min = '1';
+    expiry.max = String(SHARE_EXPIRY_MAX_DAYS);
     expiry.value = '7';
     expiry.setAttribute('aria-label', 'Link expiry in days');
+    expiry.id = 'plexisum-share-expiry-days';
+    // The error lives only on this dialog instance, which is built fresh each
+    // time the panel opens, so a stale message cannot survive an account or
+    // workbook switch. The shared field-error helper links it to the input,
+    // announces it and moves focus there; it clears on the first correction.
+    const expiryError = document.createElement('div');
+    expiryError.className = 'error-message';
+    expiryError.id = 'plexisum-share-expiry-error';
+    expiryError.setAttribute('aria-live', 'polite');
     const create = document.createElement('button');
     create.type = 'button';
     create.className = 'btn btn-primary btn-sm';
     create.textContent = 'Create link';
-    linkForm.append(perm, expiry, create);
+    linkForm.append(perm, expiry, expiryError, create);
     body.appendChild(linkForm);
 
     const linkResult = document.createElement('div');
@@ -528,14 +610,7 @@ export function installSharingPanels(ctx) {
         field.readOnly = true;
         field.value = linkUrl;
         field.setAttribute('aria-label', 'Shareable link');
-        const copy = document.createElement('button');
-        copy.type = 'button';
-        copy.className = 'btn btn-secondary btn-sm plexisum-link-action';
-        copy.textContent = 'Copy link';
-        copy.addEventListener('click', () => {
-            if (typeof window.copyToClipboard === 'function') window.copyToClipboard(linkUrl);
-            else if (navigator?.clipboard?.writeText) void navigator.clipboard.writeText(linkUrl);
-        });
+        const copy = createShareLinkCopyButton(linkUrl);
         const revoke = document.createElement('button');
         revoke.type = 'button';
         revoke.className = 'btn btn-danger btn-sm plexisum-link-action';
@@ -558,7 +633,15 @@ export function installSharingPanels(ctx) {
     };
 
     create.addEventListener('click', () => {
-        const days = Math.max(1, Number(expiry.value) || 7);
+        // Clear any previous message first so a corrected re-submit cannot
+        // leave a stale inline error behind.
+        clearFieldError(expiry.id, expiryError.id);
+        const validation = validateShareExpiryDays(expiry.value);
+        if (!validation.ok) {
+            flagFieldError(expiry.id, expiryError.id, validation.error);
+            return;
+        }
+        const days = validation.value;
         const origin = window.location?.origin || '';
         linkPermissions = [perm.value];
         linkUrl = `${origin}/suite/sum/share/${encodeURIComponent(state.workbookId)}?p=${encodeURIComponent(perm.value)}&e=${days}`;
@@ -576,6 +659,7 @@ export function installSharingPanels(ctx) {
 
     renderMatrix();
     linkForm.querySelector('select')?.focus();
+    activateInert();
     }
 
     Object.assign(api, { openVersionsPanel, openSharePanel, renderGrantList, loadGrants, openRangePanel, renderRangeList, parseRangeBounds, loadRanges, readRangeData, renderTable, openPermissionMatrixPanel });

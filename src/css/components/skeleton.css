@@ -42,6 +42,15 @@
     min-width: 0;
 }
 
+/* `createSkeleton({ shape: 'list' })` in src/js/ui/skeleton-loader.js emits one
+   `.pcx-skeleton-list-row` per placeholder row. The class had no rule of its own,
+   so a list row inherited only `.pcx-skeleton-row`'s flex layout and had no token
+   based bottom rhythm of its own. Reserve that spacing so each placeholder row
+   reads as a distinct list item without introducing a bare color value. */
+.pcx-skeleton-list-row {
+    padding-bottom: var(--space-xs);
+}
+
 .pcx-skeleton-avatar {
     width: 32px;
     height: 32px;

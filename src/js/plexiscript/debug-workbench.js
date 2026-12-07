@@ -4,6 +4,43 @@ import { toggleBreakpoint, breakpointSummary, gutterRows, lineFromGutterOffset, 
 import { framesForDisplay, formatFrame, selectFrame, canStep, stepLabel, STEP_MODE, applyStep } from './callstack.js';
 import { evaluateWatchList, addWatch, removeWatch } from './watch-expr.js';
 
+/**
+ * Keyboard affordances for the PlexiScript breakpoint-gutter rows.
+ *
+ * The gutter overlay is a clickable <div>: pointer users hit a line to toggle
+ * its breakpoint, but the rows had no tab stop, button role or key handler, so
+ * keyboard and screen-reader users could not set breakpoints at all. These
+ * DOM-light helpers give each row button semantics, the Enter/Space activation
+ * predicate shared with the pointer path's state writer, and focus restoration
+ * after a toggle repaints the gutter.
+ */
+export function breakpointGutterKeyActivates(key) {
+  return key === 'Enter' || key === ' ' || key === 'Spacebar';
+}
+
+export function labelBreakpointGutterLine(cell, line, hasBreakpoint) {
+  var attrs = {
+    role: 'button',
+    tabindex: '0',
+    'aria-label': 'Toggle breakpoint on line ' + line,
+    'aria-pressed': hasBreakpoint ? 'true' : 'false',
+  };
+  if (cell && typeof cell.setAttribute === 'function') {
+    Object.keys(attrs).forEach(function (name) { cell.setAttribute(name, attrs[name]); });
+  }
+  return attrs;
+}
+
+export function restoreBreakpointGutterFocus(gutter, line) {
+  if (!gutter || typeof gutter.querySelector !== 'function' || line == null) return null;
+  var cell = gutter.querySelector('.plexiscript-debug-gutter-line[data-line="' + String(line) + '"]');
+  if (cell && typeof cell.focus === 'function') {
+    cell.focus();
+    return cell;
+  }
+  return null;
+}
+
 export function createDebugWorkbench(ctx) {
   var MODAL_ID = ctx.MODAL_ID;
   var state = ctx.state;
@@ -107,6 +144,15 @@ export function createDebugWorkbench(ctx) {
       });
       container.appendChild(gutterEl);
     }
+    // toggleLine() repaints the gutter. A keyboard activation would otherwise
+    // drop focus to <body> when the focused row is replaced, so remember its
+    // line before the rebuild and hand focus back to the same row afterwards.
+    var focusedLine = null;
+    if (gutterEl && document.activeElement &&
+        document.activeElement.classList &&
+        document.activeElement.classList.contains('plexiscript-debug-gutter-line')) {
+      focusedLine = document.activeElement.getAttribute('data-line');
+    }
     var rows = gutterRows(documentLineCount(), state.breakpoints, currentLine());
     gutterEl.innerHTML = '';
     rows.forEach(function (row) {
@@ -116,8 +162,18 @@ export function createDebugWorkbench(ctx) {
         (row.current ? ' is-current' : '');
       cell.setAttribute('data-line', String(row.line));
       cell.textContent = row.glyph;
+      labelBreakpointGutterLine(cell, row.line, row.breakpoint);
+      // One state writer for both paths: pointer clicks resolve the line from
+      // the click offset in the container handler above; Enter/Space on the
+      // focused row writes the row's own line through the same toggleLine().
+      cell.addEventListener('keydown', function (event) {
+        if (!breakpointGutterKeyActivates(event.key)) return;
+        event.preventDefault();
+        toggleLine(row.line);
+      });
       gutterEl.appendChild(cell);
     });
+    if (focusedLine !== null) restoreBreakpointGutterFocus(gutterEl, focusedLine);
   }
 
   function renderStepControls() {
@@ -148,9 +204,19 @@ export function createDebugWorkbench(ctx) {
   function renderWatch() {
     var list = panel.querySelector('.ps-wb-watch-list');
     if (!list) return;
-    list.innerHTML = '';
     var vars = state.debugState && state.debugState.vars ? state.debugState.vars : {};
     var results = evaluateWatchList(state.watchExpressions, vars);
+    // render() re-runs on every debugger step/resume and on watch edits, even
+    // when neither the expressions nor their displayed values changed. The
+    // strip is a pure function of those results, so skip teardown/rebuild on
+    // unrelated syncs. Keep the key on the host so a rebuilt workbench cannot
+    // reuse it; force a rebuild if the strip was externally cleared.
+    var resultsKey = JSON.stringify(results.map(function (r) {
+      return [r.expr, r.display, !!r.ok];
+    }));
+    if (resultsKey === list._watchRenderKey && list.firstChild) return;
+    list._watchRenderKey = resultsKey;
+    list.innerHTML = '';
     if (!results.length) {
       var empty = document.createElement('div');
       empty.className = 'ps-wb-empty';
@@ -183,12 +249,25 @@ export function createDebugWorkbench(ctx) {
   function renderStack() {
     var list = panel.querySelector('.ps-wb-stack-list');
     if (!list) return;
-    list.innerHTML = '';
     var frames = framesForDisplay(state.debugState && state.debugState.stack);
+    // render() re-runs on every debugger step/resume and on watch edits, even
+    // when the call stack is unchanged. The strip is a pure function of the
+    // visible frame labels and the paused empty-state label, so skip the
+    // teardown/rebuild on those unrelated syncs. Keep the key on the host so a
+    // rebuilt workbench cannot reuse it; force a rebuild if the strip was
+    // externally cleared.
+    var labels = frames.map(function (frame) { return formatFrame(frame); });
+    // Only the empty-state label depends on `paused`; with frames mounted a
+    // step/resume cannot change anything the strip paints, so do not key on it.
+    var emptyLabel = frames.length ? '' : (state.debugState && state.debugState.paused ? '(top level)' : '');
+    var key = JSON.stringify({ frames: labels, empty: emptyLabel });
+    if (key === list._stackRenderKey && list.firstChild) return;
+    list._stackRenderKey = key;
+    list.innerHTML = '';
     if (!frames.length) {
       var empty = document.createElement('div');
       empty.className = 'ps-wb-empty';
-      empty.textContent = state.debugState && state.debugState.paused ? '(top level)' : '';
+      empty.textContent = emptyLabel;
       list.appendChild(empty);
       return;
     }
@@ -196,7 +275,7 @@ export function createDebugWorkbench(ctx) {
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'ps-wb-frame';
-      btn.textContent = formatFrame(frame);
+      btn.textContent = labels[index];
       btn.addEventListener('click', function () {
         var picked = selectFrame(state.debugState && state.debugState.stack, index);
         if (picked.line != null && state.editor && state.editor.setCursorPosition) {
@@ -216,7 +295,7 @@ export function createDebugWorkbench(ctx) {
     panel.id = 'plexiscript-debug-workbench';
     panel.innerHTML =
       '<div class="plexiscript-overlay-head">' +
-        '<strong>Debug workbench</strong>' +
+        '<strong role="heading" aria-level="2">Debug workbench</strong>' +
         '<span class="ps-wb-summary"></span>' +
         '<button type="button" class="icon-btn ps-wb-close" aria-label="Close debug workbench">\u00d7</button>' +
       '</div>' +

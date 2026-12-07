@@ -12,7 +12,8 @@ Handle live relationship and presence events from the gateway.
 
 | Function | Description | Event |
 |---|---|---|
-| `handleRelationshipAdd(data)` | Adds or updates `AppState.relationships`, caches, re-renders, and shows a toast | `RELATIONSHIP_ADD` |
+| `handleRelationshipAdd(data)` | Adds or updates `AppState.relationships`, caches, re-renders, and shows a toast. Drops adds for locally blocked ids (except the `blocked` record itself) | `RELATIONSHIP_ADD` |
+| `isBlockedUserId(userId)` | True when the given id is blocked in the current local roster | Helper (gateway filter) |
 | `handleRelationshipRemove(data)` | Removes an entry by `user_id`, caches, and re-renders | `RELATIONSHIP_REMOVE` |
 | `handlePresenceUpdate(data)` | Updates presence in relationships, the user panel, friend items, and server members | `PRESENCE_UPDATE` |
 | `updateMemberPresenceInPlace(userId, status)` | Updates only the presence dot in the member list | Helper |
@@ -22,6 +23,11 @@ Handle live relationship and presence events from the gateway.
 ## `handleRelationshipAdd`
 
 * Matches `user_id` as a string.
+* Ignores the event when the id is on the local block list, unless the event
+  *is* the `blocked` record. The block list is a user-owned privacy boundary,
+  so it wins over a server-controlled `status: 'pending_incoming'` flag: no
+  relationship row, toast or friend-request notification is rendered for a
+  blocked actor.
 * Merges data if the user already exists; otherwise appends the entry.
 * Calls `cacheRelationships()` and `renderFriendsList()`.
 * Shows a toast for `pending_incoming`, `friend`, and `pending_outgoing`.

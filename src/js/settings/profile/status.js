@@ -18,24 +18,53 @@ import { PlexiAPI } from '../../api.js';
 export async function handleStatusSubmit(e) {
     e.preventDefault();
 
+    const form = e.target;
+    const submitBtn = form?.querySelector?.('button[type="submit"]');
+    if (submitBtn?.disabled) return;
+    const originalLabel = submitBtn?.textContent;
+    if (submitBtn) {
+        // Keep the same node so focus is never moved or lost mid-request.
+        submitBtn.disabled = true;
+        submitBtn.setAttribute('aria-busy', 'true');
+        submitBtn.textContent = 'Saving…';
+    }
+    form?.setAttribute?.('aria-busy', 'true');
+
     const customStatus = document.getElementById('custom-status')?.value.trim();
     const customEmoji = document.getElementById('custom-emoji')?.value.trim();
     const status = document.getElementById('presence-status')?.value || 'online';
 
-    writeLocalSetting('plexichat-connected-status', status);
+    try {
+        const result = await PlexiAPI.updatePresence(status, customStatus || null, customEmoji || null);
+        if (result.error) {
+            window.showToast('Failed to update status: ' + result.error.message, 'error');
+            return;
+        }
 
-    const result = await PlexiAPI.updatePresence(status, customStatus || null, customEmoji || null);
+        // Persist the preferred status only once the server has accepted it.
+        // Writing it before the request (as this handler used to) left the
+        // rejected choice in 'plexichat-connected-status', so reopening
+        // settings / the user panel showed a status that was never saved.
+        writeLocalSetting('plexichat-connected-status', status);
 
-    if (result.error) {
-        window.showToast('Failed to update status: ' + result.error.message, 'error');
-        return;
+        if (typeof WebSocketManager !== 'undefined' && WebSocketManager.isConnected?.()) {
+            WebSocketManager.updatePresence(status, customStatus || null, customEmoji || null);
+        }
+
+        window.showToast('Status updated!', 'success');
+    } catch (err) {
+        // PlexiAPI.request throws on a network/fetch failure (it only resolves
+        // with `{error}` for HTTP responses). Without this catch a dropped
+        // connection left the user with no feedback at all.
+        window.showToast('Failed to update status: ' + (err?.message || String(err)), 'error');
+    } finally {
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.removeAttribute('aria-busy');
+            if (originalLabel !== undefined) submitBtn.textContent = originalLabel;
+        }
+        form?.removeAttribute?.('aria-busy');
     }
-
-    if (typeof WebSocketManager !== 'undefined' && WebSocketManager.isConnected?.()) {
-        WebSocketManager.updatePresence(status, customStatus || null, customEmoji || null);
-    }
-
-    window.showToast('Status updated!', 'success');
 }
 
 /**
@@ -52,20 +81,46 @@ export async function handlePresenceSubmit(e) {
     const status = document.getElementById('presence-status')?.value;
     if (!status) return;
 
-    writeLocalSetting('plexichat-connected-status', status);
-
-    const result = await PlexiAPI.updatePresence(status);
-
-    if (result.error) {
-        window.showToast('Failed to update presence: ' + result.error.message, 'error');
-        return;
+    const form = e.target;
+    const submitBtn = form?.querySelector?.('button[type="submit"]');
+    if (submitBtn?.disabled) return;
+    const originalLabel = submitBtn?.textContent;
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.setAttribute('aria-busy', 'true');
+        submitBtn.textContent = 'Saving…';
     }
+    form?.setAttribute?.('aria-busy', 'true');
 
-    if (typeof WebSocketManager !== 'undefined' && WebSocketManager.isConnected?.()) {
-        WebSocketManager.updatePresence(status);
+    try {
+        const result = await PlexiAPI.updatePresence(status);
+        if (result.error) {
+            window.showToast('Failed to update presence: ' + result.error.message, 'error');
+            return;
+        }
+
+        // Persist only after the server accepts the change (see
+        // handleStatusSubmit): a failed save must not become the status
+        // shown on the next open.
+        writeLocalSetting('plexichat-connected-status', status);
+
+        if (typeof WebSocketManager !== 'undefined' && WebSocketManager.isConnected?.()) {
+            WebSocketManager.updatePresence(status);
+        }
+
+        window.showToast('Presence updated! This will be your default status when connected.', 'success');
+    } catch (err) {
+        // Mirror handleStatusSubmit: a thrown network error must not vanish
+        // with an unhandled rejection and no visible feedback.
+        window.showToast('Failed to update presence: ' + (err?.message || String(err)), 'error');
+    } finally {
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.removeAttribute('aria-busy');
+            if (originalLabel !== undefined) submitBtn.textContent = originalLabel;
+        }
+        form?.removeAttribute?.('aria-busy');
     }
-
-    window.showToast('Presence updated! This will be your default status when connected.', 'success');
 }
 
 /**

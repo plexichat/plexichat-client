@@ -90,12 +90,14 @@ test('renderConnectionProgress exposes ARIA progress semantics and updates in pl
     assert.equal(root.getAttribute('aria-live'), 'polite');
     const bar = root.querySelector('[role="progressbar"]');
     assert.equal(bar.getAttribute('aria-valuenow'), '40');
+    assert.equal(bar.getAttribute('aria-valuetext'), '40%');
     assert.equal(root.querySelector('.plexiboard-sync-fill').style.width, '40%');
     assert.match(root.querySelector('.plexiboard-sync-detail').textContent, /1 operation queued/);
 
     updateConnectionProgress(root, 'live', { pending: 0 });
     assert.equal(root.dataset.connection, 'live');
     assert.equal(bar.getAttribute('aria-valuenow'), '100');
+    assert.equal(bar.getAttribute('aria-valuetext'), '100%');
     assert.equal(root.querySelector('.plexiboard-sync-fill').style.width, '100%');
     assert.match(root.querySelector('.plexiboard-sync-headline').textContent, /Live/);
 });

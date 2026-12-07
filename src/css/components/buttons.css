@@ -32,6 +32,33 @@
 .btn:disabled {
     opacity: 0.6;
     cursor: not-allowed;
+
+    /* Opacity alone is not a non-colour cue: colour-blind / low-vision users
+       cannot distinguish a disabled action from an enabled one. A dashed
+       outline is a shape cue that survives without colour perception.
+       `outline` is layout-neutral (the base `.btn` has `border: none`) and
+       scoped to `:disabled`, so the enabled button is untouched. */
+    outline: 1px dashed var(--border-strong);
+    outline-offset: -1px;
+}
+
+
+/* The chat composer's submit button (`.icon-btn.send-btn`, see app.html) is
+   disabled while a send is in flight, but — unlike `.btn` above — it had no
+   disabled styling: it kept its accent fill and hover lift and still read as
+   clickable. Mute it with existing surface/text tokens, and give it a dashed
+   border so colour-blind / low-vision users can tell the busy state without
+   perceiving the muted colour (shape, not just fill). The `:disabled:hover`
+   companion keeps this rule authoritative on hover (inputs.css is imported
+   after this file and styles `.composer .send-btn:hover` at equal specificity). */
+.composer .send-btn:disabled,
+.composer .send-btn:disabled:hover {
+    background: var(--bg-tertiary);
+    border: 1px dashed var(--border-strong);
+    color: var(--text-muted);
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
 }
 
 /* ==================== Button Variants ==================== */
@@ -67,12 +94,38 @@
 
 .btn-danger {
     background: var(--color-danger);
-    color: white;
+
+    /* White on the dark-theme --danger fill is only ~3.43:1, below WCAG AA's
+       4.5:1 for the 14px "Delete"/"Revoke" labels on this button. Use the
+       theme-aware page-ink token instead: it resolves to near-black on the
+       light danger fills of the dark themes (~5.96:1) and to near-white on
+       the darkened danger fill of the light theme (~6.04:1), clearing AA in
+       both directions without changing the fill. This is the same ink the
+       owner badge already uses on its semantic fill. */
+    color: var(--bg-primary);
 }
 
 .btn-danger:hover:not(:disabled) {
     background: var(--color-danger-hover);
     filter: none;
+}
+
+/* Three surfaces paint a positive-confirmation action with `.btn-success`
+   beside a themed `.btn-danger` counterpart: the Join-request notification
+   Approve/Reject pair, the bot-request Approve/Deny row, and the "Already
+   Joined" state of a server-invite embed. Unlike `.btn-primary` / `.btn-danger`,
+   this variant had no rule anywhere in the cascade, so those buttons fell back
+   to the UA default button face and read as neutral instead of positive. Give
+   it the same token-backed fill/ink treatment as `.btn-accept` (theme-aware
+   page ink on the success fill) plus a hover affordance. No markup, token
+   values or sibling surfaces change. */
+.btn-success {
+    background: var(--color-success);
+    color: var(--bg-primary);
+}
+
+.btn-success:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--color-success) 85%, var(--bg-primary));
 }
 
 /* Danger intent rendered on a secondary/ghost button (e.g. artifact Delete). */
@@ -122,8 +175,24 @@
 }
 
 .icon-btn svg {
-    width: 20px;
-    height: 20px;
+    width: var(--space-5);
+    height: var(--space-5);
+}
+
+/* Danger modifier for icon-only actions. The server-settings Roles list
+   already renders its Delete trash as `icon-btn delete-role-btn danger`, but
+   no `.icon-btn.danger` rule existed anywhere in the cascade: the destructive
+   icon kept the same --text-secondary ink (and --bg-hover wash on hover) as
+   the adjacent Edit pencil, so it read as an ordinary action. Mirror the
+   context-menu / settings-nav danger treatment -- themed error ink plus an
+   error tint on hover -- without touching the neutral base. */
+.icon-btn.danger {
+    color: var(--error);
+}
+
+.icon-btn.danger:hover {
+    background: color-mix(in srgb, var(--error) 12%, transparent);
+    color: var(--error);
 }
 
 /* ==================== Header Action Button ==================== */
@@ -168,8 +237,13 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 18px;
-    height: 18px;
+
+    /* WCAG 2.5.8: this icon-only control used to be an 18x18 pointer target.
+       Grow the invisible hit box to 24x24 with the existing --space-6 token;
+       the transparent fill, borderless chrome and 14x14 glyph are unchanged,
+       so the resting appearance is identical. */
+    min-width: var(--space-6);
+    min-height: var(--space-6);
     background: transparent;
     border: none;
     color: var(--text-muted);
@@ -272,6 +346,10 @@
     cursor: pointer;
     padding: 4px 8px;
     line-height: 1;
+
+    /* Match the other controls in this file (and .modal-profile .close-btn):
+       tween the hover ink with the shared token instead of snapping it. */
+    transition: color var(--transition);
 }
 
 .close-btn:hover {
@@ -357,12 +435,22 @@ body.theme-next .modal-header:has(.close-btn, .icon-btn, .modal-close) {
 
 .btn-accept {
     background: var(--success);
-    color: white;
+
+    /* White on the dark-theme --success fill is only ~2.15:1 — below both
+       WCAG AA's 4.5:1 for text and its 3:1 non-text floor, so even the
+       ph-check glyph here was unreadable. Use the theme-aware page ink: it
+       resolves near-black on the light semantic fills of the dark themes
+       and near-white on the darkened fill of the light theme, clearing AA
+       in every theme without changing the fill. */
+    color: var(--bg-primary);
 }
 
 .btn-decline {
     background: var(--error);
-    color: white;
+
+    /* White on the dark-theme --error fill is ~3.43:1, below AA's 4.5:1 for
+       the ph-x glyph. Same theme-aware ink as .btn-accept / .btn-danger. */
+    color: var(--bg-primary);
 }
 
 .btn-accept:hover,
@@ -392,12 +480,29 @@ body.theme-next .modal-header:has(.close-btn, .icon-btn, .modal-close) {
 
 .voice-btn.active {
     background: var(--error);
-    color: white;
+
+    /* White on the dark-theme --error fill is only ~3.43:1, below AA's 4.5:1
+       for the 18px Phosphor glyph (the project treats icon glyphs as text).
+       Use the theme-aware page ink, as .btn-danger / .btn-decline do: near
+       black on the light fills of the dark themes and near-white on the
+       darkened light-theme fill, clearing AA everywhere without a fill change. */
+    color: var(--bg-primary);
+
+    /* WCAG 1.4.1 (Use of Color): the on state of the Push-to-Talk / Video /
+       Screen-share voice controls was marked only by the --error fill and the
+       themed ink. Their Phosphor glyphs and geometry are byte-identical in
+       either state, so a greyscale or colour-blind reader could not tell which
+       mode was active (aria-pressed only helps assistive tech). Add an inset
+       bottom bar as a shape cue; currentColor maps to the themed page ink. */
+    box-shadow: inset 0 -2px 0 currentcolor;
 }
 
 .voice-btn.danger {
     background: var(--error);
-    color: white;
+
+    /* The disconnect button's ph-phone-slash glyph needs the same themed ink
+       as .voice-btn.active — a constant black fails the light theme here. */
+    color: var(--bg-primary);
 }
 
 .voice-btn.danger:hover {
@@ -522,4 +627,18 @@ body.theme-next .modal-header:has(.close-btn, .icon-btn, .modal-close) {
 
 .toggle-password .hidden {
     display: none;
+}
+
+/* ==================== Join-server button: success state ====================
+   The in-message "Join Server" action (`.btn.btn-primary.btn-sm.join-server-btn`,
+   rendered by MessageParser.renderServerInviteEmbed) gets `.success` added at
+   runtime by messages.js / message-parser.js once `joinServer()` resolves and
+   its label becomes "Joined!". No rule in the cascade targeted that state, so
+   the completed action kept the primary accent fill and still read as an
+   actionable invite. Give the state the same token-backed success fill/ink as
+   the `.btn-success` variant. Selector specificity (two classes) outranks
+   `.btn-primary`, so the base and sibling variants are untouched. */
+.join-server-btn.success {
+    background: var(--color-success);
+    color: var(--bg-primary);
 }

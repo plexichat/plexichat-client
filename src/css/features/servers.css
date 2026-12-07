@@ -123,8 +123,16 @@
     flex-shrink: 0;
 }
 
+/* WCAG 1.4.10: an audit row is a flex row of `.audit-info` (server-controlled
+   username / action / target name) beside a sibling `.audit-time`. The username
+   and target name may arrive as one unbreakable token; with the default
+   `min-width: auto` the info column's automatic minimum size was that whole
+   token, widening the row past the settings pane and clipping the sibling time
+   text. Let the column shrink and give its text a wrap opportunity. Geometry
+   only: colours, type and spacing are untouched. */
 .audit-info {
     flex: 1;
+    min-width: 0;
 }
 
 .audit-action,
@@ -132,6 +140,12 @@
     font-weight: 500;
     color: var(--text-primary);
     margin-bottom: 4px;
+}
+
+.audit-user,
+.audit-action,
+.audit-target {
+    overflow-wrap: anywhere;
 }
 
 .audit-details {
@@ -250,6 +264,17 @@
     display: block;
     font-size: var(--text-xs);
     color: var(--text-muted);
+
+    /* WCAG 1.4.10: uploader_username is server-controlled and may be one
+       unbreakable token. `.emoji-info` shrinks with `min-width: 0`, but this
+       bare block child had no line/clip rule, so a long name painted out of
+       the column and over the sibling Copy/Delete buttons at 400% zoom. Give
+       it the same single-line ellipsis as `.emoji-name`. Geometry only --
+       colours, type and spacing are untouched. */
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 #server-emoji-list .emoji-actions {
@@ -261,6 +286,34 @@
 
 #server-emoji-list .emoji-item:hover .emoji-actions {
     opacity: 1;
+}
+
+/* Keyboard focus must reveal this toolbar too: the Copy/Delete buttons stay
+   tabbable while the row is at opacity: 0, so tabbing into one used to focus
+   an invisible control with an invisible outline. Reveal on :focus-within so
+   keyboard users get a visible target; the hover design is unchanged. */
+#server-emoji-list .emoji-item:focus-within .emoji-actions {
+    opacity: 1;
+}
+
+/* WCAG 1.4.10: the sticker settings list reuses `.emoji-item` / `.emoji-name`
+   but is rooted at `#server-sticker-list`, so none of the
+   `#server-emoji-list`-scoped reflow rules above reach it. `sticker.name` is
+   server-controlled (loadServerStickersForSettings) and may be one unbreakable
+   token; as a flex child with the default `min-width: auto` it kept its
+   min-content width, so a long name widened the row and painted over the
+   trailing Delete button at the 320px CSS width produced by 400% zoom. Give
+   the row a shrink guard and the name the same single-line ellipsis its emoji
+   sibling uses. Geometry only -- colours, type and spacing are untouched. */
+#server-sticker-list .emoji-item {
+    min-width: 0;
+}
+
+#server-sticker-list .emoji-name {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 /* ==================== Channel Settings ==================== */
@@ -289,7 +342,7 @@
 .form-select:focus-visible {
     outline: none;
     border-color: var(--accent);
-    box-shadow: 0 0 0 2px rgb(var(--accent-rgb), 0.2);
+    box-shadow: var(--focus-ring);
 }
 
 /* ==================== Role Modal Permissions ==================== */
@@ -324,7 +377,7 @@
 .permissions-toolbar input:focus-visible {
     outline: none;
     border-color: var(--accent);
-    box-shadow: 0 0 0 2px rgb(var(--accent-rgb), 0.2);
+    box-shadow: var(--focus-ring);
 }
 
 .perm-actions {
@@ -366,10 +419,81 @@
     color: var(--text-muted);
 }
 
+/* AutoMod role-selector pills. server-automod.js renders each applied role
+   name in a `.role-pill-mini` span with a per-role colour on the left border.
+   With no rule of its own the name sat as bare inline text and the colour cue
+   had no pill to sit in, unlike the other settings badges. Give it a quiet
+   themed pill with real spacing and token-backed geometry/ink; the role
+   colour stays inline, so no hard-coded colour is introduced here. */
+.role-pill-mini {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    font-size: var(--text-xs);
+    line-height: var(--leading-tight);
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+/* ==================== AutoMod rules load-error state ==================== */
+
+/* loadServerAutomod() paints a terminal rules-fetch failure as
+   `.error.automod-rules-error` with an `.automod-rules-retry` button. `.error`
+   has no rule anywhere in the committed cascade, so "Failed to load automod
+   rules" read as plain body text beside the honest empty state with no error
+   cue. Give the panel themed error ink, a token-backed tint and a dashed
+   outline as a non-colour shape cue, and stack the copy above its retry
+   action. Tokens only; the shared loading/empty layout and button styling stay
+   untouched. */
+.automod-rules-error {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-sm);
+    padding: var(--space-md);
+    color: var(--error);
+    border: 1px dashed color-mix(in srgb, var(--error) 45%, var(--border));
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--error) 6%, transparent);
+}
+
+.automod-rules-error p {
+    margin: 0;
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+}
+
+.automod-rules-retry {
+    align-self: flex-start;
+}
+
+/* ==================== AutoMod rules table reflow ==================== */
+
+/* WCAG 1.4.10: `rule.name` is server-controlled and may arrive as a single
+   unbreakable token. The rules table had no CSS of its own, so the default
+   auto table layout used that token as the Name column's min-content width:
+   the table grew past the settings pane and the Edit/Delete controls in the
+   Actions column were pushed off the visible area, forcing two-dimensional
+   scrolling to reach them. Give long names a wrap opportunity inside their
+   cell so the table stays within its pane and the row actions stay reachable.
+   Geometry only -- colours, type and spacing are untouched. */
+.settings-table td {
+    overflow-wrap: anywhere;
+}
+
 /* ==================== Webhooks ==================== */
 .webhooks-list {
     display: grid;
     gap: var(--space-sm);
+
+    /* loadServerWebhooks() paints a single showElementLoading() line here
+       while getServerWebhooks() is in flight; the settled host is a stack of
+       .webhook-item cards (header, meta and actions). Reserve a token-backed
+       floor so the "Test Execute" settings-card below does not jump when the
+       fetch lands. */
+    min-height: calc(var(--space-2xl) * 2);
 }
 
 .webhook-item {
@@ -391,6 +515,16 @@
     flex-shrink: 0;
     overflow: hidden;
     background: var(--bg-tertiary);
+}
+
+/* The webhook avatar is emitted as `<img class="webhook-item-avatar">`
+   (server-settings-data.js), not as a wrapper with a nested <img>, so the
+   `.webhook-item-avatar img` descendant rule below never matches it. A
+   non-square avatar then fell back to `object-fit: fill` and was squashed
+   into the 40x40 circle. Fit it with `cover` inside the same token-backed
+   (--bg-tertiary) frame; the width, height and radius are untouched. */
+.webhook-item-avatar {
+    object-fit: cover;
 }
 
 .webhook-item-avatar img {
@@ -415,6 +549,35 @@
 .webhook-item-name {
     font-weight: 600;
     color: var(--text-primary);
+
+    /* Webhook names are user-authored (80-char field) and may be one
+       unbroken token. `.webhook-item-main` already shrinks with
+       `min-width: 0`, but without a clip the name paints out of its box and
+       over the adjacent action buttons at the 320px width produced by 400%
+       zoom (WCAG 1.4.10 reflow). Shrink and ellipsize it like the other list
+       labels; ordinary names are laid out exactly as before. */
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Signed-delivery flag is appended inside .webhook-item-name as a bare span.
+   With no rule it inherited the name's 600 weight / page ink and sat flush
+   against the title ("MyWebhookSigned"), so the status read as part of the
+   name. Give it a themed pill surface and real separation. */
+.webhook-item-badge {
+    display: inline-block;
+    margin-left: var(--space-xs);
+    padding: 1px 6px;
+    border-radius: var(--radius-sm);
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-tight);
+    vertical-align: middle;
+    white-space: nowrap;
 }
 
 .webhook-item-meta {
@@ -430,4 +593,152 @@
     flex-wrap: wrap;
     gap: 6px;
     justify-content: flex-end;
+}
+
+/* Windows High Contrast / `forced-colors: active`: the active settings/server
+   tab is marked only with an author background (`--bg-tertiary` /
+   `--bg-secondary`) - the base rules set `border: none`, so there is no real
+   edge to survive forced-colors, which collapses author backgrounds to the
+   system Canvas colour. The active tab then looks identical to its siblings
+   and the selection disappears. Redraw it with the Highlight / HighlightText
+   system colours plus a CanvasText bottom edge so the state stays
+   distinguishable, leaving the normal theme untouched. */
+@media (forced-colors: active) {
+    .server-settings-tabs button.active,
+    .settings-tab.active,
+    .server-join-tab.active {
+        background: Highlight;
+        border-bottom: 2px solid CanvasText;
+        color: HighlightText;
+    }
+}
+
+/* ==================== Server-settings list load-error state ==================== */
+
+/* Six server-settings lists paint a terminal fetch failure into a bare
+   `<div class="error">` (bots, emoji, invites, webhooks, bans, audit log). A
+   bare `.error` has no rule anywhere in the committed cascade, so "Failed to
+   load ..." read as ordinary body text beside the honest empty state, with
+   no visual cue that the request failed. Scope one treatment to those six
+   list containers: themed error ink, a token-backed tint and a dashed
+   outline as a non-colour shape cue. Tokens only; no global bare `.error`
+   rule, and the shared loading/empty layout and buttons stay untouched. */
+#server-bots-list > .error,
+#server-emoji-list > .error,
+#server-invites-list > .error,
+#server-webhooks-list > .error,
+#bans-list > .error,
+#audit-log-list > .error {
+    display: block;
+    padding: var(--space-md);
+    color: var(--error);
+    border: 1px dashed color-mix(in srgb, var(--error) 45%, var(--border));
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--error) 6%, transparent);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+}
+
+/* ==================== Onboarding presets modal ==================== */
+
+/* showOnboardingPresets() in src/js/features/onboarding.js emits a grid of
+   preset tiles (icon, name, description, Apply button) but none of those
+   classes had a rule anywhere in the committed cascade. The tiles therefore
+   rendered as one full-width, unspaced block and the icon/name/description
+   ran together with the button, so the preset list read as plain body text.
+   Give the grid token-spaced responsive columns and each tile a compact
+   token-spaced column with themed chrome; tokens throughout, no colours. */
+.feature-presets-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+    gap: var(--space-md);
+    margin: 0;
+}
+
+.feature-preset-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-sm);
+    min-width: 0;
+    padding: var(--space-md);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+}
+
+.feature-preset-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--accent);
+    font-size: var(--text-xl);
+}
+
+.feature-preset-name {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.feature-preset-desc {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+.feature-preset-card .feature-apply-preset-btn {
+    margin-top: auto;
+}
+
+/* ==================== AutoMod rules status dot ==================== */
+
+/* renderAutomodRules() in src/js/modules/servers/parts/server-automod.js
+   paints each rule's enabled state as an empty
+   `<span class="status-dot active|inactive">` in the Status column of the
+   `.settings-table`. `.status-dot` had no rule anywhere in the committed
+   cascade (the similarly named `.server-status-dot` belongs to the login
+   server probe and is unrelated), so the span was a zero-size inline box:
+   the state cue disappeared entirely and only the adjacent "Enabled" /
+   "Disabled" word was left, with no shape cue for colour-blind users.
+   Give it a token-sized circular ink dot plus a hollow variant for the
+   disabled state, so the two states differ by shape as well as colour.
+   Tokens only; no hardcoded colours. */
+.status-dot {
+    display: inline-block;
+    width: var(--space-sm);
+    height: var(--space-sm);
+    margin-right: var(--space-xs);
+    border-radius: 50%;
+    background: var(--text-muted);
+    vertical-align: middle;
+}
+
+.status-dot.active {
+    background: var(--success);
+}
+
+.status-dot.inactive {
+    background: transparent;
+    border: 1px solid var(--text-muted);
+}
+
+/* ==================== Bot-request list status state ==================== */
+
+/* renderBotRequests() in src/js/modules/servers/parts/server-extras.js emits a
+   bare `<span class="request-status">` carrying the approval state (pending /
+   approved / denied) inside each `.bot-request-item`. That class had no rule
+   anywhere in the committed cascade, so the state read as ordinary body text
+   beside the request reason with no visual cue that it is a status. Give it a
+   quiet themed pill with token-backed geometry and ink, matching the other
+   server settings badges. Tokens only; no hardcoded colours. */
+.request-status {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    line-height: var(--leading-tight);
+    vertical-align: middle;
+    white-space: nowrap;
 }

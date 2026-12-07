@@ -163,7 +163,11 @@ export function createValidatedField(options = {}) {
     errorEl.id = errorId;
     errorEl.className = 'pcx-vfield-error';
     errorEl.setAttribute('role', 'alert');
-    errorEl.setAttribute('aria-live', 'polite');
+    // role=alert is implicitly assertive; an explicit polite aria-live used to
+    // override that and downgrade genuine validation failures to a status
+    // message a screen-reader user could miss. Keep errors assertive (matching
+    // the toast policy) while leaving caller-supplied, localizable copy alone.
+    errorEl.setAttribute('aria-live', 'assertive');
 
     root.append(labelEl, control);
     if (hintEl) root.appendChild(hintEl);
@@ -263,6 +267,58 @@ function setResultValue(result, key, value) {
 }
 
 /**
+ * Build one persistent summary region for a form. It is created per validator
+ * (never at module scope) and placed before the first field when the form is
+ * already in the document, so the region is stable for assistive tech to
+ * observe and cannot carry another form's errors across submissions.
+ */
+function createFormSummary(fields = []) {
+    const summary = document.createElement('div');
+    summary.className = 'pcx-vform-summary';
+    summary.setAttribute('role', 'alert');
+    summary.setAttribute('aria-live', 'assertive');
+    const anchor = fields.find((field) => field && field.element && field.element.parentNode);
+    if (anchor) anchor.element.parentNode.insertBefore(summary, anchor.element);
+    return summary;
+}
+
+/**
+ * Rebuild the summary from this validation pass only. The region is reused;
+ * its contents are replaced even on a clean submit, so a previous failure is
+ * never replayed as a stale announcement.
+ */
+export function renderFormSummary(summary, fields = [], errors = {}) {
+    if (!summary) return;
+    summary.textContent = '';
+    const keys = Object.keys(errors);
+    if (!keys.length) return;
+
+    const label = document.createElement('div');
+    label.textContent = keys.length === 1
+        ? 'Please correct the following problem:'
+        : `Please correct the following ${keys.length} problems:`;
+    summary.appendChild(label);
+
+    const list = document.createElement('ul');
+    for (const field of fields) {
+        if (!field) continue;
+        const key = field.name || field.id;
+        if (!Object.prototype.hasOwnProperty.call(errors, key)) continue;
+        const item = document.createElement('li');
+        const fieldLabel = field.element?.querySelector?.('label')?.textContent?.trim();
+        // Each error must be a link so keyboard and screen-reader users can
+        // jump from the summary straight to the offending control, whose id
+        // is stable for the lifetime of the form.
+        const link = document.createElement('a');
+        link.setAttribute('href', `#${field.id}`);
+        link.textContent = `${fieldLabel || key}: ${errors[key]}`;
+        item.appendChild(link);
+        list.appendChild(item);
+    }
+    summary.appendChild(list);
+}
+
+/**
  * Coordinate a group of validated fields as one form.
  * @param {object[]} fields - Handles from createValidatedField.
  * @param {object} [options]
@@ -271,7 +327,9 @@ function setResultValue(result, key, value) {
  */
 export function createFormValidator(fields = [], options = {}) {
     const focusFirst = options.focusFirst !== false;
+    const summaryElement = createFormSummary(fields);
     return {
+        summaryElement,
         validate() {
             const errors = {};
             const values = {};
@@ -286,11 +344,13 @@ export function createFormValidator(fields = [], options = {}) {
                     if (!firstInvalid) firstInvalid = field;
                 }
             }
+            renderFormSummary(summaryElement, fields, errors);
             if (!valid && focusFirst && firstInvalid) firstInvalid.focus();
             return { valid, errors, values };
         },
         reset() {
             fields.forEach((field) => field.reset());
+            renderFormSummary(summaryElement, fields, {});
         },
     };
 }

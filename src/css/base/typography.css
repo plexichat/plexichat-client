@@ -77,6 +77,13 @@ code {
     padding: 2px 6px;
     border-radius: var(--radius-sm);
     font-size: 0.9em;
+
+    /* Inline code inherits the surrounding text colour by default. Inside
+       muted/secondary copy (settings helper rows, message search hints) that
+       leaves dimmed ink on the dark --bg-tertiary chip instead of the primary
+       ink the dedicated settings code rules use. Pin it to the primary token
+       so code stays legible and distinct in every context and theme. */
+    color: var(--text-primary);
 }
 
 pre {
@@ -95,4 +102,20 @@ pre code {
 ::selection {
     background: var(--accent);
     color: var(--color-primary-contrast);
+}
+
+
+/* ==================== Dimmed text token ==================== */
+
+/* showAccountSuspendedModal() (src/js/ui/modal.js) paints the
+   "If you believe this is a mistake, please contact support." follow-up with
+   an inline `color: var(--text-dim)`. --text-dim was never declared by the
+   design system, so that declaration was invalid at computed-value time and
+   the line fell back to whatever ink its container happened to supply -- a
+   bare, low-contrast inherited colour in themed dialogs. Alias it to the
+   existing --text-muted token so the state resolves to theme-aware, WCAG-AA
+   ink in every theme. The three existing consumers that already spell
+   `var(--text-dim, var(--text-muted))` keep resolving to the same tone. */
+:root {
+    --text-dim: var(--text-muted);
 }

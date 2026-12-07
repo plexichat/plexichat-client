@@ -6,10 +6,18 @@
  */
 
 import { getAuthenticatedMediaUrl } from '../../../ui/media.js';
-import { sanitizeCssColor, sanitizeUrl } from '../../../ui/sanitize.js';
+// Friend usernames are server-controlled. The window.escapeHtml bridge is a
+// plain writable global; a later page script or DOM-clobbering gadget can
+// replace it with an identity function and turn the invite-row innerHTML into
+// stored XSS. Use the static implementation instead.
+import { escapeHtml, sanitizeCssColor, sanitizeUrl } from '../../../ui/sanitize.js';
 import {
   generateInviteQRCode,
 } from './server-join-ui.js';
+
+import { describeInviteError, setLastJoinError } from '../invite-error.js';
+import { markInviteConfirmationLive } from './invite-sent-live.js';
+import { applyInviteTabSemantics } from './invite-tab-semantics.js';
 
 function openServerProfile() {
     const currentUserId = AppState.currentUser?.id;
@@ -100,9 +108,12 @@ async function createServerInvite(serverId) {
         return;
     }
     
-    // Store the current invite code
+    // Store the current invite code. The modal is shared with channel
+    // invites, so clear the other scope: the controls regenerate whichever
+    // invite was created last.
     AppState.currentInviteCode = result.code;
     AppState.currentInviteServerId = serverId;
+    AppState.currentInviteChannelId = null;
     
     // Update the invite code display
     const inviteCodeValue = document.getElementById('invite-code-value');
@@ -131,31 +142,66 @@ async function createServerInvite(serverId) {
 function setupInviteModalTabs(serverId) {
     const tabs = document.querySelectorAll('.invite-tab');
     const tabContents = document.querySelectorAll('.invite-tab-content');
-    
+
+    // Shared activation path for clicks and arrow keys. Re-query the live DOM
+    // because the handlers below replace the original nodes with clones.
+    const activateTab = (tab) => {
+        document.querySelectorAll('.invite-tab').forEach(t => {
+            const active = t === tab;
+            t.classList.toggle('active', active);
+            t.setAttribute('aria-selected', active ? 'true' : 'false');
+            // Roving tabindex: only the selected tab is a document Tab stop.
+            t.setAttribute('tabindex', active ? '0' : '-1');
+        });
+        tabContents.forEach(c => c.classList.remove('active'));
+        const tabId = tab.dataset.tab;
+        document.getElementById(`invite-${tabId}-tab`)?.classList.add('active');
+        if (tabId === 'friends') {
+            loadFriendsForInvite(serverId);
+        }
+    };
+
     tabs.forEach(tab => {
         // Remove old listeners by cloning
         const newTab = tab.cloneNode(true);
         tab.parentNode.replaceChild(newTab, tab);
-        
-        newTab.addEventListener('click', () => {
-            tabs.forEach(t => t.classList.remove('active'));
-            tabContents.forEach(c => c.classList.remove('active'));
-            
-            newTab.classList.add('active');
-            const tabId = newTab.dataset.tab;
-            document.getElementById(`invite-${tabId}-tab`)?.classList.add('active');
-            
-            if (tabId === 'friends') {
-                loadFriendsForInvite(serverId);
+
+        newTab.addEventListener('click', () => activateTab(newTab));
+    });
+
+    // Expose the modal tabs as an ARIA tab widget. The tablist is a single Tab
+    // stop: arrows move focus and activate with automatic activation, and
+    // Home/End jump to the first/last tab.
+    const liveTabs = Array.from(document.querySelectorAll('.invite-tab'));
+    const tablist = liveTabs[0]?.parentElement;
+    // Re-apply on every setup: the modal re-clones its tabs each time it
+    // opens, so stable ids and panel labels must be (re)assigned to the live
+    // nodes. Keeping this in the shared helper keeps ids and labels in sync.
+    applyInviteTabSemantics({ tablist, tabs: liveTabs, panels: tabContents });
+    liveTabs.forEach(tab => {
+        tab.addEventListener('keydown', (event) => {
+            const keys = ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
+            if (!keys.includes(event.key)) return;
+            const index = liveTabs.indexOf(document.activeElement);
+            if (index === -1) return;
+            event.preventDefault();
+            let next;
+            if (event.key === 'Home') next = 0;
+            else if (event.key === 'End') next = liveTabs.length - 1;
+            else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+                next = (index + 1) % liveTabs.length;
+            } else {
+                next = (index - 1 + liveTabs.length) % liveTabs.length;
             }
+            const target = liveTabs[next];
+            activateTab(target);
+            target.focus();
         });
     });
-    
+
     // Reset to code tab
-    document.querySelector('.invite-tab[data-tab="code"]')?.classList.add('active');
-    document.getElementById('invite-code-tab')?.classList.add('active');
-    document.querySelector('.invite-tab[data-tab="friends"]')?.classList.remove('active');
-    document.getElementById('invite-friends-tab')?.classList.remove('active');
+    const codeTab = document.querySelector('.invite-tab[data-tab="code"]');
+    if (codeTab) activateTab(codeTab);
 }
 
 async function loadFriendsForInvite(serverId) {
@@ -190,7 +236,7 @@ async function loadFriendsForInvite(serverId) {
 
         item.innerHTML = `
             <div class="friend-invite-avatar" style="background: ${avatarColor}"></div>
-            <span class="friend-invite-name">${window.escapeHtml(displayName)}</span>
+            <span class="friend-invite-name">${escapeHtml(displayName)}</span>
             <button class="btn btn-primary btn-sm invite-friend-btn">Invite</button>
         `;
 
@@ -205,7 +251,11 @@ async function loadFriendsForInvite(serverId) {
             }
         }
 
-        item.querySelector('.invite-friend-btn').addEventListener('click', async (e) => {
+        const inviteBtn = item.querySelector('.invite-friend-btn');
+        // Mark the label-swap node as a live region BEFORE the swap so screen
+        // readers announce the visual-only "Invite" -> "Sent!" confirmation.
+        markInviteConfirmationLive(inviteBtn);
+        inviteBtn.addEventListener('click', async (e) => {
             e.stopPropagation();
             await sendInviteToFriend(friend.user_id, displayName, serverId);
             e.target.textContent = 'Sent!';
@@ -298,10 +348,12 @@ async function joinServer(inviteCode) {
     
     const result = await PlexiAPI.joinServer(code);
     if (result.error) {
-        window.showToast('Failed to join server: ' + result.error.message, 'error');
+        setLastJoinError(result.error);
+        window.showToast('Failed to join server: ' + describeInviteError(result.error), 'error');
         return null;
     }
     
+    setLastJoinError(null);
     window.showToast('Joined server!', 'success');
     await window.loadServers();
     if (result.server_id) window.selectServer(result.server_id);

@@ -35,12 +35,45 @@ import {
 } from './cache.js';
 import { safeStorageRemove } from './storage.js';
 import { navigateTo, prepareFetch } from './url-safety.js';
+import { parseRetryAfterSeconds, cooldownMessage } from '../cooldown-feedback.js';
 import {
   BoundedRequestDedup,
   SingleWinnerDedup,
   createDedupKey,
   credentialFingerprint,
 } from './request-dedup.js';
+
+/**
+ * HTTP verbs treated as mutations. request() rebuilds its header set on
+ * every call and requestWithProgress() mirrors the check; the verb list is
+ * byte-identical on all of them, so it is built once here instead of a fresh
+ * array literal per request. Frozen so no caller can grow the shared list.
+ * @type {readonly string[]}
+ */
+export const MUTATING_METHODS = Object.freeze(["POST", "PUT", "PATCH", "DELETE"]);
+
+/**
+ * Diagnostic logs must never echo a request target that carries a one-time
+ * credential. executeWebhook() sends the webhook token as the final path
+ * segment of `/webhooks/{id}/{token}`, unregisterPushToken() puts a push
+ * token at `/features/push/tokens/{token}`, and respondToInteraction() puts a
+ * one-time bot interaction token at `/applications/interactions/{token}/callback`;
+ * on a network error, 429 or auth refusal request() used to print that raw
+ * target to the browser console, handing the secret to any script or extension
+ * in the page (CWE-532). Strip query/fragment and mask every credential-bearing
+ * segment first.
+ * @param {string} endpoint
+ * @returns {string}
+ */
+function safeLogEndpoint(endpoint) {
+  const raw = String(endpoint ?? '');
+  const cut = raw.search(/[?#]/);
+  const path = cut === -1 ? raw : raw.slice(0, cut);
+  return path
+    .replace(/^(\/webhooks\/[^/]+\/)[^/]+/, '$1[REDACTED]')
+    .replace(/^(\/features\/push\/tokens\/)[^/]+/, '$1[REDACTED]')
+    .replace(/^(\/applications\/interactions\/)[^/]+/, '$1[REDACTED]');
+}
 
 /**
  * Pending requests for deduplication
@@ -230,7 +263,7 @@ async function _initAsync(apiUrl, bearerToken = null) {
   state.token = null;
   state.accessToken = null;
   _getAccessToken();
-  state.clientVersion = window.PLEXICHAT_VERSION || window.PLEXICHAT_CONFIG?.version || "1.0.0a147";
+  state.clientVersion = window.PLEXICHAT_VERSION || window.PLEXICHAT_CONFIG?.version || "1.0.0a150";
 
   const bootstrap = bearerToken ? String(bearerToken).trim() : "";
   if (state.accessToken && bootstrap && bootstrap !== state.accessToken) {
@@ -278,7 +311,29 @@ function clearSessionState() {
   _silentRefreshInFlight.clear();
   _lastSilentRefreshAt.clear();
   _rateLimits.clear();
+  // Session teardown is an authorization withdrawal, not just a credential
+  // wipe. The maps above are API-layer caches, but a resolved Stash signed
+  // media URL (a short-lived capability token) and loaded avatar images live in
+  // module-level UI caches that a cache HIT serves with no credential check.
+  // Without these seams a capability minted under the outgoing session keeps
+  // being handed back after logout / 401 sign-out until its own expiry. Both
+  // calls are no-ops in contexts that never mounted those UIs. Use window
+  // seams: importing the UI modules here would create an import cycle.
+  try { globalThis.window?.invalidateStashCapability?.(); } catch { /* no Stash UI */ }
+  try { globalThis.window?.revokeAvatarCaches?.(); } catch { /* no avatar UI */ }
   safeStorageRemove(localStorage, "plexichat_api_cache");
+  // Session teardown must wipe every credential-bearing browser-storage
+  // key, not just the access-token mirror. An explicit logout() and the
+  // 401 sign-out in request() both funnel through here; the legacy
+  // session-token keys and the parked OAuth challenge / PKCE verifier
+  // used to survive because only the UI-layer clearCache() removed them,
+  // which the API-layer teardown cannot rely on. Leaving them behind is a
+  // script-readable credential retained after logout / 401.
+  safeStorageRemove(localStorage, "plexichat-token");
+  safeStorageRemove(localStorage, "plexichat_token");
+  safeStorageRemove(localStorage, "plexichat_user");
+  safeStorageRemove(sessionStorage, "plexichat_oauth_challenge_token");
+  safeStorageRemove(sessionStorage, "plexichat_oauth_code_verifier");
   cancelScheduledPersistentSave();
   [..._sessionCleanupCallbacks].forEach((callback) => {
     try {
@@ -663,8 +718,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
     headers["X-API-Access-Token"] = accessToken;
   }
 
-  const mutatingMethods = ["POST", "PUT", "PATCH", "DELETE"];
-  if (mutatingMethods.includes(method)) {
+  if (MUTATING_METHODS.includes(method)) {
     headers["X-Plexichat-Request"] = "1";
   }
 
@@ -706,10 +760,10 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
         if (requestGeneration !== _sessionGeneration) {
           return { error: { code: 0, message: "Session ended" } };
         }
-        console.warn(`Fetch failed for ${endpoint}:`, fetchError);
+        console.warn(`Fetch failed for ${safeLogEndpoint(endpoint)}:`, fetchError);
 
         if (method === "GET" && retryCount < 2) {
-          console.log(`Retrying ${endpoint} due to network error (attempt ${retryCount + 1})...`);
+          console.log(`Retrying ${safeLogEndpoint(endpoint)} due to network error (attempt ${retryCount + 1})...`);
           await _sleep(1000 * (retryCount + 1));
           if (requestGeneration !== _sessionGeneration) {
             return { error: { code: 0, message: "Session ended" } };
@@ -724,12 +778,35 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
         if (requestGeneration !== _sessionGeneration) {
           return { error: { code: 0, message: "Session ended" } };
         }
-        const retryAfter = _parseRetryAfter(response);
+        let retryAfter = _parseRetryAfter(response);
+        // The generic "Rate limited"/"You are being rate limited." strings
+        // tell the user nothing about *when* they can try again. The 429 body
+        // usually carries a specific message (e.g. "Slowmode is enabled.
+        // Try again in 4.2s") and retry_after, so read it before the body is
+        // abandoned. A malformed/absent body keeps the header-derived value.
+        let serverMessage = '';
+        let bodyRetryAfter = null;
+        try {
+          const body = await response.json();
+          if (body && typeof body === 'object') {
+            const nested = body.error && typeof body.error === 'object' ? body.error : null;
+            if (typeof nested?.message === 'string') serverMessage = nested.message;
+            else if (typeof body.message === 'string') serverMessage = body.message;
+            const rawBodyRetry = body.retry_after ?? nested?.retry_after;
+            bodyRetryAfter = parseRetryAfterSeconds(rawBodyRetry);
+          }
+        } catch {
+          // No JSON body (or an opaque response) — keep the header value.
+        }
+        const headerRetryAfter = parseRetryAfterSeconds(retryAfter);
+        if (bodyRetryAfter != null && (headerRetryAfter == null || headerRetryAfter <= 1)) {
+          retryAfter = bodyRetryAfter;
+        }
         _updateRateLimitInfo(endpoint, response);
         _notifyRateLimit(endpoint, response, retryAfter);
 
         if (retryCount < 3 && retryAfter < 30) {
-          console.log(`Rate limited on ${endpoint}, retrying in ${retryAfter}s`);
+          console.log(`Rate limited on ${safeLogEndpoint(endpoint)}, retrying in ${retryAfter}s`);
           await _sleep(retryAfter * 1000);
           if (requestGeneration !== _sessionGeneration) {
             return { error: { code: 0, message: "Session ended" } };
@@ -741,7 +818,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
         return {
           error: {
             code: 429,
-            message: "Rate limited",
+            message: cooldownMessage(retryAfter, serverMessage),
             retry_after: retryAfter,
           },
         };
@@ -757,7 +834,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
         (response.status === 401 || response.status === 403) &&
         !endpoint.startsWith("/auth/")
       ) {
-        console.warn(`Auth error on ${endpoint}: ${response.status}`);
+        console.warn(`Auth error on ${safeLogEndpoint(endpoint)}: ${response.status}`);
 
         const publicAuthPage = ["/", "/login", "/register", "/forgot-password", "/reset-password"]
           .some((path) => window.location.pathname === path || window.location.pathname === `${path}.html`);
@@ -847,10 +924,19 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
           }
         }
 
+        // A 403 is a permission denial, not a failed login. When the server
+        // sends no message, callers surface error.message in a toast, so the
+        // old "Authentication failed" fallback told users nothing about why
+        // the action was refused (and blamed authentication). Keep any
+        // specific server message untouched; only the generic fallback changes.
+        const defaultErrorMsg = response.status === 403
+          ? "You do not have permission to perform this action"
+          : "Authentication failed";
+
         return {
           error: {
             code: response.status,
-            message: errorMsg || "Authentication failed",
+            message: errorMsg || defaultErrorMsg,
             auth_failed: true,
             reason: errorResult.error?.reason,
           },
@@ -1012,7 +1098,7 @@ function requestWithProgress(method, endpoint, data = null, { onProgress = null,
       if (accessToken) {
         headers["X-API-Access-Token"] = accessToken;
       }
-      if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
+      if (MUTATING_METHODS.includes(method)) {
         headers["X-Plexichat-Request"] = "1";
       }
 
@@ -1102,7 +1188,18 @@ function _notifyRateLimit(endpoint, response, retryAfter) {
     // Headers unavailable — use defaults above.
   }
   if (typeof window.showRateLimitModal === "function") {
-    window.showRateLimitModal({ endpoint, bucket, retryAfter, remaining, reset });
+    // A 429 can hit a path carrying a one-time credential, e.g.
+    // /webhooks/{id}/{token} or /features/push/tokens/{token}. The modal
+    // renders both fields into its DOM, and `bucket` falls back to the raw
+    // endpoint when no X-RateLimit-Bucket header is present, so mask both
+    // before handing them off (same rule as the console redaction).
+    window.showRateLimitModal({
+      endpoint: safeLogEndpoint(endpoint),
+      bucket: safeLogEndpoint(bucket),
+      retryAfter,
+      remaining,
+      reset,
+    });
   }
 }
 
@@ -1216,6 +1313,7 @@ export {
   getCacheStats,
   cleanupCache,
   request,
+  safeLogEndpoint,
   requestUpload,
   requestWithProgress,
   _parseRetryAfter,

@@ -60,6 +60,187 @@ export function clearMarkdownCache() {
 }
 
 /**
+ * Placeholder-restoration regexes for renderMarkdownUncached(). Every
+ * uncached render (each new message, every virtual-list scroll pass that
+ * evicted the memo, reconnect, thread reopen, quote) compiled three fresh
+ * global RegExp objects from the sentinel namespace. The namespace and the
+ * three patterns are pure constants, so build them lazily exactly once and
+ * share the single set. Only three fixed expressions are ever created, so
+ * the set is bounded; no user value is ever stored as a key. The sentinel
+ * is generated once per session (never emitted in finished HTML), so this
+ * cannot weaken the escaping guards that run on every render.
+ */
+const MARKDOWN_NS = 'MDSENT' + Math.random().toString(36).slice(2) + '_';
+let _markdownPlaceholderRegexes = null;
+export const markdownPlaceholderRegexStats = { builds: 0 };
+
+export function getMarkdownPlaceholderRegexes() {
+    if (_markdownPlaceholderRegexes === null) {
+        _markdownPlaceholderRegexes = Object.freeze({
+            inline: new RegExp(`${MARKDOWN_NS}I(\\d+)${MARKDOWN_NS}`, 'g'),
+            block: new RegExp(`${MARKDOWN_NS}B(\\d+)${MARKDOWN_NS}`, 'g'),
+            link: new RegExp(`${MARKDOWN_NS}L(\\d+)${MARKDOWN_NS}`, 'g'),
+        });
+        markdownPlaceholderRegexStats.builds += 1;
+    }
+    // These are global regexes. String.prototype.replace resets lastIndex
+    // itself, but reset here too so the shared objects never carry exec
+    // state into any other consumer.
+    for (const rx of Object.values(_markdownPlaceholderRegexes)) rx.lastIndex = 0;
+    return _markdownPlaceholderRegexes;
+}
+
+/** Diagnostics/maintenance seam: drop the shared regexes and reset the counter. */
+export function clearMarkdownPlaceholderRegexes() {
+    _markdownPlaceholderRegexes = null;
+    markdownPlaceholderRegexStats.builds = 0;
+}
+
+/** True when the user asked the OS to minimise non-essential motion. */
+function prefersReducedMotion() {
+    return typeof window !== 'undefined'
+        && typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/** Persistent polite status region used when a message jump cannot find its target. */
+const MESSAGE_JUMP_STATUS_ID = 'message-jump-live-region';
+const MESSAGE_NOT_FOUND_TEXT = 'Message not found.';
+
+/**
+ * Announce a failed message jump to assistive tech. A target that is not in
+ * the loaded window cannot be focused, and callers such as search-result
+ * activation hide their dialog after the jump -- without feedback that drops
+ * focus to <body>. Mirror the failure into one visually-hidden polite region,
+ * following the other *-live-status helpers. Defensive no-op when the
+ * document stub does not expose the required DOM APIs.
+ */
+function announceMessageNotFound() {
+    if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return false;
+    let region = document.getElementById(MESSAGE_JUMP_STATUS_ID);
+    if (!region) {
+        if (typeof document.createElement !== 'function') return false;
+        region = document.createElement('div');
+        region.id = MESSAGE_JUMP_STATUS_ID;
+        region.className = 'pcx-sr-only';
+        region.setAttribute('role', 'status');
+        region.setAttribute('aria-live', 'polite');
+        region.setAttribute('aria-atomic', 'true');
+        region.textContent = '';
+        const parent = document.body || document.documentElement;
+        if (!parent || typeof parent.appendChild !== 'function') return false;
+        parent.appendChild(region);
+    }
+    region.textContent = MESSAGE_NOT_FOUND_TEXT;
+    return true;
+}
+
+/** Visible notice shown when a message jump cannot find its target. */
+const MESSAGE_JUMP_NOTICE_ID = 'message-jump-notice';
+const MESSAGE_NOT_FOUND_VISIBLE_TEXT = 'Message not found. It may not be loaded yet.';
+
+/**
+ * Show a VISIBLE explanation + retry affordance for a failed jump.
+ *
+ * announceMessageNotFound() above only writes to a visually-hidden live
+ * region: screen-reader users hear the failure, but sighted users get
+ * nothing at all. Every caller closes its origin UI around the jump
+ * (bookmarks/pinned close their modal, search hides its dialog), so a
+ * cross-channel or outside-the-loaded-window target used to fail in
+ * complete silence -- modal gone, no message, no reason, and no way to
+ * retry once the target finally renders without re-opening the origin
+ * picker. Render the failure into the shared toast stack (the same
+ * `.toast.warning` surface and `#toast-container` pattern ui/toast.js
+ * uses, so it is fixed-position and readable) with a Retry button that
+ * re-runs this same jump for the same id; a successful retry removes
+ * the notice. The sr-only region remains the announcement channel, so
+ * the notice itself carries no extra live-region semantics (that would
+ * double-announce). Capability checks run BEFORE mutating any created
+ * node, and the whole helper is a defensive no-op under document stubs
+ * that do not expose the full DOM surface.
+ */
+function showMessageJumpRetryNotice(messageId) {
+    try {
+        if (typeof document === 'undefined'
+            || typeof document.createElement !== 'function'
+            || typeof document.getElementById !== 'function') return false;
+
+        // A notice left over from an earlier failed jump may be bound to a
+        // different message id; drop it so Retry always targets the latest.
+        const stale = document.getElementById(MESSAGE_JUMP_NOTICE_ID);
+        if (stale) {
+            if (typeof stale.remove !== 'function') return true;
+            stale.remove();
+        }
+
+        const notice = document.createElement('div');
+        if (!notice || typeof notice.appendChild !== 'function'
+            || typeof notice.addEventListener !== 'function'
+            || typeof notice.remove !== 'function'
+            || typeof notice.setAttribute !== 'function') return false;
+        notice.id = MESSAGE_JUMP_NOTICE_ID;
+        notice.className = 'toast warning';
+        notice.setAttribute('data-message-jump-notice', '');
+
+        const text = document.createElement('span');
+        if (!text || typeof text.appendChild !== 'function') return false;
+        text.className = 'pcx-toast-message';
+        text.textContent = MESSAGE_NOT_FOUND_VISIBLE_TEXT;
+        notice.appendChild(text);
+
+        const retry = document.createElement('button');
+        if (!retry || typeof retry.addEventListener !== 'function'
+            || typeof retry.setAttribute !== 'function') return false;
+        retry.type = 'button';
+        retry.className = 'btn btn-small btn-secondary';
+        retry.textContent = 'Retry';
+        retry.setAttribute('aria-label', 'Retry jumping to the message');
+        retry.addEventListener('click', () => {
+            notice.remove();
+            scrollToMessage(messageId);
+        });
+        notice.appendChild(retry);
+
+        const dismiss = document.createElement('button');
+        if (!dismiss || typeof dismiss.addEventListener !== 'function'
+            || typeof dismiss.setAttribute !== 'function') return false;
+        dismiss.type = 'button';
+        dismiss.className = 'pcx-toast-close';
+        dismiss.textContent = '';
+        dismiss.setAttribute('aria-label', 'Dismiss');
+        dismiss.addEventListener('click', () => notice.remove());
+        notice.appendChild(dismiss);
+
+        // Land in the shared toast stack when present; create it the same
+        // way showToast() does so the notice is actually visible.
+        let container = document.getElementById('toast-container');
+        if (!container) {
+            container = document.createElement('div');
+            if (!container || typeof container.appendChild !== 'function') return false;
+            container.id = 'toast-container';
+            container.className = 'toast-container';
+            const parent = document.body || document.documentElement;
+            if (!parent || typeof parent.appendChild !== 'function') return false;
+            parent.appendChild(container);
+        }
+        if (typeof container.appendChild !== 'function') return false;
+        container.appendChild(notice);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/** Remove any visible failed-jump notice (e.g. after a successful jump). */
+function dismissMessageJumpRetryNotice() {
+    try {
+        if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
+        const notice = document.getElementById(MESSAGE_JUMP_NOTICE_ID);
+        if (notice && typeof notice.remove === 'function') notice.remove();
+    } catch { /* a stale notice must never break a successful jump */ }
+}
+
+/**
  * Scroll to a rendered message by id and flash-highlight it.
  * Reused by the pinned-messages "Jump to Message", search results,
  * reply jumps, and the Bookmarks modal.  Highlight re-uses the
@@ -76,18 +257,40 @@ export function scrollToMessage(messageId) {
         const el = document.querySelector(`[data-message-id="${safeId}"]`);
         if (!el) return false;
 
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        // CSS @media rules cannot override a JS scroll behavior option. Fall
+        // back to an instant jump so a reduced-motion user never gets the
+        // long animated scroll; normal-motion users keep the smooth one.
+        const behavior = prefersReducedMotion() ? 'auto' : 'smooth';
+        el.scrollIntoView({ behavior, block: "center" });
+        // Make the jump target programmatically focusable and move focus to it:
+        // scrolling alone leaves focus on the jump link, so the next Tab starts
+        // from the link rather than from the message the user just navigated to.
+        el.setAttribute('tabindex', '-1');
+        el.focus({ preventScroll: true });
         // Remove then re-add so the CSS animation restarts on repeated clicks.
         el.classList.remove("highlight");
         void el.offsetWidth;
         el.classList.add("highlight");
+        // The jump landed: a notice from an earlier failed attempt for this
+        // (or another) message is now stale and must not linger on screen.
+        dismissMessageJumpRetryNotice();
         return true;
     };
 
     if (attempt()) return;
     // Message may not be rendered yet (e.g. we just switched channel and
     // the async render hasn't flushed).  Give it a tick and retry.
-    setTimeout(attempt, 200);
+    setTimeout(() => {
+        // Still absent after the render-settle tick: the target is outside
+        // the loaded window. Tell screen-reader users instead of silently
+        // dropping focus (callers may hide a dialog on return), and show
+        // sighted users the same explanation with a way to retry once the
+        // channel/message has finished loading.
+        if (!attempt()) {
+            announceMessageNotFound();
+            showMessageJumpRetryNotice(messageId);
+        }
+    }, 200);
 }
 
 export function renderMarkdown(text, options) {
@@ -103,7 +306,8 @@ export function renderMarkdown(text, options) {
  * HTML escaping and markdown pass below; only the final HTML is memoized.
  */
 function renderMarkdownUncached(text) {
-    const NS = 'MDSENT' + Math.random().toString(36).slice(2) + '_';
+    const NS = MARKDOWN_NS;
+    const ph = getMarkdownPlaceholderRegexes();
 
     // Extract links before HTML escaping to avoid double-escaping URLs
     // and to prevent bold/italic/strikethrough from corrupting URLs.
@@ -115,8 +319,18 @@ function renderMarkdownUncached(text) {
     // excluding it makes each attempt bounded by the text before the next
     // `[` and keeps the whole pass linear. This only narrows what is parsed
     // as a link; sanitizeUrl() still gates every href below.
+    //
+    // The URL token must also refuse to consume `[`. A message like
+    // `"[a](".repeat(n)` has no closing `)` at all, so the old `[^)\s]+`
+    // body greedily scanned from each candidate start across every later
+    // `[a](` to the end of the string and then backtracked one character at
+    // a time -- O(n^2) catastrophic backtracking (~80s for a 256k-char
+    // message). Stopping the URL at the next `[` bounds each attempt to the
+    // text before the following link start, keeping the whole pass linear.
+    // A markdown link URL never needs a bare `[`; sanitizeUrl() remains the
+    // authoritative scheme gate for the emitted href.
     const links = [];
-    text = text.replace(/\[([^\[\]]+)\]\(([^)\s]+)\)/g, (m, label, url) => {
+    text = text.replace(/\[([^\[\]]+)\]\(([^)\s\[]+)\)/g, (m, label, url) => {
         if (/^Attachment:\s/.test(label)) return m;
         // Use the statically imported implementation.  The previous guard
         // tested this import (`typeof sanitizeUrl === "function"`) but then
@@ -166,14 +380,19 @@ function renderMarkdownUncached(text) {
 
     const lines = src.split("\n");
     const out = [];
-    let listType = null;
-    let listItems = [];
+    // Open list levels, outermost first. Each level remembers the indentation
+    // of its marker so a deeper item nests inside the previous item and a
+    // shallower one closes back out; flat lists stay a single level.
+    const listRoots = [];
+    const listStack = [];
+    const renderList = (lvl) => `<${lvl.tag}>`
+        + lvl.items.map((it) => `<li>${applyInline(it.text)}${it.children.map(renderList).join("")}</li>`).join("")
+        + `</${lvl.tag}>`;
     const flushList = () => {
-        if (!listItems.length) return;
-        const tag = listType === "ol" ? "ol" : "ul";
-        out.push(`<${tag}>` + listItems.map((it) => `<li>${applyInline(it)}</li>`).join("") + `</${tag}>`);
-        listItems = [];
-        listType = null;
+        if (!listRoots.length) return;
+        out.push(listRoots.map(renderList).join(""));
+        listRoots.length = 0;
+        listStack.length = 0;
     };
 
     for (let i = 0; i < lines.length; i++) {
@@ -204,14 +423,26 @@ function renderMarkdownUncached(text) {
             continue;
         }
 
-        // Lists: - / * / + or 1.
-        const ul = line.match(/^\s*[-*+]\s+(.*)$/);
-        const ol = line.match(/^\s*\d+\.\s+(.*)$/);
+        // Lists: - / * / + or 1. Leading indentation nests an item inside the
+        // previous one instead of flattening every item into a single list.
+        const ul = line.match(/^(\s*)[-*+]\s+(.*)$/);
+        const ol = line.match(/^(\s*)\d+\.\s+(.*)$/);
         if (ul || ol) {
             const type = ul ? "ul" : "ol";
-            if (listType && listType !== type) flushList();
-            listType = type;
-            listItems.push(ul ? ul[1] : ol[1]);
+            const indent = (ul ? ul[1] : ol[1]).replace(/\t/g, "    ").length;
+            // Dedent: close every level this item no longer belongs to.
+            while (listStack.length && indent < listStack[listStack.length - 1].indent) listStack.pop();
+            // A same-depth marker of the other kind starts a sibling list.
+            if (listStack.length && indent === listStack[listStack.length - 1].indent
+                && listStack[listStack.length - 1].tag !== type) listStack.pop();
+            if (!listStack.length || indent > listStack[listStack.length - 1].indent) {
+                const node = { indent, tag: type, items: [] };
+                const parent = listStack[listStack.length - 1];
+                if (parent) parent.items[parent.items.length - 1].children.push(node);
+                else listRoots.push(node);
+                listStack.push(node);
+            }
+            listStack[listStack.length - 1].items.push({ text: ul ? ul[2] : ol[2], children: [] });
             continue;
         }
 
@@ -239,16 +470,16 @@ function renderMarkdownUncached(text) {
     flushList();
 
     let html = out.join("");
-    html = html.replace(new RegExp(`${NS}I(\\d+)${NS}`, 'g'), (m, i) => {
+    html = html.replace(ph.inline, (m, i) => {
         return inlineCode[+i] != null ? `<code class="md-inline-code">${inlineCode[+i]}</code>` : '';
     });
-    html = html.replace(new RegExp(`${NS}B(\\d+)${NS}`, 'g'), (m, i) => {
-        return codeBlocks[+i] != null ? `<pre class="md-code-block"><code>${codeBlocks[+i]}</code></pre>` : '';
+    html = html.replace(ph.block, (m, i) => {
+        return codeBlocks[+i] != null ? `<pre class="md-code-block" tabindex="0"><code>${codeBlocks[+i]}</code></pre>` : '';
     });
-    html = html.replace(new RegExp(`${NS}L(\\d+)${NS}`, 'g'), (m, i) => {
+    html = html.replace(ph.link, (m, i) => {
         const link = links[+i];
         if (!link) return '';
-        return `<a href="${escapeAttribute(link.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.label)}</a>`;
+        return `<a href="${escapeAttribute(link.url)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(link.label)} (opens in a new tab)">${escapeHtml(link.label)}</a>`;
     });
     return html;
 }

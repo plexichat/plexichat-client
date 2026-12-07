@@ -1,3 +1,12 @@
+import { buildMobileServerGridMarkup } from './ui/mobile-server-markup.js';
+
+/** True when the user asked the OS to minimise non-essential motion. */
+function prefersReducedMotion() {
+    return typeof window !== 'undefined'
+        && typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 /**
  * Plexichat Mobile Theme Handler
  * Auto-detects mobile devices and applies mobile-specific layout.
@@ -18,6 +27,7 @@ var MobileManager = window.MobileManager || {
     _viewportListenersBound: false,
     _stateListenersBound: false,
     _resizeListenerBound: false,
+    _escapeDismissBound: false,
 
     /**
      * Initialize mobile detection and handlers
@@ -28,6 +38,7 @@ var MobileManager = window.MobileManager || {
         this.setupMobileNavigation();
         this.setupMobileOverlay();
         this.setupTouchHandlers();
+        this._setupEscapeDismiss();
         this.setupKeyboardHandling();
         if (!this._stateListenersBound) {
             document.addEventListener('layoutModeChange', () => this.checkMobile());
@@ -120,31 +131,45 @@ var MobileManager = window.MobileManager || {
             return;
         }
 
+        // visualViewport resize/scroll fire far faster than paint. Each resize
+        // run reads layout (vv.height + window.innerHeight) and writes several
+        // element styles plus a deferred scroll; each scroll writes the window
+        // scroll offset. Coalesce a burst into one run per animation frame.
+        const scheduleFrame = (typeof globalThis.requestAnimationFrame === 'function')
+            ? globalThis.requestAnimationFrame.bind(globalThis)
+            : (cb) => setTimeout(cb, 0);
+        let resizeFrame = 0;
         vv.addEventListener('resize', () => {
-            if (!this.isMobile) return;
+            if (!this.isMobile || resizeFrame) return;
+            resizeFrame = scheduleFrame(() => {
+                resizeFrame = 0;
+                const currentHeight = vv.height;
+                const fullHeight = window.innerHeight;
+                const keyboardHeight = fullHeight - currentHeight;
 
-            const currentHeight = vv.height;
-            const fullHeight = window.innerHeight;
-            const keyboardHeight = fullHeight - currentHeight;
-
-            // Threshold to avoid false positives from URL bar hiding
-            if (keyboardHeight > 80) {
-                this._keyboardVisible = true;
-                this._keyboardHeight = keyboardHeight;
-                this._applyKeyboardAdjustments(keyboardHeight);
-            } else {
-                if (this._keyboardVisible) {
-                    this._keyboardVisible = false;
-                    this._keyboardHeight = 0;
-                    this._resetKeyboardAdjustments();
+                // Threshold to avoid false positives from URL bar hiding
+                if (keyboardHeight > 80) {
+                    this._keyboardVisible = true;
+                    this._keyboardHeight = keyboardHeight;
+                    this._applyKeyboardAdjustments(keyboardHeight);
+                } else {
+                    if (this._keyboardVisible) {
+                        this._keyboardVisible = false;
+                        this._keyboardHeight = 0;
+                        this._resetKeyboardAdjustments();
+                    }
                 }
-            }
+            });
         });
 
+        let scrollFrame = 0;
         vv.addEventListener('scroll', () => {
-            if (!this.isMobile || !this._keyboardVisible) return;
-            // Prevent the page from scrolling under the keyboard
-            window.scrollTo(0, 0);
+            if (!this.isMobile || !this._keyboardVisible || scrollFrame) return;
+            scrollFrame = scheduleFrame(() => {
+                scrollFrame = 0;
+                // Prevent the page from scrolling under the keyboard
+                window.scrollTo(0, 0);
+            });
         });
 
         // Also handle input focus/blur events for reliable keyboard detection
@@ -176,6 +201,16 @@ var MobileManager = window.MobileManager || {
             mobileNav.style.transform = 'translateY(100%)';
             mobileNav.style.opacity = '0';
             mobileNav.style.pointerEvents = 'none';
+            // The bar is painted off-screen and transparent but its native
+            // <button> children stay in the tab order; pointer-events alone
+            // does not stop keyboard focus. Mark the hidden container inert
+            // so tabbing from the composer cannot land on invisible controls.
+            // Guard the capability: a minimal/partial DOM (or a non-element
+            // node) may not implement setAttribute, and throwing here would
+            // abort the whole adjustment, including the input scroll below.
+            if (typeof mobileNav.setAttribute === 'function') {
+                mobileNav.setAttribute('inert', '');
+            }
         }
 
         // Ensure the input area gets enough bottom padding so it sits
@@ -190,7 +225,10 @@ var MobileManager = window.MobileManager || {
         requestAnimationFrame(() => {
             setTimeout(() => {
                 if (inputContainer) {
-                    inputContainer.scrollIntoView({ block: 'end', behavior: 'smooth' });
+                    // A CSS @media rule cannot override a JS scroll behavior
+                    // option. Use an instant jump for reduced-motion users.
+                    const behavior = prefersReducedMotion() ? 'auto' : 'smooth';
+                    inputContainer.scrollIntoView({ block: 'end', behavior });
                 }
                 // Also scroll messages to bottom
                 const messagesContainer = document.getElementById('messages-container');
@@ -219,6 +257,9 @@ var MobileManager = window.MobileManager || {
             mobileNav.style.transform = '';
             mobileNav.style.opacity = '';
             mobileNav.style.pointerEvents = '';
+            if (typeof mobileNav.removeAttribute === 'function') {
+                mobileNav.removeAttribute('inert');
+            }
         }
         if (inputContainer) {
             inputContainer.style.paddingBottom = '';
@@ -401,6 +442,37 @@ var MobileManager = window.MobileManager || {
 
         overlay.addEventListener('click', () => {
             this.closeAllSidebars();
+        });
+    },
+
+    /**
+     * Escape dismisses the mobile sidebar overlays and the servers sheet.
+     * Both open as near-full-screen panels with focus moved inside them,
+     * and touch/mouse users already had swipe and backdrop-tap dismissal,
+     * but a keyboard user who opened a panel had no Escape path at all:
+     * the only routes out were hunting down the trigger button again or
+     * activating a nav item. While a modal dialog is open it owns Escape
+     * (ui/modal.js closes only its topmost modal), so yield to it instead
+     * of closing the panel underneath on the same press.
+     */
+    _setupEscapeDismiss() {
+        if (this._escapeDismissBound) return;
+        this._escapeDismissBound = true;
+
+        document.addEventListener('keydown', (e) => {
+            if (!this.isMobile || e.key !== 'Escape') return;
+            if (document.querySelector('.modal:not(.hidden)')) return;
+
+            const sheet = document.getElementById('mobile-servers-sheet');
+            if (sheet?.classList.contains('open')) {
+                this.closeMobileServersSheet();
+                return;
+            }
+
+            if (this.isChannelSidebarOpen() || this.isMembersSidebarOpen()
+                || document.querySelector('.server-sidebar')?.classList.contains('open')) {
+                this.closeAllSidebars();
+            }
         });
     },
 
@@ -587,6 +659,37 @@ var MobileManager = window.MobileManager || {
     },
 
     /**
+     * A mobile sidebar is a near-full-screen overlay opened by a click on the
+     * hamburger / members button, which sits outside the overlay in DOM order.
+     * Leaving focus on that trigger strands keyboard users: Tab walks the main
+     * page instead of the panel, and the only dismiss path is an overlay click.
+     * Focus the panel's first visible control on open, falling back to the
+     * panel itself (made programmatically focusable) when it has none.
+     */
+    focusSidebarOnOpen(sidebar) {
+        if (!sidebar) return;
+        const selector = [
+            'a[href]',
+            'button:not([disabled])',
+            'input:not([disabled])',
+            'select:not([disabled])',
+            'textarea:not([disabled])',
+            '[tabindex]:not([tabindex="-1"])',
+        ].join(',');
+        const first = Array.from(sidebar.querySelectorAll(selector)).find((el) => (
+            !el.hasAttribute('hidden') &&
+            !el.classList.contains('hidden') &&
+            el.getAttribute('aria-hidden') !== 'true'
+        ));
+        if (first && typeof first.focus === 'function') {
+            first.focus();
+            return;
+        }
+        if (!sidebar.hasAttribute('tabindex')) sidebar.setAttribute('tabindex', '-1');
+        sidebar.focus?.();
+    },
+
+    /**
      * Toggle channel sidebar - on mobile this opens as a near-full-screen overlay
      */
     toggleChannelSidebar() {
@@ -614,6 +717,8 @@ var MobileManager = window.MobileManager || {
         overlay?.classList.add('active');
         document.body.classList.add('sidebar-open');
         this.setMembersButtonState(false);
+        this.setMenuButtonState(true);
+        this.focusSidebarOnOpen(channelSidebar);
     },
 
     /**
@@ -634,6 +739,7 @@ var MobileManager = window.MobileManager || {
             overlay?.classList.add('active');
             document.body.classList.add('sidebar-open');
             this.setMembersButtonState(true);
+            this.focusSidebarOnOpen(membersSidebar);
         }
     },
 
@@ -649,12 +755,26 @@ var MobileManager = window.MobileManager || {
         overlay?.classList.add('active');
         document.body.classList.add('sidebar-open');
         this.setMembersButtonState(true);
+        this.focusSidebarOnOpen(membersSidebar);
     },
 
     setMembersButtonState(isOpen) {
         const btn = document.getElementById('mobile-members-btn');
         if (btn) {
             btn.classList.toggle('active', isOpen);
+            btn.setAttribute('aria-expanded', String(Boolean(isOpen)));
+        }
+    },
+
+    /**
+     * The hamburger is a disclosure control for the channel sidebar too.
+     * Mirror the panel state onto aria-expanded on every open/close path so
+     * assistive tech can tell whether the navigation panel is visible.
+     */
+    setMenuButtonState(isOpen) {
+        const btn = document.getElementById('mobile-menu-btn');
+        if (btn) {
+            btn.setAttribute('aria-expanded', String(Boolean(isOpen)));
         }
     },
 
@@ -682,6 +802,7 @@ var MobileManager = window.MobileManager || {
         document.querySelector('.mobile-overlay')?.classList.remove('active');
         document.body.classList.remove('sidebar-open');
         this.setMembersButtonState(false);
+        this.setMenuButtonState(false);
     },
 
     /**
@@ -766,6 +887,13 @@ var MobileManager = window.MobileManager || {
         sheet.querySelector('.mobile-sheet-overlay').addEventListener('click', () => this.closeMobileServersSheet());
         sheet.querySelector('.mobile-sheet-close').addEventListener('click', () => this.closeMobileServersSheet());
 
+        // The sheet opens from a click on the Servers nav item, which leaves
+        // focus on that trigger. The sheet is mounted at the end of <body>,
+        // so a keyboard user would otherwise have to Tab past the whole page
+        // to reach it. Land focus on the close control so the sheet is
+        // immediately navigable and dismissible from the keyboard.
+        sheet.querySelector('.mobile-sheet-close')?.focus?.();
+
         sheet.querySelector('#mobile-create-server').addEventListener('click', () => {
             this.closeMobileServersSheet();
             window.openModal('create-server-modal');
@@ -800,27 +928,10 @@ var MobileManager = window.MobileManager || {
             return;
         }
 
-        grid.innerHTML = AppState.servers.map(server => {
-            const escAttr = typeof escapeAttribute === 'function' ? escapeAttribute : (typeof window.escapeAttribute === 'function' ? window.escapeAttribute : escapeHtml);
-            const escHtml = typeof escapeHtml === 'function' ? escapeHtml : (typeof window.escapeHtml === 'function' ? window.escapeHtml : (v) => String(v ?? ''));
-            const rawName = server.name || '';
-            const safeServerName = escHtml(rawName);
-            const safeServerNameAttr = escAttr(rawName);
-            const safeServerId = escAttr(String(server.id ?? ''));
-            const initialRaw = server.name ? server.name.charAt(0).toUpperCase() : '?';
-            const safeInitial = escHtml(initialRaw);
-            const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#4ade80';
-            const bgColor = typeof getAvatarColor === 'function' ? getAvatarColor(server.id) : accent;
-
-            return `
-                <button class="mobile-server-item" data-server-id="${safeServerId}" title="${safeServerNameAttr}">
-                    <div class="mobile-server-icon" data-server-id="${safeServerId}" style="background: ${bgColor};">
-                        <span class="server-initial">${safeInitial}</span>
-                    </div>
-                    <span class="mobile-server-name">${safeServerName}</span>
-                </button>
-            `;
-        }).join('');
+        grid.innerHTML = buildMobileServerGridMarkup(AppState.servers, () =>
+            getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
+                || (window.PlexiTheme && window.PlexiTheme.getDefaultAccent && window.PlexiTheme.getDefaultAccent())
+                || '#54a98c');
 
         // Load server icons asynchronously
         grid.querySelectorAll('.mobile-server-icon[data-server-id]').forEach(iconEl => {

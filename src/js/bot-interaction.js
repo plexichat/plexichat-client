@@ -184,7 +184,8 @@ var BotInteractionHandler = window.BotInteractionHandler || {
                 // could break out into an executable event handler.
                 var emojiId = String(btn.emoji.id);
                 if (/^\d{1,20}$/.test(emojiId)) {
-                    emojiHtml = '<img class="interaction-emoji" src="/api/v1/emojis/' + escapeAttribute(emojiId) + '.png" alt="" /> ';
+                    var emojiAlt = btn.emoji.name ? ':' + String(btn.emoji.name) + ':' : 'Custom reaction emoji';
+                    emojiHtml = '<img class="interaction-emoji" src="/api/v1/emojis/' + escapeAttribute(emojiId) + '.png" alt="' + escapeAttribute(emojiAlt) + '" /> ';
                 }
             } else if (btn.emoji.name) {
                 emojiHtml = '<span class="interaction-emoji">' + escapeHtml(btn.emoji.name) + '</span> ';
@@ -198,7 +199,7 @@ var BotInteractionHandler = window.BotInteractionHandler || {
         var ph = escapeHtml(sel.placeholder || 'Select...');
         var disabled = sel.disabled ? ' disabled' : '';
         var opts = sel.options || [];
-        var html = '<select class="interaction-select" data-custom-id="' + cid + '"' + disabled + '><option value="">' + ph + '</option>';
+        var html = '<select class="interaction-select" data-custom-id="' + cid + '" aria-label="' + escapeAttribute(sel.placeholder || 'Select an option') + '"' + disabled + '><option value="">' + ph + '</option>';
         for (var i = 0; i < opts.length; i++) {
             var v = escapeAttribute(opts[i].value || '');
             var l = escapeHtml(opts[i].label || opts[i].value || '');

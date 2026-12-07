@@ -88,7 +88,7 @@ test('palette opens, filters, navigates, runs and restores focus', () => {
     palette.open();
     assert.equal(palette.isOpen(), true);
     assert.equal(root.classList.contains('hidden'), false);
-    assert.equal(window.document.activeElement, root.querySelector('.suite-palette-input'));
+    assert.ok(window.document.activeElement === root.querySelector('.suite-palette-input'));
     assert.equal(root.querySelectorAll('.suite-palette-item').length, COMMANDS.length);
 
     const input = root.querySelector('.suite-palette-input');
@@ -104,7 +104,7 @@ test('palette opens, filters, navigates, runs and restores focus', () => {
     input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     assert.deepEqual(runs, ['suite.home']);
     assert.equal(palette.isOpen(), false);
-    assert.equal(trigger, window.document.activeElement);
+    assert.ok(trigger === window.document.activeElement);
 
     palette.open();
     root.querySelector('.suite-palette-input').dispatchEvent(

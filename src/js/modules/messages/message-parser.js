@@ -5,6 +5,41 @@
  */
 
 import { escapeHtml, sanitizeCssColor, setSafeInnerHtml, stripDangerousMarkup, sanitizeMessageHtml } from './message-sanitize.js';
+import { runJoinRequest } from '../servers/join-button-feedback.js';
+import { bindOpenServerButtons } from './server-invite-actions.js';
+import { pollOptionTabStop } from './poll-roving-tabindex.js';
+
+// renderMessageContent() is a hot path: it runs for every message on each
+// virtual-list scroll, reconnect re-render, thread open and quote. These four
+// constant, state-free patterns were inline literals, so every render allocated
+// four fresh RegExp objects -- including the two heavy tempered-token /
+// lookbehind link matchers. Build them lazily once and share them; the getter
+// resets lastIndex so a global regex never carries exec state between calls.
+let _messageParserRegexes = null;
+export const messageParserRegexStats = { builds: 0 };
+
+export function getMessageParserRegexes() {
+    if (_messageParserRegexes === null) {
+        _messageParserRegexes = {
+            customEmoji: /&lt;(a)?:([a-zA-Z0-9_]+):(\d+)&gt;/g,
+            attachment: /\[Attachment: ([^[\]]+)\]\(([^)\s[]+)\)/g,
+            inlineImage: /(?<!href=["']|src=["']|data-[^=]*=["']|">|=['"])(https?:\/\/(?:(?!https?:\/\/)[^\s<"'])+\.(jpg|jpeg|png|gif|webp))/gi,
+            url: /(?<!href=["']|src=["']|data-[^=]*=["']|">|=['"])(https?:\/\/[^\s<"']+)/gi,
+        };
+        messageParserRegexStats.builds += 1;
+    }
+    // String.prototype.replace resets lastIndex for global regexes itself;
+    // reset here too so the shared objects never leak exec state to any other
+    // consumer (e.g. a future exec()-based caller).
+    for (const rx of Object.values(_messageParserRegexes)) rx.lastIndex = 0;
+    return _messageParserRegexes;
+}
+
+/** Diagnostics/maintenance seam: drop the shared regexes and reset the counter. */
+export function clearMessageParserRegexes() {
+    _messageParserRegexes = null;
+    messageParserRegexStats.builds = 0;
+}
 
 const MessageParser = {
     _emojiLookupMap: null,
@@ -178,9 +213,11 @@ const MessageParser = {
     renderMessageContent(content) {
         if (!content) return "";
         let html = typeof renderMarkdown === 'function' ? renderMarkdown(content) : escapeHtml(content);
+        // Hoisted shared global regexes (built once; lastIndex reset on access).
+        const rx = getMessageParserRegexes();
 
         // Custom emoji replacement
-        html = html.replace(/&lt;(a)?:([a-zA-Z0-9_]+):(\d+)&gt;/g, (match, animated, name, id) => {
+        html = html.replace(rx.customEmoji, (match, animated, name, id) => {
             const serverEmoji = this._getEmojiLookupMap().get(id);
             if (serverEmoji && serverEmoji.url) {
                 const safeUrl = this._isSafeUrl(serverEmoji.url)
@@ -203,7 +240,7 @@ const MessageParser = {
         // contains `[` or whitespace, so refusing to consume those stops the
         // body at the next marker and keeps the whole pass linear. The URL
         // scheme gate below remains the authoritative safety check.
-        html = html.replace(/\[Attachment: ([^[\]]+)\]\(([^)\s[]+)\)/g, (match, filename, url) => {
+        html = html.replace(rx.attachment, (match, filename, url) => {
             let resolvedUrl = url;
             const apiBase = (window.PLEXICHAT_API_URL || "").replace(/\/api\/v1\/?$/, "");
             if (url.includes('supabase.co') && url.includes('/s3/')) {
@@ -227,15 +264,15 @@ const MessageParser = {
         // is linear overall. Normal image URLs (including those with a query
         // string containing another URL after the extension) still match, and
         // _normalizeMediaUrl() below remains the authoritative scheme gate.
-        html = html.replace(/(?<!href=["']|src=["']|data-[^=]*=["']|">|=['"])(https?:\/\/(?:(?!https?:\/\/)[^\s<"'])+\.(jpg|jpeg|png|gif|webp))/gi, (match, url) => {
+        html = html.replace(rx.inlineImage, (match, url) => {
             const resolvedUrl = this._normalizeMediaUrl(url);
             const uniqueId = "inline-" + Math.random().toString(36).substr(2, 9);
             setTimeout(() => this.loadSecureMedia(uniqueId, resolvedUrl, 'img'), 0);
-            return `<div class="attachment attachment-image inline-image"><a href="${escapeHtml(resolvedUrl)}" target="_blank" rel="noopener"><img id="${escapeHtml(uniqueId)}" src="" alt="Image" loading="lazy" class="attachment-preview loading"></a></div>`;
+            return `<div class="attachment attachment-image inline-image"><a href="${escapeHtml(resolvedUrl)}" target="_blank" rel="noopener noreferrer"><img id="${escapeHtml(uniqueId)}" src="" alt="Open attached image in new tab" loading="lazy" class="attachment-preview loading"></a></div>`;
         });
 
         // General URLs
-        html = html.replace(/(?<!href=["']|src=["']|data-[^=]*=["']|">|=['"])(https?:\/\/[^\s<"']+)/gi, (match, url) => {
+        html = html.replace(rx.url, (match, url) => {
             if (url.includes('/invite/')) {
                 const inviteCode = url.split('/invite/').pop().split(/[?#]/)[0];
                 if (inviteCode && inviteCode.length >= 4) {
@@ -243,13 +280,13 @@ const MessageParser = {
                     setTimeout(() => this.autoRenderInviteEmbed(placeholderId, inviteCode), 0);
                     const safeId = escapeHtml(placeholderId);
                     const safeUrl = escapeHtml(url);
-                    return `<div id="${safeId}" class="invite-embed-placeholder"><a href="${safeUrl}" target="_blank" rel="noopener" class="message-link">${safeUrl}</a></div>`;
+                    return `<div id="${safeId}" class="invite-embed-placeholder"><a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="message-link" aria-label="${safeUrl} (opens in a new tab)">${safeUrl}</a></div>`;
                 }
             }
             const resolvedUrl = this._normalizeMediaUrl(url);
             if (!resolvedUrl) return escapeHtml(url);
             const safeResolvedUrl = escapeHtml(resolvedUrl);
-            return `<a href="${safeResolvedUrl}" target="_blank" rel="noopener" class="message-link">${safeResolvedUrl}</a>`;
+            return `<a href="${safeResolvedUrl}" target="_blank" rel="noopener noreferrer" class="message-link" aria-label="${safeResolvedUrl} (opens in a new tab)">${safeResolvedUrl}</a>`;
         });
 
         if (typeof renderMentions === "function") html = renderMentions(html);
@@ -283,18 +320,19 @@ const MessageParser = {
                     btn.addEventListener('click', async (e) => {
                         e.stopPropagation();
                         if (typeof window.joinServer === 'function') {
-                            btn.disabled = true;
-                            btn.textContent = 'Joining...';
-                            if (await window.joinServer(inviteCode)) {
-                                btn.textContent = 'Joined!';
-                                btn.classList.add('success');
-                            } else {
-                                btn.textContent = 'Join Server';
-                                btn.disabled = false;
-                            }
+                            const outcome = await runJoinRequest(
+                                btn,
+                                () => window.joinServer(inviteCode),
+                                (message) => window.showToast(message, 'error'),
+                            );
+                            if (outcome === 'joined') btn.classList.add('success');
                         }
                     });
                 }
+
+                // A member who follows a bare invite link gets the same embed
+                // with an "Already Joined" button; it must open the server.
+                bindOpenServerButtons(container, (serverId) => window.selectServer(serverId));
             }
         } catch (err) {
             console.warn('Failed to auto-render invite embed:', err);
@@ -334,7 +372,7 @@ const MessageParser = {
         try {
             const result = await window.PlexiAPI.fetchMediaSecure(url);
             if (result.error) {
-                if (type === 'img') { if (el.parentElement) setSafeInnerHtml(el.parentElement, '<div class="attachment-error">Failed to load image</div>'); }
+                this._showMediaLoadError(el, type);
                 return;
             }
             if (type === 'img') { el.src = result.url; el.classList.remove('loading'); }
@@ -349,7 +387,42 @@ const MessageParser = {
             }
         } catch (err) {
             console.error(`Error loading secure media for ${id}:`, err);
+            this._showMediaLoadError(el, type);
         }
+    },
+
+    /**
+     * Surface a failed secure-media load to the user.
+     *
+     * The old path only replaced the image's parent with "Failed to load
+     * image"; video/audio/text failures (both a returned ``error`` and a
+     * thrown exception) were silent apart from a console log. Keep one
+     * mechanism for every type: an accessible ``role="alert"`` status next
+     * to the failed element, using the same ``attachment-error`` class the
+     * image path already used.
+     *
+     * The label comes only from element metadata written by the renderer
+     * (filename / alt text) — never from ``url``, which may carry signed
+     * query tokens or account-scoped paths. Assigning via ``textContent``
+     * (rather than an innerHTML sink) makes injection impossible.
+     */
+    _showMediaLoadError(el, type) {
+        if (!el) return;
+        const label = { img: 'image', video: 'video', audio: 'audio', text: 'text' }[type] || 'media';
+        const container = typeof el.closest === 'function' ? el.closest('.attachment') : null;
+        const filename = el.getAttribute('data-attachment-filename')
+            || (container && typeof container.querySelector === 'function'
+                ? container.querySelector('.attachment-name')?.textContent
+                : null)
+            || el.getAttribute('alt');
+        const message = `Could not load ${label}${filename ? ` — ${filename}` : ''}`;
+        const errorEl = document.createElement('div');
+        errorEl.className = 'attachment-error';
+        errorEl.setAttribute('role', 'alert');
+        errorEl.textContent = message;
+        el.classList.remove('loading');
+        const target = container || el.parentElement;
+        if (target && typeof target.appendChild === 'function') target.appendChild(errorEl);
     },
 
     /**
@@ -393,26 +466,47 @@ const MessageParser = {
         };
         const totalVotes = toVoteCount(results?.total_votes ?? poll.total_votes ?? 0);
         const canVote = !poll.is_ended && (!userVoted || message._forceVoteMode);
+        // Single-choice options form a radiogroup; multi-choice stays a
+        // labelled group of native checkboxes.
+        const optionsRole = poll.allow_multiple_choice ? "group" : "radiogroup";
         const typeText = poll.allow_multiple_choice ? "Multiple choice" : "Single choice";
         const statusText = poll.is_ended ? "Closed" : (poll.ends_at ? `Ends ${formatTimestamp(poll.ends_at, false, true)}` : "No end");
         const votesText = `${totalVotes} vote${totalVotes === 1 ? "" : "s"}`;
         const metaText = `${typeText} · ${statusText} · ${votesText}`;
-        const optionsHtml = poll.options.map(opt => {
+        // Single-choice options are a radiogroup: derive the sole tab stop
+        // from the voted option (or the first when nothing is voted).
+        const selectedIndex = poll.options.findIndex((opt) => userVotes.has(String(opt.id)));
+        const optionTabStop = pollOptionTabStop(poll.options.length, selectedIndex);
+        const optionsHtml = poll.options.map((opt, index) => {
             const optId = String(opt.id);
             const optText = escapeHtml(opt.text || "");
             const isSelected = userVotes.has(optId);
             const badgeHtml = isSelected ? '<span class="poll-voted-badge"><i class="ph ph-check"></i> You voted</span>' : '';
+            // The interactive option needs an explicit accessible name: which
+            // option it is AND whether this viewer voted for it. A name from
+            // content alone names the option but leaves unselected options
+            // without any vote state. optText is already escapeHtml()'d, so it
+            // is safe to reuse inside an aria-label attribute value.
+            const optionAriaLabel = `${optText}, ${isSelected ? 'voted' : 'not voted'}`;
 
             if (showResults) {
                 const count = toVoteCount(resultsMap.get(optId)?.vote_count ?? 0);
                 const percent = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
                 const selectedClass = isSelected ? " poll-option-selected" : "";
+                // The result tally renders as a bare numeral with no
+                // accessible name: a screen reader announces "Alpha 5"
+                // without learning the number is a vote count. role="status"
+                // plus an aria-label derived from this same coerced count
+                // expose it as "N votes" (mirrors the plexiscript find-count
+                // counter). escapeHtml is defence in depth; count is already
+                // a finite non-negative integer from toVoteCount above.
+                const countLabel = escapeHtml(`${count} vote${count === 1 ? '' : 's'}`);
 
                 return `
                     <div class="poll-option-results${selectedClass}">
                         <div class="poll-option-header">
                             <span class="poll-option-text">${optText}${badgeHtml}</span>
-                            <span class="poll-option-count">${escapeHtml(String(count))}</span>
+                            <span class="poll-option-count" role="status" aria-label="${countLabel}">${escapeHtml(String(count))}</span>
                         </div>
                         <div class="poll-bar"><div class="poll-bar-fill" style="width: ${percent}%"></div></div>
                     </div>
@@ -427,7 +521,7 @@ const MessageParser = {
 
                 return `
                     <label class="poll-option-choice${disabledClass}${selectedClass}">
-                        <input type="checkbox" class="poll-option-checkbox" data-option-id="${escapeHtml(optId)}" ${checked} ${disabled}>
+                        <input type="checkbox" class="poll-option-checkbox" aria-label="${optionAriaLabel}" data-option-id="${escapeHtml(optId)}" ${checked} ${disabled}>
                         <span class="poll-option-text">${optText}${badgeHtml}</span>
                     </label>
                 `;
@@ -435,7 +529,13 @@ const MessageParser = {
 
             const disabled = canVote ? "" : "disabled";
             const selectedClass = isSelected ? " selected" : "";
-            return `<button class="poll-option-button${selectedClass}" data-option-id="${escapeHtml(optId)}" ${disabled}>${optText}${badgeHtml}</button>`;
+            // Single-choice options are a radiogroup: report the selected
+            // option with aria-checked instead of relying only on the
+            // "You voted" badge text. Keep one option in the tab order
+            // (roving tabindex) so arrow keys can move between options.
+            const checkedAttr = isSelected ? "true" : "false";
+            const tabIndex = index === optionTabStop ? "0" : "-1";
+            return `<button class="poll-option-button${selectedClass}" role="radio" aria-checked="${checkedAttr}" aria-label="${optionAriaLabel}" tabindex="${tabIndex}" data-option-id="${escapeHtml(optId)}" ${disabled}>${optText}${badgeHtml}</button>`;
         }).join('');
 
         const showResultsButton = !showResults && !message._forceVoteMode && (poll.results_visibility === "always" || poll.is_ended || userVoted);
@@ -448,7 +548,10 @@ const MessageParser = {
             voteButton ? `<button class="btn btn-primary btn-sm poll-vote-submit" data-poll-id="${escapeHtml(String(pollId))}" data-message-id="${escapeHtml(String(message.id))}">Vote</button>` : ''
         ].filter(Boolean).join('');
         const hiddenNote = !showResults && !showResultsButton ? `<div class="poll-results-hidden">Results hidden</div>` : '';
-        return sanitizeMessageHtml(`<div class="message-poll" data-poll-id="${escapeHtml(String(pollId))}"><div class="poll-question">${escapeHtml(poll.question || "")}</div><div class="poll-meta">${escapeHtml(metaText)}</div><div class="poll-options">${optionsHtml}</div><div class="poll-footer">${hiddenNote}${footerButtons}</div></div>`);
+        // The question is already visible; give it a stable id so the options
+        // set can reference it as its accessible name (a11y group label).
+        const questionId = `poll-question-${String(pollId).replace(/[^A-Za-z0-9_-]/g, '_')}`;
+        return sanitizeMessageHtml(`<div class="message-poll" data-poll-id="${escapeHtml(String(pollId))}"><div class="poll-question" id="${questionId}">${escapeHtml(poll.question || "")}</div><div class="poll-meta">${escapeHtml(metaText)}</div><div class="poll-options" role="${optionsRole}" aria-labelledby="${questionId}">${optionsHtml}</div><div class="poll-footer">${hiddenNote}${footerButtons}</div></div>`);
     },
 
     renderEmbeds(embeds, isOwn = false) {
@@ -513,10 +616,10 @@ const MessageParser = {
             const safeLink = escapeHtml(linkUrl);
             const safePoster = escapeHtml(poster);
             const mediaBody = poster
-                ? `<div class="embed-video-poster">${safeLink ? `<a href="${safeLink}" target="_blank" rel="noopener">` : ''}<img src="${safePoster}" alt="${title || 'Video preview'}" loading="lazy">${safeLink ? '</a>' : ''}<span class="embed-video-badge"><i class="ph ph-play"></i></span></div>`
+                ? `<div class="embed-video-poster">${safeLink ? `<a href="${safeLink}" target="_blank" rel="noopener noreferrer" aria-label="Open video preview in a new tab">` : ''}<img src="${safePoster}" alt="${title || 'Video preview'}" loading="lazy">${safeLink ? '</a>' : ''}<span class="embed-video-badge"><i class="ph ph-play"></i></span></div>`
                 : '';
             const titleHtml = title
-                ? `<div class="embed-header"><span class="embed-title">${safeLink ? `<a href="${safeLink}" target="_blank" rel="noopener" class="message-link">${title}</a>` : title}</span></div>`
+                ? `<div class="embed-header"><span class="embed-title">${safeLink ? `<a href="${safeLink}" target="_blank" rel="noopener noreferrer" class="message-link" aria-label="${title} (opens in a new tab)">${title}</a>` : title}</span></div>`
                 : '';
             return sanitizeMessageHtml(`<div class="message-embed embed-video-card" style="border-left-color:${color}"><div class="embed-content">${mediaBody}<div class="embed-body">${titleHtml}${description ? `<div class="embed-description">${description}</div>` : ''}${footerText ? `<div class="embed-footer">${footerText}</div>` : ''}</div></div></div>`);
         }
@@ -533,7 +636,7 @@ const MessageParser = {
         // safety granted to ``renderStickerEmbed`` and is only
         // computed inside the truthy branch so empty URLs don't pay
         // the escape cost.
-        return sanitizeMessageHtml(`<div class="message-embed" style="border-left-color:${color}"><div class="embed-content">${thumbnailUrl ? `<div class="embed-thumbnail"><img src="${escapeHtml(thumbnailUrl)}" alt=""></div>` : ''}<div class="embed-body">${title ? `<div class="embed-header"><span class="embed-title">${title}</span></div>` : ''}${description ? `<div class="embed-description">${description}</div>` : ''}${fieldsHtml}${imageUrl ? `<div class="embed-image"><img src="${escapeHtml(imageUrl)}" alt=""></div>` : ''}${footerText ? `<div class="embed-footer">${footerText}</div>` : ''}</div></div></div>`);
+        return sanitizeMessageHtml(`<div class="message-embed" style="border-left-color:${color}"><div class="embed-content">${thumbnailUrl ? `<div class="embed-thumbnail"><img src="${escapeHtml(thumbnailUrl)}" alt="${title ? title + ' thumbnail' : 'Embedded image thumbnail'}"></div>` : ''}<div class="embed-body">${title ? `<div class="embed-header"><span class="embed-title">${title}</span></div>` : ''}${description ? `<div class="embed-description">${description}</div>` : ''}${fieldsHtml}${imageUrl ? `<div class="embed-image"><img src="${escapeHtml(imageUrl)}" alt="${title || 'Embedded image'}"></div>` : ''}${footerText ? `<div class="embed-footer">${footerText}</div>` : ''}</div></div></div>`);
     }
 };
 

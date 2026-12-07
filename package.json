@@ -1,6 +1,6 @@
 {
   "name": "plexichat-client",
-  "version": "1.0.0a147",
+  "version": "1.0.0a150",
   "description": "A modern web client for the Plexichat server.",
   "main": "index.js",
   "scripts": {
@@ -13,17 +13,17 @@
     "test:chromium": "npx playwright test --project=chromium",
     "test:mobile": "npx playwright test --project=mobile-chrome --project=mobile-safari",
     "test:debug": "npx playwright test --debug",
-    "test:unit": "node --test --test-concurrency=2 tests/unit/*.test.mjs",
-    "test:unit:watch": "node --test --test-concurrency=2 --watch tests/unit/*.test.mjs",
-    "test:unit:coverage": "node --test --test-concurrency=2 --experimental-test-coverage tests/unit/*.test.mjs",
+    "test:unit": "node scripts/run-node-test.mjs --test-concurrency=2 tests/unit/*.test.mjs",
+    "test:unit:watch": "node scripts/run-node-test.mjs --test-concurrency=2 --watch tests/unit/*.test.mjs",
+    "test:unit:coverage": "node scripts/run-node-test.mjs --test-concurrency=2 --experimental-test-coverage tests/unit/*.test.mjs",
     "test:report": "npx playwright show-report test-results/html-report",
     "playwright:install": "npx playwright install",
     "bench": "node scripts/bench.cjs",
     "audit": "npm audit --omit=dev --audit-level=moderate",
     "audit:all": "npm audit --audit-level=moderate",
     "audit:licenses": "node scripts/license-audit.cjs",
-    "lint": "eslint . && stylelint \"src/**/*.css\" && htmlhint \"src/**/*.html\"",
-    "lint:html": "htmlhint \"src/**/*.html\"",
+    "lint": "eslint . && stylelint \"src/**/*.css\" && htmlhint --config .ci/.htmlhintrc \"src/**/*.html\"",
+    "lint:html": "htmlhint --config .ci/.htmlhintrc \"src/**/*.html\"",
     "lint:css": "stylelint \"src/**/*.css\"",
     "lint:fix": "eslint . --fix && stylelint \"src/**/*.css\" --fix",
     "lint:links": "node scripts/check-unsafe-links.mjs",
@@ -40,7 +40,7 @@
     "lint:secrets": "node scripts/check-secrets-baseline.mjs",
     "lint:permissions": "node scripts/check-ci-permissions.mjs",
     "lint:checksums": "node scripts/check-artifact-checksums.mjs",
-    "test:supply-chain": "node --test scripts/supply-chain-regression.test.mjs"
+    "test:supply-chain": "node scripts/run-node-test.mjs scripts/supply-chain-regression.test.mjs"
   },
   "keywords": [
     "plexichat",
@@ -51,6 +51,31 @@
   "author": "",
   "license": "ISC",
   "type": "module",
+  "stylelint": {
+    "extends": "stylelint-config-standard",
+    "rules": {
+      "selector-class-pattern": null,
+      "selector-id-pattern": null,
+      "custom-property-pattern": null,
+      "no-descending-specificity": null,
+      "property-no-vendor-prefix": null,
+      "value-no-vendor-prefix": null,
+      "at-rule-no-vendor-prefix": null,
+      "media-feature-name-no-vendor-prefix": null,
+      "selector-no-vendor-prefix": null,
+      "color-function-notation": null,
+      "alpha-value-notation": null,
+      "import-notation": null,
+      "keyframes-name-pattern": null,
+      "declaration-block-single-line-max-declarations": null,
+      "selector-not-notation": null,
+      "annotation-no-unknown": null,
+      "declaration-property-value-disallowed-list": {
+        "font-size": ["/\\bpx\\b/"]
+      }
+    },
+    "ignoreFiles": ["node_modules/**", "test-results/**", "dist/**"]
+  },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.57.0",
@@ -91,8 +116,7 @@
     "@univerjs/sheets-ui": "0.25.1",
     "@univerjs/ui": "0.25.1",
     "fzstd": "^0.1.1",
-    "jsqr": "^1.4.0",
-    "phosphor-icons": "^1.4.2"
+    "jsqr": "^1.4.0"
   },
   "overrides": {
     "@univerjs/core": {

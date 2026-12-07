@@ -30,7 +30,10 @@ test.describe('Friends', () => {
         await page.goto('/app/friends');
         await page.waitForFunction(() => window.PLEXICHAT_APP_BOOTSTRAPPED === true, null, { timeout: 10000 });
 
-        await expect(page.locator('.channel-category').first()).toContainText('Direct Messages — 2');
+        // Other section headers can precede the DM one, so pick it by content.
+        await expect(
+            page.locator('.channel-category').filter({ hasText: 'Direct Messages' }),
+        ).toContainText('Direct Messages — 2');
         // The list includes the self item (Personal Notes) plus the two friends.
         const items = page.locator('.friend-item');
         await expect(items).toHaveCount(3);

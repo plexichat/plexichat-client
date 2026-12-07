@@ -7,6 +7,7 @@ import { setStatus } from './ui.js';
 import { setContainerLoading } from './ui.js';
 import { cancelSearchDebounce } from './ui.js';
 import { elements } from './ui.js';
+import { resolveSwitcherFocusTarget } from './switcher-focus.js';
 import { filterArtifactDomainItems } from './filters.js';
 // Suite shell chrome: hash updates, workspace mode, the switcher popover,
 // closing the shell, and restoring chat context behind it.
@@ -182,10 +183,17 @@ export function closeSwitcher(restoreFocus = true) {
     const wasOpen = switcher && !switcher.classList.contains('hidden');
     switcher?.classList.add('hidden');
     switcherButton?.setAttribute('aria-expanded', 'false');
-    if (restoreFocus && wasOpen && state.switcherPreviousFocus instanceof HTMLElement) {
-        state.switcherPreviousFocus.focus();
-    }
+    const previous = state.switcherPreviousFocus;
     state.switcherPreviousFocus = null;
+    if (restoreFocus && wasOpen) {
+        // A route change can detach, disable or hide the opener while the
+        // switcher is open. A bare `previous.focus()` on that stale node
+        // strands keyboard users on <body>. Validate it with the full guard
+        // set, then hand focus to the still-connected switcher button (or the
+        // first visible body control) -- never to a dead node.
+        const target = resolveSwitcherFocusTarget(previous, document, switcherButton, switcher);
+        if (target && typeof target.focus === 'function') target.focus();
+    }
 }
 
 export function restoreChatContext(route) {

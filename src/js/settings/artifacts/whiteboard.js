@@ -1,3 +1,6 @@
+import { clearFieldError, flagFieldError } from '../../app/form-field-errors.js';
+import { validateWhiteboardAutoSave } from './validate-whiteboard-auto-save.js';
+
 function syncSetting(key, value) {
   const payload = {};
   payload[key] = value;
@@ -25,6 +28,12 @@ function applyWhiteboardSetting(key, value) {
 }
 
 export async function initWhiteboardSettings() {
+  // Keep the inline error local to this init cycle so a stale message cannot
+  // survive an account switch (cloud settings are reloaded per account). The
+  // shared helper also drops any aria-invalid/description and correction
+  // listener left behind by a previous cycle.
+  clearFieldError('whiteboard-auto-save', 'whiteboard-auto-save-error');
+
   try {
     if (window.PlexiAPI && window.PlexiAPI.getSettings) {
       const result = await window.PlexiAPI.getSettings();
@@ -51,5 +60,16 @@ export async function initWhiteboardSettings() {
   const gridEnabled = document.getElementById('whiteboard-grid-enabled');
   gridEnabled?.addEventListener('change', () => syncSetting('whiteboard_grid_enabled', gridEnabled.checked));
   const autoSave = document.getElementById('whiteboard-auto-save');
-  autoSave?.addEventListener('change', () => syncSetting('whiteboard_auto_save', autoSave.value));
+  autoSave?.addEventListener('change', () => {
+    const validation = validateWhiteboardAutoSave(autoSave.value);
+    if (!validation.ok) {
+      // Announce through the same assertive-alert path as the settings edit
+      // modal (b87af379): role=alert, aria-live=assertive, aria-invalid,
+      // aria-describedby and focus, cleared on the first correction.
+      flagFieldError('whiteboard-auto-save', 'whiteboard-auto-save-error', validation.error);
+      return;
+    }
+    clearFieldError('whiteboard-auto-save', 'whiteboard-auto-save-error');
+    syncSetting('whiteboard_auto_save', validation.value);
+  });
 }

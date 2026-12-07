@@ -565,6 +565,60 @@ export function isPattern(pattern) {
 }
 
 /**
+ * Bounded cache of compiled wildcard RegExp instances.
+ *
+ * COUNTIF/SUMIF compile their wildcard once per call and close over it, but
+ * exact VLOOKUP/HLOOKUP/MATCH/XLOOKUP scans funnel every row through
+ * lookupEquals() -> wildcardPatternMatch(), which used to compile the same
+ * expression again for each of up to 100k rows. The expression depends only on
+ * the (fixed) lookup pattern, never on the row value, and carries no g/y flag,
+ * so it has no mutable lastIndex state to leak between callers. FIFO-bounded so
+ * a stream of unique patterns cannot grow it without limit. Exposed as a
+ * factory so reuse and the bound can be asserted deterministically under bare
+ * Node.
+ */
+export const WILDCARD_REGEX_CACHE_CAP = 32;
+export function createWildcardRegexCache(limit = WILDCARD_REGEX_CACHE_CAP) {
+    const max = Math.max(1, Math.floor(Number(limit) || WILDCARD_REGEX_CACHE_CAP));
+    const map = new Map();
+    let hits = 0;
+    let misses = 0;
+    let evictions = 0;
+
+    return {
+        regexFor(pattern) {
+            const folded = String(pattern == null ? '' : pattern).toLowerCase();
+            let expression = map.get(folded);
+            if (expression !== undefined) {
+                hits += 1;
+                return expression;
+            }
+            misses += 1;
+            expression = _compileWildcardRegExp(folded);
+            map.set(folded, expression);
+            while (map.size > max) {
+                map.delete(map.keys().next().value);
+                evictions += 1;
+            }
+            return expression;
+        },
+        clear() {
+            map.clear();
+            hits = 0;
+            misses = 0;
+            evictions = 0;
+        },
+        get size() { return map.size; },
+        get stats() { return { hits, misses, evictions, size: map.size, limit: max }; },
+    };
+}
+
+const sharedWildcardRegexCache = createWildcardRegexCache();
+export function getWildcardRegexCache() {
+    return sharedWildcardRegexCache;
+}
+
+/**
  * Compile a wildcard pattern, folded to lower case.
  *
  * Matching folds the pattern and the cell through `toLowerCase()` and applies
@@ -575,12 +629,16 @@ export function isPattern(pattern) {
  * `textEquals` and the criteria's `=`, both `toLowerCase() === toLowerCase()`
  * -- is the one that applies here too.
  *
- * Compiled once per COUNTIF/SUMIF call and closed over by the predicate, so
- * a 100k-row range does not recompile the same pattern per cell.
+ * The compiled expression is shared through a bounded cache: COUNTIF/SUMIF
+ * build it once per call, and exact lookup scans reuse it across every row.
  * @param {string} pattern - The criteria text, already known to hold a wildcard.
  */
 function wildcardRegExp(pattern) {
-    pattern = pattern.toLowerCase();
+    return getWildcardRegexCache().regexFor(pattern);
+}
+
+/** Compile the expression for one folded wildcard pattern (cache miss only). */
+function _compileWildcardRegExp(pattern) {
     let source = '';
     for (let i = 0; i < pattern.length; i++) {
         const char = pattern[i];
@@ -659,6 +717,32 @@ function criteriaOperator(op, value, target) {
     }
 }
 
+/**
+ * Excel comparison operators, longest first so the two-character operators
+ * (">=", "<=", "<>") are matched before their single-character prefixes.
+ * compileCriteria() runs once per SUMIF / COUNTIF / AVERAGEIF cell and once
+ * per criteria pair in the *IFS forms -- i.e. once per rendered cell. The old
+ * body rebuilt this six-string array on every call. It is a pure constant
+ * keyed on nothing (no cell/user state): the values never vary and only the
+ * criteria text being tested changes, so a single frozen table is reused.
+ */
+let _criteriaOps = null;
+export const criteriaOpsStats = { builds: 0 };
+
+export function getCriteriaOps() {
+    if (_criteriaOps === null) {
+        _criteriaOps = Object.freeze(['>=', '<=', '<>', '>', '<', '=']);
+        criteriaOpsStats.builds += 1;
+    }
+    return _criteriaOps;
+}
+
+/** Diagnostics/maintenance seam: drop the cached table and reset its counter. */
+export function clearCriteriaOps() {
+    _criteriaOps = null;
+    criteriaOpsStats.builds = 0;
+}
+
 function compileCriteria(criteria, ctx) {
     // The criteria arrives unevaluated (SUMIF/COUNTIF are range functions), so
     // a criterion written as a reference -- COUNTIF(A1:A3, A1) -- has to be
@@ -670,8 +754,7 @@ function compileCriteria(criteria, ctx) {
     criteria = scalarize(resolveArgument(criteria, ctx));
     let test;
     if (typeof criteria === 'string') {
-        const ops = ['>=', '<=', '<>', '>', '<', '='];
-        for (const op of ops) {
+        for (const op of getCriteriaOps()) {
             // A lone operator ("<") is a plain text criteria, not a comparison
             // against an empty operand.
             if (criteria.length > op.length && criteria.startsWith(op)) {

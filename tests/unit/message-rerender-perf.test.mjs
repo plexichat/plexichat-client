@@ -99,7 +99,7 @@ test('a presence update patches the dot in place without rebuilding rows', () =>
     const after = [...list.querySelectorAll('.message')];
 
     assert.equal(createCalls, 0, 'no message row rebuilt for a presence flip');
-    assert.deepEqual(after, before, 'every row keeps its DOM identity');
+    assert.ok(after.length === before.length && after.every((node, i) => node === before[i]), 'every row keeps its DOM identity');
     assert.equal(updated, 3, 'only the matching authors dots changed');
     const dot = after[1].querySelector('.presence-dot');
     assert.match(dot.className, /\bonline\b/);
@@ -115,7 +115,7 @@ test('typing start/stop never touch message rows', () => {
 
     assert.equal(indicatorCalls, 2, 'only the typing indicator is updated');
     assert.equal(createCalls, 0, 'no message row rebuilt for typing events');
-    assert.deepEqual([...list.querySelectorAll('.message')], before);
+    assert.ok([...list.querySelectorAll('.message')].length === before.length && [...list.querySelectorAll('.message')].every((node, i) => node === before[i]));
 });
 
 test('a forced repaint reuses all unchanged rows', () => {
@@ -125,7 +125,7 @@ test('a forced repaint reuses all unchanged rows', () => {
     assert.equal(stats.reused, 4);
     assert.equal(stats.replaced, 0);
     assert.equal(createCalls, 0, 'no DOM work for identical state');
-    assert.deepEqual([...list.querySelectorAll('.message')], before, 'node identity preserved');
+    assert.ok([...list.querySelectorAll('.message')].length === before.length && [...list.querySelectorAll('.message')].every((node, i) => node === before[i]), 'node identity preserved');
 });
 
 test('only the changed message is rebuilt on a repaint', () => {
@@ -138,9 +138,9 @@ test('only the changed message is rebuilt on a repaint', () => {
     assert.equal(stats.reused, 3, 'other rows reused');
     assert.equal(createCalls, 1);
     const after = [...list.querySelectorAll('.message')];
-    assert.equal(after[0], before[0]);
-    assert.equal(after[1], before[1]);
-    assert.notEqual(after[2], before[2]);
-    assert.equal(after[3], before[3]);
+    assert.ok(after[0] === before[0]);
+    assert.ok(after[1] === before[1]);
+    assert.ok(after[2] !== before[2]);
+    assert.ok(after[3] === before[3]);
     assert.match(after[2].textContent, /edited body/);
 });

@@ -5,6 +5,7 @@
 /* ==================== Settings Card ==================== */
 .settings-card {
     background: var(--bg-secondary);
+    border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     padding: var(--space-lg);
     margin-bottom: 20px;
@@ -78,8 +79,15 @@
     background: var(--bg-hover);
 }
 
+/* `.account-card` clips its contents, and the username / email / user id in
+   `.detail-row span` are user-controlled — a pasted token or long email can be
+   one unbroken word. Without `min-width: 0` these two flex children keep their
+   min-content width, so the row widened past the card and the value tail (and
+   action button) were clipped at ~320px (WCAG 1.4.10). Let them shrink so the
+   single-line ellipsis engages; short values are laid out exactly as before. */
 .account-details {
     flex: 1;
+    min-width: 0;
 }
 
 .detail-row {
@@ -102,6 +110,7 @@
 
 .detail-row span {
     flex: 1;
+    min-width: 0;
     color: var(--text-primary);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -205,7 +214,7 @@
     align-items: center;
     justify-content: center;
     gap: 12px;
-    padding: 12px 16px;
+    padding: var(--space-3) var(--space-4);
     border-radius: var(--sq-sm);
     corner-shape: var(--corner-smoothing);
     font-weight: 500;
@@ -289,8 +298,11 @@
     font-size: var(--text-xs);
     font-family: var(--font-mono);
     border-radius: var(--radius);
-    opacity: 0.7;
-    transition: opacity 0.2s ease;
+
+    /* --text-muted already clears AA on --bg-tertiary in every dark theme
+       (5.14-6.41:1). Compositing the whole badge at 0.7 dragged the label
+       down to 3.01-3.75:1; keep the token at full opacity instead. */
+    transition: opacity var(--transition);
     z-index: 10;
 }
 
@@ -313,21 +325,56 @@
     border: 1px solid var(--accent);
 }
 
+/* Active Sessions and Known Devices rows carry user-controlled device names
+   (`row.deviceName` / user-renamed device labels). `.session-info` is `flex: 1`
+   with the default `min-width: auto`, so an unbroken long name kept its full
+   min-content width and shoved the Revoke / Rename / Forget buttons past the
+   settings card, clipping the value at narrow widths (WCAG 1.4.10). Let the
+   details column shrink and give the name and its two metadata lines an
+   ellipsis / wrap opportunity; short names keep their exact current layout.
+   Geometry only -- no colour or token is changed. */
 .session-info {
     flex: 1;
+    min-width: 0;
 }
 
 .session-device {
     font-weight: 500;
     color: var(--text-primary);
     margin-bottom: 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+
+/* Known-devices `(trusted)` marker. devices.js emits this span inside
+   `.session-device`, which paints the name in --text-primary at 500 weight
+   with nowrap/ellipsis. With no rule of its own the "(trusted)" marker read
+   as part of the device name instead of a distinct status. Give it a quiet
+   themed pill with real spacing, matching the other settings badges.
+   Geometry + theme tokens only -- no hard-coded colour. */
+.device-trusted {
+    display: inline-block;
+    margin-left: var(--space-xs);
+    padding: 1px 6px;
+    border-radius: var(--radius-sm);
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-normal);
+    line-height: var(--leading-tight);
+    vertical-align: middle;
+    white-space: nowrap;
 }
 
 .session-details {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-md);
     font-size: var(--text-xs);
     color: var(--text-muted);
+    min-width: 0;
 }
 
 /* ==================== Connection Status ==================== */
@@ -346,6 +393,7 @@
     height: 12px;
     border-radius: 50%;
     flex-shrink: 0;
+    position: relative;
 }
 
 .status-indicator.online {
@@ -362,6 +410,25 @@
     background: var(--warning);
     animation: pulse 1s infinite;
 }
+
+/* Reduced motion: cancel the checking pulse locally. The dot keeps its
+   themed amber fill; only the looping opacity animation is suppressed. */
+@media (prefers-reduced-motion: reduce) {
+    .status-indicator.checking {
+        animation: none !important;
+    }
+}
+
+/* Reduced motion: the auth-card slide/fade is a one-shot decorative entrance;
+   the form is fully usable the moment it renders. Cancel it locally just like
+   the sibling checking-pulse guard below, so the card appears at rest at once.
+   No paint or geometry property is changed. */
+@media (prefers-reduced-motion: reduce) {
+    .auth-card {
+        animation: none !important;
+    }
+}
+
 
 /* ==================== Server Invite Preview ==================== */
 .server-invite-preview {
@@ -401,4 +468,125 @@
 .server-invite-preview .server-members {
     font-size: 0.8125rem;
     color: var(--text-muted);
+}
+
+/* ==================== Onboarding preset-card info ==================== */
+
+/* loadOnboardingPresets() in server-settings-data.js wraps each preset's name
+   and blurb in `.feature-preset-info`, while the onboarding-grid render path
+   uses `.feature-preset-name` / `.feature-preset-desc`. The info wrapper had no
+   CSS rule anywhere in the committed cascade, so its <h4>/<p> fell back to UA
+   defaults and the preset name/blurb ran together with body text instead of
+   matching the compact, token-styled sibling cards. Give it the same themed
+   type scale and a shrinkable column; tokens only, no hard-coded colour. */
+.feature-preset-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.feature-preset-info h4 {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 0;
+}
+
+.feature-preset-info p {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    margin: 0;
+}
+
+/* Federated member rows in join.js paint `.status-indicator <presence>` with
+   online / idle / dnd / invisible / offline. Only online, offline and checking
+   had rules here, so an idle, dnd or invisible remote user rendered the bare
+   12px circle with no fill. Mirror the same presence ink the members sidebar
+   uses for `.presence-dot`; theme tokens only, no hard-coded colour. */
+.status-indicator.idle {
+    background: var(--warning);
+}
+
+.status-indicator.dnd {
+    background: var(--error);
+}
+
+.status-indicator.invisible {
+    background: var(--text-muted);
+}
+
+/* WCAG 1.4.1 - the federated rows in join.js paint presence as a bare
+   `.status-indicator <state>` dot on the remote member's avatar with no
+   adjacent status text or label, and the settings connection dot carries
+   its text separately, so in the join rows (and for the dot itself) colour
+   was the only cue: green/yellow/red/grey circles. `checking` even shared
+   idle's warning fill and was distinct only by its pulse, which the
+   reduced-motion guard above cancels. Overlay a surface-coloured glyph on
+   the fill for each non-online state, mirroring `.presence-dot` in
+   avatars.css (same 12px dot); --bg-secondary is the surface token the
+   sibling presence cut-outs already use. The author fills above are
+   untouched - this only adds shape, and the forced-colors block below
+   keeps its system-colour mapping. */
+.status-indicator::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: transparent;
+}
+
+/* Idle: a crescent notch cut from the upper-left of the fill. */
+.status-indicator.idle::after {
+    inset: 1px 3px 3px 1px;
+    background: var(--bg-secondary);
+}
+
+/* Do not disturb: a horizontal bar, the universal "busy" mark. */
+.status-indicator.dnd::after {
+    inset: 3px 0;
+    border-radius: 0;
+    background: var(--bg-secondary);
+}
+
+/* Checking: the left half is cut away, leaving a half-disc - distinct from
+   idle's crescent even at rest when the pulse is cancelled. */
+.status-indicator.checking::after {
+    inset: 0 50% 0 0;
+    border-radius: 50% 0 0 50%;
+    background: var(--bg-secondary);
+}
+
+/* Offline / invisible: a hollow ring instead of a solid disc. */
+.status-indicator.offline::after {
+    background: var(--bg-secondary);
+    box-shadow: inset 0 0 0 2px var(--error);
+}
+
+.status-indicator.invisible::after {
+    background: var(--bg-secondary);
+    box-shadow: inset 0 0 0 2px var(--text-muted);
+}
+
+/* Windows High Contrast / `forced-colors: active`: federated presence rows in
+   join.js and the settings connection dot mark their state only with an author
+   background (`--success` / `--warning` / `--error` / `--text-muted`) and a
+   box-shadow. forced-colors collapses author backgrounds to the system Canvas
+   colour and drops shadows, so every state renders as the same plain dot and
+   presence is lost. Map each state to the distinct system colours already used
+   by the sibling presence indicators and give the dot a CanvasText edge so it
+   stays visible; normal theming is untouched. */
+@media (forced-colors: active) {
+    .status-indicator {
+        border: 1px solid CanvasText;
+        background: Canvas;
+    }
+
+    .status-indicator.online { background: Highlight; }
+    .status-indicator.idle { background: LinkText; }
+    .status-indicator.dnd { background: ButtonText; }
+    .status-indicator.checking { background: CanvasText; }
+
+    .status-indicator.offline,
+    .status-indicator.invisible { background: GrayText; }
 }

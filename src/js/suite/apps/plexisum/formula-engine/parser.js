@@ -244,13 +244,35 @@ class Parser {
     }
 }
 
+// Cell-reference matching sits on the hot evaluation path: parseCellRef() runs
+// once per CELL_REF node, twice per range endpoint, and once per ref in the
+// persistent-fingerprint walk. A regex literal compiles a fresh RegExp on
+// every call, so the flag-less (stateless) pattern is built lazily once and
+// shared. Pure constant, keyed on nothing -- no cell/user state is captured.
+let _cellRefRegex = null;
+export const cellRefRegexStats = { builds: 0 };
+
+export function getCellRefRegex() {
+    if (_cellRefRegex === null) {
+        _cellRefRegex = /^(?:(?:'([^']*)'|([A-Za-z_][A-Za-z0-9_]*))!)?(\$?[A-Za-z]+)\$?(\d+)$/;
+        cellRefRegexStats.builds += 1;
+    }
+    return _cellRefRegex;
+}
+
+/** Diagnostics/maintenance seam: drop the cached regex and reset its counter. */
+export function clearCellRefRegex() {
+    _cellRefRegex = null;
+    cellRefRegexStats.builds = 0;
+}
+
 // Cell reference parser
 export function parseCellRef(text, namedRanges = null, _seen = null) {
     // Try to parse as cell reference (e.g., A1, Sheet1!A1, 'Sheet 1'!A1).
     // The sheet prefix is optional but MUST be followed by '!'; without the
     // bang, all leading letters belong to the column (so A1 is a plain cell
     // and AA10 is column AA, never sheet A + column A10).
-    const cellRefRegex = /^(?:(?:'([^']*)'|([A-Za-z_][A-Za-z0-9_]*))!)?(\$?[A-Za-z]+)\$?(\d+)$/;
+    const cellRefRegex = getCellRefRegex();
     const match = text.match(cellRefRegex);
 
     if (match) {

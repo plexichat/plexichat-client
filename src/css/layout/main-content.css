@@ -15,9 +15,22 @@
 .messages-container {
     flex: 1;
     overflow-y: auto;
+
+    /* The global 6px scrollbar (utilities/effects.css) otherwise draws over
+       the rightmost message content on overlay-scrollbar platforms, and its
+       appearance on the first overflowing message shifts every row by 6px.
+       Reserve the gutter up front so neither happens. */
+    scrollbar-gutter: stable;
     padding: var(--space-md) 0 var(--space-sm);
     position: relative;
     scroll-behavior: smooth;
+}
+
+/* Reduced-motion users must not get animated scrolling into the message list. */
+@media (prefers-reduced-motion: reduce) {
+    .messages-container {
+        scroll-behavior: auto;
+    }
 }
 
 /* ==================== Welcome Screen ==================== */
@@ -147,7 +160,11 @@
     display: block;
 }
 
+/* Align inline Phosphor icons in PlexiSuite section headings with their labels. */
 .settings-section h2 {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
     font-size: var(--text-xl);
     margin-bottom: var(--space-lg);
 }
@@ -190,9 +207,15 @@
     opacity: 0.6;
 }
 
+/* The boot skeleton is swapped for real `.channel-item` rows. Those rows are
+   35px tall (14px text at the 1.5 body line-height plus 7px vertical padding)
+   and carry a 1px vertical margin, while the placeholder was 36px tall with
+   4px margins. Five placeholders therefore reserved ~20px more than the list
+   they replaced and the sidebar jumped when channels arrived. Mirror the final
+   row box so the loading -> content swap is layout-neutral. */
 .skeleton-channel-row {
-    height: 36px;
-    margin: 4px 8px;
+    height: 35px;
+    margin: 1px 4px;
     border-radius: var(--radius);
 }
 
@@ -287,6 +310,26 @@
     font-size: var(--text-sm);
 }
 
+/* The bootstrap-failure alert reuses .empty-state for layout, but its
+   modifier class had no rule anywhere in the cascade: the "could not finish
+   loading" <h2> escaped the `.empty-state strong, .empty-state h3` heading rule
+   and inherited the muted empty-state ink, so a hard failure read like an
+   ordinary "nothing here" state with no error affordance. Give it themed error
+   ink and a quiet, token-backed error surface. Tokens only; the shared
+   empty-state layout and button styling stay untouched. */
+.app-bootstrap-error {
+    border: 1px solid color-mix(in srgb, var(--error) 30%, var(--border));
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--error) 6%, transparent);
+}
+
+.app-bootstrap-error h2 {
+    margin: 0;
+    color: var(--error);
+    font-size: var(--text-base);
+    font-weight: 600;
+}
+
 /* ==================== Loading State ==================== */
 .loading {
     display: flex;
@@ -316,4 +359,67 @@
     padding: 60px 20px;
     color: var(--text-muted);
     font-size: var(--text-sm);
+}
+
+/* ==================== Timed-out composer state ==================== */
+
+/* updateMessageInputStatus() (src/js/modules/servers/parts/server-channels-menus.js)
+   disables the message input, adds .timed-out to #message-input-container and
+   inserts a bare <div class="timeout-notice"> immediately before the input.
+   The container is a flex row (components/inputs.css), so with no CSS rule
+   anywhere in the tree the notice became an unstyled inline flex item beside
+   the disabled input — default body ink, no warning treatment, no separation —
+   and .timed-out had no visible effect at all. Lay the notice out as a
+   full-width banner above the composer and give the container a warning rail.
+   Every colour and space comes from a themed token so all palettes stay
+   readable; the edit-mode rail (.editing-mode) is left untouched. */
+.message-input-container.timed-out {
+    border-top: none;
+    box-shadow: inset 0 2px 0 color-mix(in srgb, var(--warning) 70%, transparent);
+}
+
+.message-input-container.timed-out .timeout-notice {
+    flex: 1 1 100%;
+    order: -1;
+    display: block;
+    width: 100%;
+    margin: 0 0 var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border));
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--warning) 10%, var(--bg-secondary));
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+}
+
+/* src/js/app/init.js seeds the pre-load empty state with a `.welcome-icon`
+   sparkle glyph while the static welcome screen uses `.welcome-logo`. That
+   class had no CSS rule anywhere in the committed cascade, so the warm-up
+   glyph rendered bare instead of as the themed accent badge. */
+.welcome-icon {
+    width: var(--space-12);
+    height: var(--space-12);
+    border-radius: var(--radius-xl);
+    display: grid;
+    place-items: center;
+    margin-bottom: var(--space-md);
+    font-size: var(--text-2xl);
+    color: var(--accent-ink);
+    background: rgb(var(--accent-rgb), 0.12);
+    box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb), 0.16);
+}
+
+/* ==================== Composer editing state (live class) ==================== */
+
+/* messages.js:startEditMessage() adds the `.editing` state class to
+   #message-form (the composer mounted inside the chat main content), and
+   server-channels-menus.js/messages.js remove it on teardown. The committed
+   cascade carried an accent rail on `.message-input-container.editing-mode`,
+   but no JS in the tree ever applies that class, so the live editing state had
+   no composer-level affordance of its own. Put the rail on the element that
+   actually receives the class. Accent ink comes from the theme token so every
+   palette stays readable; the edit indicator and its buttons are untouched. */
+#message-form.editing {
+    box-shadow: inset 0 2px 0 rgb(var(--accent-rgb), 0.5);
 }

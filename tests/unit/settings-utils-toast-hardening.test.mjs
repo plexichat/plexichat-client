@@ -92,3 +92,51 @@ test('expired toasts stop counting toward the cap over a long session', () => {
     assert.equal(container().children.length, 8, 'a fresh batch is not throttled by stale entries');
     assert.equal(container().lastElementChild.textContent, 'second 7');
 });
+
+
+// --- Manual dismissal (WCAG 2.1.1 keyboard + 2.2.1 timing) ---
+function escapeKey() {
+    const event = new window.Event('keydown', { bubbles: true });
+    Object.defineProperty(event, 'key', { value: 'Escape' });
+    return event;
+}
+
+test('close button is labelled, preserves the announcement and clears the error timer', () => {
+    showToast('dismiss me', 'error');
+    const toast = lastToast();
+    const close = toast.querySelector('button[aria-label="Dismiss notification"]');
+    assert.ok(close);
+    assert.equal(close.type, 'button');
+    assert.equal(toast.textContent, 'dismiss me');
+    assert.equal(toast.getAttribute('role'), 'status');
+    assert.equal(toast.getAttribute('aria-live'), 'assertive');
+    close.click();
+    mock.timers.tick(300);
+    assert.equal(container().children.length, 0);
+    mock.timers.tick(9000);
+    assert.equal(container().children.length, 0, 'no late resurrection');
+});
+
+test('Escape removes the newest toast only and leaves focus untouched', () => {
+    showToast('older');
+    showToast('newer');
+    const before = document.activeElement;
+    document.dispatchEvent(escapeKey());
+    mock.timers.tick(300);
+    assert.equal(container().children.length, 1);
+    assert.equal(container().lastElementChild.textContent, 'older');
+    assert.ok(document.activeElement === before);
+});
+
+test('Escape waits for an open modal to close first', () => {
+    showToast('behind modal');
+    const modal = document.createElement('div');
+    modal.className = 'modal';
+    document.body.appendChild(modal);
+    document.dispatchEvent(escapeKey());
+    assert.equal(container().children.length, 1, 'modal owns Escape');
+    modal.remove();
+    document.dispatchEvent(escapeKey());
+    mock.timers.tick(300);
+    assert.equal(container().children.length, 0);
+});

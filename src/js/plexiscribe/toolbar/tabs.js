@@ -21,7 +21,7 @@ export function buildHomeTab(container, _editor) {
         createElement("button", { className: "ribbon-btn", dataset: { action: "undo" }, title: "Undo", innerHTML: '<i class="ph ph-arrow-counter-clockwise"></i><span>Undo</span>' }),
         createElement("button", { className: "ribbon-btn", dataset: { action: "redo" }, title: "Redo", innerHTML: '<i class="ph ph-arrow-clockwise"></i><span>Redo</span>' }),
         createElement("button", { className: "ribbon-btn", dataset: { action: "paste" }, title: "Paste", innerHTML: '<i class="ph ph-clipboard"></i><span>Paste</span>' }),
-        createElement("button", { className: "ribbon-btn ribbon-btn-icon", dataset: { action: "format-painter" }, title: "Format Painter", innerHTML: '<i class="ph ph-paint-brush"></i>' }),
+        createElement("button", { className: "ribbon-btn ribbon-btn-icon", dataset: { action: "format-painter" }, title: "Format Painter", "aria-pressed": "false", innerHTML: '<i class="ph ph-paint-brush"></i>' }),
         createElement("button", { className: "ribbon-btn ribbon-btn-icon", dataset: { action: "clear-format" }, title: "Clear All Formatting", innerHTML: '<i class="ph ph-text-t-slash"></i>' }),
         createElement("button", { className: "ribbon-btn", dataset: { action: "find" }, title: "Find (Ctrl+F)", innerHTML: '<i class="ph ph-magnifying-glass"></i><span>Find</span>' }),
         createElement("button", { className: "ribbon-btn", dataset: { action: "replace" }, title: "Replace (Ctrl+H)", innerHTML: '<i class="ph ph-arrows-left-right"></i><span>Replace</span>' }),

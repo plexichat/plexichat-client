@@ -79,7 +79,13 @@ test.describe('PlexiSum mobile workspace', () => {
                 expect(session.status).toBe(200);
 
                 await page.goto('/app.html#app=plexisum&workbook=workbook-1');
-                await expect(page.locator('.plexisuite-domain-workspace')).toContainText('Revenue model');
+                // App boot, not a settled assertion: the workspace shell only
+                // exists once the app has mounted and routed to the workbook, so
+                // this waits on the default 5s expect window while the Univer
+                // waits right below it already allow 45s. Under load the shell
+                // arrived after 5s and this line redded the test before any of
+                // its own budgets were consulted.
+                await expect(page.locator('.plexisuite-domain-workspace')).toContainText('Revenue model', { timeout: 45000 });
 
                 // Univer engages (lazy chunk) and the sheet canvas attaches.
                 await expect(page.locator('.plexisum-univer-host')).toBeVisible({ timeout: 45000 });

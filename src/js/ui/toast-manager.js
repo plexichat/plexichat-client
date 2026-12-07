@@ -5,6 +5,7 @@
  * cleared on manual dismiss, on action click and on manager destruction, so no
  * timer outlives its toast. Newest toasts appear last; the stack is capped.
  */
+import { attachDismissControl, unregisterDismissibleToast } from './toast-dismiss.js';
 
 /**
  * @param {object} [options]
@@ -41,6 +42,7 @@ export function createToastManager(options = {}) {
         const entry = toasts.get(id);
         if (!entry) return false;
         toasts.delete(id);
+        unregisterDismissibleToast(entry.element);
         if (entry.timer !== null) clearTimeout(entry.timer);
         if (entry.cleanup) entry.cleanup();
         if (entry.element.parentNode) entry.element.parentNode.removeChild(entry.element);
@@ -56,7 +58,11 @@ export function createToastManager(options = {}) {
             duration = defaultMs,
         } = options;
         const id = ++nextId;
-        const isUrgent = type === 'error' || type === 'warning';
+        // Only errors interrupt screen-reader users. Warnings are advisory and
+        // stay polite/status, matching ui/toast.js, settings/utils.js and
+        // toast-center.js; an assertive warning pre-empts whatever the user is
+        // currently hearing for a routine, non-blocking message.
+        const isUrgent = type === 'error';
 
         const element = document.createElement('div');
         element.className = `toast pcx-toast pcx-toast--${type}`;
@@ -74,6 +80,11 @@ export function createToastManager(options = {}) {
             action.type = 'button';
             action.className = 'pcx-toast-action';
             action.textContent = actionLabel;
+            // UX-53: the visible label also sits inside the toast's live
+            // region, so give the control a stable explicit accessible name.
+            // Screen readers can then find Retry / Undo / View as a named
+            // button without depending on live-region text.
+            action.setAttribute('aria-label', String(actionLabel));
             const onClick = () => {
                 if (typeof onAction === 'function') onAction(id);
                 dismiss(id);
@@ -83,12 +94,55 @@ export function createToastManager(options = {}) {
             element.appendChild(action);
         }
 
+        attachDismissControl(element, () => dismiss(id));
+
         ensureRoot().appendChild(element);
 
-        let timer = null;
         const ms = Math.max(0, Number(duration) || 0);
-        if (ms > 0) timer = setTimeout(() => dismiss(id), ms);
-        toasts.set(id, { element, timer, cleanup });
+        const entry = { element, timer: null, cleanup };
+        // Pause the auto-dismiss clock while the toast is hovered or contains
+        // focus, matching ui/toast.js and toast-center.js. Without this the
+        // action toast vanished on a fixed timer even while a pointer user was
+        // reading it or a keyboard user was tabbing toward Undo / Retry, and
+        // the dismissal removed the focused node. Track the two sources
+        // separately so mouseleave does not resume the clock while focus is
+        // still inside (or vice versa); resume with a fresh full delay.
+        let focusInside = false;
+        let pointerInside = false;
+        const clearTimer = () => {
+            if (entry.timer !== null) clearTimeout(entry.timer);
+            entry.timer = null;
+        };
+        const scheduleTimer = () => {
+            clearTimer();
+            if (ms > 0) entry.timer = setTimeout(() => dismiss(id), ms);
+        };
+        const refreshPause = () => {
+            if (focusInside || pointerInside) clearTimer();
+            else scheduleTimer();
+        };
+        const onMouseEnter = () => { pointerInside = true; refreshPause(); };
+        const onMouseLeave = () => { pointerInside = false; refreshPause(); };
+        const onFocusIn = () => { focusInside = true; refreshPause(); };
+        const onFocusOut = (event) => {
+            if (event.relatedTarget && element.contains(event.relatedTarget)) return;
+            focusInside = false;
+            refreshPause();
+        };
+        element.addEventListener('mouseenter', onMouseEnter);
+        element.addEventListener('mouseleave', onMouseLeave);
+        element.addEventListener('focusin', onFocusIn);
+        element.addEventListener('focusout', onFocusOut);
+        const actionCleanup = cleanup;
+        entry.cleanup = () => {
+            if (actionCleanup) actionCleanup();
+            element.removeEventListener('mouseenter', onMouseEnter);
+            element.removeEventListener('mouseleave', onMouseLeave);
+            element.removeEventListener('focusin', onFocusIn);
+            element.removeEventListener('focusout', onFocusOut);
+        };
+        toasts.set(id, entry);
+        scheduleTimer();
 
         while (toasts.size > limit) {
             const oldest = toasts.keys().next().value;

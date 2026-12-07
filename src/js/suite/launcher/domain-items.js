@@ -341,7 +341,14 @@ export function renderDomainItems(appId, items, hasMore = false, page = 0) {
     // Bound how many cards a single render mounts. Page controls and an
     // IntersectionObserver sentinel expose the remaining items incrementally.
     const paged = paginate(sorted, page);
-    for (const item of paged.items) host.appendChild(renderDomainCard(item, appId));
+    paged.items.forEach((item, offset) => {
+const card = renderDomainCard(item, appId);
+if (card.getAttribute && card.getAttribute('role') === 'option') {
+card.setAttribute('aria-setsize', String(paged.total));
+card.setAttribute('aria-posinset', String(paged.start + offset + 1));
+}
+host.appendChild(card);
+});
     if (paged.pageCount > 1) {
         host.appendChild(renderPagination({
             page: paged.page,
@@ -408,6 +415,10 @@ export function renderDomainCard(item, appId) {
 
     if (appId === 'plexistash') {
         const itemId = String(item.id);
+        // Cards are options of the file manager's role=listbox. Expose the
+        // role so the selection state synced in updateStashSelectionUi is a
+        // valid, announceable aria-selected on an option.
+        card.setAttribute('role', 'option');
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
         checkbox.className = 'plexistash-select';
@@ -791,6 +802,9 @@ export function renderArtifactDomainView(appId, items, query, hasMore = false, o
         // cards is mounted, bracketed by spacers that preserve scroll height.
         const viewport = document.createElement('div');
         viewport.className = 'plexisuite-artifact-viewport';
+        viewport.setAttribute('tabindex', '0');
+        viewport.setAttribute('role', 'region');
+        viewport.setAttribute('aria-label', 'Artifact documents');
         list.appendChild(viewport);
         const estimatedColumns = Math.max(1, Math.floor((viewport.clientWidth || 900) / 220));
         mountVirtualList(viewport, items, (item) => renderArtifactDomainCard(item, appId), {

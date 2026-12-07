@@ -40,20 +40,20 @@ test('picker navigation moves with arrows, wraps and supports Home/End', () => {
     assert.equal(nav.getItems().length, 3);
 
     nav.focusFirst();
-    assert.equal(window.document.activeElement, nav.getItems()[0]);
+    assert.ok(window.document.activeElement === nav.getItems()[0]);
     assert.equal(nav.handleKeydown(key(window, 'ArrowDown')), true);
-    assert.equal(window.document.activeElement, nav.getItems()[1]);
+    assert.ok(window.document.activeElement === nav.getItems()[1]);
     nav.handleKeydown(key(window, 'ArrowDown'));
-    assert.equal(window.document.activeElement, nav.getItems()[2], 'wraps to footer');
+    assert.ok(window.document.activeElement === nav.getItems()[2], 'wraps to footer');
     nav.handleKeydown(key(window, 'ArrowDown'));
-    assert.equal(window.document.activeElement, nav.getItems()[0]);
+    assert.ok(window.document.activeElement === nav.getItems()[0]);
 
     nav.handleKeydown(key(window, 'End'));
-    assert.equal(window.document.activeElement, nav.getItems()[2]);
+    assert.ok(window.document.activeElement === nav.getItems()[2]);
     nav.handleKeydown(key(window, 'Home'));
-    assert.equal(window.document.activeElement, nav.getItems()[0]);
+    assert.ok(window.document.activeElement === nav.getItems()[0]);
     nav.handleKeydown(key(window, 'ArrowUp'));
-    assert.equal(window.document.activeElement, nav.getItems()[2]);
+    assert.ok(window.document.activeElement === nav.getItems()[2]);
 });
 
 test('picker navigation leaves Tab native and refreshes after content changes', () => {
@@ -70,7 +70,7 @@ test('picker navigation leaves Tab native and refreshes after content changes', 
     assert.equal(nav.getItems().length, 4);
     nav.focusFirst();
     nav.handleKeydown(key(window, 'End'));
-    assert.equal(window.document.activeElement, extra);
+    assert.ok(window.document.activeElement === extra);
 });
 
 test('createPickerNavigation tolerates a missing picker', () => {

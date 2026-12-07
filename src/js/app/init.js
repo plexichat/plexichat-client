@@ -4,6 +4,7 @@
 import {
     parseSuiteHash,
 } from '../suite/shared/navigation.js';
+import { flagFieldError, clearFieldError } from './form-field-errors.js';
 import { showProvisionalLicenseBanner } from './bootstrap.js';
 import { setupEventListeners } from '../app.js';
 import { reconcileUserScopedCache } from './lifecycle.js';
@@ -120,7 +121,13 @@ export async function init() {
   const membersList = document.getElementById('members-list');
   const messagesList = document.getElementById('messages-list');
 
-  if (channelList) channelList.innerHTML = window.renderSkeletonChannels(5);
+  // The channel shimmer is purely visual: mark the shared list busy so
+  // assistive tech knows the initial channel load is in flight. The flag is
+  // released by renderChannelList() once real channel rows replace the shimmer.
+  if (channelList) {
+    channelList.setAttribute('aria-busy', 'true');
+    channelList.innerHTML = window.renderSkeletonChannels(5);
+  }
   if (membersList) membersList.innerHTML = window.renderSkeletonMembers(8);
   if (messagesList) messagesList.innerHTML = `<div class="welcome-screen"><div class="welcome-icon"><i class="ph ph-sparkle"></i></div><h2>Welcome to Plexichat</h2><p>Pick up a DM, create a server, or invite friends to start chatting.</p></div>`;
   // Don't replace user-panel with skeleton — it destroys the child elements
@@ -168,6 +175,43 @@ export async function init() {
   const pollOptionsList = document.getElementById("poll-options");
   const pollAddOptionBtn = document.getElementById("poll-add-option-btn");
   const pollError = document.getElementById("create-poll-error");
+  const POLL_ERROR_ID = pollError?.id || "create-poll-error";
+
+  // Poll option inputs are created at runtime, so a placeholder alone is not
+  // an accessible name (WCAG 4.1.2). Build every option input through one
+  // helper so both the starter rows and newly added rows get the same
+  // programmatic name, kept in sync with the visible "Option N" hint.
+  const createPollOptionInput = (currentCount) => {
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "form-input poll-option-input";
+    input.maxLength = 120;
+    input.placeholder = `Option ${currentCount + 1}`;
+    input.setAttribute("aria-label", `Poll option ${currentCount + 1}`);
+    return input;
+  };
+
+  // The inline error was announced (role=alert) but never tied to the control
+  // that failed: no aria-invalid, no aria-describedby and focus stayed on the
+  // submit button. Route each failure through the shared field-error helper so
+  // the offending control is flagged, described and focused, and clears on
+  // correction. Toast/form copy and the live-region semantics are unchanged.
+  const clearPollFieldErrors = () => {
+    clearFieldError("poll-question", POLL_ERROR_ID);
+    clearFieldError("poll-duration", POLL_ERROR_ID);
+    pollOptionsList?.querySelectorAll(".poll-option-input").forEach((input, index) => {
+      if (!input.id) input.id = `poll-option-${index}`;
+      clearFieldError(input.id, POLL_ERROR_ID);
+    });
+    if (pollAddOptionBtn?.id) clearFieldError(pollAddOptionBtn.id, POLL_ERROR_ID);
+  };
+
+  const flagPollOptionsError = (message) => {
+    const first = pollOptionsList?.querySelector(".poll-option-input") || pollAddOptionBtn;
+    if (!first) return;
+    if (!first.id) first.id = "poll-option-0";
+    flagFieldError(first.id, POLL_ERROR_ID, message);
+  };
 
   const addPollOptionRow = () => {
     if (!pollOptionsList) return;
@@ -180,22 +224,21 @@ export async function init() {
     }
     const row = document.createElement("div");
     row.className = "poll-option-row";
-    const input = document.createElement("input");
-    input.type = "text";
-    input.className = "form-input poll-option-input";
-    input.maxLength = 120;
-    input.placeholder = `Option ${currentCount + 1}`;
+    const input = createPollOptionInput(currentCount);
     const removeBtn = document.createElement("button");
     removeBtn.type = "button";
     removeBtn.className = "icon-btn poll-option-remove";
+    removeBtn.setAttribute("aria-label", "Remove poll option");
     removeBtn.innerHTML = "&times;";
     removeBtn.addEventListener("click", () => {
       row.remove();
       const rows = pollOptionsList.querySelectorAll(".poll-option-row");
       rows.forEach((r, idx) => {
         const inputEl = r.querySelector("input");
-        if (inputEl && !inputEl.value)
+        if (inputEl && !inputEl.value) {
           inputEl.placeholder = `Option ${idx + 1}`;
+          inputEl.setAttribute("aria-label", `Poll option ${idx + 1}`);
+        }
       });
     });
     row.appendChild(input);
@@ -217,7 +260,7 @@ export async function init() {
       return;
     }
 
-    if (pollError) pollError.textContent = "";
+    clearPollFieldErrors();
     const message = document.getElementById("poll-message")?.value.trim() || "";
     const question =
       document.getElementById("poll-question")?.value.trim() || "";
@@ -235,10 +278,12 @@ export async function init() {
 
     if (!question) {
       if (pollError) pollError.textContent = "Question is required";
+      flagFieldError("poll-question", POLL_ERROR_ID, "Question is required");
       return;
     }
     if (options.length < 2) {
       if (pollError) pollError.textContent = "Add at least 2 options";
+      flagPollOptionsError("Add at least 2 options");
       return;
     }
 
@@ -248,6 +293,7 @@ export async function init() {
       if (!Number.isInteger(parsed) || parsed < 1 || parsed > 168) {
         if (pollError)
           pollError.textContent = "Duration must be between 1 and 168 hours";
+        flagFieldError("poll-duration", POLL_ERROR_ID, "Duration must be between 1 and 168 hours");
         return;
       }
       durationHours = parsed;
@@ -281,6 +327,10 @@ export async function init() {
 
   // These can happen in background
   const relationshipsPromise = window.loadRelationships();
+  const channelShortcutsPromise =
+    typeof window.loadChannelBookmarks === "function"
+      ? window.loadChannelBookmarks()
+      : Promise.resolve();
   const settingsPromise =
     typeof loadCloudSettings === "function"
       ? loadCloudSettings()
@@ -317,6 +367,7 @@ export async function init() {
     relationshipsPromise,
     settingsPromise,
     routingPromise,
+    channelShortcutsPromise,
   ]).then((results) => {
     const routingResult = results[2];
     if (routingResult.status === "rejected") {

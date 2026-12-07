@@ -130,6 +130,96 @@ export function createPreviewTransformer(target, options = {}) {
     };
 }
 
+/**
+ * Accessible label for one gallery thumbnail. Assistive tech announces the
+ * position together with the total ("Image 2 of 5") instead of a bare ordinal.
+ */
+export function thumbnailLabel(index, total) {
+    const count = Math.max(0, Math.floor(Number(total) || 0));
+    const i = Math.floor(Number(index) || 0);
+    if (count < 1 || i < 1 || i > count) return '';
+    return `Image ${i} of ${count}`;
+}
+
+/**
+ * Build the gallery thumbnail strip. Each thumbnail is a real focusable
+ * <button> with an accessible name, an exposed selected state and a roving
+ * tabindex; Arrow/Home/End move between thumbnails and report the absolute
+ * position through onSelect. Scalar/attribute driven so it is plain-stub
+ * testable without a DOM implementation.
+ *
+ * @param {{total?: number, selected?: number, onSelect?: Function}} [options]
+ * @returns {{element: HTMLElement, buttons: HTMLButtonElement[], selected: number,
+ *   setSelected: (index: number) => void}}
+ */
+export function createThumbnailStrip({ total = 0, selected = 1, onSelect } = {}) {
+    const strip = document.createElement('div');
+    strip.className = 'plexistash-preview-thumbstrip';
+    strip.setAttribute('role', 'tablist');
+    strip.setAttribute('aria-label', 'Image gallery');
+
+    const count = Math.max(0, Math.floor(Number(total) || 0));
+    const initial = Math.floor(Number(selected) || 0);
+    let current = count > 0 ? Math.min(count, Math.max(1, initial || 1)) : 0;
+    const buttons = [];
+
+    function sync() {
+        buttons.forEach((btn, idx) => {
+            const isSelected = idx + 1 === current;
+            btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+            btn.setAttribute('tabindex', isSelected ? '0' : '-1');
+            btn.classList.toggle('is-selected', isSelected);
+        });
+    }
+
+    function goTo(index, options = {}) {
+        if (count < 1) return;
+        current = Math.min(count, Math.max(1, Math.floor(Number(index) || 0) || 1));
+        sync();
+        if (options.focus && buttons[current - 1] && buttons[current - 1].focus) {
+            buttons[current - 1].focus();
+        }
+        if (typeof onSelect === 'function') onSelect(current);
+    }
+
+    for (let i = 1; i <= count; i += 1) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'plexistash-preview-thumb';
+        btn.setAttribute('role', 'tab');
+        btn.setAttribute('aria-label', thumbnailLabel(i, count));
+        btn.dataset.index = String(i);
+        const glyph = document.createElement('i');
+        glyph.className = 'ph ph-image';
+        glyph.setAttribute('aria-hidden', 'true');
+        btn.appendChild(glyph);
+        btn.addEventListener('click', () => goTo(i));
+        btn.addEventListener('keydown', (event) => {
+            if (!event) return;
+            let next;
+            switch (event.key) {
+                case 'ArrowRight': next = i % count + 1; break;
+                case 'ArrowLeft': next = (i - 2 + count) % count + 1; break;
+                case 'Home': next = 1; break;
+                case 'End': next = count; break;
+                default: return;
+            }
+            if (typeof event.preventDefault === 'function') event.preventDefault();
+            goTo(next, { focus: true });
+        });
+        buttons.push(btn);
+        strip.appendChild(btn);
+    }
+    sync();
+
+    return {
+        element: strip,
+        buttons,
+        get selected() { return current; },
+        setSelected(index) { goTo(index); },
+    };
+}
+
 function controlButton(iconName, label, onClick, extraClass = '', keyShortcut = '') {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -152,8 +242,9 @@ function controlButton(iconName, label, onClick, extraClass = '', keyShortcut = 
  *
  * @param {{onZoomIn?: Function, onZoomOut?: Function, onZoomReset?: Function,
  *   onRotateLeft?: Function, onRotateRight?: Function, onFullscreen?: Function,
- *   onPrevious?: Function, onNext?: Function}} [handlers]
- * @returns {{element: HTMLElement, setZoom: (value: number) => void,
+ *   onPrevious?: Function, onNext?: Function, onSelect?: Function}} [handlers]
+ * @returns {{element: HTMLElement, stripElement: HTMLElement,
+ *   setZoom: (value: number) => void,
  *   setNavigation: (index: number, total: number) => void}}
  */
 export function createPreviewControls(handlers = {}) {
@@ -171,6 +262,16 @@ export function createPreviewControls(handlers = {}) {
     nav.className = 'plexistash-preview-nav-readout';
     nav.setAttribute('aria-live', 'polite');
 
+    // Accessible gallery thumbnail strip. Kept outside the toolbar so the
+    // toolbar's button contract and keyboard shortcuts stay stable.
+    const stripHost = document.createElement('div');
+    stripHost.className = 'plexistash-preview-thumbstrip-host';
+
+    // Fullscreen is a toggle: its icon-only label cannot tell assistive tech
+    // whether the viewer is currently fullscreen, so expose the pressed state.
+    const fullscreenBtn = controlButton('arrows-out', 'Toggle fullscreen', () => handlers.onFullscreen?.(), 'plexistash-preview-ctrl-fullscreen', 'F');
+    fullscreenBtn.setAttribute('aria-pressed', 'false');
+
     bar.append(
         controlButton('magnifying-glass-minus', 'Zoom out', () => handlers.onZoomOut?.(), 'plexistash-preview-ctrl-zoomout', '-'),
         readout,
@@ -178,7 +279,7 @@ export function createPreviewControls(handlers = {}) {
         controlButton('arrows-counter-clockwise', 'Reset zoom and rotation', () => handlers.onZoomReset?.(), 'plexistash-preview-ctrl-reset', '0'),
         controlButton('arrow-counter-clockwise', 'Rotate left', () => handlers.onRotateLeft?.(), 'plexistash-preview-ctrl-rotleft', 'Q'),
         controlButton('arrow-clockwise', 'Rotate right', () => handlers.onRotateRight?.(), 'plexistash-preview-ctrl-rotright', 'E'),
-        controlButton('arrows-out', 'Toggle fullscreen', () => handlers.onFullscreen?.(), 'plexistash-preview-ctrl-fullscreen', 'F'),
+        fullscreenBtn,
         controlButton('caret-left', 'Previous file', () => handlers.onPrevious?.(), 'plexistash-preview-ctrl-prev', 'ArrowLeft'),
         nav,
         controlButton('caret-right', 'Next file', () => handlers.onNext?.(), 'plexistash-preview-ctrl-next', 'ArrowRight'),
@@ -186,17 +287,33 @@ export function createPreviewControls(handlers = {}) {
 
     return {
         element: bar,
+        stripElement: stripHost,
         setZoom(value) {
-            readout.textContent = `${Math.round(Number(value) * 100)}%`;
+            const zoomText = `${Math.round(Number(value) * 100)}%`;
+            // Both readouts are polite live regions that stay mounted for the
+            // life of the toolbar. Rewriting identical text re-announces it, so
+            // only touch the node when the painted value actually changes.
+            if (readout.textContent !== zoomText) readout.textContent = zoomText;
         },
         setNavigation(index, total) {
             const count = Math.max(0, Number(total) || 0);
             const position = Math.min(count, Math.max(1, Number(index) || 0));
-            nav.textContent = count > 0 ? `${position} / ${count}` : '';
+            const navText = count > 0 ? `${position} / ${count}` : '';
+            if (nav.textContent !== navText) nav.textContent = navText;
             const prev = bar.querySelector('.plexistash-preview-ctrl-prev');
             const next = bar.querySelector('.plexistash-preview-ctrl-next');
             if (prev) prev.disabled = count === 0 || position <= 1;
             if (next) next.disabled = count === 0 || position >= count;
+            // Keep the accessible thumbnail strip in lockstep with the readout.
+            while (stripHost.firstChild) stripHost.removeChild(stripHost.firstChild);
+            if (count > 0) {
+                const strip = createThumbnailStrip({
+                    total: count,
+                    selected: position,
+                    onSelect: (absolute) => handlers.onSelect?.(absolute),
+                });
+                stripHost.appendChild(strip.element);
+            }
         },
     };
 }

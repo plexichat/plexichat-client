@@ -3,6 +3,8 @@
  */
 
 import { bumpChannelStateVersion } from './modules/servers/channels-list-memo.js';
+import { slowmodeFieldValues } from './app/slowmode-validate.js';
+import { showConfirm } from './ui/confirm.js';
 
 // Gateway payload fields (`server_id`) are used as keys into the plain-object
 // maps below (AppState.channels). A hostile server_id equal to one of these
@@ -17,14 +19,127 @@ function isSafeChannelStateKey(value) {
         !UNSAFE_CHANNEL_STATE_KEYS.has(String(value));
 }
 
+// Closed duration set mirrored from the backend notification-settings
+// API (minutes; 0 = until unmuted). Anything else is rejected server-side.
+const CHANNEL_MUTE_DURATIONS = [
+    { minutes: 15, label: 'Mute channel for 15 minutes' },
+    { minutes: 60, label: 'Mute channel for 1 hour' },
+    { minutes: 480, label: 'Mute channel for 8 hours' },
+    { minutes: 1440, label: 'Mute channel for 24 hours' },
+    { minutes: 0, label: 'Mute channel until unmuted' },
+];
+
+/** Effective mute state for a channel object (server fields win). */
+function channelMuteState(channel) {
+    const mutedUntilRaw = channel?.notification_muted_until ?? channel?.muted_until ?? null;
+    const untilNum = Number(mutedUntilRaw);
+    const mutedUntil = Number.isFinite(untilNum) && untilNum > 0 ? untilNum : null;
+    if (typeof channel?.notification_muted === 'boolean') {
+        const muted = channel.notification_muted && (mutedUntil === null || mutedUntil > Date.now());
+        return { muted, mutedUntil: muted ? mutedUntil : null };
+    }
+    const manager = (typeof NotificationManager !== 'undefined' && NotificationManager)
+        || (typeof window !== 'undefined' ? window.NotificationManager : null);
+    if (manager && typeof manager.isChannelMuted === 'function') {
+        const muted = manager.isChannelMuted(channel.id);
+        const managerUntil = typeof manager.getChannelMutedUntil === 'function'
+            ? manager.getChannelMutedUntil(channel.id)
+            : null;
+        return { muted, mutedUntil: muted ? (managerUntil ?? mutedUntil) : null };
+    }
+    return { muted: false, mutedUntil: null };
+}
+
+async function setChannelMute(channel, muted, durationMinutes = 0) {
+    const body = muted
+        ? { muted: true, duration_minutes: durationMinutes }
+        : { muted: false };
+    let result;
+    try {
+        result = await PlexiAPI.request(
+            'PUT',
+            `/users/@me/notification-settings/channels/${encodeURIComponent(String(channel.id))}/mute`,
+            body,
+        );
+    } catch (err) {
+        console.warn('Failed to set channel mute:', err);
+        if (typeof showToast === 'function') window.showToast('Failed to update channel mute', 'error');
+        return false;
+    }
+    if (!result || result.error) {
+        const message = result?.error?.message || 'request failed';
+        if (typeof showToast === 'function') window.showToast('Failed to update channel mute: ' + message, 'error');
+        return false;
+    }
+
+    const effectiveMuted = typeof result.muted === 'boolean' ? result.muted : muted;
+    const effectiveUntil = result.muted_until ?? (muted ? null : null);
+
+    // Re-stamp the stored channel and repaint only the list (no reload).
+    channel.notification_muted = effectiveMuted;
+    channel.notification_muted_until = effectiveMuted ? effectiveUntil : null;
+    const serverId = channel.server_id || AppState.currentServer?.id;
+    if (serverId && AppState.channels?.[serverId]) {
+        const stored = AppState.channels[serverId].find(c => String(c.id) === String(channel.id));
+        if (stored && stored !== channel) {
+            stored.notification_muted = channel.notification_muted;
+            stored.notification_muted_until = channel.notification_muted_until;
+        }
+    }
+    const manager = (typeof NotificationManager !== 'undefined' && NotificationManager)
+        || (typeof window !== 'undefined' ? window.NotificationManager : null);
+    if (manager && typeof manager.syncChannelMute === 'function') {
+        manager.syncChannelMute(channel.id, effectiveMuted, effectiveUntil);
+    }
+    bumpChannelStateVersion();
+    if (serverId && typeof renderChannelList === 'function') {
+        renderChannelList(serverId);
+    }
+    if (typeof showToast === 'function') {
+        if (!effectiveMuted) {
+            window.showToast('Channel unmuted', 'success');
+        } else {
+            const duration = CHANNEL_MUTE_DURATIONS.find(d => d.minutes === durationMinutes);
+            window.showToast(duration ? duration.label : 'Channel muted', 'success');
+        }
+    }
+    return true;
+}
+
+function showChannelMuteDurations(e, channel) {
+    const items = CHANNEL_MUTE_DURATIONS.map((duration) => ({
+        label: duration.label,
+        action: `mute-channel-${duration.minutes}`,
+        handler: () => { void setChannelMute(channel, true, duration.minutes); },
+    }));
+    if (channelMuteState(channel).muted) {
+        items.push({ separator: true });
+        items.push({
+            label: 'Unmute channel',
+            action: 'unmute-channel',
+            handler: () => { void setChannelMute(channel, false, 0); },
+        });
+    }
+    ContextMenu.show(e.clientX, e.clientY, items);
+}
+
 function showChannelContextMenu(e, channel) {
     e.preventDefault();
     
     const unreadCount = AppState.unreadCounts[String(channel.id)] || 0;
+    const bookmarked = typeof window.isChannelBookmarked === 'function'
+        && window.isChannelBookmarked(channel.id);
     const items = [
         { label: 'Edit Channel', action: 'edit', handler: () => openEditChannelModal(channel) },
+        { label: 'Topic history', action: 'topic-history', icon: 'clock-counter-clockwise', handler: () => { window.openChannelTopicHistory?.(channel); } },
         { label: 'Create Invite', action: 'invite', handler: () => window.createChannelInvite(channel.id) },
         { label: 'Slowmode', action: 'slowmode', handler: () => { if (typeof window.showSlowmodeDialog === 'function') window.showSlowmodeDialog(channel.id); } },
+        {
+            label: bookmarked ? 'Remove channel shortcut' : 'Bookmark channel',
+            action: 'bookmark-channel',
+            icon: 'bookmark-simple',
+            handler: () => { void window.toggleChannelBookmark?.(channel); },
+        },
     ];
 
     if (unreadCount > 0) {
@@ -74,6 +189,19 @@ function showChannelContextMenu(e, channel) {
                 window.showTranscriptExportModal(channel.id);
             }
         }});
+    }
+
+    items.push({
+        label: 'Mute channel for…',
+        action: 'mute-channel',
+        handler: () => showChannelMuteDurations(e, channel),
+    });
+    if (channelMuteState(channel).muted) {
+        items.push({
+            label: 'Unmute channel',
+            action: 'unmute-channel',
+            handler: () => { void setChannelMute(channel, false, 0); },
+        });
     }
 
     items.push({ separator: true });
@@ -141,7 +269,15 @@ async function updateChannel(channelId, data) {
 }
 
 async function deleteChannel(channelId) {
-    if (!confirm('Are you sure you want to delete this channel? This action cannot be undone.')) return;
+    const confirmed = await showConfirm({
+        title: 'Delete channel',
+        message: 'Are you sure you want to delete this channel? This action cannot be undone.',
+        confirmLabel: 'Delete channel',
+        cancelLabel: 'Cancel',
+        destructive: true,
+        focusConfirm: true,
+    });
+    if (!confirmed) return;
     
     const result = await PlexiAPI.deleteChannel(channelId);
     if (result.error) {
@@ -173,6 +309,14 @@ async function createChannelInvite(channelId) {
         return;
     }
     
+    // The Invite modal is shared with the server-invite flow. Record this
+    // invite's own scope (and drop any earlier server scope) so changing
+    // Expires After / Max Uses regenerates the link shown here instead of a
+    // stale server invite.
+    AppState.currentInviteCode = result.code;
+    AppState.currentInviteServerId = null;
+    AppState.currentInviteChannelId = channelId;
+    
     const inviteLink = document.getElementById('invite-link');
     if (inviteLink) {
         inviteLink.value = `${window.location.origin}/invite/${result.code}`;
@@ -191,7 +335,12 @@ function openEditChannelModal(channel) {
     document.getElementById('channel-type').value = channel.channel_type;
     document.getElementById('channel-type').disabled = true;
     document.getElementById('channel-topic').value = channel.topic || '';
-    document.getElementById('channel-slowmode').value = channel.slowmode_seconds || 0;
+    const slowmode = slowmodeFieldValues(channel.slowmode_seconds);
+    const slowmodeSelect = document.getElementById('channel-slowmode');
+    if (slowmodeSelect) slowmodeSelect.value = slowmode.preset;
+    const slowmodeCustom = document.getElementById('channel-slowmode-custom');
+    if (slowmodeCustom) slowmodeCustom.value = slowmode.custom;
+    window.syncSlowmodeFields?.();
     document.getElementById('channel-receipts').checked = channel.read_receipts_enabled !== false;
     
     const form = document.getElementById('create-channel-form');
@@ -263,6 +412,8 @@ function handleChannelDelete(data) {
 }
 
 window.showChannelContextMenu = showChannelContextMenu;
+window.setChannelMute = setChannelMute;
+window.channelMuteState = channelMuteState;
 window.createChannel = createChannel;
 window.createChannelInvite = createChannelInvite;
 window.updateChannel = updateChannel;

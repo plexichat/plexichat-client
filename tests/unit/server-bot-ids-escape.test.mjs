@@ -11,6 +11,11 @@ const window = new Window({ url: 'https://plexichat.example' });
 globalThis.window = window;
 globalThis.document = window.document;
 
+globalThis.AppState = window.AppState = {
+    currentUser: { id: 'user-1' },
+    currentServer: { id: 'srv-1' },
+};
+
 const sanitize = await import('../../src/js/ui/sanitize.js');
 window.escapeHtml = sanitize.escapeHtml;
 window.escapeAttribute = sanitize.escapeAttribute;
@@ -35,6 +40,10 @@ const extras = await import('../../src/js/modules/servers/parts/server-extras.js
 function resetGlobals() {
     globalThis.window = window;
     globalThis.document = window.document;
+    globalThis.AppState = window.AppState = {
+        currentUser: { id: 'user-1' },
+        currentServer: { id: 'srv-1' },
+    };
     window.escapeHtml = sanitize.escapeHtml;
     window.escapeAttribute = sanitize.escapeAttribute;
     globalThis.showElementLoading = () => {};

@@ -1,12 +1,27 @@
 // Voice state and the method groups merged onto VoiceManager by voice.js.
 // Voice UI, recording and participant menus.
-import { normalizeIceServers } from './ids.js';
+import { inertDialogSiblings } from '../ui/dialog-inert.js';
+import { fetchIceConfig } from './ice-fetch.js';
+import { createVoiceQualityAnnouncer, VOICE_QUALITY_LIVE_REGION_ID } from './media-permission.js';
 
 export function createUiMethods() {
     return {
 _hideRecordingIndicator() {
         const indicator = document.getElementById('voice-recording-indicator');
         if (indicator) indicator.classList.add('hidden');
+    },
+
+    _setParticipantSpeaking(el, speaking) {
+        if (!el) return;
+        el.classList.toggle('speaking', speaking);
+        // The speaking cue is painted on the avatar with CSS and the level
+        // meter is aria-hidden, so assistive tech had no discrete way to tell
+        // who was talking. Mirror the flag onto the row's accessible name.
+        // This is intentionally not a live region: speaking frames arrive many
+        // times a second, so an announcement per frame would flood the reader.
+        const label = el.getAttribute('aria-label') || '';
+        const base = label.replace(/, speaking$/, '') || 'Participant';
+        el.setAttribute('aria-label', speaking ? `${base}, speaking` : base);
     },
 
 _showRecordingConsentModal() {
@@ -32,6 +47,8 @@ _showRecordingConsentModal() {
             </div>
         `;
         document.body.appendChild(modal);
+        const restoreInert = inertDialogSiblings(modal);
+        const dismiss = () => { restoreInert(); modal.remove(); };
 
         modal.querySelector('#recording-consent-yes').addEventListener('click', () => {
             this._consented = true;
@@ -39,7 +56,7 @@ _showRecordingConsentModal() {
                 channel_id: this.currentChannelId,
                 consented: true
             });
-            modal.remove();
+            dismiss();
         });
 
         modal.querySelector('#recording-consent-no').addEventListener('click', () => {
@@ -53,15 +70,15 @@ _showRecordingConsentModal() {
                 consented: false
             });
             window.showToast('You did not consent to being recorded.', 'warning');
-            modal.remove();
+            dismiss();
         });
 
         modal.querySelector('#recording-consent-leave').addEventListener('click', () => {
             this.leaveChannel();
-            modal.remove();
+            dismiss();
         });
 
-        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.remove());
+        modal.querySelector('.modal-overlay').addEventListener('click', () => dismiss());
     },
 
 togglePttMode() {
@@ -77,6 +94,8 @@ togglePttMode() {
             this._emitVoiceState();
         } else {
             this._removePttListeners();
+            this._updateVoiceUI();
+            this._emitVoiceState();
         }
     },
 
@@ -122,14 +141,17 @@ _removePttListeners() {
 _showParticipantContextMenu(e, peerId) {
         e.preventDefault();
         this._hideParticipantContextMenu();
+        // Capture the invoking control before focus moves into the menu. A
+        // role="menu" is not in the tab order, so Escape is the way out; the
+        // hide path must hand focus back instead of dropping it on <body>.
+        const active = document.activeElement;
+        const opener = active && active !== document.body &&
+            typeof active.focus === 'function' ? active : null;
 
         const menu = document.createElement('div');
         menu.id = 'voice-context-menu';
         menu.className = 'voice-context-menu';
         menu.setAttribute('role', 'menu');
-        menu.style.left = e.clientX + 'px';
-        menu.style.top = e.clientY + 'px';
-
         const username = peerId === 'local' ? (AppState.currentUser?.username || 'You') : 'User';
         const isMuted = this.remoteStreams.has(peerId) && document.getElementById(`voice-audio-${this._sanitizePeerId(peerId)}`)?.muted;
 
@@ -150,6 +172,14 @@ _showParticipantContextMenu(e, peerId) {
 
         const volumeItem = document.createElement('div');
         volumeItem.className = 'voice-context-menu-item';
+        // Match the Mute / View Profile rows: the volume action is the
+        // third focusable menuitem in this role="menu". It used to be a
+        // plain div, so keyboard and screen-reader users could neither
+        // focus it nor get an accessible name for it. Name it for the
+        // peer, the way the mute row does ("Mute @<name>").
+        volumeItem.setAttribute('role', 'menuitem');
+        volumeItem.tabIndex = 0;
+        volumeItem.setAttribute('aria-label', `Adjust Volume for @${username}`);
         volumeItem.dataset.action = 'volume';
         volumeItem.appendChild(document.createTextNode('Adjust Volume '));
         const slider = document.createElement('input');
@@ -211,6 +241,31 @@ _showParticipantContextMenu(e, peerId) {
 
         document.body.appendChild(menu);
 
+        // Measure the mounted menu, then clamp its fixed position to the
+        // viewport. Writing clientX/clientY verbatim let a right-click near
+        // the right/bottom edge of a narrow viewport push the menu's rows
+        // off-screen and unreachable (WCAG 1.4.10 reflow). Keep an 8px gutter
+        // on every side without pinning the menu to the opposite edge.
+        const margin = 8;
+        const menuWidth = menu.offsetWidth;
+        const menuHeight = menu.offsetHeight;
+        const left = Math.min(
+            Math.max(e.clientX, margin),
+            Math.max(margin, window.innerWidth - menuWidth - margin),
+        );
+        const top = Math.min(
+            Math.max(e.clientY, margin),
+            Math.max(margin, window.innerHeight - menuHeight - margin),
+        );
+        menu.style.left = `${left}px`;
+        menu.style.top = `${top}px`;
+
+        // A role="menu" must receive focus when it opens, otherwise keyboard
+        // and screen-reader users are left on the right-clicked participant and
+        // have to tab through the rest of the page to reach these items.
+        menu.querySelector('[role="menuitem"]')?.focus();
+        this._contextMenuPreviousFocus = opener;
+
         this._contextMenuDismissHandler = (ev) => {
             if (!menu.contains(ev.target)) {
                 this._hideParticipantContextMenu();
@@ -237,6 +292,10 @@ _showParticipantContextMenu(e, peerId) {
     },
 
     _hideParticipantContextMenu() {
+        // Remember the opener before clearing state: Escape, outside-click and
+        // mute/profile dismissal must not leave focus on the removed menu node.
+        const previous = this._contextMenuPreviousFocus || null;
+        this._contextMenuPreviousFocus = null;
         // Cancel a pending bind first, otherwise it attaches a listener after
         // this cleanup has already run.
         if (this._contextMenuBindTimer) {
@@ -252,6 +311,12 @@ _showParticipantContextMenu(e, peerId) {
         if (this._contextMenuKeyHandler) {
             document.removeEventListener('keydown', this._contextMenuKeyHandler);
             this._contextMenuKeyHandler = null;
+        }
+        // Restore focus only while the opener is still connected: a reconnect
+        // can remove the participant row before hide() runs.
+        if (previous && typeof previous.focus === 'function' &&
+            typeof document.contains === 'function' && document.contains(previous)) {
+            previous.focus();
         }
     },
 
@@ -303,35 +368,104 @@ async _pollConnectionStats() {
         }
     },
 
+ _getVoiceQualityAnnouncer() {
+         if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return null;
+         let region = document.getElementById(VOICE_QUALITY_LIVE_REGION_ID);
+         if (!region && typeof document.createElement === 'function' && document.body) {
+             region = document.createElement('span');
+             region.id = VOICE_QUALITY_LIVE_REGION_ID;
+             region.className = 'pcx-sr-only';
+             document.body.appendChild(region);
+         }
+         if (!region) return null;
+         if (!this._voiceQualityAnnouncer || this._voiceQualityAnnouncerRegion !== region) {
+             this._voiceQualityAnnouncer = createVoiceQualityAnnouncer(region);
+             this._voiceQualityAnnouncerRegion = region;
+         }
+         return this._voiceQualityAnnouncer;
+     },
+
+_worstVoiceQuality() {
+         // One announcement for the call, not one per peer: the worst tracked
+         // level wins so a recovering good peer cannot clear another peer's
+         // degraded message.
+         let worst = 'Good';
+         if (!this._connectionQuality) return worst;
+         for (const q of this._connectionQuality.values()) {
+             if (!q) continue;
+             if (q.rtt > 150 || q.packetLoss > 5) return 'Poor';
+             if (q.rtt > 50 || q.packetLoss > 2) worst = 'Fair';
+         }
+         return worst;
+     },
+
+_noteVoiceQuality(label) {
+         const announcer = this._getVoiceQualityAnnouncer();
+         if (announcer) announcer.noteQuality(label);
+     },
+
+_resetVoiceQualityAnnouncer() {
+         if (this._voiceQualityAnnouncer) this._voiceQualityAnnouncer.reset();
+     },
+
 _updateParticipantQuality(peerId) {
+        // A screen reader is not told when a dot it is not focused on changes
+        // its aria-label. Mirror the worst tracked quality into one polite live
+        // region instead. This runs BEFORE the dot's repaint-dedup return so a
+        // steady frame still re-evaluates the aggregate; the announcer itself
+        // dedupes, so continuous frames cannot flood assistive tech, and a
+        // return to Good clears the text.
+        this._noteVoiceQuality(this._worstVoiceQuality());
         const quality = this._connectionQuality.get(peerId);
         if (!quality) return;
         let color = 'green';
         if (quality.rtt > 150 || quality.packetLoss > 5) color = 'red';
         else if (quality.rtt > 50 || quality.packetLoss > 2) color = 'yellow';
         const el = document.querySelector(`[data-voice-user="${this._sanitizePeerId(peerId)}"] .voice-quality-dot`);
-        if (el) el.style.background = color;
+        if (el) {
+            const label = color === 'red' ? 'Poor' : color === 'yellow' ? 'Fair' : 'Good';
+            const ariaLabel = `Connection quality: ${label}`;
+            // Server quality frames and the 5s local stats poll both land here,
+            // and most calls leave the colour bucket unchanged. The dot is a
+            // pure function of that bucket, so skip the style/attribute writes
+            // when an identical repaint finds the live node still painted. The
+            // key lives on the element so a rebuilt participant strip cannot
+            // reuse it; a cleared attribute forces a full repaint.
+            const signature = `${color}|${ariaLabel}`;
+            if (el._voiceQualityKey === signature
+                && el.style.background === color
+                && el.getAttribute('role') === 'img'
+                && el.getAttribute('aria-label') === ariaLabel
+                && el.getAttribute('title') === ariaLabel) return;
+            el._voiceQualityKey = signature;
+            // WCAG 1.4.1: the dot encodes quality only through its fill colour.
+            // Keep a text alternative in sync so quality is announced, not just
+            // seen, and stays distinguishable in greyscale / high contrast.
+            el.style.background = color;
+            el.setAttribute('role', 'img');
+            el.setAttribute('aria-label', ariaLabel);
+            el.setAttribute('title', ariaLabel);
+        }
     },
 
 startTurnRefresh() {
         if (this._turnRefreshTimer) clearInterval(this._turnRefreshTimer);
         this._turnRefreshTimer = setInterval(async () => {
             try {
-                const response = await fetch(`${PlexiAPI.baseUrl}/voice/ice-servers`, {
-                    headers: {
-                        'Authorization': `Bearer ${PlexiAPI?.token || window.PLEXICHAT_TOKEN || ''}`
-                    }
+                // Share the bounded, credential-scoped ICE/TURN dedup used by
+                // the join path (voice/connection.js); a raw GET here minted
+                // the same TURN credentials a second time.
+                const newIceServers = await fetchIceConfig({
+                    baseUrl: PlexiAPI.baseUrl,
+                    token: PlexiAPI?.token || window.PLEXICHAT_TOKEN || '',
+                    doFetch: (url, options) => fetch(url, options),
                 });
-                if (response.ok) {
-                    const iceData = await response.json();
-                    const newIceServers = normalizeIceServers(iceData && iceData.ice_servers);
-                    if (newIceServers) {
-                        this.iceServers = newIceServers;
-                        for (const [_, pc] of this.peerConnections) {
-                            try {
-                                await pc.setConfiguration({ iceServers: newIceServers });
-                            } catch { /* ignore */ }
-                        }
+                if (newIceServers) {
+                    this.iceServers = newIceServers;
+                    for (const [_, pc] of this.peerConnections) {
+                        try {
+                            await pc.setConfiguration({ iceServers: newIceServers });
+                        } catch { /* ignore */ }
                     }
                 }
             } catch (e) {

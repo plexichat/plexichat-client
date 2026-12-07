@@ -158,7 +158,7 @@ test('scroll swaps a keyed window, keeps the cap, and restores scroll position',
     list.scrollTop = 20;
     list.dispatchEvent(new window.Event('scroll'));
     await Promise.resolve();
-    assert.equal(list.querySelector('.bot-item'), firstNode, 'unchanged key keeps its node');
+    assert.ok(list.querySelector('.bot-item') === firstNode, 'unchanged key keeps its node');
 
     // A large scroll moves the slice; keys stay unique and rows stay bounded.
     list.scrollTop = 12000;

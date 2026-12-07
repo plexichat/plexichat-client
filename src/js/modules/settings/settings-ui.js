@@ -1,5 +1,7 @@
 import { showAvatarPreviewModal } from '../../settings/profile/index.js';
 import { readStorage, writeStorage, removeStorage } from '../../storage.js';
+import { formatSettingsDate } from '../../settings/date-format-cache.js';
+import { flagFieldError, clearFieldError } from '../../app/form-field-errors.js';
 /**
  * Settings UI Module
  * Base settings modal tabs, event navigation, and form handlers.
@@ -185,6 +187,7 @@ function setupDeleteAccount() {
     deleteBtn.addEventListener('click', () => {
         form.reset();
         if (error) error.textContent = '';
+        clearFieldError('delete-password', 'delete-account-error');
         if (twofaGroup) {
             const user = window.currentUser || window.AppState?.currentUser || null;
             twofaGroup.style.display = user?.totp_enabled ? 'block' : 'none';
@@ -199,8 +202,14 @@ function setupDeleteAccount() {
         const submitBtn = form.querySelector('button[type="submit"]');
 
         submitBtn.disabled = true;
+        // A disabled control alone is silent to assistive tech; mark the
+        // button busy for the in-flight deletion and clear it on hand-back.
+        submitBtn.setAttribute('aria-busy', 'true');
         submitBtn.textContent = 'Scheduling Deletion...';
         if (error) error.textContent = '';
+        // A retry must not keep the password flagged invalid or described by
+        // a stale error from the previous failed attempt.
+        clearFieldError('delete-password', 'delete-account-error');
 
         try {
             const result = await PlexiAPI.deleteAccount(password, code || null);
@@ -208,8 +217,14 @@ function setupDeleteAccount() {
                 let errorMsg = result.error.message;
                 if (result.error.code === 401) errorMsg = 'Invalid password or 2FA code';
                 else if (result.error.code === 400) errorMsg = 'Validation failed: ' + result.error.message;
-                if (error) error.textContent = errorMsg;
+                // Validation failures belong to the credential field: flag
+                // it, link the alert via aria-describedby, announce and move
+                // focus there instead of leaving focus on the submit button.
+                // The sibling delete form (settings/account/delete.js) and
+                // the other forms in this module use the same contract.
+                flagFieldError('delete-password', 'delete-account-error', errorMsg);
                 submitBtn.disabled = false;
+                submitBtn.removeAttribute('aria-busy');
                 submitBtn.textContent = 'Confirm Deletion';
             } else {
                 window.showToast('Account scheduled for deletion. Logging out...', 'success');
@@ -220,8 +235,9 @@ function setupDeleteAccount() {
                 }, 2000);
             }
         } catch {
-            if (error) error.textContent = 'Failed to schedule deletion.';
+            flagFieldError('delete-password', 'delete-account-error', 'Failed to schedule deletion.');
             submitBtn.disabled = false;
+            submitBtn.removeAttribute('aria-busy');
             submitBtn.textContent = 'Confirm Deletion';
         }
     });
@@ -263,8 +279,24 @@ function setupAvatar() {
     avatarInput?.addEventListener('change', async (e) => {
         const file = e.target.files[0];
         if (!file) return;
-        if (file.size > 5 * 1024 * 1024) { window.showToast('Avatar must be less than 5MB', 'error'); return; }
-        if (!file.type.startsWith('image/')) { window.showToast('Please select an image file', 'error'); return; }
+        // A fresh pick clears any stale invalid state left by a rejected file.
+        clearFieldError('avatar-input', 'avatar-input-error');
+        if (file.size > 5 * 1024 * 1024) {
+            const message = 'Avatar must be less than 5MB';
+            flagFieldError('avatar-input', 'avatar-input-error', message);
+            // The picker input is visually hidden: focus the visible button
+            // that proxies it so keyboard users land on the failing field.
+            avatarBtn?.focus();
+            window.showToast(message, 'error');
+            return;
+        }
+        if (!file.type.startsWith('image/')) {
+            const message = 'Please select an image file';
+            flagFieldError('avatar-input', 'avatar-input-error', message);
+            avatarBtn?.focus();
+            window.showToast(message, 'error');
+            return;
+        }
         // Delegates to the original settings.js implementation
         showAvatarPreviewModal(file);
     });
@@ -361,7 +393,7 @@ function dataExportFormatBytes(bytes) {
 
 function dataExportFormatDate(unixSeconds) {
     if (!unixSeconds) return '\u2014';
-    try { return new Date(unixSeconds * 1000).toLocaleString(); } catch { return '\u2014'; }
+    try { return formatSettingsDate(new Date(unixSeconds * 1000)); } catch { return '\u2014'; }
 }
 
 function dataExportSaveBlob(blob, filename) {
@@ -517,6 +549,7 @@ async function setupDataExport() {
     requestBtn.addEventListener('click', () => {
         form.reset();
         if (error) error.textContent = '';
+        clearFieldError('data-export-password', 'data-export-error');
         modal.classList.remove('hidden');
     });
 
@@ -527,7 +560,13 @@ async function setupDataExport() {
         const submitBtn = form.querySelector('button[type="submit"]');
         submitBtn.disabled = true;
         submitBtn.textContent = 'Submitting…';
+        // A disabled control with a busy label is still silent to assistive
+        // tech. Mirror the sibling submit handlers: mark the in-flight button
+        // and its dialog region busy, then settle both on every completion path.
+        submitBtn.setAttribute('aria-busy', 'true');
+        modal?.setAttribute?.('aria-busy', 'true');
         if (error) error.textContent = '';
+        clearFieldError('data-export-password', 'data-export-error');
 
         try {
             const result = await PlexiAPI.requestDataExport(password, format);
@@ -535,8 +574,10 @@ async function setupDataExport() {
                 let msg = result.error.message || 'Failed to submit request';
                 if (result.error.code === 429) msg = 'You can only request one export every 24 hours. Please try again later.';
                 else if (result.error.code === 403) msg = 'Incorrect password. Please try again.';
-                if (error) error.textContent = msg;
+                flagFieldError('data-export-password', 'data-export-error', msg);
                 submitBtn.disabled = false;
+                submitBtn.removeAttribute('aria-busy');
+                modal?.removeAttribute?.('aria-busy');
                 submitBtn.textContent = 'Submit Request';
                 return;
             }
@@ -544,11 +585,15 @@ async function setupDataExport() {
             modal.classList.add('hidden');
             await refreshList();
         } catch {
-            if (error) error.textContent = 'Failed to submit request';
+            flagFieldError('data-export-password', 'data-export-error', 'Failed to submit request');
             submitBtn.disabled = false;
+            submitBtn.removeAttribute('aria-busy');
+            modal?.removeAttribute?.('aria-busy');
             submitBtn.textContent = 'Submit Request';
         } finally {
             submitBtn.disabled = false;
+            submitBtn.removeAttribute('aria-busy');
+            modal?.removeAttribute?.('aria-busy');
             submitBtn.textContent = 'Submit Request';
         }
     });

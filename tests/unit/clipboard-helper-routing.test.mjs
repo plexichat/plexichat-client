@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 const SRC_ROOT = fileURLToPath(new URL('../../src/js', import.meta.url));
 
 const ROUTED_FILES = [
+  'app/listeners-composer.js',
   'members.js',
   'settings/applications/index.js',
   'settings/profile/status.js',
@@ -24,6 +25,7 @@ const ROUTED_FILES = [
   'modules/servers/parts/server-settings-data.js',
   'artifact-editor.js',
   'suite/apps/plexisum/local-viewer.js',
+  'suite/apps/plexisum/workspace/panels-sharing.js',
 ];
 
 test('user-facing copy actions route through copyToClipboard', () => {

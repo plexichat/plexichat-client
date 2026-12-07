@@ -6,6 +6,35 @@
 import { MAX_ROWS, MAX_COLUMNS, columnLabel, cellKey, decodeCellKey, cellAddress, rawCellText } from '../sheet-coords.js';
 import { smartDisplayValue } from '../client-formulas.js';
 import { rovingTabindex } from './a11y.js';
+/**
+ * Coalesce a burst of events into at most one callback per animation frame.
+ * Holds only a scalar frame id; no DOM or timers are retained between calls.
+ */
+export function createFrameCoalescer(callback) {
+    let frame = 0;
+    return {
+        schedule() {
+            if (frame) return;
+            const raf = globalThis.requestAnimationFrame;
+            if (typeof raf !== 'function') {
+                callback();
+                return;
+            }
+            frame = raf(() => {
+                frame = 0;
+                callback();
+            });
+        },
+        cancel() {
+            if (frame && typeof globalThis.cancelAnimationFrame === 'function') {
+                globalThis.cancelAnimationFrame(frame);
+            }
+            frame = 0;
+        },
+        get pending() { return frame !== 0; },
+    };
+}
+
 export function installRender(ctx) {
     const { handle, state, runtime, cellEls, banner, title, address, input, sheetTabs, gridWrap, api, live } = ctx;
     // ── data + rendering ─────────────────────────────────────────────────
@@ -30,7 +59,17 @@ export function installRender(ctx) {
     }
 
     let detachTabRoving = null;
+    let tabSignature = null;
     function renderSheetTabs() {
+        // The strip is a pure function of the sheet model and the active id.
+        // Cursor, presence and dirty updates share the loadSheet() reload path,
+        // so skip the full rebuild (and roving rebind) when nothing tab-related
+        // changed. An externally cleared container always forces a rebuild.
+        const signature = `${String(state.activeSheetId)}|${state.sheets
+            .map((sheet) => `${sheet.id}:${sheet.name}:${sheet.hidden ? 'h' : 'v'}`)
+            .join('|')}`;
+        if (signature === tabSignature && sheetTabs.firstChild) return;
+        tabSignature = signature;
         sheetTabs.innerHTML = '';
         detachTabRoving?.();
         for (const sheet of state.sheets) {
@@ -54,10 +93,23 @@ export function installRender(ctx) {
 
     function updateDirtyUi() {
         const suffix = state.dirty ? ' · unsaved changes' : '';
-        banner.textContent = state.dirty
+        const bannerText = state.dirty
             ? 'Local edits are stored in this session. Download the .plexisum file to keep them.'
             : 'Opened locally — no server connection. Edits persist to this file on download.';
-        title.textContent = `${handle.workbook.title || 'Untitled workbook'} · local file${suffix}`;
+        const titleText = `${handle.workbook.title || 'Untitled workbook'} · local file${suffix}`;
+        // Cell edits, autosave and sheet reloads all call this with an
+        // identical dirty flag and workbook title. The toolbar/info strip is
+        // a pure function of those two values, so skip the text writes when
+        // an identical repaint finds the live nodes still painted. The key
+        // lives on the elements so a rebuilt surface cannot reuse it; a
+        // cleared node (empty text) forces a full repaint.
+        const signature = JSON.stringify([bannerText, titleText]);
+        if (banner._dirtyUiKey === signature && title._dirtyUiKey === signature
+            && banner.textContent === bannerText && title.textContent === titleText) return;
+        banner._dirtyUiKey = signature;
+        title._dirtyUiKey = signature;
+        banner.textContent = bannerText;
+        title.textContent = titleText;
     }
 
     function paintCell(row, column) {
@@ -78,7 +130,7 @@ export function installRender(ctx) {
 
     function buildGrid() {
         live.activeEdit = null;
-        let html = '<table class="plexisum-local-table"><thead><tr><th class="plexisum-local-corner" scope="col"></th>';
+        let html = '<table class="plexisum-local-table" aria-label="Local workbook grid"><thead><tr><th class="plexisum-local-corner" scope="col"></th>';
         for (let col = 0; col < MAX_COLUMNS; col += 1) {
             html += `<th scope="col">${columnLabel(col)}</th>`;
         }
@@ -193,4 +245,12 @@ export function installRender(ctx) {
         gridWrap.appendChild(live.fillHandle);
     }
     Object.assign(api, { loadSheet, renderSheetTabs, updateDirtyUi, paintCell, paintAll, buildGrid, rangeBounds, paintSelection, positionFillHandle, selectCell, moveSelection, cellFromEvent, ensureFillHandle });
+
+
+    // The scroll handler used to call api.positionFillHandle() on every
+    // event; that reads layout twice via getBoundingClientRect(). Coalesce a
+    // whole scroll burst into one frame so the measurement runs at most once
+    // per paint.
+    const fillHandleScroll = createFrameCoalescer(() => api.positionFillHandle());
+    gridWrap.addEventListener('scroll', () => fillHandleScroll.schedule(), { passive: true });
 }

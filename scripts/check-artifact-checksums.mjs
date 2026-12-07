@@ -62,12 +62,15 @@ function gate(root) {
     const errors = [];
     const ci = fs.readFileSync(path.join(root, '.gitlab-ci.yml'), 'utf8');
 
-    // A plain `npm install` re-resolves ranges and can rewrite the lock.
+    // A plain `npm install` re-resolves ranges and can rewrite the lock. Its
+    // `npm i` and `npm add` aliases do the same, so they are rejected too --
+    // accepting the long form while allowing the shorthand would leave the
+    // exact risk this gate exists to close one flag away.
     // Global tool installs (npm install -g ...) are the exception; those are
     // separate tools, not the project's dependency tree.
     for (const line of ci.split('\n')) {
         const command = line.trim().replace(/^-\s*/, '');
-        if (/^npm\s+install\b/.test(command) && !/\s-g\b|--global\b/.test(command)) {
+        if (/^npm\s+(?:install|i|add)\b/.test(command) && !/\s-g\b|--global\b/.test(command)) {
             errors.push(`CI uses '${command}'; use 'npm ci' so lockfile integrity digests are verified`);
         }
     }

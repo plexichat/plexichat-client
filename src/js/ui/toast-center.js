@@ -8,6 +8,7 @@
  * lowest-priority (then oldest) toast is dismissed to make room. A dedicated
  * live region announces messages without relying on the visual toast nodes.
  */
+import { attachDismissControl, unregisterDismissibleToast } from './toast-dismiss.js';
 
 export const TOAST_PRIORITY = Object.freeze({ low: 0, normal: 1, high: 2, critical: 3 });
 const DEFAULT_MAX_VISIBLE = 4;
@@ -53,14 +54,36 @@ export function createToastManager(options = {}) {
     const maxVisible = Math.max(1, Number(options.maxVisible) || DEFAULT_MAX_VISIBLE);
     let sequence = 0;
     let announceFlip = false;
+    // One live region serves every toast surface. A single failed action can
+    // reach it twice in a tick -- promise() announces the rejection and rethrows
+    // into a caller catch that calls error() with the same text, or a retry loop
+    // repeats the same failure. Re-announcing identical assertive text storms
+    // assistive tech, so collapse repeats inside a short window. Polite repeats
+    // (a second "Copied!" / "Saved") still re-announce: that is wanted feedback.
+    const ERROR_ANNOUNCE_DEDUPE_MS = 2000;
+    let lastErrorAnnouncement = null;
     const toasts = new Map();
 
     function announce(message, assertive = false) {
+        const text = message || '';
+        // An intervening polite message opens a fresh window for the same text.
+        if (!assertive) lastErrorAnnouncement = null;
+        const now = Date.now();
+        if (assertive && lastErrorAnnouncement
+            && lastErrorAnnouncement.message === text
+            && now - lastErrorAnnouncement.at < ERROR_ANNOUNCE_DEDUPE_MS) {
+            // Same failure already announced for this action. The visual toast
+            // is still created/updated above; only the duplicate live-region
+            // write is dropped, so no legitimate feedback disappears.
+            return;
+        }
+        announcer.setAttribute('role', assertive ? 'alert' : 'status');
         announcer.setAttribute('aria-live', assertive ? 'assertive' : 'polite');
         // Alternating a zero-width space forces assistive tech to re-announce
         // identical consecutive messages.
         announceFlip = !announceFlip;
-        announcer.textContent = `${message || ''}${announceFlip ? '\u200b' : ''}`;
+        announcer.textContent = `${text}${announceFlip ? '\u200b' : ''}`;
+        if (assertive) lastErrorAnnouncement = { message: text, at: now };
     }
 
     function reflow() {
@@ -83,6 +106,7 @@ export function createToastManager(options = {}) {
         const toast = toasts.get(id);
         if (!toast || toast.dismissing) return false;
         toast.dismissing = true;
+        unregisterDismissibleToast(toast.element);
         if (toast.timer) clearTimeout(toast.timer);
         toast.element.classList.add('is-leaving');
         toast.element.setAttribute('aria-hidden', 'true');
@@ -115,14 +139,12 @@ export function createToastManager(options = {}) {
     function setType(toast, type) {
         toast.type = type;
         toast.element.className = `toast pcx-toast pcx-toast--${type}`;
-        if (type === 'error') {
-            toast.element.setAttribute('role', 'alert');
-            toast.element.setAttribute('aria-live', 'assertive');
-        } else {
-            toast.element.setAttribute('role', 'status');
-            toast.element.setAttribute('aria-live', 'polite');
-        }
-        toast.element.setAttribute('aria-atomic', 'true');
+        // The visual node is deliberately not a live region: #toast-announcer
+        // is the single announcement path. A role=status/alert or aria-live
+        // here would make assistive tech announce every message twice.
+        toast.element.removeAttribute('role');
+        toast.element.removeAttribute('aria-live');
+        toast.element.removeAttribute('aria-atomic');
     }
 
     function show(message, options = {}) {
@@ -131,6 +153,11 @@ export function createToastManager(options = {}) {
         if (existing) {
             update(existing, message, options.type);
             if (options.duration !== undefined) makeTimer(existing, options.duration);
+            // A re-show (e.g. a second copy confirmation on the same id) used
+            // to refresh the visual node and timer but never touched the
+            // dedicated #toast-announcer, so the repeat was silent for screen
+            // readers. Route it through the same announce path as a new toast.
+            announce(existing.message, existing.type === 'error');
             return handle(existing);
         }
 
@@ -169,6 +196,11 @@ export function createToastManager(options = {}) {
         element.addEventListener('mouseleave', () => makeTimer(toast, options.duration ?? DEFAULT_DURATION));
         element.addEventListener('focusin', () => toast.timer && clearTimeout(toast.timer));
         element.addEventListener('focusout', () => makeTimer(toast, options.duration ?? DEFAULT_DURATION));
+
+        // Keyboard-reachable close button plus the shared Escape handler.
+        // Role/aria-live, the announcer and the auto-dismiss timer are unchanged
+        // by this control; dismiss() above clears the timer as it always has.
+        attachDismissControl(element, () => dismiss(id));
 
         toast.done = new Promise((resolve) => { toast.resolveDone = resolve; });
         toasts.set(id, toast);
@@ -258,6 +290,7 @@ export function createToastManager(options = {}) {
         const toast = toasts.get(active.id);
         toast.progressWrap.hidden = false;
         toast.progressBar.setAttribute('role', 'progressbar');
+        toast.progressBar.setAttribute('aria-label', 'Progress');
         toast.progressBar.setAttribute('aria-valuemin', '0');
         toast.progressBar.setAttribute('aria-valuemax', '100');
 
@@ -266,6 +299,7 @@ export function createToastManager(options = {}) {
             const pct = Math.max(0, Math.min(100, Number(value) || 0));
             toast.progressBar.style.width = `${pct}%`;
             toast.progressBar.setAttribute('aria-valuenow', String(pct));
+            toast.progressBar.setAttribute('aria-valuetext', `${pct}%`);
             if (message !== undefined) base.update(message);
             return base;
         }

@@ -101,8 +101,9 @@
 }
 
 .pcx-palette-input:focus-visible {
-    outline: 2px solid var(--ring, var(--accent));
-    outline-offset: -2px;
+    /* The palette panel clips overflow, so an outer ring would be cut off.
+       Keep the same 2px keyboard ring as an inset shadow inside the input. */
+    box-shadow: inset 0 0 0 2px var(--ring, var(--accent));
 }
 
 .pcx-palette-list {
@@ -153,6 +154,15 @@
     font-size: var(--text-sm);
 }
 
+/* Rows that drill into a submenu are tagged .pcx-palette-item--parent
+ * by palette-core.js. Without a rule they render like leaf rows apart
+ * from the small trailing arrow; give the label the primary text token
+ * and a heavier weight so the affordance reads at a glance. */
+.pcx-palette-item--parent .pcx-palette-item-label {
+    color: var(--text-primary);
+    font-weight: 600;
+}
+
 .pcx-palette-submenu-arrow {
     color: var(--text-muted);
     font-size: var(--text-lg);
@@ -193,4 +203,12 @@
     .pcx-palette-panel {
         animation: none;
     }
+}
+
+/* palette-core.js toggles .is-open on the palette root while the dialog is
+ * visible; the committed stylesheet had no matching rule, leaving the open
+ * state without its own treatment. Strengthen the panel border with the
+ * existing border-strong token so the active overlay reads clearly. */
+.pcx-palette.is-open .pcx-palette-panel {
+    border-color: var(--border-strong, var(--border));
 }

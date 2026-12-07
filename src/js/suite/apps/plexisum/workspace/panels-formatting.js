@@ -3,6 +3,7 @@
 import { cellAddress, displayValue, parseCellAddress } from './helpers.js';
 import { deleteSumConditionalFormat, deleteSumValidation, listSumConditionalFormats, listSumValidations, setSumConditionalFormat, setSumFreeze, setSumValidation, sortSumRange } from '../../../../api/sum.js';
 import { estimateCellWidth } from '../dynamic-format.js';
+import { flagFieldError, clearFieldError } from '../../../../app/form-field-errors.js';
 
 
 /** Mirror the grid engine's conditional-format matcher for live previews. */
@@ -53,6 +54,41 @@ export function buildConditionalPreview(grid, rule) {
         return { value, matched: hit };
     }));
     return { cells, matched };
+}
+
+/**
+ * Build the conditional-format preview table. The preview grid is header-free
+ * by design, so there are no <th> cells to scope. A visually hidden <caption>
+ * still supplies the table association assistive tech needs without changing
+ * the rendered grid; the existing aria-label is retained as well.
+ *
+ * @param {Array<Array<{value: *, matched: boolean}>>} cells
+ * @param {string} fillColor
+ * @param {Document} [doc]
+ * @returns {HTMLTableElement}
+ */
+export function buildConditionalFormatPreviewTable(cells, fillColor, doc = document) {
+    const table = doc.createElement('table');
+    table.className = 'plexisum-data-table plexisum-cf-preview-table';
+    table.setAttribute('aria-label', 'Conditional formatting preview');
+    const caption = doc.createElement('caption');
+    caption.className = 'plexisum-sr-only';
+    caption.textContent = 'Conditional formatting preview';
+    table.appendChild(caption);
+    for (const row of (Array.isArray(cells) ? cells : [])) {
+        const tr = doc.createElement('tr');
+        for (const cell of row) {
+            const td = doc.createElement('td');
+            td.textContent = cell.value == null ? '' : String(cell.value);
+            if (cell.matched) {
+                td.classList.add('is-cf-match');
+                td.style.backgroundColor = fillColor;
+            }
+            tr.appendChild(td);
+        }
+        table.appendChild(tr);
+    }
+    return table;
 }
 
 /** Human-readable one-line description of a conditional-format rule. */
@@ -164,7 +200,7 @@ export function installFormattingPanels(ctx) {
             panel.setAttribute('aria-label', 'Conditional formatting rules');
             panel.innerHTML = `
                 <div class="plexisum-panel-head">
-                    <strong>Conditional formatting</strong>
+                    <strong role="heading" aria-level="2">Conditional formatting</strong>
                     <button type="button" class="icon-btn plexisum-panel-close" aria-label="Close">×</button>
                 </div>
                 <div class="plexisum-panel-body">
@@ -206,6 +242,11 @@ export function installFormattingPanels(ctx) {
                 state.formatRulesPanel = null;
             });
             root.appendChild(panel);
+            // The "Format rules" toolbar button opens this panel by click,
+            // but focus stayed on the trigger: keyboard users could not reach
+            // the Close control or any rule field without a long Tab tour of
+            // the workspace. Land focus on Close as soon as the panel opens.
+            close.focus?.();
             state.formatRulesPanel = panel;
 
             const listEl = panel.querySelector('.plexisum-format-rules-list');
@@ -221,9 +262,20 @@ export function installFormattingPanels(ctx) {
             const body = panel.querySelector('.plexisum-panel-body');
             const previewHeading = document.createElement('p');
             previewHeading.className = 'plexisum-panel-hint';
+            // "N matching cells in the preview range" is a dynamic result
+            // count rewritten on every rule/range edit. Keep it as ONE
+            // polite status region mounted before editing begins, so AT
+            // observes each count change. The guard below stops an identical
+            // repaint from re-announcing stale text.
+            previewHeading.setAttribute('role', 'status');
+            previewHeading.setAttribute('aria-live', 'polite');
+            previewHeading.setAttribute('aria-atomic', 'true');
             body.appendChild(previewHeading);
             const preview = document.createElement('div');
             preview.className = 'plexisum-cf-preview';
+            preview.setAttribute('tabindex', '0');
+            preview.setAttribute('role', 'region');
+            preview.setAttribute('aria-label', 'Conditional format preview');
             body.appendChild(preview);
             const renderPreview = () => {
                 const parts = String(rangeInput.value || '').split(':');
@@ -263,24 +315,10 @@ export function installFormattingPanels(ctx) {
                         : { operator: operator.value, value: Number(valueInput.value) },
                 };
                 const result = buildConditionalPreview(grid, rule);
-                previewHeading.textContent = `${result.matched} matching cell${result.matched === 1 ? '' : 's'} in the preview range.`;
+                const matchText = `${result.matched} matching cell${result.matched === 1 ? '' : 's'} in the preview range.`;
+                if (previewHeading.textContent !== matchText) previewHeading.textContent = matchText;
                 preview.innerHTML = '';
-                const table = document.createElement('table');
-                table.className = 'plexisum-data-table plexisum-cf-preview-table';
-                for (const row of result.cells) {
-                    const tr = document.createElement('tr');
-                    for (const cell of row) {
-                        const td = document.createElement('td');
-                        td.textContent = cell.value == null ? '' : String(cell.value);
-                        if (cell.matched) {
-                            td.classList.add('is-cf-match');
-                            td.style.backgroundColor = fillInput.value;
-                        }
-                        tr.appendChild(td);
-                    }
-                    table.appendChild(tr);
-                }
-                preview.appendChild(table);
+                preview.appendChild(buildConditionalFormatPreviewTable(result.cells, fillInput.value));
             };
             const form = panel.querySelector('.plexisum-format-rules-form');
             // renderPreview() re-reads the grid and repaints the sample; coalesce
@@ -567,7 +605,7 @@ export function installFormattingPanels(ctx) {
             panel.setAttribute('aria-label', 'Data validation rules');
             panel.innerHTML = `
                 <div class="plexisum-panel-head">
-                    <strong>Data validation</strong>
+                    <strong role="heading" aria-level="2">Data validation</strong>
                     <button type="button" class="icon-btn plexisum-panel-close" aria-label="Close">×</button>
                 </div>
                 <div class="plexisum-panel-body">
@@ -604,7 +642,7 @@ export function installFormattingPanels(ctx) {
                             <textarea class="val-enum" rows="4" aria-label="Dropdown values" placeholder="Yes / No / Maybe"></textarea>
                         </label>
                         <label>Message <input class="val-message" type="text" placeholder="Error prompt (optional)"></label>
-                        <div class="plexisum-val-form-error" role="alert" aria-live="polite"></div>
+                        <div class="plexisum-val-form-error" role="alert" aria-live="assertive"></div>
                         <button type="button" class="btn btn-primary btn-sm val-add">Add rule</button>
                     </div>
                 </div>
@@ -615,6 +653,11 @@ export function installFormattingPanels(ctx) {
                 state.validationPanel = null;
             });
             root.appendChild(panel);
+            // The "Validation" toolbar button opens this panel by click,
+            // but focus stayed on the trigger: keyboard users could not reach
+            // the Close control or any validation field without a long Tab
+            // tour of the workspace. Land focus on Close as soon as it opens.
+            close.focus?.();
             state.validationPanel = panel;
 
             const listEl = panel.querySelector('.plexisum-validation-list');
@@ -627,12 +670,36 @@ export function installFormattingPanels(ctx) {
             const formError = panel.querySelector('.plexisum-val-form-error');
             const messageInput = panel.querySelector('.val-message');
             const rangeInput = panel.querySelector('.val-range');
+            const VAL_ERROR_ID = 'plexisum-val-form-error';
+            formError.id = VAL_ERROR_ID;
+            rangeInput.id = 'val-range';
+            minInput.id = 'val-min';
+            maxInput.id = 'val-max';
+            listInput.id = 'val-list';
+            enumInput.id = 'val-enum';
+            const VAL_FIELD_IDS = ['val-range', 'val-min', 'val-max', 'val-list', 'val-enum'];
+            const clearFormFieldErrors = () => {
+                for (const fieldId of VAL_FIELD_IDS) clearFieldError(fieldId, VAL_ERROR_ID);
+            };
+            // The builder error is announced in `formError`; point it at the
+            // control that produced the first problem via the shared helper's
+            // aria-invalid + aria-describedby + focus contract.
+            const issueFieldId = (issue) => {
+                if (/valid range/.test(issue)) return 'val-range';
+                if (/at least two|at most 50/.test(issue)) return enumInput.value.trim() ? 'val-enum' : 'val-list';
+                if (/minimum/.test(issue)) return 'val-min';
+                if (/maximum/.test(issue)) return 'val-max';
+                return 'val-range';
+            };
 
             // Live validation builder: the "test value" is checked against the
             // rule currently described by the form without saving anything.
             const body = panel.querySelector('.plexisum-panel-body');
             const preview = document.createElement('div');
             preview.className = 'plexisum-val-preview';
+            preview.setAttribute('tabindex', '0');
+            preview.setAttribute('role', 'region');
+            preview.setAttribute('aria-label', 'Validation preview');
             const testLabel = document.createElement('label');
             testLabel.className = 'plexisum-val-test';
             testLabel.textContent = 'Test value ';
@@ -643,6 +710,7 @@ export function installFormattingPanels(ctx) {
             testLabel.appendChild(testInput);
             const result = document.createElement('div');
             result.className = 'plexisum-val-result';
+            result.id = 'plexisum-val-test-result';
             result.setAttribute('role', 'status');
             preview.append(testLabel, result);
             body.appendChild(preview);
@@ -681,6 +749,7 @@ export function installFormattingPanels(ctx) {
                 });
                 formError.textContent = issues.join(' ');
                 formError.classList.toggle('has-issues', issues.length > 0);
+                if (!issues.length) clearFormFieldErrors();
                 return issues;
             };
             const renderResult = () => {
@@ -689,6 +758,17 @@ export function installFormattingPanels(ctx) {
                 result.classList.toggle('is-valid', outcome.valid);
                 result.classList.toggle('is-invalid', !outcome.valid);
                 testInput.setAttribute('aria-invalid', outcome.valid ? 'false' : 'true');
+                // A rejected preview value used to be flagged invalid while
+                // its visible reason stayed in an unassociated status node.
+                // Make the reason part of the input's accessible description
+                // while it fails, and drop the link once it passes. Keep any
+                // caller-supplied description tokens intact.
+                const description = (testInput.getAttribute('aria-describedby') || '')
+                    .split(/\s+/)
+                    .filter((token) => token && token !== result.id);
+                if (!outcome.valid) description.push(result.id);
+                if (description.length) testInput.setAttribute('aria-describedby', description.join(' '));
+                else testInput.removeAttribute('aria-describedby');
                 renderFormError();
             };
             const form = panel.querySelector('.plexisum-validation-form');
@@ -704,6 +784,8 @@ export function installFormattingPanels(ctx) {
                     // validation rule messages); render as text, never HTML.
                     const errorEl = document.createElement('div');
                     errorEl.className = 'plexisum-panel-error';
+                    errorEl.setAttribute('role', 'alert');
+                    errorEl.setAttribute('aria-live', 'assertive');
                     errorEl.textContent = result.error.message || 'Could not load validations';
                     listEl.innerHTML = '';
                     listEl.appendChild(errorEl);
@@ -768,6 +850,7 @@ export function installFormattingPanels(ctx) {
                 if (issues.length) {
                     formError.textContent = issues.join(' ');
                     formError.classList.add('has-issues');
+                    flagFieldError(issueFieldId(issues[0]), VAL_ERROR_ID, issues.join(' '));
                     return;
                 }
                 const payload = {

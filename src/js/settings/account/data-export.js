@@ -9,6 +9,11 @@
  * @module settings/account/data-export
  */
 
+import { announceDataExportStatus, clearDataExportStatus, syncDataExportLiveOwner } from './data-export-live-status.js';
+import { openModal, closeModal } from '../../ui/modal.js';
+import { flagFieldError, clearFieldError } from '../../app/form-field-errors.js';
+import { formatSettingsDate } from '../date-format-cache.js';
+
 // One poll loop at a time; re-entering the panel must not stack intervals.
 let dataExportPollTimer = null;
 
@@ -61,7 +66,7 @@ function dataExportFormatBytes(bytes) {
 function dataExportFormatDate(unixSeconds) {
     if (!unixSeconds) return '—';
     try {
-        return new Date(unixSeconds * 1000).toLocaleString();
+        return formatSettingsDate(new Date(unixSeconds * 1000));
     } catch {
         return '—';
     }
@@ -179,6 +184,12 @@ function renderDataExportTimeline(req) {
         }
         li.dataset.state = state;
         li.textContent = DATA_EXPORT_STATUS_LABELS[step] || step;
+        // The active pill is styled only via data-state, which assistive tech
+        // never sees. Mark it current so the export's lifecycle position is
+        // exposed as a state, not just a visual highlight.
+        if (state === 'current') {
+            li.setAttribute('aria-current', 'step');
+        }
         timeline.appendChild(li);
     });
     return timeline;
@@ -201,6 +212,12 @@ export async function setupDataExport() {
 
     if (!requestBtn || !modal || !form || !list) return;
 
+    // Route every dismissal path through closeModal so the opener gets focus
+    // back instead of falling to <body>. openModal supplies dialog semantics,
+    // initial focus and the Tab trap when the dialog is shown below.
+    modal.querySelector('.modal-overlay')?.addEventListener('click', () => closeModal('data-export-modal'));
+    modal.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', () => closeModal('data-export-modal')));
+
     if (introSlot) {
         introSlot.innerHTML = '';
         introSlot.appendChild(renderDataExportIntro());
@@ -209,12 +226,14 @@ export async function setupDataExport() {
     async function refreshList() {
         if (!list) return;
         list.innerHTML = `<div class="data-export-hint">${renderMenuLoading('Loading your exports...')}</div>`;
+        hint?.classList.remove('data-export-load-error');
         try {
             const result = await PlexiAPI.getDataExports();
             if (result?.error) {
                 list.innerHTML = '';
                 if (hint) {
                     hint.textContent = result.error.message || 'Failed to load exports.';
+                    hint.classList.add('data-export-load-error');
                 }
                 return;
             }
@@ -223,13 +242,17 @@ export async function setupDataExport() {
             updateRateLimitHint(requests);
         } catch (err) {
             list.innerHTML = '';
-            if (hint) hint.textContent = 'Failed to load exports.';
+            if (hint) {
+                hint.textContent = 'Failed to load exports.';
+                hint.classList.add('data-export-load-error');
+            }
             console.error('Failed to refresh data exports:', err);
         }
     }
 
     function updateRateLimitHint(requests) {
         if (!hint) return;
+        hint.classList.remove('data-export-load-error');
         const nowSec = Math.floor(Date.now() / 1000);
         const oneDayAgo = nowSec - 86400;
         const recent = requests.find(
@@ -297,7 +320,16 @@ export async function setupDataExport() {
             meta.appendChild(makeSmall(`Completed: ${dataExportFormatDate(req.completed_at)}`));
         }
         if (req.expires_at && ['ready', 'downloaded'].includes(statusKey)) {
-            meta.appendChild(makeSmall(`Expires: ${dataExportFormatDate(req.expires_at)} · ${dataExportTimeLeft(req.expires_at)}`));
+            const expires = makeSmall(`Expires: ${dataExportFormatDate(req.expires_at)} · ${dataExportTimeLeft(req.expires_at)}`);
+            // This line repaints with a shorter "time left" on every refresh,
+            // inside the polite #data-export-list live region. A ticking
+            // due-time is an ARIA timer whose live value is opt-in: keep the
+            // ticks out of announcements while the surrounding list still
+            // announces the real status transitions.
+            expires.className = 'data-export-expiry';
+            expires.setAttribute('role', 'timer');
+            expires.setAttribute('aria-live', 'off');
+            meta.appendChild(expires);
         }
         if (req.file_size_bytes) {
             meta.appendChild(makeSmall(`Size: ${dataExportFormatBytes(req.file_size_bytes)}`));
@@ -414,19 +446,38 @@ export async function setupDataExport() {
     requestBtn.addEventListener('click', () => {
         form.reset();
         if (error) error.textContent = '';
-        modal.classList.remove('hidden');
+        openModal('data-export-modal');
     });
 
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
+        // Observe the export live region's owner at point of use; a same-tab
+        // account switch clears a prior account's outcome even when the shared
+        // reconciliation hook is unavailable. Reset any prior failure copy so
+        // a repeated failed attempt is announced again rather than deduped.
+        syncDataExportLiveOwner();
+        clearDataExportStatus();
+        // A retry must not keep the password flagged invalid or described by
+        // a stale error from the previous failed attempt.
+        clearFieldError('data-export-password', 'data-export-error');
         const password = document.getElementById('data-export-password')?.value;
         const format = document.getElementById('data-export-format')?.value || 'json';
         const submitBtn = form.querySelector('button[type="submit"]');
+        const exportModal = document.getElementById('data-export-modal');
         if (submitBtn) {
             submitBtn.disabled = true;
             submitBtn.dataset.originalText = 'Submit Request';
             submitBtn.innerHTML = window.renderSpinner('sm') + ' Submitting…';
+            // A disabled button with a busy label is silent to assistive tech.
+            // Sibling settings submit handlers expose aria-busy on the control
+            // and its dialog region, clearing it on every completion path.
+            submitBtn.setAttribute('aria-busy', 'true');
         }
+        exportModal?.setAttribute?.('aria-busy', 'true');
+        // The spinner lives inside a disabled button and is aria-hidden, so the
+        // in-progress state is otherwise purely visual. Mirror it into the
+        // polite live region so assistive tech knows the request is underway.
+        announceDataExportStatus('Submitting export request…');
         if (error) error.textContent = '';
 
         try {
@@ -438,29 +489,50 @@ export async function setupDataExport() {
                 } else if (result.error.code === 403) {
                     msg = 'Incorrect password. Please try again.';
                 }
-                if (error) error.textContent = msg;
+                if (result.error.code === 403) {
+                    // Wrong password is a field-level validation failure. The
+                    // old code wrote straight to #data-export-error, leaving
+                    // #data-export-password unflagged, undescribed and focused
+                    // on Submit. Go through the shared helper so the error is
+                    // linked + announced + focused; keep the polite mirror
+                    // below for parity with the other async error paths.
+                    flagFieldError('data-export-password', 'data-export-error', msg);
+                } else {
+                    if (error) error.textContent = msg;
+                }
+                // The visible error element has no live region; mirror the
+                // same localizable copy into the persistent polite region so
+                // assistive tech learns the request failed.
+                announceDataExportStatus(msg);
                 if (submitBtn) {
                     submitBtn.disabled = false;
                     submitBtn.textContent = 'Submit Request';
+                    submitBtn.removeAttribute('aria-busy');
                 }
+                exportModal?.removeAttribute?.('aria-busy');
                 return;
             }
             if (typeof showToast === 'function') {
                 window.showToast('Export requested. We will notify you when it is ready.', 'success');
             }
-            modal.classList.add('hidden');
+            closeModal('data-export-modal');
             await refreshList();
         } catch {
             if (error) error.textContent = 'Failed to submit request';
+            announceDataExportStatus('Failed to submit request');
             if (submitBtn) {
                 submitBtn.disabled = false;
                 submitBtn.textContent = 'Submit Request';
+                submitBtn.removeAttribute('aria-busy');
             }
+            exportModal?.removeAttribute?.('aria-busy');
         } finally {
             if (submitBtn) {
                 submitBtn.disabled = false;
                 submitBtn.textContent = 'Submit Request';
+                submitBtn.removeAttribute('aria-busy');
             }
+            exportModal?.removeAttribute?.('aria-busy');
         }
     });
 

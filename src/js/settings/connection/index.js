@@ -5,6 +5,17 @@
 
 import { PlexiAPI } from '../../api.js';
 import { readLocalSetting, writeLocalSetting, removeLocalSetting } from '../storage.js';
+import { announceConnectionStatus, syncConnectionStatusLiveOwner } from './live-status.js';
+
+/**
+ * Keep the visible status copy and the polite live region in lockstep so the
+ * same localizable string is always mirrored to assistive tech.
+ */
+function setConnectionStatus(indicator, statusText, className, text) {
+    indicator.className = className;
+    statusText.textContent = text;
+    announceConnectionStatus(text);
+}
 
 /**
  * Initializes the connection section
@@ -118,8 +129,10 @@ export async function checkConnection() {
 
     if (!indicator || !statusText) return;
 
-    indicator.className = 'status-indicator checking';
-    statusText.textContent = 'Checking...';
+    // Observe the owner at point of use; a same-tab account switch clears the
+    // mirrored status even when the shared reconciliation hook is unavailable.
+    syncConnectionStatusLiveOwner();
+    setConnectionStatus(indicator, statusText, 'status-indicator checking', 'Checking...');
 
     let testUrl = null;
     if (serverInput && serverInput.value.trim()) {
@@ -149,8 +162,8 @@ export async function checkConnection() {
         }
 
         if (result.error) {
-            indicator.className = 'status-indicator offline';
-            statusText.textContent = 'Disconnected - ' + (result.error.message || 'Connection failed');
+            const text = 'Disconnected - ' + (result.error.message || 'Connection failed');
+            setConnectionStatus(indicator, statusText, 'status-indicator offline', text);
         } else {
             indicator.className = 'status-indicator online';
             let versionStr = 'unknown';
@@ -167,11 +180,12 @@ export async function checkConnection() {
                 const versionResult = await PlexiAPI.getVersion();
                 versionStr = versionResult.version?.string || versionResult.version || 'unknown';
             }
-            statusText.textContent = `Connected - Server version: ${versionStr}`;
+            setConnectionStatus(indicator, statusText, 'status-indicator online',
+                `Connected - Server version: ${versionStr}`);
         }
     } catch (e) {
-        indicator.className = 'status-indicator offline';
-        statusText.textContent = 'Disconnected - ' + (e.message || 'Connection failed');
+        const text = 'Disconnected - ' + (e.message || 'Connection failed');
+        setConnectionStatus(indicator, statusText, 'status-indicator offline', text);
     }
 }
 

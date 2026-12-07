@@ -33,6 +33,10 @@ import {
 import { ensureAccessibleNames, setToggleActive, syncToggleState } from './a11y.js';
 import { toggleOutline } from '../outline.js';
 import { openProofingPanel } from '../proofing-panel.js';
+// Image captions and pasted text are interpolated into innerHTML fragments,
+// including quoted attributes such as `alt="..."`. Use the static escaper so a
+// clobbered `window.escapeHtml` bridge cannot turn them into live markup.
+import { escapeHtml } from '../../ui/sanitize.js';
 
 function sanitizeImageUrl(url) {
     if (typeof url !== 'string') return null;
@@ -58,7 +62,7 @@ async function pasteClipboardText(editor) {
     if (!editor) return;
     var insert = function (text) {
         if (!text) return;
-        replaceSelectionHtml(window.escapeHtml(text).replace(/\n/g, "<br>"));
+        replaceSelectionHtml(escapeHtml(text).replace(/\n/g, "<br>"));
     };
     var dialogFallback = async function () {
         var text = await promptPasteText();
@@ -85,11 +89,14 @@ export function wireRibbonActions() {
     if (!container) return;
     ensureAccessibleNames(document);
 
+    var tabs = Array.prototype.slice.call(container.querySelectorAll(".plexiscribe-ribbon-tab"));
     var tablist = container.querySelector(".plexiscribe-ribbon-tabs");
     if (tablist) tablist.setAttribute("role", "tablist");
-    container.querySelectorAll(".plexiscribe-ribbon-tab").forEach(function (t) {
+    tabs.forEach(function (t) {
+        var active = t.classList.contains("active");
         t.setAttribute("role", "tab");
-        t.setAttribute("aria-selected", t.classList.contains("active") ? "true" : "false");
+        t.setAttribute("aria-selected", active ? "true" : "false");
+        t.setAttribute("tabindex", active ? "0" : "-1");
     });
     container.querySelectorAll(".plexiscribe-ribbon-panel").forEach(function (p) {
         p.setAttribute("role", "tabpanel");
@@ -102,18 +109,45 @@ export function wireRibbonActions() {
 
     // Wire ribbon tab switching (Home / Insert / Layout / Review) so the
     // non-default tabs (including the Revision History action) are reachable.
-    container.querySelectorAll(".plexiscribe-ribbon-tab").forEach(function (tab) {
+    function selectRibbonTab(tab) {
+        var target = tab.getAttribute("data-tab");
+        tabs.forEach(function (t) {
+            var active = t === tab;
+            t.classList.toggle("active", active);
+            t.setAttribute("aria-selected", active ? "true" : "false");
+            t.setAttribute("tabindex", active ? "0" : "-1");
+        });
+        container.querySelectorAll(".plexiscribe-ribbon-panel").forEach(function (panel) {
+            panel.classList.toggle("active", panel.getAttribute("data-panel") === target);
+        });
+    }
+
+    tabs.forEach(function (tab) {
         tab.addEventListener("click", function () {
-            var target = tab.getAttribute("data-tab");
-            container.querySelectorAll(".plexiscribe-ribbon-tab").forEach(function (t) {
-                t.classList.toggle("active", t === tab);
-                t.setAttribute("aria-selected", t === tab ? "true" : "false");
-            });
-            container.querySelectorAll(".plexiscribe-ribbon-panel").forEach(function (panel) {
-                panel.classList.toggle("active", panel.getAttribute("data-panel") === target);
-            });
+            selectRibbonTab(tab);
         });
     });
+
+    // The tablist is a single Tab stop: arrows move focus between tabs (with
+    // automatic activation) and Home/End jump to the first/last tab.
+    if (tablist) {
+        tablist.addEventListener("keydown", function (event) {
+            var current = event.target.closest && event.target.closest(".plexiscribe-ribbon-tab");
+            if (!current || tabs.indexOf(current) < 0) return;
+            var index = tabs.indexOf(current);
+            var next;
+            switch (event.key) {
+                case "ArrowRight": next = (index + 1) % tabs.length; break;
+                case "ArrowLeft": next = (index - 1 + tabs.length) % tabs.length; break;
+                case "Home": next = 0; break;
+                case "End": next = tabs.length - 1; break;
+                default: return;
+            }
+            event.preventDefault();
+            selectRibbonTab(tabs[next]);
+            tabs[next].focus();
+        });
+    }
 
     container.querySelectorAll("[data-action]").forEach(function (el) {
         el.addEventListener("click", async function (_e) {
@@ -196,8 +230,8 @@ export function wireRibbonActions() {
                     if (image) {
                         var safeUrl = sanitizeImageUrl(image.url);
                         if (safeUrl) {
-                            var alt = window.escapeHtml(image.caption || "");
-                            replaceSelectionHtml('<img src="' + window.escapeHtml(safeUrl) + '" alt="' + alt + '"/>');
+                            var alt = escapeHtml(String(image.caption || "").trim() || "Document image");
+                            replaceSelectionHtml('<img src="' + escapeHtml(safeUrl) + '" alt="' + alt + '"/>');
                         } else {
                             if (typeof window.showToast === "function") {
                                 window.showToast("Invalid image URL.", "error");
@@ -209,11 +243,11 @@ export function wireRibbonActions() {
                 case "insert-table": {
                     var size = await promptTable();
                     if (size) {
-                        var tableHtml = "<table>";
+                        var tableHtml = '<table aria-label="Inserted table">';
                         for (var r = 0; r < size.rows; r++) {
                             tableHtml += "<tr>";
                             for (var c = 0; c < size.cols; c++) {
-                                tableHtml += r === 0 ? "<th>Header</th>" : "<td>Cell</td>";
+                                tableHtml += r === 0 ? '<th scope="col">Header</th>' : "<td>Cell</td>";
                             }
                             tableHtml += "</tr>";
                         }

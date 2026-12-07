@@ -24,16 +24,51 @@ const FOCUSABLE_SELECTOR = [
 const openDialogs = [];
 let nextDialogId = 0;
 
+// Inline `display: none` hides a control just as effectively as the hidden
+// attribute, but focus() on it is a no-op in real browsers. Closing a dialog
+// whose opener was hidden this way used to leave keyboard focus on <body>, and
+// the Tab trap could wrap onto an invisible control. Walk ancestors so a
+// control inside an inline-hidden panel is excluded as well.
+function isHiddenByDisplay(el) {
+    for (let node = el; node; node = node.parentElement) {
+        if (node.style && node.style.display === 'none') return true;
+    }
+    return false;
+}
+
 function isFocusable(el) {
     if (!el || el.disabled) return false;
     if (el.getAttribute('aria-hidden') === 'true') return false;
     if (el.closest('[hidden]')) return false;
     if (el.closest('[aria-hidden="true"]')) return false;
+    if (el.closest('[inert]')) return false;
+    if (isHiddenByDisplay(el)) return false;
     return true;
 }
 
 function getFocusable(root) {
     return Array.from(root.querySelectorAll(FOCUSABLE_SELECTOR)).filter(isFocusable);
+}
+
+// Mirror the modal service: mark exactly the body siblings we disable so we
+// can restore them on close without disturbing anything else. Stacked dialogs
+// are body children too, so only the top dialog stays interactive.
+const DIALOG_INERT_MARKER = 'data-dialog-inerted';
+
+function syncInertState() {
+    document.querySelectorAll(`[${DIALOG_INERT_MARKER}]`).forEach((el) => {
+        el.removeAttribute('inert');
+        el.removeAttribute('aria-hidden');
+        el.removeAttribute(DIALOG_INERT_MARKER);
+    });
+    const top = openDialogs[openDialogs.length - 1];
+    if (!top || top.element.parentElement !== document.body) return;
+    Array.from(document.body.children).forEach((el) => {
+        if (el === top.element) return;
+        el.setAttribute('inert', '');
+        el.setAttribute('aria-hidden', 'true');
+        el.setAttribute(DIALOG_INERT_MARKER, '');
+    });
 }
 
 /**
@@ -162,6 +197,9 @@ export function createDialog(options = {}) {
         if (event.key === 'Escape') {
             if (!closeOnEscape) return;
             event.preventDefault();
+            // Consume the key so an outer handler (e.g. the shared modal stack)
+            // does not dismiss the dialog behind this one on the same press.
+            event.stopPropagation();
             close(undefined);
             return;
         }
@@ -203,12 +241,26 @@ export function createDialog(options = {}) {
         backdrop.addEventListener('click', onBackdropClick);
         if (closeButton) closeButton.addEventListener('click', onCloseButtonClick);
         handle.isOpen = true;
+        syncInertState();
         focus();
         return handle;
     }
 
     function close(result) {
         if (!handle.isOpen) return;
+
+        // Closing a dialog also closes every dialog opened on top of it. Each
+        // descendant restores focus into its own opener (often a control inside
+        // this dialog), so unwinding from the top down keeps focus coherent and
+        // never leaves a dangling dialog on screen.
+        const startIndex = openDialogs.indexOf(handle);
+        if (startIndex !== -1) {
+            for (let i = openDialogs.length - 1; i > startIndex; i -= 1) {
+                openDialogs[i].close(undefined);
+            }
+        }
+        if (!handle.isOpen) return;
+
         handle.isOpen = false;
         const index = openDialogs.indexOf(handle);
         if (index !== -1) openDialogs.splice(index, 1);
@@ -216,10 +268,21 @@ export function createDialog(options = {}) {
         backdrop.removeEventListener('click', onBackdropClick);
         if (closeButton) closeButton.removeEventListener('click', onCloseButtonClick);
         if (element.parentNode) element.parentNode.removeChild(element);
+        syncInertState();
 
+        // Restore focus to the opener when it is still a live, focusable node.
+        // A nested dialog's opener often lives in the parent dialog's body, which
+        // may be re-rendered or disabled while this dialog is open. In that case
+        // fall back into the parent (now the topmost open dialog) so focus never
+        // lands on <body> behind a still-open dialog.
         const previous = handle.previouslyFocused;
-        if (previous && document.contains(previous) && typeof previous.focus === 'function') {
-            previous.focus();
+        let target = previous;
+        if (!target || !document.contains(target) || !isFocusable(target)) {
+            const parent = getActiveDialog();
+            target = parent ? (getFocusable(parent.element)[0] || parent.element) : null;
+        }
+        if (target && document.contains(target) && typeof target.focus === 'function') {
+            target.focus();
         }
         handle.previouslyFocused = null;
         resolveClosed(result);

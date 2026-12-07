@@ -5,6 +5,38 @@
  * The format adapts dynamically based on cell content to improve readability.
  */
 
+// detectContentType() runs once per rendered cell (smartDisplayValue,
+// cellAlignment, autoFitColumn, analyzeColumnForImprovement) and its string
+// branch used to compile seven fresh RegExp literals on every call. These
+// patterns are pure constants -- no flags, no state, nothing captured -- so
+// build them lazily once and share the single set across every cell. Only seven
+// fixed expressions are ever created, so the shared set is bounded. None of
+// them is global, so there is no exec lastIndex to reset between cells.
+let _contentTypeRegexes = null;
+export const contentTypeRegexStats = { builds: 0 };
+
+export function getContentTypeRegexes() {
+    if (_contentTypeRegexes === null) {
+        _contentTypeRegexes = Object.freeze({
+            integer: /^-?\d+$/,
+            decimal: /^-?\d+\.\d+$/,
+            currency: /^\$[\d,.]+$/,
+            percent: /^-?\d+(\.\d+)?%$/,
+            isoDate: /^\d{4}-\d{2}-\d{2}$/,
+            usDate: /^\d{1,2}\/\d{1,2}\/\d{2,4}$/,
+            time: /^\d{1,2}:\d{2}(:\d{2})?$/,
+        });
+        contentTypeRegexStats.builds += 1;
+    }
+    return _contentTypeRegexes;
+}
+
+/** Diagnostics/maintenance seam: drop the shared regexes and reset the counter. */
+export function clearContentTypeRegexes() {
+    _contentTypeRegexes = null;
+    contentTypeRegexStats.builds = 0;
+}
+
 /**
  * Detect the content type of a cell value
  * @param {*} value - The cell value
@@ -35,38 +67,40 @@ export function detectContentType(value) {
             return 'blank';
         }
         
+        const rx = getContentTypeRegexes();
+        
         // Numeric string
-        if (/^-?\d+$/.test(text)) {
+        if (rx.integer.test(text)) {
             return 'number';
         }
         
         // Decimal string
-        if (/^-?\d+\.\d+$/.test(text)) {
+        if (rx.decimal.test(text)) {
             return 'number';
         }
         
         // Currency string
-        if (/^\$[\d,.]+$/.test(text)) {
+        if (rx.currency.test(text)) {
             return 'currency';
         }
         
         // Percentage string
-        if (/^-?\d+(\.\d+)?%$/.test(text)) {
+        if (rx.percent.test(text)) {
             return 'percent';
         }
         
         // Date string (ISO format)
-        if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+        if (rx.isoDate.test(text)) {
             return 'date';
         }
         
         // Date string (US format)
-        if (/^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(text)) {
+        if (rx.usDate.test(text)) {
             return 'date';
         }
         
         // Time string
-        if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(text)) {
+        if (rx.time.test(text)) {
             return 'time';
         }
         
@@ -163,6 +197,78 @@ export function autoFitRow(cells, maxHeight = 100) {
 }
 
 /**
+ * Bounded cache of Intl.NumberFormat / Intl.DateTimeFormat instances.
+ *
+ * `formatSmartValue` runs once per rendered cell, and PlexiSum grids can hold
+ * thousands of cells. `Number.prototype.toLocaleString('en-US', options)` and
+ * `Date.prototype.toLocaleDateString(...)` construct a fresh Intl formatter on
+ * every call, and that constructor is orders of magnitude more expensive than
+ * the actual `.format()` (see the before/after in the unit test). The option
+ * bags below are fixed literals, so there are only a handful of distinct
+ * formatters; reusing one per (kind, options) shape removes the repeated
+ * constructor work from every cell render.
+ *
+ * Only the formatter is cached — the value is still passed to `.format()` on
+ * every call, so no formatted output can go stale, and the locale is pinned to
+ * the same explicit 'en-US' the original used. No caller-provided value is ever
+ * stored as a key, so there is no cross-cell/cross-user state to leak.
+ */
+export const SMART_FORMATTER_CACHE_CAP = 16;
+export const smartFormatterCache = new Map();
+
+function _getFormatter(kind, locale, options) {
+    const key = `${kind}\u0000${locale}\u0000${JSON.stringify(options || {})}`;
+    const cached = smartFormatterCache.get(key);
+    if (cached !== undefined) {
+        // Refresh LRU recency; the formatter itself is immutable after creation.
+        smartFormatterCache.delete(key);
+        smartFormatterCache.set(key, cached);
+        return cached;
+    }
+    const formatter = kind === 'date'
+        ? new Intl.DateTimeFormat(locale, options)
+        : new Intl.NumberFormat(locale, options);
+    if (smartFormatterCache.size >= SMART_FORMATTER_CACHE_CAP) {
+        const oldest = smartFormatterCache.keys().next().value;
+        if (oldest !== undefined) smartFormatterCache.delete(oldest);
+    }
+    smartFormatterCache.set(key, formatter);
+    return formatter;
+}
+
+/** Diagnostics/maintenance seam: drop every cached Intl formatter. */
+export function clearSmartFormatterCache() {
+    smartFormatterCache.clear();
+}
+
+// formatSmartValue() runs once per rendered cell, and PlexiSum grids can hold
+// thousands of cells. The currency/percent scrubbers below were inline /g
+// literals, so every string cell compiled fresh RegExp objects. Build each
+// pattern lazily once and share it; the getter resets lastIndex so a global
+// regex never carries exec state between cells. Only two fixed expressions
+// are ever created, so the shared set is bounded.
+let _smartValueRegexes = null;
+export const smartValueRegexStats = { builds: 0 };
+
+export function getSmartValueRegexes() {
+    if (_smartValueRegexes === null) {
+        _smartValueRegexes = {
+            currency: /[$,\s]/g,
+            percent: /[%\s]/g,
+        };
+        smartValueRegexStats.builds += 1;
+    }
+    for (const rx of Object.values(_smartValueRegexes)) rx.lastIndex = 0;
+    return _smartValueRegexes;
+}
+
+/** Diagnostics/maintenance seam: drop the shared regexes and reset the counter. */
+export function clearSmartValueRegexes() {
+    _smartValueRegexes = null;
+    smartValueRegexStats.builds = 0;
+}
+
+/**
  * Format a number based on its content type
  * @param {*} value - The cell value
  * @param {string} type - Optional content type override
@@ -179,31 +285,31 @@ export function formatSmartValue(value, type = null) {
         case 'number':
             if (typeof value === 'number') {
                 if (Number.isInteger(value)) {
-                    return value.toLocaleString('en-US');
+                    return _getFormatter('number', 'en-US', undefined).format(value);
                 }
-                return value.toLocaleString('en-US', { maximumFractionDigits: 4 });
+                return _getFormatter('number', 'en-US', { maximumFractionDigits: 4 }).format(value);
             }
             return String(value);
             
         case 'currency': {
-            const num = typeof value === 'number' ? value : parseFloat(String(value).replace(/[$,\s]/g, ''));
+            const num = typeof value === 'number' ? value : parseFloat(String(value).replace(getSmartValueRegexes().currency, ''));
             if (!isNaN(num)) {
-                return num.toLocaleString('en-US', {
+                return _getFormatter('number', 'en-US', {
                     style: 'currency',
                     currency: 'USD',
                     maximumFractionDigits: 2
-                });
+                }).format(num);
             }
             return String(value);
         }
             
         case 'percent': {
-            const pct = typeof value === 'number' ? value : parseFloat(String(value).replace(/[%\s]/g, ''));
+            const pct = typeof value === 'number' ? value : parseFloat(String(value).replace(getSmartValueRegexes().percent, ''));
             if (!isNaN(pct)) {
-                return (pct / 100).toLocaleString('en-US', {
+                return _getFormatter('number', 'en-US', {
                     style: 'percent',
                     maximumFractionDigits: 2
-                });
+                }).format(pct / 100);
             }
             return String(value);
         }
@@ -211,11 +317,11 @@ export function formatSmartValue(value, type = null) {
         case 'date': {
             const date = parseDate(value);
             if (date) {
-                return date.toLocaleDateString('en-US', {
+                return _getFormatter('date', 'en-US', {
                     year: 'numeric',
                     month: 'short',
                     day: 'numeric'
-                });
+                }).format(date);
             }
             return String(value);
         }

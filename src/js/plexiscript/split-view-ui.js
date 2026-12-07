@@ -2,6 +2,8 @@
 // focus management and closeable panes. Pane 1 hosts the primary singleton
 // editor; pane 2 hosts an independent CodeMirror view built here so this module
 // is self-contained and does not require changes to the shared editor adapter.
+import { setTogglePressed } from './toggle-aria.js';
+import { createScrollSyncCoalescer } from './scroll-sync-coalescer.js';
 import { EditorState, Compartment, Transaction } from '@codemirror/state';
 import {
   EditorView,
@@ -63,7 +65,12 @@ function createSecondaryEditor(container, options) {
       color: '#888',
       borderRight: '1px solid #313244',
     },
-    '&.cm-focused': { outline: 'none' },
+    // Match the primary editor: keep a visible, theme-aware keyboard focus
+    // ring on the CodeMirror host (the .cm-content focus target is outline:none).
+    '&.cm-focused': {
+      outline: '2px solid var(--ring, var(--accent, #6366f1))',
+      outlineOffset: '-2px',
+    },
   });
 
   var view = new EditorView({
@@ -133,6 +140,7 @@ export function createSplitViewUI(ctx) {
   var scrollListeners = [];
   var lastDrivenPaneId = null;
   var syncFrame = null;
+  var scheduleMirror = createScrollSyncCoalescer(mirror);
 
   function isSplit() {
     return !!(model && model.panes.length === MAX_PANES);
@@ -164,6 +172,7 @@ export function createSplitViewUI(ctx) {
     var btn = $(MODAL_ID + '-split');
     if (btn) {
       btn.classList.toggle('active', isSplit());
+      setTogglePressed(btn, isSplit());
       btn.title = isSplit() ? 'Close split view' : 'Split editor';
     }
   }
@@ -348,8 +357,15 @@ export function createSplitViewUI(ctx) {
   function updatePaneLabels() {
     if (!splitRoot || !model) return;
     model.panes.forEach(function (pane) {
-      var el = splitRoot.querySelector('[data-pane-id="' + pane.id + '"] .plexiscript-split-pane-label');
-      if (el) el.textContent = pane.label;
+      // Relabelling a pane (swap, file change, files-changed refresh) must also
+      // refresh the close button's accessible name: it is built from pane.label
+      // at creation and would otherwise keep naming the previous file.
+      var paneEl = splitRoot.querySelector('[data-pane-id="' + pane.id + '"]');
+      if (!paneEl) return;
+      var label = paneEl.querySelector('.plexiscript-split-pane-label');
+      if (label) label.textContent = pane.label;
+      var closeBtn = paneEl.querySelector('.plexiscript-split-pane-close');
+      if (closeBtn) closeBtn.setAttribute('aria-label', 'Close pane ' + pane.label);
     });
   }
 
@@ -358,18 +374,19 @@ export function createSplitViewUI(ctx) {
     var a = primaryScrollDOM();
     var b = secondary && secondary.scrollDOM;
     if (a) {
-      var onA = function () { mirror('pane-1', b, a); };
+      var onA = function () { scheduleMirror('pane-1', b, a); };
       a.addEventListener('scroll', onA, { passive: true });
       scrollListeners.push([a, onA]);
     }
     if (b) {
-      var onB = function () { mirror(model.panes[1].id, a, b); };
+      var onB = function () { scheduleMirror(model.panes[1].id, a, b); };
       b.addEventListener('scroll', onB, { passive: true });
       scrollListeners.push([b, onB]);
     }
   }
 
   function detachScrollSync() {
+    scheduleMirror.cancel();
     scrollListeners.forEach(function (pair) {
       try { pair[0].removeEventListener('scroll', pair[1]); } catch {}
     });

@@ -6,7 +6,10 @@ import './telemetry';
 import './crypto';
 import './state';
 import './ui';
-import './suite/launcher';
+// PlexiSuite is a rarely-used view. entry-suite.js (suite.html) still
+// imports it eagerly; the chat shell installs synchronous opener shims and
+// fetches the launcher graph only on a suite deep link or opener call.
+import './lazy-suite';
 import './live-update';
 import './websocket';
 import './servers';
@@ -26,11 +29,14 @@ import './bot-interaction';
 import './messages';
 import './features';
 import './artifacts';
-import './artifact-panel';
-import './artifact-editor';
-import './plexiscribe';
-import './plexiscript';
-import './whiteboard';
+// The draggable ArtifactPanel modal shell (~34 KB of code plus its inlined
+// stylesheet) is only opened by the artifact editors and the Suite artifact
+// workspace -- both lazy chunks. Their loaders fetch the panel just before
+// mounting the view, so it never rides the chat initial critical path.
+import './lazy-artifact-panel';
+// CodeMirror-backed artifact editors are fetched on first open; their
+// dependency graph stays off the chat shell's critical path.
+import './lazy-editors';
 
 // Defer rarely-used overlay CSS until after the first paint.
 import './css-deferred';

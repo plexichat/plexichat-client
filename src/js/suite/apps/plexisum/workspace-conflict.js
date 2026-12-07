@@ -289,10 +289,12 @@ export function renderConflictResolver({ conflicts = [], onResolve, onCancel, au
 
     const table = document.createElement('table');
     table.className = 'psr-table';
+    table.setAttribute('aria-label', 'Conflicting cells');
     const thead = document.createElement('thead');
     const headRow = document.createElement('tr');
     for (const label of ['Cell', 'Yours (local)', 'Server', 'Keep']) {
         const th = document.createElement('th');
+        th.scope = 'col';
         th.textContent = label;
         headRow.appendChild(th);
     }
@@ -399,6 +401,16 @@ export function renderConflictResolver({ conflicts = [], onResolve, onCancel, au
         }));
         overlay.remove();
         onResolve?.(resolved, trail.entries());
+    });
+
+    // The resolver is body-appended by its caller, so focus has to wait until
+    // the dialog is in the DOM (the same deferred pattern its sibling export
+    // dialog uses). Without this, focus stays on the toolbar control that
+    // opened the resolver and keyboard/screen-reader users must Tab through
+    // the whole page before they can reach or dismiss it. Land on the first
+    // focusable control.
+    Promise.resolve().then(() => {
+        if (overlay.isConnected !== false) allLocal.focus();
     });
 
     return overlay;

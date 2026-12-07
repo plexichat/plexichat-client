@@ -75,6 +75,78 @@ export function capPickerItems(items) {
     return Array.isArray(items) ? items.slice(0, PICKER_MAX_ITEMS) : [];
 }
 
+/**
+ * Mirror the picker's open state onto the control that opened it. The composer
+ * emoji/sticker buttons are plain <button>s: without aria-haspopup / aria-expanded
+ * a screen reader cannot tell that they open a popup, or whether it is still
+ * open. The opener is captured on show() as the focus-return target, so it is
+ * also the element every close path (Escape, selection, outside click) updates
+ * here.
+ */
+export function setPickerTriggerExpanded(opener, expanded, controlsId) {
+    if (!opener || typeof opener.setAttribute !== 'function') return;
+    opener.setAttribute('aria-haspopup', 'dialog');
+    opener.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    // Keep the popup relationship in lockstep with the controlled region's
+    // stable id on every paint (open and close), so a re-rendered region can
+    // never leave a stale aria-controls reference behind.
+    if (typeof controlsId === 'string' && controlsId) {
+        opener.setAttribute('aria-controls', controlsId);
+    }
+}
+
+/**
+ * Roving-tabindex keyboard navigation for a flat picker-item grid.
+ *
+ * The emoji items are plain <div>s (one per emoji), so they get a single tab
+ * stop (the first item carries tabindex=0) and arrow keys / Home / End move
+ * that stop and focus the target. Enter / Space report the focused index so
+ * the caller can run the item's selection callback. Pure and item-agnostic:
+ * callers pass the rendered elements and the key name, which keeps it
+ * testable without a DOM.
+ *
+ * @param {Array} items rendered item elements (getAttribute/setAttribute/focus)
+ * @param {string} key event.key
+ * @returns {{handled: boolean, activeIndex: number, activateIndex: number}}
+ */
+export function handlePickerGridKeydown(items, key) {
+    const list = Array.isArray(items) ? items : [];
+    if (list.length === 0) return { handled: false, activeIndex: -1, activateIndex: -1 };
+
+    let active = list.findIndex((item) => item?.getAttribute?.('tabindex') === '0');
+    if (active < 0) active = 0;
+
+    const moveTo = (index) => {
+        active = index;
+        list.forEach((item, i) => {
+            item?.setAttribute?.('tabindex', i === index ? '0' : '-1');
+        });
+        list[active]?.focus?.();
+    };
+
+    switch (key) {
+        case 'ArrowRight':
+        case 'ArrowDown':
+            moveTo((active + 1) % list.length);
+            return { handled: true, activeIndex: active, activateIndex: -1 };
+        case 'ArrowLeft':
+        case 'ArrowUp':
+            moveTo((active - 1 + list.length) % list.length);
+            return { handled: true, activeIndex: active, activateIndex: -1 };
+        case 'Home':
+            moveTo(0);
+            return { handled: true, activeIndex: active, activateIndex: -1 };
+        case 'End':
+            moveTo(list.length - 1);
+            return { handled: true, activeIndex: active, activateIndex: -1 };
+        case 'Enter':
+        case ' ':
+            return { handled: true, activeIndex: active, activateIndex: active };
+        default:
+            return { handled: false, activeIndex: active, activateIndex: -1 };
+    }
+}
+
 export const EmojiPicker = {
     element: null,
     callback: null,
@@ -98,6 +170,12 @@ export const EmojiPicker = {
         this.element = document.getElementById('emoji-picker');
         if (!this.element) return;
 
+        // The panel is a popup, not part of the composer's reading order.
+        // Give it a dialog role and a name so focus landing here on open is
+        // announced instead of reading as an unlabelled <div>.
+        this.element.setAttribute('role', 'dialog');
+        this.element.setAttribute('aria-label', 'Emoji picker');
+
         // Ensure proper HTML structure
         this.element.innerHTML = `
             <div class="emoji-picker-header">
@@ -120,14 +198,20 @@ export const EmojiPicker = {
         if (hasServer) categories.push('Server');
         categories.push(...Object.keys(this.unicodeEmojis));
 
+        // Expose the category strip as an ARIA tab widget. The tabs are
+        // icon-only, so without role=tab / aria-selected / an accessible name
+        // a screen reader cannot tell which category a tab represents.
+        tabsContainer.setAttribute('role', 'tablist');
+
         // The tab list is a pure function of (hasServer, activeCategory): the
         // category keys are static and _getCategoryIcon() is a constant switch.
         // Memoize it so repeated renders don't rebuild the same short list.
         const key = `tabs:${hasServer ? 1 : 0}:${this.currentCategory}`;
         tabsContainer.innerHTML = memoPickerHtml(key, () =>
-            categories.map(cat =>
-                `<div class="emoji-tab${this.currentCategory === cat ? ' active' : ''}" data-category="${escapeAttribute(cat)}">${this._getCategoryIcon(cat)}</div>`
-            ).join('')
+            categories.map(cat => {
+                const active = this.currentCategory === cat;
+                return `<div class="emoji-tab${active ? ' active' : ''}" role="tab" tabindex="${active ? '0' : '-1'}" aria-selected="${active ? 'true' : 'false'}" aria-label="${escapeAttribute(cat)}" data-category="${escapeAttribute(cat)}">${this._getCategoryIcon(cat)}</div>`;
+            }).join('')
         );
     },
 
@@ -160,8 +244,8 @@ export const EmojiPicker = {
             } else if (this.serverEmojis.length === 0) {
                 html += '<div class="emoji-empty">No server emojis available</div>';
             } else {
-                html += capPickerItems(this.serverEmojis).map(e =>
-                    `<div class="emoji-item custom-emoji" data-emoji="${escapeAttribute(`<:${e.name}:${e.id}>`)}" data-custom="true" title=":${escapeAttribute(e.name)}:">
+                html += capPickerItems(this.serverEmojis).map((e, idx) =>
+                    `<div class="emoji-item custom-emoji" role="button" tabindex="${idx === 0 ? '0' : '-1'}" data-emoji="${escapeAttribute(`<:${e.name}:${e.id}>`)}" data-custom="true" title=":${escapeAttribute(e.name)}:">
                         <img src="${sanitizeUrl(getAuthenticatedMediaUrl(e.url))}" alt=":${escapeAttribute(e.name)}:" loading="lazy">
                     </div>`
                 ).join('');
@@ -176,8 +260,8 @@ export const EmojiPicker = {
             // instead of re-escaping every emoji each time the picker opens.
             const gridHtml = memoPickerHtml(`unicode:${category}`, () => {
                 let inner = `<div class="emoji-category"><div class="emoji-category-title">${category}</div><div class="emoji-category-grid">`;
-                inner += emojis.map(e =>
-                    `<div class="emoji-item" data-emoji="${escapeAttribute(e)}">${escapeHtml(e)}</div>`
+                inner += emojis.map((e, idx) =>
+                    `<div class="emoji-item" role="button" tabindex="${idx === 0 ? '0' : '-1'}" data-emoji="${escapeAttribute(e)}">${escapeHtml(e)}</div>`
                 ).join('');
                 inner += '</div></div>';
                 return inner;
@@ -205,6 +289,51 @@ export const EmojiPicker = {
             // Handle emoji clicks
             const item = e.target.closest('.emoji-item');
             if (item && this.callback) {
+                this.callback(item.dataset.emoji);
+                this.hide();
+            }
+        });
+
+        // show() moves focus into the picker, so keys land here. The category
+        // tabs and the emoji grid each get one roving tab stop; arrows /
+        // Home / End move within the focused widget and Enter / Space select.
+        this.element.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                this.hide();
+                return;
+            }
+            const target = e.target;
+            const onTab = !!(target && target.closest && target.closest('.emoji-tab'));
+            if (!onTab && target && target.closest && !target.closest('.emoji-item')) return;
+
+            // Category tabs used to be click-only <div>s: no tabindex and no
+            // key handler, so keyboard/screen-reader users could not switch
+            // categories. They share the grid's roving-tabindex helper.
+            if (onTab) {
+                const tabs = Array.from(this.element.querySelectorAll('.emoji-tab'));
+                const result = handlePickerGridKeydown(tabs, e.key);
+                if (!result.handled) return;
+                e.preventDefault();
+                const index = result.activateIndex >= 0 ? result.activateIndex : result.activeIndex;
+                const category = tabs[index]?.dataset?.category;
+                if (category) {
+                    this.currentCategory = category;
+                    this._renderTabs();
+                    this._renderPicker();
+                    // The rebuild replaces the focused tab; keep focus inside
+                    // the picker so Tab still reaches the grid afterwards.
+                    this._focusActiveTab();
+                }
+                return;
+            }
+
+            const items = Array.from(this.element.querySelectorAll('.emoji-item'));
+            const result = handlePickerGridKeydown(items, e.key);
+            if (!result.handled) return;
+            e.preventDefault();
+            if (result.activateIndex >= 0 && this.callback) {
+                const item = items[result.activateIndex];
                 this.callback(item.dataset.emoji);
                 this.hide();
             }
@@ -296,6 +425,11 @@ export const EmojiPicker = {
         if (!this.element) return;
 
         this.callback = callback;
+        // Remember the opener for Escape / post-selection focus restoration.
+        // Ignore a focus already inside the picker (a re-open while visible).
+        const active = typeof document !== 'undefined' ? document.activeElement : null;
+        this._returnFocus = active && (!this.element.contains || !this.element.contains(active)) ? active : null;
+        setPickerTriggerExpanded(this._returnFocus, true, this.element?.id);
 
         // Load server emojis if server changed
         if (serverId) {
@@ -337,12 +471,37 @@ export const EmojiPicker = {
             this.element.style.left = `${left}px`;
             this.element.style.top = `${top}px`;
             this.element.classList.remove('hidden');
+            // The picker sits at the end of <body>, far from its trigger in DOM
+            // order: tabbing from the trigger used to skip the whole widget.
+            // Land on the active tab so keyboard users are inside it.
+            this._focusActiveTab();
         });
+    },
+
+    /** Keep keyboard focus in the picker after an innerHTML rebuild. */
+    _focusActiveTab() {
+        const tab = this.element?.querySelector?.('.emoji-tab[tabindex="0"]');
+        if (tab && typeof tab.focus === 'function') tab.focus();
+    },
+
+    /**
+     * Return focus to the control that opened the picker. Without this, a
+     * keyboard user who dismisses with Escape or after picking an emoji is
+     * dropped at the document body and has to tab all the way back.
+     */
+    _restoreFocus() {
+        const opener = this._returnFocus;
+        this._returnFocus = null;
+        setPickerTriggerExpanded(opener, false, this.element?.id);
+        if (opener && opener.isConnected !== false && typeof opener.focus === 'function') {
+            opener.focus();
+        }
     },
 
     hide() {
         if (this.element) this.element.classList.add('hidden');
         this.callback = null;
+        this._restoreFocus();
     },
 
     clearCache(serverId = null) {
@@ -406,6 +565,10 @@ export const StickerPicker = {
              document.body.appendChild(container);
              this.element = container;
         }
+
+        // Same dialog semantics as the emoji panel (see EmojiPicker.init()).
+        this.element.setAttribute('role', 'dialog');
+        this.element.setAttribute('aria-label', 'Sticker picker');
 
         this.element.innerHTML = `
             <div class="emoji-picker-header">
@@ -484,6 +647,10 @@ export const StickerPicker = {
         const tabsContainer = document.getElementById('sticker-pack-tabs');
         if (!tabsContainer) return;
 
+        // Match the emoji picker: expose the pack strip as an ARIA tab widget
+        // and name each icon-only tab from its pack name.
+        tabsContainer.setAttribute('role', 'tablist');
+
         if (this.loadingServerStickers) {
             tabsContainer.innerHTML = '<div class="emoji-tab active">...</div>';
             return;
@@ -494,9 +661,10 @@ export const StickerPicker = {
             return;
         }
 
-        const html = capPickerItems(this.serverPacks).map(pack =>
-            `<div class="emoji-tab${this.currentPackId === pack.id ? ' active' : ''}" data-pack-id="${escapeAttribute(pack.id)}" title="${escapeAttribute(pack.name)}"><i class="ph ph-package"></i></div>`
-        ).join('');
+        const html = capPickerItems(this.serverPacks).map(pack => {
+            const active = this.currentPackId === pack.id;
+            return `<div class="emoji-tab${active ? ' active' : ''}" role="tab" tabindex="${active ? '0' : '-1'}" aria-selected="${active ? 'true' : 'false'}" aria-label="${escapeAttribute(pack.name)}" data-pack-id="${escapeAttribute(pack.id)}" title="${escapeAttribute(pack.name)}"><i class="ph ph-package"></i></div>`;
+        }).join('');
 
         tabsContainer.innerHTML = html;
     },
@@ -526,8 +694,8 @@ export const StickerPicker = {
         if (stickers.length === 0) {
              html += '<div class="emoji-empty">Pack is empty</div>';
         } else {
-            html += stickers.map(s =>
-                `<div class="sticker-item" data-sticker-id="${escapeAttribute(s.id)}" title="${escapeAttribute(s.name)}" style="width: 80px; height: 80px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 5px;">
+            html += stickers.map((s, idx) =>
+                `<div class="sticker-item" role="button" tabindex="${idx === 0 ? '0' : '-1'}" data-sticker-id="${escapeAttribute(s.id)}" title="${escapeAttribute(s.name)}" style="width: 80px; height: 80px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 5px;">
                     <img src="${sanitizeUrl(getAuthenticatedMediaUrl(s.url))}" alt="${escapeAttribute(s.name)}" loading="lazy" style="max-width: 100%; max-height: 100%; object-fit: contain;">
                 </div>`
             ).join('');
@@ -562,6 +730,50 @@ export const StickerPicker = {
             }
         });
 
+        // Match the emoji picker: focus starts on the pack tabs, arrows /
+        // Home / End move within the focused widget, and Tab reaches the
+        // sticker grid's single tab stop. Selection resolves through
+        // _stickerById so the same per-data-set isolation as the click path
+        // is preserved.
+        this.element.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                this.hide();
+                return;
+            }
+            const target = e.target;
+            const onTab = !!(target && target.closest && target.closest('.emoji-tab'));
+            if (!onTab && target && target.closest && !target.closest('.sticker-item')) return;
+
+            if (onTab) {
+                const tabs = Array.from(this.element.querySelectorAll('.emoji-tab'));
+                const result = handlePickerGridKeydown(tabs, e.key);
+                if (!result.handled) return;
+                e.preventDefault();
+                const index = result.activateIndex >= 0 ? result.activateIndex : result.activeIndex;
+                const packId = tabs[index]?.dataset?.packId;
+                if (packId != null) {
+                    this.currentPackId = packId;
+                    this._render();
+                    this._focusActiveTab();
+                }
+                return;
+            }
+
+            const items = Array.from(this.element.querySelectorAll('.sticker-item'));
+            const result = handlePickerGridKeydown(items, e.key);
+            if (!result.handled) return;
+            e.preventDefault();
+            if (result.activateIndex >= 0 && this.callback) {
+                const item = items[result.activateIndex];
+                const sticker = this._stickerById(item.dataset.stickerId);
+                if (sticker) {
+                    this.callback(sticker);
+                    this.hide();
+                }
+            }
+        });
+
         document.addEventListener('click', (e) => {
             if (this.element && !this.element.classList.contains('hidden')) {
                 if (!e.target.closest('.emoji-picker') && !e.target.closest('.sticker-btn')) {
@@ -578,6 +790,9 @@ export const StickerPicker = {
         if (!this.element) return;
 
         this.callback = callback;
+        const active = typeof document !== 'undefined' ? document.activeElement : null;
+        this._returnFocus = active && (!this.element.contains || !this.element.contains(active)) ? active : null;
+        setPickerTriggerExpanded(this._returnFocus, true, this.element?.id);
 
         if (serverId) {
             this.loadServerStickers(serverId);
@@ -602,11 +817,28 @@ export const StickerPicker = {
             this.element.style.left = `${left}px`;
             this.element.style.top = `${top}px`;
             this.element.classList.remove('hidden');
+            this._focusActiveTab();
         });
+    },
+
+    /** Keep keyboard focus in the picker after an innerHTML rebuild. */
+    _focusActiveTab() {
+        const tab = this.element?.querySelector?.('.emoji-tab[tabindex="0"]');
+        if (tab && typeof tab.focus === 'function') tab.focus();
+    },
+
+    _restoreFocus() {
+        const opener = this._returnFocus;
+        this._returnFocus = null;
+        setPickerTriggerExpanded(opener, false, this.element?.id);
+        if (opener && opener.isConnected !== false && typeof opener.focus === 'function') {
+            opener.focus();
+        }
     },
 
     hide() {
         if (this.element) this.element.classList.add('hidden');
         this.callback = null;
+        this._restoreFocus();
     }
 };

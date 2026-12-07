@@ -5,22 +5,52 @@
 /* ==================== Content Header ==================== */
 .content-header {
     position: relative;
-    height: var(--header-height);
-    padding: 0 var(--message-padding-left);
-    border-bottom: 1px solid var(--border);
+
+    /* Not a fixed-height single row. At the 320px CSS width produced by
+       400% zoom (or on a 320px phone) the content box is 288px after the
+       16px side padding; the mobile menu button (40px) and two 12px gaps
+       leave 224px for the channel title and the action buttons, and five
+       40px actions plus four 4px gaps need 216px. The title therefore
+       collapsed to an 8px ellipsis sliver, and an admin's sixth button
+       (server settings) pushed the actions 36px past the viewport.
+       `min-height` keeps the normal single-row height (64px) while
+       `flex-wrap` lets the actions drop onto their own row when the
+       title's floor cannot share the first one. */
+    min-height: var(--header-height);
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-3);
+    row-gap: var(--space-2);
+    padding: 0 var(--message-padding-left);
+    border-bottom: 1px solid var(--border);
     background: transparent;
+}
+
+.content-header h1 {
+    font-size: var(--text-base);
+    font-weight: var(--weight-bold);
+    letter-spacing: var(--tracking-tight);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .content-header h3 {
     font-size: var(--text-base);
     font-weight: var(--weight-bold);
     letter-spacing: var(--tracking-tight);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .content-header-title {
+    /* The title is the only shrinkable segment, so it used to absorb every
+       pixel of the action row's min-content width. Flooring its flex basis
+       at 128px makes the wrapping header move the actions to a second row
+       instead of squeezing the channel name below a readable width. */
+    flex: 1 1 128px;
     min-width: 0;
 }
 
@@ -36,6 +66,13 @@
 /* ==================== Header Actions ==================== */
 .content-header-actions {
     display: flex;
+
+    /* On its own row the action bar is right-aligned (margin-left: auto).
+       When even that row is narrower than the button set (e.g. an admin's
+       six buttons at 280px), let the buttons wrap inside it rather than
+       overflow the viewport. */
+    flex-wrap: wrap;
+    justify-content: flex-end;
     gap: var(--space-1);
     margin-left: auto;
 }
@@ -51,6 +88,11 @@
     top: 100%;
     right: 0;
     width: 360px;
+
+    /* Right-anchored at `right: 0`; the mobile-layout override that widens
+       it is applied by JS at runtime, so cap the base box as well to keep
+       a narrow viewport from pushing the dropdown off the left edge. */
+    max-width: calc(100vw - 16px);
     max-height: 400px;
     background: var(--bg-elevated);
     border: 1px solid var(--border);
@@ -89,7 +131,7 @@
     flex-shrink: 0;
 }
 
-.notification-header h4 {
+.notification-header h2 {
     font-size: var(--text-2xs);
     font-weight: var(--weight-bold);
     text-transform: uppercase;
@@ -101,11 +143,31 @@
     max-height: 320px;
     overflow-y: auto;
     padding: var(--space-2xs);
+
+    /* Reserve the global 6px scrollbar gutter up front. This is the
+       notification bell dropdown's fixed-height scroll viewport
+       (max-height 320px). Each .notification-item is a flex row whose
+       flex:1 .notification-content holds ellipsised title/preview text
+       and whose unread dot is pinned to the right edge (right: 10px).
+       Without a stable gutter the global 6px bar (utilities/effects.css)
+       pops in on first overflow and reflows the flex content by 6px on
+       classic-scrollbar platforms, or paints over the right padding /
+       unread dot on overlay-scrollbar platforms. Gutter-only: the 320px
+       cap and row layout stay intact. */
+    scrollbar-gutter: stable;
 }
 
 .notification-item {
     position: relative;
     display: flex;
+
+    /* The row is a flex box with a fixed-height 36px avatar beside a taller
+       three-line content column (title / preview / time). With the default
+       'align-items: stretch' the avatar keeps its definite 36px height but
+       sits at the row's cross-start, so its centre misses both the centred
+       unread dot ('top: 50%') and the text block's centre. Center the avatar
+       on the cross axis: no colours, sizes, padding or row geometry change. */
+    align-items: center;
     gap: var(--space-3);
     padding: 10px var(--space-5) 10px var(--space-3); /* right gutter reserves room for the unread dot */
     border-radius: var(--sq-sm);
@@ -126,10 +188,28 @@
     background: color-mix(in srgb, var(--surface-selected) 60%, var(--bg-hover));
 }
 
+/* Keyboard focus for the notification row. `.notification-item` is a
+   `role="button"`/`tabindex="0"` div (see notifications.js), so its `:hover`
+   fill is a pointer-only affordance. `--focus-ring` is drawn as a box-shadow:
+   it takes no layout space, so the row box and the centred 36px avatar stay
+   put. `outline: none` overrides the normal-theme global outline at this
+   specificity; in forced-colors the global
+   `:focus-visible { outline: 2px solid CanvasText !important }` still wins,
+   keeping a system-colour edge when box-shadows are stripped. */
+.notification-item:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
 .notification-item.unread .notification-title {
     font-weight: 600;
 }
 
+/* The unread marker. `--accent` is the bright accent fill intended for dark
+   surfaces; in the light theme it is a pale teal on an almost-white row
+   (~1.7:1, and ~1.5:1 once the row is hovered), so the 6px dot all but
+   disappeared. `--accent-ink` aliases `--accent` in the dark themes and
+   deepens it for light surfaces, keeping the marker legible in every theme. */
 .notification-item.unread::after {
     content: '';
     position: absolute;
@@ -139,7 +219,7 @@
     height: 6px;
     margin-top: -3px;
     border-radius: 50%;
-    background: var(--accent);
+    background: var(--accent-ink);
 }
 
 .notification-avatar {
@@ -182,8 +262,47 @@
 }
 
 .notification-empty {
-    padding: 40px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-2xl) var(--space-md);
     text-align: center;
     color: var(--text-muted);
-    font-size: 0.8125rem;
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+}
+
+/* The fetch-error row reuses .notification-empty's flex centring but adds a
+   second child (the Retry button). Without a column direction the error copy
+   and the action collide on one line in the narrow bell dropdown; stack them
+   with token spacing so both stay readable and tappable. */
+.notification-error {
+    flex-direction: column;
+    gap: var(--space-md);
+
+    /* The error row also inherited .notification-empty's --text-muted ink,
+       so "Could not load notifications." rendered exactly like the benign
+       "No notifications yet" state: an error with no distinct treatment.
+       Give it themed error ink plus a dashed outline as a non-colour shape
+       cue; the shared centring, spacing and retry button styling stay put. */
+    color: var(--error);
+    outline: 1px dashed color-mix(in srgb, var(--error) 45%, var(--border));
+    outline-offset: -1px;
+}
+
+.notification-error p {
+    margin: 0;
+}
+
+/* The fetch-error row rendered by notifications.js carries a
+   `.notification-retry` button alongside the error copy. This file owns every
+   other notification-dropdown rule, but the retry action had no rule of its
+   own: it fell back to generic button styling with no notification-specific
+   treatment, so in the 360px dropdown it could squeeze against the error copy.
+   Keep it a compact, centred, non-shrinking control using design tokens; the
+   shared `.btn.btn-secondary` look stays untouched. */
+.notification-retry {
+    align-self: center;
+    flex-shrink: 0;
+    min-width: var(--space-12);
 }

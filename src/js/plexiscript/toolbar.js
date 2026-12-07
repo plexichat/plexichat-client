@@ -2,7 +2,9 @@
 // by W3-RFB refactor. Behavior-preserving: cross-section references
 // resolve late through `ctx` so initialization order never matters.
 import { getContent as getContentModule, setLanguage as setLanguageModule, setFontSize as setFontSizeModule, setWordWrap as setWordWrapModule, setLineNumbers as setLineNumbersModule } from "../plexiscript/editor.js";
+import { setTogglePressed } from "../plexiscript/toggle-aria.js";
 import { openSafePrintWindow } from "../ui/safe-popup.js";
+import { createTerminalFilterDebouncer } from "./terminal-filter-debounce.js";
 
 export function createToolbar(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -61,48 +63,48 @@ export function createToolbar(ctx) {
     }
 
     return (
-      '<div class="plexiscript-toolbar" id="' + MODAL_ID + '-toolbar">' +
+      '<div class="plexiscript-toolbar" id="' + MODAL_ID + '-toolbar" role="toolbar" aria-label="Editor toolbar">' +
         '<div class="plexiscript-toolbar-group">' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-undo" title="Undo (Ctrl+Z)"><i class="ph ph-arrow-counter-clockwise"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-redo" title="Redo (Ctrl+Shift+Z)"><i class="ph ph-arrow-clockwise"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-undo" title="Undo (Ctrl+Z)" aria-label="Undo (Ctrl+Z)"><i class="ph ph-arrow-counter-clockwise"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo (Ctrl+Shift+Z)"><i class="ph ph-arrow-clockwise"></i></button>' +
         '</div>' +
         '<div class="plexiscript-toolbar-group">' +
-          '<select class="plexiscript-tb-select" id="' + MODAL_ID + '-language" title="Language">' + langOptions.join("") + '</select>' +
-          '<select class="plexiscript-tb-select" id="' + MODAL_ID + '-theme" title="Theme">' + themeOptions.join("") + '</select>' +
+          '<select class="plexiscript-tb-select" id="' + MODAL_ID + '-language" title="Language" aria-label="Language">' + langOptions.join("") + '</select>' +
+          '<select class="plexiscript-tb-select" id="' + MODAL_ID + '-theme" title="Theme" aria-label="Theme">' + themeOptions.join("") + '</select>' +
         '</div>' +
         '<div class="plexiscript-toolbar-group">' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-save" title="Save (Ctrl+S)"><i class="ph ph-floppy-disk"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-download" title="Download"><i class="ph ph-download-simple"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-print" title="Print (Ctrl+P)"><i class="ph ph-printer"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-save" title="Save (Ctrl+S)" aria-label="Save (Ctrl+S)"><i class="ph ph-floppy-disk"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-download" title="Download" aria-label="Download"><i class="ph ph-download-simple"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-print" title="Print" aria-label="Print"><i class="ph ph-printer"></i></button>' +
         '</div>' +
         '<div class="plexiscript-toolbar-group">' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-lines" title="Line Numbers"><i class="ph ph-number-square-eight"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-wrap" title="Word Wrap"><i class="ph ph-text-aa"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-minimap" title="Minimap"><i class="ph ph-map-trifold"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-split-view" title="Split editor"><i class="ph ph-columns"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-lines" title="Line Numbers" aria-label="Line Numbers" aria-pressed="false"><i class="ph ph-number-square-eight"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-wrap" title="Word Wrap" aria-label="Word Wrap" aria-pressed="false"><i class="ph ph-text-aa"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-minimap" title="Minimap" aria-label="Minimap" aria-pressed="false"><i class="ph ph-map-trifold"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-split-view" title="Split editor" aria-label="Split editor" aria-pressed="false"><i class="ph ph-columns"></i></button>' +
         '</div>' +
         '<div class="plexiscript-toolbar-group">' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-find" title="Find (Ctrl+F)"><i class="ph ph-magnifying-glass"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-replace" title="Replace (Ctrl+H)"><i class="ph ph-arrows-left-right"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-find" title="Find (Ctrl+F)" aria-label="Find (Ctrl+F)" aria-controls="' + MODAL_ID + '-findbar" aria-expanded="false"><i class="ph ph-magnifying-glass"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-replace" title="Replace (Ctrl+H)" aria-label="Replace (Ctrl+H)" aria-controls="' + MODAL_ID + '-findbar" aria-expanded="false"><i class="ph ph-arrows-left-right"></i></button>' +
         '</div>' +
         '<div class="plexiscript-toolbar-group">' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-run" title="Run (sandboxed)"><i class="ph ph-play"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-debug" title="Debug with breakpoints"><i class="ph ph-bug"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-breakpoint" title="Toggle breakpoint (F9)"><i class="ph ph-circle-dashed"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-terminal-toggle" title="Toggle terminal"><i class="ph ph-terminal"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-run" title="Run (sandboxed)" aria-label="Run (sandboxed)"><i class="ph ph-play"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-debug" title="Debug with breakpoints" aria-label="Debug with breakpoints"><i class="ph ph-bug"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-breakpoint" title="Toggle breakpoint (F9)" aria-label="Toggle breakpoint (F9)"><i class="ph ph-circle-dashed"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-terminal-toggle" title="Toggle terminal" aria-label="Toggle terminal" aria-controls="' + MODAL_ID + '-terminal" aria-expanded="false"><i class="ph ph-terminal"></i></button>' +
         '</div>' +
         '<div class="plexiscript-toolbar-group">' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-new-file" title="New file"><i class="ph ph-file-plus"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-quick-open" title="Quick open (Ctrl+P)"><i class="ph ph-magnifying-glass"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-open-file" title="Open file from disk"><i class="ph ph-folder-open"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-open-stash" title="Open file from PlexiStash"><i class="ph ph-archive"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-save-stash" title="Save to PlexiStash"><i class="ph ph-cloud-arrow-up"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-commit" title="Commit (local version control)"><i class="ph ph-git-commit"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-new-file" title="New file" aria-label="New file"><i class="ph ph-file-plus"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-quick-open" title="Quick open (Ctrl+P)" aria-label="Quick open (Ctrl+P)"><i class="ph ph-magnifying-glass"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-open-file" title="Open file from disk" aria-label="Open file from disk"><i class="ph ph-folder-open"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-open-stash" title="Open file from PlexiStash" aria-label="Open file from PlexiStash"><i class="ph ph-archive"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-save-stash" title="Save to PlexiStash" aria-label="Save to PlexiStash"><i class="ph ph-cloud-arrow-up"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-commit" title="Commit (local version control)" aria-label="Commit (local version control)"><i class="ph ph-git-commit"></i></button>' +
         '</div>' +
         '<div class="plexiscript-toolbar-group">' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-font-minus" title="Decrease font size"><i class="ph ph-minus"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-font-minus" title="Decrease font size" aria-label="Decrease font size"><i class="ph ph-minus"></i></button>' +
           '<span class="plexiscript-tb-label" id="' + MODAL_ID + '-font-label">' + state.fontSize + '</span>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-font-plus" title="Increase font size"><i class="ph ph-plus"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-font-plus" title="Increase font size" aria-label="Increase font size"><i class="ph ph-plus"></i></button>' +
         '</div>' +
       '</div>'
     );
@@ -145,7 +147,7 @@ export function createToolbar(ctx) {
       if (!Number.isFinite(safeFontSize)) safeFontSize = 13;
       safeFontSize = Math.max(8, Math.min(40, Math.round(safeFontSize)));
       win.document.write("<style>body{font-family:'Fira Code',Consolas,monospace;font-size:" + safeFontSize + "px;line-height:1.5;padding:20px;white-space:pre-wrap}pre{background:#1e1e2e;color:#d4d4d4;padding:16px;border-radius:6px;overflow-x:auto}@media print{body{color:#000;background:#fff}}</style>");
-      win.document.write("</head><body><pre>" + escapeHtmlText(content) + "</pre></body></html>");
+      win.document.write("</head><body><main><pre>" + escapeHtmlText(content) + "</pre></main></body></html>");
       win.document.close();
       win.focus();
       win.print();
@@ -154,28 +156,33 @@ export function createToolbar(ctx) {
     $(MODAL_ID + "-toggle-lines").addEventListener("click", function () {
       state.showLineNumbers = !state.showLineNumbers;
       this.classList.toggle("active", state.showLineNumbers);
+      setTogglePressed(this, state.showLineNumbers);
       if (state.editor) {
         setLineNumbersModule(state.showLineNumbers);
       }
     });
     var linesBtn = $(MODAL_ID + "-toggle-lines");
     linesBtn.classList.toggle("active", state.showLineNumbers);
+    setTogglePressed(linesBtn, state.showLineNumbers);
 
     $(MODAL_ID + "-toggle-wrap").addEventListener("click", function () {
       state.wordWrap = !state.wordWrap;
       this.classList.toggle("active", state.wordWrap);
+      setTogglePressed(this, state.wordWrap);
       if (state.editor) {
         setWordWrapModule(state.wordWrap);
       }
     });
     var wrapBtn = $(MODAL_ID + "-toggle-wrap");
     wrapBtn.classList.toggle("active", state.wordWrap);
+    setTogglePressed(wrapBtn, state.wordWrap);
 
     $(MODAL_ID + "-toggle-minimap").addEventListener("click", function () {
       toggleMinimap();
     });
     var minimapBtn = $(MODAL_ID + "-toggle-minimap");
     minimapBtn.classList.toggle("active", state.showMinimap);
+    setTogglePressed(minimapBtn, state.showMinimap);
 
     $(MODAL_ID + "-find").addEventListener("click", function () {
       openFindReplace(false);
@@ -192,7 +199,12 @@ export function createToolbar(ctx) {
     var filterLevel = $(MODAL_ID + "-terminal-filter-level");
     if (filterLevel) filterLevel.addEventListener("change", function () { setTerminalFilter({ level: this.value }); });
     var filterQuery = $(MODAL_ID + "-terminal-filter-query");
-    if (filterQuery) filterQuery.addEventListener("input", function () { setTerminalFilter({ query: this.value }); });
+    if (filterQuery) {
+        // rerenderTerminal() re-filters and repaints every output line, so a
+        // burst of query keystrokes is coalesced into one latest-value call.
+        const filterDebouncer = createTerminalFilterDebouncer((query) => setTerminalFilter({ query }));
+        filterQuery.addEventListener("input", function () { filterDebouncer.schedule(this.value); });
+    }
 
     $(MODAL_ID + "-font-minus").addEventListener("click", function () {
       state.fontSize = Math.max(8, state.fontSize - 1);

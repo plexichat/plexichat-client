@@ -16,6 +16,8 @@ import { setContainerLoading } from './ui.js';
 import { elements } from './ui.js';
 import { filterArtifactDomainItems } from './filters.js';
 import { filterDomainItems } from './filters.js';
+import { formatDomainResultStatus } from './filters.js';
+import { getFilters, hasActiveFilters, matchesFilters } from './filter-bar.js';
 import { artifactTypeForApp } from './catalog.js';
 // Domain and app rendering: the Stash/Sum/artifact item lists and cards, the
 // artifact templates and onboarding, app homes, workspace wiring, and the
@@ -38,7 +40,7 @@ import {
 
 import {
     getStashCollections,
-    getStashItem,
+    getStashItemDeduped,
     getStashItems,
 } from '../../api/stash.js';
 
@@ -165,7 +167,8 @@ export async function loadDomainHome(appId, selectedId = null, routeGeneration =
         const activeQuery = query !== null
             ? String(query || '').trim().toLowerCase()
             : (elements().search?.value.trim().toLowerCase() || '');
-        renderDomainItems(appId, filterDomainItems(appId, items, activeQuery), state[bucket].hasMore);
+        const filteredItems = filterDomainItems(appId, items, activeQuery);
+        renderDomainItems(appId, filteredItems, state[bucket].hasMore);
         // Workbook templates ride along with the Sum home (the README home
         // contract lists them); they are server-flagged workbooks the user can
         // instantiate copies from.
@@ -173,7 +176,21 @@ export async function loadDomainHome(appId, selectedId = null, routeGeneration =
             void renderSumTemplates(recentGrid);
         }
         const label = appId === 'plexistash' ? 'item' : 'workbook';
-        setStatus(recentStatus, `${items.length} of ${total} ${label}${total === 1 ? '' : 's'}`);
+        // The status announces the list actually shown, not the loaded page:
+        // the Stash filter bar narrows the list further inside
+        // renderDomainItems, so mirror that predicate (and its active state)
+        // for the count instead of reporting every loaded item as matching.
+        const stashFilters = appId === 'plexistash' ? getFilters('plexistash') : null;
+        const visibleItems = stashFilters
+            ? filteredItems.filter((item) => matchesFilters(item, stashFilters))
+            : filteredItems;
+        setStatus(recentStatus, formatDomainResultStatus({
+            visibleCount: visibleItems.length,
+            loadedCount: items.length,
+            total,
+            label,
+            filtered: Boolean(activeQuery) || (stashFilters ? hasActiveFilters(stashFilters) : false),
+        }));
         if (selectedId) {
             recentGrid.querySelector(`[data-item-id="${CSS.escape(String(selectedId))}"]`)?.scrollIntoView({ block: 'nearest' });
             await loadDomainWorkspace(appId, selectedId, routeGeneration);
@@ -235,14 +252,23 @@ export async function loadArtifactDomainHome(appId, selectedId = null, routeGene
             hasMore: offset + fetched.length < total,
         };
         const query = elements().search?.value.trim().toLowerCase() || '';
+        const visibleItems = filterArtifactDomainItems(appId, items, query);
         renderArtifactDomainView(
             appId,
-            filterArtifactDomainItems(appId, items, query),
+            visibleItems,
             query,
             state.artifactPages[appId].hasMore,
             () => void loadArtifactDomainHome(appId, null, state.routeGeneration, true),
         );
-        setStatus(recentStatus, `${items.length} of ${total} document${total === 1 ? '' : 's'}`);
+        // Announce the filtered count actually rendered: a no-match search
+        // must not announce every loaded document as if it were showing.
+        setStatus(recentStatus, formatDomainResultStatus({
+            visibleCount: visibleItems.length,
+            loadedCount: items.length,
+            total,
+            label: 'document',
+            filtered: Boolean(query),
+        }));
         if (selectedId) {
             recentGrid.querySelector(`[data-item-id="${CSS.escape(String(selectedId))}"]`)?.scrollIntoView({ block: 'nearest' });
         }
@@ -670,7 +696,8 @@ export async function renderLocalDrafts(grid) {
 
     const section = document.createElement('section');
     section.className = 'plexisuite-local-drafts';
-    const heading = document.createElement('h4');
+    section.setAttribute('aria-label', 'Local drafts');
+    const heading = document.createElement('h3');
     heading.textContent = 'Local drafts';
     section.appendChild(heading);
 
@@ -712,7 +739,7 @@ export async function loadDomainWorkspace(appId, objectId, routeGeneration = sta
     renderWorkspaceLoading(`Loading ${appId === 'plexistash' ? 'Stash item' : 'workbook'}...`);
     try {
         const result = appId === 'plexistash'
-            ? await getStashItem(objectId)
+            ? await getStashItemDeduped({ itemId: objectId })
             : await getSumWorkbook(objectId);
         if (!isCurrentRoute()) return;
         if (result?.error) {

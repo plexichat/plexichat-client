@@ -54,12 +54,15 @@ test('createAggregatedStatusRegion routes polite and assertive announcements', (
     assert.equal(window.document.getElementById('suite-status-assertive').textContent, '');
 
     region.set('stash', { kind: 'offline', message: 'Stash offline' });
-    assert.equal(window.document.getElementById('suite-status-polite').textContent, 'Stash offline');
+    // An escalation owns the assertive region alone; leaving the message in
+    // the polite region too made screen readers announce it twice.
+    assert.equal(window.document.getElementById('suite-status-polite').textContent, '');
     assert.equal(window.document.getElementById('suite-status-assertive').textContent, 'Stash offline');
 
     region.clear('scribe');
     region.set('stash', { kind: 'saved', message: 'Stash saved' });
     assert.equal(region.snapshot().kind, 'saved');
+    assert.equal(window.document.getElementById('suite-status-polite').textContent, 'Stash saved');
     assert.equal(window.document.getElementById('suite-status-assertive').textContent, '');
 
     region.clear('stash');
@@ -92,4 +95,31 @@ test('connectivity events and suitestatus events feed the same aggregate', () =>
         detail: { id: 'later', kind: 'error', message: 'After destroy' },
     }));
     assert.equal(region.snapshot().kind, 'idle', 'listeners removed on destroy');
+});
+
+test('the visible chip is not a live region, so escalations speak only once', () => {
+    const window = new Window();
+    const chip = window.document.createElement('span');
+    chip.setAttribute('role', 'status');
+    chip.setAttribute('aria-live', 'polite');
+    chip.setAttribute('aria-atomic', 'true');
+    window.document.body.appendChild(chip);
+    const region = createAggregatedStatusRegion({ doc: window.document, chip });
+
+    // Scalar attribute checks only: no happy-dom node deep-diff.
+    assert.equal(chip.getAttribute('role'), null);
+    assert.equal(chip.getAttribute('aria-live'), null);
+    assert.equal(chip.getAttribute('aria-atomic'), null);
+
+    region.set('scribe', { kind: 'saving', message: 'Saving Scribe' });
+    assert.equal(window.document.getElementById('suite-status-polite').textContent, 'Saving Scribe');
+    assert.equal(window.document.getElementById('suite-status-assertive').textContent, '');
+    assert.equal(chip.textContent, 'Saving Scribe');
+
+    region.set('stash', { kind: 'offline', message: 'Stash offline' });
+    assert.equal(window.document.getElementById('suite-status-polite').textContent, '');
+    assert.equal(window.document.getElementById('suite-status-assertive').textContent, 'Stash offline');
+    assert.equal(chip.getAttribute('aria-live'), null, 'no polite chip echo during escalation');
+
+    region.destroy();
 });

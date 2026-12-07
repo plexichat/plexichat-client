@@ -120,7 +120,14 @@ export async function updateUserPanel() {
   }
 
   if (avatar) window.renderAvatar(avatar, AppState.currentUser);
-  if (username) username.textContent = AppState.currentUser.username;
+  if (username) {
+    username.textContent = AppState.currentUser.username;
+    // `.user-info .username` ellipsizes in the narrow sidebar, but the
+    // static HTML title is only the generic "Your username" and was never
+    // updated: mirror the full name into title so a truncated name stays
+    // recoverable on hover (same pattern as the server rail tiles).
+    username.title = AppState.currentUser.username || "";
+  }
 
   // Get preferred connected status from localStorage (set by user in settings)
   const preferredStatus = readStorage("plexichat-connected-status", "online");

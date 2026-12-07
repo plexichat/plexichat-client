@@ -17,6 +17,10 @@ import {
 import { renderConflictBanner } from '../workspace-conflict.js';
 import { namedRangesFromFeatures } from '../presets.js';
 import { readStorage, writeStorage, removeStorage } from '../../../../storage.js';
+import { resizeSizeFromKey, labelResizeGrip } from './resize-keyboard.js';
+import { nextSheetColorIndex, sheetColorKeyActivates, labelSheetColorDot } from './sheet-color-keyboard.js';
+import { fillKeyActivates, fillTargetBelow, labelFillHandle } from './fill-keyboard.js';
+import { sheetTabTabIndex, applySheetTabTabindex } from './sheet-tab-roving-tabindex.js';
 
 export function installGrid(ctx) {
         const { state, root, revision, formulaBar, columnHeaders, sheetTabs, gridHostEl, statusEl, gridLoading, api, live } = ctx;
@@ -31,6 +35,26 @@ export function installGrid(ctx) {
     // rebuilding the column strip or sheet tabs on every pass is wasted DOM work.
     let columnHeaderKey = null;
     let sheetTabsKey = null;
+
+    // Sheet-tab reordering (drop and Alt+Arrow) used to report only a generic
+    // "Sheet order updated" status, so screen-reader users could not tell which
+    // sheet moved or where it landed. Mirror the PlexiScript file-tab and
+    // launcher announcers: one polite region reused across re-renders, with
+    // identical consecutive messages suppressed so both move paths stay quiet
+    // when they report the same result.
+    const sheetReorderLive = typeof document !== 'undefined' ? document.createElement('div') : null;
+    if (sheetReorderLive) {
+        sheetReorderLive.className = 'suite-sr-only plexisum-sheet-tab-announcer';
+        sheetReorderLive.setAttribute('role', 'status');
+        sheetReorderLive.setAttribute('aria-live', 'polite');
+        sheetReorderLive.setAttribute('aria-atomic', 'true');
+    }
+    let lastSheetReorderAnnouncement = '';
+    function announceSheetReorder(message) {
+        if (!sheetReorderLive || message === lastSheetReorderAnnouncement) return;
+        lastSheetReorderAnnouncement = message;
+        sheetReorderLive.textContent = message;
+    }
 
     function setBusy(busy, message) {
         state.busy = busy;
@@ -50,6 +74,15 @@ export function installGrid(ctx) {
     }
 
     function setStatus(message, tone) {
+        // loadViewport() re-runs after presence/sync/remote deltas and paints
+        // the same "Loaded N cells at revision R" message when the viewport is
+        // unchanged. The strip is a pure function of the message and tone, so
+        // skip teardown/rebuild when both are unchanged and the node is still
+        // mounted. The key lives on the element so a rebuilt surface cannot
+        // reuse it; childElementCount forces a rebuild after an external clear.
+        const statusRenderKey = JSON.stringify([String(message ?? ''), String(tone ?? '')]);
+        if (statusEl._statusRenderKey === statusRenderKey && statusEl.childElementCount > 0) return;
+        statusEl._statusRenderKey = statusRenderKey;
         statusEl.innerHTML = '';
         statusEl.classList.remove('is-error', 'is-warning', 'is-success');
         if (tone) statusEl.classList.add(`is-${tone}`);
@@ -59,8 +92,21 @@ export function installGrid(ctx) {
     }
 
     function updateRevisionLabel() {
-        revision.textContent = `Rev ${state.revision}`;
-        revision.setAttribute('aria-label', `Revision ${state.revision}`);
+        const text = `Rev ${state.revision}`;
+        const label = `Revision ${state.revision}`;
+        // loadViewport() runs after presence/sync/remote deltas and repaints
+        // this toolbar revision strip even when the watermark has not moved.
+        // The strip is a pure function of state.revision, so skip both writes
+        // when an identical repaint finds the live node still painted. The key
+        // lives on the element so a rebuilt toolbar cannot reuse it; cleared
+        // text or a cleared label forces a full repaint.
+        const signature = JSON.stringify([text, label]);
+        if (revision._revisionStripKey === signature
+            && revision.textContent === text
+            && revision.getAttribute('aria-label') === label) return;
+        revision._revisionStripKey = signature;
+        revision.textContent = text;
+        revision.setAttribute('aria-label', label);
     }
 
     function surfaceConflict(message) {
@@ -253,9 +299,29 @@ function renderColumnHeaderStrip() {
         grip.className = 'plexisum-col-resize-grip';
         grip.setAttribute('role', 'separator');
         grip.setAttribute('aria-label', `Resize column ${columnLabel(col)}`);
+        grip.dataset.resizeIndex = String(col);
+        labelResizeGrip(grip, {
+            min: MIN_COLUMN_WIDTH,
+            max: MAX_COLUMN_WIDTH,
+            value: state.columnWidths.get(col) ?? GRID_COLUMN_WIDTH,
+            label: `Resize column ${columnLabel(col)}`,
+            orientation: 'vertical',
+        });
         grip.addEventListener('mousedown', (event) => {
             event.stopPropagation();
             beginColumnResize(event, col);
+        });
+        // Keyboard parity: arrow keys/Home/End write the same width state and
+        // engine size as the drag path, through the same shared writer.
+        grip.addEventListener('keydown', (event) => {
+            const current = state.columnWidths.get(col) ?? GRID_COLUMN_WIDTH;
+            const next = resizeSizeFromKey(event.key, current, MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH);
+            if (next === null) return;
+            event.preventDefault();
+            event.stopPropagation();
+            applyColumnWidth(col, next);
+            grip.setAttribute('aria-valuenow', String(next));
+            api.setStatus(`Column ${columnLabel(col)} resized`, 'success');
         });
         btn.appendChild(grip);
         btn.addEventListener('click', () => void api.openFilterPanel(col));
@@ -316,7 +382,7 @@ function sheetColor(sheet) {
 function cycleSheetColor(sheet) {
     const id = String(sheet.id);
     const current = state.sheetColors?.get(id);
-    const next = (Number.isInteger(current) ? current + 1 : 0) % SHEET_COLORS.length;
+    const next = nextSheetColorIndex(current, SHEET_COLORS.length);
     state.sheetColors.set(id, next);
     saveSheetPrefs();
     api.renderSheetTabs();
@@ -328,11 +394,17 @@ function reorderSheet(from, to) {
     if (!Number.isInteger(from) || !Number.isInteger(to)
         || from === to || from < 0 || to < 0
         || from >= state.sheets.length || to >= state.sheets.length) return false;
+    const forward = to > from;
     const [moved] = state.sheets.splice(from, 1);
     state.sheets.splice(to, 0, moved);
     state.activeSheetId = moved.id;
     saveSheetPrefs();
     api.renderSheetTabs();
+    // Derive the destination from the resulting order so the spoken text
+    // matches what the user sees for both the drop and Alt+Arrow paths.
+    const neighbour = state.sheets[forward ? to - 1 : to + 1];
+    const neighbourName = neighbour ? (neighbour.name || neighbour.id) : ('position ' + (to + 1));
+    announceSheetReorder('Moved ' + (moved.name || moved.id) + ' ' + (forward ? 'after' : 'before') + ' ' + neighbourName);
     api.setStatus('Sheet order updated', 'success');
     return true;
 }
@@ -476,20 +548,27 @@ function renderSheetTabs() {
     if (key === sheetTabsKey) return;
     sheetTabsKey = key;
     sheetTabs.innerHTML = '';
+    if (sheetReorderLive && !sheetReorderLive.parentNode) sheetTabs.appendChild(sheetReorderLive);
     state.sheets.forEach((sheet, index) => {
         const tab = document.createElement('button');
         tab.type = 'button';
         tab.className = 'plexisum-sheet-tab';
         tab.draggable = true;
-        tab.title = 'Drag to reorder · double-click to rename · click the dot to change colour';
+        tab.setAttribute('data-sheet-id', String(sheet.id));
+        tab.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowLeft Alt+ArrowDown Alt+ArrowRight');
+        tab.title = 'Drag or Alt+Arrow to reorder · double-click to rename · click the dot to change colour';
         if (sheet.hidden) {
             tab.classList.add('is-hidden');
-            tab.title = 'Hidden sheet — click to show · Ctrl+D duplicate · Ctrl+H toggle hidden';
+            tab.title = 'Hidden sheet — click to show · Alt+Arrow reorder · Ctrl+D duplicate · Ctrl+H toggle hidden';
             tab.setAttribute('aria-label', `Show hidden sheet ${sheet.name || 'Sheet'}`);
         }
         const color = sheetColor(sheet);
         if (color) tab.style.setProperty('--plexisum-sheet-color', color);
-        if (String(sheet.id) === String(state.activeSheetId)) {
+        const isActive = String(sheet.id) === String(state.activeSheetId);
+        // Roving tab stop: aria-selected alone left every native <button> tab
+        // in the document tab order. Derive tabindex from the same active flag.
+        tab.tabIndex = sheetTabTabIndex(isActive);
+        if (isActive) {
             tab.classList.add('is-active');
             tab.setAttribute('aria-selected', 'true');
         } else {
@@ -497,9 +576,23 @@ function renderSheetTabs() {
         }
         const dot = document.createElement('span');
         dot.className = 'plexisum-sheet-color';
-        dot.setAttribute('role', 'button');
-        dot.setAttribute('aria-label', `Change colour of sheet ${sheet.name || 'Sheet'}`);
+        labelSheetColorDot(dot, {
+            label: `Change colour of sheet ${sheet.name || 'Sheet'}`,
+            index: state.sheetColors?.get(String(sheet.id)),
+            count: SHEET_COLORS.length,
+        });
         dot.addEventListener('click', (event) => { event.stopPropagation(); cycleSheetColor(sheet); });
+        dot.addEventListener('keydown', (keyEvent) => {
+            if (!sheetColorKeyActivates(keyEvent.key)) return;
+            keyEvent.preventDefault();
+            keyEvent.stopPropagation();
+            cycleSheetColor(sheet);
+            // renderSheetTabs replaces the dot; restore focus to the same
+            // sheet's new dot so repeated presses keep working.
+            const moved = Array.from(sheetTabs.querySelectorAll('.plexisum-sheet-tab'))
+                .find((candidate) => String(candidate.dataset.sheetId) === String(sheet.id));
+            moved?.querySelector('.plexisum-sheet-color')?.focus?.();
+        });
         const label = document.createElement('span');
         label.className = 'plexisum-sheet-label';
         label.textContent = sheet.name || 'Sheet';
@@ -529,6 +622,12 @@ function renderSheetTabs() {
             }
             state.activeSheetId = sheet.id;
             api.renderSheetTabs();
+            // Selection path: the rebuild paints aria-selected; re-derive the
+            // tab stop so the sheet Tab reaches is the one just selected.
+            applySheetTabTabindex(
+                Array.from(sheetTabs.querySelectorAll('.plexisum-sheet-tab')),
+                index,
+            );
             void api.loadViewport();
         });
         tab.addEventListener('keydown', (keyEvent) => {
@@ -541,6 +640,24 @@ function renderSheetTabs() {
                 keyEvent.preventDefault();
                 keyEvent.stopPropagation();
                 void toggleSheetHidden(sheet);
+            } else if (keyEvent.altKey && (
+                keyEvent.key === 'ArrowUp' || keyEvent.key === 'ArrowLeft'
+                || keyEvent.key === 'ArrowDown' || keyEvent.key === 'ArrowRight'
+            )) {
+                // Same reorder routine as the drop path, so keyboard and mouse
+                // moves persist the order identically.
+                const backwards = keyEvent.key === 'ArrowUp' || keyEvent.key === 'ArrowLeft';
+                const to = index + (backwards ? -1 : 1);
+                if (to < 0 || to >= state.sheets.length) return;
+                keyEvent.preventDefault();
+                keyEvent.stopPropagation();
+                if (reorderSheet(index, to)) {
+                    // renderSheetTabs replaces the focused tab; restore focus
+                    // to the moved sheet so repeated presses keep working.
+                    const moved = Array.from(sheetTabs.querySelectorAll('.plexisum-sheet-tab'))
+                        .find((candidate) => String(candidate.dataset.sheetId) === String(sheet.id));
+                    moved?.focus?.();
+                }
             } else if (keyEvent.key === 'Delete' || keyEvent.key === 'Backspace') {
                 keyEvent.preventDefault();
                 keyEvent.stopPropagation();
@@ -567,6 +684,12 @@ function renderSheetTabs() {
         tab.addEventListener('contextmenu', (event) => api.openSheetMenu(event, sheet));
         sheetTabs.appendChild(tab);
     });
+    // Render path: re-derive the single tab stop from the active sheet after
+    // the whole list is rebuilt (covers reorder / duplicate / hide / add too).
+    applySheetTabTabindex(
+        Array.from(sheetTabs.querySelectorAll('.plexisum-sheet-tab')),
+        state.sheets.findIndex((candidate) => String(candidate.id) === String(state.activeSheetId)),
+    );
     const add = document.createElement('button');
     add.type = 'button';
     add.className = 'plexisum-sheet-add';
@@ -709,6 +832,21 @@ function filterDescription(criterion) {
  * paints the larger range into the engine.
  */
 function renderLoadMore() {
+    // loadViewport() re-runs after unrelated presence/remote deltas, and this
+    // bar is a pure function of the bounds below. Skip the teardown/rebuild
+    // when nothing visible changed. JSON-encode the scalars (never a delimiter
+    // join) and keep the key on the host so a rebuilt grid cannot reuse it.
+    // An externally removed bar (no matching child) forces a rebuild.
+    const loadMoreKey = JSON.stringify([
+        Boolean(state.hasMore),
+        Number(state.serverRowCount) || 0,
+        Number(state.rowCount) || 0,
+        Number(state.serverColumnCount) || 0,
+        Number(state.columnCount) || 0,
+    ]);
+    if (loadMoreKey === gridHostEl._loadMoreRenderKey &&
+        gridHostEl.querySelector('.plexisum-load-more')) return;
+    gridHostEl._loadMoreRenderKey = loadMoreKey;
     gridHostEl.querySelectorAll('.plexisum-load-more').forEach((el) => el.remove());
     if (!state.hasMore) return;
     const footer = document.createElement('div');
@@ -910,6 +1048,7 @@ async function mountUniver() {
         retryHost.innerHTML = '';
         const retryContainer = document.createElement('div');
         retryContainer.className = 'plexisum-grid-loading';
+        retryContainer.setAttribute('role', 'alert');
         retryContainer.style.display = 'flex';
         retryContainer.style.flexDirection = 'column';
         retryContainer.style.alignItems = 'center';
@@ -1239,7 +1378,20 @@ function formulaAtAddress(addressText) {
     function installVirtualGrid() {
         if (!gridHostEl || gridHostEl.dataset?.virtualGridInstalled === '1') return;
         if (gridHostEl.dataset) gridHostEl.dataset.virtualGridInstalled = '1';
-        gridHostEl.addEventListener?.('scroll', () => renderVirtualRows());
+        // Scroll fires far faster than paint. renderVirtualRows() reads layout
+        // (gridHostEl.scrollTop / clientHeight) on every call, so coalesce the
+        // burst into at most one pass per animation frame.
+        let scrollFrame = 0;
+        const scheduleFrame = (typeof globalThis.requestAnimationFrame === 'function')
+            ? globalThis.requestAnimationFrame.bind(globalThis)
+            : (cb) => setTimeout(cb, 0);
+        gridHostEl.addEventListener?.('scroll', () => {
+            if (scrollFrame) return;
+            scrollFrame = scheduleFrame(() => {
+                scrollFrame = 0;
+                renderVirtualRows();
+            });
+        }, { passive: true });
         renderVirtualRows(true);
     }
 
@@ -1254,8 +1406,15 @@ function formulaAtAddress(addressText) {
     function renderRowHeaderStrip() {
         const host = root.querySelector('.plexisum-row-headers');
         if (!host) return;
-        host.innerHTML = '';
+        // loadViewport() re-runs after unrelated presence/remote deltas, and
+        // the row headers are a pure function of the visible row count. Keep
+        // the key on the host so a rebuilt surface cannot reuse it, and force
+        // a rebuild when the strip was externally cleared.
         const count = Math.max(1, Math.min(state.rowCount || 50, 200));
+        const key = JSON.stringify([count]);
+        if (key === host._rowHeaderRenderKey && host.firstChild) return;
+        host._rowHeaderRenderKey = key;
+        host.innerHTML = '';
         for (let row = 0; row < count; row += 1) {
             const header = document.createElement('div');
             header.className = 'plexisum-row-header';
@@ -1266,9 +1425,28 @@ function formulaAtAddress(addressText) {
             grip.className = 'plexisum-row-resize-grip';
             grip.setAttribute('role', 'separator');
             grip.setAttribute('aria-label', `Resize row ${row + 1}`);
+            grip.dataset.resizeIndex = String(row);
+            labelResizeGrip(grip, {
+                min: MIN_ROW_HEIGHT,
+                max: MAX_ROW_HEIGHT,
+                value: state.rowHeights.get(row) ?? GRID_ROW_HEIGHT,
+                label: `Resize row ${row + 1}`,
+                orientation: 'horizontal',
+            });
             grip.addEventListener('mousedown', (event) => {
                 event.stopPropagation();
                 beginRowResize(event, row);
+            });
+            // Keyboard parity with the drag path for row heights.
+            grip.addEventListener('keydown', (event) => {
+                const current = state.rowHeights.get(row) ?? GRID_ROW_HEIGHT;
+                const next = resizeSizeFromKey(event.key, current, MIN_ROW_HEIGHT, MAX_ROW_HEIGHT);
+                if (next === null) return;
+                event.preventDefault();
+                event.stopPropagation();
+                applyRowHeight(row, next);
+                grip.setAttribute('aria-valuenow', String(next));
+                api.setStatus(`Row ${row + 1} resized`, 'success');
             });
             header.appendChild(grip);
             host.appendChild(header);
@@ -1286,19 +1464,63 @@ function formulaAtAddress(addressText) {
         }
     }
 
+    // Shared size writers: the pointer drag and the keyboard handler both go
+    // through these, so arrow keys mutate exactly the same state and engine
+    // size as a mouse resize.
+    function applyColumnWidth(column, width) {
+        const value = Math.max(MIN_COLUMN_WIDTH, Math.min(MAX_COLUMN_WIDTH, Math.round(width)));
+        state.columnWidths.set(column, value);
+        applyResizeToEngine('column', column, value);
+        document.documentElement?.style?.setProperty?.(`--plexisum-col-${column}-width`, `${value}px`);
+        return value;
+    }
+
+    function applyRowHeight(row, height) {
+        const value = Math.max(MIN_ROW_HEIGHT, Math.min(MAX_ROW_HEIGHT, Math.round(height)));
+        state.rowHeights.set(row, value);
+        applyResizeToEngine('row', row, value);
+        return value;
+    }
+
+    function updateResizeGripValue(kind, index, value) {
+        const selector = kind === 'column'
+            ? `.plexisum-col-resize-grip[data-resize-index="${index}"]`
+            : `.plexisum-row-resize-grip[data-resize-index="${index}"]`;
+        root.querySelector(selector)?.setAttribute?.('aria-valuenow', String(value));
+    }
+
     function beginColumnResize(event, column) {
         if (!event || (event.button !== undefined && event.button !== 0)) return false;
         const startX = Number(event.clientX) || 0;
         const startWidth = state.columnWidths.get(column) ?? GRID_COLUMN_WIDTH;
+        // mousemove fires far faster than paint. Each run writes engine state
+        // and a CSS custom property on <html>, so keep the latest width and
+        // apply it at most once per animation frame (last event wins).
+        let resizeFrame = 0;
+        let latestWidth = startWidth;
+        const scheduleFrame = (typeof globalThis.requestAnimationFrame === 'function')
+            ? globalThis.requestAnimationFrame.bind(globalThis)
+            : (cb) => setTimeout(cb, 0);
+        const cancelFrame = (typeof globalThis.cancelAnimationFrame === 'function')
+            ? globalThis.cancelAnimationFrame.bind(globalThis)
+            : clearTimeout;
+        const apply = () => {
+            resizeFrame = 0;
+            const value = applyColumnWidth(column, latestWidth);
+            updateResizeGripValue('column', column, value);
+        };
         const move = (moveEvent) => {
-            const width = Math.max(MIN_COLUMN_WIDTH, Math.min(MAX_COLUMN_WIDTH, startWidth + Number(moveEvent.clientX) - startX));
-            state.columnWidths.set(column, width);
-            applyResizeToEngine('column', column, width);
-            document.documentElement?.style?.setProperty?.(`--plexisum-col-${column}-width`, `${width}px`);
+            latestWidth = Math.max(MIN_COLUMN_WIDTH, Math.min(MAX_COLUMN_WIDTH, startWidth + Number(moveEvent.clientX) - startX));
+            if (resizeFrame) return;
+            resizeFrame = scheduleFrame(apply);
         };
         const end = () => {
             document.removeEventListener('mousemove', move);
             document.removeEventListener('mouseup', end);
+            if (resizeFrame) {
+                try { cancelFrame(resizeFrame); } catch {}
+                apply();
+            }
             api.setStatus(`Column ${columnLabel(column)} resized`, 'success');
         };
         move.startWidth = startWidth;
@@ -1313,14 +1535,33 @@ function formulaAtAddress(addressText) {
         if (!event || (event.button !== undefined && event.button !== 0)) return false;
         const startY = Number(event.clientY) || 0;
         const startHeight = state.rowHeights.get(row) ?? GRID_ROW_HEIGHT;
+        // Same burst coalescing as column resize: one engine height write per
+        // animation frame instead of one per mousemove.
+        let resizeFrame = 0;
+        let latestHeight = startHeight;
+        const scheduleFrame = (typeof globalThis.requestAnimationFrame === 'function')
+            ? globalThis.requestAnimationFrame.bind(globalThis)
+            : (cb) => setTimeout(cb, 0);
+        const cancelFrame = (typeof globalThis.cancelAnimationFrame === 'function')
+            ? globalThis.cancelAnimationFrame.bind(globalThis)
+            : clearTimeout;
+        const apply = () => {
+            resizeFrame = 0;
+            const value = applyRowHeight(row, latestHeight);
+            updateResizeGripValue('row', row, value);
+        };
         const move = (moveEvent) => {
-            const height = Math.max(MIN_ROW_HEIGHT, Math.min(MAX_ROW_HEIGHT, startHeight + Number(moveEvent.clientY) - startY));
-            state.rowHeights.set(row, height);
-            applyResizeToEngine('row', row, height);
+            latestHeight = Math.max(MIN_ROW_HEIGHT, Math.min(MAX_ROW_HEIGHT, startHeight + Number(moveEvent.clientY) - startY));
+            if (resizeFrame) return;
+            resizeFrame = scheduleFrame(apply);
         };
         const end = () => {
             document.removeEventListener('mousemove', move);
             document.removeEventListener('mouseup', end);
+            if (resizeFrame) {
+                try { cancelFrame(resizeFrame); } catch {}
+                apply();
+            }
             api.setStatus(`Row ${row + 1} resized`, 'success');
         };
         beginRowResize._active = { move, end };
@@ -1339,6 +1580,20 @@ function formulaAtAddress(addressText) {
     const GRID_COLUMN_HEADER_HEIGHT = 24;
     let dragAnchor = null;
     let dragging = false;
+    // mousemove fires far faster than paint. Each drag run used to read layout
+    // (cellFromPoint -> getBoundingClientRect) and rewrite the selection
+    // overlay styles on every event. Cache the host rect once per drag and
+    // coalesce the DOM writes into one animation frame (last move wins).
+    const dragScheduleFrame = (typeof globalThis.requestAnimationFrame === 'function')
+        ? globalThis.requestAnimationFrame.bind(globalThis)
+        : (cb) => setTimeout(cb, 0);
+    const dragCancelFrame = (typeof globalThis.cancelAnimationFrame === 'function')
+        ? globalThis.cancelAnimationFrame.bind(globalThis)
+        : clearTimeout;
+    let selectionFrame = 0;
+    let selectionRect = null;
+    let fillFrame = 0;
+    let fillRect = null;
 
     function selectionOverlayEl() {
         let overlay = gridHostEl?.querySelector?.('.plexisum-selection-overlay');
@@ -1369,8 +1624,8 @@ function formulaAtAddress(addressText) {
         renderFillHandle();
     }
 
-    function cellFromPoint(clientX, clientY) {
-        const rect = gridHostEl?.getBoundingClientRect?.() || { left: 0, top: 0 };
+    function cellFromPoint(clientX, clientY, cachedRect) {
+        const rect = cachedRect || gridHostEl?.getBoundingClientRect?.() || { left: 0, top: 0 };
         const x = Number(clientX) - Number(rect.left) - GRID_ROW_HEADER_WIDTH;
         const y = Number(clientY) - Number(rect.top) - GRID_COLUMN_HEADER_HEIGHT;
         const column = clampIndex(Math.floor(x / GRID_COLUMN_WIDTH), 0, MAX_COLUMNS - 1);
@@ -1381,7 +1636,8 @@ function formulaAtAddress(addressText) {
     function beginDragSelection(event) {
         if (!event || (event.button !== undefined && event.button !== 0)) return false;
         if (event.target?.classList?.contains('plexisum-fill-handle')) return false;
-        const cell = cellFromPoint(event.clientX, event.clientY);
+        selectionRect = gridHostEl?.getBoundingClientRect?.() || null;
+        const cell = cellFromPoint(event.clientX, event.clientY, selectionRect);
         // Shift-click extends the current selection from its original anchor
         // instead of starting a new one; the anchor also drives any drag that
         // follows, matching spreadsheet behaviour.
@@ -1408,14 +1664,21 @@ function formulaAtAddress(addressText) {
 
     function updateDragSelection(event) {
         if (!dragging || !dragAnchor) return false;
-        const cell = cellFromPoint(event.clientX, event.clientY);
+        const cell = cellFromPoint(event.clientX, event.clientY, selectionRect);
         state.selectedRange = {
             startRow: dragAnchor.row,
             startColumn: dragAnchor.column,
             endRow: cell.row,
             endColumn: cell.column,
         };
-        renderSelectionOverlay();
+        // State math stays per-event (cheap, no layout read); the overlay's
+        // style/class writes are deferred and coalesced to one frame.
+        if (!selectionFrame) {
+            selectionFrame = dragScheduleFrame(() => {
+                selectionFrame = 0;
+                renderSelectionOverlay();
+            });
+        }
         return true;
     }
 
@@ -1424,7 +1687,12 @@ function formulaAtAddress(addressText) {
         dragging = false;
         document.removeEventListener?.('mousemove', updateDragSelection);
         document.removeEventListener?.('mouseup', endDragSelection);
+        if (selectionFrame) {
+            try { dragCancelFrame(selectionFrame); } catch (_err) { /* noop */ }
+            selectionFrame = 0;
+        }
         renderSelectionOverlay();
+        selectionRect = null;
         return true;
     }
 
@@ -1446,9 +1714,7 @@ function formulaAtAddress(addressText) {
         if (!handle && gridHostEl?.appendChild) {
             handle = document.createElement('div');
             handle.className = 'plexisum-fill-handle';
-            handle.setAttribute('role', 'button');
-            handle.setAttribute('aria-label', 'Drag to fill a series');
-            handle.setAttribute('tabindex', '-1');
+            labelFillHandle(handle, { label: 'Drag to fill a series' });
             gridHostEl.appendChild(handle);
         }
         return handle;
@@ -1469,10 +1735,11 @@ function formulaAtAddress(addressText) {
         handle.style.display = 'block';
     }
 
-    function beginFillDrag(event) {
-        if (!event || (event.button !== undefined && event.button !== 0)) return false;
+    // Build the fill source from the current selection. Shared by the pointer
+    // drag and the keyboard fill so both paths write the identical series.
+    function buildFillSource() {
         const range = state.selectedRange;
-        if (!range || state.canEdit === false) return false;
+        if (!range || state.canEdit === false) return null;
         const r0 = Math.min(range.startRow, range.endRow);
         const r1 = Math.max(range.startRow, range.endRow);
         const c0 = Math.min(range.startColumn, range.endColumn);
@@ -1490,7 +1757,15 @@ function formulaAtAddress(addressText) {
                 values.push(raw);
             }
         }
-        fillSource = { r0, r1, c0, c1, values };
+        return { r0, r1, c0, c1, values };
+    }
+
+    function beginFillDrag(event) {
+        if (!event || (event.button !== undefined && event.button !== 0)) return false;
+        const source = buildFillSource();
+        if (!source) return false;
+        fillSource = source;
+        fillRect = gridHostEl?.getBoundingClientRect?.() || null;
         filling = true;
         if (typeof event.preventDefault === 'function') event.preventDefault();
         document.addEventListener?.('mousemove', updateFillDrag);
@@ -1500,8 +1775,15 @@ function formulaAtAddress(addressText) {
 
     function updateFillDrag(event) {
         if (!filling || !fillSource) return false;
-        fillTarget = cellFromPoint(event.clientX, event.clientY);
-        selectionOverlayEl()?.classList.add('is-fill-preview');
+        fillTarget = cellFromPoint(event.clientX, event.clientY, fillRect);
+        // The preview is one class toggle; coalesce it so a drag burst does
+        // not touch the overlay's class list on every mousemove.
+        if (!fillFrame) {
+            fillFrame = dragScheduleFrame(() => {
+                fillFrame = 0;
+                selectionOverlayEl()?.classList.add('is-fill-preview');
+            });
+        }
         return true;
     }
 
@@ -1555,10 +1837,15 @@ function formulaAtAddress(addressText) {
         filling = false;
         document.removeEventListener?.('mousemove', updateFillDrag);
         document.removeEventListener?.('mouseup', endFillDrag);
+        if (fillFrame) {
+            try { dragCancelFrame(fillFrame); } catch (_err) { /* noop */ }
+            fillFrame = 0;
+        }
         selectionOverlayEl()?.classList.remove('is-fill-preview');
         if (fillSource && fillTarget) applyFill(fillSource, fillTarget);
         fillSource = null;
         fillTarget = null;
+        fillRect = null;
         return true;
     }
 
@@ -1568,6 +1855,22 @@ function formulaAtAddress(addressText) {
         renderFillHandle();
         gridHostEl.addEventListener?.('mousedown', (event) => {
             if (event.target === fillHandleEl()) beginFillDrag(event);
+        });
+        // Keyboard parity: the handle is a real tab stop now, and Enter/Space
+        // runs the same applyFill state writer the drag path ends in. With no
+        // pointer target to drag to, the keyboard target is one row below the
+        // selection (the common "fill down" gesture).
+        fillHandleEl()?.addEventListener?.('keydown', (keyEvent) => {
+            if (!fillKeyActivates(keyEvent.key)) return;
+            keyEvent.preventDefault();
+            keyEvent.stopPropagation();
+            const source = buildFillSource();
+            const target = fillTargetBelow(source);
+            if (!source || !target) return;
+            applyFill(source, target);
+            // applyCellValues re-renders; re-focus the handle so repeated
+            // presses keep working.
+            fillHandleEl()?.focus?.();
         });
     }
 
@@ -1760,5 +2063,5 @@ function formulaAtAddress(addressText) {
 
     installKeyboardNavigation();
 
-    Object.assign(api, { setBusy, setStatus, updateRevisionLabel, surfaceConflict, dismissConflict, growGrid, loadViewport, fitBounds, renderColumnHeaderStrip, renderSheetTabs, usedRange, applyConditionalFormats, conditionalRuleMatches, parseFilterColumn, filterDescription, renderLoadMore, mountUniver, unmountUniver, stateToViewport, refreshNamedRanges, evaluateFormulaWithSubstitutions, classifyLiteral, applyCellValues, formulaAtAddress, clampIndex, cellIsBlank, findEdgeCell, setSelectionTo, moveSelection, collapseSelection, handleGridKeydown, installKeyboardNavigation, parseAddressRange, selectRange, jumpToAddress, computeVisibleWindow, a11yRowsEl, renderVirtualRows, installVirtualGrid, loadSheetPrefs, saveSheetPrefs, sheetColor, cycleSheetColor, reorderSheet, duplicateSheet, setSheetHidden, hideSheet, unhideSheet, toggleSheetHidden, openSheetActionsMenu, beginSheetRename, cellFromPoint, beginDragSelection, updateDragSelection, endDragSelection, renderSelectionOverlay, installDragSelection, renderRowHeaderStrip, beginColumnResize, beginRowResize, applyResizeToEngine, fillHandleEl, renderFillHandle, beginFillDrag, updateFillDrag, applyFill, endFillDrag, installFillHandle });
+    Object.assign(api, { setBusy, setStatus, updateRevisionLabel, surfaceConflict, dismissConflict, growGrid, loadViewport, fitBounds, renderColumnHeaderStrip, renderSheetTabs, usedRange, applyConditionalFormats, conditionalRuleMatches, parseFilterColumn, filterDescription, renderLoadMore, mountUniver, unmountUniver, stateToViewport, refreshNamedRanges, evaluateFormulaWithSubstitutions, classifyLiteral, applyCellValues, formulaAtAddress, clampIndex, cellIsBlank, findEdgeCell, setSelectionTo, moveSelection, collapseSelection, handleGridKeydown, installKeyboardNavigation, parseAddressRange, selectRange, jumpToAddress, computeVisibleWindow, a11yRowsEl, renderVirtualRows, installVirtualGrid, loadSheetPrefs, saveSheetPrefs, sheetColor, cycleSheetColor, reorderSheet, duplicateSheet, setSheetHidden, hideSheet, unhideSheet, toggleSheetHidden, openSheetActionsMenu, beginSheetRename, cellFromPoint, beginDragSelection, updateDragSelection, endDragSelection, renderSelectionOverlay, installDragSelection, renderRowHeaderStrip, beginColumnResize, beginRowResize, applyResizeToEngine, applyColumnWidth, applyRowHeight, fillHandleEl, renderFillHandle, beginFillDrag, updateFillDrag, applyFill, endFillDrag, installFillHandle });
 }

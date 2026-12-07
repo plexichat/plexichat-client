@@ -9,6 +9,41 @@ import { applySumOperation, getSumWorkbook } from '../../../../api/sum.js';
 import { ClientWAL } from '../../../shared/client-wal.js';
 import { extractRefs } from '../client-formulas.js';
 import { cellInReadOnlyRanges } from '../protection.js';
+import { setFormatPressed } from './format-aria.js';
+import { syncFormulaActiveDescendant } from './formula-activedescendant.js';
+
+/**
+ * Clamp a fixed-position context menu so its measured box stays inside the
+ * viewport. Pure scalar helper so the geometry is testable without a DOM.
+ *
+ * openContextMenu() used to guess the menu size (`innerWidth - 180` and
+ * `innerHeight - items.length * 34 - 12`), so wide menus (long labels or
+ * shortcuts) and tall menus (many items, larger fonts, wrapped labels) clipped
+ * at the right/bottom edges. Both axes are now clamped against the element's
+ * real measured size with an 8px inset; a cursor position that already fits is
+ * left untouched so the common-case placement is unchanged.
+ *
+ * @param {number} preferredX - Desired left coordinate (event.clientX).
+ * @param {number} preferredY - Desired top coordinate (event.clientY).
+ * @param {{width:number, height:number}} size - Measured menu size.
+ * @param {{width:number, height:number}} viewport - Available viewport size.
+ * @param {number} [margin=8] - Minimum inset from each viewport edge.
+ * @returns {{left:number, top:number}} Clamped viewport coordinates.
+ */
+export function clampContextMenuToViewport(preferredX, preferredY, size, viewport, margin = 8) {
+    const num = (value) => (Number.isFinite(value) ? value : 0);
+    const width = Math.max(0, num(size?.width));
+    const height = Math.max(0, num(size?.height));
+    const vWidth = num(viewport?.width);
+    const vHeight = num(viewport?.height);
+    const inset = Math.max(0, num(margin));
+    const maxLeft = Math.max(inset, vWidth - width - inset);
+    const maxTop = Math.max(inset, vHeight - height - inset);
+    return {
+        left: Math.min(Math.max(num(preferredX), inset), maxLeft),
+        top: Math.min(Math.max(num(preferredY), inset), maxTop),
+    };
+}
 
 export function installEditing(ctx) {
         const { state, root, undoBtn, redoBtn, boldBtn, italicBtn, underlineBtn, fontSize, textColor, fillColor, api, live, alignLeft, alignCenter, alignRight } = ctx;
@@ -23,6 +58,11 @@ export function installEditing(ctx) {
 
 function openContextMenu(event, items) {
     closeContextMenu();
+    // Remember what had focus before the menu took it. A role="menu" is not
+    // in the tab order, so Escape is the documented way out; without handing
+    // focus back, removing the focused menuitem drops it to <body>. Captured
+    // after closeContextMenu() so a stale menuitem is never the invoker.
+    const invoker = document.activeElement;
     const menu = document.createElement('div');
     menu.className = 'plexisum-context-menu';
     menu.setAttribute('role', 'menu');
@@ -48,8 +88,18 @@ function openContextMenu(event, items) {
         buttons.push(button);
     }
     document.body.appendChild(menu);
-    menu.style.left = `${Math.max(4, Math.min(event.clientX, window.innerWidth - 180))}px`;
-    menu.style.top = `${Math.max(4, Math.min(event.clientY, window.innerHeight - items.length * 34 - 12))}px`;
+    // Measure after attachment: the menu has no layout box until it is in the
+    // document. Clamp both axes against its real size so wide/tall menus never
+    // clip at the viewport edges, while a cursor position that already fits is
+    // preserved verbatim.
+    const position = clampContextMenuToViewport(
+        event.clientX,
+        event.clientY,
+        { width: menu.offsetWidth, height: menu.offsetHeight },
+        { width: window.innerWidth, height: window.innerHeight },
+    );
+    menu.style.left = `${position.left}px`;
+    menu.style.top = `${position.top}px`;
     const enabled = buttons.filter((button) => !button.disabled);
     const focusAt = (index) => {
         if (!enabled.length) return;
@@ -72,22 +122,33 @@ function openContextMenu(event, items) {
     });
     const dismiss = (clickEvent) => {
         if (menu.contains(clickEvent.target)) return;
-        closeContextMenu();
+        // Outside click / blur: honour the user's new target instead of
+        // yanking focus back to the invoking cell.
+        closeContextMenu(false);
     };
     live.contextMenu = menu;
+    live.contextMenuInvoker = invoker;
     live.contextMenuDismiss = dismiss;
     setTimeout(() => document.addEventListener('mousedown', dismiss, true), 0);
     window.addEventListener('blur', dismiss);
 }
 
-function closeContextMenu() {
+function closeContextMenu(restoreFocus = true) {
     const menu = live.contextMenu || document.querySelector('.plexisum-context-menu');
     if (menu) menu.remove();
+    const invoker = live.contextMenuInvoker;
     live.contextMenu = null;
+    live.contextMenuInvoker = null;
     if (live.contextMenuDismiss) {
         document.removeEventListener('mousedown', live.contextMenuDismiss, true);
         window.removeEventListener('blur', live.contextMenuDismiss);
         live.contextMenuDismiss = null;
+    }
+    // Escape and menuitem activation remove the focused menuitem from the
+    // DOM; hand focus back to the invoking cell so keyboard and screen-reader
+    // users are not stranded on <body>. Outside-click / blur passes false.
+    if (restoreFocus && invoker && invoker.isConnected !== false && typeof invoker.focus === 'function') {
+        invoker.focus();
     }
 }
 
@@ -294,14 +355,22 @@ async function applyFormatRange(stylePatch) {
 
 function syncFormatButtons(style) {
     const current = style || api.currentCellStyle();
-    boldBtn.classList.toggle('is-active', Boolean(current.bold));
-    italicBtn.classList.toggle('is-active', Boolean(current.italic));
-    underlineBtn.classList.toggle('is-active', Boolean(current.underline));
+    const bold = Boolean(current.bold);
+    const italic = Boolean(current.italic);
+    const underline = Boolean(current.underline);
+    boldBtn.classList.toggle('is-active', bold);
+    italicBtn.classList.toggle('is-active', italic);
+    underlineBtn.classList.toggle('is-active', underline);
+    setFormatPressed(boldBtn, bold);
+    setFormatPressed(italicBtn, italic);
+    setFormatPressed(underlineBtn, underline);
     if (current.fontSize) fontSize.value = String(current.fontSize);
     if (current.color) textColor.value = current.color;
     if (current.fill?.color) fillColor.value = current.fill.color;
     [alignLeft, alignCenter, alignRight].forEach((button) => {
-        button.classList.toggle('is-active', button.dataset.align === (current.align || 'left'));
+        const selected = button.dataset.align === (current.align || 'left');
+        button.classList.toggle('is-active', selected);
+        setFormatPressed(button, selected);
     });
 }
 
@@ -577,24 +646,29 @@ async function redoLastEdit() {
         if (!token || !token.prefix) return { matches: [], token: null };
         const prefix = token.prefix.toUpperCase();
         const { functions, ranges } = formulaNames();
-        const matches = [
-            ...functions
-                .filter((name) => name.startsWith(prefix) && name !== prefix)
-                .slice(0, 8)
-                .map((name) => ({ name, kind: 'function' })),
-            ...ranges
-                .filter((name) => name.startsWith(prefix) && name !== prefix)
-                .slice(0, 4)
-                .map((name) => ({ name, kind: 'range' })),
-        ];
-        return { matches, token };
+        const functionNames = functions
+.filter((name) => name.startsWith(prefix) && name !== prefix);
+const rangeNames = ranges
+.filter((name) => name.startsWith(prefix) && name !== prefix);
+const matches = [
+...functionNames.slice(0, 8).map((name) => ({ name, kind: 'function' })),
+...rangeNames.slice(0, 4).map((name) => ({ name, kind: 'range' })),
+];
+return { matches, token, total: functionNames.length + rangeNames.length };
     }
 
     function closeFormulaSuggestions() {
         if (suggestState?.element?.remove) suggestState.element.remove();
         suggestState = null;
         const input = formulaInputEl();
-        if (input) input.removeAttribute('aria-activedescendant');
+        if (input) {
+            // The popup is removed on close, so collapse the combobox and drop
+            // both references into it; leaving aria-controls/activedescendant
+            // pointing at a detached listbox announces stale state.
+            input.setAttribute('aria-expanded', 'false');
+            input.removeAttribute('aria-controls');
+            input.removeAttribute('aria-activedescendant');
+        }
     }
 
     function renderFormulaSuggestions(result) {
@@ -604,12 +678,18 @@ async function redoLastEdit() {
         if (!bar) return;
         const list = document.createElement('div');
         list.className = 'plexisum-formula-suggest';
+        // A stable id gives the always-present formula-bar combobox a target
+        // for aria-controls while the popup is open.
+        list.id = 'plexisum-formula-suggest';
         list.setAttribute('role', 'listbox');
         list.setAttribute('aria-label', 'Formula suggestions');
-        result.matches.forEach((match, index) => {
-            const option = document.createElement('div');
-            option.className = 'plexisum-formula-suggest-item';
-            option.setAttribute('role', 'option');
+        const totalMatches = Number(result.total) || result.matches.length;
+result.matches.forEach((match, index) => {
+const option = document.createElement('div');
+option.className = 'plexisum-formula-suggest-item';
+option.setAttribute('role', 'option');
+option.setAttribute('aria-setsize', String(totalMatches));
+option.setAttribute('aria-posinset', String(index + 1));
             option.id = `plexisum-formula-suggest-${index}`;
             option.setAttribute('aria-selected', index === 0 ? 'true' : 'false');
             option.textContent = match.kind === 'function' ? `${match.name}()` : match.name;
@@ -620,7 +700,15 @@ async function redoLastEdit() {
         bar.appendChild(list);
         suggestState = { ...result, active: 0, element: list };
         const input = formulaInputEl();
-        if (input) input.setAttribute('aria-activedescendant', 'plexisum-formula-suggest-0');
+        if (input) {
+            // Focus stays in the formula bar while suggestions are open, so it
+            // owns the combobox role and drives the listbox it just rendered.
+            input.setAttribute('role', 'combobox');
+            input.setAttribute('aria-autocomplete', 'list');
+            input.setAttribute('aria-expanded', 'true');
+            input.setAttribute('aria-controls', list.id);
+            syncFormulaActiveDescendant(input, list, 0);
+        }
     }
 
     function updateActiveSuggestion(next) {
@@ -631,7 +719,7 @@ async function redoLastEdit() {
             option.setAttribute('aria-selected', index === suggestState.active ? 'true' : 'false');
         });
         const input = formulaInputEl();
-        if (input) input.setAttribute('aria-activedescendant', `plexisum-formula-suggest-${suggestState.active}`);
+        if (input) syncFormulaActiveDescendant(input, suggestState.element, suggestState.active);
     }
 
     function applyFormulaSuggestion(index) {
@@ -679,6 +767,11 @@ async function redoLastEdit() {
         const input = formulaInputEl();
         if (!input || input.dataset?.autocompleteInstalled === '1') return;
         if (input.dataset) input.dataset.autocompleteInstalled = '1';
+        // The formula bar is an autocomplete combobox for its whole lifetime,
+        // not only while a suggestion popup is visible.
+        input.setAttribute('role', 'combobox');
+        input.setAttribute('aria-autocomplete', 'list');
+        input.setAttribute('aria-expanded', 'false');
         input.addEventListener('input', handleFormulaInput);
         const bar = root.querySelector('.plexisum-formula-bar');
         if (bar) {
@@ -859,18 +952,40 @@ async function redoLastEdit() {
         const steps = stack.length - 1 - index;
         const action = which === 'redo' ? api.redoLastEdit : api.undoLastEdit;
         for (let i = 0; i < steps; i += 1) await action();
-        closeHistoryPanel();
+        closeHistoryPanel(true);
         return true;
     }
 
-    function closeHistoryPanel() {
-        const panel = live.historyPanel;
+    var historyPanelOpener = null;
+
+    function closeHistoryPanel(restoreFocus = false) {
+        const panel = live.historyPanel || document.querySelector('.plexisum-history-panel');
+        const focusInside = !!(panel && panel.contains && panel.contains(document.activeElement));
         if (panel) panel.remove();
+        const previous = historyPanelOpener;
+        historyPanelOpener = null;
         live.historyPanel = null;
+        // Removing the focused Close button or history item drops keyboard
+        // focus to <body>; hand it back to the invoking control on explicit
+        // dismissal. A re-open while the panel holds focus keeps the opener.
+        if (restoreFocus && focusInside && previous && previous.isConnected !== false &&
+            typeof previous.focus === 'function' &&
+            (typeof document.contains !== 'function' || document.contains(previous))) {
+            previous.focus();
+        }
     }
 
     function openHistoryPanel() {
+        // Remember the control that opened the panel so dismissal can restore
+        // focus instead of dropping it on <body> when the focused node is removed.
+        const active = typeof document !== 'undefined' ? document.activeElement : null;
+        const existing = document.querySelector('.plexisum-history-panel');
+        const inside = !!(existing && existing.contains && active && existing.contains(active));
+        const priorOpener = historyPanelOpener;
         closeHistoryPanel();
+        historyPanelOpener = inside ? priorOpener
+            : (active && active !== document.body && active !== document.documentElement &&
+               typeof active.focus === 'function' ? active : null);
         const panel = document.createElement('div');
         panel.className = 'plexisum-history-panel plexisum-panel';
         panel.setAttribute('role', 'dialog');
@@ -878,6 +993,8 @@ async function redoLastEdit() {
         const heading = document.createElement('div');
         heading.className = 'plexisum-panel-header';
         const title = document.createElement('strong');
+        title.setAttribute('role', 'heading');
+        title.setAttribute('aria-level', '2');
         title.textContent = 'Edit history';
         const close = document.createElement('button');
         close.type = 'button';
@@ -885,7 +1002,7 @@ async function redoLastEdit() {
         close.setAttribute('aria-label', 'Close history');
         close.append(createHistoryIcon());
         close.appendChild(document.createTextNode(' Close'));
-        close.addEventListener('click', closeHistoryPanel);
+        close.addEventListener('click', () => closeHistoryPanel(true));
         heading.append(title, close);
         panel.appendChild(heading);
 

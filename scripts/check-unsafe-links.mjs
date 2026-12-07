@@ -43,6 +43,17 @@ const BLANK_TARGET = /\btarget\s*=\s*(?:\{\s*)?(["'`])?_blank\1(?![\w-])/i;
 // space-separated token list, so accept any value holding a valid token.
 const SAFE_REL = /\brel\s*=\s*(?:\{\s*)?(["'`])?[^"'`]*\b(?:noopener|noreferrer)\b[^"'`]*\1/i;
 
+// The central validated navigation sink in src/js/api/url-safety.js defaults
+// `target` to "_blank". Its protection is applied at runtime, not in markup:
+// every call is routed through _withOpenerProtection(), which injects
+// noopener/noreferrer into the window features, so a static `rel` attribute
+// would be meaningless on a window.open() call. The sink's signature line
+// carries an explicit `lint-allow: validated navigation sink` annotation;
+// honor only that narrow, documented annotation here. Any other
+// target="_blank" (including new code without the annotation) is still
+// reported below.
+const SINK_ALLOWANCE = /lint-allow:\s*validated navigation sink\b/;
+
 const failures = [];
 
 for (const root of ROOTS) {
@@ -53,7 +64,7 @@ for (const root of ROOTS) {
       if (/\.innerHTML\s*\+=/.test(line)) {
         failures.push(`${file}:${index + 1} innerHTML += (build a string and assign once)`);
       }
-      if (BLANK_TARGET.test(line)) {
+      if (BLANK_TARGET.test(line) && !SINK_ALLOWANCE.test(line)) {
         // DOM property assignment usually sets .rel on the following line, so
         // check a small window instead of the single line.
         const window = lines.slice(Math.max(0, index - 2), index + 3).join("\n");

@@ -35,6 +35,12 @@
         // Used when the container has no measurable height yet (first paint,
         // hidden tab, or a headless test document).
         FALLBACK_VIEWPORT_HEIGHT: 600,
+        // Hard ceiling on mounted rows, independent of viewport height. When
+        // the flex chain has no definite height, clientHeight can grow to the
+        // full scroll height of the channel and mount every message. The
+        // spacers preserve the full scroll footprint, so capping the slice is
+        // lossless and keeps the DOM bounded on such layouts.
+        MAX_MOUNTED_ROWS: 120,
 
         shouldVirtualize(messages, options = {}) {
             if (!this.VIRTUAL_SCROLL_ENABLED) return false;
@@ -72,6 +78,18 @@
             if (end > count) end = count;
             if (end < start) end = start;
 
+            // The viewport can be arbitrarily tall (or the buffer large): the
+            // cap still wins so mounted rows never grow without bound. Pad
+            // bottom grows to account for the rows pushed off-screen.
+            const maxMounted = Number(options.maxMounted) > 0
+                ? Number(options.maxMounted)
+                : this.MAX_MOUNTED_ROWS;
+            if (end - start > maxMounted) end = start + maxMounted;
+            if (end > count) {
+                end = count;
+                start = Math.max(0, end - maxMounted);
+            }
+
             return {
                 startIndex: start,
                 endIndex: end,
@@ -80,6 +98,7 @@
                 renderCount: end - start,
                 estimate,
                 buffer,
+                maxMounted,
             };
         },
 
@@ -139,6 +158,8 @@
                 if (!dividerInserted && lastReadIndex >= 0 && i > lastReadIndex) {
                     const divider = document.createElement('div');
                     divider.className = 'last-read-divider';
+                    divider.setAttribute('role', 'separator');
+                    divider.setAttribute('aria-label', 'New messages');
                     divider.innerHTML = '<span class="last-read-label">— New —</span>';
                     fragment.appendChild(divider);
                     dividerInserted = true;
@@ -171,9 +192,15 @@
             const context = list && list._virtual;
             if (!context || !list.isConnected) return { changed: false };
             const container = context.container || list.parentElement;
+            // Measure the viewport once per scroll frame. Both the window math
+            // and the swap below need the same scrollTop/clientHeight, and
+            // neither call writes to the DOM before the other reads it, so a
+            // second measure() was a redundant pair of layout reads on every
+            // real swap. (BoundedList already threads one viewport through.)
+            const viewport = this.measure(container);
             const next = this.computeWindow(
                 context.messages.length,
-                this.measure(container),
+                viewport,
                 context.options,
             );
             const prev = context.window;
@@ -184,7 +211,7 @@
                 list,
                 context.messages,
                 context.createElement,
-                this.measure(container),
+                viewport,
                 context.options,
             );
             return Object.assign({ changed: true }, result);

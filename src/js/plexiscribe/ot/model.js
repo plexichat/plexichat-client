@@ -1,6 +1,7 @@
 // Document model: blocks, stable ids, inline marks, and op application.
 
 import { applyTextComponents, isNoopTextOp } from './text.js';
+import { safeCloneObject, safeObjectAssign } from './safe-copy.js';
 
 let _idCounter = 0;
 
@@ -34,7 +35,7 @@ export function normalizeBlock(block) {
         id: block.id || genId(),
         type: block.type || "paragraph",
         content: block.content == null ? "" : String(block.content),
-        styles: block.styles || {},
+        styles: block.styles ? safeCloneObject(block.styles) : {},
         marks: normalizeMarks(block.marks),
     };
 }
@@ -56,7 +57,7 @@ export function cloneDoc(doc) {
                 id: block.id,
                 type: block.type,
                 content: block.content,
-                styles: Object.assign({}, block.styles),
+                styles: safeCloneObject(block.styles),
                 marks: cloneMarks(block.marks),
             };
         }),
@@ -87,14 +88,16 @@ export function compareClock(a, b) {
 }
 
 export function cloneOp(op) {
-    return Object.assign({}, op, {
-        styles: op.styles ? Object.assign({}, op.styles) : undefined,
+    // safeObjectAssign keeps the whole op prototype-clean too: a remote op with
+    // an own `__proto__` key must not reparent the clone.
+    return safeObjectAssign(op, {
+        styles: op.styles ? safeCloneObject(op.styles) : undefined,
         block: op.block
             ? {
                   id: op.block.id,
                   type: op.block.type,
                   content: op.block.content,
-                  styles: Object.assign({}, op.block.styles),
+                  styles: safeCloneObject(op.block.styles),
                   marks: cloneMarks(op.block.marks),
               }
             : undefined,
@@ -180,8 +183,17 @@ export function normalizeMarks(marks) {
 }
 
 export function cloneMarks(marks) {
+    // ``marks`` is raw remote JSON here (cloneOp passes op.block.marks
+    // straight through), so an own ``__proto__`` key would make the old
+    // ``Object.assign({}, m)`` invoke the inherited setter and reparent the
+    // clone. ``normalizeMark`` then reads ``mark.key`` / ``mark.value`` by
+    // inherited lookup and adopts attacker-chosen formatting straight into
+    // document state. safeCloneObject drops the dangerous keys and defines
+    // each remaining key as an own data property, so normalization only ever
+    // sees real own values (or drops the degenerate mark when ``key`` is
+    // absent).
     return (marks || []).map(function (m) {
-        return Object.assign({}, m);
+        return safeCloneObject(m);
     });
 }
 
@@ -486,7 +498,7 @@ export function applyOp(doc, op) {
         }
         case "set_style": {
             const block = findBlock(doc, op.block_id);
-            if (block) block.styles = Object.assign({}, block.styles, op.styles || {});
+            if (block) block.styles = safeObjectAssign(block.styles, op.styles || {});
             return doc;
         }
         case "set_marks": {

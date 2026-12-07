@@ -234,6 +234,51 @@ export function batchChangesByColumn(changes) {
 }
 
 /**
+ * Bounded cache of compiled column-reference matchers used by
+ * estimateDependencyImpact().
+ *
+ * That scan tests every formula cell against every changed column. It used to
+ * build a fresh `new RegExp(\`\\$?${colLetter}\\$?\\d+\`, 'i')` for each
+ * (cell × change) pair — quadratic in sheet size on a large edit batch, and
+ * the dominant cost of incremental recalc. The expression depends only on the
+ * column letter, so it is compiled once and shared. The pattern has no /g
+ * flag, so `.test()` is stateless and a cached regex is safe to reuse across
+ * cells and across calls. The FIFO bound keeps a long-lived sheet from
+ * pinning unbounded memory. Build stats are exposed so tests can assert reuse
+ * deterministically (mirroring the other PlexiSum regex-hoist modules).
+ */
+export const COLUMN_REF_REGEX_CACHE_LIMIT = 256;
+
+const _columnRefRegexCache = new Map();
+let _columnRefRegexBuilds = 0;
+
+export function getColumnRefRegex(colLetter) {
+    const letter = String(colLetter);
+    let expression = _columnRefRegexCache.get(letter);
+    if (expression !== undefined) return expression;
+    expression = new RegExp(`\\$?${letter}\\$?\\d+`, 'i');
+    _columnRefRegexCache.set(letter, expression);
+    if (_columnRefRegexCache.size > COLUMN_REF_REGEX_CACHE_LIMIT) {
+        _columnRefRegexCache.delete(_columnRefRegexCache.keys().next().value);
+    }
+    _columnRefRegexBuilds += 1;
+    return expression;
+}
+
+export function clearColumnRefRegexes() {
+    _columnRefRegexCache.clear();
+    _columnRefRegexBuilds = 0;
+}
+
+export function columnRefRegexStats() {
+    return {
+        builds: _columnRefRegexBuilds,
+        size: _columnRefRegexCache.size,
+        limit: COLUMN_REF_REGEX_CACHE_LIMIT,
+    };
+}
+
+/**
  * estimateDependencyImpact
  * 
  * Estimate which cells might be affected by a set of changes
@@ -249,15 +294,21 @@ export function estimateDependencyImpact(cells, changes) {
     for (const change of changes) {
         affected.add(cellKey(change.row, change.col));
     }
+
+    // Compile each changed column's reference matcher once per call (and reuse
+    // it across calls via the bounded cache) instead of rebuilding a RegExp for
+    // every formula cell × change pair.
+    const columnMatchers = [];
+    for (const change of changes) {
+        columnMatchers.push(getColumnRefRegex(indexToColumnLetter(change.col)));
+    }
     
     // Scan all formula cells for references to changed cells
     for (const [key, cell] of cells) {
         if (cell.formula) {
             const formula = cell.formula.toUpperCase();
-            for (const change of changes) {
-                const colLetter = indexToColumnLetter(change.col);
-                const refPattern = new RegExp(`\\$?${colLetter}\\$?\\d+`, 'i');
-                if (refPattern.test(formula)) {
+            for (const matcher of columnMatchers) {
+                if (matcher.test(formula)) {
                     affected.add(key);
                     break;
                 }

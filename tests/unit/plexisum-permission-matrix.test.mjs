@@ -12,7 +12,18 @@ globalThis.localStorage = window.localStorage;
 globalThis.sessionStorage = window.sessionStorage;
 window.showToast = () => {};
 let copied = null;
-window.copyToClipboard = (value) => { copied = value; };
+// share-copy.js statically imports the shared copyToClipboard helper, so stub
+// its clipboard backend (the pattern used by both share-copy feedback suites)
+// instead of a window bridge the copy button never calls.
+Object.defineProperty(globalThis, 'navigator', {
+  configurable: true,
+  value: {
+    clipboard: {
+      writeText: async (value) => { copied = String(value); },
+    },
+  },
+});
+globalThis.navigator.clipboard = { writeText: async (value) => { copied = value; } };
 globalThis.fetch = async () => ({
   status: 200,
   ok: true,
@@ -81,13 +92,14 @@ test('permission matrix dialog is accessible, focus-trapped and supports link sh
   assert.equal(table.querySelectorAll('thead th[scope="col"]').length, 6);
   assert.equal(table.querySelectorAll('tbody th[scope="row"]').length, 3);
   const boxes = table.querySelectorAll('tbody input[type="checkbox"]');
+  assert.equal(boxes.length, 15, 'one checkbox per permission cell (3 rows x 5 actions)');
   assert.ok(Array.from(boxes).every((box) => box.disabled && box.getAttribute('aria-label')));
 
   const focusables = Array.from(dialog.querySelectorAll('button, input, select'));
   const last = focusables[focusables.length - 1];
   last.focus();
   key(last, 'Tab');
-  assert.equal(document.activeElement, focusables[0]);
+  assert.ok(document.activeElement === focusables[0]);
 
   dialog.querySelector('[aria-label="Link permission"]').value = 'edit';
   dialog.querySelector('[aria-label="Link expiry in days"]').value = '3';
@@ -108,7 +120,10 @@ test('permission matrix dialog is accessible, focus-trapped and supports link sh
 test('share panel exposes the permission matrix entry point', async () => {
   const { root, api } = makeCtx();
   await api.openSharePanel();
-  const panel = root.querySelector('[aria-label="Share workbook"]');
-  assert.ok(panel);
+  const panel = Array.from(root.querySelectorAll('[role="dialog"]')).find((p) => {
+    const labelId = p.getAttribute('aria-labelledby');
+    return labelId && p.querySelector(`#${labelId}`)?.textContent.trim() === 'Share workbook';
+  });
+  assert.ok(panel, 'the share dialog is named by its visible heading');
   assert.ok(panel.querySelector('.plexisum-open-matrix'), 'matrix button rendered in share panel');
 });

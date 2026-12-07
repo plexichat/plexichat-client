@@ -18,6 +18,16 @@ import { escapeHtml, escapeAttribute } from './ui/sanitize.js';
 // parity; only the DOM is bounded.
 const MAX_RENDERED_NOTIFICATIONS = 30;
 
+// Browser notifications are OS-level overlays, each with its own close timer.
+// A replayed gateway frame (same `tag`) or a flood of distinct tags could
+// otherwise call `new Notification()` without limit, stacking duplicate alerts
+// and 5-second timers. Keep one live notification per tag and cap the total;
+// creating a new one closes the previous entry for that tag and, at the cap,
+// the oldest entry overall. `tag`/`renotify` are browser hints only — they do
+// not stop the JS objects/timers from being allocated, so this bound is client
+// side.
+const MAX_ACTIVE_BROWSER_NOTIFICATIONS = 10;
+
 // Pure values derived from notification fields are memoized across re-renders.
 // The cache is keyed by the primitive inputs, never by the notification object
 // (those are replaced by spread merges in addNotification /
@@ -51,6 +61,118 @@ function cachedFormatTimestamp(createdAt) {
     return cachedDerived('time', `${tsKey}:${clockBucket}`, () => formatTimestamp(createdAt));
 }
 
+// Link parsing is the other pure derivation in the same list hot path: the
+// inbox loader calls `_channelFromLink` / `_messageFromLink` for every server
+// row and gateway dispatch does the same for every frame. Both helpers used
+// to allocate their RegExp literals on each call. Hoist the patterns and
+// memoize the primitive results by the string link, so a burst of rows that
+// share a link parses it once instead of once per row. Non-string inputs
+// bypass the cache entirely: exotic `toString` / `match` side effects keep
+// exactly their original call-by-call semantics.
+const NOTIFICATION_LINK_RE = /\/channels\/([^/]+)\/([^/]+)\/[^/]+\/?$/;
+const NOTIFICATION_LINK_QUERY_RE = /[?#]/;
+const LINK_DERIVATION_CACHE_LIMIT = 256;
+const _linkDerivationCache = new Map();
+
+/** Diagnostics seam: how many real link derivations ran (perf regression tests). */
+export const notificationLinkStats = { derivations: 0 };
+
+/** Reset link derivation counters and the bounded memo (test seam). */
+export function resetNotificationLinkStats() {
+    notificationLinkStats.derivations = 0;
+    _linkDerivationCache.clear();
+}
+
+function cachedLinkDerivation(kind, link, compute) {
+    if (typeof link !== 'string') {
+        notificationLinkStats.derivations += 1;
+        return compute();
+    }
+    const key = `${kind}\u0000${link}`;
+    const cached = _linkDerivationCache.get(key);
+    if (cached !== undefined) return cached;
+    const value = compute();
+    notificationLinkStats.derivations += 1;
+    if (_linkDerivationCache.size >= LINK_DERIVATION_CACHE_LIMIT) {
+        const oldest = _linkDerivationCache.keys().next().value;
+        if (oldest !== undefined) _linkDerivationCache.delete(oldest);
+    }
+    _linkDerivationCache.set(key, value);
+    return value;
+}
+
+// The in-memory inbox is private per-user content (titles, content previews,
+// sender ids). Its localStorage keys are namespaced by user id, but this
+// singleton — the feed array, the badge count, the mute set and the live OS
+// notification overlays — is module-level state that survives an in-tab
+// account switch. Without an owner check a second account inherits the first
+// account's notification bodies under the same tab. Track the owner of the
+// in-memory feed and drop it as soon as the signed-in identity changes.
+let _feedOwner = undefined;
+
+function notificationFeedOwner() {
+    try {
+        const id = globalThis.window?.AppState?.currentUser?.id;
+        return id === null || id === undefined || id === '' ? 'anonymous' : String(id);
+    } catch {
+        return 'anonymous';
+    }
+}
+
+/**
+ * Fail-closed account-switch seam for the in-memory notification state.
+ * reconcileUserScopedCache() (app/lifecycle.js) calls this on an identity
+ * change; the display / mutation entry points also call it so a stale feed is
+ * never painted even if the canonical switch hook was bypassed.
+ * @returns {string} the owner whose feed is now current
+ */
+export function syncNotificationFeedOwner() {
+    const owner = notificationFeedOwner();
+    if (owner === _feedOwner) return owner;
+    // 'anonymous' is not an account: the boot render runs before the session's
+    // user is known, and treating that as a previous owner meant the first real
+    // identity switch wiped the feed the boot load had just merged (the
+    // dropdown emptied itself between opening the bell and the first click).
+    // Signing OUT still reconciles, because the owner then changes away from a
+    // recorded account.
+    const hadOwner = _feedOwner !== undefined && _feedOwner !== 'anonymous';
+    _feedOwner = owner;
+    // First observation of an identity: the in-memory feed is empty at module
+    // load, so there is nothing to reconcile yet. Only a *change* of owner
+    // drops state — otherwise a bare render before boot would wipe a feed a
+    // caller had just populated.
+    if (!hadOwner) return owner;
+
+    NotificationManager.notifications = [];
+    NotificationManager.unreadCount = 0;
+    NotificationManager._lastCount = 0;
+    // Mutes are a per-user preference: reload them from the new account's
+    // scoped key so none of user A's mute ids carry over.
+    if (typeof NotificationManager.loadMutedChannels === 'function') {
+        try { NotificationManager.loadMutedChannels(); } catch {}
+    }
+    // Detach OS-level overlays created for the previous account, including
+    // their close timers, so they cannot be clicked after the switch.
+    const active = NotificationManager._activeBrowserNotifications;
+    if (active && typeof active.forEach === 'function') {
+        for (const key of Array.from(active.keys())) {
+            try { NotificationManager._closeBrowserNotification(key); } catch {}
+        }
+        active.clear();
+    }
+    // The DOM still mirrors the dropped state: the bell chip keeps the
+    // previous account's unread total (and its aria-label) and the dropdown
+    // keeps the previous account's private rows until some later notification
+    // event happens to re-render them. Repaint both from the now-empty state.
+    // updateBadge()/renderNotifications() call this seam first, but the owner
+    // is already current here, so they return immediately instead of recursing.
+    NotificationManager._loadFailed = false;
+    try { NotificationManager.updateBadge(); } catch { /* badge unavailable */ }
+    try { NotificationManager.renderNotifications(); } catch { /* list unavailable */ }
+    return owner;
+}
+window.syncNotificationFeedOwner = syncNotificationFeedOwner;
+
 var NotificationManager = window.NotificationManager || {
     permission: 'default',
     soundEnabled: true,
@@ -74,6 +196,13 @@ var NotificationManager = window.NotificationManager || {
     _initialized: false,
     _lastCount: 0,
     _loading: null,
+    // Single in-flight `markAllRead()` write. See that method for why repeat
+    // clicks are collapsed rather than firing duplicate read-all requests.
+    _markingAllRead: false,
+    // Single in-flight AudioContext.resume() promise (see _playTone). Bounded
+    // to one and reset when the context is recreated; never persists across
+    // contexts or accounts.
+    _resumePromise: null,
 
     // Sound files (base64 or URLs)
     sounds: {
@@ -94,6 +223,7 @@ var NotificationManager = window.NotificationManager || {
     },
     
     async init() {
+        syncNotificationFeedOwner();
         if (this._initialized) return;
         this._initialized = true;
 
@@ -142,9 +272,31 @@ var NotificationManager = window.NotificationManager || {
             if (!AudioContextClass) return;
             if (!this._audioCtx || this._audioCtx.state === 'closed') {
                 this._audioCtx = new AudioContextClass();
+                // A new context starts a new resume cycle; never let a promise
+                // cached for the old (closed) context leak into this one.
+                this._resumePromise = null;
             }
             const ctx = this._audioCtx;
-            if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+            if (ctx.state === 'suspended') {
+                // resume() is async: state stays 'suspended' until it settles,
+                // so a burst of notifications would otherwise queue one resume
+                // per tone. Coalesce the whole burst behind a single in-flight
+                // promise. The cache is released on settle (and on context
+                // recreation above), so it stays bounded at one promise and
+                // cannot leak across contexts/accounts.
+                if (!this._resumePromise) {
+                    let resume;
+                    try {
+                        resume = ctx.resume();
+                    } catch {
+                        resume = null;
+                    }
+                    const settled = (resume && typeof resume.then === 'function' ? resume : Promise.resolve())
+                        .catch(() => {})
+                        .finally(() => { this._resumePromise = null; });
+                    this._resumePromise = settled;
+                }
+            }
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
             const now = ctx.currentTime;
@@ -165,7 +317,14 @@ var NotificationManager = window.NotificationManager || {
         const btn = document.getElementById('notifications-btn');
         const dropdown = document.getElementById('notification-dropdown');
         const markAllBtn = document.getElementById('mark-all-read-btn');
-        
+
+        const closeDropdown = (restoreFocus = false) => {
+            if (!dropdown || dropdown.classList.contains('hidden')) return;
+            dropdown.classList.add('hidden');
+            btn?.setAttribute('aria-expanded', 'false');
+            if (restoreFocus) btn?.focus();
+        };
+
         btn?.addEventListener('click', async (e) => {
             e.stopPropagation();
             const hidden = dropdown?.classList.toggle('hidden');
@@ -180,26 +339,53 @@ var NotificationManager = window.NotificationManager || {
         // Close dropdown when clicking outside
         document.addEventListener('click', (e) => {
             if (!e.target.closest('.notification-bell') && !e.target.closest('.notification-dropdown')) {
-                dropdown?.classList.add('hidden');
-                btn?.setAttribute('aria-expanded', 'false');
+                closeDropdown();
             }
         });
-        
+
+        // The bell exposes aria-haspopup/aria-expanded, so the open panel is a
+        // menu-like surface: Escape must dismiss it and hand focus back to the
+        // trigger instead of stranding keyboard users inside a hidden layer.
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape' || !dropdown || dropdown.classList.contains('hidden')) return;
+            e.preventDefault();
+            closeDropdown(true);
+        });
+
         markAllBtn?.addEventListener('click', () => this.markAllRead());
     },
     
     async loadNotifications(shouldPlaySound = false) {
+        // Never render the previous account's in-memory feed: reconcile the
+        // owner before `_loadLocal()` below reads this account's scoped key.
+        syncNotificationFeedOwner();
+        // Expose the round trip to assistive tech and clear any stale failure
+        // from the previous attempt before the fetch starts.
+        this._loadFailed = false;
+        const listEl = document.getElementById('notification-list');
+        listEl?.setAttribute?.('aria-busy', 'true');
         if (this._loading) {
             await this._loading;
         }
         this._loading = (async () => {
-            this._loadLocal();
+            // Only seed from storage when there is nothing in memory.
+            // `_loadLocal()` REPLACES the feed, and the storage key is
+            // user-scoped: a load that ran before the session's user was known
+            // wrote under the anonymous key, so re-reading here wiped the feed
+            // that had just been merged and persisted under the account key --
+            // the dropdown emptied itself between the bell opening and the
+            // first click. An identity change already empties the feed in
+            // syncNotificationFeedOwner(), so a cold start still loads.
+            if (this.notifications.length === 0) {
+                this._loadLocal();
+            }
 
             let feedResult = null;
             if (typeof PlexiAPI !== 'undefined' && PlexiAPI.baseUrl) {
                 try {
                     const result = await PlexiAPI.request('GET', '/users/@me/notifications?limit=50');
                     if (!result.error) feedResult = result;
+                    else this._loadFailed = true;
                     if (!result.error && Array.isArray(result.notifications)) {
                         const seen = new Set(this.notifications.map(n => n.id));
                         result.notifications.forEach(n => {
@@ -221,11 +407,22 @@ var NotificationManager = window.NotificationManager || {
                         });
                     }
                 } catch (err) {
+                    // A failed fetch must not be painted as "No notifications
+                    // yet": that claims the user is all caught up when the
+                    // request never completed. renderNotifications() shows a
+                    // retryable error state while this flag is set.
+                    this._loadFailed = true;
                     console.warn('Failed to load server notifications:', err);
                 }
             }
 
             this._pruneToNewest();
+            // Persist what the merge just added. `_loadLocal()` REPLACES the
+            // feed from storage at the top of every load, so a page that was
+            // only ever merged in memory disappeared on the next load -- the
+            // dropdown emptied itself the moment anything re-ran it (opening
+            // the bell, a refresh) until the fetch resolved again.
+            this._saveLocal();
 
             // Badge parity with the server: only the newest page is fetched,
             // so recounting entries here undercounts whenever older unread
@@ -247,7 +444,9 @@ var NotificationManager = window.NotificationManager || {
                 this.playSound('mention');
             }
             this._lastCount = this.unreadCount;
-        })();
+        })().finally(() => {
+            if (listEl) listEl.removeAttribute?.('aria-busy');
+        });
         await this._loading;
         this._loading = null;
     },
@@ -287,28 +486,31 @@ var NotificationManager = window.NotificationManager || {
     },
 
     _channelFromLink(link) {
-        if (!link) return null;
-        // `/channels/{server_id}/{channel_id}/{message_id}` — the channel is
-        // the second segment. The server also emits a channel-less
-        // `/channels/{server_id}/{message_id}` form, whose second segment is
-        // the *message*: returning it as a channel would navigate the click
-        // to a bogus channel (and pop a "Failed to load channel" toast), so
-        // require the full three-segment shape and treat the rest as
-        // non-navigable.
-        const m = link.match(/\/channels\/([^/]+)\/([^/]+)\/[^/]+\/?$/);
-        if (!m) return null;
-        return m[2];
+        return cachedLinkDerivation('channel', link, () => {
+            if (!link) return null;
+            // `/channels/{server_id}/{channel_id}/{message_id}` — the channel
+            // is the second segment. The server also emits a channel-less
+            // `/channels/{server_id}/{message_id}` form, whose second segment
+            // is the *message*: returning it as a channel would navigate the
+            // click to a bogus channel, so require the full three-segment
+            // shape and treat the rest as non-navigable.
+            const m = link.match(NOTIFICATION_LINK_RE);
+            if (!m) return null;
+            return m[2];
+        });
     },
 
     _messageFromLink(link) {
-        if (!link) return null;
-        // `/channels/{server}/{channel}/{message}` ends in the message id.
-        // The channel-less `/channels/{server}/{channel}` form ends in a
-        // *channel* id, and returning that as the message id scrolled to
-        // nothing (or to an unrelated message that happened to share the id).
-        const parts = String(link).split(/[?#]/)[0].split('/').filter(Boolean);
-        if (parts.length !== 4 || parts[0] !== 'channels') return null;
-        return parts[3];
+        return cachedLinkDerivation('message', link, () => {
+            if (!link) return null;
+            // `/channels/{server}/{channel}/{message}` ends in the message id.
+            // The channel-less `/channels/{server}/{channel}` form ends in a
+            // *channel* id, and returning that as the message id scrolled to
+            // nothing (or to an unrelated message with the same id).
+            const parts = String(link).split(NOTIFICATION_LINK_QUERY_RE)[0].split('/').filter(Boolean);
+            if (parts.length !== 4 || parts[0] !== 'channels') return null;
+            return parts[3];
+        });
     },
 
     addServerNotification(notif) {
@@ -328,29 +530,40 @@ var NotificationManager = window.NotificationManager || {
     },
 
     addNotification(notif) {
+        syncNotificationFeedOwner();
         if (!notif || !notif.id) return;
         const idx = this.notifications.findIndex(n => n.id === notif.id);
+        const before = idx >= 0 ? this.notifications[idx] : null;
+        const wasUnread = before ? !before.read : false;
         if (idx >= 0) {
-            this.notifications[idx] = { ...this.notifications[idx], ...notif };
+            this.notifications[idx] = { ...before, ...notif };
         } else {
             this.notifications.push(notif);
         }
+        // The badge is server-authoritative: loadNotifications() prefers the
+        // feed's `total_unread` because the locally kept page (100 rows) and the
+        // fetched page (50 rows) can both omit older unread rows. Recounting the
+        // cached page here dropped the badge to that page-local count on every
+        // live NOTIFICATION_CREATE. Adjust the running count by the row's
+        // unread delta instead, so a new unread row adds one, a read update
+        // removes one, a gateway replay of a known id adds nothing, and an
+        // evicted (but still server-unread) row keeps contributing to the total.
+        const after = idx >= 0 ? this.notifications[idx] : notif;
+        const isUnread = !after.read;
+        if (isUnread !== wasUnread) {
+            this.unreadCount = Math.max(0, this.unreadCount + (isUnread ? 1 : -1));
+        }
         this._pruneToNewest();
         this._saveLocal();
-        this.unreadCount = this.notifications.filter(n => !n.read).length;
         this.renderNotifications();
         this.updateBadge();
     },
     
     renderNotifications() {
+        syncNotificationFeedOwner();
         const list = document.getElementById('notification-list');
         if (!list) return;
-        
-        if (this.notifications.length === 0) {
-            list.innerHTML = '<div class="notification-empty">No notifications yet</div>';
-            return;
-        }
-        
+
         // `notif.id`, `notif.title` and `notif.content_preview` come from the
         // server/gateway and are interpolated into quoted HTML attributes and
         // text nodes. A single `"` in an id used to break out of `data-id`/`id`
@@ -362,30 +575,174 @@ var NotificationManager = window.NotificationManager || {
         // that still call the statically imported escapers, so escaping cannot
         // be weakened at runtime (the cache key is the raw input value).
         // Only the newest window is mounted. `_pruneToNewest` keeps the feed
-        // sorted newest-first, so slicing the head is exactly what the previous
-        // full render showed first — the visible markup is byte-for-byte
-        // unchanged, only the tail that was never on screen is skipped.
+        // sorted newest-first, so slicing the head selects the same rows the
+        // full render used to show (the tail was never on screen). `slice`
+        // returns a fresh array, so the partition below is presentation-only.
         const visible = this.notifications.slice(0, MAX_RENDERED_NOTIFICATIONS);
 
-        const escAttr = cachedEscapeAttribute;
-        const escText = cachedEscapeHtml;
+        // Group unread notifications ahead of read ones. The feed is strictly
+        // chronological, so with a mix of seen and unseen rows a new
+        // notification could be interleaved with old read ones and buried
+        // inside the 320px scroll viewport. Putting every unread row in one
+        // contiguous block at the top makes "what is new" scannable at a
+        // glance. `filter` + `concat` is a stable partition: rows keep their
+        // exact feed order *within* each group, and the stored feed is
+        // untouched — unread counts, markRead and deep links still read the
+        // chronological array.
+        const groupedUnread = visible.filter(n => !n.read);
+        const groupedRead = visible.filter(n => n.read);
+        visible.splice(0, visible.length, ...groupedUnread, ...groupedRead);
 
-        list.innerHTML = visible.map(notif => {
-            const safeId = escAttr(notif.id);
-            return `
-            <div class="notification-item ${notif.read ? '' : 'unread'}" data-id="${safeId}" role="button" tabindex="0">
+        // addNotification / markRead / markAllRead / load (and duplicate gateway
+        // packets) all call here, and most of them leave the mounted window
+        // byte-for-byte unchanged. Rebuilding it reparsed every row and rebound
+        // every listener for nothing. Key on exactly the fields that reach the
+        // markup: JSON encoding means a crafted id/title/preview can never
+        // collide with a different row list, and including the already
+        // minute-bucketed formatted timestamp keeps a relative label from going
+        // stale. The key lives on the element itself, so it cannot leak between
+        // managers or survive an external `innerHTML = ''` (childElementCount
+        // guards that case).
+        // Include the failure flag so error -> empty/retry transitions cannot
+        // be skipped by the row-key short circuit below.
+        const renderKey = JSON.stringify([Boolean(this._loadFailed), visible.map(notif => [
+            String(notif.id ?? ''),
+            notif.read === true,
+            String(notif.title ?? ''),
+            String(notif.content_preview ?? ''),
+            String(notif.sender_id ?? ''),
+            cachedFormatTimestamp(notif.created_at),
+        ])]);
+        const rowsUnchanged = list._notificationRenderKey === renderKey && list.childElementCount > 0;
+
+        if (!rowsUnchanged) {
+            // Replacing innerHTML drops the container's scroll offset in real
+            // browsers. Keep the reader's place: a new notification or a mark
+            // read re-render should not yank the feed back to the top.
+            const previousScrollTop = Number(list.scrollTop) || 0;
+            if (visible.length === 0) {
+                if (this._loadFailed) {
+                    // Error is not emptiness: offer a real recovery action
+                    // instead of a misleading "nothing here" message.
+                    list.innerHTML = '<div class="notification-empty notification-error" role="alert"><p>Could not load notifications.</p><button type="button" class="btn btn-secondary notification-retry" aria-label="Retry loading notifications">Retry</button></div>';
+                    const retry = list.querySelector('.notification-retry');
+                    retry?.addEventListener('click', () => { void this.loadNotifications(); });
+                } else {
+                    list.innerHTML = '<div class="notification-empty">No notifications yet</div>';
+                }
+                list._notificationRenderKey = renderKey;
+                list.scrollTop = previousScrollTop;
+                return;
+            }
+
+            const escAttr = cachedEscapeAttribute;
+            const escText = cachedEscapeHtml;
+
+            list.innerHTML = visible.map(notif => {
+                const safeId = escAttr(notif.id);
+                const title = notif.title || 'New notification';
+                const preview = notif.content_preview || '';
+                const time = cachedFormatTimestamp(notif.created_at);
+                // Unread state was conveyed only visually (the .unread
+                // background, the bolder title and the ::after dot in
+                // header.css): a role="button" row with no accessible
+                // name for its state left assistive-tech users unable to
+                // tell unread rows from read ones. Name the state
+                // explicitly, keeping the title/preview/time that the
+                // name-from-content previously supplied, since an
+                // explicit aria-label overrides the whole subtree. Each
+                // part goes through the attribute escaper on its own, so
+                // a quote-bearing title cannot break out of the label.
+                const labelParts = [escAttr(title)];
+                if (preview) labelParts.push(escAttr(preview));
+                if (time) labelParts.push(escAttr(time));
+                labelParts.push(notif.read ? 'read' : 'unread');
+                const accessibleLabel = labelParts.join(', ');
+                return `
+            <div class="notification-item ${notif.read ? '' : 'unread'}" data-id="${safeId}" role="button" tabindex="0" aria-label="${accessibleLabel}">
                 <div class="notification-avatar" id="notif-avatar-${safeId}"></div>
                 <div class="notification-content">
-                    <div class="notification-title">${escText(notif.title || 'New notification')}</div>
-                    <div class="notification-preview">${escText(notif.content_preview || '')}</div>
-                    <div class="notification-time">${escText(cachedFormatTimestamp(notif.created_at))}</div>
+                    <div class="notification-title">${escText(title)}</div>
+                    <div class="notification-preview">${escText(preview)}</div>
+                    <div class="notification-time">${escText(time)}</div>
                 </div>
             </div>
         `; }).join('');
-        
-        // Render avatars and add click handlers for the mounted window only.
+            list._notificationRenderKey = renderKey;
+            list.scrollTop = previousScrollTop;
+
+            // Bind handlers only on freshly built rows. On a skipped render the
+            // old nodes (and their listeners) are still mounted, so rebinding
+            // here would stack duplicate listeners on every identical packet.
+            list.querySelectorAll('.notification-item').forEach(item => {
+                const open = () => {
+                    const id = item.dataset.id;
+                    const notif = this.notifications.find(
+                        (n) => String(n.id) === String(id)
+                    );
+                    if (this._navigateFromNotification(notif)) {
+                        // Closing the dropdown mirrors every other channel
+                        // switch; the markRead below still runs so the badge
+                        // count stays honest.
+                        const dropdown = document.getElementById('notification-dropdown');
+                        if (dropdown) {
+                            dropdown.classList.add('hidden');
+                            document.getElementById('notifications-btn')?.setAttribute('aria-expanded', 'false');
+                        }
+                    }
+                    this.markRead(id);
+                };
+                item.addEventListener('click', open);
+                item.addEventListener('keydown', (e) => {
+                    // The bell advertises a menu-like popup (aria-haspopup),
+                    // so rows answer the standard menu keys too: arrows step
+                    // between rows and Home/End jump to the edges. Without
+                    // this, reaching a later notification meant tabbing
+                    // through every row in between. Clamp at the edges
+                    // instead of wrapping: the feed can hold 30 rows in a
+                    // scroll viewport, so wrapping would jump focus across
+                    // the whole list.
+                    if (e.key === 'ArrowDown' || e.key === 'ArrowUp'
+                        || e.key === 'Home' || e.key === 'End') {
+                        e.preventDefault();
+                        const items = Array.from(list.querySelectorAll('.notification-item'));
+                        const index = items.indexOf(item);
+                        if (index < 0) return;
+                        let next;
+                        if (e.key === 'ArrowDown') next = Math.min(items.length - 1, index + 1);
+                        else if (e.key === 'ArrowUp') next = Math.max(0, index - 1);
+                        else if (e.key === 'Home') next = 0;
+                        else next = items.length - 1;
+                        if (next !== index) items[next].focus();
+                        return;
+                    }
+                    if (e.key !== 'Enter' && e.key !== ' ') return;
+                    e.preventDefault();
+                    open();
+                });
+            });
+        }
+
+        // Avatars are idempotent (the loader dedupes by url), so refreshing them
+        // keeps a lazily-loaded avatar current without re-parsing the row markup.
+        // This runs on EVERY add/mark/load, so resolving each of up to 30 rows
+        // with its own full-document getElementById made a single render do N
+        // DOM scans. Index the current avatar elements once and resolve ids via
+        // O(1) Map lookups instead. The index is local to this call (never kept
+        // at module scope), so swapping the container or account cannot leave a
+        // stale element in the lookup. Keying on the raw id text also keeps the
+        // constant selector free of server-controlled input: an id like
+        // `x"],[id="..."` can no longer widen a query, and first-match semantics
+        // match getElementById when ids are duplicated.
+        const AVATAR_ID_PREFIX = 'notif-avatar-';
+        const avatarsById = new Map();
+        const avatarEls = document.querySelectorAll('[id^="notif-avatar-"]');
+        for (let i = 0; i < avatarEls.length; i++) {
+            const rawId = avatarEls[i].id.slice(AVATAR_ID_PREFIX.length);
+            if (!avatarsById.has(rawId)) avatarsById.set(rawId, avatarEls[i]);
+        }
         visible.forEach(notif => {
-            const avatarEl = document.getElementById(`notif-avatar-${notif.id}`);
+            const avatarEl = avatarsById.get(String(notif.id));
             if (avatarEl && typeof renderAvatar === 'function') {
                 try {
                     window.renderAvatar(avatarEl, { id: notif.sender_id, username: notif.title });
@@ -394,39 +751,40 @@ var NotificationManager = window.NotificationManager || {
                 }
             }
         });
-
-        list.querySelectorAll('.notification-item').forEach(item => {
-            const open = () => {
-                const id = item.dataset.id;
-                const notif = this.notifications.find(
-                    (n) => String(n.id) === String(id)
-                );
-                if (this._navigateFromNotification(notif)) {
-                    // Closing the dropdown mirrors every other channel
-                    // switch; the markRead below still runs so the badge
-                    // count stays honest.
-                    const dropdown = document.getElementById('notification-dropdown');
-                    if (dropdown) dropdown.classList.add('hidden');
-                }
-                this.markRead(id);
-            };
-            item.addEventListener('click', open);
-            item.addEventListener('keydown', (e) => {
-                if (e.key !== 'Enter' && e.key !== ' ') return;
-                e.preventDefault();
-                open();
-            });
-        });
     },
     
     updateBadge() {
+        syncNotificationFeedOwner();
         const badge = document.getElementById('notification-badge');
         if (!badge) return;
         
-        if (this.unreadCount > 0) {
-            badge.textContent = this.unreadCount > 99 ? '99+' : this.unreadCount;
+        // The visible count caps at "99+", but assistive tech needs the exact
+        // number. Name the badge itself (role=img lives in app.html) on every
+        // path, including the hidden/zero state, so the accessible name can
+        // never go stale while the visible chip still shows a count.
+        const unread = this.unreadCount;
+        // loadNotifications() re-runs on reconnect/focus/poll and duplicate
+        // gateway frames re-enter addServerNotification(); both repaint this
+        // badge with an identical unread count. The chip is a pure function of
+        // that count, so skip all three writes when an identical repaint finds
+        // the live node still painted. The key lives on the element so a
+        // rebuilt badge cannot reuse it; cleared text, a cleared label or a
+        // flipped hidden class forces a full repaint.
+        const visibleText = unread > 0 ? (unread > 99 ? '99+' : unread) : '0';
+        const label = `${unread} unread notification${unread === 1 ? '' : 's'}`;
+        const hidden = unread <= 0;
+        const signature = JSON.stringify([String(visibleText), label, hidden]);
+        if (badge._badgeRenderKey === signature
+            && badge.textContent === String(visibleText)
+            && badge.getAttribute('aria-label') === label
+            && badge.classList.contains('hidden') === hidden) return;
+        badge._badgeRenderKey = signature;
+        badge.setAttribute('aria-label', `${unread} unread notification${unread === 1 ? '' : 's'}`);
+        if (unread > 0) {
+            badge.textContent = unread > 99 ? '99+' : unread;
             badge.classList.remove('hidden');
         } else {
+            badge.textContent = '0';
             badge.classList.add('hidden');
         }
 
@@ -471,29 +829,73 @@ var NotificationManager = window.NotificationManager || {
     },
     
     async markAllRead() {
-        const hadUnread = this.notifications.some(n => !n.read);
-        // Same rule as markRead: only clear the badge once the server has
-        // confirmed. An unchecked await cleared every row locally even when
-        // the request failed, so the unread rows vanished until the next load.
-        let result;
+        // The write is async; without this guard an impatient double-click (or
+        // a slow network) fires the same `read-all` request twice and the
+        // button gives no visual acknowledgement until it settles. Collapse
+        // concurrent calls and expose an in-progress state for the duration.
+        if (this._markingAllRead) return;
+        this._markingAllRead = true;
+        const btn = document.getElementById('mark-all-read-btn');
+        if (btn) {
+            btn.disabled = true;
+            if (typeof btn.setAttribute === 'function') btn.setAttribute('aria-busy', 'true');
+        }
         try {
-            result = await PlexiAPI.request('PUT', '/users/@me/notifications/read-all');
-        } catch (err) {
-            console.warn('Failed to mark all read:', err);
-            return;
+            const hadUnread = this.notifications.some(n => !n.read);
+            // Same rule as markRead: only clear the badge once the server has
+            // confirmed. An unchecked await cleared every row locally even when
+            // the request failed, so the unread rows vanished until the next load.
+            let result;
+            // Both failure branches below announce an error toast: a refused or
+            // thrown read-all used to be console-only, so the button's aria-busy
+            // cleared and screen-reader users got no indication their action
+            // failed. 'error' maps to role=alert / aria-live=assertive on every
+            // in-app toast surface, so the failure reaches assistive tech.
+            try {
+                result = await PlexiAPI.request('PUT', '/users/@me/notifications/read-all');
+            } catch (err) {
+                console.warn('Failed to mark all read:', err);
+                this.showInAppNotification('Failed to mark all notifications as read', 'error');
+                return;
+            }
+            if (result && result.error) {
+                console.warn('Failed to mark all read:', result.error);
+                this.showInAppNotification('Failed to mark all notifications as read', 'error');
+                return;
+            }
+            this.notifications.forEach(n => n.read = true);
+            this.unreadCount = 0;
+            this._saveLocal();
+            this.updateBadge();
+            this.renderNotifications();
+            if (hadUnread) {
+                window.showToast('All notifications marked as read', 'success');
+            }
+        } finally {
+            // Always release the guard and the button, including on a refused
+            // or thrown request, so a later click still works.
+            this._markingAllRead = false;
+            if (btn) {
+                btn.disabled = false;
+                if (typeof btn.removeAttribute === 'function') btn.removeAttribute('aria-busy');
+            }
         }
-        if (result && result.error) {
-            console.warn('Failed to mark all read:', result.error);
-            return;
-        }
-        this.notifications.forEach(n => n.read = true);
-        this.unreadCount = 0;
-        this._saveLocal();
-        this.updateBadge();
-        this.renderNotifications();
-        if (hadUnread) {
-            window.showToast('All notifications marked as read', 'success');
-        }
+    },
+
+    // Live browser notifications, keyed by `tag` (unique synthetic key when
+    // no tag was supplied). Bounded by MAX_ACTIVE_BROWSER_NOTIFICATIONS below.
+    _activeBrowserNotifications: new Map(),
+    _browserNotifSeq: 0,
+    _maxActiveBrowserNotifications: MAX_ACTIVE_BROWSER_NOTIFICATIONS,
+
+    // Close one tracked notification, cancel its timer and drop its entry.
+    // Idempotent: an already-evicted/expired key is a no-op.
+    _closeBrowserNotification(key) {
+        const entry = this._activeBrowserNotifications.get(key);
+        if (!entry) return;
+        clearTimeout(entry.timer);
+        try { entry.notification.close(); } catch { /* already closed by browser */ }
+        this._activeBrowserNotifications.delete(key);
     },
 
     // Show browser notification. ``target`` (optional) carries the source
@@ -519,7 +921,27 @@ var NotificationManager = window.NotificationManager || {
         };
         
         try {
+            // One key per logical notification. A replay with the same tag
+            // replaces (and closes) the previous overlay instead of stacking a
+            // second one, so duplicate gateway frames cannot spam the user.
+            const key = tag != null
+                ? String(tag)
+                : `__anon__${++this._browserNotifSeq}`;
+            this._closeBrowserNotification(key);
+
+            // Hard cap on live notifications AND their close timers. Without
+            // it a flood of distinct tags grows this map (and the timer heap)
+            // without bound; evict the oldest first so the newest stays visible.
+            while (this._activeBrowserNotifications.size >= this._maxActiveBrowserNotifications) {
+                const oldest = this._activeBrowserNotifications.keys().next().value;
+                if (oldest === undefined) break;
+                this._closeBrowserNotification(oldest);
+            }
+
             const notification = new Notification(title, options);
+            const timer = setTimeout(() => this._closeBrowserNotification(key), 5000);
+            this._activeBrowserNotifications.set(key, { notification, timer });
+
             const navTarget = target;
             notification.onclick = () => {
                 window.focus();
@@ -530,11 +952,8 @@ var NotificationManager = window.NotificationManager || {
                     message_id: navTarget?.message_id ?? null,
                     link: navTarget?.link ?? options.data?.link,
                 });
-                notification.close();
+                this._closeBrowserNotification(key);
             };
-            
-            // Auto-close after 5 seconds
-            setTimeout(() => notification.close(), 5000);
         } catch (err) {
             console.warn('Failed to show notification:', err);
         }
@@ -542,7 +961,11 @@ var NotificationManager = window.NotificationManager || {
     
     // Show in-app toast notification
     showInAppNotification(message, type = 'info') {
-        window.showToast(message, type);
+        // In a browser `window` is `globalThis`, but a few harnesses/embeddings
+        // publish the toast helper only on the global object. Accept either
+        // bridge so the failure announcement is never silently dropped.
+        const bridge = window.showToast || globalThis.showToast;
+        if (typeof bridge === 'function') bridge(message, type);
     },
     
     // Play notification sound
@@ -581,12 +1004,19 @@ var NotificationManager = window.NotificationManager || {
     
     // Muted channels/conversations (stored in localStorage)
     mutedChannels: new Set(),
-    
+
+    // Expiry (ms since epoch) for timed server mutes, keyed by channel id.
+    // In-memory only: the server override is the source of truth and the
+    // channel list re-stamps it via syncChannelMute() on load. Legacy
+    // locally-stored mutes have no entry here and read as indefinite.
+    mutedChannelUntil: {},
+
     loadMutedChannels() {
         // Always start empty. Switch accounts to a user who has never muted a
         // channel and there is nothing stored under their key -- without this
         // reset the previous user's in-memory mutes carried straight over.
         this.mutedChannels = new Set();
+        this.mutedChannelUntil = {};
         try {
             const stored = localStorage.getItem(this._mutedStorageKey());
             if (stored) {
@@ -610,35 +1040,128 @@ var NotificationManager = window.NotificationManager || {
                 this._mutedStorageKey(),
                 JSON.stringify([...this.mutedChannels].slice(-200))
             );
+            return true;
         } catch (e) {
             console.warn('Failed to save muted channels:', e);
+            return false;
         }
     },
-    
-    muteChannel(channelId) {
-        this.mutedChannels.add(String(channelId));
-        this.saveMutedChannels();
+
+    /** Announce a mute-toggle outcome through the shared toast bridge. */
+    _announceChannelMute(channelId, muted, ok) {
+        const bridge = (typeof window !== 'undefined' && window.showToast)
+            ? window.showToast
+            : (typeof globalThis.showToast === 'function' ? globalThis.showToast : null);
+        if (typeof bridge !== 'function') return;
+        const label = `Channel ${channelId} notifications`;
+        if (!ok) {
+            bridge(`${label} could not be saved on this device`, 'error');
+            return;
+        }
+        bridge(`${label} ${muted ? 'muted' : 'unmuted'}`, 'success');
     },
-    
-    unmuteChannel(channelId) {
-        this.mutedChannels.delete(String(channelId));
-        this.saveMutedChannels();
+
+    /** Mirror the stored mute state onto a control's AT-visible state. */
+    syncChannelMuteControl(control, channelId) {
+        if (!control || typeof control.setAttribute !== 'function') return false;
+        const muted = this.isChannelMuted(channelId);
+        control.setAttribute('aria-pressed', String(muted));
+        control.setAttribute('aria-label', `${muted ? 'Unmute' : 'Mute'} channel ${channelId} notifications`);
+        return muted;
     },
-    
-    isChannelMuted(channelId) {
-        return this.mutedChannels.has(String(channelId));
-    },
-    
-    toggleChannelMute(channelId) {
-        if (this.isChannelMuted(channelId)) {
-            this.unmuteChannel(channelId);
-            return false;
+
+    muteChannel(channelId, mutedUntil = null) {
+        const id = String(channelId);
+        const previous = this.isChannelMuted(id);
+        const previousUntil = this.getChannelMutedUntil(id);
+        this.mutedChannels.add(id);
+        const until = Number(mutedUntil);
+        if (Number.isFinite(until) && until > 0) {
+            this.mutedChannelUntil[id] = until;
         } else {
-            this.muteChannel(channelId);
+            delete this.mutedChannelUntil[id];
+        }
+        if (!this.saveMutedChannels()) {
+            // A refused write must not leave a switch showing a value that was
+            // never stored, and the revert must be announced, not silent.
+            if (!previous) this.mutedChannels.delete(id);
+            if (previousUntil) this.mutedChannelUntil[id] = previousUntil;
+            else delete this.mutedChannelUntil[id];
+            this._announceChannelMute(id, previous, false);
+            return previous;
+        }
+        this._announceChannelMute(id, true, true);
+        return true;
+    },
+
+    unmuteChannel(channelId) {
+        const id = String(channelId);
+        const previous = this.isChannelMuted(id);
+        const previousUntil = this.getChannelMutedUntil(id);
+        this.mutedChannels.delete(id);
+        delete this.mutedChannelUntil[id];
+        if (!this.saveMutedChannels()) {
+            if (previous) this.mutedChannels.add(id);
+            if (previousUntil) this.mutedChannelUntil[id] = previousUntil;
+            this._announceChannelMute(id, previous, false);
+            return previous;
+        }
+        this._announceChannelMute(id, false, true);
+        return false;
+    },
+
+    /**
+     * Silently mirror a server-reported mute state (no toast, no local
+     * storage write): used after the notification-settings API answers
+     * and when a channel list payload stamps notification_muted*.
+     * Returns the effective muted state.
+     */
+    syncChannelMute(channelId, muted, mutedUntil = null) {
+        if (channelId === null || channelId === undefined) return false;
+        const id = String(channelId);
+        const until = Number(mutedUntil);
+        const hasUntil = Number.isFinite(until) && until > 0;
+        if (muted && (!hasUntil || until > Date.now())) {
+            this.mutedChannels.add(id);
+            if (hasUntil) this.mutedChannelUntil[id] = until;
+            else delete this.mutedChannelUntil[id];
             return true;
         }
+        this.mutedChannels.delete(id);
+        delete this.mutedChannelUntil[id];
+        return false;
     },
-    
+
+    getChannelMutedUntil(channelId) {
+        const until = this.mutedChannelUntil?.[String(channelId)];
+        return Number.isFinite(until) && until > 0 ? until : null;
+    },
+
+    isChannelMuted(channelId) {
+        const id = String(channelId);
+        if (!this.mutedChannels.has(id)) return false;
+        const until = this.getChannelMutedUntil(id);
+        if (until !== null && until <= Date.now()) {
+            // Timed mute lapsed: drop it so suppression and badges stop.
+            this.mutedChannels.delete(id);
+            delete this.mutedChannelUntil[id];
+            return false;
+        }
+        return true;
+    },
+
+    toggleChannelMute(channelId, control) {
+        const id = String(channelId);
+        if (this.isChannelMuted(id)) {
+            this.unmuteChannel(id);
+        } else {
+            this.muteChannel(id);
+        }
+        const applied = this.isChannelMuted(id);
+        this.syncChannelMuteControl(control, id);
+        return applied;
+    },
+
     // Handle new message notification
     onNewMessage(message) {
         // Don't notify for own messages (String() coerce: the READY user

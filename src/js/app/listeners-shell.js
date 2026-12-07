@@ -5,6 +5,14 @@ import {
 import { showStatusMenu } from './user-panel.js';
 import { readStorage, writeStorage } from '../storage.js';
 import { renderAttachmentPreviews, queueAttachmentError } from './attachments.js';
+// Static, non-clobberable URL sanitizer. `window.sanitizeUrl` is a plain
+// writable bridge installed for legacy scripts; another page script, a DOM
+// clobbering gadget or a load-order race can replace it with an identity
+// function and turn a server-provided sticker URL into a stored XSS vector.
+import { sanitizeUrl } from '../ui/sanitize.js';
+import { isEditableTarget } from './shortcut-guard.js';
+import { setStartupPressed } from './startup-dm-aria.js';
+import { inviteRegenerationTarget } from './invite-scope.js';
 
 // popstate replays history entries whose state may have been pushed by an
 // older build, a deep link, or any same-origin script. Treat those values as
@@ -24,10 +32,12 @@ export function setupShellListeners() {
   // time, so a first-time user always got defaults and their selection took
   // effect on the NEXT invite.
   const regenerateInviteWithSettings = () => {
-    if (AppState.currentInviteServerId) {
-      window.createServerInvite(AppState.currentInviteServerId);
-    } else if (AppState.currentChannel) {
-      window.createChannelInvite(AppState.currentChannel.id);
+    const target = inviteRegenerationTarget(AppState);
+    if (!target) return;
+    if (target.type === 'server') {
+      window.createServerInvite(target.id);
+    } else {
+      window.createChannelInvite(target.id);
     }
   };
   document
@@ -58,11 +68,38 @@ export function setupShellListeners() {
     window.location.href = "/settings";
   });
 
-  // User avatar click - show status menu
-  document.getElementById("user-avatar")?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    showStatusMenu(e);
-  });
+  // User avatar opens the status menu. It is a bare <div> in app.html, so it
+  // had button-like behaviour for pointer users only. Give it button semantics
+  // and a keyboard path that anchors the menu to the focused avatar instead of
+  // the viewport corner; the shared ContextMenu restores focus to its opener
+  // on dismissal, so the new tab stop is never stranded.
+  const userAvatar = document.getElementById("user-avatar");
+  if (userAvatar) {
+    userAvatar.setAttribute("role", "button");
+    userAvatar.setAttribute("tabindex", "0");
+    userAvatar.setAttribute("aria-label", "Change your status");
+    userAvatar.setAttribute("aria-haspopup", "menu");
+
+    const openStatusMenu = (e) => {
+      e.stopPropagation();
+      showStatusMenu(e);
+    };
+    userAvatar.addEventListener("click", openStatusMenu);
+    userAvatar.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " " &&
+          e.key !== "ContextMenu" && !(e.key === "F10" && e.shiftKey)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      // Keyboard activation has no pointer coordinates. Anchor the menu to the
+      // focused avatar, matching the channel/member context-menu behaviour.
+      const rect = typeof userAvatar.getBoundingClientRect === "function"
+        ? userAvatar.getBoundingClientRect()
+        : null;
+      const x = rect ? rect.left : e.clientX;
+      const y = rect ? rect.top + Math.min(rect.height || 0, 20) : e.clientY;
+      openStatusMenu({ clientX: x, clientY: y, stopPropagation() {} });
+    });
+  }
 
   // Search and pinned messages
   document.getElementById("search-btn")?.addEventListener("click", () => {
@@ -99,6 +136,7 @@ export function setupShellListeners() {
       ) {
         writeStorage("plexichat-default-dm-behavior", "last");
         e.currentTarget.classList.remove("active");
+        setStartupPressed(e.currentTarget, false);
         e.currentTarget.title = "Set as startup conversation";
         window.showToast('Startup behavior reset to "last conversation"', "info");
       } else {
@@ -106,13 +144,18 @@ export function setupShellListeners() {
         writeStorage("plexichat-default-dm-behavior", "fixed");
         writeStorage("plexichat-fixed-dm-id", String(channelId));
         e.currentTarget.classList.add("active");
+        setStartupPressed(e.currentTarget, true);
         e.currentTarget.title = "Current startup conversation";
         window.showToast("Current conversation set as startup default", "success");
       }
     });
 
-  // Keyboard shortcuts
+  // Keyboard shortcuts. A global chord must not fire while the user is typing
+  // in the composer, a search field or a contenteditable editor: opening a
+  // modal there moved focus and dropped in-progress text, and these chords
+  // also overrode the browser's own Ctrl/Cmd+K / Ctrl/Cmd+P defaults.
   document.addEventListener("keydown", (e) => {
+    if (isEditableTarget(e.target)) return;
     // Ctrl/Cmd + K for search
     if ((e.ctrlKey || e.metaKey) && e.key === "k") {
       e.preventDefault();
@@ -227,9 +270,10 @@ export function setupShellListeners() {
           // Sticker metadata is server-provided. Refuse non-web URLs so a
           // data:/javascript: value cannot become a live link or embedded
           // resource downstream. Relative media paths still resolve to http(s).
-          const safeStickerUrl = typeof window.sanitizeUrl === 'function'
-            ? window.sanitizeUrl(sticker && sticker.url, ['http:', 'https:'])
-            : '';
+          // Use the statically imported sanitizer, never the mutable
+          // `window.sanitizeUrl` bridge: a clobbered bridge would let an
+          // active URL through into a persisted embed and then into markup.
+          const safeStickerUrl = sanitizeUrl(sticker && sticker.url, ['http:', 'https:']);
           if (!safeStickerUrl) {
             window.showToast('This sticker has an invalid image URL', 'error');
             return;

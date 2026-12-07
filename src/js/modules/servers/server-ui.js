@@ -28,8 +28,23 @@ async function loadServers() {
     window.renderServerList();
 }
 
-// Server activity tracking
+// Server activity tracking.
+//
+// `markServerActivity()` is driven by gateway MESSAGE_CREATE frames, where the
+// `server_id`/`guild_id` key is attacker-influenced: a hostile or buggy peer can
+// stream an unlimited number of distinct ids. The old unbounded Map grew for
+// every one of them (memory exhaustion) and made every later render walk the
+// whole set. Bound it with an LRU policy — a hit refreshes recency, and a miss
+// at the cap evicts the least-recently-marked server — so the activity dots for
+// genuinely busy servers keep working while the map stays bounded. The stored
+// value is only a boolean `true`, so eviction can never lose user data.
+export const SERVER_ACTIVITY_CACHE_CAP = 512;
 const serverActivity = new Map();
+
+/** Drop every server-activity marker (account-switch / test seam). */
+export function clearServerActivity() {
+    serverActivity.clear();
+}
 
 async function renderServerList() {
     const list = document.getElementById('server-list');
@@ -42,7 +57,8 @@ async function renderServerList() {
         homeItem.className = 'server-item home' + (AppState.currentServer === null ? ' active' : '');
         homeItem.dataset.server = 'home';
         homeItem.title = 'Home - Direct Messages & Friends';
-        homeItem.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>';
+        homeItem.setAttribute('aria-label', 'Home - Direct Messages & Friends');
+        homeItem.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>';
         homeItem.onclick = () => window.selectServer('home');
         list.prepend(homeItem);
     } else {
@@ -97,6 +113,8 @@ async function renderServerList() {
                     item.classList.add('has-activity');
                     const dot = document.createElement('div');
                     dot.className = 'activity-dot';
+                    dot.setAttribute('role', 'img');
+                    dot.setAttribute('aria-label', 'Unread messages');
                     item.appendChild(dot);
                 }
             } else {
@@ -270,12 +288,23 @@ async function selectServer(serverId, autoSelectDefault = true) {
 }
 
 function markServerActivity(serverId, hasActivity) {
-    const existing = serverActivity.has(serverId);
-    if (hasActivity && !existing) {
-        serverActivity.set(serverId, true);
-    } else if (!hasActivity && existing) {
-        serverActivity.delete(serverId);
+    // Gateway ids may arrive as numbers or strings; normalize so the numeric
+    // and string forms of one server cannot occupy two distinct cache slots.
+    // Empty/absent ids are not real servers — never let them pin an entry.
+    if (serverId == null || serverId === '') return;
+    const id = String(serverId);
+    if (!hasActivity) {
+        serverActivity.delete(id);
+        return;
     }
+    if (serverActivity.has(id)) {
+        // Refresh recency: a busy server must survive a flood of other ids.
+        serverActivity.delete(id);
+    } else if (serverActivity.size >= SERVER_ACTIVITY_CACHE_CAP) {
+        const oldest = serverActivity.keys().next().value;
+        if (oldest !== undefined) serverActivity.delete(oldest);
+    }
+    serverActivity.set(id, true);
 }
 
 // Attach to window for backward compatibility
@@ -285,6 +314,7 @@ window.updateServerIcon = updateServerIcon;
 window.selectServer = selectServer;
 window.markServerActivity = markServerActivity;
 window.serverActivity = serverActivity;
+window.clearServerActivity = clearServerActivity;
 // SECURITY (F4): webhook secrets are NEVER cached on `window` (or in any
 // long-lived module-level store). They are shown once, in the modal,
 // immediately after create/regenerate, and must be re-fetched via token

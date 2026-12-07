@@ -4,6 +4,7 @@
  * Extracted from settings.js
  */
 import { getSessionListModel } from '../../settings/session-list-derive.js';
+import { renderSessionsList, sessionRowsRenderKey } from '../../settings/sessions/render-dedup.js';
 
 /**
  * Formats a passkey's creation timestamp for display. The API serves
@@ -25,7 +26,7 @@ async function loadSessions() {
     const container = document.getElementById('sessions-list');
 
     if (result.error) {
-        if (container) container.innerHTML = '<p>Unable to load sessions.</p>';
+        if (container) renderSessionsList(container, 'error', () => '<p>Unable to load sessions.</p>');
         return;
     }
 
@@ -34,7 +35,7 @@ async function loadSessions() {
     if (!container) return;
 
     if (sessions.length === 0) {
-        container.innerHTML = '<p>No active sessions found.</p>';
+        renderSessionsList(container, 'empty', () => '<p>No active sessions found.</p>');
         return;
     }
 
@@ -48,10 +49,11 @@ async function loadSessions() {
     }
 
     // The pure row derivation is shared with the canonical settings page
-    // through a bounded, fingerprint-keyed memo. Escaping stays local to this
-    // module so no window-global bridge is trusted here.
+    // through a bounded, fingerprint-keyed memo; the full DOM rebuild is now
+    // deduped by a JSON key held on the element itself. Escaping stays local to
+    // this module so no window-global bridge is trusted here.
     const { rows } = getSessionListModel(sessions);
-    container.innerHTML = rows.map(row => {
+    renderSessionsList(container, sessionRowsRenderKey(rows), () => rows.map(row => {
         const isCurrent = row.isCurrent;
         return `
             <div class="session-item ${isCurrent ? 'current' : ''}" data-session-id="${escapeAttr(row.id)}">
@@ -65,7 +67,7 @@ async function loadSessions() {
                 ${!isCurrent ? `<button class="btn btn-small btn-danger revoke-session-btn" type="button" data-session-id="${escapeAttr(row.id)}">Revoke</button>` : ''}
             </div>
         `;
-    }).join('');
+    }).join(''));
 }
 
 async function revokeSession(sessionId) {
@@ -202,15 +204,15 @@ async function loadPasskeys() {
         passkeyList.innerHTML = currentPasskeys.map(pk => `
             <div class="passkey-item" data-id="${escapeAttr(pk.id)}">
                 <div class="passkey-info">
-                    <div class="passkey-icon"><svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 1C8.13 1 5 4.13 5 8c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-3.26c1.81-1.27 3-3.36 3-5.74 0-3.87-3.13-7-7-7zm0 11c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3z"/></svg></div>
+                    <div class="passkey-icon"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 1C8.13 1 5 4.13 5 8c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-3.26c1.81-1.27 3-3.36 3-5.74 0-3.87-3.13-7-7-7zm0 11c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3z"/></svg></div>
                     <div class="passkey-details">
                         <span class="passkey-name">${escapeHtmlStr(pk.device_name || 'Unknown Device')}</span>
                         <span class="passkey-meta">${escapeHtmlStr(pk.device_type || 'Passkey')} • Added ${formatPasskeyCreatedAt(pk.created_at)}</span>
                     </div>
                 </div>
                 <div class="passkey-actions">
-                    <button class="btn btn-small btn-icon rename-passkey-btn" title="Rename" data-id="${escapeAttr(pk.id)}"><svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></button>
-                    <button class="btn btn-small btn-icon btn-danger revoke-passkey-btn" title="Remove" data-id="${escapeAttr(pk.id)}"><svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg></button>
+                    <button class="btn btn-small btn-icon rename-passkey-btn" title="Rename" aria-label="Rename" data-id="${escapeAttr(pk.id)}"><svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></button>
+                    <button class="btn btn-small btn-icon btn-danger revoke-passkey-btn" title="Remove" aria-label="Remove" data-id="${escapeAttr(pk.id)}"><svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg></button>
                 </div>
             </div>
         `).join('');

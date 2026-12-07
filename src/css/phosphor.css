@@ -1,7 +1,7 @@
 @font-face {
   font-family: Phosphor;
   src:
-    url("/fonts/Phosphor.woff2") format("woff2");
+    url("../../public/fonts/Phosphor.woff2") format("woff2");
   font-weight: normal;
   font-style: normal;
 }
@@ -21052,4 +21052,18 @@ Generated using nucleoapp.com
 
 .ph-youtube-logo-fill::before {
   content: "\fe74";
+}
+
+/* ---------- JS-applied PlexiBoard connection-state glyph ---------- */
+
+/* `renderConnectionIndicator()` and `updateConnectionState()` in
+   src/js/suite/apps/plexiboard/presence.js append `.plexiboard-connection-icon`
+   to the Phosphor glyph inside the presence badge. No committed CSS rule
+   matched that state class, so the glyph inherited the badge's 12px body-text
+   metrics (--text-xs) instead of a defined icon scale. Give just the state
+   glyph a token-backed scale and a single tight line box; the badge keeps its
+   own state colour. */
+.plexiboard-connection-icon {
+  font-size: var(--text-sm);
+  line-height: 1;
 }

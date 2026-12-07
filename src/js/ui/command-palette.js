@@ -8,6 +8,8 @@
  */
 
 import { createDialog } from './dialog.js';
+import { createCommandPaletteDebouncer } from './command-palette-debounce.js';
+import { toAriaKeyShortcuts } from './shortcut-aria.js';
 
 /**
  * Score a fuzzy subsequence match. Higher is better; -1 means no match.
@@ -67,7 +69,7 @@ export function createCommandPalette(options = {}) {
     search.placeholder = placeholder;
     search.setAttribute('role', 'combobox');
     search.setAttribute('aria-autocomplete', 'list');
-    search.setAttribute('aria-expanded', 'true');
+    search.setAttribute('aria-expanded', 'false');
     search.setAttribute('aria-controls', listId);
     search.setAttribute('aria-label', 'Search commands');
 
@@ -77,12 +79,30 @@ export function createCommandPalette(options = {}) {
     list.setAttribute('role', 'listbox');
     list.setAttribute('aria-label', 'Commands');
 
+    // The empty state announces a no-match query, but a filtered list with
+    // results was silent about how many commands remained. Keep ONE polite
+    // live region for the result count (created here, not per render) so a
+    // screen reader learns when a typed query narrows or widens the list.
+    const count = document.createElement('div');
+    count.className = 'pcx-command-count pcx-sr-only';
+    count.setAttribute('role', 'status');
+    count.setAttribute('aria-live', 'polite');
+    count.setAttribute('aria-atomic', 'true');
+
     const content = document.createElement('div');
     content.className = 'pcx-command-palette-content';
-    content.append(search, list);
+    content.append(search, list, count);
 
     let visible = [];
     let activeIndex = 0;
+    // Grouped rendering can put options in a different DOM order than the
+    // ranked `visible` list. Keep an index-aligned array so aria-selected and
+    // aria-activedescendant always describe the command Enter will run.
+    let optionElements = [];
+
+    // Free-text typing is coalesced; opening the palette and keyboard
+    // navigation remain synchronous via setQuery().
+    const filterDebouncer = createCommandPaletteDebouncer((value) => setQuery(value));
 
     const dialog = createDialog({
         title,
@@ -91,7 +111,13 @@ export function createCommandPalette(options = {}) {
         closeOnEscape: false,
         showCloseButton: false,
         initialFocus: search,
-        onClose: () => search.removeEventListener('keydown', onKeydown),
+        onClose: () => {
+            filterDebouncer.cancel();
+            search.removeEventListener('keydown', onKeydown);
+            search.setAttribute('aria-expanded', 'false');
+            // The popup is gone: leave no active descendant pointing into it.
+            search.removeAttribute('aria-activedescendant');
+        },
     });
 
     function filter(query) {
@@ -103,7 +129,11 @@ export function createCommandPalette(options = {}) {
             if (score >= 0) scored.push({ command, score: Math.max(score, labelScore) });
         });
         scored.sort((a, b) => b.score - a.score);
-        return scored.slice(0, Math.max(1, Number(maxResults) || 50)).map((entry) => entry.command);
+        const capped = scored.slice(0, Math.max(1, Number(maxResults) || 50)).map((entry) => entry.command);
+// The mounted options can be a subset; keep the full match count as
+// non-enumerable metadata so callers still see a plain array.
+Object.defineProperty(capped, 'totalMatches', { value: scored.length, enumerable: false });
+return capped;
     }
 
     function isSelectable(command) {
@@ -121,13 +151,12 @@ export function createCommandPalette(options = {}) {
     }
 
     function renderActiveState() {
-        const options = list.querySelectorAll('.pcx-command-option');
-        options.forEach((option, index) => {
+        optionElements.forEach((option, index) => {
             const selected = index === activeIndex;
             option.setAttribute('aria-selected', selected ? 'true' : 'false');
             option.classList.toggle('is-active', selected);
         });
-        const activeOption = options[activeIndex];
+        const activeOption = optionElements[activeIndex];
         if (activeOption) {
             search.setAttribute('aria-activedescendant', activeOption.id);
             activeOption.scrollIntoView?.({ block: 'nearest' });
@@ -138,9 +167,40 @@ export function createCommandPalette(options = {}) {
 
     function render(optionsList) {
         visible = optionsList;
-        activeIndex = visible.findIndex(isSelectable);
+var totalMatches = Number(visible.totalMatches) || visible.length;
+activeIndex = visible.findIndex(isSelectable);
         if (activeIndex < 0) activeIndex = 0;
+
+        // Mirror the visible result count into the persistent live region.
+        // Zero results are covered by the empty-state status below, so leave
+        // the count quiet there to avoid two announcements for one query.
+        // Only write on change so re-rendering an unchanged query cannot make
+        // assistive tech re-announce the same count.
+        const countText = visible.length
+            ? `${visible.length} command${visible.length === 1 ? '' : 's'}`
+            : '';
+        if (count.textContent !== countText) count.textContent = countText;
+
         list.textContent = '';
+        optionElements = [];
+
+        // An unmatched query used to clear the listbox and render nothing at
+        // all, leaving the palette blank with no explanation. Show a localizable
+        // empty-state message so "no matches" is distinguishable from "still
+        // loading / broken". It is built from this render's own result slice
+        // and appended after the clear above, so a later query (or a different
+        // command set after an account switch) can never leave a stale message.
+        if (visible.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'empty-state';
+            empty.setAttribute('role', 'status');
+            empty.setAttribute('aria-live', 'polite');
+            empty.setAttribute('aria-atomic', 'true');
+            empty.textContent = 'No matching commands. Try a different search.';
+            list.appendChild(empty);
+            renderActiveState();
+            return;
+        }
 
         const groups = new Map();
         visible.forEach((command) => {
@@ -161,7 +221,9 @@ export function createCommandPalette(options = {}) {
                 option.id = `pcx-command-option-${++optionCounter}`;
                 option.className = 'pcx-command-option';
                 option.setAttribute('role', 'option');
-                option.setAttribute('aria-selected', 'false');
+option.setAttribute('aria-setsize', String(totalMatches));
+option.setAttribute('aria-posinset', String(visible.indexOf(command) + 1));
+option.setAttribute('aria-selected', 'false');
                 if (command.disabled) option.setAttribute('aria-disabled', 'true');
 
                 const label = document.createElement('span');
@@ -175,6 +237,10 @@ export function createCommandPalette(options = {}) {
                     shortcut.setAttribute('aria-hidden', 'true');
                     shortcut.textContent = command.shortcut;
                     option.appendChild(shortcut);
+                    // The visible glyph is aria-hidden, so the option itself
+                    // must expose the shortcut semantically to assistive tech.
+                    const ariaKeys = toAriaKeyShortcuts(command.shortcut);
+                    if (ariaKeys) option.setAttribute('aria-keyshortcuts', ariaKeys);
                 }
 
                 if (!command.disabled) {
@@ -188,6 +254,7 @@ export function createCommandPalette(options = {}) {
                     });
                 }
                 list.appendChild(option);
+                optionElements[visible.indexOf(command)] = option;
             }
         }
         renderActiveState();
@@ -218,6 +285,9 @@ export function createCommandPalette(options = {}) {
             case 'End':
                 event.preventDefault();
                 activeIndex = visible.length - 1;
+                // Mirror Home: skip trailing disabled commands so the active
+                // descendant never lands on an option Enter refuses to run.
+                while (activeIndex > 0 && !isSelectable(visible[activeIndex])) activeIndex -= 1;
                 renderActiveState();
                 break;
             case 'Enter': {
@@ -235,13 +305,22 @@ export function createCommandPalette(options = {}) {
         }
     }
 
+    // Tab dismisses the palette. Registered on the document in the capture
+    // phase at creation time so it runs before the dialog's own Tab focus
+    // trap; closing the dialog also removes that trap, letting the browser
+    // perform its normal Tab focus move.
+    function onDocumentTab(event) {
+        if (event.key === 'Tab' && dialog.isOpen) dialog.close(null);
+    }
+
     function setQuery(query) {
         search.value = query;
         render(filter(query));
     }
 
-    search.addEventListener('input', () => setQuery(search.value));
+    search.addEventListener('input', () => filterDebouncer.schedule(search.value));
     search.addEventListener('keydown', onKeydown);
+    document.addEventListener('keydown', onDocumentTab, true);
 
     const result = dialog.closed.then((value) => (value === undefined ? null : value));
 
@@ -253,13 +332,17 @@ export function createCommandPalette(options = {}) {
         dialog,
         open() {
             setQuery('');
+            search.setAttribute('aria-expanded', 'true');
             dialog.open();
             search.focus();
             return handle;
         },
         close(value = null) { dialog.close(value); },
         setQuery,
-        destroy() { dialog.close(null); },
+        destroy() {
+            document.removeEventListener('keydown', onDocumentTab, true);
+            dialog.close(null);
+        },
     };
     return handle;
 }

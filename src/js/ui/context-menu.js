@@ -16,6 +16,47 @@ function sanitizeIconClasses(value) {
 }
 
 /**
+ * Stable key for the renderable part of a menu definition. Handlers are
+ * deliberately excluded: they are closures (not JSON-serializable) and do not
+ * affect the DOM. Click dispatch resolves against the *latest* items array via
+ * `ContextMenu._currentItems`, so reusing rows for two byte-identical menus
+ * that carry different handlers can never fire a stale / cross-user handler.
+ *
+ * @param {ContextMenuItem[]} items
+ * @returns {string|null} null when the definition cannot be keyed, which falls
+ *  back to the always-rebuild path.
+ */
+function menuRenderKey(items) {
+    if (!Array.isArray(items)) return null;
+    try {
+        return JSON.stringify(items.map((item) => ({
+            separator: !!item?.separator,
+            loading: !!item?.loading,
+            danger: !!item?.danger,
+            label: item?.label == null ? '' : String(item.label),
+            action: item?.action == null ? '' : String(item.action),
+            icon: item?.icon ? String(item.icon) : '',
+            iconClass: item?.iconClass ? String(item.iconClass) : '',
+            // Submenu children are part of the rendered definition: two menus
+            // whose parents look alike but whose children differ must never
+            // share a cached render (their rows dispatch different handlers).
+            ...(Array.isArray(item?.children) && item.children.length > 0
+                ? {
+                    children: item.children.map((child) => ({
+                        label: child?.label == null ? '' : String(child.label),
+                        action: child?.action == null ? '' : String(child.action),
+                    })),
+                }
+                : {}),
+        })));
+    } catch {
+        // A hostile value threw while being stringified. Rebuild unconditionally
+        // rather than risk an incorrect cache hit.
+        return null;
+    }
+}
+
+/**
  * Context menu item
  * @typedef {Object} ContextMenuItem
  * @property {string} [label] - Item label
@@ -26,6 +67,8 @@ function sanitizeIconClasses(value) {
  * @property {boolean} [danger] - Is danger action
  * @property {string} [icon] - Phosphor icon name
  * @property {string} [iconClass] - Additional icon class
+ * @property {ContextMenuItem[]} [children] - Submenu items; activating the row
+ *   opens them as a nested menu instead of running a handler
  */
 
 /**
@@ -43,6 +86,18 @@ const ContextMenu = {
 
     /** True while a menu is open; gates the global keydown handler. */
     _isOpen: false,
+
+    /** Latest item definition; row clicks always resolve against this. */
+    _currentItems: null,
+
+    /**
+     * Memoized render. One key + the container it belongs to (bounded state:
+     * never more than one cached render, so this cannot grow without limit).
+     */
+    _cachedKey: null,
+    _cachedContainer: null,
+    _cachedFirstChild: null,
+    _cachedChildCount: -1,
 
     /**
      * Initialize context menu
@@ -71,6 +126,19 @@ const ContextMenu = {
                 // A context menu is not in the tab order; Escape is the way out.
                 e.preventDefault();
                 this.hide();
+                return;
+            }
+            if (e.key === 'Enter' || e.key === ' ') {
+                // Rows are <div role="menuitem"> elements: unlike native
+                // buttons they never synthesize a click from Enter/Space, so
+                // without this keyboard users could reach an action with the
+                // arrow keys but could not activate it. Activate only when one
+                // of OUR rows still holds focus, never a key typed elsewhere.
+                const row = this._getNavigableItems()[this._activeIndex];
+                if (!row || document.activeElement !== row) return;
+                e.preventDefault();
+                e.stopPropagation();
+                this._activateRow(row);
                 return;
             }
             if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' &&
@@ -106,6 +174,40 @@ const ContextMenu = {
     },
 
     /**
+     * Run a rendered row's handler and close the menu. Shared by pointer
+     * clicks and Enter/Space so both activation paths resolve the row index
+     * against the latest definition (a reused row may now belong to a
+     * different message/user than the one that built it).
+     * @param {HTMLElement} row
+     */
+    _activateRow(row) {
+        const itemIndex = Number.parseInt(row?.dataset?.itemIndex, 10);
+        const resolved = Number.isInteger(itemIndex) ? this._currentItems?.[itemIndex] : undefined;
+        // Close the menu and hand focus back to its opener BEFORE running the
+        // action. Message/member/channel actions routinely open a dialog
+        // (Bookmark, Forward, Report, Pinned messages ...), and openModal()
+        // captures document.activeElement as that dialog's opener. Running the
+        // handler first meant it captured the now-hidden menu row: closing the
+        // dialog then tried to restore focus to a stale, CSS-hidden menuitem
+        // instead of the control the user actually invoked the menu from.
+        // Resolve the handler against _currentItems first, then hide, then run.
+        // A row with submenu children opens the nested menu beside this row
+        // instead of closing: show() keeps the original opener as the focus
+        // restore target because focus is inside this menu (see show()).
+        if (resolved && Array.isArray(resolved.children) && resolved.children.length > 0) {
+            const rect = typeof row.getBoundingClientRect === 'function'
+                ? row.getBoundingClientRect()
+                : null;
+            const subX = rect ? rect.right : 0;
+            const subY = rect ? rect.top : 0;
+            this.show(subX, subY, resolved.children);
+            return;
+        }
+        this.hide();
+        if (resolved && resolved.handler) resolved.handler();
+    },
+
+    /**
      * Show context menu
      * @param {number} x - X position
      * @param {number} y - Y position
@@ -114,10 +216,41 @@ const ContextMenu = {
     show(x, y, items) {
         if (!this.element) return;
 
-        this._previouslyFocused = document.activeElement;
+        // A keyboard invocation can dispatch both a keydown (Shift+F10 / Menu
+        // key) and a native contextmenu event, and a held key auto-repeats. A
+        // second show() while the menu is open used to overwrite
+        // _previouslyFocused with a menu row -- focus had already moved into
+        // the menu -- so Escape/Tab then restored focus to a hidden row instead
+        // of the invoking control. Remember the opener only when focus is
+        // outside this menu; a row inside the menu can never be its invoker.
+        const active = document.activeElement;
+        if (!this._isOpen || !this.element.contains(active)) {
+            this._previouslyFocused = active;
+        }
         this._isOpen = true;
+        // Rows resolve their handler against this reference on click. Keeping
+        // it current is what makes a reused DOM tree safe across menus that
+        // look identical but belong to different users/messages.
+        this._currentItems = items;
 
         const itemsContainer = this.element.querySelector('.context-menu-items');
+        const key = menuRenderKey(items);
+        // Reuse the previous render only when the definition is byte-identical
+        // AND those nodes are still the container's children. Anchoring to the
+        // container (and its first child) prevents stale/cross-menu state when
+        // the menu is remounted or the container is repopulated elsewhere.
+        const canReuse = key !== null &&
+            this._cachedKey === key &&
+            this._cachedContainer === itemsContainer &&
+            (this._cachedFirstChild
+                ? this._cachedFirstChild.parentNode === itemsContainer
+                : itemsContainer.childNodes.length === 0) &&
+            itemsContainer.childNodes.length === this._cachedChildCount;
+
+        // On a cache hit skip both the teardown and the rebuild below; the
+        // mounted rows are byte-identical to what this definition renders.
+        if (!canReuse) itemsContainer.replaceChildren();
+
         // Rows are dispatched by their INDEX in `items`, not by their `action`
         // string. Actions are only unique by convention: the reaction hover
         // list renders one row per emoji all with `action: 'reaction'`, and the
@@ -132,9 +265,7 @@ const ContextMenu = {
         // bridges; when a bridge was absent or clobbered (DOM clobbering) the
         // unescaped value was parsed as markup and could inject event handlers.
         // Constructing nodes removes that parsing step entirely.
-        itemsContainer.replaceChildren();
-
-        items.forEach((item, index) => {
+        (canReuse ? [] : items).forEach((item, index) => {
             if (item.separator) {
                 const separator = document.createElement('div');
                 separator.className = 'context-menu-separator';
@@ -190,15 +321,47 @@ const ContextMenu = {
             label.textContent = item.label == null ? '' : String(item.label);
             row.appendChild(label);
 
-            row.addEventListener('click', () => {
-                const itemIndex = Number.parseInt(row.dataset.itemIndex, 10);
-                const resolved = Number.isInteger(itemIndex) ? items[itemIndex] : undefined;
-                if (resolved && resolved.handler) resolved.handler();
-                this.hide();
-            });
+            // Submenu parent: a caret advertises the nested items, and hovering
+            // the row opens them beside it (click/Enter reach the same path
+            // through _activateRow, which resolves against _currentItems).
+            if (Array.isArray(item.children) && item.children.length > 0) {
+                row.classList.add('has-submenu');
+                row.setAttribute('aria-haspopup', 'menu');
+                const caret = document.createElement('i');
+                caret.className = 'ph ph-caret-right context-menu-submenu-caret';
+                caret.setAttribute('aria-hidden', 'true');
+                row.appendChild(caret);
+                row.addEventListener('mouseenter', () => this._activateRow(row));
+            } else {
+                // Hover and keyboard selection must agree on the target row.
+                // :hover styling alone left _activeIndex (and real focus, which
+                // Enter/Space activate) on the stale arrow-key row, so Enter
+                // fired that row while the pointer was on another, and
+                // ArrowDown resumed from the stale index. Sync both to the
+                // hovered row -- resolving its position among navigable rows
+                // at hover time (dataset.itemIndex also counts separators,
+                // and a cached render may be reused for a later menu).
+                // Mirrors the slash-composer popup's mouseenter handling.
+                row.addEventListener('mouseenter', () => {
+                    if (!this._isOpen) return;
+                    const index = this._getNavigableItems().indexOf(row);
+                    if (index === -1) return;
+                    this._activeIndex = index;
+                    if (typeof row.focus === 'function') row.focus();
+                });
+            }
+
+            row.addEventListener('click', () => this._activateRow(row));
 
             itemsContainer.appendChild(row);
         });
+
+        if (!canReuse && key !== null) {
+            this._cachedKey = key;
+            this._cachedContainer = itemsContainer;
+            this._cachedFirstChild = itemsContainer.firstChild;
+            this._cachedChildCount = itemsContainer.childNodes.length;
+        }
 
         this.element.setAttribute('role', 'menu');
         const container = this.element.querySelector('.context-menu-items');

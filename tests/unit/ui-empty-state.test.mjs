@@ -45,7 +45,7 @@ test('an omitted action label produces no button', () => {
 test('an icon node is appended rather than stringified', () => {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     const state = createEmptyState({ icon: svg, title: 'Node icon' });
-    assert.equal(state.querySelector('svg'), svg);
+    assert.ok(state.querySelector('svg') === svg);
 });
 
 test('destroy removes the listener and the element', () => {

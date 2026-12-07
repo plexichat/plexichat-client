@@ -35,6 +35,29 @@ export function escapeAttribute(str) {
 }
 
 /**
+ * Bounded LRU memo for the feature-panel timestamp formatter.
+ *
+ * The bookmarks, scheduled-messages and reports panels render a row per entry
+ * and each row calls formatTimestamp(). Date.prototype.toLocaleString builds a
+ * fresh Intl.DateTimeFormat on every call, so re-rendering an unchanged list
+ * (search, filter, a single-row update) paid that cost once per row. The output
+ * is a pure function of the instant and the runtime locale, never of the
+ * signed-in user or any mutable state, so memoizing it cannot serve stale or
+ * cross-user data; the cap keeps a hostile response with many distinct stamps
+ * from pinning unbounded memory.
+ */
+export const FEATURE_FORMAT_TS_CACHE_CAP = 256;
+const _formatTsCache = new Map();
+
+/** Drop every cached formatted string (e.g. after a runtime locale change). */
+export function clearFeatureFormatTimestampCache() { _formatTsCache.clear(); }
+
+/** Diagnostics snapshot for perf regression tests. */
+export function getFeatureFormatTimestampCacheStats() {
+    return { size: _formatTsCache.size, cap: FEATURE_FORMAT_TS_CACHE_CAP };
+}
+
+/**
  * Format timestamp to human readable
  * @param {string|number} ts
  * @returns {string}
@@ -49,7 +72,19 @@ export function formatTimestamp(ts) {
         const n = Number(ts);
         value = n < 10000000000 ? n * 1000 : n;
     }
-    return new Date(value).toLocaleString();
+    const key = `${typeof value}\u0000${String(value)}`;
+    const hit = _formatTsCache.get(key);
+    if (hit !== undefined) {
+        _formatTsCache.delete(key);
+        _formatTsCache.set(key, hit); // refresh LRU recency
+        return hit;
+    }
+    const formatted = new Date(value).toLocaleString();
+    if (_formatTsCache.size >= FEATURE_FORMAT_TS_CACHE_CAP) {
+        _formatTsCache.delete(_formatTsCache.keys().next().value);
+    }
+    _formatTsCache.set(key, formatted);
+    return formatted;
 }
 
 /**

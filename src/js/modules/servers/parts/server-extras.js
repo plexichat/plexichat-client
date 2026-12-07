@@ -6,6 +6,23 @@
  */
 
 import { getAuthenticatedMediaUrl } from '../../../ui/media.js';
+import { setLimitHint } from './limit-hint-aria.js';
+import { flagFieldError, clearFieldError } from '../../../app/form-field-errors.js';
+// The Regex Tester accepts typed filter criteria. Keep its unsaved state in a
+// pure guard so the overlay, Cancel/X, Escape and programmatic close all share
+// one veto instead of silently discarding the pattern and test content.
+import { createRegexDraftGuard } from './regex-draft.js';
+// Static escaping/URL helpers, not the mutable `window.escapeHtml` /
+// `window.escapeAttribute` / `window.sanitizeUrl` bridges published by
+// ui/index.js. A page script, DOM-clobbering gadget or load-order race can
+// replace a bridge with an identity function, which would turn the
+// server-controlled bot name/status/request-reason values rendered below into
+// live HTML inside innerHTML. The static imports cannot be clobbered.
+import {
+  escapeHtml,
+  escapeAttribute,
+  sanitizeUrl,
+} from '../../../ui/sanitize.js';
 // Windowed rendering for the server-controlled bot directory lists. Exposes
 // window.BoundedList so a hostile/malformed roster cannot mount one DOM node
 // per entry (see the "Apply remaining client security hardening" pass).
@@ -21,6 +38,19 @@ import {
   showServerHeaderMenu,
 } from './server-channels-menus.js';
 
+/**
+ * Accessible name for the icon-only dismiss button of the Regex Tester
+ * settings modal. The `&times;` glyph carries no reliable accessible name, so
+ * without a label assistive tech announces a bare "button". This helper is
+ * pure -- derived only from a constant, with no module-level mutable state --
+ * so the label cannot leak across account switches. The caller escapes it with
+ * `escapeAttribute`.
+ * @returns {string}
+ */
+function regexTesterCloseLabel() {
+  return 'Close regex tester';
+}
+
 // ==================== Regex Builder/Tester ====================
 
 function openRegexBuilder() {
@@ -34,22 +64,22 @@ function openRegexBuilder() {
             <div class="modal-content" style="max-width: 500px;">
                 <div class="modal-header">
                     <h2>Regex Tester (re2)</h2>
-                    <button class="close-btn" data-close>&times;</button>
+                    <button class="close-btn" data-close aria-label="${escapeAttribute(regexTesterCloseLabel())}" title="${escapeAttribute(regexTesterCloseLabel())}">&times;</button>
                 </div>
                 <div class="modal-body">
                     <div class="form-group">
-                        <label>Regex Pattern</label>
+                        <label for="test-regex-pattern">Regex Pattern</label>
                         <input type="text" id="test-regex-pattern" class="form-input" placeholder="^hello.*">
                     </div>
                     <div class="form-group">
-                        <label>Test Content</label>
+                        <label for="test-regex-content">Test Content</label>
                         <textarea id="test-regex-content" class="form-input" rows="3" placeholder="Type something to test..."></textarea>
                     </div>
                     <div class="form-row">
                         <label class="checkbox-label"><input type="checkbox" id="test-regex-case"> Case Sensitive</label>
                         <label class="checkbox-label"><input type="checkbox" id="test-regex-multiline"> Multiline</label>
                     </div>
-                    <div id="regex-test-result" class="settings-card hidden" style="margin-top: 15px; padding: 10px;">
+                    <div id="regex-test-result" class="settings-card hidden" role="status" aria-live="polite" aria-atomic="true" style="margin-top: 15px; padding: 10px;">
                         <strong>Result:</strong> <span id="regex-test-status"></span>
                         <div id="regex-test-match" style="margin-top: 5px; font-family: monospace; font-size: 0.9em; word-break: break-all;"></div>
                     </div>
@@ -62,10 +92,39 @@ function openRegexBuilder() {
         `;
         document.body.appendChild(modal);
         
-        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
-        modal.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', () => modal.classList.add('hidden')));
-        
-        modal.querySelector('#run-regex-test-btn').addEventListener('click', testRegex);
+        // Typed criteria must not be discarded silently. One guarded close
+        // covers the overlay, Cancel/X and Escape; the element hook lets a
+        // programmatic closeModal() consult the same veto.
+        const guard = modal._regexDraftGuard = createRegexDraftGuard();
+        const close = () => {
+            if (!guard.mayClose((message) => window.confirm?.(message))) return;
+            modal.classList.add('hidden');
+            const previous = modal._previouslyFocused;
+            if (previous && typeof previous.focus === 'function' && document.contains(previous)) {
+                previous.focus();
+            }
+        };
+        modal._mayClose = () => guard.mayClose((message) => window.confirm?.(message));
+        // The tester is toggled directly rather than pushed onto the shared
+        // modal stack, so the central Escape handler never sees it.
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape' || modal.classList.contains('hidden')) return;
+            e.preventDefault();
+            close();
+        });
+        // Editing any criterion raises the flag. Pre-filling from the main
+        // regex box below assigns .value programmatically (no input event), so
+        // an untouched open stays clean.
+        modal.addEventListener('input', guard.markDirty);
+        modal.addEventListener('change', guard.markDirty);
+        modal.querySelector('.modal-overlay').addEventListener('click', close);
+        modal.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', close));
+
+        // Applying the pattern (Test Pattern) commits the criteria.
+        modal.querySelector('#run-regex-test-btn').addEventListener('click', () => {
+            guard.clear();
+            testRegex();
+        });
     }
     
     // Pre-fill if there is something in the main regex box
@@ -74,8 +133,34 @@ function openRegexBuilder() {
         document.getElementById('test-regex-pattern').value = mainRx.value.split('\n')[0];
     }
     
+    // Reopening resets the tester, so any previously applied criteria are no
+    // longer an unsaved draft.
+    modal._regexDraftGuard?.clear();
     document.getElementById('regex-test-result').classList.add('hidden');
+    document.getElementById('regex-test-status').textContent = '';
+    document.getElementById('regex-test-match').textContent = '';
+
+    // Remember the opener and move focus into the dialog so keyboard users
+    // do not land behind the overlay; close() hands focus back on dismissal.
+    if (modal.classList.contains('hidden')) {
+        modal._previouslyFocused = document.activeElement;
+    }
+    if (!modal.hasAttribute('role')) modal.setAttribute('role', 'dialog');
+    if (!modal.hasAttribute('aria-modal')) modal.setAttribute('aria-modal', 'true');
+    // A modal dialog must expose an accessible name. The tester opens directly
+    // (it does not go through openModal()), so name it from its visible <h2>
+    // title here, mirroring the shared modal helper used by other dialogs.
+    if (!modal.hasAttribute('aria-label') && !modal.hasAttribute('aria-labelledby')) {
+        const heading = modal.querySelector('h1, h2, h3, h4, h5, h6, [role="heading"]');
+        if (heading) {
+            if (!heading.id) heading.id = 'regex-builder-title';
+            modal.setAttribute('aria-labelledby', heading.id);
+        } else {
+            modal.setAttribute('aria-label', 'Regex Tester');
+        }
+    }
     modal.classList.remove('hidden');
+    modal.querySelector('#test-regex-pattern')?.focus();
 }
 
 function testRegex() {
@@ -114,16 +199,37 @@ function testRegex() {
     }
 }
 
+/**
+ * Monotonic claim counter for the shared sticker-settings list. Module-scoped so
+ * it survives reopening the settings modal and same-tab server / account
+ * switches. A local request number plus the captured server / account ids —
+ * never cached user data — so nothing leaks across accounts and no new UI
+ * string is added.
+ */
+let stickerSettingsLoadGeneration = 0;
+
 async function loadServerStickersForSettings(serverId) {
     const list = document.getElementById('server-sticker-list');
     const limitHint = document.getElementById('sticker-limit-hint');
     if (!list) return;
 
+    const accountId = String(globalThis.AppState?.currentUser?.id ?? '');
+    const contextServerId = String(serverId ?? '');
+    const generation = (stickerSettingsLoadGeneration += 1);
+    // A late response for a server/account the user has already left must not
+    // paint into the reused settings list. Require this to be the newest
+    // request and the still-active server and account before touching the DOM.
+    const isCurrent = () =>
+        generation === stickerSettingsLoadGeneration
+        && contextServerId === String(globalThis.AppState?.currentServer?.id ?? '')
+        && accountId === String(globalThis.AppState?.currentUser?.id ?? '');
+
     showElementLoading(list, 'Loading stickers...');
 
     const result = await PlexiAPI.getServerStickers(serverId);
+    if (!isCurrent()) return;
     if (result.error) {
-        list.innerHTML = '<div class="error-message">Failed to load stickers</div>';
+        list.innerHTML = '<div class="error-message" role="alert" aria-live="assertive">Failed to load stickers</div>';
         return;
     }
     
@@ -135,9 +241,7 @@ async function loadServerStickersForSettings(serverId) {
         }
     });
     
-    if (limitHint) {
-        limitHint.textContent = `${stickers.length} / 50 slots used`;
-    }
+    setLimitHint(limitHint, stickers.length);
     
     if (stickers.length === 0) {
         list.innerHTML = '<div class="empty-state">No custom stickers yet</div>';
@@ -150,7 +254,7 @@ async function loadServerStickersForSettings(serverId) {
         item.className = 'emoji-item'; 
         
         const img = document.createElement('img');
-        img.src = window.sanitizeUrl(getAuthenticatedMediaUrl(sticker.url));
+        img.src = sanitizeUrl(getAuthenticatedMediaUrl(sticker.url));
         img.alt = sticker.name;
         img.loading = 'lazy';
         
@@ -162,16 +266,36 @@ async function loadServerStickersForSettings(serverId) {
         deleteBtn.className = 'delete-emoji-btn';
         deleteBtn.innerHTML = '<i class="ph ph-trash"></i>';
         deleteBtn.title = 'Delete Sticker';
-        deleteBtn.onclick = async (e) => {
+        deleteBtn.setAttribute('aria-label', 'Delete sticker');
+        deleteBtn.onclick = (e) => {
             e.stopPropagation();
-            if (confirm(`Delete sticker "${sticker.name}"?`)) {
-                const result = await PlexiAPI.deleteSticker(sticker.id);
-                if (result?.error) {
-                    window.showToast('Failed to delete sticker: ' + (result.error.message || 'request failed'), 'error');
-                    return;
+            if (!confirm(`Delete sticker "${sticker.name}"?`)) return;
+            // Mark the control busy/disabled for the whole round trip and
+            // release it on every outcome so a stuck request cannot leave the
+            // delete button permanently unusable.
+            deleteBtn.disabled = true;
+            deleteBtn.setAttribute('aria-busy', 'true');
+            runSingleFlight(deleteBtn, async () => {
+                try {
+                    const result = await PlexiAPI.deleteSticker(sticker.id);
+                    if (result?.error) {
+                        window.showToast('Failed to delete sticker: ' + (result.error.message || 'request failed'), 'error');
+                        return;
+                    }
+                    window.showToast('Sticker deleted', 'success');
+                    await loadServerStickersForSettings(serverId);
+                } catch (err) {
+                    // request() rejects on a transport failure (it only resolves
+                    // to {error} for HTTP responses). A bare rejection left the
+                    // user with no announced reason; mirror the server-icon and
+                    // emoji flows and append the cause to the same error toast.
+                    const reason = typeof err?.message === 'string' ? err.message.trim() : '';
+                    window.showToast('Failed to delete sticker: ' + (reason || 'request failed'), 'error');
+                } finally {
+                    deleteBtn.disabled = false;
+                    deleteBtn.removeAttribute('aria-busy');
                 }
-                loadServerStickersForSettings(serverId);
-            }
+            });
         };
         
         item.appendChild(img);
@@ -186,23 +310,46 @@ async function loadServerStickersForSettings(serverId) {
  * Functions for managing bots in server settings.
  */
 
+/**
+ * Monotonic claim counter for the shared bot-settings lists. Module-scoped so
+ * it survives reopening the settings modal and same-tab server / account
+ * switches. A local request number plus the captured server / account ids —
+ * never cached user data — so nothing leaks across accounts and no new UI
+ * string is added.
+ */
+let botsSettingsLoadGeneration = 0;
+
 async function loadServerBots(serverId) {
     const list = document.getElementById("server-bots-list");
     const requestsList = document.getElementById("server-bot-requests-list");
     const appSelect = document.getElementById("bot-request-app-select");
     if (!list) return;
 
+    const accountId = String(globalThis.AppState?.currentUser?.id ?? '');
+    const contextServerId = String(serverId ?? '');
+    const generation = (botsSettingsLoadGeneration += 1);
+    // A late response for a server/account the user has already left must not
+    // paint into the reused settings lists. Require this to be the newest
+    // request and the still-active server and account before touching the DOM.
+    // Each await is fenced: the follow-up requests can land after a switch too.
+    const isCurrent = () =>
+        generation === botsSettingsLoadGeneration
+        && contextServerId === String(globalThis.AppState?.currentServer?.id ?? '')
+        && accountId === String(globalThis.AppState?.currentUser?.id ?? '');
+
     showElementLoading(list, 'Loading bots...');
 
     const result = await PlexiAPI.getApprovedBots(serverId);
+    if (!isCurrent()) return;
     if (result && !result.error) {
         renderServerBotsList(serverId, Array.isArray(result) ? result : []);
     } else {
-        list.innerHTML = '<div class="error">Failed to load bots</div>';
+        list.innerHTML = '<div class="error" role="alert" aria-live="assertive">Failed to load bots</div>';
     }
 
     if (requestsList) {
         const requestsResult = await PlexiAPI.getBotRequests(serverId);
+        if (!isCurrent()) return;
         if (requestsResult && !requestsResult.error) {
             renderBotRequestsList(serverId, Array.isArray(requestsResult) ? requestsResult : []);
         }
@@ -210,13 +357,14 @@ async function loadServerBots(serverId) {
 
     if (appSelect) {
         const dirResult = await PlexiAPI.getBotDirectory();
+        if (!isCurrent()) return;
         const botList = dirResult && !dirResult.error
             ? (dirResult.bot_list || dirResult.bots || [])
             : [];
         if (botList.length > 0) {
             appSelect.innerHTML = '<option value="">Select an application...</option>' +
                 botList.map(function(bot) {
-                    return '<option value="' + window.escapeAttribute(String(bot.id)) + '">' + window.escapeHtml(bot.name || 'Unknown') + '</option>';
+                    return '<option value="' + escapeAttribute(String(bot.id)) + '">' + escapeHtml(bot.name || 'Unknown') + '</option>';
                 }).join('');
         }
     }
@@ -235,6 +383,50 @@ function makeBoundedKeys(items, idOf) {
         counts.set(base, seen);
         return seen === 1 ? base : base + '#' + seen;
     });
+}
+
+// Async settings actions (sticker delete, bot removal, request review) must be
+// single-shot while their request is in flight. A rapid double-click used to
+// reissue the same network request with no acknowledgement. Fence the whole
+// activation on the clicked control and expose the busy state through both
+// `disabled` and `aria-busy`; release both on success, error and rejection.
+// The action starts synchronously so the request fires on the same click.
+function runSingleFlight(btn, action) {
+    if (btn.dataset.actionInFlight === 'true') return;
+    btn.dataset.actionInFlight = 'true';
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+    let outcome;
+    try {
+        outcome = action();
+    } catch (err) {
+        outcome = Promise.reject(err);
+    }
+    const release = () => {
+        delete btn.dataset.actionInFlight;
+        btn.disabled = false;
+        btn.removeAttribute('aria-busy');
+    };
+    Promise.resolve(outcome).then(release, release);
+}
+
+// A successful bot-list mutation rebuilds the list via loadServerBots(), which
+// detaches the clicked action button. Remember whether it held focus and the
+// row slot it occupied, then move focus to the action button that slides into
+// that slot (or keep a focus stop on the list when there is no such row).
+function refocusBotAction(list, hadFocus, slot, rowSelector, buttonSelector) {
+    if (!hadFocus || !list) return;
+    const rows = list.querySelectorAll(rowSelector);
+    const nextRow = rows[Math.min(Math.max(slot, 0), rows.length - 1)];
+    const nextBtn = nextRow && nextRow.querySelector(buttonSelector);
+    if (nextBtn) {
+        nextBtn.focus();
+    } else {
+        // No row left to host focus: keep a stop in the list so a keyboard
+        // user is not dumped on <body>.
+        if (!list.hasAttribute('tabindex')) list.setAttribute('tabindex', '-1');
+        list.focus();
+    }
 }
 
 function renderServerBotsList(serverId, bots) {
@@ -258,27 +450,38 @@ function renderServerBotsList(serverId, bots) {
             const template = document.createElement('template');
             // Identical HTML/sinks to the former full render: every value is
             // still escaped by the caller, so no guard is weakened.
-            template.innerHTML = '<div class="bot-item" data-app-id="' + window.escapeAttribute(String(bot.application_id)) + '">' +
+            template.innerHTML = '<div class="bot-item" data-app-id="' + escapeAttribute(String(bot.application_id)) + '">' +
                 '<div class="bot-info">' +
-                    '<span class="bot-name">' + window.escapeHtml(bot.app_name || bot.bot_name || 'Unknown Bot') + '</span>' +
-                    '<span class="bot-status ' + statusClass + '">' + window.escapeHtml(bot.status || 'unknown') + '</span>' +
+                    '<span class="bot-name">' + escapeHtml(bot.app_name || bot.bot_name || 'Unknown Bot') + '</span>' +
+                    '<span class="bot-status ' + statusClass + '">' + escapeHtml(bot.status || 'unknown') + '</span>' +
                 '</div>' +
                 '<div class="bot-actions">' +
                     '<button class="btn btn-small btn-secondary remove-bot-btn">Remove</button>' +
                 '</div>' +
             '</div>';
             const item = template.content.firstElementChild;
-            item.querySelector('.remove-bot-btn').addEventListener('click', async function() {
-                const appId = item.dataset.appId;
-                if (confirm('Remove this bot from the server?')) {
+            item.querySelector('.remove-bot-btn').addEventListener('click', function() {
+                const btn = this;
+                if (!confirm('Remove this bot from the server?')) return;
+                runSingleFlight(btn, async () => {
+                    const appId = item.dataset.appId;
+                    // loadServerBots() detaches this button; remember focus and
+                    // its slot so the rebuild can restore a live focus target.
+                    const hadFocus = document.activeElement === btn;
+                    const list = document.getElementById('server-bots-list');
+                    const row = btn.closest('.bot-item');
+                    const slot = row && list
+                        ? Array.prototype.indexOf.call(list.querySelectorAll('.bot-item'), row)
+                        : -1;
                     const result = await PlexiAPI.removeApprovedBot(serverId, appId);
                     if (result && result.error) {
                         window.showToast('Failed to remove bot', 'error');
                     } else {
                         window.showToast('Bot removed', 'success');
-                        loadServerBots(serverId);
+                        await loadServerBots(serverId);
+                        refocusBotAction(list, hadFocus, slot, '.bot-item', '.remove-bot-btn');
                     }
-                }
+                });
             });
             return item;
         },
@@ -303,11 +506,11 @@ function renderBotRequestsList(serverId, requests) {
         createItem: function(req) {
             const template = document.createElement('template');
             // Same escaping helpers and sinks as the former full render.
-            template.innerHTML = '<div class="bot-request-item" data-req-id="' + window.escapeAttribute(String(req.id)) + '">' +
+            template.innerHTML = '<div class="bot-request-item" data-req-id="' + escapeAttribute(String(req.id)) + '">' +
                 '<div class="request-info">' +
-                    '<span class="request-app-name">' + window.escapeHtml(String(req.application_id)) + '</span>' +
-                    '<span class="request-reason">' + (req.reason ? window.escapeHtml(req.reason) : 'No reason') + '</span>' +
-                    '<span class="request-status">' + window.escapeHtml(req.status || 'pending') + '</span>' +
+                    '<span class="request-app-name">' + escapeHtml(String(req.application_id)) + '</span>' +
+                    '<span class="request-reason">' + (req.reason ? escapeHtml(req.reason) : 'No reason') + '</span>' +
+                    '<span class="request-status">' + escapeHtml(req.status || 'pending') + '</span>' +
                 '</div>' +
                 '<div class="request-actions">' +
                     '<button class="btn btn-small btn-success approve-request-btn">Approve</button>' +
@@ -315,25 +518,49 @@ function renderBotRequestsList(serverId, requests) {
                 '</div>' +
             '</div>';
             const item = template.content.firstElementChild;
-            item.querySelector('.approve-request-btn').addEventListener('click', async function() {
-                const reqId = item.dataset.reqId;
-                const result = await PlexiAPI.reviewBotRequest(serverId, reqId, true, '');
-                if (result && result.error) {
-                    window.showToast('Failed to approve request', 'error');
-                } else {
-                    window.showToast('Request approved', 'success');
-                    loadServerBots(serverId);
-                }
+            item.querySelector('.approve-request-btn').addEventListener('click', function() {
+                const btn = this;
+                runSingleFlight(btn, async () => {
+                    const reqId = item.dataset.reqId;
+                    const hadFocus = document.activeElement === btn;
+                    const list = document.getElementById('server-bot-requests-list');
+                    const row = btn.closest('.bot-request-item');
+                    const slot = row && list
+                        ? Array.prototype.indexOf.call(list.querySelectorAll('.bot-request-item'), row)
+                        : -1;
+                    const buttonSelector = btn.matches('.approve-request-btn')
+                        ? '.approve-request-btn' : '.deny-request-btn';
+                    const result = await PlexiAPI.reviewBotRequest(serverId, reqId, true, '');
+                    if (result && result.error) {
+                        window.showToast('Failed to approve request', 'error');
+                    } else {
+                        window.showToast('Request approved', 'success');
+                        await loadServerBots(serverId);
+                        refocusBotAction(list, hadFocus, slot, '.bot-request-item', buttonSelector);
+                    }
+                });
             });
-            item.querySelector('.deny-request-btn').addEventListener('click', async function() {
-                const reqId = item.dataset.reqId;
-                const result = await PlexiAPI.reviewBotRequest(serverId, reqId, false, 'Denied by admin');
-                if (result && result.error) {
-                    window.showToast('Failed to deny request', 'error');
-                } else {
-                    window.showToast('Request denied', 'success');
-                    loadServerBots(serverId);
-                }
+            item.querySelector('.deny-request-btn').addEventListener('click', function() {
+                const btn = this;
+                runSingleFlight(btn, async () => {
+                    const reqId = item.dataset.reqId;
+                    const hadFocus = document.activeElement === btn;
+                    const list = document.getElementById('server-bot-requests-list');
+                    const row = btn.closest('.bot-request-item');
+                    const slot = row && list
+                        ? Array.prototype.indexOf.call(list.querySelectorAll('.bot-request-item'), row)
+                        : -1;
+                    const buttonSelector = btn.matches('.approve-request-btn')
+                        ? '.approve-request-btn' : '.deny-request-btn';
+                    const result = await PlexiAPI.reviewBotRequest(serverId, reqId, false, 'Denied by admin');
+                    if (result && result.error) {
+                        window.showToast('Failed to deny request', 'error');
+                    } else {
+                        window.showToast('Request denied', 'success');
+                        await loadServerBots(serverId);
+                        refocusBotAction(list, hadFocus, slot, '.bot-request-item', buttonSelector);
+                    }
+                });
             });
             return item;
         },
@@ -351,8 +578,14 @@ document.addEventListener('click', async function(e) {
 
     if (!appSelect || !appSelect.value) {
         if (resultDiv) resultDiv.textContent = 'Please select an application.';
+        // Keep the visible status copy, but also flag + link the offending
+        // select through the shared helper so the reason is announced, the
+        // field carries aria-invalid/aria-describedby, focus lands there and
+        // the state clears on the first correction.
+        flagFieldError('bot-request-app-select', 'bot-request-app-error', 'Please select an application.');
         return;
     }
+    clearFieldError('bot-request-app-select', 'bot-request-app-error');
 
     btn.disabled = true;
     btn.dataset.originalText = 'Request Bot';

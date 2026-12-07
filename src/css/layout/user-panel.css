@@ -11,7 +11,11 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2xs) var(--space-2xs);
-    min-height: 56px;
+
+    /* Floor at --user-panel-height (64px, token) so its baseline lines up with
+       the --header-height channel header above it. A bare 56px left an 8px
+       step and sat the avatar/actions high in the panel. */
+    min-height: var(--user-panel-height);
     overflow: visible;
     position: relative;
 }
@@ -30,7 +34,7 @@
     font-size: var(--text-sm);
     font-weight: 600;
     color: var(--text-primary);
-    line-height: 1.4;
+    line-height: var(--leading-snug);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -105,6 +109,13 @@
     flex-direction: column;
     gap: 2px;
     min-width: 210px;
+
+    /* Right-anchored at `right: 12px` with a 210px min-width and no left
+       edge; the user panel sits at the bottom of the sidebar, so on a
+       narrow viewport the menu's left edge is pushed off-screen and its
+       items are unreachable. Cap the used width to the viewport minus the
+       16px gutters used by the other dropdowns (WCAG 1.4.10 reflow). */
+    max-width: calc(100vw - 16px);
     z-index: var(--z-dropdown, 50);
     animation: dropdown-in var(--dur) var(--ease-spring);
 }
@@ -162,15 +173,27 @@
     font-weight: 600;
     color: var(--success);
     font-size: 0.8125rem;
-    display: flex;
-    align-items: center;
-    gap: 6px;
+
+    /* WCAG 1.4.10: channel names are user-supplied and can be one unbroken
+       token. As a flex row with an icon plus an anonymous text item, the
+       item's automatic minimum size pinned the row to the whole name, so a
+       long value widened the narrow sidebar and its tail was clipped at
+       320px / 200% zoom. Keep the icon inline and ellipsize the name at the
+       panel edge, matching .channel-item / .voice-participant-name. No new
+       colours, sizes or magic numbers: the icon gutter reuses --space-2xs. */
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .voice-channel-name::before {
     content: "\f59d";
     font-family: Phosphor, sans-serif;
     font-size: var(--text-xs);
+    margin-right: var(--space-2xs);
+    vertical-align: middle;
 }
 
 .voice-status {
@@ -179,6 +202,13 @@
 }
 
 .voice-status.connecting {
+    color: var(--warning);
+}
+
+/* A join is still in flight while media is acquired and the server ack is
+   pending. Keep the same amber in-progress cue as the connecting state so the
+   status row is visibly distinct from the muted idle label. */
+.voice-status.joining {
     color: var(--warning);
 }
 
@@ -203,6 +233,15 @@
 
 .voice-participant {
     display: flex;
+
+    /* The per-participant volume bar is a flex child with
+       `flex: 0 0 100%` (a full-width line of its own). Without wrapping it
+       cannot reach that line: the nowrap row over-constrains, the name (which
+       has `overflow: hidden`) collapses toward zero width, the PTT/mute/quality
+       siblings are squeezed together, and the bar runs past the panel edge.
+       Let the row wrap so the 100%-basis bar drops beneath the identity row;
+       the existing token-backed gap keeps the line spacing. */
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-sm);
     padding: 6px 8px;
@@ -216,6 +255,30 @@
 
 .voice-participant.speaking .voice-participant-avatar {
     box-shadow: 0 0 0 2px var(--success);
+    position: relative;
+}
+
+/* WCAG 1.4.1 - speaking was signalled only by the green row fill and the green
+   avatar ring, so a talking participant was indistinguishable in greyscale.
+   Overlay a small Phosphor "activity" glyph on the avatar while speaking: a
+   shape cue that survives without colour. Colours and the existing ring are
+   untouched; only the speaking state gains the badge. */
+.voice-participant.speaking .voice-participant-avatar::after {
+    content: "\f230";
+    font-family: Phosphor, sans-serif;
+    position: absolute;
+    right: -3px;
+    bottom: -3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 12px;
+    height: 12px;
+    border-radius: var(--radius-full);
+    background: var(--bg-primary);
+    color: var(--success);
+    font-size: var(--text-2xs);
+    line-height: 1;
 }
 
 .voice-participant-avatar {
@@ -223,11 +286,16 @@
     height: 28px;
     border-radius: 50%;
     flex-shrink: 0;
-    transition: box-shadow 0.15s ease;
+    transition: box-shadow var(--transition-fast);
 }
 
 .voice-participant-name {
     flex: 1;
+
+    /* Server-supplied usernames can be one unbroken token; without a
+       zero floor this flex child keeps its min-content width and the row
+       overflows instead of ellipsizing at narrow widths. */
+    min-width: 0;
     font-size: 0.8125rem;
     color: var(--text-primary);
     white-space: nowrap;
@@ -322,6 +390,11 @@
     box-shadow: var(--shadow-menu);
     padding: 6px;
     min-width: 180px;
+
+    /* voice/ui.js places this fixed menu at the cursor with an 8px gutter
+       clamp. Cap the box to the viewport minus both gutters so a narrow
+       viewport cannot force the menu wider than the screen. */
+    max-width: calc(100vw - 16px);
 }
 
 .voice-context-menu-item {
@@ -362,6 +435,15 @@
     gap: 10px;
     z-index: var(--z-dropdown);
     max-width: 400px;
+
+    /* The container grows upward from its bottom anchor and has no height
+       bound of its own. Each video is a fixed 135px tall row, so a call with
+       several cameras (worse at narrow widths, where tiles wrap one per row)
+       pushed the top tiles above the viewport with no way to reach them: at a
+       320x480 viewport three tiles already start at -25px. Keep a 20px top
+       gutter (80px bottom anchor + 20px) and let the stack scroll instead. */
+    max-height: calc(100dvh - 100px);
+    overflow-y: auto;
 }
 
 .voice-video-container.hidden {
@@ -371,6 +453,14 @@
 .voice-video {
     width: 180px;
     height: 135px;
+
+    /* The screen-share tile below is 320px wide and this container is anchored
+       `right: 20px` with no left edge. At the 320px CSS width produced by 400%
+       zoom (or on a small phone in landscape) that tile extended 20px past the
+       left viewport edge and was clipped, with no way to scroll to it. Cap the
+       tile to the space left by the anchor so the whole frame stays on-screen.
+       Fullscreen mode re-caps it at 90vw with a higher-specificity rule. */
+    max-width: calc(100vw - 40px);
     border-radius: var(--radius);
     background: var(--bg-primary);
     object-fit: cover;
@@ -385,18 +475,35 @@
     height: 180px;
 }
 
-/* Fullscreen video mode */
-.voice-video-container.fullscreen {
+/* src/js/voice/session.js `_showRemoteVideo()` mounts each peer camera tile
+   with `.voice-video remote`. The committed tree had the generic `.voice-video`
+   base and the mirrored `.local` / enlarged `.screen-share` variants, but no
+   rule for the `.remote` state: a peer tile carried no edge of its own and
+   merged into the container while its stream was still loading. Give the
+   state the shell's existing token-backed border so every participant frame
+   stays delineated in every theme. */
+.voice-video.remote {
+    border: 1px solid var(--border);
+}
+
+/* Fullscreen video mode. toggleVideoFullscreen() (src/js/voice/ui.js)
+   enters the native Fullscreen API, so :fullscreen is the state the
+   browser actually applies. Keep the legacy .fullscreen hook and share
+   the same declaration blocks; do not add any new values. */
+.voice-video-container.fullscreen,
+.voice-video-container:fullscreen {
     position: fixed;
     inset: 0;
     max-width: none;
+    max-height: none;
     background: rgb(0, 0, 0, 0.9);
     padding: 20px;
     justify-content: center;
     align-items: center;
 }
 
-.voice-video-container.fullscreen .voice-video {
+.voice-video-container.fullscreen .voice-video,
+.voice-video-container:fullscreen .voice-video {
     width: auto;
     height: auto;
     max-width: 90vw;
@@ -456,11 +563,23 @@
     background: color-mix(in oklch, var(--bg-primary) 70%, transparent);
     z-index: 99;
     opacity: 0;
-    transition: opacity 0.3s ease;
+    transition: opacity var(--transition-slow);
 }
 
 .mobile-overlay.visible,
 .mobile-overlay.active {
     display: block;
     opacity: 1;
+}
+
+/* Windows High Contrast / `forced-colors: active`: the recording dot encodes
+   the "recording" state only with an author background (`var(--error)`), which
+   forced-colors collapses to the system Canvas colour, making the dot vanish.
+   Redraw it with a Highlight fill and a CanvasText edge so the indicator stays
+   visible; normal theming is untouched. */
+@media (forced-colors: active) {
+    .recording-dot {
+        background: Highlight;
+        border: 1px solid CanvasText;
+    }
 }

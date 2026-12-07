@@ -10,6 +10,7 @@
 
 import { el, icon } from './dom.js';
 import { isTypingTarget } from './tools.js';
+import { syncHistoryCount } from './history-count-aria.js';
 
 const DEFAULT_LOG_LIMIT = 100;
 
@@ -112,7 +113,11 @@ export function renderHistoryPanel({ log = createOperationLog(), onSelect, disab
 
     const head = el('div', 'plexiboard-history-head');
     head.append(icon('clock-counter-clockwise'), el('strong', '', 'History'));
-    const count = el('span', 'plexiboard-history-count', `${Math.max(0, log?.cursor ?? -1) + 1}/${log?.entries?.length ?? 0}`);
+    const count = el('span', 'plexiboard-history-count');
+    // The retained "N/M" step counter is status information: paint its text,
+    // accessible name and polite live semantics together so every render path
+    // announces the same step the sighted user sees (WCAG 4.1.2 / 4.1.3).
+    syncHistoryCount(count, log?.cursor ?? -1, log?.entries?.length ?? 0);
     head.appendChild(count);
     root.appendChild(head);
 
@@ -146,7 +151,7 @@ export function renderHistoryPanel({ log = createOperationLog(), onSelect, disab
 export function updateHistoryPanel(root, log) {
     if (!root || !log) return;
     const count = root.querySelector('.plexiboard-history-count');
-    if (count) count.textContent = `${Math.max(0, log.cursor) + 1}/${log.entries.length}`;
+    syncHistoryCount(count, log.cursor, log.entries.length);
     root.querySelectorAll('.plexiboard-history-entry').forEach((row, index) => {
         const isCurrent = index === log.cursor;
         row.classList.toggle('is-current', isCurrent);
@@ -220,6 +225,7 @@ export function renderSnapshotProgress(progress = createSnapshotProgress()) {
     bar.setAttribute('aria-valuemin', '0');
     bar.setAttribute('aria-valuemax', '100');
     bar.setAttribute('aria-valuenow', String(model.percent));
+    bar.setAttribute('aria-valuetext', `${model.percent}%`);
     const fill = el('div', 'plexiboard-snapshot-fill');
     fill.style.width = `${model.percent}%`;
     bar.appendChild(fill);
@@ -230,7 +236,11 @@ export function renderSnapshotProgress(progress = createSnapshotProgress()) {
         const marker = el('li', 'plexiboard-snapshot-stage', stage);
         marker.dataset.stage = stage;
         marker.classList.toggle('is-done', index < model.stage);
-        marker.classList.toggle('is-current', index === model.stage && model.status !== 'complete');
+        const isCurrent = index === model.stage && model.status !== 'complete';
+        marker.classList.toggle('is-current', isCurrent);
+        // The active stage is highlighted only by a CSS class; expose it as a
+        // state so assistive tech can tell which save stage is in progress.
+        if (isCurrent) marker.setAttribute('aria-current', 'step');
         stages.appendChild(marker);
     });
     root.appendChild(stages);
@@ -249,11 +259,15 @@ export function updateSnapshotProgress(root, progress) {
     const bar = root.querySelector('.plexiboard-snapshot-bar');
     if (bar) {
         bar.setAttribute('aria-valuenow', String(model.percent));
+        bar.setAttribute('aria-valuetext', `${model.percent}%`);
         const fill = bar.querySelector('.plexiboard-snapshot-fill');
         if (fill) fill.style.width = `${model.percent}%`;
     }
     root.querySelectorAll('.plexiboard-snapshot-stage').forEach((marker, index) => {
         marker.classList.toggle('is-done', index < model.stage);
-        marker.classList.toggle('is-current', index === model.stage && model.status !== 'complete');
+        const isCurrent = index === model.stage && model.status !== 'complete';
+        marker.classList.toggle('is-current', isCurrent);
+        if (isCurrent) marker.setAttribute('aria-current', 'step');
+        else marker.removeAttribute('aria-current');
     });
 }

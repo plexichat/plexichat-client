@@ -7,6 +7,9 @@
  * a browser layout engine.
  */
 
+import { announceSuiteStatus } from './status.js';
+import { createRailCollapseAnnouncer } from './rail-collapse-announcer.js';
+
 export const RAIL_COLLAPSE_QUERY = '(width <= 600px)';
 const PREFERENCE_KEY = 'plexisuite.rail.collapsed';
 
@@ -58,16 +61,22 @@ export function createRailToggle({
     toggle,
     media = null,
     storage = null,
+    announce = null,
 } = {}) {
     if (!frame || !toggle) {
         return { toggle: () => false, sync: () => false, isCollapsed: () => false, destroy() {} };
     }
+    // Share the shell's single polite live region instead of adding a new
+    // one per disclosure; the announcer dedupes so repaints cannot flood it.
+    const announcer = createRailCollapseAnnouncer(announce || announceSuiteStatus);
     let collapsed = readCollapsePreference(storage) ?? Boolean(media?.matches);
     applyRailCollapse(frame, collapsed, toggle);
+    announcer.noteState(collapsed); // initial state is a baseline, not a change
 
-    const apply = (next) => {
+    const apply = (next, { silent = false } = {}) => {
         collapsed = applyRailCollapse(frame, next, toggle);
         saveCollapsePreference(storage, collapsed);
+        if (!silent) announcer.noteState(collapsed);
         return collapsed;
     };
     const onClick = () => apply(!collapsed);
@@ -80,7 +89,7 @@ export function createRailToggle({
 
     return {
         toggle: () => apply(!collapsed),
-        sync: () => apply(collapsed),
+        sync: () => apply(collapsed, { silent: true }),
         isCollapsed: () => collapsed,
         destroy() {
             toggle.removeEventListener('click', onClick);

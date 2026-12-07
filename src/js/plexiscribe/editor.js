@@ -6,6 +6,7 @@ const BLOCK_TYPES = [
 import { normalizeMarks, visibleMarks } from './ot.js';
 import { buildNoteReferenceHtml, sanitizeNoteValue } from './notes.js';
 import { stripUrlControlChars } from './url-href.js';
+import { sanitizeExportedHtml } from './export-sanitize.js';
 
 const DEFAULT_BLOCKS = [
     { id: "doc-title", type: "heading1", content: "Untitled Document", styles: { fontSize: 32, fontWeight: 700, lineHeight: 1.2, alignment: "left", fontFamily: "Playfair Display" } },
@@ -49,13 +50,21 @@ function blockTag(type) {
     }
 }
 
+function imageBlockAlt(block) {
+    var explicit = typeof block.alt === "string" ? block.alt.trim() : "";
+    if (explicit) return explicit.slice(0, 500);
+    var caption = typeof block.caption === "string" ? block.caption.trim() : "";
+    if (caption) return caption.slice(0, 500);
+    return "Document image";
+}
+
 function buildImageBlockEl(block) {
     var fig = document.createElement("figure");
     fig.className = "plexiscribe-image-block";
     var img = document.createElement("img");
     var safe = sanitizeImageUrl(block.src);
     img.src = safe || "";
-    if (block.alt) img.alt = String(block.alt).slice(0, 500);
+    img.alt = imageBlockAlt(block);
     img.setAttribute("data-image-src", block.src ? String(block.src).slice(0, 2000) : "");
     fig.appendChild(img);
     if (block.caption) {
@@ -70,14 +79,18 @@ function buildImageBlockEl(block) {
 function buildTableBlockEl(block) {
     var table = document.createElement("table");
     table.className = "plexiscribe-table-block";
+    table.setAttribute("aria-label", "Document table");
     var rows = Array.isArray(block.rows) ? block.rows.slice(0, 200) : [];
-    rows.forEach(function (row) {
+    rows.forEach(function (row, rowIndex) {
         var tr = document.createElement("tr");
         (Array.isArray(row) ? row.slice(0, 50) : []).forEach(function (cell) {
-            var td = document.createElement("td");
-            td.contentEditable = "true";
-            td.textContent = String(cell == null ? "" : cell).slice(0, 5000);
-            tr.appendChild(td);
+            // The first row is authored as the header row by the insert-table
+            // dialog; keep that contract when the block is rendered again.
+            var cellEl = document.createElement(rowIndex === 0 ? "th" : "td");
+            if (rowIndex === 0) cellEl.setAttribute("scope", "col");
+            cellEl.contentEditable = "true";
+            cellEl.textContent = String(cell == null ? "" : cell).slice(0, 5000);
+            tr.appendChild(cellEl);
         });
         table.appendChild(tr);
     });
@@ -207,7 +220,7 @@ function wrapInMarks(text, markSet) {
             case "suggestion": wrapped = '<span class="plexiscribe-suggestion">' + wrapped + "</span>"; break;
             case "superscript": wrapped = "<sup>" + wrapped + "</sup>"; break;
             case "subscript": wrapped = "<sub>" + wrapped + "</sub>"; break;
-            case "link": wrapped = '<a href="' + escapeHtmlAttr(sanitizeLinkHref(value)) + '" target="_blank" rel="noopener noreferrer">' + wrapped + "</a>"; break;
+            case "link": wrapped = '<a href="' + escapeHtmlAttr(sanitizeLinkHref(value)) + '" target="_blank" rel="noopener noreferrer">' + wrapped + '<span class="pcx-sr-only"> (opens in a new tab)</span>' + "</a>"; break;
             case "color": wrapped = '<span style="color:' + safeCss(value) + '">' + wrapped + "</span>"; break;
             case "highlight": wrapped = '<span style="background-color:' + safeCss(value) + '">' + wrapped + "</span>"; break;
             case "font": wrapped = '<span style="font-family:' + safeCss(value) + '">' + wrapped + "</span>"; break;
@@ -246,9 +259,60 @@ function renderBlockInnerHtml(block) {
 
 // === Inline mark extraction (DOM -> marks) ===
 
+// getContent() -> extractMarks() walks the block DOM on every editor change and
+// reads a fixed set of inline CSS properties from every styled <span>. Each read
+// used to compile a brand-new RegExp even though the property name is one of a
+// handful of literals. Cache the compiled expression by the literal property so
+// the DOM->model walk stops recompiling it. String.prototype.match() with a
+// non-global regex never consults lastIndex, so a shared expression is safe to
+// reuse. Bounded, and exposed as a factory, so reuse and the cap can be asserted
+// deterministically without a DOM (mirrors suite/launcher/highlight.js).
+export const DEFAULT_CSS_PROP_REGEX_CACHE_LIMIT = 16;
+
+export function createCssPropRegexCache(limit = DEFAULT_CSS_PROP_REGEX_CACHE_LIMIT) {
+    const max = Math.max(1, Math.floor(Number(limit) || DEFAULT_CSS_PROP_REGEX_CACHE_LIMIT));
+    const map = new Map();
+    let hits = 0;
+    let misses = 0;
+    let evictions = 0;
+
+    return {
+        regexFor(prop) {
+            const key = String(prop);
+            let expression = map.get(key);
+            if (expression !== undefined) {
+                hits += 1;
+                return expression;
+            }
+            misses += 1;
+            const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            expression = new RegExp("(?:^|;)\\s*" + escaped + "\\s*:\\s*([^;]+)", "i");
+            map.set(key, expression);
+            while (map.size > max) {
+                map.delete(map.keys().next().value);
+                evictions += 1;
+            }
+            return expression;
+        },
+        clear() {
+            map.clear();
+            hits = 0;
+            misses = 0;
+            evictions = 0;
+        },
+        get size() { return map.size; },
+        get stats() { return { hits, misses, evictions, size: map.size, limit: max }; },
+    };
+}
+
+let sharedCssPropRegexCache = null;
+export function getCssPropRegexCache() {
+    if (!sharedCssPropRegexCache) sharedCssPropRegexCache = createCssPropRegexCache();
+    return sharedCssPropRegexCache;
+}
+
 function extractCssProp(style, prop) {
-    const escaped = prop.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const re = new RegExp("(?:^|;)\\s*" + escaped + "\\s*:\\s*([^;]+)", "i");
+    const re = getCssPropRegexCache().regexFor(prop);
     const m = style.match(re);
     if (!m) return null;
     return m[1].trim();
@@ -337,6 +401,100 @@ function createEditor(container, options) {
         var defaultBlock = createBlockElement(DEFAULT_BLOCKS[0], 0);
         editorEl.appendChild(defaultBlock);
     }
+
+    // Native contenteditable paste inserts clipboard HTML verbatim. A crafted
+    // clipboard payload can carry <script>, event handlers and javascript:/
+    // data: URLs, which would become live markup in the app origin; only the
+    // export and remote/collab render paths were sanitized. Intercept the HTML
+    // flavour, run it through the same fail-closed scrubber, and insert only
+    // the sanitized fragment. Plain-text pastes (no text/html flavour) are
+    // left to the browser unchanged.
+    editorEl.addEventListener("paste", function (e) {
+        var cd = e.clipboardData || (typeof window !== "undefined" && window.clipboardData);
+        if (!cd || typeof cd.getData !== "function") return;
+        var html;
+        try { html = cd.getData("text/html"); } catch { return; }
+        if (!html) return; // no HTML flavour -> leave native plain-text paste alone
+        // Intercept every rich paste up front: once we take responsibility for
+        // it, the raw clipboard HTML must never fall through to the browser's
+        // native contenteditable paste (which would reintroduce active markup).
+        e.preventDefault();
+        var safeHtml = sanitizeExportedHtml(html);
+
+        // A rich paste can carry a `text/html` flavour composed entirely of
+        // active markup (e.g. a <script>/<iframe> copied from a devtools view).
+        // Sanitizing that leaves an empty string; returning here used to drop
+        // the whole paste, including the real `text/plain` content the user
+        // copied. Fall back to that plain text so nothing is silently lost.
+        // It is inserted as inert text nodes, so no clipboard markup becomes
+        // live in the editor, and a toast explains why formatting is gone.
+        if (!safeHtml) {
+            var plain;
+            try { plain = cd.getData("text/plain") || ""; } catch { plain = ""; }
+            if (!plain) return; // nothing sanitizable and no plain text: insert nothing
+            var sel0 = typeof window.getSelection === "function" ? window.getSelection() : null;
+            var range0 = null;
+            if (sel0 && sel0.rangeCount > 0) {
+                try { range0 = sel0.getRangeAt(0); } catch { range0 = null; }
+            }
+            var textFrag = document.createDocumentFragment();
+            var lines = String(plain).split(/\r\n|\r|\n/);
+            var lastLine = null;
+            lines.forEach(function (line, idx) {
+                if (idx > 0) textFrag.appendChild(document.createElement("br"));
+                lastLine = document.createTextNode(line);
+                textFrag.appendChild(lastLine);
+            });
+            if (range0) {
+                range0.deleteContents();
+                range0.insertNode(textFrag);
+                if (lastLine) {
+                    range0.setStartAfter(lastLine);
+                    range0.collapse(true);
+                    if (sel0) { sel0.removeAllRanges(); sel0.addRange(range0); }
+                }
+            } else {
+                editorEl.appendChild(textFrag);
+            }
+            if (typeof window.showToast === "function") {
+                window.showToast("Pasted content could not be formatted; only plain text was inserted.", "info");
+            }
+            return;
+        }
+
+        var sel = typeof window.getSelection === "function" ? window.getSelection() : null;
+        var range = null;
+        if (sel && sel.rangeCount > 0) {
+            try { range = sel.getRangeAt(0); } catch { range = null; }
+        }
+        var frag;
+        try {
+            frag = range && typeof range.createContextualFragment === "function"
+                ? range.createContextualFragment(safeHtml)
+                : document.createRange().createContextualFragment(safeHtml);
+        } catch {
+            // Range.createContextualFragment is missing in some engines. Fall
+            // back to a detached div; safeHtml is already sanitized, so this
+            // cannot activate markup.
+            var tmp = document.createElement("div");
+            tmp.innerHTML = safeHtml;
+            frag = document.createDocumentFragment();
+            while (tmp.firstChild) frag.appendChild(tmp.firstChild);
+        }
+        if (!frag) return;
+        if (range) {
+            range.deleteContents();
+            var last = frag.lastChild;
+            range.insertNode(frag);
+            if (last) {
+                range.setStartAfter(last);
+                range.collapse(true);
+                if (sel) { sel.removeAllRanges(); sel.addRange(range); }
+            }
+        } else {
+            editorEl.appendChild(frag);
+        }
+    });
 
     if (options.onChange) {
         // getContent() walks the block DOM; coalesce input events so a burst of

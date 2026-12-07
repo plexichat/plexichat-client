@@ -147,6 +147,12 @@
     --message-padding-left: 20px;
     --message-padding-right: 20px;
 
+    /* ==================== Aspect Ratios ====================
+       Reserved media-frame ratios shared by card/video thumbnails. Use
+       these instead of literal ratios so every frame reserves its space
+       before the media loads. */
+    --aspect-video: 16 / 9;
+
     /* ==================== Self-Hosted Inter Font ====================
    Inter is licensed under the SIL Open Font License (OFL). The variable
    WOFF2 is vendored in public/fonts/inter/, so the client never requests
@@ -193,7 +199,30 @@
 
     /* Borders */
     --border: oklch(28% 0.005 240deg);
+
+    /* Divider/section-separator token. Component CSS uses
+       var(--border-subtle, <faint-white>) in ~9 places, but the token was
+       never defined, so every theme fell back to a 6-10% white hairline that
+       is effectively invisible on dark surfaces. Alias it to --border so
+       those separators resolve to a visible, theme-aware border while keeping
+       the subtle fallback harmless. */
+    --border-subtle: var(--border);
     --border-strong: oklch(38% 0.005 240deg);
+
+    /* Legacy --border-color alias consumed with no fallback by inline
+       styles in websocket.js / message-ui.js and the injected
+       slash-command-menu CSS. Alias it to the existing --border so
+       those borders resolve to the theme-aware, visible border
+       instead of collapsing to nothing. */
+    --border-color: var(--border);
+
+    /* The injected slash-command-menu CSS in listeners-composer.js also reads
+       var(--surface-2) with no fallback for its floating background. That token
+       was never defined, so the declaration was invalid at computed-value time
+       and the popup painted transparent over the message list. Alias it to the
+       canonical elevated surface so the dropdown keeps an opaque, theme-aware
+       fill like every other overlay. */
+    --surface-2: var(--bg-elevated);
 
     /* Ring / focus
        Aliased to --accent rather than pinned to a literal. It used to be a
@@ -224,6 +253,12 @@
        because the token was never defined. Aliasing it to --bg-elevated
        makes those rules theme-aware while keeping the fallback harmless. */
     --surface-elevated: var(--bg-elevated);
+
+    /* The Univer host also consumed var(--surface, #1e2128) for the sheet
+       canvas, the sheet-rename field and the fill handle. Alias it to
+       --bg-elevated alongside --surface-elevated so those surfaces follow
+       the theme and the themed ink clears AA on them in the light theme. */
+    --surface: var(--bg-elevated);
 
     /* ==================== Semantic Design Tokens ====================
        Component-facing aliases. These resolve through the primitive
@@ -435,6 +470,14 @@
 
     /* Was 58% (3.74:1) -- below AA. */
     --text-muted: oklch(78% 0.01 250deg);
+
+    /* Danger/error ink was inherited at 66% (3.97:1 on the secondary
+       surface, 2.91:1 on the elevated one) -- below AA on Nord's lighter
+       surfaces. 82% clears AA on every Nord surface up to the hover tint,
+       and the theme-aware page ink on those fills only gains contrast. */
+    --error: oklch(82% 0.21 25deg);
+    --danger: oklch(82% 0.21 25deg);
+    --danger-hover: oklch(86% 0.21 25deg);
     --border: oklch(40% 0.01 250deg);
     --accent: oklch(72% 0.1 210deg);
     --accent-rgb: 136, 192, 208;

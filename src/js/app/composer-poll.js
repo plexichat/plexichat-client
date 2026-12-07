@@ -16,6 +16,7 @@ export function resetPollComposerDefaults() {
       input.className = "form-input poll-option-input";
       input.maxLength = 120;
       input.placeholder = `Option ${i + 1}`;
+      input.setAttribute("aria-label", `Poll option ${i + 1}`);
       row.appendChild(input);
       pollOptionsList.appendChild(row);
     }

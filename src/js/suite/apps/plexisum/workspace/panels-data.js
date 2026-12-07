@@ -6,6 +6,7 @@ import { validateNamedRange, validateScenario } from '../presets.js';
 import { goalSeek, minimize } from '../solver.js';
 import { oneVariableDataTable, twoVariableDataTable, parseValueList } from '../datatables.js';
 import { openSafePrintWindow } from '../../../../ui/safe-popup.js';
+import { clearFieldError, flagFieldError } from '../../../../app/form-field-errors.js';
 // HTML escaping here must come from the statically imported, immutable helper.
 // The old code read the mutable `window.escapeHtml` bridge, which DOM
 // clobbering or another script can replace with an identity function; both the
@@ -136,9 +137,9 @@ export function buildPrintDocument({
         : 0;
     const safeScale = clampPrintScale(scale);
     const sections = pages.map((page, index) => `
-            <section class="print-page">
+            <section class="print-page" aria-label="Print page ${index + 1}">
                 <header>${esc(header || title)}</header>
-                <table>${page.rows.map((row) => `<tr>${row.map((value) => `<td>${esc(value == null ? '' : value)}</td>`).join('')}</tr>`).join('')}</table>
+                <table aria-label="Print table">${page.rows.map((row, rowIndex) => `<tr>${row.map((value) => rowIndex === 0 ? `<th scope="col">${esc(value == null ? '' : value)}</th>` : `<td>${esc(value == null ? '' : value)}</td>`).join('')}</tr>`).join('')}</table>
                 <footer>${esc(footerFor(index + 1))}</footer>
             </section>`).join('');
     return `<!doctype html>
@@ -150,11 +151,36 @@ body { font-family: system-ui, sans-serif; margin: 0; }
 .print-page:last-child { break-after: auto; page-break-after: auto; }
 .print-scale { transform: scale(${safeScale / 100}); transform-origin: top left; width: ${10000 / safeScale}%; }
 table { border-collapse: collapse; width: 100%; }
-td { border: 1px solid #d1d5db; padding: 4px 6px; font-size: 12px; white-space: pre; }
+th, td { border: 1px solid #d1d5db; padding: 4px 6px; font-size: 12px; white-space: pre; }
 header, footer { font-size: 11px; color: #555; padding: 4px 0; }
-</style></head><body><div class="print-scale">${sections}</div>
+</style></head><body><main><div class="print-scale">${sections}</div></main>
 <script>window.onload = function () { window.print(); }</script>
 </body></html>`;
+}
+
+// Validation failures in the named-range and scenario forms used to be
+// toast-only: the offending control was never flagged, had no linked message
+// and kept focus on the Add/Capture button. Route field-mappable failures
+// through the shared form-field-errors helper (flag + aria-describedby +
+// assertive alert + focus + clear on correction); keep the toast for parity.
+// Ids are unique per panel instance because several data panels can be open.
+let nextDataFormId = 0;
+function dataFormIds(prefix) {
+    nextDataFormId += 1;
+    const suffix = nextDataFormId;
+    return {
+        name: `plexisum-${prefix}-name-${suffix}`,
+        range: `plexisum-${prefix}-range-${suffix}`,
+        error: `plexisum-${prefix}-error-${suffix}`,
+    };
+}
+
+function addFormError(form, id) {
+    const error = document.createElement('small');
+    error.id = id;
+    error.className = 'plexisum-grant-form-error';
+    form.appendChild(error);
+    return error;
 }
 
 export function installDataPanels(ctx) {
@@ -204,6 +230,10 @@ export function installDataPanels(ctx) {
     range.type = 'text';
     range.placeholder = 'Range (e.g. A1:B10)';
     range.setAttribute('aria-label', 'Named range reference');
+    const ids = dataFormIds('named-range');
+    name.id = ids.name;
+    range.id = ids.range;
+    addFormError(form, ids.error);
     const add = document.createElement('button');
     add.type = 'button';
     add.className = 'btn btn-primary btn-sm';
@@ -211,9 +241,13 @@ export function installDataPanels(ctx) {
     add.addEventListener('click', async () => {
         const validated = validateNamedRange(name.value, range.value);
         if (validated.error) {
+            const offendingId = validated.error.startsWith('Names must') ? ids.name : ids.range;
+            flagFieldError(offendingId, ids.error, validated.error);
             window.showToast(validated.error, 'warning');
             return;
         }
+        clearFieldError(ids.name, ids.error);
+        clearFieldError(ids.range, ids.error);
         await api.saveFeature('named_range', { name: validated.name, range: validated.range });
         name.value = '';
         range.value = '';
@@ -271,6 +305,9 @@ export function installDataPanels(ctx) {
     name.type = 'text';
     name.placeholder = 'Scenario name';
     name.setAttribute('aria-label', 'Scenario name');
+    const ids = dataFormIds('scenario');
+    name.id = ids.name;
+    addFormError(form, ids.error);
     const capture = document.createElement('button');
     capture.type = 'button';
     capture.className = 'btn btn-primary btn-sm';
@@ -287,9 +324,15 @@ export function installDataPanels(ctx) {
         }
         const validated = validateScenario(name.value, cells);
         if (validated.error) {
+            // A bad name maps to a control; selection-level failures (no cells,
+            // too many cells) have no single control to flag.
+            if (validated.error.startsWith('Scenario name')) {
+                flagFieldError(ids.name, ids.error, validated.error);
+            }
             window.showToast(validated.error, 'warning');
             return;
         }
+        clearFieldError(ids.name, ids.error);
         await api.saveFeature('scenario', { name: validated.name, cells: validated.cells });
         name.value = '';
         api.renderScenarioList(list);
@@ -351,21 +394,34 @@ export function installDataPanels(ctx) {
     const setCell = document.createElement('input');
     setCell.type = 'text';
     setCell.placeholder = 'Set cell (formula)';
+    setCell.setAttribute('aria-label', 'Set cell');
     setCell.value = cellAddress(state.selectedRow, state.selectedColumn);
     const toValue = document.createElement('input');
     toValue.type = 'number';
     toValue.step = 'any';
     toValue.placeholder = 'To value';
+    toValue.setAttribute('aria-label', 'Target value');
     toValue.value = '0';
     const byCell = document.createElement('input');
     byCell.type = 'text';
     byCell.placeholder = 'By changing cell';
+    byCell.setAttribute('aria-label', 'By changing cell');
     const run = document.createElement('button');
     run.type = 'button';
     run.className = 'btn btn-primary btn-sm';
     run.textContent = 'Goal Seek';
     const stage = document.createElement('div');
     stage.className = 'plexisum-solver-stage';
+    // The stage is rewritten with a failure reason or a computed result on
+    // every run. Keep ONE polite status region mounted before the first run
+    // so AT hears each outcome; the writes below compare text first so an
+    // identical re-run cannot re-announce stale copy.
+    const outcome = document.createElement('p');
+    outcome.className = 'plexisum-panel-hint';
+    outcome.setAttribute('role', 'status');
+    outcome.setAttribute('aria-live', 'polite');
+    outcome.setAttribute('aria-atomic', 'true');
+    stage.appendChild(outcome);
     body.append(setCell, toValue, byCell, run, stage);
 
     let lastResult = null;
@@ -393,16 +449,15 @@ export function installDataPanels(ctx) {
             guess: Number.isFinite(guess) ? guess : 0,
         });
         if (result.error) {
-            stage.textContent = result.error;
+            stage.replaceChildren(outcome);
+            if (outcome.textContent !== result.error) outcome.textContent = result.error;
             lastResult = null;
             return;
         }
         lastResult = { ...result, inputRow: inputAddr.row, inputColumn: inputAddr.column };
-        stage.innerHTML = '';
-        const summary = document.createElement('p');
-        summary.className = 'plexisum-panel-hint';
-        summary.textContent = `${byCell.value} → ${Number(result.value).toPrecision(12)} · result ${Number(result.residual + Number(toValue.value)).toPrecision(12)} · ${result.iterations} iteration${result.iterations === 1 ? '' : 's'}`;
-        stage.appendChild(summary);
+        stage.replaceChildren(outcome);
+        const summaryText = `${byCell.value} → ${Number(result.value).toPrecision(12)} · result ${Number(result.residual + Number(toValue.value)).toPrecision(12)} · ${result.iterations} iteration${result.iterations === 1 ? '' : 's'}`;
+        if (outcome.textContent !== summaryText) outcome.textContent = summaryText;
         const apply = document.createElement('button');
         apply.type = 'button';
         apply.className = 'btn btn-secondary btn-sm';
@@ -419,6 +474,7 @@ export function installDataPanels(ctx) {
     const objectiveCell = document.createElement('input');
     objectiveCell.type = 'text';
     objectiveCell.placeholder = 'Objective cell (formula)';
+    objectiveCell.setAttribute('aria-label', 'Objective cell');
     objectiveCell.value = cellAddress(state.selectedRow, state.selectedColumn);
     const direction = document.createElement('select');
     direction.setAttribute('aria-label', 'Optimize direction');
@@ -426,18 +482,31 @@ export function installDataPanels(ctx) {
     const variables = document.createElement('input');
     variables.type = 'text';
     variables.placeholder = 'Variable cells (comma separated, e.g. B1, B2)';
+    variables.setAttribute('aria-label', 'Variable cells');
     const lower = document.createElement('input');
     lower.type = 'text';
     lower.placeholder = 'Lower bounds (optional, comma separated)';
+    lower.setAttribute('aria-label', 'Lower bounds');
     const upper = document.createElement('input');
     upper.type = 'text';
     upper.placeholder = 'Upper bounds (optional, comma separated)';
+    upper.setAttribute('aria-label', 'Upper bounds');
     const run = document.createElement('button');
     run.type = 'button';
     run.className = 'btn btn-primary btn-sm';
     run.textContent = 'Solve';
     const stage = document.createElement('div');
     stage.className = 'plexisum-solver-stage';
+    // The stage is rewritten with a failure reason or a computed result on
+    // every run. Keep ONE polite status region mounted before the first run
+    // so AT hears each outcome; the writes below compare text first so an
+    // identical re-run cannot re-announce stale copy.
+    const outcome = document.createElement('p');
+    outcome.className = 'plexisum-panel-hint';
+    outcome.setAttribute('role', 'status');
+    outcome.setAttribute('aria-live', 'polite');
+    outcome.setAttribute('aria-atomic', 'true');
+    stage.appendChild(outcome);
     body.append(objectiveCell, direction, variables, lower, upper, run, stage);
 
     let lastResult = null;
@@ -475,16 +544,15 @@ export function installDataPanels(ctx) {
             upper: parseBounds(upper.value),
         });
         if (result.error) {
-            stage.textContent = result.error;
+            stage.replaceChildren(outcome);
+            if (outcome.textContent !== result.error) outcome.textContent = result.error;
             return;
         }
         lastResult = { ...result, variableAddrs, maximize };
-        stage.innerHTML = '';
-        const summary = document.createElement('p');
-        summary.className = 'plexisum-panel-hint';
+        stage.replaceChildren(outcome);
         const best = maximize ? -result.value : result.value;
-        summary.textContent = `${maximize ? 'Maximum' : 'Minimum'} ${Number(best).toPrecision(12)} after ${result.iterations} iteration${result.iterations === 1 ? '' : 's'}`;
-        stage.appendChild(summary);
+        const summaryText = `${maximize ? 'Maximum' : 'Minimum'} ${Number(best).toPrecision(12)} after ${result.iterations} iteration${result.iterations === 1 ? '' : 's'}`;
+        if (outcome.textContent !== summaryText) outcome.textContent = summaryText;
         const list = document.createElement('ul');
         list.className = 'plexisum-grant-list';
         result.point.forEach((value, i) => {
@@ -517,16 +585,20 @@ export function installDataPanels(ctx) {
     const formulaCell = document.createElement('input');
     formulaCell.type = 'text';
     formulaCell.placeholder = 'Formula cell';
+    formulaCell.setAttribute('aria-label', 'Formula cell');
     formulaCell.value = cellAddress(state.selectedRow, state.selectedColumn);
     const inputCell = document.createElement('input');
     inputCell.type = 'text';
     inputCell.placeholder = 'Input cell';
+    inputCell.setAttribute('aria-label', 'Input cell');
     const rowInput = document.createElement('input');
     rowInput.type = 'text';
     rowInput.placeholder = 'Row input cell';
+    rowInput.setAttribute('aria-label', 'Row input cell');
     const colInput = document.createElement('input');
     colInput.type = 'text';
     colInput.placeholder = 'Column input cell';
+    colInput.setAttribute('aria-label', 'Column input cell');
     const values = document.createElement('textarea');
     values.placeholder = 'Values (comma or line separated)';
     values.setAttribute('aria-label', 'Input values');
@@ -536,6 +608,16 @@ export function installDataPanels(ctx) {
     run.textContent = 'Compute';
     const stage = document.createElement('div');
     stage.className = 'plexisum-data-table-stage';
+    // The stage is rewritten with a failure reason or a computed result on
+    // every run. Keep ONE polite status region mounted before the first run
+    // so AT hears each outcome; the writes below compare text first so an
+    // identical re-run cannot re-announce stale copy.
+    const outcome = document.createElement('p');
+    outcome.className = 'plexisum-panel-hint';
+    outcome.setAttribute('role', 'status');
+    outcome.setAttribute('aria-live', 'polite');
+    outcome.setAttribute('aria-atomic', 'true');
+    stage.appendChild(outcome);
     body.append(mode, formulaCell, inputCell, rowInput, colInput, values, run, stage);
 
     const syncVisibility = () => {
@@ -598,14 +680,15 @@ export function installDataPanels(ctx) {
             });
         }
         if (result.error) {
-            stage.textContent = result.error;
+            stage.replaceChildren(outcome);
+            if (outcome.textContent !== result.error) outcome.textContent = result.error;
     _lastGrid = null;
             return;
         }
         const grid = result.headers ? [result.headers, ...result.rows] : result.rows;
         _lastGrid = grid;
-        stage.innerHTML = '';
-        stage.appendChild(api.renderTable(grid));
+        outcome.textContent = '';
+        stage.replaceChildren(outcome, api.renderTable(grid));
         const insert = document.createElement('button');
         insert.type = 'button';
         insert.className = 'btn btn-secondary btn-sm';
@@ -690,9 +773,19 @@ export function installDataPanels(ctx) {
 
     const summary = document.createElement('p');
     summary.className = 'plexisum-panel-hint';
+    // "N of M rows shown" is a dynamic filter result count rewritten on every
+    // filter/sort edit. Keep it as ONE polite status region mounted before
+    // editing begins so AT observes each count change; the guard below stops
+    // an identical preview from re-announcing stale text.
+    summary.setAttribute('role', 'status');
+    summary.setAttribute('aria-live', 'polite');
+    summary.setAttribute('aria-atomic', 'true');
     body.appendChild(summary);
     const preview = document.createElement('div');
     preview.className = 'plexisum-builder-preview plexisum-pivot-stage';
+    preview.setAttribute('tabindex', '0');
+    preview.setAttribute('role', 'region');
+    preview.setAttribute('aria-label', 'Sort and filter preview');
     body.appendChild(preview);
 
     const render = () => {
@@ -704,11 +797,19 @@ export function installDataPanels(ctx) {
             const remove = document.createElement('button');
             remove.type = 'button';
             remove.className = 'icon-btn';
-            remove.setAttribute('aria-label', `Remove filter ${index + 1}`);
+            // UX-45: name the concrete criterion, not a positional index,
+            // so a screen-reader user knows which filter this removes.
+            remove.setAttribute('aria-label', `Remove filter ${api.filterDescription(criterion)}`);
             remove.textContent = '×';
             remove.addEventListener('click', () => {
+                const focusIndex = Math.min(index, builder.filters.length - 2);
                 builder.filters.splice(index, 1);
                 render();
+                // render() replaces every chip node, including this button,
+                // so explicitly restore focus to the neighbouring Remove
+                // button (or Add filter once the last chip is gone).
+                (filterList.querySelectorAll('button')[focusIndex]
+                    || filterForm.querySelector('.sf-filter-add')).focus();
             });
             chip.appendChild(remove);
             filterList.appendChild(chip);
@@ -728,11 +829,16 @@ export function installDataPanels(ctx) {
             const remove = document.createElement('button');
             remove.type = 'button';
             remove.className = 'icon-btn';
-            remove.setAttribute('aria-label', `Remove sort ${index + 1}`);
+            // UX-45: name the concrete sort; restore focus after the
+            // re-render replaces the button that was just activated.
+            remove.setAttribute('aria-label', `Remove sort ${columnLabel(sort.column)} ${sort.direction === 'desc' ? 'descending' : 'ascending'}`);
             remove.textContent = '×';
             remove.addEventListener('click', () => {
+                const focusIndex = Math.min(index, builder.sorts.length - 2);
                 builder.sorts.splice(index, 1);
                 render();
+                (sortList.querySelectorAll('button')[focusIndex]
+                    || sortForm.querySelector('.sf-sort-add')).focus();
             });
             chip.appendChild(remove);
             sortList.appendChild(chip);
@@ -745,7 +851,8 @@ export function installDataPanels(ctx) {
         }
 
         const result = buildSortFilterPreview(source, builder);
-        summary.textContent = `${result.rows.length} of ${result.total} rows shown${result.hidden ? ` · ${result.hidden} hidden` : ''}.`;
+        const summaryText = `${result.rows.length} of ${result.total} rows shown${result.hidden ? ` · ${result.hidden} hidden` : ''}.`;
+        if (summary.textContent !== summaryText) summary.textContent = summaryText;
         preview.replaceChildren(api.renderTable([result.headers, ...result.rows]));
     };
 
@@ -852,6 +959,13 @@ export function installDataPanels(ctx) {
     body.appendChild(nav);
     const preview = document.createElement('div');
     preview.className = 'plexisum-print-preview';
+    // The print preview is a height-bounded scroll viewport (overflow:auto;
+    // max-height:280px). Off-screen page content is reachable only by
+    // scrolling, so make the region keyboard-focusable and give it an
+    // accessible name for assistive tech.
+    preview.setAttribute('tabindex', '0');
+    preview.setAttribute('role', 'region');
+    preview.setAttribute('aria-label', 'Print preview');
     body.appendChild(preview);
 
     const hiddenRows = state.hiddenRows instanceof Set ? state.hiddenRows : new Set();

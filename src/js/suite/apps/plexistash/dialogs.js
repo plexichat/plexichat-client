@@ -8,6 +8,8 @@
  */
 
 import { attachFocusTrap, focusFirst } from './focus-trap.js';
+import { inertDialogSiblings } from '../../../ui/dialog-inert.js';
+import { flagFieldError, clearFieldError } from '../../../app/form-field-errors.js';
 
 function icon(name) {
     const node = document.createElement('i');
@@ -50,6 +52,7 @@ export function createInlineRename({
     const input = document.createElement('input');
     input.type = 'text';
     input.className = 'form-input plexistash-inline-rename-input';
+    input.id = 'plexistash-file-rename-input';
     input.value = String(value ?? '');
     input.maxLength = Math.max(1, Number(maxLength) || 255);
     input.setAttribute('aria-label', label);
@@ -61,6 +64,7 @@ export function createInlineRename({
     const cancel = button('Cancel', 'x');
 
     const hint = document.createElement('span');
+    hint.id = 'plexistash-file-rename-error';
     hint.className = 'plexistash-inline-rename-hint';
     hint.setAttribute('role', 'status');
     hint.setAttribute('aria-live', 'polite');
@@ -71,16 +75,22 @@ export function createInlineRename({
         event.preventDefault();
         const name = input.value.trim();
         if (!name) {
-            input.setAttribute('aria-invalid', 'true');
-            hint.textContent = 'Enter a name before saving.';
-            input.focus();
+            // Route the visible reason through the shared field-error
+            // helper: flag aria-invalid, link it via aria-describedby,
+            // announce it as an assertive alert, focus the editor and
+            // clear everything on the first correction. This was a
+            // polite, unlinked hint that screen-reader users could miss.
+            flagFieldError(input.id, hint.id, 'Enter a name before saving.');
             return;
         }
+        clearFieldError(input.id, hint.id);
         input.setAttribute('aria-invalid', 'false');
         hint.textContent = '';
         void onCommit?.(name);
     });
     cancel.addEventListener('click', () => {
+        clearFieldError(input.id, hint.id);
+        input.setAttribute('aria-invalid', 'false');
         hint.textContent = '';
         onCancel?.();
     });
@@ -139,6 +149,8 @@ export function createDeleteDialog({
     const headIcon = icon('trash');
     headIcon.classList.add('plexistash-dialog-head-icon');
     const heading = document.createElement('strong');
+    heading.setAttribute('role', 'heading');
+    heading.setAttribute('aria-level', '2');
     heading.textContent = `Move ${total === 1 ? 'this item' : plural} to trash?`;
     head.append(headIcon, heading);
 
@@ -166,13 +178,25 @@ export function createDeleteDialog({
     overlay.appendChild(dialog);
 
     let detachTrap = () => {};
+    let restoreInert = () => {};
     let closed = false;
+    let opener = null;
 
     function close() {
         if (closed) return;
         closed = true;
         detachTrap();
+        restoreInert();
         overlay.remove();
+        // Removing the focused dialog drops keyboard focus to <body>. Hand it
+        // back to the control that opened the dialog, if it is still connected.
+        const previous = opener;
+        opener = null;
+        if (previous && previous.isConnected !== false &&
+            typeof previous.focus === 'function' &&
+            (typeof document.contains !== 'function' || document.contains(previous))) {
+            previous.focus();
+        }
     }
     function cancelFlow() {
         close();
@@ -190,7 +214,25 @@ export function createDeleteDialog({
     });
     detachTrap = attachFocusTrap(dialog, { onEscape: cancelFlow });
 
-    return { element: overlay, close, confirm: confirmFlow, focus: () => focusFirst(dialog) };
+    return {
+        element: overlay,
+        close,
+        confirm: confirmFlow,
+        focus: () => {
+            // Capture the opener before focus moves into the dialog so Escape,
+            // Cancel, confirm and backdrop dismissal can restore it. A re-open
+            // while the dialog holds focus keeps the original opener.
+            const active = typeof document !== 'undefined' ? document.activeElement : null;
+            if (!opener && active && active !== document.body &&
+                active !== document.documentElement &&
+                !overlay.contains(active) &&
+                typeof active.focus === 'function') {
+                opener = active;
+            }
+            focusFirst(dialog);
+        },
+        activateInert: () => { restoreInert = inertDialogSiblings(overlay); },
+    };
 }
 
 /**
@@ -204,5 +246,6 @@ export function openDeleteDialog(options = {}, container = null) {
     const host = container || (typeof document !== 'undefined' ? document.body : null);
     host?.appendChild(handle.element);
     handle.focus();
+    handle.activateInert();
     return handle;
 }

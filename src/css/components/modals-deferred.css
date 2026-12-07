@@ -36,6 +36,21 @@
     text-align: right;
 }
 
+/* The live countdown line emitted by showRateLimitModal()
+   (src/js/ui/modal.js) had no CSS rule of its own: the "Try again in Ns" text
+   rendered as a plain default paragraph, visually identical to the
+   explanatory copy above it even though it is the actionable wait-time
+   value. Give it token-backed emphasis and tabular numerals so the ticking
+   countdown reads as the dialog's status line, consistent with the styled
+   .rate-limit-details grid below. No new colours or magic values. */
+.rate-limit-countdown {
+    margin: 0 0 var(--space-md);
+    color: var(--accent-ink, var(--text-primary));
+    font-size: var(--text-sm);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
 /* ==================== Modal Profile ==================== */
 .modal-profile .modal-content {
     max-width: 400px;
@@ -64,6 +79,7 @@
 }
 
 .template-card {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -73,11 +89,46 @@
     border: 2px solid var(--border);
     border-radius: var(--radius);
     transition: var(--transition);
+    cursor: pointer;
 }
 
 .template-option input:checked + .template-card {
     border-color: var(--accent);
     background: var(--bg-hover);
+}
+
+/* WCAG 1.4.1: the chosen server template was marked only by its accent
+   border and background fill. The native radio is display:none and :hover
+   paints that same accent edge, so a greyscale or colour-blind reader could
+   not tell which template was selected. Pin a small Phosphor check glyph to
+   the chosen card as a shape cue; leave every original colour token intact. */
+.template-option input:checked + .template-card::after {
+    content: "\f33e";
+    font-family: Phosphor, sans-serif;
+    position: absolute;
+    top: var(--space-xs);
+    right: var(--space-xs);
+    font-size: var(--text-xs);
+    color: var(--accent-ink);
+    line-height: 1;
+}
+
+
+/* Windows High Contrast / `forced-colors: active`: the checked template radio
+   is marked only by an author border-color (`--accent`) and author background
+   (`--bg-hover`). The native radio is `display: none`, so there is no checked
+   glyph to fall back on, and the base card keeps a neutral `--border` edge.
+   forced-colors collapses both author colours to the system Canvas /
+   CanvasText, so the checked card becomes visually identical to its siblings
+   and the selection disappears. Redraw it with the Highlight / HighlightText
+   system colours plus a CanvasText edge so the state stays distinguishable,
+   leaving the normal theme untouched. */
+@media (forced-colors: active) {
+    .template-option input:checked + .template-card {
+        background: Highlight;
+        color: HighlightText;
+        border: 2px solid CanvasText;
+    }
 }
 
 .template-card:hover {
@@ -255,7 +306,7 @@
 .report-preview-content {
     color: var(--text-secondary);
     font-size: var(--text-sm);
-    word-break: break-all;
+    overflow-wrap: anywhere;
     max-height: 100px;
     overflow-y: auto;
     contain: layout paint;
@@ -278,6 +329,22 @@
     flex-shrink: 0;
 }
 
+/* WCAG 1.4.10: the Report User modal pins a non-shrinking 48px avatar beside
+   `.report-user-name` in the `.report-user-info` flex row. context-menu.js
+   writes `username` (server-controlled) into that name with no line/clip rule,
+   so one unbreakable token kept the flex child's automatic min-width at the
+   full token width, widening the row past the modal's 480px content box and
+   clipping the tail with no horizontal scroll. Let the name shrink below its
+   min-content width and end in an ellipsis at one line. Geometry only -- the
+   shared font/ink/margin rule, avatar size and markup are untouched; the
+   `.report-preview-author` sibling is intentionally not changed. */
+.report-user-name {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 #report-image-preview {
     margin-bottom: var(--space-md);
 }
@@ -287,6 +354,10 @@
     max-height: 150px;
     border-radius: var(--radius);
     border: 1px solid var(--border);
+
+    /* Token-backed placeholder fill so a slow/failed attachment preview
+       still shows a themed surface instead of an empty bordered box. */
+    background: var(--bg-tertiary);
 }
 
 /* Report form styling */
@@ -323,7 +394,7 @@
 #report-content-modal .form-input:focus-visible {
     outline: none;
     border-color: var(--accent);
-    box-shadow: 0 0 0 2px rgb(var(--accent-rgb), 0.12);
+    box-shadow: var(--focus-ring);
 }
 
 #report-message-modal textarea.form-input,

@@ -22,8 +22,8 @@ export function createFriendRequestItem(rel) {
             ${messageHtml}
         </div>
         <div class="friend-actions">
-            <button class="btn-accept" title="Accept"><i class="ph ph-check"></i></button>
-            <button class="btn-decline" title="Decline"><i class="ph ph-x"></i></button>
+            <button class="btn-accept" title="Accept" aria-label="Accept friend request from ${safeHtmlText(displayName)}"><i class="ph ph-check"></i></button>
+            <button class="btn-decline" title="Decline" aria-label="Decline friend request from ${safeHtmlText(displayName)}"><i class="ph ph-x"></i></button>
         </div>
     `;
 
@@ -31,9 +31,21 @@ export function createFriendRequestItem(rel) {
     const avatarEl = item.querySelector('.friend-avatar');
     loadAvatarByUserId(avatarEl, rel.user_id);
 
-    item.querySelector('.btn-accept').addEventListener('click', (e) => {
+    const acceptBtn = item.querySelector('.btn-accept');
+    let accepting = false;
+    acceptBtn.addEventListener('click', async (e) => {
         e.stopPropagation();
-        acceptFriendRequest(rel.user_id);
+        if (accepting) return; // Ignore repeat clicks while the accept is in flight
+        accepting = true;
+        acceptBtn.disabled = true;
+        acceptBtn.setAttribute('aria-busy', 'true');
+        try {
+            await acceptFriendRequest(rel.user_id);
+        } finally {
+            accepting = false;
+            acceptBtn.disabled = false;
+            acceptBtn.removeAttribute('aria-busy');
+        }
     });
 
     item.querySelector('.btn-decline').addEventListener('click', (e) => {
@@ -71,7 +83,7 @@ export function createOutgoingRequestItem(rel) {
             <span class="friend-status">Outgoing friend request</span>
         </div>
         <div class="friend-buttons">
-            <button class="icon-btn cancel-btn" title="Cancel Request" aria-label="Cancel request"><i class="ph ph-x"></i></button>
+            <button class="icon-btn cancel-btn" title="Cancel Request" aria-label="Cancel friend request to ${safeHtmlText(displayName)}"><i class="ph ph-x"></i></button>
         </div>
     `;
 

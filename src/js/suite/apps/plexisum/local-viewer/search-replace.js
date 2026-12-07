@@ -9,8 +9,66 @@
  * jump straight to its sheet and cell.
  */
 
+import { flagFieldError, clearFieldError } from '../../../../app/form-field-errors.js';
+
 const MAX_MATCHES = 2000;
 const MAX_PREVIEW = 100;
+
+/**
+ * Bounded cache of the working RegExp used by the regex-mode match/replace
+ * paths. `findMatches()` calls `matchPositions()` once per cell, and the old
+ * code compiled a brand-new RegExp from `matcher.regex.source` for every one
+ * of those rows (and again for every match in `planReplacements()`). The query
+ * text is fixed for a whole find/replace pass, so the compiled expression is
+ * shared by source+flags and its lastIndex is reset before each exec/replace.
+ * FIFO-bounded so a stream of unique patterns cannot grow it without limit.
+ * Exposed as a factory so reuse and the bound can be asserted deterministically
+ * under bare Node, mirroring suite/launcher/highlight.js.
+ */
+export const DEFAULT_REGEX_CACHE_LIMIT = 16;
+
+export function createSearchRegexCache(limit = DEFAULT_REGEX_CACHE_LIMIT) {
+    const max = Math.max(1, Math.floor(Number(limit) || DEFAULT_REGEX_CACHE_LIMIT));
+    const map = new Map();
+    let hits = 0;
+    let misses = 0;
+    let evictions = 0;
+
+    return {
+        regexFor(matcher) {
+            const source = matcher && matcher.regex ? String(matcher.regex.source) : '';
+            const flags = matcher && matcher.regex ? String(matcher.regex.flags) : '';
+            const key = JSON.stringify([source, flags]);
+            let expression = map.get(key);
+            if (expression !== undefined) {
+                hits += 1;
+                return expression;
+            }
+            misses += 1;
+            expression = new RegExp(source, flags.includes('g') ? flags : `${flags}g`);
+            map.set(key, expression);
+            while (map.size > max) {
+                map.delete(map.keys().next().value);
+                evictions += 1;
+            }
+            return expression;
+        },
+        clear() {
+            map.clear();
+            hits = 0;
+            misses = 0;
+            evictions = 0;
+        },
+        get size() { return map.size; },
+        get stats() { return { hits, misses, evictions, size: map.size, limit: max }; },
+    };
+}
+
+let sharedRegexCache = null;
+export function getSearchRegexCache() {
+    if (!sharedRegexCache) sharedRegexCache = createSearchRegexCache();
+    return sharedRegexCache;
+}
 
 /** Normalize user options and compile the matcher, reporting regex errors. */
 export function buildMatcher(options = {}) {
@@ -36,9 +94,8 @@ export function matchPositions(value, matcher) {
     const text = String(value ?? '');
     if (!text) return [];
     if (matcher.useRegex) {
-        const regex = new RegExp(matcher.regex.source, matcher.regex.flags.includes('g')
-            ? matcher.regex.flags
-            : `${matcher.regex.flags}g`);
+        const regex = getSearchRegexCache().regexFor(matcher);
+        regex.lastIndex = 0;
         const positions = [];
         let match;
         let guard = 0;
@@ -160,9 +217,8 @@ export function replaceText(value, replacement, query) {
     const text = String(value ?? '');
     const to = String(replacement ?? '');
     if (!query.error && query.useRegex) {
-        const regex = new RegExp(query.regex.source, query.regex.flags.includes('g')
-            ? query.regex.flags
-            : `${query.regex.flags}g`);
+        const regex = getSearchRegexCache().regexFor(query);
+        regex.lastIndex = 0;
         return text.replace(regex, to);
     }
     if (!query.error && query.wholeWord) {
@@ -230,6 +286,7 @@ export function renderSearchReplacePanel({
     const panel = document.createElement('div');
     panel.className = 'plexisum-search-replace';
     panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
     panel.setAttribute('aria-label', 'Find and replace across sheets');
 
     const dialog = document.createElement('div');
@@ -255,6 +312,7 @@ export function renderSearchReplacePanel({
     const find = document.createElement('input');
     find.type = 'text';
     find.className = 'psch-find';
+    find.id = 'psch-find-input';
     find.setAttribute('aria-label', 'Find');
     find.value = options.text || '';
     findLabel.appendChild(find);
@@ -268,6 +326,13 @@ export function renderSearchReplacePanel({
     replaceLabel.appendChild(replace);
     fields.append(findLabel, replaceLabel);
     dialog.appendChild(fields);
+    // In-context error node for the shared field-error helper: validation
+    // failures are linked to the Find control instead of only landing in
+    // the polite results status region.
+    const findError = document.createElement('div');
+    findError.id = 'psch-find-error';
+    findError.className = 'psch-find-error';
+    dialog.appendChild(findError);
 
     const optionsRow = document.createElement('div');
     optionsRow.className = 'psch-options';
@@ -326,8 +391,19 @@ export function renderSearchReplacePanel({
 
     const status = document.createElement('div');
     status.className = 'psch-status';
+    // The match count is rewritten on every Find, Replace and Replace all.
+    // Keep ONE persistent polite status region so AT observes each change,
+    // and route the count write through setStatus() so an identical repaint
+    // cannot re-announce stale count text.
+    status.setAttribute('role', 'status');
     status.setAttribute('aria-live', 'polite');
+    status.setAttribute('aria-atomic', 'true');
     status.textContent = 'Enter a query and choose Find all.';
+
+    function setStatus(message) {
+        const text = message == null ? '' : String(message);
+        if (status.textContent !== text) status.textContent = text;
+    }
     dialog.appendChild(status);
 
     const matchWrap = document.createElement('div');
@@ -345,6 +421,7 @@ export function renderSearchReplacePanel({
     previewTitle.textContent = 'Preview';
     const previewTable = document.createElement('table');
     previewTable.className = 'psch-preview-table';
+    previewTable.setAttribute('aria-label', 'Find and replace preview');
     previewWrap.append(previewTitle, previewTable);
     dialog.appendChild(previewWrap);
 
@@ -360,10 +437,11 @@ export function renderSearchReplacePanel({
     function setMatches(matches, activeQuery = query) {
         currentMatches = matches;
         query = activeQuery;
+        clearFieldError(find.id, findError.id);
         const count = matches.length;
-        status.textContent = count
+        setStatus(count
             ? `${count} match${count === 1 ? '' : 'es'} across ${new Set(matches.map((m) => String(m.sheetId))).size} sheet(s)`
-            : 'No matches found.';
+            : 'No matches found.');
         list.innerHTML = '';
         for (const match of matches.slice(0, MAX_PREVIEW)) {
             const item = document.createElement('li');
@@ -386,6 +464,7 @@ export function renderSearchReplacePanel({
         const headRow = document.createElement('tr');
         for (const label of ['Cell', 'Before', 'After']) {
             const th = document.createElement('th');
+            th.scope = 'col';
             th.textContent = label;
             headRow.appendChild(th);
         }
@@ -404,9 +483,17 @@ export function renderSearchReplacePanel({
         previewTable.appendChild(tbody);
     }
 
+    // Validation failures are announced on the offending control itself:
+    // aria-invalid, an aria-describedby link to this assertive inline error,
+    // and focus moved to the field; the first correction clears all of it.
+    function showFindError(message) {
+        flagFieldError(find.id, findError.id, message);
+    }
+
     findBtn.addEventListener('click', () => {
+        clearFieldError(find.id, findError.id);
         const result = onFind?.(getOptions());
-        if (result && result.error) status.textContent = result.error;
+        if (result && result.error) showFindError(result.error);
     });
     replaceOne.addEventListener('click', () => {
         onReplace?.(currentMatches.slice(0, 1), replace.value, getOptions(), { all: false });
@@ -414,9 +501,22 @@ export function renderSearchReplacePanel({
     replaceAll.addEventListener('click', () => {
         onReplace?.(currentMatches, replace.value, getOptions(), { all: true });
     });
-    close.addEventListener('click', () => {
+    // The × button and Escape must share one close path: remove the panel and
+    // notify the caller exactly once. Sibling local-viewer overlays (the export
+    // dialog, shortcut help and the shared createDialog helper) are all
+    // Escape-dismissible, but this role="dialog" panel only had the × control,
+    // so keyboard users had to Tab back to it to dismiss. Escape is ignored
+    // while a modifier is held so it never steals a browser/app shortcut.
+    function closePanel() {
         panel.remove();
         onClose?.();
+    }
+    close.addEventListener('click', closePanel);
+    panel.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+        event.preventDefault();
+        closePanel();
     });
     find.addEventListener('keydown', (event) => {
         if (event.key === 'Enter') {
@@ -427,7 +527,7 @@ export function renderSearchReplacePanel({
 
     panel.setMatches = setMatches;
     panel.getOptions = getOptions;
-    panel.setError = (message) => { status.textContent = message; };
+    panel.setError = (message) => { showFindError(message); };
     return panel;
 }
 
@@ -528,6 +628,11 @@ export function installSearchReplace(ctx) {
             },
         });
         root.appendChild(panel);
+        // The Find & Replace trigger lives in the toolbar, far from this
+        // panel in DOM order. Land focus on the Find field on open so
+        // keyboard users can drive and dismiss the dialog without a long
+        // Tab tour back to the trigger.
+        panel.querySelector('.psch-find')?.focus?.();
     }
 
     Object.assign(api, { openSearchReplace });

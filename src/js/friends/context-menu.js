@@ -8,6 +8,8 @@ import { openDM } from './actions/dm.js';
 import { removeFriend } from './actions/friendship.js';
 import { blockUser } from './actions/blocking.js';
 import { showUserProfile } from './profile/index.js';
+import { openModal, closeModal } from '../ui/modal.js';
+import { flagFieldError, clearFieldError } from '../app/form-field-errors.js';
 
 /**
  * Show context menu for a friend/relationship item
@@ -46,7 +48,7 @@ export function showReportUserModal(userId, username = null) {
             <div class="modal-content">
                 <div class="modal-header">
                     <h2>Report User</h2>
-                    <button class="close-btn" data-close>&times;</button>
+                    <button class="close-btn" data-close aria-label="Close report user dialog" title="Close report user dialog">&times;</button>
                 </div>
                 <div class="modal-body">
                     <p style="color: var(--text-muted); margin-bottom: 16px;">
@@ -60,6 +62,7 @@ export function showReportUserModal(userId, username = null) {
                     <div class="form-group">
                         <label for="report-user-category">Category</label>
                         <select id="report-user-category" class="form-input">
+                            <option value="" disabled selected>Select a category…</option>
                             <option value="harassment">Harassment</option>
                             <option value="hate_speech">Hate Speech</option>
                             <option value="threats">Threats</option>
@@ -68,10 +71,12 @@ export function showReportUserModal(userId, username = null) {
                             <option value="inappropriate">Inappropriate Behavior</option>
                             <option value="other">Other</option>
                         </select>
+                        <small id="report-user-category-error" class="field-error" role="alert" aria-live="assertive"></small>
                     </div>
                     <div class="form-group">
                         <label for="report-user-reason">Reason</label>
                         <input type="text" id="report-user-reason" class="form-input" placeholder="Brief reason for report" maxlength="500">
+                        <small id="report-user-reason-error" class="field-error" role="alert" aria-live="assertive"></small>
                     </div>
                     <div class="form-group">
                         <label for="report-user-details">Additional Details (optional)</label>
@@ -86,9 +91,9 @@ export function showReportUserModal(userId, username = null) {
         `;
         document.body.appendChild(modal);
 
-        modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
+        modal.querySelector(".modal-overlay").addEventListener("click", () => closeModal("report-user-modal"));
         modal.querySelectorAll("[data-close]").forEach((btn) => {
-            btn.addEventListener("click", () => modal.classList.add("hidden"));
+            btn.addEventListener("click", () => closeModal("report-user-modal"));
         });
     }
 
@@ -103,14 +108,16 @@ export function showReportUserModal(userId, username = null) {
 
     modal.dataset.userId = userId;
 
-    document.getElementById("report-user-category").value = "harassment";
+    document.getElementById("report-user-category").value = "";
     document.getElementById("report-user-reason").value = "";
     document.getElementById("report-user-details").value = "";
+    clearFieldError('report-user-category', 'report-user-category-error');
+    clearFieldError('report-user-reason', 'report-user-reason-error');
 
     const submitBtn = document.getElementById("submit-user-report-btn");
     submitBtn.onclick = () => submitUserReport(modal);
 
-    modal.classList.remove("hidden");
+    openModal("report-user-modal");
 }
 
 /**
@@ -118,13 +125,21 @@ export function showReportUserModal(userId, username = null) {
  * @param {HTMLElement} modal - Report modal element
  */
 export async function submitUserReport(modal) {
+    clearFieldError('report-user-reason', 'report-user-reason-error');
+    clearFieldError('report-user-category', 'report-user-category-error');
     const userId = modal.dataset.userId;
     const category = document.getElementById("report-user-category").value;
     const reason = document.getElementById("report-user-reason").value.trim();
     const details = document.getElementById("report-user-details").value.trim();
 
     if (!reason) {
+        flagFieldError('report-user-reason', 'report-user-reason-error', 'Please provide a reason for the report');
         window.showToast("Please provide a reason for the report", "error");
+        return;
+    }
+
+    if (!category) {
+        flagFieldError('report-user-category', 'report-user-category-error', 'Please select a category');
         return;
     }
 
@@ -132,6 +147,11 @@ export async function submitUserReport(modal) {
     submitBtn.disabled = true;
     submitBtn.dataset.originalText = "Submit Report";
     submitBtn.innerHTML = window.renderSpinner('sm') + " Submitting...";
+    // The report POST is in flight: expose it to assistive tech just like the
+    // sibling async submit handlers (status, presence, enhanced report) do.
+    // Both the button and the dialog region carry aria-busy until settle.
+    submitBtn.setAttribute?.("aria-busy", "true");
+    modal.setAttribute?.("aria-busy", "true");
 
     try {
         const result = await PlexiAPI.reportUser(
@@ -146,12 +166,14 @@ export async function submitUserReport(modal) {
             window.showToast("Failed to submit report: " + result.error.message, "error");
         } else {
             window.showToast("Report submitted successfully. Thank you for helping keep the community safe.", "success");
-            modal.classList.add("hidden");
+            closeModal("report-user-modal");
         }
     } catch {
         window.showToast("Failed to submit report", "error");
     } finally {
         submitBtn.disabled = false;
         submitBtn.textContent = "Submit Report";
+        submitBtn.removeAttribute?.("aria-busy");
+        modal.removeAttribute?.("aria-busy");
     }
 }

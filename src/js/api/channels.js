@@ -121,6 +121,17 @@ async function getChannelIntervals(channelId) {
 }
 
 /**
+ * Get a channel's recent topic changes, newest first.
+ * @param {string|number} channelId
+ * @param {number} [limit=20] - Clamped server-side to 1..20
+ * @returns {Promise<ApiResponse<Array<Object>>>}
+ */
+async function getChannelTopicHistory(channelId, limit = 20) {
+  const safeLimit = Number.isFinite(Number(limit)) ? Number(limit) : 20;
+  return request("GET", `/channels/${channelId}/topic-history?limit=${encodeURIComponent(String(safeLimit))}`);
+}
+
+/**
  * Get channel webhooks.
  * @param {string|number} channelId
  * @returns {Promise<ApiResponse<Webhook[]>>}
@@ -250,6 +261,7 @@ export {
   deleteChannel,
   getChannelRatchet,
   getChannelIntervals,
+  getChannelTopicHistory,
   getChannelWebhooks,
   triggerTyping,
   getPinnedMessages,

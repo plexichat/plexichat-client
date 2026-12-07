@@ -210,6 +210,9 @@ export function renderOfflineQueue({ queue, onRetryAll, onRetryOne, onReconnect,
 
     const list = document.createElement('ul');
     list.className = 'poff-list';
+    list.setAttribute('tabindex', '0');
+    list.setAttribute('role', 'region');
+    list.setAttribute('aria-label', 'Offline operation queue');
     panel.appendChild(list);
 
     const footer = document.createElement('div');
@@ -231,8 +234,33 @@ export function renderOfflineQueue({ queue, onRetryAll, onRetryOne, onReconnect,
             reconnecting: 'Reconnecting…',
             online: 'Connected',
         };
-        status.textContent = labels[connection] || connection;
-        count.textContent = `${pending.length} operation${pending.length === 1 ? '' : 's'} queued`;
+        // The panel is a persistent aria-live="polite" region and refresh()
+        // runs on every 15s poll tick and on each connection transition. A bare
+        // textContent assignment here re-announces the same "Connected"/"N
+        // operations queued" copy to screen readers on every heartbeat, so
+        // write only when the visible text actually changes.
+        const statusText = labels[connection] || connection;
+        if (status.textContent !== statusText) status.textContent = statusText;
+        const countText = `${pending.length} operation${pending.length === 1 ? '' : 's'} queued`;
+        if (count.textContent !== countText) count.textContent = countText;
+        retryAll.disabled = pending.length === 0 || connection === 'reconnecting';
+        // The offline panel is refreshed on every 15s poll tick and on every
+        // connection transition, even when the pending set is unchanged. The
+        // rows are a pure function of the fields below, so skip tearing them
+        // down when nothing visible changed. JSON-encode every field (never
+        // a delimiter join, so a crafted error message cannot collide with
+        // a different queue) and keep the key on the list so a rebuilt panel
+        // cannot reuse it. An external clear (childElementCount === 0) forces
+        // a rebuild; status/count/retry-enable are updated in place above.
+        const renderKey = JSON.stringify(pending.map((entry) => [
+            String(entry?.id ?? ''),
+            String(entry?.status ?? ''),
+            String(entry?.type ?? ''),
+            String(entry?.lastError ?? ''),
+            Number(entry?.attempts) || 0,
+        ]));
+        if (renderKey === list._offlineQueueRenderKey && list.childElementCount > 0) return;
+        list._offlineQueueRenderKey = renderKey;
         list.innerHTML = '';
         for (const entry of pending) {
             const item = document.createElement('li');
@@ -253,7 +281,6 @@ export function renderOfflineQueue({ queue, onRetryAll, onRetryOne, onReconnect,
             item.append(type, detail, retryOne);
             list.appendChild(item);
         }
-        retryAll.disabled = pending.length === 0 || connection === 'reconnecting';
     }
 
     panel.setConnection = (next) => {
@@ -349,6 +376,12 @@ export function installRealtime(ctx) {
         }
     }
 
+    // Presence is re-fetched on a 20s heartbeat and after reconnect, so this
+    // strip used to be torn down and rebuilt even when the same viewers were
+    // still present. The chips are a pure function of the viewer list; memoize
+    // that signature and skip the rebuild on unrelated refreshes. An
+    // externally cleared strip always forces a rebuild.
+    let presenceSignature = null;
     function renderPresenceChips() {
         let chips = root.querySelector('.plexisum-presence');
         if (!chips) {
@@ -357,6 +390,11 @@ export function installRealtime(ctx) {
             chips.setAttribute('aria-label', 'Viewers');
             toolbar.appendChild(chips);
         }
+        const signature = (state.presence || [])
+            .map((user) => `${String(user?.user_id ?? '')}:${collaboratorName(user)}`)
+            .join('|');
+        if (signature === presenceSignature && chips.firstChild) return;
+        presenceSignature = signature;
         chips.innerHTML = '';
         state.presence.forEach((user) => {
             chips.appendChild(renderPresenceChip(user));

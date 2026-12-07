@@ -20,6 +20,7 @@ import { installViewPanels } from './panels-views.js';
 import { installFeaturePanels } from './panels-features.js';
 import { installDataPanels } from './panels-data.js';
 import { installSharingPanels } from './panels-sharing.js';
+import { inertDialogSiblings } from '../../../../ui/dialog-inert.js';
 
 const FOCUSABLE = [
     'a[href]',
@@ -29,6 +30,9 @@ const FOCUSABLE = [
     'textarea:not([disabled])',
     '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
+
+let dialogTitleSeq = 0;
+let promptFieldSeq = 0;
 
 /** Keep Tab/Shift+Tab inside the dialog and let Escape route to its cancel hook. */
 export function trapFocus(dialog) {
@@ -79,6 +83,10 @@ function createDialog(ctx, { title, label, className = '' }) {
     const head = document.createElement('div');
     head.className = 'plexisum-dialog-head';
     const heading = document.createElement('strong');
+    heading.setAttribute('role', 'heading');
+    heading.setAttribute('aria-level', '2');
+    heading.id = `plexisum-dialog-title-${++dialogTitleSeq}`;
+    dialog.setAttribute('aria-labelledby', heading.id);
     heading.textContent = title || '';
     const close = document.createElement('button');
     close.type = 'button';
@@ -96,11 +104,23 @@ function createDialog(ctx, { title, label, className = '' }) {
     (ctx.root || document.body).appendChild(backdrop);
 
     const releaseTrap = trapFocus(dialog);
+    // The opener is a sibling of the backdrop. Inerting the page before focus
+    // enters the dialog drops the focused opener to <body> and strands keyboard
+    // users in hidden content. Callers activate the shared setter once their
+    // initial focus target is focused; closeDialog restores it exactly once.
+    let restoreInert = () => {};
+    let inertActivated = false;
+    const activateInert = () => {
+        if (inertActivated) return;
+        inertActivated = true;
+        restoreInert = inertDialogSiblings(backdrop);
+    };
     let closed = false;
     const closeDialog = () => {
         if (closed) return;
         closed = true;
         releaseTrap();
+        restoreInert();
         if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
         if (opener && typeof opener.focus === 'function' && document.contains(opener)) opener.focus();
     };
@@ -109,7 +129,7 @@ function createDialog(ctx, { title, label, className = '' }) {
         if (event.target === backdrop) dialog.__onCancel?.();
     });
 
-    return { backdrop, dialog, body, actions, closeDialog, setCancel: (fn) => { dialog.__onCancel = fn; } };
+    return { backdrop, dialog, body, actions, closeDialog, activateInert, setCancel: (fn) => { dialog.__onCancel = fn; } };
 }
 
 function addActions(view, { confirmLabel = 'OK', cancelLabel = 'Cancel', danger = false, onConfirm, onCancel }) {
@@ -133,6 +153,8 @@ export function showPrompt(ctx, options = {}) {
         title = 'Enter a value', message = '', value = '', placeholder = '',
         inputType = 'text', confirmLabel = 'OK', cancelLabel = 'Cancel', validate = null,
     } = options;
+    const fieldId = `plexisum-prompt-input-${++promptFieldSeq}`;
+    const errorId = `${fieldId}-error`;
     return new Promise((resolve) => {
         const view = createDialog(ctx, { title, label: title, className: 'plexisum-dialog-prompt' });
         if (message) {
@@ -147,13 +169,29 @@ export function showPrompt(ctx, options = {}) {
         input.value = value == null ? '' : String(value);
         if (placeholder) input.placeholder = placeholder;
         input.setAttribute('aria-label', title);
+        input.id = fieldId;
+        // WCAG 3.3.1 / 3.3.2: the inline reason must be part of the
+        // control's accessible description, not just a nearby alert node.
+        input.setAttribute('aria-describedby', errorId);
         view.body.appendChild(input);
         const error = document.createElement('p');
         error.className = 'plexisum-dialog-error';
+        error.id = errorId;
         error.setAttribute('role', 'alert');
+        error.setAttribute('aria-live', 'assertive');
         view.body.appendChild(error);
 
         let settled = false;
+        // A rejected value stays flagged until the user edits it. Clearing
+        // on input (without re-validating) avoids a fresh error on every
+        // keystroke, matching the shared ui/prompt.js dialog.
+        const clearPromptError = () => {
+            error.textContent = '';
+            input.removeAttribute('aria-invalid');
+        };
+        input.addEventListener('input', () => {
+            if (input.getAttribute('aria-invalid') === 'true') clearPromptError();
+        });
         const finish = (result) => {
             if (settled) return;
             settled = true;
@@ -161,10 +199,12 @@ export function showPrompt(ctx, options = {}) {
             resolve(result);
         };
         const submit = () => {
+            clearPromptError();
             const text = input.value;
             const problem = typeof validate === 'function' ? validate(text) : null;
             if (problem) {
                 error.textContent = String(problem);
+                input.setAttribute('aria-invalid', 'true');
                 input.focus();
                 return;
             }
@@ -180,6 +220,7 @@ export function showPrompt(ctx, options = {}) {
         });
         input.focus();
         input.select?.();
+        view.activateInert();
     });
 }
 
@@ -202,12 +243,17 @@ export function showConfirm(ctx, options = {}) {
             resolve(result);
         };
         view.setCancel(() => finish(false));
-        addActions(view, {
+        const { cancel } = addActions(view, {
             confirmLabel, cancelLabel, danger,
             onConfirm: () => finish(true),
             onCancel: () => finish(false),
         });
-        view.actions.querySelector('.btn-primary')?.focus?.();
+        // Keep the safe action focused on open. A danger confirm button uses
+        // .btn-danger (not .btn-primary), so querying for .btn-primary left
+        // focus outside the dialog; Enter must never accept a destructive
+        // dialog by accident.
+        cancel.focus();
+        view.activateInert();
     });
 }
 
@@ -259,6 +305,8 @@ export function showCellPicker(ctx, options = {}) {
                 cell.className = 'plexisum-cellpicker-cell';
                 cell.textContent = cellAddress(r, c);
                 cell.setAttribute('aria-label', `Cell ${cellAddress(r, c)}`);
+                cell.setAttribute('role', 'gridcell');
+                cell.setAttribute('aria-selected', 'false');
                 cell.dataset.address = `${r}:${c}`;
                 cell.addEventListener('click', () => {
                     field.value = cell.dataset.address ? cellAddress(Number(cell.dataset.address.split(':')[0]), Number(cell.dataset.address.split(':')[1])) : '';
@@ -266,6 +314,7 @@ export function showCellPicker(ctx, options = {}) {
                         const selected = btn === cell;
                         btn.classList.toggle('is-selected', selected);
                         btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
+                        btn.setAttribute('aria-selected', selected ? 'true' : 'false');
                     });
                 });
                 grid.appendChild(cell);
@@ -303,6 +352,7 @@ export function showCellPicker(ctx, options = {}) {
         });
         field.focus();
         field.select?.();
+        view.activateInert();
     });
 }
 

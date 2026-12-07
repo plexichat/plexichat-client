@@ -111,7 +111,7 @@
 
 .plexiscript-tb-btn:hover {
   background: var(--bg-tertiary);
-  color: var(--color-primary-contrast, #fff);
+  color: var(--text-primary);
 }
 
 .plexiscript-tb-btn:active {
@@ -122,6 +122,7 @@
 .plexiscript-tb-btn.active {
   background: rgb(99, 102, 241, 0.2);
   color: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 .plexiscript-tb-btn:disabled {
@@ -200,6 +201,8 @@
   padding: 8px 12px;
   white-space: pre;
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--bg-tertiary) var(--bg-primary);
   tab-size: 4;
   -moz-tab-size: 4;
   overflow-wrap: normal;
@@ -311,7 +314,17 @@
 .plexiscript-statusbar {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-md);
+
+  /* WCAG 1.4.10 reflow: updateStatusBar() mounts five icon+label spans
+     (filename, language, Ln/Col, lines, KB) and presence / breakpoint /
+     remote-active badges in this one nowrap row. The bar clips its own
+     overflow, so at a 320px viewport / 200% zoom the trailing segments were
+     cut off and unreadable. Let them wrap onto token-spaced rows; the
+     single-row layout is kept whenever the segments fit. No colour, size or
+     segment is changed. */
+  flex-wrap: wrap;
+  row-gap: var(--space-xs);
   padding: 4px 12px;
   border-top: 1px solid var(--bg-tertiary);
   background: #0f172a;
@@ -408,10 +421,42 @@
   cursor: pointer;
 }
 
-.plexiscript-completion-item:hover,
+.plexiscript-completion-item:hover {
+  background: var(--bg-hover, rgb(99 102 241 / 0.12));
+  color: var(--text-primary);
+}
+
+/* The keyboard-active completion row used the exact same fill as :hover, so
+   whichever suggestion the mouse happened to rest on looked identical to the
+   one the arrow keys had selected. Give the active row its own accent-soft
+   fill plus an inset left bar: a shape cue that stays distinct in greyscale /
+   for colour-blind readers and remains visible when the row is also hovered. */
 .plexiscript-completion-item.active {
-  background: rgb(99 102 241 / 0.2);
-  color: var(--color-primary-contrast, #fff);
+  background: var(--accent-soft, rgb(99 102 241 / 0.2));
+  box-shadow: inset 3px 0 0 var(--accent, #6366f1);
+  color: var(--text-primary);
+}
+
+/* ==================== Hover docs tooltip ==================== */
+
+/* runpanel.js renderHoverCard() appends a bare div carrying the
+   plexiscript-hover-docs class to <body> and positions it with inline
+   left/top. With no CSS the offsets are inert and the hover text falls into
+   normal document flow, running together with page text. Anchor the card and
+   give it a token-backed surface; all ink/surface values reuse design tokens. */
+.plexiscript-hover-docs {
+  position: fixed;
+  z-index: 100001;
+  max-width: 320px;
+  padding: var(--space-xs) var(--space-md);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-lg, 0 12px 32px rgb(0 0 0 / 0.5));
+  color: var(--text-primary);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  pointer-events: none;
 }
 
 /* ==================== Multi-file tabs ==================== */
@@ -437,11 +482,19 @@
   font-size: var(--text-xs);
   color: var(--text-muted);
   white-space: nowrap;
+  cursor: grab;
 }
 
 .plexiscript-file-tab.active {
   background: #0f172a;
   color: var(--border);
+
+  /* WCAG 1.4.1 - the open file tab was marked only by a background fill and a
+     text-colour change; every tab keeps the same neutral 1px border, so a
+     greyscale or colour-blind reader could not tell which file was active.
+     Ink a 2px top edge on the active tab as a shape cue that survives without
+     colour perception; every original colour token stays untouched. */
+  box-shadow: inset 0 2px 0 var(--accent);
 }
 
 .plexiscript-file-tab-label {
@@ -450,6 +503,13 @@
 
 .plexiscript-file-tab.dragging {
   opacity: 0.5;
+  cursor: grabbing;
+}
+
+/* Drop indicator: accent the leading edge of the tab that will receive the
+   dragged file, so the reorder target stays visible while hovering mid-drag. */
+.plexiscript-file-tab.drop-target {
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .plexiscript-file-tab-close {
@@ -460,6 +520,19 @@
   font-size: var(--text-sm);
   line-height: 1;
   padding: 0 2px;
+
+  /* WCAG 2.5.8: this icon-only "x" close control used to be sized by its
+     14px glyph plus 2px side padding, an ~18x14 CSS-px pointer target.
+     Grow the invisible hit box to the 24x24 floor with the existing
+     --space-6 token (the same min-width/min-height pattern used by
+     .add-channel-btn and the toast/dialog close controls). Flex centring
+     keeps the glyph in place; the transparent fill, borderless chrome,
+     inherited ink, glyph size, padding and hover styling are untouched. */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--space-6);
+  min-height: var(--space-6);
   cursor: pointer;
   opacity: 0.6;
 }
@@ -469,7 +542,24 @@
   color: var(--error);
 }
 
+/* Keyboard equivalent of the hover emphasis above: the close button rests
+   dimmed at opacity 0.6 and only the hover rule lifted it to full opacity
+   in the error ink, so a keyboard user who tabbed to this native <button>
+   got the global focus ring but never the emphasised affordance a mouse
+   user sees. Mirror the hover treatment on :focus-visible; the global
+   ring from base/reset.css is untouched (no outline reset here). */
+.plexiscript-file-tab-close:focus-visible {
+  opacity: 1;
+  color: var(--error);
+}
+
 /* ==================== Overlays (commit panel, diff, debugger) ==================== */
+
+/* The IntelliSense hover/signature/completion tooltips mounted through
+   intellisense-ux.js carry no ink rule of their own, so they inherit this
+   colour. It was the --border separator token, a few lightness points from
+   the --bg-secondary surface in every theme (~1.2-1.5:1), so tooltip text
+   was near-invisible. Use the themed page ink instead; only colour changes. */
 .plexiscript-overlay {
   position: fixed;
   z-index: 100001;
@@ -478,7 +568,7 @@
   border-radius: 10px;
   box-shadow: 0 16px 48px rgb(0 0 0 / 0.55);
   padding: 12px;
-  color: var(--border);
+  color: var(--text-primary);
   font-family: system-ui, sans-serif;
 }
 
@@ -670,6 +760,13 @@
   color: var(--text-muted);
   max-height: 120px;
   overflow: auto;
+
+  /* Reserve the global 6px scrollbar gutter up front. Each breakpoint row is
+     a space-between flex row whose remove button sits at the right edge with
+     only 2px of padding; without a stable gutter the bar paints over that
+     button on overlay-scrollbar platforms or pops in and shifts it 6px on
+     classic-scrollbar platforms. Gutter-only: the 120px cap and rows stay intact. */
+  scrollbar-gutter: stable;
 }
 
 .plexiscript-debug-bp {
@@ -809,6 +906,34 @@
   color: var(--color-primary-contrast, #fff);
   pointer-events: none;
   white-space: nowrap;
+  min-width: 0;
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The debug workbench breakpoint gutter (debug-workbench.js renderGutter())
+   emits .has-breakpoint and .is-current on each .plexiscript-debug-gutter-line,
+   but neither state had a CSS rule anywhere in the tree, so a set breakpoint
+   and the currently paused line looked identical to an ordinary gutter row.
+   Give each state a token-backed cue: error ink for a breakpoint, accent-soft
+   fill plus accent ink for the paused line. Cue-only: no layout or sizing. */
+.plexiscript-debug-gutter-line.has-breakpoint {
+  color: var(--error);
+}
+
+.plexiscript-debug-gutter-line.is-current {
+  background: var(--accent-soft, rgb(99 102 241 / 0.2));
+  color: var(--accent);
+}
+
+/* The debug workbench watch strip (debug-workbench.js renderWatchStrip)
+   marks a failed evaluation with the .has-error state on .ps-wb-watch-row,
+   but no CSS rule for that state existed anywhere in the tree, so a failing
+   watch expression looked identical to a healthy one. Ink it with the
+   existing --error token; cue-only, no layout or sizing change. */
+.ps-wb-watch-row.has-error {
+  color: var(--error);
 }
 
 /* ==================== Responsive ==================== */
@@ -839,7 +964,19 @@
 }
 
 /* Inline file-name editor */
-.plexiscript-file-tab.renaming { border-color: var(--accent); }
+.plexiscript-file-tab.renaming { border-color: var(--accent); flex-wrap: wrap; }
+
+/* Inline rename field error: a wrapped second line inside the renamed tab so
+   the visible reason stays beside the control it describes. The state itself
+   (aria-invalid / aria-describedby / alert / focus) is owned by the shared
+   form-field-errors helper. */
+.plexiscript-file-tab-error {
+  flex-basis: 100%;
+  white-space: normal;
+  font-size: var(--text-xs);
+  color: var(--error);
+}
+.plexiscript-file-tab-error:empty { display: none; }
 
 .plexiscript-file-tab-input {
   width: 10rem;
@@ -853,6 +990,14 @@
   outline: none;
 }
 
+/* The inline rename field is auto-focused and keyboard-driven (Enter/Escape).
+   Its base rule strips the outline and this stylesheet loads after reset.css,
+   so at equal specificity the global :focus-visible ring is suppressed. Restore
+   a token-based indicator so keyboard focus stays visible. */
+.plexiscript-file-tab-input:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
 /* Quick Open (Ctrl+P) */
 .plexiscript-quick-open {
   top: 12vh; left: 50%; transform: translateX(-50%);
@@ -861,9 +1006,39 @@
 }
 .plexiscript-quick-open-head { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--bg-tertiary); }
 .plexiscript-quick-open-input { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--accent); border-radius: 4px; background: var(--bg-primary); color: var(--text-primary); font: inherit; outline: none; }
+
+/* The base rule strips the outline and this stylesheet loads after reset.css,
+   so the global :focus-visible ring is suppressed for this auto-focused field.
+   Restore a token-based keyboard focus indicator. */
+.plexiscript-quick-open-input:focus-visible {
+  box-shadow: var(--focus-ring);
+}
 .plexiscript-quick-open-list { flex: 1; overflow-y: auto; padding: 4px; min-height: 3rem; }
-.plexiscript-quick-open-row { display: block; width: 100%; text-align: left; padding: 6px 8px; border: 0; border-radius: 4px; background: transparent; color: var(--text-primary); font-family: 'Fira Code', Consolas, monospace; font-size: var(--text-xs); cursor: pointer; }
-.plexiscript-quick-open-row:hover, .plexiscript-quick-open-row.active { background: rgb(99 102 241 / 0.2); }
+
+/* The recency-aware Quick Open palette (the live Ctrl+P palette wired in
+   plexiscript.js) emits two child spans in every result row: `.qo-name` for
+   the file name and `.qo-recent-badge` carrying the literal text "recent"
+   when recency influenced ranking. Neither class had a CSS rule anywhere in
+   the tree, so the badge text ran straight into the filename with no gap or
+   visual distinction and a long file name widened the row instead of
+   truncating. Make the row a flex line so the name can shrink to an ellipsis
+   and the badge sits as a quiet token-backed chip at the right edge. */
+.plexiscript-quick-open-row { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 6px 8px; border: 0; border-radius: 4px; background: transparent; color: var(--text-primary); font-family: 'Fira Code', Consolas, monospace; font-size: var(--text-xs); cursor: pointer; }
+
+.plexiscript-quick-open-row:hover {
+  background: var(--bg-hover, rgb(99 102 241 / 0.2));
+}
+
+/* The keyboard-active quick-open row used the exact same fill as :hover, so
+   whichever row the mouse happened to rest on looked identical to the row the
+   arrow keys had selected. Give the active row its own token-backed fill plus
+   an inset left bar: a shape cue that stays distinct in greyscale / for
+   colour-blind readers and remains visible when the row is also hovered. */
+.plexiscript-quick-open-row.active {
+  background: var(--accent-soft, rgb(99 102 241 / 0.2));
+  box-shadow: inset 3px 0 0 var(--accent, #6366f1);
+  color: var(--text-primary);
+}
 .plexiscript-quick-open-empty { padding: 12px; color: var(--text-muted); font-size: var(--text-xs); text-align: center; }
 .plexiscript-quick-open-hint { padding: 6px 10px; border-top: 1px solid var(--bg-tertiary); color: var(--text-muted); font-size: var(--text-2xs); }
 
@@ -930,6 +1105,14 @@
   outline: none;
 }
 
+/* The split-view secondary editor is a Tab-focusable textarea whose base rule
+   strips the outline and loads after base/reset.css, so at equal specificity
+   the global :focus-visible ring is suppressed and keyboard focus is invisible.
+   Restore a token-based indicator without restyling the editor. */
+.plexiscript-split-editor:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
 /* Inline restore confirmation (replaces window.confirm) */
 .plexiscript-restore-confirm {
   display: flex;
@@ -944,3 +1127,24 @@
   font-size: var(--text-xs);
 }
 .plexiscript-restore-confirm span { flex: 1; }
+
+.qo-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.qo-recent-badge {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--bg-tertiary);
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  line-height: 1.4;
+  white-space: nowrap;
+}

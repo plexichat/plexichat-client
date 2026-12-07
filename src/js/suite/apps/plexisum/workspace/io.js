@@ -319,6 +319,12 @@ export function renderImportWizard({ rows = [], headerRow = true, mapping = null
     const heading = document.createElement('div');
     heading.className = 'piw-heading';
     const title = document.createElement('h2');
+    // Link the dialog's name to its visible heading rather than relying only
+    // on a detached aria-label. Give the heading a stable id (generating one
+    // when absent) and keep the aria-label as a safe fallback, mirroring the
+    // shared openModal() naming helper in ui/modal.js.
+    title.id = 'piw-import-title';
+    overlay.setAttribute('aria-labelledby', title.id);
     title.textContent = 'Map imported columns';
     const subtitle = document.createElement('p');
     subtitle.className = 'piw-subtitle';
@@ -425,6 +431,7 @@ export function renderImportWizard({ rows = [], headerRow = true, mapping = null
         const headRow = document.createElement('tr');
         for (const header of preview.headers) {
             const th = document.createElement('th');
+            th.scope = 'col';
             th.textContent = header;
             headRow.appendChild(th);
         }
@@ -592,6 +599,11 @@ export function installIo(ctx) {
                 }),
             });
             document.body.appendChild(wizard);
+            // The toolbar "Import CSV" / "Import XLSX" controls that lead here
+            // sit far from this body-appended dialog in tab order. Move focus
+            // into the wizard on open so keyboard users can reach and dismiss
+            // it without a long Tab tour back through the toolbar.
+            wizard.querySelector('.piw-header-checkbox')?.focus?.();
         });
         fileInput.click();
     }

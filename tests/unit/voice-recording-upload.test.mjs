@@ -65,6 +65,7 @@ window.showToast = (message, type) => toasts.push({ message, type });
 const voice = await import('../../src/js/features/voice/index.js');
 
 test('a recording is uploaded as multipart, never as a data: URL', async () => {
+    const windowStart = Date.now();
     await voice.showVoiceRecorder();
     assert.ok(lastRecorder, 'recording started');
 
@@ -72,13 +73,21 @@ test('a recording is uploaded as multipart, never as a data: URL', async () => {
         data: new Blob(['clip'], { type: 'audio/webm' }),
     });
     await voice._sendVoiceRecording();
+    const windowEnd = Date.now();
 
     assert.equal(calls.send.length, 0, 'the data-URL endpoint is not used');
     assert.equal(calls.upload.length, 1, 'the multipart upload ran exactly once');
 
     const [conversationId, durationMs, blob] = calls.upload[0];
     assert.equal(conversationId, 'chan-voice-1');
-    assert.equal(typeof durationMs, 'number');
+    // A bare `typeof durationMs === 'number'` passes for -1, NaN, Infinity or
+    // a wildly inflated duration. The value is the elapsed wall-clock window
+    // between starting the recorder and sending, so pin it to that scalar
+    // range instead of merely checking its type.
+    assert.ok(
+        Number.isInteger(durationMs) && durationMs >= 0 && durationMs <= windowEnd - windowStart,
+        `durationMs must be the non-negative elapsed capture window, got ${durationMs}`,
+    );
     assert.ok(blob instanceof Blob, 'the raw recording blob is uploaded');
     assert.equal(await blob.text(), 'clip');
 

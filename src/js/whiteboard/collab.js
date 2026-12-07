@@ -364,6 +364,18 @@ export function createCollab(ctx) {
       if (now - p.ts > MAX_CURSORS_AGE_MS) stale.push(id);
     });
     stale.forEach(function (id) { state.participants.delete(id); });
+    // Presence frames are replayed on reconnect and a re-announce only bumps
+    // `ts`; the visible chips are a pure function of the roster (name + colour).
+    // The strip used to be torn down and rebuilt on every frame even when the
+    // same people were still present. JSON-encode the visible fields (never a
+    // delimiter join, so a crafted name cannot collide with a different
+    // roster), keep the key on the host so it cannot leak between boards, and
+    // let an external clear (childElementCount === 0) force a rebuild.
+    var signature = JSON.stringify(Array.from(state.participants, function (entry) {
+      return [String(entry[0]), String(entry[1].name), String(entry[1].color)];
+    }));
+    if (host._participantRenderKey === signature && host.childElementCount > 0) return;
+    host._participantRenderKey = signature;
     host.innerHTML = "";
     state.participants.forEach(function (p) {
       var chip = document.createElement("span");

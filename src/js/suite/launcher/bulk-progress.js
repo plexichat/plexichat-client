@@ -102,9 +102,11 @@ export function renderBulkProgress(progress = {}, { onRetry, live } = {}) {
     const bar = document.createElement('div');
     bar.className = 'plexisuite-bulk-progress-track';
     bar.setAttribute('role', 'progressbar');
+    bar.setAttribute('aria-label', 'Bulk operation progress');
     bar.setAttribute('aria-valuemin', '0');
     bar.setAttribute('aria-valuemax', String(total || 1));
     bar.setAttribute('aria-valuenow', String(completed));
+    bar.setAttribute('aria-valuetext', `${completed} of ${total} processed`);
     const fill = document.createElement('div');
     fill.className = 'plexisuite-bulk-progress-fill';
     fill.style.width = `${total ? Math.round((completed / total) * 100) : 0}%`;

@@ -21,9 +21,42 @@ export function paginate(items, page = 0, perPage = DEFAULT_PAGE_SIZE) {
     return { items: list.slice(start, end), page: current, pageCount, total: list.length, start, end };
 }
 
+export const PAGINATION_ANNOUNCER_ID = 'plexisuite-page-announcer';
+
+/**
+ * Find or create the single, persistent polite region for page announcements.
+ * renderPagination() is called again on every page change and the launcher
+ * repaints its host with innerHTML = '', destroying any live region created
+ * inside that nav. A region that already has text when it is inserted is not
+ * announced, so this one lives on document.body and survives the repaint.
+ */
+export function ensurePaginationLiveRegion(doc = document) {
+    if (!doc || typeof doc.getElementById !== 'function' || !doc.body) return null;
+    let region = doc.getElementById(PAGINATION_ANNOUNCER_ID);
+    if (region) return region;
+    region = doc.createElement('div');
+    region.id = PAGINATION_ANNOUNCER_ID;
+    region.className = 'suite-sr-only';
+    region.setAttribute('role', 'status');
+    region.setAttribute('aria-live', 'polite');
+    region.setAttribute('aria-atomic', 'true');
+    doc.body.appendChild(region);
+    return region;
+}
+
+/** Announce a page change once; identical copy is never re-announced. */
+export function announcePageChange(page, pageCount, doc = document) {
+    const region = ensurePaginationLiveRegion(doc);
+    if (!region) return false;
+    const message = `Page ${page + 1} of ${pageCount}`;
+    if (region.textContent !== message) region.textContent = message;
+    return true;
+}
+
 /**
  * Render Prev/Next page controls plus a page indicator. Buttons carry
- * `data-page` and are disabled at the bounds.
+ * `data-page` and are disabled at the bounds. The current page carries
+ * `aria-current="page"`; changes go to one persistent polite live region.
  *
  * @param {{page?: number, pageCount?: number, onPage?: (page: number) => void}} [options]
  * @returns {HTMLElement}
@@ -44,9 +77,13 @@ export function renderPagination({ page = 0, pageCount = 1, onPage } = {}) {
 
     const label = document.createElement('span');
     label.className = 'plexisuite-page-label';
-    label.setAttribute('aria-live', 'polite');
+    // This nav is rebuilt on every page change. A live region born with its
+    // text already in place is not announced, so aria-current marks the page
+    // here and announcePageChange() updates the one persistent region.
+    label.setAttribute('aria-current', 'page');
     label.textContent = `Page ${page + 1} of ${pageCount}`;
     nav.appendChild(label);
+    announcePageChange(page, pageCount, document);
 
     const next = document.createElement('button');
     next.type = 'button';

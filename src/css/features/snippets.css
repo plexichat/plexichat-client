@@ -1,0 +1,29 @@
+/* Saved snippets ("quick replies") manager dialog. */
+
+.snippet-form {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border-color);
+}
+
+.snippet-form h3 {
+    margin: 0 0 12px;
+    font-size: 1rem;
+}
+
+.snippet-form-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.snippet-item-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.snippet-item-actions .snippet-delete {
+    color: var(--danger-color, #dc2626);
+}

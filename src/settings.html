@@ -7,24 +7,25 @@
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <link rel="apple-touch-icon" href="/favicon.svg" />
         <link rel="preload" href="/fonts/inter/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
-        <script src="/config.js?v=1.0.0a147"></script>
+        <script src="/config.js?v=1.0.0a150"></script>
         <script src="/js/theme-init.js"></script>
         <link rel="stylesheet" href="/css/entry-main.css" />
     </head>
     <body class="settings-page">
+        <a class="skip-link" href="#settings-main">Skip to main content</a>
         <script src="/js/config-bootstrap.js"></script>
 
         <div class="settings-container">
-            <aside class="settings-sidebar">
+            <aside class="settings-sidebar" aria-label="Settings sidebar" tabindex="0">
                 <div class="settings-header">
                     <a href="/app" class="back-btn">
                         <i class="ph ph-arrow-left"></i>
                         Back to App
                     </a>
                 </div>
-                <nav class="settings-nav">
+                <nav class="settings-nav" aria-label="Settings navigation">
                     <div class="nav-section">
-                        <h4>User Settings</h4>
+                        <p class="nav-section-heading">User Settings</p>
                         <a href="#account" class="active" data-section="account"
                             >My Account</a
                         >
@@ -33,7 +34,7 @@
                         <a href="#sessions" data-section="sessions">Sessions</a>
                     </div>
                     <div class="nav-section">
-                        <h4>App Settings</h4>
+                        <p class="nav-section-heading">App Settings</p>
                         <a href="#appearance" data-section="appearance"
                             >Appearance</a
                         >
@@ -47,8 +48,8 @@
                         <a href="#voice" data-section="voice">Voice</a>
                     </div>
                     <div class="nav-section">
-                        <h4>Support</h4>
-                        <a href="https://api.plexichat.com/docs/end-user/index.md" target="_blank" rel="noopener noreferrer" class="settings-nav-link">
+                        <p class="nav-section-heading">Support</p>
+                        <a href="https://api.plexichat.com/docs/end-user/index.md" target="_blank" rel="noopener noreferrer" class="settings-nav-link" aria-label="Documentation (opens in a new tab)">
                             <i class="ph ph-book"></i> Documentation
                         </a>
                         <a href="#feedback" data-section="feedback"
@@ -57,7 +58,7 @@
                         <a href="#applications" data-section="applications">Applications</a>
                     </div>
                     <div class="nav-section">
-                        <h4>PlexiSuite</h4>
+                        <p class="nav-section-heading">PlexiSuite</p>
                         <a href="#plexisum" class="settings-nav-link" data-section="plexisum">
                             <i class="ph ph-table"></i> Sum
                         </a>
@@ -79,16 +80,17 @@
                 </nav>
             </aside>
 
-            <main class="settings-main">
+            <main class="settings-main" id="settings-main" tabindex="-1">
                 <div class="settings-mobile-header">
-                    <button id="settings-mobile-menu-btn" class="icon-btn">
+                    <button id="settings-mobile-menu-btn" class="icon-btn" aria-label="Open settings navigation">
                         <i class="ph ph-list"></i>
                     </button>
-                    <h3>Settings</h3>
+                    <p class="settings-mobile-title">Settings</p>
                 </div>
+                <h1 class="pcx-sr-only">Settings</h1>
 
                 <!-- Account Section -->
-                <section id="account-section" class="settings-section active">
+                <section id="account-section" class="settings-section active" aria-label="Account settings">
                     <h2>My Account</h2>
                     <div class="account-card">
                         <div class="account-banner"></div>
@@ -102,6 +104,7 @@
                                     type="file"
                                     id="avatar-input"
                                     accept="image/*"
+                                    aria-label="Change avatar image"
                                     hidden
                                 />
                                 <button
@@ -110,11 +113,12 @@
                                 >
                                     Change Avatar
                                 </button>
+                                <div class="error-message" id="avatar-input-error" role="alert" aria-live="assertive"></div>
                             </div>
                             <div class="account-details">
                                 <div class="detail-row">
-                                    <label>Username</label>
-                                    <span id="account-username" data-loading-label="Loading account..." aria-live="polite"></span>
+                                    <label id="account-username-label">Username</label>
+                                    <span id="account-username" aria-labelledby="account-username-label" data-loading-label="Loading account..." aria-live="polite"></span>
                                     <button
                                         class="btn btn-small"
                                         data-edit="username"
@@ -123,8 +127,8 @@
                                     </button>
                                 </div>
                                 <div class="detail-row">
-                                    <label>Email</label>
-                                    <span id="account-email" data-loading-label="Loading account..." aria-live="polite"></span>
+                                    <label id="account-email-label">Email</label>
+                                    <span id="account-email" aria-labelledby="account-email-label" data-loading-label="Loading account..." aria-live="polite"></span>
                                     <button
                                         class="btn btn-small"
                                         data-edit="email"
@@ -133,12 +137,13 @@
                                     </button>
                                 </div>
                                 <div class="detail-row">
-                                    <label>User ID</label>
-                                    <span id="account-id" data-loading-label="Loading account..." aria-live="polite"></span>
+                                    <label id="account-id-label">User ID</label>
+                                    <span id="account-id" aria-labelledby="account-id-label" data-loading-label="Loading account..." aria-live="polite"></span>
                                     <button
                                         class="btn btn-small"
                                         id="copy-user-id-btn"
                                         type="button"
+                                        aria-label="Copy user ID"
                                     >
                                         Copy
                                     </button>
@@ -201,7 +206,7 @@
                 </section>
 
                 <!-- Profile Section -->
-                <section id="profile-section" class="settings-section">
+                <section id="profile-section" class="settings-section" aria-label="Profile settings">
                     <h2>Profile</h2>
                     <div class="settings-card">
                         <h3>Presence Status</h3>
@@ -259,11 +264,11 @@
                 </section>
 
                 <!-- Security Section -->
-                <section id="security-section" class="settings-section">
+                <section id="security-section" class="settings-section" aria-label="Security settings">
                     <h2>Security</h2>
                     <div class="settings-card">
                         <h3>Two-Factor Authentication</h3>
-                        <p id="2fa-status" data-loading-label="Loading 2FA status..."></p>
+                        <p id="2fa-status" role="status" aria-live="polite" data-loading-label="Loading 2FA status..."></p>
                         <div id="2fa-actions">
                             <button
                                 class="btn btn-secondary"
@@ -307,11 +312,11 @@
                                         >
                                         <input
                                             type="text"
-                                            id="2fa-confirm-code"
+                                            id="2fa-confirm-code" autocomplete="one-time-code"
                                             maxlength="6"
                                             placeholder="000000"
                                             pattern="[0-9]{6}"
-                                            required
+                                            required aria-required="true"
                                         />
                                     </div>
                                     <div
@@ -342,8 +347,8 @@
                                     >
                                     <input
                                         type="password"
-                                        id="disable-2fa-password"
-                                        required
+                                        id="disable-2fa-password" autocomplete="current-password"
+                                        required aria-required="true"
                                     />
                                 </div>
                                 <div class="form-group">
@@ -352,10 +357,10 @@
                                     >
                                     <input
                                         type="text"
-                                        id="disable-2fa-code"
+                                        id="disable-2fa-code" autocomplete="one-time-code"
                                         maxlength="6"
                                         placeholder="000000"
-                                        required
+                                        required aria-required="true"
                                     />
                                 </div>
                                 <div
@@ -403,9 +408,9 @@
                             </p>
                         </div>
                         <!-- Add Passkey Modal -->
-                        <div id="add-passkey-modal" class="modal hidden">
+                        <div id="add-passkey-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="add-passkey-modal-title">
                             <div class="modal-content">
-                                <h4>Add a Passkey</h4>
+                                <h2 id="add-passkey-modal-title">Add a Passkey</h2>
                                 <p>
                                     Create a passkey to sign in without a
                                     password using your device's security
@@ -420,12 +425,14 @@
                                             type="text"
                                             id="passkey-device-name"
                                             placeholder="e.g., My MacBook, iPhone, YubiKey"
-                                            required
+                                            required aria-required="true"
                                         />
                                     </div>
                                     <div
                                         class="error-message"
                                         id="add-passkey-error"
+                                        role="alert"
+                                        aria-live="assertive"
                                     ></div>
                                     <div class="modal-actions">
                                         <button
@@ -449,7 +456,7 @@
                 </section>
 
                 <!-- Sessions Section -->
-                <section id="sessions-section" class="settings-section">
+                <section id="sessions-section" class="settings-section" aria-label="Sessions settings">
                     <h2>Active Sessions</h2>
                     <div class="settings-card">
                         <h3>Session Settings</h3>
@@ -477,6 +484,7 @@
                         <label class="toggle">
                             <input
                                 type="checkbox"
+                                role="switch"
                                 id="extend-session-on-activity"
                                 checked
                             />
@@ -491,7 +499,7 @@
                     <div class="settings-card">
                         <h3>Trusted Devices</h3>
                         <label class="toggle">
-                            <input type="checkbox" id="remember-device" />
+                            <input type="checkbox" role="switch" id="remember-device" />
                             <span class="toggle-slider"></span>
                             Remember this device
                         </label>
@@ -522,20 +530,23 @@
                             class="sessions-list"
                             data-loading-label="Loading devices..."
                             aria-live="polite"
+                            tabindex="0"
+                            role="region"
+                            aria-label="Known devices"
                         ></div>
                     </div>
                 </section>
 
                 <!-- Appearance Section -->
-                <section id="appearance-section" class="settings-section">
+                <section id="appearance-section" class="settings-section" aria-label="Appearance settings">
                     <h2>Appearance</h2>
                     <div class="settings-card">
-                        <h3>Layout Mode</h3>
+                        <h3 id="layout-mode-group-label">Layout Mode</h3>
                         <p class="setting-description">
                             Choose between a compact gaming-focused layout or a
                             spacious professional layout.
                         </p>
-                        <div class="layout-mode-options">
+                        <div class="layout-mode-options" role="radiogroup" aria-labelledby="layout-mode-group-label">
                             <label class="layout-mode-option">
                                 <input
                                     type="radio"
@@ -674,8 +685,8 @@
                         </div>
                     </div>
                     <div class="settings-card">
-                        <h3>Color Theme</h3>
-                        <div class="theme-options">
+                        <h3 id="theme-group-label">Color Theme</h3>
+                        <div class="theme-options" role="radiogroup" aria-labelledby="theme-group-label">
                             <label class="theme-option">
                                 <input
                                     type="radio"
@@ -740,8 +751,8 @@
                         </div>
                     </div>
                     <div class="settings-card">
-                        <h3>Accent Color</h3>
-                        <div class="accent-options">
+                        <h3 id="accent-group-label">Accent Color</h3>
+                        <div class="accent-options" role="radiogroup" aria-labelledby="accent-group-label">
                             <label class="accent-option">
                                 <input
                                     type="radio"
@@ -928,7 +939,7 @@
                         </div>
 
                         <label class="toggle settings-stack-item">
-                            <input type="checkbox" id="compact-mode" />
+                            <input type="checkbox" role="switch" id="compact-mode" />
                             <span class="toggle-slider"></span>
                             Compact mode
                         </label>
@@ -939,6 +950,7 @@
                         <label class="toggle settings-stack-item">
                             <input
                                 type="checkbox"
+                                role="switch"
                                 id="always-show-timestamps"
                                 checked
                             />
@@ -950,7 +962,7 @@
                         </p>
 
                         <label class="toggle settings-stack-item">
-                            <input type="checkbox" id="collapsible-sidebar" />
+                            <input type="checkbox" role="switch" id="collapsible-sidebar" />
                             <span class="toggle-slider"></span>
                             Show sidebar toggle button
                         </label>
@@ -962,26 +974,29 @@
                 </section>
 
                 <!-- Notifications Section -->
-                <section id="notifications-section" class="settings-section">
+                <section id="notifications-section" class="settings-section" aria-label="Notification settings">
                     <h2>Notifications</h2>
-                    <div class="settings-card">
-                        <h3>Notification Preferences</h3>
+                    <div class="settings-card" role="group" aria-labelledby="notification-preferences-group-label">
+                        <h3 id="notification-preferences-group-label">Notification Preferences</h3>
                         <label class="toggle">
                             <input
                                 type="checkbox"
+                                role="switch"
                                 id="desktop-notifications"
+                                aria-describedby="desktop-notifications-hint"
                                 checked
                             />
                             <span class="toggle-slider"></span>
                             Desktop notifications
                         </label>
-                        <p class="setting-description">
+                        <p class="setting-description" id="desktop-notifications-hint">
                             Show browser notifications for new messages.
                         </p>
 
                         <label class="toggle settings-stack-item">
                             <input
                                 type="checkbox"
+                                role="switch"
                                 id="notification-sounds"
                                 checked
                             />
@@ -995,6 +1010,7 @@
                         <label class="toggle settings-stack-item">
                             <input
                                 type="checkbox"
+                                role="switch"
                                 id="dm-notifications"
                                 checked
                             />
@@ -1008,6 +1024,7 @@
                         <label class="toggle settings-stack-item">
                             <input
                                 type="checkbox"
+                                role="switch"
                                 id="mention-notifications"
                                 checked
                             />
@@ -1021,14 +1038,14 @@
                 </section>
 
                 <!-- Privacy Section -->
-                <section id="privacy-section" class="settings-section">
+                <section id="privacy-section" class="settings-section" aria-label="Privacy settings">
                     <h2>Privacy</h2>
 
                     <!-- Messaging Privacy -->
                     <div class="settings-card">
                         <h3>Messaging Privacy</h3>
                         <label class="toggle">
-                            <input type="checkbox" id="allow-dms" checked />
+                            <input type="checkbox" role="switch" id="allow-dms" checked />
                             <span class="toggle-slider"></span>
                             Allow DMs from server members
                         </label>
@@ -1037,7 +1054,7 @@
                         </p>
 
                         <label class="toggle settings-stack-item">
-                            <input type="checkbox" id="read-receipts" checked />
+                            <input type="checkbox" role="switch" id="read-receipts" checked />
                             <span class="toggle-slider"></span>
                             Send read receipts
                         </label>
@@ -1048,6 +1065,7 @@
                         <label class="toggle settings-stack-item">
                             <input
                                 type="checkbox"
+                                role="switch"
                                 id="typing-indicators"
                                 checked
                             />
@@ -1061,6 +1079,7 @@
                         <label class="toggle settings-stack-item">
                             <input
                                 type="checkbox"
+                                role="switch"
                                 id="compact-messages"
                                 checked
                             />
@@ -1114,6 +1133,7 @@
                         <label class="toggle settings-stack-item">
                             <input
                                 type="checkbox"
+                                role="switch"
                                 id="filter-message-requests"
                                 checked
                             />
@@ -1131,6 +1151,7 @@
                         <label class="toggle">
                             <input
                                 type="checkbox"
+                                role="switch"
                                 id="show-online-status"
                                 checked
                             />
@@ -1142,7 +1163,7 @@
                         </p>
 
                         <label class="toggle settings-stack-item">
-                            <input type="checkbox" id="show-activity" checked />
+                            <input type="checkbox" role="switch" id="show-activity" checked />
                             <span class="toggle-slider"></span>
                             Show activity status
                         </label>
@@ -1177,6 +1198,7 @@
                         <label class="toggle">
                             <input
                                 type="checkbox"
+                                role="switch"
                                 id="allow-friend-requests"
                                 checked
                             />
@@ -1211,7 +1233,7 @@
                     <div class="settings-card">
                         <h3>Data &amp; Telemetry</h3>
                         <label class="toggle">
-                            <input type="checkbox" id="send-telemetry" />
+                            <input type="checkbox" role="switch" id="send-telemetry" />
                             <span class="toggle-slider"></span>
                             Send anonymized telemetry
                         </label>
@@ -1224,7 +1246,7 @@
                 </section>
 
                 <!-- Feedback Section -->
-                <section id="feedback-section" class="settings-section">
+                <section id="feedback-section" class="settings-section" aria-label="Feedback settings">
                     <h2>Send Feedback</h2>
                     <div class="settings-card">
                         <p>
@@ -1302,7 +1324,7 @@
                                 >
                                 <textarea
                                     id="feedback-content"
-                                    required
+                                    required aria-required="true"
                                     minlength="10"
                                     maxlength="2000"
                                     rows="6"
@@ -1310,17 +1332,20 @@
                                     title="Enter your feedback (10-2000 characters)"
                                 ></textarea>
                                 <span class="char-count"
-                                    ><span id="feedback-char-count">0</span
-                                    >/2000</span
+                                    ><span id="feedback-char-count" role="status" aria-live="off" aria-label="0 of 2000 characters used">0</span>
+                                    &gt;/2000</span
                                 >
                             </div>
                             <div
                                 class="error-message"
+                                role="alert"
                                 id="feedback-error"
                             ></div>
                             <div
                                 class="feedback-status"
                                 id="feedback-status"
+                                role="status"
+                                aria-live="polite"
                             ></div>
                             <button
                                 type="submit"
@@ -1335,7 +1360,7 @@
 
 
                 <!-- Applications Section -->
-                <section id="applications-section" class="settings-section">
+                <section id="applications-section" class="settings-section" aria-label="Applications settings">
                     <div class="settings-section-header">
                         <h2>Applications</h2>
                         <p class="setting-description">Manage your developer applications and bots.</p>
@@ -1357,8 +1382,8 @@
                             <form id="app-form" class="bot-profile-form">
                                 <div class="form-group">
                                     <label for="app-name">Application Name</label>
-                                    <input type="text" id="app-name" class="form-input" maxlength="100" placeholder="My Cool Bot" required>
-                                    <p class="form-help">The name of your application, displayed to users during OAuth.</p>
+                                    <input type="text" id="app-name" class="form-input" maxlength="100" placeholder="My Cool Bot" required aria-required="true" aria-describedby="app-name-hint">
+                                    <p class="form-help" id="app-name-hint">The name of your application, displayed to users during OAuth.</p>
                                 </div>
                                 <div class="form-group">
                                     <label for="app-description">Description (optional)</label>
@@ -1369,8 +1394,8 @@
                                     <input type="text" id="app-icon-emoji" class="form-input" maxlength="2" placeholder="🤖">
                                 </div>
                                 <div class="form-group">
-                                    <label>Bot Capabilities</label>
-                                    <div class="checkbox-group" id="app-capabilities">
+                                    <label id="app-capabilities-group-label">Bot Capabilities</label>
+                                    <div class="checkbox-group" id="app-capabilities" role="group" aria-labelledby="app-capabilities-group-label">
                                         <label class="checkbox-label">
                                             <input type="checkbox" id="cap-public-bot" checked>
                                             <span>Public Bot (any server can add this bot)</span>
@@ -1389,7 +1414,7 @@
                                         </label>
                                     </div>
                                 </div>
-                                <div id="app-form-error" class="error-message"></div>
+                                <div id="app-form-error" class="error-message" role="alert" aria-live="assertive"></div>
                                 <div class="form-actions">
                                     <button type="button" class="btn btn-secondary" id="cancel-app-btn">Cancel</button>
                                     <button type="submit" class="btn btn-primary" id="save-app-btn">Save</button>
@@ -1405,17 +1430,18 @@
                             <p>Use this token to authenticate your bot with the API.</p>
                             <div class="bot-token-display" id="bot-token-display">
                                 <span id="bot-token-value">••••••••••••••••</span>
-                                <button class="btn btn-small btn-secondary" id="copy-token-btn" type="button">Copy</button>
+                                <button class="btn btn-small btn-secondary" id="copy-token-btn" type="button" aria-label="Copy bot token">Copy</button>
                                 <button class="btn btn-small btn-secondary" id="reveal-token-btn" type="button">Reveal</button>
                                 <button class="btn btn-small btn-danger" id="regenerate-token-btn" type="button">Regenerate</button>
                             </div>
+                            <p id="bot-token-onetime-hint" class="form-help onetime-hint hidden" role="status" style="margin-top:8px;"></p>
                             <p class="form-help" style="margin-top:8px;">Keep your token secret. Regenerate if it's ever compromised.</p>
                         </div>
                     </div>
                 </section>
 
                 <!-- Plexiscript Section -->
-                <section id="plexiscript-section" class="settings-section">
+                <section id="plexiscript-section" class="settings-section" aria-label="PlexiScript settings">
                   <h2><i class="ph ph-code-block"></i> Script</h2>
                   <div class="settings-card">
                     <h3>Code Editor Preferences</h3>
@@ -1447,16 +1473,16 @@
                         <option value="2">2</option><option value="4" selected>4</option><option value="8">8</option>
                       </select>
                     </div>
-                    <label class="toggle"><input type="checkbox" id="plexiscript-word-wrap"><span class="toggle-slider"></span> Word wrap</label>
-                    <label class="toggle"><input type="checkbox" id="plexiscript-minimap" checked><span class="toggle-slider"></span> Show minimap</label>
-                    <label class="toggle"><input type="checkbox" id="plexiscript-line-numbers" checked><span class="toggle-slider"></span> Show line numbers</label>
-                    <label class="toggle"><input type="checkbox" id="plexiscript-font-ligatures" checked><span class="toggle-slider"></span> Font ligatures</label>
-                    <label class="toggle"><input type="checkbox" id="plexiscript-auto-save" checked><span class="toggle-slider"></span> Auto-save</label>
+                    <label class="toggle"><input type="checkbox" role="switch" id="plexiscript-word-wrap"><span class="toggle-slider"></span> Word wrap</label>
+                    <label class="toggle"><input type="checkbox" role="switch" id="plexiscript-minimap" checked><span class="toggle-slider"></span> Show minimap</label>
+                    <label class="toggle"><input type="checkbox" role="switch" id="plexiscript-line-numbers" checked><span class="toggle-slider"></span> Show line numbers</label>
+                    <label class="toggle"><input type="checkbox" role="switch" id="plexiscript-font-ligatures" checked><span class="toggle-slider"></span> Font ligatures</label>
+                    <label class="toggle"><input type="checkbox" role="switch" id="plexiscript-auto-save" checked><span class="toggle-slider"></span> Auto-save</label>
                   </div>
                 </section>
 
                 <!-- Voice Section -->
-                <section id="voice-section" class="settings-section">
+                <section id="voice-section" class="settings-section" aria-label="Voice settings">
                     <h2>Voice Settings</h2>
                     <div class="settings-card">
                         <h3>Input Device</h3>
@@ -1481,43 +1507,43 @@
                     <div class="settings-card">
                         <h3>Audio Processing</h3>
                         <label class="toggle">
-                            <input type="checkbox" id="voice-noise-suppression" checked />
+                            <input type="checkbox" role="switch" id="voice-noise-suppression" checked />
                             <span class="toggle-slider"></span>
                             Noise Suppression
                         </label>
                         <p class="setting-description">Reduce background noise from your microphone.</p>
                         <label class="toggle settings-stack-item">
-                            <input type="checkbox" id="voice-echo-cancellation" checked />
+                            <input type="checkbox" role="switch" id="voice-echo-cancellation" checked />
                             <span class="toggle-slider"></span>
                             Echo Cancellation
                         </label>
                         <p class="setting-description">Remove echo from your audio output.</p>
                         <label class="toggle settings-stack-item">
-                            <input type="checkbox" id="voice-acoustic-defense" />
+                            <input type="checkbox" role="switch" id="voice-acoustic-defense" />
                             <span class="toggle-slider"></span>
                             Acoustic Eavesdropping Defense
                         </label>
-                        <p class="setting-description">Protect against AI keystroke eavesdropping by masking keyboard clicks in voice channels. <a href="https://api.plexichat.com/docs/end-user/acoustic-defense.md" target="_blank" rel="noopener noreferrer" class="settings-help-link">Read more</a></p>
-                        <p class="setting-tooltip" title="Injects jitter, spectral masking, VAD gating, and transient shaving to prevent AI models from deciphering keystrokes from voice audio. Imperceptible to humans during conversation.">?</p>
+                        <p class="setting-description">Protect against AI keystroke eavesdropping by masking keyboard clicks in voice channels. <a href="https://api.plexichat.com/docs/end-user/acoustic-defense.md" target="_blank" rel="noopener noreferrer" class="settings-help-link" aria-label="Read more (opens in a new tab)">Read more</a></p>
+                        <p class="setting-tooltip" tabindex="0" aria-label="More information about acoustic eavesdropping defense" title="Injects jitter, spectral masking, VAD gating, and transient shaving to prevent AI models from deciphering keystrokes from voice audio. Imperceptible to humans during conversation.">?</p>
                     </div>
                 </section>
 
                 <!-- Plexiscribe Section -->
-                <section id="plexiscribe-section" class="settings-section">
+                <section id="plexiscribe-section" class="settings-section" aria-label="PlexiScribe settings">
                   <h2><i class="ph ph-file-text"></i> Scribe</h2>
                   <div class="settings-card">
                     <h3>Document Editor Preferences</h3>
                     <p>Configure your Plexiscribe word processor defaults.</p>
                     <label class="toggle">
-                      <input type="checkbox" id="plexiscribe-dark-mode" checked>
+                      <input type="checkbox" role="switch" id="plexiscribe-dark-mode" checked>
                       <span class="toggle-slider"></span> Dark mode
                     </label>
                     <label class="toggle">
-                      <input type="checkbox" id="plexiscribe-show-ruler" checked>
+                      <input type="checkbox" role="switch" id="plexiscribe-show-ruler" checked>
                       <span class="toggle-slider"></span> Show ruler
                     </label>
                     <label class="toggle">
-                      <input type="checkbox" id="plexiscribe-spell-check" checked>
+                      <input type="checkbox" role="switch" id="plexiscribe-spell-check" checked>
                       <span class="toggle-slider"></span> Spell check
                     </label>
                     <div class="setting-field">
@@ -1551,12 +1577,13 @@
                     <div class="setting-field">
                       <label for="plexiscribe-auto-save">Auto-save interval (seconds)</label>
                       <input type="number" id="plexiscribe-auto-save" value="30" min="5" max="300">
+                      <div id="plexiscribe-auto-save-error" class="error-message" aria-live="polite"></div>
                     </div>
                   </div>
                 </section>
 
                 <!-- Whiteboard Section -->
-                <section id="whiteboard-section" class="settings-section">
+                <section id="whiteboard-section" class="settings-section" aria-label="Whiteboard settings">
                   <h2><i class="ph ph-chalkboard"></i> Board</h2>
                   <div class="settings-card">
                     <h3>Whiteboard Preferences</h3>
@@ -1573,16 +1600,17 @@
                         <option value="8">8</option><option value="12">12</option>
                       </select>
                     </div>
-                    <label class="toggle"><input type="checkbox" id="whiteboard-grid-enabled"><span class="toggle-slider"></span> Show grid</label>
+                    <label class="toggle"><input type="checkbox" role="switch" id="whiteboard-grid-enabled"><span class="toggle-slider"></span> Show grid</label>
                     <div class="setting-field">
                       <label for="whiteboard-auto-save">Auto-save interval (seconds)</label>
                       <input type="number" id="whiteboard-auto-save" value="10" min="3" max="120">
+                      <div id="whiteboard-auto-save-error" class="error-message" aria-live="polite"></div>
                     </div>
                   </div>
                 </section>
 
                 <!-- PlexiSum Section -->
-                <section id="plexisum-section" class="settings-section">
+                <section id="plexisum-section" class="settings-section" aria-label="PlexiSum settings">
                     <h2><i class="ph ph-table"></i> Sum</h2>
                     <div class="settings-card">
                         <h3>Workbook Preferences</h3>
@@ -1600,7 +1628,7 @@
                 </section>
 
                 <!-- PlexiStash Section -->
-                <section id="plexistash-section" class="settings-section">
+                <section id="plexistash-section" class="settings-section" aria-label="PlexiStash settings">
                     <h2><i class="ph ph-vault"></i> Stash</h2>
                     <div class="settings-card">
                         <h3>Stash Preferences</h3>
@@ -1617,7 +1645,7 @@
                 </section>
 
                 <!-- Connection Section -->
-                <section id="connection-section" class="settings-section">
+                <section id="connection-section" class="settings-section" aria-label="Connection settings">
                     <h2>Connection</h2>
                     <div class="settings-card">
                         <h3>Server Address</h3>
@@ -1627,7 +1655,7 @@
                                 <label for="server-address">Server URL</label>
                                 <input
                                     type="url"
-                                    id="server-address"
+                                    id="server-address" autocomplete="url"
                                     placeholder="http://localhost:8000"
                                 />
                             </div>
@@ -1662,7 +1690,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2>Delete Account</h2>
-                    <button class="close-btn" data-close><i class="ph ph-x"></i></button>
+                    <button class="close-btn" data-close aria-label="Close delete account dialog"><i class="ph ph-x"></i></button>
                 </div>
                 <div class="modal-body">
                     <div class="alert alert-danger">
@@ -1698,7 +1726,7 @@
                             <input
                                 type="password"
                                 id="delete-password"
-                                required
+                                required aria-required="true"
                                 autocomplete="current-password"
                             />
                         </div>
@@ -1708,7 +1736,7 @@
                             >
                             <input
                                 type="text"
-                                id="delete-2fa-code"
+                                id="delete-2fa-code" autocomplete="one-time-code"
                                 maxlength="8"
                                 placeholder="000000"
                             />
@@ -1716,6 +1744,8 @@
                         <div
                             class="error-message"
                             id="delete-account-error"
+                            role="alert"
+                            aria-live="assertive"
                         ></div>
                         <div class="modal-actions">
                             <button
@@ -1740,7 +1770,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2>Request Data Export</h2>
-                    <button class="close-btn" data-close><i class="ph ph-x"></i></button>
+                    <button class="close-btn" data-close aria-label="Close data export dialog"><i class="ph ph-x"></i></button>
                 </div>
                 <div class="modal-body">
                     <div class="alert alert-info">
@@ -1780,7 +1810,7 @@
                             <input
                                 type="password"
                                 id="data-export-password"
-                                required
+                                required aria-required="true"
                                 autocomplete="current-password"
                                 placeholder="Confirm your password to continue"
                             />
@@ -1812,16 +1842,16 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2 id="edit-modal-title">Edit</h2>
-                    <button class="close-btn" data-close><i class="ph ph-x"></i></button>
+                    <button class="close-btn" data-close aria-label="Close edit dialog"><i class="ph ph-x"></i></button>
                 </div>
                 <form id="edit-form">
                     <div class="form-group">
-                        <label id="edit-label">Value</label>
-                        <input type="text" id="edit-input" required />
+                        <label id="edit-label" for="edit-input">Value</label>
+                        <input type="text" id="edit-input" required aria-required="true" />
                     </div>
                     <div class="form-group hidden" id="password-confirm-group">
                         <label for="current-password">Current Password</label>
-                        <input type="password" id="current-password" />
+                        <input type="password" id="current-password" autocomplete="current-password" />
                     </div>
                     <div class="error-message" id="edit-error"></div>
                     <div class="modal-actions">
@@ -1859,4 +1889,3 @@
         <script src="/js/settings-page.js"></script>
     </body>
 </html>
-

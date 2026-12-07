@@ -18,6 +18,11 @@
     justify-content: space-between;
     gap: var(--space-lg);
     border-bottom: 1px solid var(--border);
+
+    /* Sticky token ink sits over an 88% glass wash. Keep an opaque token
+       fill first so the ink keeps its contrast when the blur is unsupported
+       or stripped in forced-colors; the glass still wins where supported. */
+    background: var(--bg-secondary);
     background: color-mix(in srgb, var(--bg-secondary) 88%, transparent);
     position: sticky;
     top: 0;
@@ -76,7 +81,7 @@
 }
 
 .plexisuite-breadcrumb-link:hover {
-    color: var(--accent);
+    color: var(--accent-ink);
     background: var(--accent-soft);
 }
 
@@ -112,7 +117,7 @@
 .plexisuite-eyebrow,
 .plexisuite-kicker {
     margin: 0 0 3px;
-    color: var(--accent);
+    color: var(--accent-ink);
     font-size: var(--text-sm);
     font-weight: 600;
 }
@@ -164,7 +169,7 @@
     padding: 12px;
     border-radius: var(--radius-lg);
     background: var(--accent-soft);
-    color: var(--accent);
+    color: var(--accent-ink);
     font-size: 1.875rem;
 }
 
@@ -211,6 +216,16 @@
 .plexisuite-search:focus-within {
     border-color: var(--accent);
     box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* The search input is a real, labelled <input>. Its base rule strips the
+   outline at (0,1,1) - a class plus a type selector, higher than the global
+   :focus-visible (0,1,0) in base/reset.css - and launcher.css loads after
+   reset.css, so keyboard focus on the input itself had no token-based ring
+   (only a soft --accent-soft tint on the wrapper's :focus-within). Restore the
+   documented indicator without restyling the input's resting appearance. */
+.plexisuite-search input:focus-visible {
+    box-shadow: var(--focus-ring);
 }
 
 .plexisuite-section {
@@ -353,6 +368,11 @@
 }
 
 /* Open-in-new-tab affordance shared by every launcher card flavour. */
+
+/* The open-in-new-tab anchor is a focusable launcher control. Its hover /
+   focus-visible ink and border used to switch instantly while the sibling
+   card controls tween the same colours with --transition. Reduced motion
+   cancels this tween in the shared guard below. */
 .plexisuite-open-tab {
     display: inline-flex;
     align-items: center;
@@ -367,6 +387,7 @@
     background: color-mix(in srgb, var(--bg-primary) 76%, transparent);
     color: var(--text-muted);
     text-decoration: none;
+    transition: border-color var(--transition), color var(--transition);
 }
 
 .plexisuite-open-tab:hover,
@@ -384,19 +405,34 @@
 }
 
 .plexisuite-card-main:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--suite-focus-ring-size) solid var(--accent);
     outline-offset: -2px;
     border-radius: var(--radius-lg);
 }
 
 .plexisuite-app-card:hover,
-.plexisuite-recent-card:hover,
-.plexisuite-app-card:focus-visible,
-.plexisuite-recent-card:focus-within {
+.plexisuite-recent-card:hover {
     transform: translateY(-2px);
     border-color: rgb(var(--accent-rgb), 0.5);
     background: var(--surface-hover);
     box-shadow: var(--shadow-xs);
+    outline: none;
+}
+
+/* UI-191: app/recent cards are focusable buttons (a recent card can also hold
+   a focusable control). Their keyboard ring used to share the hover rule's
+   --shadow-xs elevation token - a weak indicator next to the sibling launcher
+   controls that use --focus-ring. Keep the card's hover/resting appearance,
+   but draw the keyboard ring with the shared token. box-shadow is
+   layout-neutral, and forced-colors still supplies the global !important
+   CanvasText :focus-visible outline once shadows are stripped. */
+.plexisuite-app-card:focus-visible,
+.plexisuite-recent-card:focus-visible,
+.plexisuite-recent-card:focus-within {
+    transform: translateY(-2px);
+    border-color: rgb(var(--accent-rgb), 0.5);
+    background: var(--surface-hover);
+    box-shadow: var(--focus-ring);
     outline: none;
 }
 
@@ -526,7 +562,7 @@
     border-radius: 999px;
     font-size: var(--text-xs);
     font-weight: 600;
-    color: var(--accent);
+    color: var(--accent-ink);
     background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
@@ -721,12 +757,19 @@
 .plexisuite-view-toggle-btn.is-active {
     background: var(--accent);
     color: #0b0f19;
+
+    /* WCAG 1.4.1 - the selected view-mode chip was marked only by its accent
+       fill and dark ink. Both buttons keep the same label ("Grid" / "List")
+       whether selected or not, so without colour perception the active mode
+       was invisible. Inset a short bottom edge as a shape cue that survives
+       greyscale; every original colour token is left untouched. */
+    box-shadow: inset 0 -2px 0 currentcolor;
 }
 
 .plexisuite-card-thumb {
     position: relative;
     width: 100%;
-    aspect-ratio: 16 / 9;
+    aspect-ratio: var(--aspect-video);
     overflow: hidden;
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     background: color-mix(in srgb, var(--bg-secondary) 40%, var(--border));
@@ -1138,19 +1181,23 @@ mark.plexisuite-search-match {
     letter-spacing: 0.02em;
 }
 
+/* These status pills carry 12px bold text, so their inks must clear AA on the
+   tinted wash. The old bright hex inks sat at 1.77-2.46:1 on the light theme;
+   bind both the ink and its wash to the semantic tokens, which keep the bright
+   values on dark themes and deepen them on light. */
 .plexisuite-status-badge.is-success {
-    color: #34d399;
-    background: rgb(52 211 153 / 0.12);
+    color: var(--success);
+    background: color-mix(in srgb, var(--success) 12%, transparent);
 }
 
 .plexisuite-status-badge.is-warning {
-    color: #f59e0b;
-    background: rgb(245 158 11 / 0.12);
+    color: var(--warning);
+    background: color-mix(in srgb, var(--warning) 12%, transparent);
 }
 
 .plexisuite-status-badge.is-danger {
-    color: #f87171;
-    background: rgb(248 113 113 / 0.12);
+    color: var(--error);
+    background: color-mix(in srgb, var(--error) 12%, transparent);
 }
 
 .plexisuite-status-badge.is-muted {
@@ -1167,13 +1214,13 @@ mark.plexisuite-search-match {
 
 .plexisuite-status-badge.is-indexed,
 .plexisuite-status-badge.is-calculated {
-    color: #34d399;
-    background: rgb(52 211 153 / 0.12);
+    color: var(--success);
+    background: color-mix(in srgb, var(--success) 12%, transparent);
 }
 
 .plexisuite-status-badge.is-building {
-    color: #f59e0b;
-    background: rgb(245 158 11 / 0.12);
+    color: var(--warning);
+    background: color-mix(in srgb, var(--warning) 12%, transparent);
 }
 
 .plexisuite-artifact-meta time {
@@ -1357,7 +1404,8 @@ mark.plexisuite-search-match {
     .plexisuite-recent-card,
     .plexisuite-app-arrow,
     .plexisuite-card-main,
-    .plexisuite-feed-card {
+    .plexisuite-feed-card,
+    .plexisuite-open-tab {
         transition: none;
     }
 }
@@ -1559,7 +1607,7 @@ mark.plexisuite-search-match {
     background: var(--bg-secondary, var(--bg-primary));
 }
 
-.plexisuite-local-drafts h4 {
+.plexisuite-local-drafts h3 {
     margin: 0 0 var(--space-sm);
     font-size: var(--text-sm);
     font-weight: 600;
@@ -1652,6 +1700,14 @@ mark.plexisuite-search-match {
     background: var(--surface-hover);
     outline: none;
     transform: translateY(-1px);
+}
+
+/* Quick-jump cards are real <button>s. The rule above strips the outline at
+   (0,2,0) - higher than the global :focus-visible (0,1,0) in base/reset.css -
+   and supplied only a border/background tint, so keyboard focus had no ring.
+   Restore the documented token-based indicator without restyling the card. */
+.plexisuite-jump-card:focus-visible {
+    box-shadow: var(--focus-ring);
 }
 
 .plexisuite-jump-icon {
@@ -1748,5 +1804,55 @@ mark.plexisuite-search-match {
 @media (width <= 480px) {
     .plexisuite-jump-grid {
         grid-template-columns: 1fr;
+    }
+}
+
+/* ----- Disabled launcher cards ----------------------------------------
+   Unavailable apps render these cards as real <button disabled> elements
+   (app-cards.js / home-view.js), but the base card rule sets an explicit
+   surface, ink and `cursor: pointer`. With no :disabled style the card
+   looked like an enabled, clickable one and even kept the hover lift.
+   Give the disabled state a token-backed muted surface, muted ink, a dashed
+   edge and a not-allowed cursor, then neutralise the hover affordance at
+   higher specificity. Enabled cards are untouched. */
+.plexisuite-app-card:disabled,
+.plexisuite-recent-card:disabled,
+.plexisuite-jump-card:disabled {
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    border-style: dashed;
+    border-color: var(--border-strong);
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+}
+
+.plexisuite-app-card:disabled:hover,
+.plexisuite-recent-card:disabled:hover,
+.plexisuite-jump-card:disabled:hover {
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    border-color: var(--border-strong);
+    transform: none;
+    box-shadow: none;
+}
+
+.plexisuite-app-card:disabled:hover .plexisuite-app-arrow {
+    color: var(--text-muted);
+    transform: none;
+}
+
+/* ----- Forced-colors: keep the selected view-mode filter distinguishable ---
+   `.is-active` marks the chosen Grid/List view with an author `--accent` fill,
+   a hard-coded ink and an inset box-shadow bar. forced-colors collapses author
+   colours onto the system Canvas/CanvasText pair and forces box-shadow to none,
+   so both buttons render identically and the selection disappears. Redraw the
+   selected chip with the Highlight / HighlightText system pair plus a CanvasText
+   edge; the normal theme and its inset bar are left untouched. */
+@media (forced-colors: active) {
+    .plexisuite-view-toggle-btn.is-active {
+        background: Highlight;
+        color: HighlightText;
+        border: 2px solid CanvasText;
     }
 }

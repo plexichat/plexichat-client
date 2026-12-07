@@ -41,14 +41,14 @@ test('focus is trapped inside a share dialog with a permission matrix', () => {
     let escaped = 0;
     const detach = attachFocusTrap(dialog, { onEscape: () => { escaped += 1; } });
     focusFirst(dialog);
-    assert.equal(document.activeElement, close, 'focus starts on the first control');
+    assert.ok(document.activeElement === close, 'focus starts on the first control');
 
     const focusables = dialog.querySelectorAll('input:not([disabled]), button:not([disabled])');
     focusables[focusables.length - 1].focus();
     key(dialog, 'Tab');
-    assert.equal(document.activeElement, close, 'Tab from last wraps to first');
+    assert.ok(document.activeElement === close, 'Tab from last wraps to first');
     key(dialog, 'Tab', { shiftKey: true });
-    assert.equal(document.activeElement, focusables[focusables.length - 1], 'Shift+Tab wraps to last');
+    assert.ok(document.activeElement === focusables[focusables.length - 1], 'Shift+Tab wraps to last');
     key(dialog, 'Escape');
     assert.equal(escaped, 1);
     detach();
@@ -65,4 +65,19 @@ test('workspace share panel is modal, focus-trapped and restores focus', () => {
     assert.match(source, /attachFocusTrap\(panel, \{ onEscape: closeSharePanel \}\)/);
     assert.match(source, /previouslyFocused\.focus\?\.\(\)/);
     assert.match(source, /focusFirst\(panel\)/);
+});
+
+test('version compare dialog moves focus into itself on open', () => {
+    const source = fs.readFileSync(
+        new URL('../../src/js/suite/apps/plexistash/workspace.js', import.meta.url),
+        'utf8',
+    );
+    const start = source.indexOf('function showVersionCompare(');
+    const end = source.indexOf('async function restoreVersion(');
+    assert.ok(start !== -1 && end > start, 'showVersionCompare source located');
+    const body = source.slice(start, end);
+    assert.match(body, /panel\.setAttribute\('role', 'dialog'\)/);
+    assert.match(body, /panel\.setAttribute\('aria-modal', 'true'\)/);
+    assert.match(body, /attachFocusTrap\(panel\)/);
+    assert.match(body, /focusFirst\(panel\)/, 'focus moves into the compare dialog on open');
 });

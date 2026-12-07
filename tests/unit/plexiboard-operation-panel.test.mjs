@@ -114,10 +114,12 @@ test('snapshot progress renders and updates in place', () => {
     const root = renderSnapshotProgress(advanceSnapshotProgress(createSnapshotProgress()));
     assert.equal(root.querySelectorAll('.plexiboard-snapshot-stage').length, 5);
     assert.equal(root.querySelector('[role="progressbar"]').getAttribute('aria-valuenow'), '20');
+    assert.equal(root.querySelector('[role="progressbar"]').getAttribute('aria-valuetext'), '20%');
     let progress = createSnapshotProgress();
     for (let i = 0; i < 3; i += 1) progress = advanceSnapshotProgress(progress);
     updateSnapshotProgress(root, progress);
     assert.equal(root.dataset.status, 'syncing');
     assert.equal(root.querySelector('[role="progressbar"]').getAttribute('aria-valuenow'), '60');
+    assert.equal(root.querySelector('[role="progressbar"]').getAttribute('aria-valuetext'), '60%');
     assert.equal(root.querySelector('.plexiboard-snapshot-stage.is-done').dataset.stage, 'capture');
 });

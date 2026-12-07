@@ -86,6 +86,9 @@ export function renderConnectionIndicator(state = 'offline') {
     badge.dataset.connection = normalized;
     badge.setAttribute('role', 'status');
     badge.setAttribute('aria-live', 'polite');
+    // The badge composes an icon and a text label. Announce the whole label
+    // as one coherent state instead of a partial fragment (WCAG 4.1.3).
+    badge.setAttribute('aria-atomic', 'true');
     badge.append(icon(CONNECTION_ICONS[normalized], 'plexiboard-connection-icon'));
     badge.appendChild(document.createTextNode(` ${CONNECTION_LABELS[normalized]}`));
     return badge;
@@ -97,9 +100,16 @@ export function updateConnectionState(root, state) {
     if (!badge) return;
     const normalized = normalizeConnection(state);
     badge.dataset.connection = normalized;
+    // Badges mounted by other surfaces must keep the same atomic guarantee;
+    // the polite level and the painted copy are unchanged.
+    if (badge.getAttribute?.('aria-atomic') !== 'true') badge.setAttribute('aria-atomic', 'true');
     const iconNode = badge.querySelector('i');
     if (iconNode) iconNode.className = `ph ph-${CONNECTION_ICONS[normalized]} plexiboard-connection-icon`;
-    badge.lastChild.textContent = ` ${CONNECTION_LABELS[normalized]}`;
+    const lastChild = badge.lastChild;
+    const label = ` ${CONNECTION_LABELS[normalized]}`;
+    // Presence heartbeats call this with the same state repeatedly; rewriting
+    // identical text would re-announce the polite badge. Gate on a real change.
+    if (lastChild && lastChild.textContent !== label) lastChild.textContent = label;
 }
 
 /**

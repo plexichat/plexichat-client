@@ -7,7 +7,7 @@
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <link rel="apple-touch-icon" href="/favicon.svg" />
         <link rel="preload" href="/fonts/inter/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
-        <script src="/config.js?v=1.0.0a147"></script>
+        <script src="/config.js?v=1.0.0a150"></script>
         <script src="/js/theme-init.js"></script>
         <link rel="stylesheet" href="/css/entry-main.css" />
         <script src="/js/suite-hash-capture.js"></script>
@@ -24,11 +24,12 @@
         <div class="app-container">
             <!-- Server Sidebar -->
             <aside class="server-sidebar" aria-label="Servers">
-                <div class="server-list" id="server-list" aria-live="polite">
+                <div class="server-list" id="server-list" aria-live="polite" tabindex="0" role="region" aria-label="Servers">
                     <div
                         class="server-item home active"
                         data-server="home"
                         title="Home - Direct Messages & Friends"
+                        aria-label="Home - Direct Messages & Friends"
                     >
                         <i class="ph ph-house"></i>
                     </div>
@@ -49,6 +50,7 @@
                     class="server-item add-server"
                     id="add-server-btn"
                     title="Create or Join a Server"
+                    aria-label="Add a server"
                 >
                     <i class="ph ph-plus"></i>
                 </div>
@@ -63,6 +65,7 @@
                         id="sidebar-toggle-btn"
                         title="Collapse sidebar"
                         aria-label="Collapse sidebar"
+                        aria-expanded="true"
                     >
                         <i class="ph ph-caret-left"></i>
                     </button>
@@ -81,7 +84,8 @@
                         <i class="ph ph-caret-down"></i>
                     </button>
                 </div>
-                <div class="channel-list" id="channel-list" aria-live="polite"></div>
+                <div class="channel-shortcuts" id="channel-shortcuts" role="region" aria-label="Channel shortcuts"></div>
+                <div class="channel-list" id="channel-list" aria-live="polite" tabindex="0" role="region" aria-label="Channels"></div>
                 <div class="user-panel" id="user-panel">
                     <div class="user-avatar-wrapper">
                         <div
@@ -114,6 +118,7 @@
                             id="mic-btn"
                             title="Mute microphone"
                             aria-label="Mute microphone"
+                            aria-pressed="false"
                         >
                             <i class="ph ph-microphone"></i>
                         </button>
@@ -122,6 +127,7 @@
                             id="deafen-btn"
                             title="Deafen"
                             aria-label="Deafen"
+                            aria-pressed="false"
                         >
                             <i class="ph ph-headphones"></i>
                         </button>
@@ -153,6 +159,9 @@
                         <button class="user-tools-item" id="bookmarks-btn" role="menuitem">
                             <i class="ph ph-bookmark"></i> Bookmarks
                         </button>
+                        <button class="user-tools-item" id="reminders-btn" role="menuitem">
+                            <i class="ph ph-alarm"></i> Reminders
+                        </button>
                         <button class="user-tools-item" id="scheduled-btn" role="menuitem">
                             <i class="ph ph-clock"></i> Scheduled Messages
                         </button>
@@ -161,7 +170,7 @@
             </aside>
 
             <!-- Main Content -->
-            <main class="main-content" id="main-content" aria-hidden="false">
+            <main class="main-content" id="main-content" aria-hidden="false" tabindex="-1">
                 <div class="content-header" id="content-header">
                     <button
                         class="mobile-menu-btn"
@@ -169,11 +178,12 @@
                         type="button"
                         title="Open navigation"
                         aria-label="Open navigation"
+                        aria-expanded="false"
                     >
                         <i class="ph ph-list"></i>
                     </button>
                     <div class="content-header-title">
-                        <h3 id="content-title">Welcome</h3>
+                        <h1 id="content-title">Welcome</h1>
                         <p id="content-subtitle" class="content-subtitle">
                             Jump back into your conversations or create
                             something new.
@@ -218,6 +228,7 @@
                             type="button"
                             title="Show members"
                             aria-label="Show members list"
+                            aria-expanded="false"
                         >
                             <i class="ph ph-users"></i>
                         </button>
@@ -233,6 +244,8 @@
                                 <span
                                     id="notification-badge"
                                     class="notification-badge hidden"
+                                    role="img"
+                                    aria-label="0 unread notifications"
                                     >0</span
                                 >
                             </button>
@@ -241,7 +254,7 @@
                                 class="notification-dropdown hidden"
                             >
                                 <div class="notification-header">
-                                    <h4>Notifications</h4>
+                                    <h2>Notifications</h2>
                                     <button
                                         id="mark-all-read-btn"
                                         class="text-btn"
@@ -252,6 +265,9 @@
                                 <div
                                     id="notification-list"
                                     class="notification-list"
+                                    role="region"
+                                    aria-label="Notifications"
+                                    tabindex="0"
                                     aria-live="polite"
                                 ></div>
                             </div>
@@ -259,9 +275,9 @@
                     </div>
                 </div>
                 <div class="messages-container" id="messages-container">
-                    <section class="welcome-screen" id="welcome-screen">
+                    <section class="welcome-screen" id="welcome-screen" aria-label="Welcome to Plexichat">
                         <div class="welcome-logo">
-                            <img src="/favicon.svg" alt="Plexichat" />
+                            <img src="/favicon.svg" alt="" />
                         </div>
                         <h2>Welcome to Plexichat</h2>
                         <p>
@@ -314,8 +330,9 @@
                         <div class="composer">
                             <textarea
                                 id="message-input"
+                                aria-label="Message"
                                 class="composer-input"
-                                placeholder="Type a message..."
+                                placeholder="Type a message... (Enter to send, Shift+Enter for a new line)"
                                 rows="1"
                                 autocomplete="off"
                             ></textarea>
@@ -334,7 +351,10 @@
                                         class="icon-btn emoji-trigger-btn"
                                         id="emoji-trigger-btn"
                                         title="Emojis"
-                                     aria-label="Emojis">
+                                     aria-label="Emojis"
+                                     aria-haspopup="dialog"
+                                     aria-expanded="false"
+                                     aria-controls="emoji-picker">
                                         <i class="ph ph-smiley"></i>
                                     </button>
                                     <button
@@ -342,7 +362,10 @@
                                         class="icon-btn sticker-trigger-btn"
                                         id="sticker-trigger-btn"
                                         title="Stickers"
-                                     aria-label="Stickers">
+                                     aria-label="Stickers"
+                                     aria-haspopup="dialog"
+                                     aria-expanded="false"
+                                     aria-controls="sticker-picker">
                                         <i class="ph ph-sticker"></i>
                                     </button>
                                     <span class="composer-divider"></span>
@@ -368,8 +391,8 @@
             <!-- PlexiSuite universal home and standalone app surfaces. The chat
                  DOM remains mounted so realtime state and legacy editor adapters
                  continue working while a suite app is active. -->
-            <section class="plexisuite-shell hidden" id="plexisuite-shell" aria-label="PlexiSuite" aria-hidden="true">
-                <header class="plexisuite-header">
+            <section class="plexisuite-shell hidden" id="plexisuite-shell" aria-label="PlexiSuite">
+                <header class="plexisuite-header" aria-label="PlexiSuite launcher">
                     <div class="plexisuite-brand">
                         <div class="plexisuite-brand-mark" aria-hidden="true"><img src="/favicon.svg" alt="" class="plexisuite-brand-img"></div>
                         <div>
@@ -386,7 +409,7 @@
                         </ol>
                     </nav>
                     <div class="plexisuite-header-actions">
-                        <button class="icon-btn" id="plexisuite-switcher-btn" type="button" title="Switch PlexiSuite app" aria-label="Switch PlexiSuite app" aria-controls="plexisuite-switcher" aria-expanded="false">
+                        <button class="icon-btn" id="plexisuite-switcher-btn" type="button" title="Switch PlexiSuite app" aria-label="Switch PlexiSuite app" aria-controls="plexisuite-switcher" aria-haspopup="menu" aria-expanded="false">
                             <i class="ph ph-list"></i>
                         </button>
                     </div>
@@ -395,7 +418,7 @@
                 <div class="plexisuite-content" id="plexisuite-content">
                     <div class="plexisuite-hero" id="plexisuite-hero"></div>
                     <div class="plexisuite-toolbar">
-                        <label class="plexisuite-search">
+                        <label class="plexisuite-search" role="search" aria-label="Search your PlexiSuite">
                             <i class="ph ph-magnifying-glass"></i>
                             <input id="plexisuite-search" type="search" placeholder="Search your PlexiSuite" aria-label="Search your PlexiSuite" />
                         </label>
@@ -472,6 +495,14 @@
                             placeholder="Search title or summary"
                             aria-label="Search artifacts"
                         />
+                        <button
+                            type="button"
+                            id="artifacts-search-clear"
+                            class="icon-btn artifacts-search-clear"
+                            aria-label="Clear artifact search"
+                            title="Clear search"
+                            hidden
+                        >&times;</button>
                     </div>
 
                     <div class="artifacts-filter-row">
@@ -484,10 +515,10 @@
                     </div>
                 </div>
 
-                <div class="artifacts-list" id="artifacts-list" aria-live="polite"></div>
+                <div class="artifacts-list" id="artifacts-list" role="tabpanel" aria-labelledby="artifacts-tab-all" aria-live="polite"></div>
             </aside>
 
-            <aside class="members-sidebar hidden" id="members-sidebar" aria-label="Members">
+            <aside class="members-sidebar hidden" id="members-sidebar" aria-label="Members" tabindex="0">
                 <div class="members-header">
                     <h3>Members</h3>
                     <span class="members-subtitle" id="members-sidebar-subtitle"
@@ -551,9 +582,13 @@
                         ></div>
                     </div>
                     <div class="profile-info">
-                        <h3 id="profile-username" class="profile-username">
+                        <h2 id="profile-username" class="profile-username">
                             Loading...
-                        </h3>
+                        </h2>
+                        <span
+                            id="profile-pronouns"
+                            class="profile-pronouns hidden"
+                        ></span>
                         <span
                             id="profile-user-id"
                             class="profile-user-id"
@@ -574,6 +609,14 @@
                         </div>
                     </div>
                     <div id="profile-actions" class="profile-actions"></div>
+                    <!-- Private note about this user, visible only to the
+                         signed-in author. Rendered/wired by
+                         friends/profile/private-note.js; hidden for self. -->
+                    <div
+                        id="profile-private-note-section"
+                        class="profile-private-note hidden"
+                        hidden
+                    ></div>
                 </div>
             </div>
         </div>
@@ -592,11 +635,11 @@
                         existing one with an invite code.
                     </p>
                     <div class="add-server-options mt-lg">
-                        <div class="template-card" id="create-server-option">
+                        <div class="template-card" id="create-server-option" role="button" tabindex="0" aria-label="Create my own server">
                             <div class="template-icon"><i class="ph ph-plus-circle"></i></div>
                             <div class="template-name">Create My Own</div>
                         </div>
-                        <div class="template-card" id="join-server-option">
+                        <div class="template-card" id="join-server-option" role="button" tabindex="0" aria-label="Join a server">
                             <div class="template-icon"><i class="ph ph-link"></i></div>
                             <div class="template-name">Join a Server</div>
                         </div>
@@ -637,8 +680,8 @@
                         ></textarea>
                     </div>
                     <div class="form-group">
-                        <label>Choose a Template</label>
-                        <div class="server-templates">
+                        <label id="server-template-group-label">Choose a Template</label>
+                        <div class="server-templates" role="radiogroup" aria-labelledby="server-template-group-label">
                             <label class="template-option">
                                 <input
                                     type="radio"
@@ -731,8 +774,10 @@
                             class="form-input"
                             placeholder="e.g. hT4kLp9"
                             required
+                            aria-required="true"
+                            aria-describedby="invite-code-hint"
                         />
-                        <p class="form-help">
+                        <p id="invite-code-hint" class="form-help">
                             Invites look like <code>hT4kLp9</code> or
                             <code>https://plexichat.app/invite/hT4kLp9</code>
                         </p>
@@ -799,16 +844,16 @@
                         />
                     </div>
                     <div class="form-group">
-                        <label for="channel-slowmode"
-                            >Slowmode (seconds, optional)</label
-                        >
+                        <label for="channel-slowmode">Slowmode</label>
+                        <select id="channel-slowmode" class="form-input"></select>
                         <input
                             type="number"
-                            id="channel-slowmode"
-                            class="form-input"
-                            placeholder="0"
+                            id="channel-slowmode-custom"
+                            class="form-input hidden"
+                            placeholder="Seconds (0-21600)"
                             min="0"
                             max="21600"
+                            inputmode="numeric"
                         />
                     </div>
                     <div class="form-group" id="channel-receipts-group">
@@ -868,8 +913,10 @@
                             class="form-input"
                             placeholder="Enter User ID or Username"
                             required
+                            aria-required="true"
+                            aria-describedby="friend-identifier-hint"
                         />
-                        <p class="form-help">
+                        <p id="friend-identifier-hint" class="form-help">
                             Enter a 64-bit Snowflake ID or a unique username.
                         </p>
                     </div>
@@ -902,12 +949,12 @@
                     <p class="form-help">Scan a friend's QR code to add them.</p>
                     <div class="qr-scanner-container">
                         <div id="qr-scanner-preview" class="qr-scanner-preview">
-                            <video id="qr-scanner-video" autoplay playsinline muted></video>
+                            <video id="qr-scanner-video" autoplay playsinline muted aria-label="QR code scanner camera preview"></video>
                             <div class="qr-scanner-overlay">
                                 <div class="qr-scanner-frame"></div>
                             </div>
                         </div>
-                        <div id="qr-scanner-status" class="qr-scanner-status">
+                        <div id="qr-scanner-status" class="qr-scanner-status" role="status" aria-live="polite" aria-atomic="true">
                             <span class="status-text">Click to start camera</span>
                         </div>
                         <div class="qr-scanner-actions">
@@ -918,7 +965,7 @@
                                 Stop Scanner
                             </button>
                         </div>
-                        <div class="error-message" id="qr-scanner-error"></div>
+                        <div class="error-message" id="qr-scanner-error" role="alert" aria-live="assertive"></div>
                     </div>
                 </div>
                 <!-- My QR Code tab -->
@@ -942,7 +989,7 @@
                 </div>
                 <div class="modal-body">
                     <div class="form-group">
-                        <label>Invite Link</label>
+                        <label for="invite-link">Invite Link</label>
                         <div class="copy-input-group">
                             <input
                                 type="text"
@@ -953,6 +1000,7 @@
                             <button
                                 class="btn btn-primary"
                                 id="copy-invite-btn"
+                                aria-label="Copy invite link"
                             >
                                 Copy
                             </button>
@@ -997,7 +1045,13 @@
                     <button class="icon-btn" data-close aria-label="Close"><i class="ph ph-x"></i></button>
                 </div>
                 <div class="modal-body">
-                    <div id="readers-list-content" class="readers-list">
+                    <div
+                        id="readers-list-content"
+                        class="readers-list"
+                        tabindex="0"
+                        role="region"
+                        aria-label="Message readers"
+                    >
                         <!-- Readers populated dynamically -->
                     </div>
                 </div>
@@ -1029,7 +1083,7 @@
                             id="poll-question"
                             class="form-input"
                             placeholder="What is your question?"
-                            required
+                            required aria-required="true"
                             maxlength="255"
                         />
                     </div>
@@ -1079,7 +1133,7 @@
                             <span>Allow multiple choice</span>
                         </label>
                     </div>
-                    <div id="create-poll-error" class="error-message"></div>
+                    <div id="create-poll-error" class="error-message" role="alert" aria-live="assertive"></div>
                     <div class="modal-actions">
                         <button
                             type="button"
@@ -1122,12 +1176,13 @@
             role="dialog"
             aria-modal="true"
             aria-live="polite"
-            aria-labelledby="shutdown-message"
+            aria-labelledby="shutdown-title"
+            aria-label="Server Notice"
         >
             <div class="modal-overlay"></div>
             <div class="modal-content">
                 <div class="modal-header">
-                    <h2>Server Notice</h2>
+                    <h2 id="shutdown-title">Server Notice</h2>
                 </div>
                 <div class="modal-body">
                     <p id="shutdown-message">
@@ -1141,6 +1196,14 @@
         <!-- Emoji Picker -->
         <div id="emoji-picker" class="emoji-picker hidden">
             <div id="emoji-grid" class="emoji-grid"></div>
+        </div>
+
+        <!-- Sticker Picker: declared statically so #sticker-trigger-btn's
+             aria-controls resolves from first paint. The startup lazy-stub's
+             init() is a no-op until the real picker module loads on first
+             open, which previously left the reference dangling. -->
+        <div id="sticker-picker" class="emoji-picker hidden">
+            <div id="sticker-grid" class="emoji-grid"></div>
         </div>
 
         <!-- Config Data (static build: populated from localStorage and window globals) -->
@@ -1253,4 +1316,3 @@
 
     </body>
 </html>
-

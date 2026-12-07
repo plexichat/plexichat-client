@@ -112,7 +112,7 @@ test('palette opens grouped, renders hints, navigates, runs and restores focus',
     palette.open();
     assert.equal(palette.isOpen(), true);
     assert.equal(root.classList.contains('is-hidden'), false);
-    assert.equal(window.document.activeElement, root.querySelector('.pcx-palette-input'));
+    assert.ok(window.document.activeElement === root.querySelector('.pcx-palette-input'));
 
     assert.deepEqual(
         Array.from(root.querySelectorAll('.pcx-palette-group-label')).map((el) => el.textContent),
@@ -130,7 +130,7 @@ test('palette opens grouped, renders hints, navigates, runs and restores focus',
     input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     assert.deepEqual(runs, ['view.members']);
     assert.equal(palette.isOpen(), false);
-    assert.equal(window.document.activeElement, trigger);
+    assert.ok(window.document.activeElement === trigger);
     assert.equal(palette.getUsage()['view.members'].count, 1);
     palette.destroy();
 });
@@ -167,4 +167,44 @@ test('subcommands drill in with breadcrumbs; Escape goes back before closing', (
     input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     assert.equal(palette.isOpen(), false);
     palette.destroy();
+});
+
+test('active option change scrolls the palette row into view (block: nearest)', () => {
+    const root = window.document.createElement('div');
+    window.document.body.appendChild(root);
+    const palette = createCommandPalette({
+        root,
+        doc: window.document,
+        commands: COMMANDS,
+        onRun: () => {},
+        now: () => 1000,
+    });
+    palette.open();
+    const input = root.querySelector('.pcx-palette-input');
+    input.focus();
+    const firstId = input.getAttribute('aria-activedescendant');
+    assert.ok(firstId, 'the palette opens with an active descendant');
+
+    const calls = [];
+    const proto = window.Element.prototype;
+    const original = proto.scrollIntoView;
+    proto.scrollIntoView = function (arg) { calls.push({ node: this, arg }); };
+    try {
+        input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+        assert.equal(calls.length, 1, 'one scroll-into-view call on active change');
+        assert.deepEqual(calls[0].arg, { block: 'nearest' });
+        assert.equal(calls[0].node.id, input.getAttribute('aria-activedescendant'),
+            'the scrolled node is the new active option');
+        assert.notEqual(calls[0].node.id, firstId);
+        assert.ok(window.document.activeElement === input, 'focus stays in the palette input');
+
+        calls.length = 0;
+        input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+        assert.equal(calls.length, 1);
+        assert.equal(calls[0].node.id, firstId, 'wrap-around restores the first option');
+        assert.equal(input.getAttribute('aria-activedescendant'), firstId);
+    } finally {
+        proto.scrollIntoView = original;
+        palette.destroy();
+    }
 });

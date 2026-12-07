@@ -6,6 +6,24 @@
 import { currentPasskeys, setCurrentPasskeys } from '../state.js';
 import { settingsEscapeHtml, settingsEscapeAttribute, base64urlToBuffer, bufferToBase64url } from '../utils.js';
 import { PlexiAPI } from '../../api.js';
+import { flagFieldError, clearFieldError } from '../../app/form-field-errors.js';
+import { getDateTimeFormatter } from '../../ui/format.js';
+
+// Passkey rows format created_at with a bare Date#toLocaleDateString(), which
+// allocates a fresh Intl.DateTimeFormat per row, per render. The label is a pure
+// function of the instant plus the runtime locale, so reuse the shared bounded
+// formatter cache. Only the immutable formatter is shared: each row's own
+// timestamp is still passed to .format(), so no row can show another's date.
+const PASSKEY_DATE_FORMAT_KIND = 'settings-passkey-created-date';
+// ECMA-402 ToDateTimeOptions("date"): a bare toLocaleDateString() fills in
+// these three fields as "numeric", keeping output byte-identical in every locale.
+const PASSKEY_DATE_FORMAT_OPTIONS = Object.freeze({
+    year: 'numeric', month: 'numeric', day: 'numeric',
+});
+
+// Remember the control that opened the Add Passkey dialog so dismissal can
+// return keyboard focus to it instead of dropping focus back to <body>.
+let addPasskeyOpener = null;
 
 /**
  * Formats a passkey's creation timestamp for display.
@@ -25,7 +43,9 @@ export function formatPasskeyCreatedAt(createdAt) {
     const value = Number(createdAt);
     if (!Number.isFinite(value) || value <= 0) return 'Unknown';
     const ms = value < 10000000000 ? value * 1000 : value;
-    return new Date(ms).toLocaleDateString();
+    const date = new Date(ms);
+    if (Number.isNaN(date.getTime())) return 'Invalid Date';
+    return getDateTimeFormatter(PASSKEY_DATE_FORMAT_KIND, PASSKEY_DATE_FORMAT_OPTIONS).format(date);
 }
 
 /**
@@ -116,9 +136,10 @@ export async function loadPasskeys() {
 export function showAddPasskeyModal() {
     const modal = document.getElementById('add-passkey-modal');
     if (modal) {
+        addPasskeyOpener = document.activeElement;
         modal.classList.remove('hidden');
         document.getElementById('passkey-device-name').value = '';
-        document.getElementById('add-passkey-error').textContent = '';
+        clearFieldError('passkey-device-name', 'add-passkey-error');
         document.getElementById('passkey-device-name').focus();
     }
 }
@@ -132,6 +153,19 @@ export function showAddPasskeyModal() {
 export function hideAddPasskeyModal() {
     const modal = document.getElementById('add-passkey-modal');
     if (modal) modal.classList.add('hidden');
+
+    // Return focus to whatever opened the dialog (the "Add Passkey"
+    // button), falling back to the trigger when the opener is gone or no
+    // longer focusable.
+    const previous = addPasskeyOpener;
+    addPasskeyOpener = null;
+    const trigger = document.getElementById('add-passkey-btn');
+    const target = previous && previous !== document.body
+        && typeof previous.focus === 'function'
+        && document.contains(previous)
+        ? previous
+        : trigger;
+    if (target && typeof target.focus === 'function') target.focus();
 }
 
 /**
@@ -148,13 +182,21 @@ export async function handleAddPasskey(e) {
     const submitBtn = e.target.querySelector('button[type="submit"]');
 
     if (!deviceName) {
-        errorDiv.textContent = 'Please enter a device name.';
+        flagFieldError('passkey-device-name', 'add-passkey-error', 'Please enter a device name.');
         return;
     }
 
+    clearFieldError('passkey-device-name', 'add-passkey-error');
     submitBtn.disabled = true;
     submitBtn.dataset.originalText = 'Continue';
     submitBtn.innerHTML = window.renderSpinner('sm') + ' Registering...';
+    // The spinner is aria-hidden and the button is disabled while the WebAuthn
+    // ceremony and registration POST are in flight. Mirror that purely visual
+    // busy state into aria-busy on both the control and its dialog region, as
+    // the sibling async submit handlers do, so assistive tech knows the
+    // submission has not finished.
+    submitBtn.setAttribute('aria-busy', 'true');
+    document.getElementById('add-passkey-modal')?.setAttribute?.('aria-busy', 'true');
 
     try {
         const optionsResult = await PlexiAPI.getPasskeyRegisterOptions(deviceName);
@@ -209,9 +251,16 @@ export async function handleAddPasskey(e) {
         } else {
             errorDiv.textContent = err.message || 'Failed to add passkey';
         }
+        // Mirror the rejected async registration into the shared field-error
+        // contract: flag the offending control, link + announce the visible
+        // message, move focus there, and clear everything on first correction,
+        // exactly like the client-side empty-name path above.
+        flagFieldError('passkey-device-name', 'add-passkey-error', errorDiv.textContent);
     } finally {
         submitBtn.disabled = false;
         submitBtn.textContent = 'Continue';
+        submitBtn.removeAttribute('aria-busy');
+        document.getElementById('add-passkey-modal')?.removeAttribute?.('aria-busy');
     }
 }
 

@@ -46,11 +46,28 @@ function _memoDerive(cache, cap, key, compute) {
     return value;
 }
 
+// `getAvatarColor` is called once per visible avatar on every render (message
+// rows, member rows, scroll passes). Its cache key embeds `_paletteSignature`,
+// which used to run a full `map` + `join` over the palette on *every* call --
+// including the overwhelmingly common cache hit. The palette lives on
+// `window.PLEXICHAT_CAPABILITIES` and ui/capabilities.js replaces that object
+// (and its array) wholesale on a refresh; it never mutates the array in place.
+// Memoizing the signature by array identity therefore skips that work without
+// ever serving a stale colour: a capability refresh supplies a new array and
+// produces a fresh signature, and the CSS allowlist still runs on each miss.
+// Store the length alongside the signature as a defensive guard against an
+// in-place length change. A WeakMap keeps these per-palette entries collectable.
+const paletteSignatureCache = new WeakMap();
+
 function _paletteSignature(colors) {
     if (!Array.isArray(colors) || colors.length === 0) {
         return `0\u0000${DEFAULT_AVATAR_COLOR}`;
     }
-    return `${colors.length}\u0000${colors.map((c) => String(c ?? '')).join('\u0000')}`;
+    const cached = paletteSignatureCache.get(colors);
+    if (cached && cached.length === colors.length) return cached.signature;
+    const signature = `${colors.length}\u0000${colors.map((c) => String(c ?? '')).join('\u0000')}`;
+    paletteSignatureCache.set(colors, { length: colors.length, signature });
+    return signature;
 }
 
 export function getAvatarColor(seed) {
@@ -175,6 +192,18 @@ export const avatarLoadCache = new Map();
 export const AVATAR_INFLIGHT_CACHE_CAP = AVATAR_LOAD_CACHE_CAP;
 export const avatarInflightLoads = new Map();
 
+// A failed load (404 for a peer with no avatar, or an offline blip) is just as
+// stable a fact as a successful one, but the loaded LRU above only records
+// successes. Without a negative result, *every* render of *every* element for
+// an avatar-less peer constructs a fresh Image() and re-fires the request --
+// measured at 100 Image() constructions for 100 renders of the same user.
+// Cache the miss in its own bounded LRU keyed by the identical full URL, so a
+// successful/unknown peer is unaffected and a cache-bust (avatar upload) or
+// account switch produces a fresh probe. The URL includes the encoded id, so
+// one user's miss can never suppress another user's load.
+export const AVATAR_MISSING_CACHE_CAP = AVATAR_LOAD_CACHE_CAP;
+export const avatarMissingCache = new Map();
+
 // Bumped on an account switch. An in-flight callback captures the epoch at
 // creation time and refuses to apply itself once the identity changed, so a
 // load started for user A can never paint their avatar onto user B's element
@@ -196,9 +225,15 @@ export function revokeAvatarCaches() {
     }
     avatarInflightLoads.clear();
     avatarLoadCache.clear();
+    avatarMissingCache.clear();
     avatarColorCache.clear();
     avatarInitialsCache.clear();
 }
+// Session teardown (api/core.js#clearSessionState) is an authorization
+// withdrawal too: a loaded avatar must not outlive the session that fetched
+// it. Register the same seam the account-switch reconciliation uses so core.js
+// can revoke these caches without importing this UI module (import cycle).
+if (typeof window !== 'undefined') window.revokeAvatarCaches = revokeAvatarCaches;
 
 /**
  * Run a generated media URL through the client's shared safety gate before it
@@ -244,6 +279,10 @@ function loadImageDeduped(url, apply, recordLoaded = true) {
             if (entry.epoch !== avatarCacheEpoch) return; // revoked by account switch
             if (loaded && recordLoaded) {
                 _memoDerive(avatarLoadCache, AVATAR_LOAD_CACHE_CAP, url, () => true);
+            } else if (!loaded && recordLoaded) {
+                // Remember the miss so later renders of this URL skip the
+                // Image()/network round-trip entirely (initials stay visible).
+                _memoDerive(avatarMissingCache, AVATAR_MISSING_CACHE_CAP, url, () => true);
             }
             for (const waiter of entry.waiters) {
                 try { waiter(loaded); } catch { /* keep the other waiters alive */ }
@@ -277,6 +316,10 @@ function _applyAvatarToElement(element, url, loaded) {
 }
 
 function loadAvatarImage(element, url) {
+    if (avatarMissingCache.has(url)) {
+        _memoDerive(avatarMissingCache, AVATAR_MISSING_CACHE_CAP, url, () => true);
+        return; // a previous probe already established this URL has no image
+    }
     if (avatarLoadCache.has(url)) {
         _memoDerive(avatarLoadCache, AVATAR_LOAD_CACHE_CAP, url, () => true);
         _applyAvatarToElement(element, url, true);
@@ -317,6 +360,10 @@ export function loadServerIconByServerId(element, serverId, cacheBust = null) {
         }
     };
 
+    if (avatarMissingCache.has(url)) {
+        _memoDerive(avatarMissingCache, AVATAR_MISSING_CACHE_CAP, url, () => true);
+        return; // server icon already probed as missing
+    }
     if (avatarLoadCache.has(url)) {
         _memoDerive(avatarLoadCache, AVATAR_LOAD_CACHE_CAP, url, () => true);
         apply(true);

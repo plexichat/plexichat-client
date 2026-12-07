@@ -3,6 +3,7 @@
 import { FILTER_OPERATORS, cellAddress, columnLabel, filterOperatorOptionsHtml } from './helpers.js';
 import { addSumComment, deleteSumComment, deleteSumSheet, listSumComments, renameSumSheet, resolveSumComment, setSumFreeze } from '../../../../api/sum.js';
 import { MAX_COLUMNS, MAX_ROWS, parseCellAddress } from './helpers.js';
+import { flagFieldError, clearFieldError } from '../../../../app/form-field-errors.js';
 
 /** Normalise an inline rename; empty and unchanged names are not submitted. */
 export function normalizeSheetName(raw, current = '') {
@@ -57,17 +58,29 @@ export async function beginInlineSheetRename(ctx, sheet, { rename = renameSumShe
     const input = document.createElement('input');
     input.type = 'text';
     input.className = 'plexisum-inline-rename';
+    input.id = `plexisum-inline-sheet-rename-${sheet.id}`;
     input.value = original;
     input.setAttribute('aria-label', 'Rename sheet');
+    // A rejected name used to be announced only as a toast: keep a visible,
+    // assertive inline error tied to the editor so the failing field is
+    // identified in text (WCAG 3.3.1 / 3.3.2 / 4.1.3).
+    const errorId = `${input.id}-error`;
+    const errorEl = document.createElement('small');
+    errorEl.id = errorId;
+    errorEl.className = 'plexisum-inline-rename-error';
+    errorEl.setAttribute('role', 'alert');
     tab.classList.add('is-renaming');
     tab.style.display = 'none';
     tab.parentNode.insertBefore(input, tab);
+    input.parentNode.insertBefore(errorEl, input.nextSibling);
     input.focus();
     input.select?.();
 
     return new Promise((resolve) => {
         let finished = false;
         const restore = () => {
+            clearFieldError(input.id, errorId);
+            errorEl.remove();
             input.remove();
             tab.classList.remove('is-renaming');
             tab.style.display = '';
@@ -75,16 +88,24 @@ export async function beginInlineSheetRename(ctx, sheet, { rename = renameSumShe
         };
         const finish = async (commit) => {
             if (finished) return;
-            finished = true;
-            let ok = false;
+            let nameToCommit = null;
             if (commit) {
                 const validated = normalizeSheetName(input.value, original);
                 if (!validated.ok) {
-                    if (validated.reason) window.showToast(validated.reason, 'warning');
+                    if (validated.reason) {
+                        // Keep the editor open and link + announce + focus the
+                        // message through the shared helper; it clears on the
+                        // first correction.
+                        flagFieldError(input.id, errorId, validated.reason);
+                        return;
+                    }
                 } else {
-                    ok = await commitName(validated.name);
+                    clearFieldError(input.id, errorId);
+                    nameToCommit = validated.name;
                 }
             }
+            finished = true;
+            const ok = nameToCommit !== null ? await commitName(nameToCommit) : false;
             restore();
             resolve(ok);
         };
@@ -97,7 +118,11 @@ export async function beginInlineSheetRename(ctx, sheet, { rename = renameSumShe
                 void finish(false);
             }
         });
-        input.addEventListener('blur', () => void finish(true), { once: true });
+        // Not a one-shot listener: after a corrected rejection the user can
+        // commit by blurring again. `finished` guards the teardown blur.
+        input.addEventListener('blur', () => {
+            if (!finished) void finish(true);
+        });
     });
 }
 
@@ -178,7 +203,7 @@ export function installViewPanels(ctx) {
             panel.setAttribute('aria-label', 'Cell comments');
             panel.innerHTML = `
                 <div class="plexisum-panel-head">
-                    <strong>Comments</strong>
+                    <strong role="heading" aria-level="2">Comments</strong>
                     <button type="button" class="icon-btn plexisum-panel-close" aria-label="Close">×</button>
                 </div>
                 <div class="plexisum-panel-body">
@@ -186,7 +211,7 @@ export function installViewPanels(ctx) {
                     <div class="plexisum-comment-list"></div>
                     <hr>
                     <div class="plexisum-comment-form">
-                        <textarea class="comment-body" rows="3" placeholder="Write a comment…"></textarea>
+                        <textarea class="comment-body" rows="3" aria-label="Comment" placeholder="Write a comment…"></textarea>
                         <button type="button" class="btn btn-primary btn-sm comment-add">Add comment</button>
                     </div>
                 </div>
@@ -198,6 +223,11 @@ export function installViewPanels(ctx) {
             });
             root.appendChild(panel);
             state.commentsPanel = panel;
+            // The Comments toolbar button that opens this side panel lives
+            // outside it in DOM order, so focus used to stay on the trigger and
+            // keyboard users could neither reach the panel nor dismiss it
+            // without a long Tab tour. Land focus on the Close control on open.
+            close.focus();
 
             const cellEl = panel.querySelector('.plexisum-comment-cell');
             const listEl = panel.querySelector('.plexisum-comment-list');
@@ -215,6 +245,8 @@ export function installViewPanels(ctx) {
                     // validation rule messages); render as text, never HTML.
                     const errorEl = document.createElement('div');
                     errorEl.className = 'plexisum-panel-error';
+                    errorEl.setAttribute('role', 'alert');
+                    errorEl.setAttribute('aria-live', 'assertive');
                     errorEl.textContent = result.error.message || 'Could not load comments';
                     listEl.innerHTML = '';
                     listEl.appendChild(errorEl);
@@ -345,7 +377,7 @@ export function installViewPanels(ctx) {
             panel.setAttribute('aria-label', 'Column filters');
             panel.innerHTML = `
                 <div class="plexisum-panel-head">
-                    <strong>Column filters${scopedLabel ? ` — ${scopedLabel}` : ''}</strong>
+                    <strong role="heading" aria-level="2">Column filters${scopedLabel ? ` — ${scopedLabel}` : ''}</strong>
                     <button type="button" class="icon-btn plexisum-panel-close" aria-label="Close">×</button>
                 </div>
                 <div class="plexisum-panel-body">
@@ -361,6 +393,7 @@ export function installViewPanels(ctx) {
                             </select>
                         </label>
                         <label>Value <input class="filter-value" type="text" placeholder="Match value"></label>
+                        <div class="plexisum-filter-form-error" role="alert" aria-live="assertive"></div>
                         <button type="button" class="btn btn-primary btn-sm filter-add">Add filter</button>
                     </div>
                     <div class="plexisum-filter-actions">
@@ -375,9 +408,19 @@ export function installViewPanels(ctx) {
             });
             root.appendChild(panel);
             state.filterPanel = panel;
+            // The toolbar Filter button / column-header filter button that
+            // opens this dialog lives outside it in DOM order, so focus used
+            // to stay on the trigger and keyboard users could neither reach
+            // the panel controls nor dismiss it without a long Tab tour.
+            // Land focus on the Close control on open.
+            close.focus();
 
             const listEl = panel.querySelector('.plexisum-filter-list');
             const columnInput = panel.querySelector('.filter-column');
+            const columnError = panel.querySelector('.plexisum-filter-form-error');
+            const FILTER_ERROR_ID = 'plexisum-filter-column-error';
+            columnError.id = FILTER_ERROR_ID;
+            columnInput.id = 'plexisum-filter-column';
             const operatorSelect = panel.querySelector('.filter-operator');
             const valueInput = panel.querySelector('.filter-value');
             const valueLabel = valueInput.closest('label');
@@ -399,6 +442,7 @@ export function installViewPanels(ctx) {
                     const remove = document.createElement('button');
                     remove.type = 'button';
                     remove.className = 'btn btn-danger btn-sm';
+                    remove.setAttribute('aria-label', `Remove filter ${api.filterDescription(criterion)}`);
                     remove.textContent = 'Remove';
                     remove.addEventListener('click', async () => {
                         state.filters = filters.filter((_, i) => i !== index);
@@ -423,9 +467,17 @@ export function installViewPanels(ctx) {
             panel.querySelector('.filter-add').addEventListener('click', async () => {
                 const column = api.parseFilterColumn(columnInput.value);
                 if (column == null) {
-                    window.showToast('Enter a valid column (e.g. B or 2)', 'warning');
+                    // Toast-only feedback left the offending Column control
+                    // unflagged, unlinked and unfocused. Reuse the shared
+                    // field-error helper (aria-invalid, aria-describedby,
+                    // announcement, focus and clear-on-correction) while
+                    // keeping the toast copy unchanged for parity.
+                    const message = 'Enter a valid column (e.g. B or 2)';
+                    flagFieldError(columnInput.id, FILTER_ERROR_ID, message);
+                    window.showToast(message, 'warning');
                     return;
                 }
+                clearFieldError(columnInput.id, FILTER_ERROR_ID);
                 const operator = operatorSelect.value;
                 let value = valueInput.value;
                 if (['gt', 'gte', 'lt', 'lte'].includes(operator)) {
@@ -460,7 +512,7 @@ export function installViewPanels(ctx) {
     const freezeSection = document.createElement('div');
     freezeSection.className = 'plexisum-view-section';
     freezeSection.innerHTML = `
-        <h4>Freeze panes</h4>
+        <h3>Freeze panes</h3>
         <p class="plexisum-panel-hint">Freeze the first N rows and/or columns so they stay visible while scrolling.</p>
         <div class="plexisum-builder-form">
             <input class="vc-freeze-rows" type="number" min="0" value="${Number(state.freeze?.freeze_rows) || 0}" aria-label="Frozen rows" placeholder="Rows">
@@ -474,7 +526,7 @@ export function installViewPanels(ctx) {
     const hideSection = document.createElement('div');
     hideSection.className = 'plexisum-view-section';
     hideSection.innerHTML = `
-        <h4>Hide rows & columns</h4>
+        <h3>Hide rows & columns</h3>
         <p class="plexisum-panel-hint">Use 1-based numbers or ranges, e.g. "3, 5-7". Hidden columns are scoped to this view.</p>
         <div class="plexisum-builder-form">
             <input class="vc-hide-rows" type="text" aria-label="Rows to hide" placeholder="Rows to hide">

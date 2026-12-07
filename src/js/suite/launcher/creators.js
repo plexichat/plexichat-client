@@ -234,15 +234,15 @@ export async function openStashCreator({ initialType = null } = {}) {
         </label>
         <label class="plexisuite-field">
             <span>Title</span>
-            <input type="text" class="form-input" data-field="title" maxlength="500" placeholder="Item title" />
+            <input type="text" class="form-input" data-field="title" maxlength="500" placeholder="Item title" aria-describedby="plexistash-creator-error" />
         </label>
         <label class="plexisuite-field" data-only="link">
             <span>URL</span>
-            <input type="url" class="form-input" data-field="url" placeholder="https://..." />
+            <input type="url" class="form-input" data-field="url" placeholder="https://..." aria-describedby="plexistash-creator-error" />
         </label>
         <label class="plexisuite-field" data-only="shortcut">
             <span>Target item id</span>
-            <input type="text" class="form-input" data-field="target" placeholder="Stash item id" />
+            <input type="text" class="form-input" data-field="target" placeholder="Stash item id" aria-describedby="plexistash-creator-error" />
         </label>
         <label class="plexisuite-field">
             <span>Collection</span>
@@ -252,9 +252,9 @@ export async function openStashCreator({ initialType = null } = {}) {
         </label>
         <div class="plexisuite-field" data-only="file">
             <span>File</span>
-            <input type="file" class="form-input" data-field="file" />
+            <input type="file" class="form-input" data-field="file" aria-describedby="plexistash-creator-error" />
         </div>
-        <p class="plexisuite-dialog-error" role="alert"></p>
+        <p id="plexistash-creator-error" class="plexisuite-dialog-error" role="alert"></p>
         <div class="plexisuite-dialog-actions">
             <button type="button" class="btn btn-secondary" data-choice="cancel">Cancel</button>
             <button type="button" class="btn btn-primary" data-choice="create">Create</button>
@@ -293,8 +293,17 @@ export async function openStashCreator({ initialType = null } = {}) {
     }
 
     const close = () => overlay.remove();
-    const fail = (message) => {
+    const clearFieldError = (field) => field?.removeAttribute('aria-invalid');
+    dialog.querySelectorAll('[data-field]').forEach((field) => {
+        field.addEventListener('input', () => clearFieldError(field));
+        field.addEventListener('change', () => clearFieldError(field));
+    });
+    const fail = (message, field) => {
         errorEl.textContent = message;
+        if (field) {
+            field.setAttribute('aria-invalid', 'true');
+            field.focus();
+        }
     };
 
     dialog.querySelector('[data-choice="cancel"]').addEventListener('click', close);
@@ -303,11 +312,12 @@ export async function openStashCreator({ initialType = null } = {}) {
     });
     dialog.querySelector('[data-choice="create"]').addEventListener('click', async () => {
         errorEl.textContent = '';
+        dialog.querySelectorAll('[data-field]').forEach((field) => clearFieldError(field));
         const type = typeSel.value;
         const title = dialog.querySelector('[data-field="title"]').value.trim();
         const collectionId = collectionSel.value || null;
         if (!title) {
-            fail('A title is required');
+            fail('A title is required', dialog.querySelector('[data-field="title"]'));
             return;
         }
         try {
@@ -315,7 +325,7 @@ export async function openStashCreator({ initialType = null } = {}) {
                 const fileInput = dialog.querySelector('[data-field="file"]');
                 const file = fileInput.files?.[0];
                 if (!file) {
-                    fail('Choose a file to upload');
+                    fail('Choose a file to upload', fileInput);
                     return;
                 }
                 const bytes = await readFileAsBytes(file);
@@ -344,14 +354,14 @@ export async function openStashCreator({ initialType = null } = {}) {
             if (type === 'link') {
                 const url = dialog.querySelector('[data-field="url"]').value.trim();
                 if (!/^https?:\/\//i.test(url)) {
-                    fail('A valid http(s) URL is required for links');
+                    fail('A valid http(s) URL is required for links', dialog.querySelector('[data-field="url"]'));
                     return;
                 }
                 metadata.url = url;
             } else if (type === 'shortcut') {
                 const target = dialog.querySelector('[data-field="target"]').value.trim();
                 if (!target) {
-                    fail('A target item id is required for shortcuts');
+                    fail('A target item id is required for shortcuts', dialog.querySelector('[data-field="target"]'));
                     return;
                 }
                 metadata.target_item_id = target;
@@ -381,5 +391,10 @@ export async function openStashCreator({ initialType = null } = {}) {
 
     overlay.appendChild(dialog);
     document.body.appendChild(overlay);
+    // The launcher controls that open this dialog ("+ New", "New note" /
+    // "New link", "Upload") sit far from the body-appended overlay. Land
+    // focus on the Title field so keyboard users can fill in or dismiss the
+    // dialog without a long Tab tour back through the launcher.
+    dialog.querySelector('[data-field="title"]')?.focus?.();
 }
 

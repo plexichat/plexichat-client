@@ -10,6 +10,23 @@
 
 import { filterByText } from "./suite/shared/search.js";
 import { resolveArtifactCanDelete } from "./api/artifacts.js";
+// Config data loading: the capabilities GET opts out of the API response cache
+// (useCache=false), so every pane open/refresh reissues the identical
+// authenticated request. Coalesce replay through a bounded, credential-scoped
+// short-TTL memo; the fail-closed capability gates still run on the result.
+import { fetchScopedConfig, configCacheKey } from "./api/config-dedup.js";
+import { credentialFingerprint } from "./api/request-dedup.js";
+// Statically imported so a clobbered `window.escapeHtml` bridge cannot turn
+// server-controlled artifact titles/summaries/metadata into live HTML. Every
+// artifact field reaches an `innerHTML` template through this escaper.
+import { escapeHtml as escapeHtmlText } from "./ui/sanitize.js";
+
+/** True when the user asked the OS to minimise non-essential motion. */
+function prefersReducedMotion() {
+  return typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
 
 var ArtifactsPane = (function () {
   "use strict";
@@ -64,15 +81,6 @@ var ArtifactsPane = (function () {
 
   function $(id) {
     return document.getElementById(id);
-  }
-
-  function escapeHtmlText(text) {
-    if (typeof window.escapeHtml === "function") return window.escapeHtml(text);
-    return String(text == null ? "" : text)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
   }
 
   function formatTs(ts) {
@@ -184,7 +192,18 @@ var ArtifactsPane = (function () {
   }
 
   function typeMeta(type) {
-    return TYPE_META[type] || TYPE_META.future;
+    // SECURITY: `type` is server-controlled (`artifact.artifact_type` /
+    // `message.artifact_type`). A bare lookup also sees inherited properties:
+    // `__proto__`, `constructor`, `toString`, or any key a prototype-pollution
+    // gadget planted on Object.prototype resolve to an arbitrary object/value.
+    // That object's `.icon` is interpolated RAW into several `innerHTML`
+    // templates below (cards, group headers, the detail modal, inline message
+    // cards), so a polluted `{ icon: 'x"><img onerror=…>' }` becomes live
+    // markup. Restrict the lookup to own keys and degrade unknown types to the
+    // inert "Other" metadata, fail-closed.
+    return Object.prototype.hasOwnProperty.call(TYPE_META, type)
+      ? TYPE_META[type]
+      : TYPE_META.future;
   }
 
   function artifactCardMeta(artifact) {
@@ -276,7 +295,7 @@ var ArtifactsPane = (function () {
       `${meta.label} artifact: ${artifact.title}`,
     );
     el.innerHTML = `
-      <div class="artifact-card-icon"><i class="ph ${meta.icon}"></i></div>
+      <div class="artifact-card-icon"><i class="ph ${escapeHtmlText(meta.icon)}"></i></div>
       <div class="artifact-card-body">
         <div class="artifact-card-title">${escapeHtmlText(artifact.title)}</div>
         ${summary}
@@ -370,7 +389,7 @@ var ArtifactsPane = (function () {
       const meta = typeMeta(type);
       const section = document.createElement("div");
       section.className = "artifact-group";
-      section.innerHTML = `<div class="artifact-group-header"><i class="ph ${meta.icon}"></i>${escapeHtmlText(meta.plural)}<span class="artifact-group-count">${items.length}</span></div>`;
+      section.innerHTML = `<div class="artifact-group-header"><i class="ph ${escapeHtmlText(meta.icon)}"></i>${escapeHtmlText(meta.plural)}<span class="artifact-group-count">${items.length}</span></div>`;
       const grid = document.createElement("div");
       grid.className = "artifact-cards";
       items.forEach((a) => grid.appendChild(buildCard(a)));
@@ -383,14 +402,28 @@ var ArtifactsPane = (function () {
 
   // ---- Data loading -------------------------------------------------------
 
+  // Scope the config memo to the API origin AND the active identity. The raw
+  // bearer never enters the key: it is reduced to the same one-way fingerprint
+  // the rest of the API dedup layer uses, combined with the signed-in user id
+  // so a cookie-auth account switch cannot serve another user's capabilities.
+  function capabilitiesScope() {
+    const api = window.PlexiAPI || {};
+    const baseUrl = String(api.baseUrl || window.PLEXICHAT_API_URL || "");
+    const identity = `${api.getToken?.() || ""}|${window.AppState?.currentUser?.id || ""}`;
+    return configCacheKey(baseUrl, credentialFingerprint(identity));
+  }
+
   async function loadCapabilities() {
     try {
-      const result = await window.PlexiAPI.request(
-        "GET",
-        "/capabilities/artifacts",
-        null,
-        false,
-      );
+      const result = await fetchScopedConfig({
+        scope: capabilitiesScope(),
+        load: () => window.PlexiAPI.request(
+          "GET",
+          "/capabilities/artifacts",
+          null,
+          false,
+        ),
+      });
       if (result && !result.error) {
         uiState.capabilities = result;
       }
@@ -417,7 +450,7 @@ var ArtifactsPane = (function () {
       const result = await window.PlexiAPI.getArtifacts(filters);
       if (result && result.error) {
         if (listEl) {
-          listEl.innerHTML = `<div class="artifacts-empty">Failed to load: ${escapeHtmlText(result.error.message || "error")}</div>`;
+          listEl.innerHTML = `<div class="artifacts-empty artifacts-load-error">Failed to load: ${escapeHtmlText(result.error.message || "error")}</div>`;
         }
         uiState.loading = false;
         return;
@@ -430,7 +463,7 @@ var ArtifactsPane = (function () {
       renderList();
     } catch {
       if (listEl) {
-        listEl.innerHTML = '<div class="artifacts-empty">Failed to load artifacts.</div>';
+        listEl.innerHTML = '<div class="artifacts-empty artifacts-load-error">Failed to load artifacts.</div>';
       }
     } finally {
       uiState.loading = false;
@@ -474,7 +507,10 @@ var ArtifactsPane = (function () {
       }
       return;
     }
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    // A CSS @media rule cannot override a JS scroll behavior option. Use an
+    // instant jump for reduced-motion users; everyone else keeps the smooth one.
+    const behavior = prefersReducedMotion() ? 'auto' : 'smooth';
+    el.scrollIntoView({ behavior, block: "center" });
     el.classList.add("artifact-message-highlight");
     setTimeout(() => el.classList.remove("artifact-message-highlight"), 2000);
   }
@@ -513,7 +549,7 @@ var ArtifactsPane = (function () {
     if (body) {
       body.innerHTML = `
         <div class="artifact-detail-head">
-          <div class="artifact-detail-icon"><i class="ph ${typeMeta(artifact.artifact_type).icon}"></i></div>
+          <div class="artifact-detail-icon"><i class="ph ${escapeHtmlText(typeMeta(artifact.artifact_type).icon)}"></i></div>
           <div>
             <div class="artifact-detail-title">${escapeHtmlText(artifact.title)}</div>
             <div class="artifact-detail-type">${escapeHtmlText(typeMeta(artifact.artifact_type).label)}</div>
@@ -567,6 +603,14 @@ var ArtifactsPane = (function () {
     if (pane.classList.contains("hidden")) {
       pane.classList.remove("hidden");
       refresh();
+      // The chat-header toggle sits outside this right-side drawer in DOM
+      // order. Leaving focus on it stranded keyboard users with no way into
+      // the drawer's filters/search and no quick way to dismiss it. Land
+      // focus on the drawer's explicit close control on open so the drawer is
+      // immediately navigable and dismissible from the keyboard.
+      const closeBtn = $("artifacts-close-btn") ||
+        pane.querySelector('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+      if (closeBtn && typeof closeBtn.focus === "function") closeBtn.focus();
     } else {
       pane.classList.add("hidden");
     }
@@ -596,6 +640,10 @@ var ArtifactsPane = (function () {
     return caps.artifacts_whiteboard.state === "available";
   }
 
+  // Cleanup for the currently open create menu, so re-opening never leaves a
+  // stale document-level keydown listener behind.
+  let activeCreateMenuCleanup = null;
+
   function openCreateMenu(anchorBtn) {
     if (!currentCanCreate()) {
       if (typeof window.showToast === "function") {
@@ -605,48 +653,100 @@ var ArtifactsPane = (function () {
     }
     const existing = document.getElementById("artifacts-create-menu");
     if (existing) {
-      existing.remove();
+      // Re-clicking the trigger is a toggle: tear down the old menu AND its
+      // document-level listeners before returning, so no stale keydown handler
+      // survives into the next open.
+      if (typeof activeCreateMenuCleanup === "function") {
+        activeCreateMenuCleanup();
+      } else {
+        existing.remove();
+      }
+      anchorBtn.setAttribute("aria-expanded", "false");
       return;
     }
     const wbAvailable = whiteboardAvailableFromCaps();
     const menu = document.createElement("div");
     menu.id = "artifacts-create-menu";
     menu.className = "artifacts-create-menu";
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", "Create artifact");
     menu.innerHTML = `
-      <button class="artifacts-create-item" type="button" data-action="whiteboard"${wbAvailable ? "" : " disabled"}>
+      <button class="artifacts-create-item" type="button" role="menuitem" data-action="whiteboard"${wbAvailable ? "" : " disabled"}>
         <i class="ph ph-chalkboard"></i>
         <span class="artifacts-create-label">Whiteboard</span>
         ${wbAvailable ? "" : '<span class="artifacts-create-locked"><i class="ph ph-lock"></i> Unavailable</span>'}
       </button>
-      <button class="artifacts-create-item" type="button" data-action="plexiscribe">
+      <button class="artifacts-create-item" type="button" role="menuitem" data-action="plexiscribe">
         <i class="ph ph-file-text"></i>
         <span class="artifacts-create-label">Plexiscribe</span>
       </button>
-      <button class="artifacts-create-item" type="button" data-action="plexiscript">
+      <button class="artifacts-create-item" type="button" role="menuitem" data-action="plexiscript">
         <i class="ph ph-code-block"></i>
         <span class="artifacts-create-label">Plexiscript</span>
       </button>
-      <button class="artifacts-create-item" type="button" data-action="upload">
+      <button class="artifacts-create-item" type="button" role="menuitem" data-action="upload">
         <i class="ph ph-upload-simple"></i>
         <span class="artifacts-create-label">Upload</span>
       </button>
     `;
+    // The "+" control is a disclosure for this menu: expose that relationship
+    // and keep aria-expanded in sync on every open/close path below.
+    anchorBtn.setAttribute("aria-haspopup", "menu");
+    anchorBtn.setAttribute("aria-expanded", "true");
     document.body.appendChild(menu);
+
+    // Roving tabindex: exactly one item is in the tab order, and disabled
+    // actions never receive focus. Opening the menu focuses the first enabled
+    // item so subsequent keystrokes are delivered to the menu.
+    const menuItems = [...menu.querySelectorAll(".artifacts-create-item")];
+    const enabledItems = menuItems.filter((item) => !item.disabled);
+    const setRovingTabindex = (item) => {
+      menuItems.forEach((el) => el.setAttribute("tabindex", el === item ? "0" : "-1"));
+    };
+    if (enabledItems.length) {
+      setRovingTabindex(enabledItems[0]);
+      enabledItems[0].focus();
+    }
 
     const rect = anchorBtn.getBoundingClientRect();
     menu.style.top = rect.bottom + 6 + "px";
     menu.style.right = window.innerWidth - rect.right + "px";
 
+    const closeMenu = ({ restoreFocus = false } = {}) => {
+      document.removeEventListener("click", onDocClick, true);
+      document.removeEventListener("keydown", onMenuKeydown, true);
+      menu.remove();
+      if (activeCreateMenuCleanup === closeMenu) activeCreateMenuCleanup = null;
+      anchorBtn.setAttribute("aria-expanded", "false");
+      if (restoreFocus) anchorBtn.focus();
+    };
     const onDocClick = (e) => {
       if (menu.contains(e.target) || anchorBtn.contains(e.target)) return;
-      menu.remove();
-      document.removeEventListener("click", onDocClick, true);
+      closeMenu();
     };
+    const onMenuKeydown = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeMenu({ restoreFocus: true });
+        return;
+      }
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      e.preventDefault();
+      if (!enabledItems.length) return;
+      const dir = e.key === "ArrowDown" ? 1 : -1;
+      const current = enabledItems.indexOf(document.activeElement);
+      const next = current === -1
+        ? enabledItems[dir === 1 ? 0 : enabledItems.length - 1]
+        : enabledItems[(current + dir + enabledItems.length) % enabledItems.length];
+      setRovingTabindex(next);
+      next.focus();
+    };
+    activeCreateMenuCleanup = closeMenu;
     document.addEventListener("click", onDocClick, true);
+    document.addEventListener("keydown", onMenuKeydown, true);
 
     menu.querySelector('[data-action="whiteboard"]').addEventListener("click", () => {
-      menu.remove();
-      document.removeEventListener("click", onDocClick, true);
+      closeMenu();
       if (!wbAvailable) {
         if (typeof window.showToast === "function") {
           const msg = (uiState.capabilities?.artifacts_whiteboard?.message) ||
@@ -660,8 +760,7 @@ var ArtifactsPane = (function () {
       }
     });
     menu.querySelector('[data-action="plexiscribe"]')?.addEventListener("click", () => {
-      menu.remove();
-      document.removeEventListener("click", onDocClick, true);
+      closeMenu();
       if (typeof window.createPlexiscribe === "function") {
         void window.createPlexiscribe();
       } else {
@@ -669,8 +768,7 @@ var ArtifactsPane = (function () {
       }
     });
     menu.querySelector('[data-action="plexiscript"]')?.addEventListener("click", () => {
-      menu.remove();
-      document.removeEventListener("click", onDocClick, true);
+      closeMenu();
       if (typeof window.createPlexiscript === "function") {
         void window.createPlexiscript();
       } else {
@@ -680,8 +778,7 @@ var ArtifactsPane = (function () {
     const uploadItem = menu.querySelector('[data-action="upload"]');
     if (uploadItem) {
       uploadItem.addEventListener("click", () => {
-        menu.remove();
-        document.removeEventListener("click", onDocClick, true);
+        closeMenu();
         if (typeof window.showToast === "function") {
           window.showToast("Use the message composer to upload a file.", "info");
         }
@@ -704,6 +801,11 @@ var ArtifactsPane = (function () {
 
     const all = document.createElement("button");
     all.className = "artifact-type-btn active";
+    all.id = "artifacts-tab-all";
+    all.setAttribute("role", "tab");
+    all.setAttribute("aria-selected", "true");
+    all.setAttribute("aria-controls", "artifacts-list");
+    all.setAttribute("tabindex", "0");
     all.type = "button";
     all.dataset.type = "all";
     all.innerHTML = '<i class="ph ph-squares-four"></i>All';
@@ -714,6 +816,11 @@ var ArtifactsPane = (function () {
       if (!meta) return;
       const btn = document.createElement("button");
       btn.className = "artifact-type-btn";
+      btn.id = `artifacts-tab-${t}`;
+      btn.setAttribute("role", "tab");
+      btn.setAttribute("aria-selected", "false");
+      btn.setAttribute("aria-controls", "artifacts-list");
+      btn.setAttribute("tabindex", "-1");
       btn.type = "button";
       btn.dataset.type = t;
       btn.innerHTML = `<i class="ph ${meta.icon}"></i>${escapeHtmlText(meta.label)}`;
@@ -723,9 +830,49 @@ var ArtifactsPane = (function () {
     typeSeg.querySelectorAll("[data-type]").forEach((btn) => {
       btn.addEventListener("click", () => {
         uiState.type = btn.dataset.type;
-        typeSeg.querySelectorAll("[data-type]").forEach((b) => b.classList.remove("active"));
+        typeSeg.querySelectorAll("[data-type]").forEach((b) => {
+          b.classList.remove("active");
+          b.setAttribute("aria-selected", "false");
+          b.setAttribute("tabindex", "-1");
+        });
         btn.classList.add("active");
+        btn.setAttribute("aria-selected", "true");
+        btn.setAttribute("tabindex", "0");
+        const panel = $("artifacts-list");
+        if (panel) panel.setAttribute("aria-labelledby", btn.id);
         renderList();
+      });
+
+      // A tablist is a single Tab stop: arrows (and Home/End) move focus and
+      // activate with automatic activation. .click() runs the shared
+      // selection path above so aria-selected and the tabpanel label stay in
+      // sync with the newly selected tab.
+      btn.addEventListener("keydown", (event) => {
+        const tabs = Array.from(typeSeg.querySelectorAll(".artifact-type-btn"));
+        const index = tabs.indexOf(btn);
+        if (index < 0) return;
+        let next;
+        switch (event.key) {
+          case "ArrowRight":
+          case "ArrowDown":
+            next = (index + 1) % tabs.length;
+            break;
+          case "ArrowLeft":
+          case "ArrowUp":
+            next = (index - 1 + tabs.length) % tabs.length;
+            break;
+          case "Home":
+            next = 0;
+            break;
+          case "End":
+            next = tabs.length - 1;
+            break;
+          default:
+            return;
+        }
+        event.preventDefault();
+        tabs[next].focus();
+        tabs[next].click();
       });
     });
   }
@@ -735,15 +882,40 @@ var ArtifactsPane = (function () {
 
     const search = $("artifacts-search");
     if (search) {
+      const clearBtn = $("artifacts-search-clear");
       // renderList() walks every loaded artifact and rebuilds the DOM. On a
       // large library that is far more work than a keystroke needs, so coalesce
       // bursts of input into one render.
       let searchTimer = null;
+      // One clear path for the X button and for Escape: reset BOTH the input
+      // and the module filter state, then render synchronously so a pending
+      // debounced keystroke can never repaint the stale filtered rows. Scope /
+      // account state (AppState.currentChannel/currentServer) is never touched.
+      const clearSearch = () => {
+        window.clearTimeout(searchTimer);
+        searchTimer = null;
+        search.value = "";
+        uiState.search = "";
+        if (clearBtn) clearBtn.hidden = true;
+        renderList();
+        search.focus();
+      };
       search.addEventListener("input", () => {
         uiState.search = search.value.trim();
+        if (clearBtn) clearBtn.hidden = !search.value;
         window.clearTimeout(searchTimer);
         searchTimer = window.setTimeout(() => renderList(), 150);
       });
+      search.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && search.value) {
+          event.preventDefault();
+          clearSearch();
+        }
+      });
+      if (clearBtn) {
+        clearBtn.addEventListener("click", clearSearch);
+        clearBtn.hidden = !search.value;
+      }
     }
 
     const sortSel = $("artifacts-sort");
@@ -756,6 +928,8 @@ var ArtifactsPane = (function () {
 
     const newBtn = $("artifacts-new-btn");
     if (newBtn) {
+      newBtn.setAttribute("aria-haspopup", "menu");
+      newBtn.setAttribute("aria-expanded", "false");
       newBtn.addEventListener("click", () => openCreateMenu(newBtn));
     }
 
@@ -817,7 +991,13 @@ var ArtifactsPane = (function () {
   const SUITE_APP_IDS = new Set(Object.values(SUITE_APP_BY_TYPE).map((a) => a.id));
 
   function suiteAppForType(type) {
-    return SUITE_APP_BY_TYPE[type] || null;
+    // Same inherited-key rule as typeMeta(): the type is server-controlled,
+    // so only an own mapping may produce a Suite deep-link action. An
+    // inherited/polluted key must fall through to "no action" rather than a
+    // caller-supplied object whose fields drive the card's data-* attributes.
+    return Object.prototype.hasOwnProperty.call(SUITE_APP_BY_TYPE, type)
+      ? SUITE_APP_BY_TYPE[type]
+      : null;
   }
 
   /**
@@ -909,7 +1089,7 @@ var ArtifactsPane = (function () {
     return `
       <div class="message-artifact-card message-artifact-preview" data-artifact-id="${escapeHtmlText(String(artifactId))}" data-artifact-type="${escapeHtmlText(type)}">
         <div class="message-artifact-head">
-          <div class="message-artifact-icon"><i class="ph ${meta.icon}"></i></div>
+          <div class="message-artifact-icon"><i class="ph ${escapeHtmlText(meta.icon)}"></i></div>
           <div class="message-artifact-body">
             <div class="message-artifact-label">${escapeHtmlText(meta.label)}</div>
             <div class="message-artifact-title">${escapeHtmlText(title)}</div>

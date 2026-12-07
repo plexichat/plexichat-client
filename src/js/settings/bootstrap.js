@@ -5,6 +5,7 @@
  */
 
 import { setupNavigation } from './navigation.js';
+import { installPersistentNavigation } from './navigation-state.js';
 import { setupForms } from './forms.js';
 import { setupLogout } from './logout.js';
 import { initAccount } from './account/index.js';
@@ -65,7 +66,7 @@ export async function init() {
     }
 
     try {
-        setupNavigation();
+        installPersistentNavigation(setupNavigation);
         console.log('Navigation setup complete');
     } catch (e) {
         console.error('Error setting up navigation:', e);

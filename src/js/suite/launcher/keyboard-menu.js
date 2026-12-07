@@ -4,6 +4,8 @@
 // a pure reducer so the tricky cases are testable without a DOM. The DOM
 // helper below just wires that reducer to an existing menu's buttons.
 
+import { captureFocusReturn } from '../apps/plexistash/focus-trap.js';
+
 /**
  * Resolve a keypress against a menu.
  *
@@ -55,7 +57,7 @@ function labelOf(element) {
 
 /**
  * Wire an existing menu to the keyboard reducer. Focus is moved with roving
- * tabindex; Escape/Tab restore focus to the trigger.
+ * tabindex; Escape/Tab restore focus to the opener (or a visible fallback).
  *
  * @returns {Function} cleanup
  */
@@ -76,7 +78,14 @@ export function makeMenuKeyboardOperable({
     let active = -1;
     let buffer = '';
     let bufferTimer = null;
-    let previous = null;
+    // Capture the opener BEFORE focus moves into the menu and restore it on
+    // close through the shared focus-return helper (same guard + fallback the
+    // dialog/popover close paths use). A stale opener -- detached, hidden,
+    // inert, disabled or display:none -- is never focused; the trigger is the
+    // deterministic still-visible fallback and the helper falls through to
+    // the first visible control in the body. No bare previous.focus().
+    let restoreFocus = () => {};
+    const captureOpener = () => { restoreFocus = captureFocusReturn(trigger); };
 
     const setActive = (index) => {
         const list = items();
@@ -86,7 +95,7 @@ export function makeMenuKeyboardOperable({
         list[active].focus();
     };
     const open = () => {
-        previous = document.activeElement;
+        captureOpener();
         menu.hidden = false;
         trigger.setAttribute?.('aria-expanded', 'true');
         setActive(0);
@@ -95,7 +104,8 @@ export function makeMenuKeyboardOperable({
         menu.hidden = true;
         trigger.setAttribute?.('aria-expanded', 'false');
         onClose?.();
-        if (previous && typeof previous.focus === 'function') previous.focus();
+        restoreFocus();
+        restoreFocus = () => {};
     };
 
     const onTriggerKeydown = (event) => {
@@ -103,6 +113,17 @@ export function makeMenuKeyboardOperable({
             event.preventDefault();
             open();
         }
+    };
+    // A pointer click opens this menu by toggling `hidden` in the caller,
+    // which leaves focus on the trigger. The Escape / arrow listeners above
+    // live on the menu, so a click-opened menu was effectively mouse-only:
+    // keys went to the trigger and never reached the menu. Land focus on the
+    // first item whenever the menu is visible without focus inside it; the
+    // keyboard open path already focuses it and is a no-op here.
+    const onTriggerClick = () => {
+        if (menu.hidden || menu.contains(document.activeElement)) return;
+        captureOpener();
+        setActive(0);
     };
     const onMenuKeydown = (event) => {
         const list = items();
@@ -134,9 +155,11 @@ export function makeMenuKeyboardOperable({
         el.tabIndex = -1;
     });
     trigger.addEventListener('keydown', onTriggerKeydown);
+    trigger.addEventListener('click', onTriggerClick);
     menu.addEventListener('keydown', onMenuKeydown);
     return () => {
         trigger.removeEventListener('keydown', onTriggerKeydown);
+        trigger.removeEventListener('click', onTriggerClick);
         menu.removeEventListener('keydown', onMenuKeydown);
         if (bufferTimer) clearTimeout(bufferTimer);
     };

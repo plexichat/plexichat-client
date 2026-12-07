@@ -10,6 +10,13 @@ import { escapeHtml } from "../ui/sanitize.js";
 
 const HEADING_RE = /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi;
 
+// Compiled once at module load: HEADING_RE and its flags are immutable,
+// so every outline/TOC refresh can share one matcher instead of paying
+// a fresh RegExp construction per extractHeadings() call. lastIndex is
+// reset at each call site (below), so repeated renders behave exactly as
+// the previous per-call matcher did.
+const HEADING_MATCHER = new RegExp(HEADING_RE.source, HEADING_RE.flags);
+
 function stripTags(html) {
   return String(html == null ? "" : html)
     .replace(/<[^>]*>/g, "")
@@ -28,7 +35,8 @@ function stripTags(html) {
  */
 export function extractHeadings(html) {
   const out = [];
-  const re = new RegExp(HEADING_RE.source, "gi");
+  const re = HEADING_MATCHER;
+  re.lastIndex = 0; // shared matcher: start every scan from offset zero
   let m;
   const seen = {};
   while ((m = re.exec(String(html == null ? "" : html))) !== null) {

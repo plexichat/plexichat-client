@@ -14,6 +14,19 @@ screenStream: null,
 
 currentChannelId: null,
 
+// Transient UI state for the async portion of a join (ICE fetch + mic prompt).
+// Kept separate from currentChannelId so a join that has not been accepted yet
+// can show immediate feedback without making voice frames think we are in the
+// channel.
+_joinInProgress: false,
+
+_joiningChannelId: null,
+
+// Same transient-busy role for the camera toggle: toggleVideo() awaits the
+// camera permission prompt, so without this a second click stacked a second
+// getUserMedia and the first stream leaked (overwritten, never stopped).
+_videoToggleInProgress: false,
+
 isMuted: false,
 
 isDeafened: false,
@@ -45,6 +58,14 @@ _peerReconnectAttempts: new Map(),
 _peerAudioElements: new Map(),
 
 _connectionQuality: new Map(),
+
+// Remote speaking flags, keyed by peer id. Speaking frames are
+// edge-triggered, so the flag must live in the model: a participant-strip
+// rebuild (peer join/leave, local mute/PTT signature change) recreates the
+// rows from templates and would otherwise wipe a mid-utterance speaker's
+// indicator until their next speaking edge. Bounded in
+// handleSpeakingUpdate; entries are dropped on peer removal and cleanup.
+_remoteSpeaking: new Map(),
 
 _videoLayoutGrid: true,
 

@@ -5,6 +5,7 @@
 
 import { settingsEscapeHtml, settingsEscapeAttribute } from '../utils.js';
 import { PlexiAPI } from '../../api.js';
+import { flagFieldError, clearFieldError } from '../../app/form-field-errors.js';
 
 let currentAppId = null;
 
@@ -16,9 +17,30 @@ let tokenAppId = null;
 // A value stored on `dataset.token` is readable by any script on the page and
 // survives until explicitly deleted, so the masked display was only cosmetic.
 const MASKED_TOKEN_DISPLAY = '••••••••••••••••';
+
+// A bot token is handed to the client exactly once, when the bot is first
+// created. Tell the user that this is the only chance to copy it — the
+// webhook secret modal already does the same. Kept as a string constant so it
+// is set from one place and never stores the secret itself.
+const ONETIME_HINT_TEXT = 'This token is shown only once — copy it now with the Copy button. After you leave this panel it cannot be retrieved without regenerating.';
 let currentBotToken = null;
 let tokenRevealed = false;
 let tokenPanelCleanupBound = false;
+
+/**
+ * Shows or hides the one-time "copy it now" warning. Hidden by default and on
+ * every mask/clear so a stale warning never outlives the secret it refers to
+ * (panel hide, app switch, account switch).
+ * @param {boolean} visible
+ * @returns {boolean} whether the hint element was found and updated
+ */
+function setOneTimeHintVisible(visible) {
+    var hint = document.getElementById('bot-token-onetime-hint');
+    if (!hint) return false;
+    if (visible) hint.textContent = ONETIME_HINT_TEXT;
+    hint.classList.toggle('hidden', !visible);
+    return true;
+}
 
 /**
  * Resets the token display to its masked, attribute-free state. Also scrubs
@@ -28,10 +50,32 @@ let tokenPanelCleanupBound = false;
 function maskTokenDisplay() {
     var tokenDisplay = document.getElementById('bot-token-value');
     if (!tokenDisplay) return;
+    // The span doubles as the masked secret / loading placeholder / one-time
+    // info copy. Strip assertive alert semantics on every reset so a previous
+    // failure is never re-announced as a fresh one.
+    tokenDisplay.removeAttribute('role');
+    tokenDisplay.removeAttribute('aria-live');
     delete tokenDisplay.dataset.token;
     delete tokenDisplay.dataset.revealed;
     tokenDisplay.textContent = MASKED_TOKEN_DISPLAY;
     tokenRevealed = false;
+    setOneTimeHintVisible(false);
+}
+
+/**
+ * Paint a failed async token fetch into #bot-token-value as an assertive
+ * alert. The span normally holds the masked secret, the loading placeholder
+ * or the one-time info copy, so alert semantics belong only to this error
+ * paint path; maskTokenDisplay() removes them again on reset. Screen readers
+ * otherwise never learn that the API/permission/network round-trip failed.
+ * @param {string} message
+ */
+function showTokenError(message) {
+    var tokenDisplay = document.getElementById('bot-token-value');
+    if (!tokenDisplay) return;
+    tokenDisplay.setAttribute('role', 'alert');
+    tokenDisplay.setAttribute('aria-live', 'assertive');
+    tokenDisplay.textContent = message;
 }
 
 /**
@@ -93,11 +137,16 @@ function bindTokenPanelCleanup() {
 export async function loadApplications() {
     const list = document.getElementById('applications-list');
     if (!list) return;
+    // The list is replaced wholesale once the fetch settles. Mark it busy
+    // while the request is in flight so assistive tech does not read the
+    // loading placeholder (or stale rows) as settled content.
+    list.setAttribute('aria-busy', 'true');
     list.innerHTML = window.renderInlineLoading('Loading applications...');
 
     try {
         const result = await PlexiAPI.getMyApplications();
         if (result && !result.error) {
+            list.setAttribute('aria-busy', 'false');
             const apps = Array.isArray(result) ? result : [];
             if (apps.length === 0) {
                 list.innerHTML = '<div class="empty-state"><p>No applications yet. Create one to get started!</p></div>';
@@ -153,10 +202,14 @@ export async function loadApplications() {
                 });
             }
         } else {
-            list.innerHTML = '<div class="error">Failed to load applications</div>';
+            list.setAttribute('aria-busy', 'false');
+            // The async load failure was a purely visual inline error; give it
+            // alert semantics so assistive tech is told the fetch failed.
+            list.innerHTML = '<div class="error" role="alert" aria-live="assertive">Failed to load applications</div>';
         }
     } catch (err) {
-        list.innerHTML = '<div class="error">Failed to load applications: ' + settingsEscapeHtml(err.message || 'Unknown error') + '</div>';
+        list.setAttribute('aria-busy', 'false');
+        list.innerHTML = '<div class="error" role="alert" aria-live="assertive">Failed to load applications: ' + settingsEscapeHtml(err.message || 'Unknown error') + '</div>';
     }
 }
 
@@ -173,7 +226,6 @@ export function showAppForm(app) {
     var nameInput = document.getElementById('app-name');
     var descInput = document.getElementById('app-description');
     var iconInput = document.getElementById('app-icon-emoji');
-    var error = document.getElementById('app-form-error');
 
     if (app) {
         title.textContent = 'Edit Application';
@@ -195,7 +247,7 @@ export function showAppForm(app) {
         document.getElementById('cap-interaction-components').checked = true;
     }
 
-    error.textContent = '';
+    clearFieldError('app-name', 'app-form-error');
     container.classList.remove('hidden');
 }
 
@@ -270,16 +322,20 @@ export async function showBotToken(appId) {
         if (result && !result.error && result.token) {
             currentBotToken = result.token;
             tokenDisplay.textContent = MASKED_TOKEN_DISPLAY;
+            // This is the one and only time the secret is available. Warn the
+            // user to copy it now, but keep it masked for the existing
+            // Reveal/Copy flow and the no-secret-in-DOM guarantee.
+            setOneTimeHintVisible(true);
         } else if (result?.error?.code === 400) {
             // Bot already exists: tokens are shown exactly once at creation
             // and cannot be retrieved again. Show state instead of failure.
             tokenDisplay.textContent = 'Token was shown only when the bot was created. Use Regenerate Token to issue a new one.';
             window.showToast('Bot already exists — use Regenerate Token to get a new token', 'info');
         } else {
-            tokenDisplay.textContent = 'Failed to load token';
+            showTokenError('Failed to load token');
         }
     } catch {
-        tokenDisplay.textContent = 'Failed to load token';
+        showTokenError('Failed to load token');
     }
 }
 
@@ -308,8 +364,9 @@ export function setupApplicationHandlers() {
         var nameInput = document.getElementById('app-name');
         var name = nameInput.value.trim();
 
+        clearFieldError('app-name', 'app-form-error');
         if (!name) {
-            error.textContent = 'Application name is required';
+            flagFieldError('app-name', 'app-form-error', 'Application name is required');
             return;
         }
 
@@ -346,9 +403,14 @@ export function setupApplicationHandlers() {
                 loadApplications();
             } else {
                 error.textContent = result?.error?.message || 'Failed to save application';
+                // Mirror the accepted settings field-error contract: a failed
+                // async save must flag, link, announce and focus the offending
+                // control just like the client-side empty-name path above.
+                flagFieldError('app-name', 'app-form-error', error.textContent);
             }
         } catch {
             error.textContent = 'Failed to save application';
+            flagFieldError('app-name', 'app-form-error', error.textContent);
         } finally {
             btn.disabled = false;
             btn.innerHTML = btn.dataset.originalText || 'Save';
@@ -369,7 +431,7 @@ export function setupApplicationHandlers() {
         tokenDisplay.textContent = tokenRevealed ? currentBotToken : MASKED_TOKEN_DISPLAY;
     });
 
-    document.getElementById('regenerate-token-btn')?.addEventListener('click', async function() {
+    document.getElementById('regenerate-token-btn')?.addEventListener('click', async function(e) {
         // Prefer the app whose token panel is open; fall back to the form
         // target only if the panel was never opened this session.
         var appId = tokenAppId || currentAppId;
@@ -378,6 +440,17 @@ export function setupApplicationHandlers() {
             return;
         }
         if (!confirm('Regenerate bot token? The old token will stop working immediately.')) return;
+
+        // Regeneration is an async round-trip that silently invalidates the old
+        // token. Disable the button and show in-progress feedback so an impatient
+        // double-click cannot fire a second regeneration (which would discard the
+        // secret the user may already have copied). Same pattern as save-app-btn.
+        var btn = e.currentTarget;
+        if (btn) {
+            btn.disabled = true;
+            btn.dataset.originalText = 'Regenerate';
+            btn.innerHTML = window.renderSpinner('sm') + ' Regenerating...';
+        }
         try {
             var result = await PlexiAPI.regenerateBotToken(appId);
             if (result && !result.error) {
@@ -388,6 +461,10 @@ export function setupApplicationHandlers() {
                 maskTokenDisplay();
                 if (!newSecret) {
                     document.getElementById('bot-token-value').textContent = 'Token regenerated';
+                } else {
+                    // A regenerated secret is also only returned once; give the
+                    // same copy-now warning as a freshly issued token.
+                    setOneTimeHintVisible(true);
                 }
                 window.showToast('Token regenerated', 'success');
             } else {
@@ -395,6 +472,11 @@ export function setupApplicationHandlers() {
             }
         } catch {
             window.showToast('Failed to regenerate token', 'error');
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = btn.dataset.originalText || 'Regenerate';
+            }
         }
     });
 

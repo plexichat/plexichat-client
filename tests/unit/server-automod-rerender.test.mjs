@@ -98,7 +98,7 @@ test('nodes from a previous render are detached, not left live', () => {
     renderAutomodRules('42', RULES);
     const freshButton = list.querySelector('.edit-rule-btn');
 
-    assert.notEqual(staleButton, freshButton, 're-render must produce fresh nodes');
+    assert.ok(staleButton !== freshButton, 're-render must produce fresh nodes');
     assert.equal(staleButton.isConnected, false, 'stale buttons must be detached');
     assert.equal(freshButton.isConnected, true);
 });

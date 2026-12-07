@@ -89,6 +89,12 @@ test('describeConflict and renderConflictDialog expose an accessible alertdialog
     });
     assert.equal(dialog.getAttribute('role'), 'alertdialog');
     assert.equal(dialog.getAttribute('aria-modal'), 'true');
+    const labelId = dialog.getAttribute('aria-labelledby');
+    assert.equal(labelId, 'plexisuite-conflict-title');
+    const title = dialog.querySelector('#' + labelId);
+    assert.ok(title, 'aria-labelledby target is rendered');
+    assert.equal(title.tagName.toLowerCase(), 'h2');
+    assert.match(title.textContent, /Move conflict/);
     assert.match(dialog.querySelector('p').textContent, /Duplicate/);
     const buttons = [...dialog.querySelectorAll('button')];
     assert.deepEqual(buttons.map((b) => b.textContent), ['Cancel', 'Replace']);

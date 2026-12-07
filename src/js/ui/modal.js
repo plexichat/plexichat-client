@@ -1,4 +1,6 @@
 import { escapeCssSelector, escapeHtml } from './sanitize.js';
+import { parseRetryAfterSeconds, formatCountdown, remainingSeconds } from '../cooldown-feedback.js';
+import { flagFieldError, clearFieldError } from '../app/form-field-errors.js';
 
 // Elements that can receive keyboard focus, used by the Tab trap below.
 const FOCUSABLE_SELECTOR = [
@@ -67,6 +69,19 @@ export function openModal(modalId) {
         modal.classList.remove('hidden');
         if (!modal.hasAttribute('role')) modal.setAttribute('role', 'dialog');
         modal.setAttribute('aria-modal', 'true');
+        // A modal is a dialog and must expose a non-empty accessible name.
+        // Static modals and the persistent dialogs built below carry only a
+        // visible heading, so link that heading up (or fall back to a label
+        // derived from the id) rather than announcing an unnamed dialog.
+        if (!modal.hasAttribute('aria-label') && !modal.hasAttribute('aria-labelledby')) {
+            const heading = modal.querySelector('h1, h2, h3, h4, h5, h6, [role="heading"]');
+            if (heading) {
+                if (!heading.id) heading.id = `${modalId}-title`;
+                modal.setAttribute('aria-labelledby', heading.id);
+            } else {
+                modal.setAttribute('aria-label', modalId.replace(/[-_]/g, ' ').trim() || 'Dialog');
+            }
+        }
         if (!modal.hasAttribute('tabindex')) modal.setAttribute('tabindex', '-1');
         syncInertState();
         // Prefer the first genuinely focusable control. The old code looked
@@ -87,6 +102,19 @@ export function openModal(modalId) {
  */
 export function closeModal(modalId) {
     const modal = document.getElementById(modalId);
+    // A dialog can opt into a veto (e.g. the Edit Profile unsaved-draft
+    // warning). Ask it here so every dismissal path -- local buttons, the
+    // shared Escape/overlay handlers and programmatic closes -- is covered.
+    // Fails closed if the hook throws, so typed text is never lost silently.
+    if (modal && typeof modal._mayClose === 'function') {
+        let mayClose;
+        try {
+            mayClose = modal._mayClose() === true;
+        } catch {
+            mayClose = false;
+        }
+        if (!mayClose) return;
+    }
     if (modal) {
         const wasTracked = modalStack.indexOf(modal) !== -1;
         modal.classList.add('hidden');
@@ -209,8 +237,8 @@ export function showForceUsernameChangeModal() {
                     <p>Your username has been flagged for a change (likely due to policy violation). Please choose a new username to continue.</p>
                     <div class="form-group">
                         <label for="new-forced-username">New Username</label>
-                        <input type="text" id="new-forced-username" class="form-control" placeholder="Enter new username">
-                        <div id="forced-username-error" class="error-message"></div>
+                        <input type="text" id="new-forced-username" class="form-control" placeholder="Enter new username" autocomplete="username">
+                        <div id="forced-username-error" class="error-message" role="alert" aria-live="assertive"></div>
                     </div>
                 </div>
                 <div class="modal-actions">
@@ -228,13 +256,13 @@ export function showForceUsernameChangeModal() {
         const submit = async () => {
             const newUsername = input.value.trim();
             if (!newUsername) {
-                errorDiv.textContent = 'Username is required';
+                flagFieldError(input.id, errorDiv.id, 'Username is required');
                 return;
             }
 
+            clearFieldError(input.id, errorDiv.id);
             submitBtn.disabled = true;
             submitBtn.textContent = 'Updating...';
-            errorDiv.textContent = '';
 
             try {
                 const result = await PlexiAPI.updateMe({ username: newUsername });
@@ -245,7 +273,7 @@ export function showForceUsernameChangeModal() {
 
                 window.location.reload();
             } catch (err) {
-                errorDiv.textContent = err.message || 'Failed to update username';
+                flagFieldError(input.id, errorDiv.id, err.message || 'Failed to update username');
                 submitBtn.disabled = false;
                 submitBtn.textContent = 'Update Username';
             }
@@ -261,10 +289,27 @@ export function showForceUsernameChangeModal() {
         });
     }
 
-    modal.classList.remove('hidden');
+    // This is a persistent, forced dialog, so Escape must not dismiss it.
+    // Routing it through openModal still moves focus into the dialog and traps
+    // Tab inside it: a keyboard user cannot be stranded behind the overlay.
+    openModal(modalId);
 }
 
 let _rateLimitModalLastShown = 0;
+let _rateLimitCountdownTimer = null;
+// Absolute end of the cooldown. The visible counter is derived from this on
+// every tick so a throttled/delayed interval catches up instead of drifting.
+let _rateLimitDeadline = 0;
+
+// One ticker at a time. The dialog can be dismissed via the shared modal
+// stack (Escape / closeModal) as well as its own buttons, so every tick also
+// checks visibility instead of relying on a single close path to stop us.
+function stopRateLimitCountdown() {
+    if (_rateLimitCountdownTimer !== null) {
+        clearInterval(_rateLimitCountdownTimer);
+        _rateLimitCountdownTimer = null;
+    }
+}
 
 /**
  * Show rate limit modal
@@ -289,11 +334,15 @@ export function showRateLimitModal(info = {}) {
     const reset = info.reset != null ? info.reset : null;
 
     let resetText = 'n/a';
+    let cooldownSeconds = parseRetryAfterSeconds(info.retryAfter);
     if (reset != null && !isNaN(parseInt(reset, 10))) {
         const resetTs = parseInt(reset, 10) * 1000;
         const diff = Math.max(0, Math.round((resetTs - Date.now()) / 1000));
         resetText = `${diff}s`;
+        if (cooldownSeconds == null) cooldownSeconds = parseRetryAfterSeconds(diff);
     }
+    if (cooldownSeconds == null) cooldownSeconds = 0;
+    _rateLimitDeadline = Date.now() + cooldownSeconds * 1000;
 
     let modal = document.getElementById(modalId);
     if (!modal) {
@@ -308,10 +357,11 @@ export function showRateLimitModal(info = {}) {
         <div class="modal-content modal-warning">
             <div class="modal-header">
                 <h2>Woah there, slow down</h2>
-                <button class="close-btn" data-close>&times;</button>
+                <button class="close-btn" data-close aria-label="Close rate limit dialog" title="Close rate limit dialog">&times;</button>
             </div>
             <div class="modal-body">
                 <p>You're sending requests a little too quickly, so the server is rate limiting you. We'll automatically back off and retry shortly.</p>
+                <p class="rate-limit-countdown" id="rate-limit-countdown" role="timer" aria-live="off">Try again in ${escapeHtml(formatCountdown(cooldownSeconds))}</p>
                 <dl class="rate-limit-details">
                     <div><dt>Type</dt><dd>${escapeHtml(endpoint)}</dd></div>
                     <div><dt>Bucket</dt><dd>${escapeHtml(bucket)}</dd></div>
@@ -326,11 +376,35 @@ export function showRateLimitModal(info = {}) {
         </div>
     `;
 
-    const close = () => modal.classList.add('hidden');
+    const close = () => {
+        stopRateLimitCountdown();
+        closeModal(modalId);
+    };
     modal.querySelector('.modal-overlay')?.addEventListener('click', close);
     modal.querySelectorAll('[data-close]').forEach((btn) => btn.addEventListener('click', close));
 
-    modal.classList.remove('hidden');
+    // Tick the cooldown label down so the user can see when it is safe to
+    // retry, instead of reading a frozen "Retry after 5s". The interval stops
+    // itself at zero and also whenever the dialog is no longer visible, which
+    // covers the Escape / closeModal path that never calls `close` above.
+    stopRateLimitCountdown();
+    let countdownLeft = cooldownSeconds;
+    const label = modal.querySelector('#rate-limit-countdown');
+    if (label && countdownLeft > 0) {
+        _rateLimitCountdownTimer = setInterval(() => {
+            if (!modal.isConnected || modal.classList.contains('hidden')) {
+                stopRateLimitCountdown();
+                return;
+            }
+            countdownLeft = remainingSeconds(_rateLimitDeadline);
+            label.textContent = countdownLeft === 0
+                ? 'You can try again now.'
+                : `Try again in ${formatCountdown(countdownLeft)}`;
+            if (countdownLeft === 0) stopRateLimitCountdown();
+        }, 1000);
+    }
+
+    openModal(modalId);
 }
 
 /**
@@ -371,7 +445,10 @@ export function showAccountSuspendedModal(reason = 'Your account has been suspen
 
     document.getElementById('suspension-reason').textContent = reason;
 
-    modal.classList.remove('hidden');
+    // As with the forced-username dialog this is a hard stop: Escape is
+    // refused by setupModalCloseHandlers because of data-persistent, but the
+    // shared stack still traps Tab and moves focus to the Logout control.
+    openModal(modalId);
 }
 
 /**
@@ -400,12 +477,12 @@ export async function showAutoModAuditModal(violationId) {
         <div class="modal-content">
             <div class="modal-header">
                 <h2>AutoMod Audit</h2>
-                <button class="close-btn" data-close>&times;</button>
+                <button class="close-btn" data-close aria-label="Close AutoMod audit dialog" title="Close AutoMod audit dialog">&times;</button>
             </div>
             <div class="modal-body">
                 <div id="automod-audit-loading" class="text-center" style="padding: 1.5rem;">Loading violation details...</div>
                 <div id="automod-audit-details" class="automod-audit-details" style="display:none;"></div>
-                <div id="automod-audit-error" class="error-message" style="display:none;"></div>
+                <div id="automod-audit-error" class="error-message" style="display:none;" role="alert" aria-live="assertive"></div>
             </div>
             <div class="modal-actions">
                 <button class="btn btn-secondary" data-close>Close</button>
@@ -413,10 +490,13 @@ export async function showAutoModAuditModal(violationId) {
         </div>
     `;
 
-    const close = () => modal.classList.add('hidden');
+    // Use the shared modal stack so this dialog is Escape-dismissible and
+    // traps/restores focus like the other non-persistent modals. It used to
+    // toggle `.hidden` directly, leaving focus wherever it was when opened.
+    const close = () => closeModal(modalId);
     modal.querySelector('.modal-overlay')?.addEventListener('click', close);
     modal.querySelectorAll('[data-close]').forEach((btn) => btn.addEventListener('click', close));
-    modal.classList.remove('hidden');
+    openModal(modalId);
 
     const loading = modal.querySelector('#automod-audit-loading');
     const details = modal.querySelector('#automod-audit-details');
@@ -460,12 +540,14 @@ export async function showAutoModAuditModal(violationId) {
     }
 }
 
-window.openModal = openModal;
-window.closeModal = closeModal;
-window.closeAllModals = closeAllModals;
-window.setupModalCloseHandlers = setupModalCloseHandlers;
-window.escapeCssSelector = escapeCssSelector;
-window.showForceUsernameChangeModal = showForceUsernameChangeModal;
-window.showRateLimitModal = showRateLimitModal;
-window.showAccountSuspendedModal = showAccountSuspendedModal;
-window.showAutoModAuditModal = showAutoModAuditModal;
+if (typeof window !== 'undefined') {
+    window.openModal = openModal;
+    window.closeModal = closeModal;
+    window.closeAllModals = closeAllModals;
+    window.setupModalCloseHandlers = setupModalCloseHandlers;
+    window.escapeCssSelector = escapeCssSelector;
+    window.showForceUsernameChangeModal = showForceUsernameChangeModal;
+    window.showRateLimitModal = showRateLimitModal;
+    window.showAccountSuspendedModal = showAccountSuspendedModal;
+    window.showAutoModAuditModal = showAutoModAuditModal;
+}

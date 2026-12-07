@@ -19,6 +19,11 @@ import {
   updateUnreadUI,
 } from './server-unread-create.js';
 import { readStorage, readJsonStorage, writeStorage, removeStorage } from '../../../storage.js';
+import { swapDraft } from '../../../app/composer-drafts.js';
+import { focusAfterChannelSwitch, isRailTrigger } from '../../../app/channel-switch-focus.js';
+import { setStartupPressed } from '../../../app/startup-dm-aria.js';
+import { applyChannelRovingTabindex } from './channel-roving-tabindex.js';
+import { announceChannelSwitch, channelMentionCount } from '../../../app/channel-switch-announce.js';
 
 const PREFETCH_QUEUE = [];
 let _prefetchRunning = false;
@@ -57,9 +62,16 @@ function _queuePrefetch(channelIds) {
 
 async function selectChannel(channelId) {
     window._lastSelectedChannel = channelId;
+    // Capture the activating control before the rail is re-rendered.
+    // Only an explicit rail click/key press hands focus to the
+    // composer; deep links, popstate and auto-select must not.
+    const fromChannelRail = isRailTrigger(document.activeElement);
     console.log('[selectChannel] Selecting channel:', channelId);
     document.querySelectorAll('.channel-item').forEach(el => el.classList.remove('active'));
     document.querySelector(`[data-channel-id="${escapeCssSelector(channelId)}"]`)?.classList.add('active');
+    const channelRows = Array.from(document.querySelectorAll('.channel-item'));
+    applyChannelRovingTabindex(channelRows,
+        channelRows.findIndex((row) => String(row.dataset.channelId) === String(channelId)));
     
     const serverId = AppState.currentServer?.id;
     const channel = serverId ? AppState.channels[serverId]?.find(c => String(c.id) === String(channelId)) : null;
@@ -74,7 +86,14 @@ async function selectChannel(channelId) {
     }
     
     const oldChannelId = AppState.currentChannel?.id;
-    
+
+    // Capture the outgoing channel's composer text before the shared textarea
+    // is repainted, and fetch the incoming channel's own draft. This is the
+    // navigation seam: it also preserves programmatic value changes (formatting
+    // toolbar, emoji picker, slash commands) that never emit an `input` event.
+    const composerEl = document.getElementById('message-input');
+    const incomingDraft = swapDraft(oldChannelId, composerEl?.value ?? '', channelId);
+
     if (!channel) {
         const result = await PlexiAPI.getChannel(channelId);
         if (result.error) {
@@ -85,6 +104,29 @@ async function selectChannel(channelId) {
     } else {
         AppState.currentChannel = channel;
     }
+
+    // Restore this channel's draft into the single shared textarea. A channel
+    // with no saved draft gets an empty box, never the previous channel's text.
+    // Drop any edit marker from the outgoing channel: otherwise sending here
+    // could edit a message that belongs to the channel we just left.
+    if (composerEl) {
+      composerEl.value = incomingDraft;
+      delete composerEl.dataset.editId;
+      // Restoring a draft is a programmatic value change: no `input` event
+      // fires, so ask the composer to re-measure its height for the new text.
+      composerEl.dispatchEvent(new Event('composer:resize'));
+    }
+    AppState.editingMessage = null;
+    // The shared textarea was just repainted with the incoming channel's
+    // draft, so an open @mention popup still shows the outgoing channel's
+    // roster and mentionStart against text that no longer exists here.
+    // Dismiss it on a real channel change; hide() also cancels any pending
+    // debounced search so it cannot reopen over the new channel's draft.
+    if (String(oldChannelId ?? '') !== String(channelId)) {
+        window.MentionAutocomplete?.hide();
+    }
+    document.querySelector('.edit-indicator')?.remove();
+    document.getElementById('message-form')?.classList.remove('editing');
 
     // Update message input status (check for timeout)
     updateMessageInputStatus();
@@ -120,9 +162,11 @@ async function selectChannel(channelId) {
             const currentBehavior = readStorage('plexichat-default-dm-behavior');
             if (currentBehavior === 'fixed' && String(currentStartupId) === String(channelId)) {
                 startupBtn.classList.add('active');
+                setStartupPressed(startupBtn, true);
                 startupBtn.title = 'Current startup conversation';
             } else {
                 startupBtn.classList.remove('active');
+                setStartupPressed(startupBtn, false);
                 startupBtn.title = 'Set as startup conversation';
             }
         } else {
@@ -240,10 +284,51 @@ async function selectChannel(channelId) {
     // Mark messages as read when channel is selected (only for text channels, not voice)
     const channelTypeForAck = AppState.currentChannel?.channel_type;
     if (channelTypeForAck !== 'voice' && channelTypeForAck !== 'stage' && document.hasFocus()) {
-        PlexiAPI.acknowledgeMessages(channelId).catch(err => {
+        PlexiAPI.acknowledgeMessages(channelId).then(result => {
+            // PlexiAPI resolves with {error} rather than throwing, so the
+            // old catch-only handler never saw a refused ack -- and on
+            // success it cleared nothing locally either: the badge only
+            // went away if the gateway ack echo arrived and passed
+            // MessageState.handleMessageAck's gates (messages already
+            // loaded, read receipts enabled). Visiting a channel thus
+            // left its unread badge (and the tab-title total) stale.
+            // Mirror "Mark as Read" (channels.js): clear locally only
+            // what the server actually cleared, for the still-current
+            // channel only, and repaint via updateUnreadUI's sweep.
+            if (result && result.error) {
+                console.warn('Failed to acknowledge messages:', result.error);
+                return;
+            }
+            if (String(AppState.currentChannel?.id) === String(channelId)) {
+                delete AppState.unreadCounts[String(channelId)];
+                updateUnreadUI();
+            }
+        }).catch(err => {
             console.warn('Failed to acknowledge messages:', err);
         });
     }
+
+    // Assistive tech gets no feedback from the title/rail repaint alone.
+    // Announce the new conversation plus its unread/mention state through
+    // the persistent polite region, only for an actual channel change
+    // (auto-select and deep-link replays must not re-say the same row).
+    if (String(oldChannelId) !== String(AppState.currentChannel?.id)) {
+        const notificationRows = (typeof NotificationManager !== 'undefined' &&
+            Array.isArray(NotificationManager.notifications)) ? NotificationManager.notifications : [];
+        announceChannelSwitch(
+            contentTitle?.textContent || AppState.currentChannel?.name || 'Channel',
+            {
+                unreadCount: AppState.unreadCounts?.[channelId],
+                mentionCount: channelMentionCount(channelId, notificationRows),
+            },
+            document,
+        );
+    }
+
+    // The rail row we came from is re-rendered on selection; leaving
+    // focus there drops it to <body>. Hand it to the composer (or the
+    // conversation heading) for explicit rail activations only.
+    focusAfterChannelSwitch(document, fromChannelRail);
 }
 
 function showServerContextMenu(e, server) {

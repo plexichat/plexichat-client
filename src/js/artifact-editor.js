@@ -32,6 +32,9 @@ import { markdown } from "@codemirror/lang-markdown";
 import { html } from "@codemirror/lang-html";
 import { css } from "@codemirror/lang-css";
 import { oneDark } from "@codemirror/theme-one-dark";
+import { inertDialogSiblings } from "./ui/dialog-inert.js";
+import { setEditorModalHidden } from "./artifact-editor-modal-aria.js";
+import { syncEditorLiveStatus } from "./artifact-editor-live-aria.js";
 
 var ArtifactEditor = (function () {
     "use strict";
@@ -307,13 +310,13 @@ var ArtifactEditor = (function () {
         const who = actorId != null && String(actorId) !== String(me && me.id)
             ? "Remote edit received"
             : "Saved locally";
-        badge.textContent = who;
+        syncEditorLiveStatus(badge, who);
         badge.className = "artifact-editor-live active";
         // Auto-fade the live indicator.
         if (badge._timer) clearTimeout(badge._timer);
         badge._timer = setTimeout(() => {
             badge.className = "artifact-editor-live";
-            badge.textContent = "";
+            syncEditorLiveStatus(badge, "");
         }, 2500);
     }
 
@@ -576,6 +579,8 @@ var ArtifactEditor = (function () {
 
     // ---- Modal lifecycle ---------------------------------------------------
 
+    let restoreInert = () => {};
+
     function ensureModal() {
         if ($(MODAL_ID)) return;
         const modal = document.createElement("div");
@@ -601,7 +606,7 @@ var ArtifactEditor = (function () {
                     </label>
                     <span id="${MODAL_ID}-status" class="artifact-editor-status" role="status" aria-live="polite"></span>
                     <div class="artifact-editor-toolbar-spacer"></div>
-                    <button id="${MODAL_ID}-save" class="btn btn-primary" type="button">
+                    <button id="${MODAL_ID}-save" class="btn btn-primary" type="button" aria-keyshortcuts="Control+S Meta+S">
                         <i class="ph ph-floppy-disk"></i> Save
                     </button>
                 </div>
@@ -694,11 +699,12 @@ var ArtifactEditor = (function () {
         }
         const live = $(MODAL_ID + "-live");
         if (live) {
-            live.textContent = "";
+            syncEditorLiveStatus(live, "");
             live.className = "artifact-editor-live";
         }
 
-        modal.classList.remove("hidden");
+        setEditorModalHidden(modal, false);
+        restoreInert = inertDialogSiblings(modal);
 
         // Subscribe to live ops for this artifact.
         if (typeof window.WebSocketManager !== "undefined" &&
@@ -742,10 +748,9 @@ var ArtifactEditor = (function () {
         state.conflictCopy = null;
         hideConflictBar();
         const modal = $(MODAL_ID);
-        if (modal) {
-            modal.classList.add("hidden");
-            modal.setAttribute("aria-hidden", "true");
-        }
+        if (modal) setEditorModalHidden(modal, true);
+        restoreInert();
+        restoreInert = () => {};
         document.removeEventListener("keydown", onKeydown);
     }
 

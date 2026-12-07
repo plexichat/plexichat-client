@@ -14,6 +14,7 @@ import {
     deleteStashItem,
     getStashCollections,
     getStashItem,
+    getStashItemDeduped,
     getStashVersions,
     grantStashItem,
     pinStashItem,
@@ -22,7 +23,7 @@ import {
     updateStashItem,
     uploadStashFile,
 } from '../../../api/stash.js';
-import { searchUsersGlobal } from '../../../api/search.js';
+import { invalidateSearchCache, searchUsersGlobal } from '../../../api/search.js';
 // The share-panel title is interpolated into an `innerHTML` template, so it
 // must be escaped with the static escaper. The `window.escapeHtml` bridge is a
 // plain writable global (installed by ui/index.js); a clobbered bridge returns
@@ -31,10 +32,15 @@ import { searchUsersGlobal } from '../../../api/search.js';
 import { escapeHtml } from '../../../ui/sanitize.js';
 import { createDebounceGate } from '../../shared/search.js';
 import { renderStashItemPreview } from './preview.js';
+import { formatStashGrantExpiry } from './share-expiry-date.js';
+import { flagFieldError, clearFieldError } from '../../../app/form-field-errors.js';
+import { sharePanelIds } from './share-panel-ids.js';
 import { safeAvatarUrl } from './media-url.js';
+import { safeMediaUrl } from './media-url.js';
 import { createInlineRename, openDeleteDialog } from './dialogs.js';
 import { renderStashEmptyState } from './empty-states.js';
 import { attachFocusTrap, focusFirst } from './focus-trap.js';
+import { inertDialogSiblings } from '../../../ui/dialog-inert.js';
 import { createVersionHistory, renderVersionCompare } from './versions.js';
 import {
     createShareLink,
@@ -43,6 +49,26 @@ import {
     renderShareLink,
     renderShareSettings,
 } from './sharing.js';
+
+/**
+ * Guard for the stored link URL and redeemed download URLs that reach
+ * `<a>.href` in this workspace. A bare `new URL()` + protocol check is not
+ * enough: the WHATWG parser strips ASCII control characters before resolving,
+ * so `"/\t/evil.example/x"` and a leading `//`, `/\` or `\\` become an
+ * off-site authority even though the protocol is still `https:`. The sibling
+ * viewer path (viewer.js::safeHref) and the inline preview already delegate to
+ * the canonical media-URL guard for exactly these sinks; use the same one so a
+ * hostile redemption response cannot turn a link/download click into an
+ * off-site navigation and every server URL is held to one standard.
+ */
+export function safeHttpUrl(value) {
+    return safeMediaUrl(value);
+}
+
+let sharePanelTitleSeq = 0;
+// Each compare-versions dialog must carry its own heading id: two open
+// dialogs sharing one id would make aria-labelledby resolve to the first.
+let comparePanelTitleSeq = 0;
 
 export function mountStashWorkspace(container, item, { onBack } = {}) {
     if (!container || !item) return;
@@ -58,7 +84,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
     // Re-fetch the full item so storage references (media_object_id) and the
     // caller's active grants are authoritative rather than relying on the
     // list-card projection (which omits storage for non-owners).
-    void getStashItem(state.itemId).then((result) => {
+    void getStashItemDeduped({ itemId: state.itemId }).then((result) => {
         if (state.disposed) return;
         if (!result?.error && result?.id) {
             state.item = result;
@@ -89,6 +115,8 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
 
     const title = document.createElement('strong');
     title.className = 'plexistash-title';
+    title.setAttribute('role', 'heading');
+    title.setAttribute('aria-level', '2');
     title.textContent = item.title || 'Untitled item';
     toolbar.appendChild(title);
 
@@ -308,21 +336,13 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             const linkEl = $('.plexistash-link-value');
             linkEl.href = safeHttpUrl(url) || '#';
             linkEl.textContent = url || 'No URL';
+            linkEl.setAttribute('aria-label', `${url || 'No URL'} (opens in a new tab)`);
         }
         if (isFile) {
             const size = Number(metadata.size || current.metadata?.size || 0);
             const type = metadata.content_type || 'file';
             $('.plexistash-file-value').textContent =
                 `${type}${size ? ` · ${formatBytes(size)}` : ''}`;
-        }
-    }
-
-    function safeHttpUrl(value) {
-        try {
-            const parsed = new URL(String(value || ''), window.location.origin);
-            return /^https?:$/.test(parsed.protocol) ? parsed.href : null;
-        } catch {
-            return null;
         }
     }
 
@@ -361,15 +381,26 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         const panel = document.createElement('div');
         panel.className = 'plexistash-panel plexistash-compare-panel';
         panel.setAttribute('role', 'dialog');
-        panel.setAttribute('aria-label', 'Compare versions');
+        panel.setAttribute('aria-modal', 'true');
+        const compareTitleId = `plexistash-compare-title-${++comparePanelTitleSeq}`;
+        // Name the dialog from its visible title rather than a detached
+        // aria-label, and expose that title as a real level-2 heading so
+        // screen reader heading navigation can reach it.
+        panel.setAttribute('aria-labelledby', compareTitleId);
         panel.innerHTML = `
             <div class="plexistash-panel-head">
-                <strong>Compare versions</strong>
+                <strong id="${compareTitleId}" role="heading" aria-level="2">Compare versions</strong>
                 <button type="button" class="icon-btn plexistash-panel-close" aria-label="Close">×</button>
             </div>
             <div class="plexistash-panel-body"></div>
         `;
-        panel.querySelector('.plexistash-panel-close').addEventListener('click', () => panel.remove());
+        const releaseTrap = attachFocusTrap(panel);
+        let restoreInert = () => {};
+        panel.querySelector('.plexistash-panel-close').addEventListener('click', () => {
+            releaseTrap();
+            restoreInert();
+            panel.remove();
+        });
         panel.querySelector('.plexistash-panel-body').appendChild(renderVersionCompare({
             before: a,
             after: b,
@@ -377,6 +408,8 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             afterLabel: `Version ${b.id}`,
         }));
         root.appendChild(panel);
+        restoreInert = inertDialogSiblings(panel);
+        focusFirst(panel);
     }
 
     async function restoreVersion(version) {
@@ -540,21 +573,27 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
     }
 
     async function openSharePanel() {
+        const instanceKey = ++sharePanelTitleSeq;
+        const ids = sharePanelIds(instanceKey);
+        const shareTitleId = ids.title;
         const panel = document.createElement('div');
         panel.className = 'plexistash-panel plexistash-share-panel';
         panel.setAttribute('role', 'dialog');
         panel.setAttribute('aria-modal', 'true');
         panel.setAttribute('aria-label', 'Share item');
+        panel.setAttribute('aria-labelledby', shareTitleId);
         panel.innerHTML = `
             <div class="plexistash-panel-head">
-                <strong>Share “${escapeHtmlText(state.item.title || 'item')}”</strong>
+                <strong id="${shareTitleId}" role="heading" aria-level="2">Share “${escapeHtmlText(state.item.title || 'item')}”</strong>
                 <button type="button" class="icon-btn plexistash-panel-close" aria-label="Close">×</button>
             </div>
             <div class="plexistash-panel-body"></div>
         `;
         const previouslyFocused = document.activeElement;
+        let restoreInert = () => {};
         function closeSharePanel() {
             detachTrap();
+            restoreInert();
             panel.remove();
             if (previouslyFocused && document.contains(previouslyFocused)) {
                 previouslyFocused.focus?.();
@@ -566,12 +605,13 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         // focus cannot wander into the workspace behind the dialog.
         const detachTrap = attachFocusTrap(panel, { onEscape: closeSharePanel });
         root.appendChild(panel);
+        restoreInert = inertDialogSiblings(panel);
         focusFirst(panel);
         const body = panel.querySelector('.plexistash-panel-body');
-        void renderShareBody(body);
+        void renderShareBody(body, ids);
     }
 
-    async function renderShareBody(body) {
+    async function renderShareBody(body, ids) {
         body.innerHTML = '';
 
         // ---- "Shared with" section ----------------------------------------
@@ -608,10 +648,17 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         const searchRow = document.createElement('div');
         searchRow.className = 'plexistash-share-searchrow';
         const searchInput = document.createElement('input');
+        searchInput.id = ids.search;
         searchInput.type = 'text';
         searchInput.className = 'form-input';
         searchInput.placeholder = 'Search users by name or username…';
         searchInput.setAttribute('aria-label', 'Search users to share with');
+        // Focus stays in the search field while results are shown, so the field
+        // owns the combobox role and drives the result listbox (same contract as
+        // the other autocomplete surfaces).
+        searchInput.setAttribute('role', 'combobox');
+        searchInput.setAttribute('aria-autocomplete', 'list');
+        searchInput.setAttribute('aria-expanded', 'false');
         searchInput.autocomplete = 'off';
         const perms = document.createElement('select');
         perms.className = 'form-input plexistash-share-perms';
@@ -628,11 +675,16 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         grantBtn.textContent = 'Grant access';
         searchRow.append(searchInput, perms, grantBtn);
         addSection.appendChild(searchRow);
+        const searchError = document.createElement('div');
+        searchError.id = ids.error;
+        addSection.appendChild(searchError);
 
         const resultsEl = document.createElement('ul');
+        resultsEl.id = ids.results;
         resultsEl.className = 'plexistash-share-results hidden';
         resultsEl.setAttribute('role', 'listbox');
         resultsEl.setAttribute('aria-label', 'User search results');
+        searchInput.setAttribute('aria-controls', ids.results);
         addSection.appendChild(resultsEl);
 
         const selectedChip = document.createElement('div');
@@ -647,9 +699,11 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         addSection.appendChild(note);
 
         function setSelected(user) {
+            clearFieldError(ids.search, ids.error);
             pickerState.selected = user;
             resultsEl.classList.add('hidden');
             resultsEl.innerHTML = '';
+            searchInput.setAttribute('aria-expanded', 'false');
             if (!user) {
                 selectedChip.classList.add('hidden');
                 return;
@@ -675,27 +729,86 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             selectedChip.classList.remove('hidden');
         }
 
+        // A failed user search must be recoverable, and the picker must
+        // announce that a request is in flight. Keep both concerns local to
+        // this share-dropdown so no other search surface changes.
+        function setUserSearchBusy(busy) {
+            const value = String(Boolean(busy));
+            resultsEl.setAttribute('aria-busy', value);
+            searchInput.setAttribute('aria-busy', value);
+        }
+
+        function showUserSearchFailure(query) {
+            resultsEl.innerHTML = '';
+            const failed = document.createElement('li');
+            failed.className = 'plexistash-share-result-empty';
+            failed.textContent = 'User search failed. Try again.';
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.className = 'btn btn-sm plexistash-share-result-retry';
+            retry.setAttribute('aria-label', 'Retry user search');
+            retry.textContent = 'Retry';
+            retry.addEventListener('click', () => {
+                // Search dedup caches settled {error} bodies for ~2s; drop
+                // that entry so the retry actually re-issues the request.
+                invalidateSearchCache();
+                void runSearch(query);
+            });
+            failed.appendChild(retry);
+            resultsEl.appendChild(failed);
+            resultsEl.classList.remove('hidden');
+            searchInput.setAttribute('aria-expanded', 'false');
+            setUserSearchBusy(false);
+        }
+
         async function runSearch(query) {
             if (!query || query.length < 2) return;
+            setUserSearchBusy(true);
             try {
                 const result = await searchUsersGlobal(query, { limit: 8 });
                 const users = extractSearchUsers(result);
+// The server caps this search; report the full result count when it is
+// supplied, otherwise the mounted rows are the whole set.
+const total = Number(result?.total ?? result?.count ?? result?.pagination?.total) || users.length;
                 resultsEl.innerHTML = '';
                 if (!users.length) {
+                    if (result?.error) {
+                        showUserSearchFailure(query);
+                        return;
+                    }
                     const none = document.createElement('li');
                     none.className = 'plexistash-share-result-empty';
-                    none.textContent = query.length >= 2 && !result?.error
-                        ? 'No matching users found.'
-                        : 'User search is unavailable right now.';
+                    // This global user-search result list is a combobox listbox;
+                    // the no-match row is repainted on every keystroke but was
+                    // only shown visually. Live-region semantics at the paint
+                    // path make the outcome announced instead of silent.
+                    none.setAttribute('role', 'status');
+                    none.setAttribute('aria-live', 'polite');
+                    none.setAttribute('aria-atomic', 'true');
+                    none.textContent = 'No matching users found.';
                     resultsEl.appendChild(none);
                     resultsEl.classList.remove('hidden');
+                    searchInput.setAttribute('aria-expanded', 'false');
+                    setUserSearchBusy(false);
                     return;
                 }
                 for (const user of users) {
                     const entry = document.createElement('li');
                     entry.className = 'plexistash-share-result';
                     entry.setAttribute('role', 'option');
-                    entry.tabIndex = 0;
+entry.setAttribute('aria-setsize', String(total));
+entry.setAttribute('aria-posinset', String(users.indexOf(user) + 1));
+                    // The chosen user is shown as a chip outside the listbox,
+                    // so mirror the picker's selection state onto each option
+                    // as aria-selected; otherwise the listbox announces no
+                    // selection state at all.
+                    entry.dataset.userId = String(user.id);
+                    entry.setAttribute('aria-selected', String(Boolean(
+                        pickerState.selected
+                        && String(pickerState.selected.id) === String(user.id)
+                    )));
+                    // Roving tabindex: exactly one option stays in the tab order.
+entry.tabIndex = users.indexOf(user) === 0 ? 0 : -1;
                     const avatarIcon = createIcon('user-circle');
                     const label = document.createElement('span');
                     label.textContent = user.display_name && user.display_name !== user.username
@@ -711,7 +824,16 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
                     };
                     entry.addEventListener('click', pick);
                     entry.addEventListener('keydown', (event) => {
-                        if (event.key === 'Enter' || event.key === ' ') {
+if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+event.preventDefault();
+const siblings = [...resultsEl.querySelectorAll('.plexistash-share-result')];
+const at = siblings.indexOf(entry);
+const next = siblings[(at + (event.key === 'ArrowDown' ? 1 : -1) + siblings.length) % siblings.length];
+siblings.forEach((node) => { node.tabIndex = node === next ? 0 : -1; });
+next?.focus?.();
+return;
+}
+if (event.key === 'Enter' || event.key === ' ') {
                             event.preventDefault();
                             pick();
                         }
@@ -719,13 +841,10 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
                     resultsEl.appendChild(entry);
                 }
                 resultsEl.classList.remove('hidden');
+                searchInput.setAttribute('aria-expanded', 'true');
+                setUserSearchBusy(false);
             } catch {
-                resultsEl.innerHTML = '';
-                const failed = document.createElement('li');
-                failed.className = 'plexistash-share-result-empty';
-                failed.textContent = 'User search failed. Try again.';
-                resultsEl.appendChild(failed);
-                resultsEl.classList.remove('hidden');
+                showUserSearchFailure(query);
             }
         }
 
@@ -736,6 +855,8 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
                 userSearchSeq += 1;
                 resultsEl.classList.add('hidden');
                 resultsEl.innerHTML = '';
+                searchInput.setAttribute('aria-expanded', 'false');
+                setUserSearchBusy(false);
                 return;
             }
             const seq = ++userSearchSeq;
@@ -744,11 +865,26 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             });
         });
 
+        searchInput.addEventListener('keydown', (event) => {
+            if (event.key !== 'Escape') return;
+            userSearchGate.cancel();
+            userSearchSeq += 1;
+            resultsEl.classList.add('hidden');
+            resultsEl.innerHTML = '';
+            searchInput.setAttribute('aria-expanded', 'false');
+            setUserSearchBusy(false);
+        });
+
         grantBtn.addEventListener('click', async () => {
             if (state.busy) return;
             const subject = pickerState.selected;
             if (!subject) {
                 window.showToast('Search for and select a user first', 'warning');
+                flagFieldError(
+                    ids.search,
+                    ids.error,
+                    'Search for and select a user first',
+                );
                 return;
             }
             setBusy(true, 'Sharing...');
@@ -763,7 +899,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             }
             window.showToast(`Shared with @${subject.username}`, 'success');
             setSelected(null);
-            await renderShareBody(body);
+            await renderShareBody(body, ids);
         });
 
         // ---- Share link + permission matrix --------------------------------
@@ -841,7 +977,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
                 const avatar = document.createElement('img');
                 avatar.className = 'plexistash-share-avatar';
                 avatar.src = avatarUrl;
-                avatar.alt = '';
+                avatar.alt = (grant.username || `User ${grant.subject_id}`) + ' avatar';
                 avatar.referrerPolicy = 'no-referrer';
                 chip.appendChild(avatar);
             } else {
@@ -854,7 +990,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             what.className = 'plexistash-share-permslabel';
             what.textContent =
                 `${(grant.permissions || []).join(', ') || 'access'}` +
-                `${grant.expires_at ? ` · expires ${new Date(Number(grant.expires_at)).toLocaleString()}` : ''}`;
+                `${grant.expires_at ? ` · expires ${formatStashGrantExpiry(grant.expires_at)}` : ''}`;
             chip.append(who, what);
             const revoke = document.createElement('button');
             revoke.type = 'button';
@@ -868,7 +1004,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
                     return;
                 }
                 window.showToast('Grant revoked', 'success');
-                await renderShareBody(body);
+                await renderShareBody(body, ids);
             });
             entry.append(chip, revoke);
             list.appendChild(entry);

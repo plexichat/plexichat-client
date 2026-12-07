@@ -31,6 +31,12 @@ export function isOverLimit(raw) {
   return String(raw == null ? '' : raw).length > MAX_COMMIT_MESSAGE_LENGTH;
 }
 
+/** Accessible name for the commit character counter; mirrors commitCounter. */
+export function commitCounterLabel(raw) {
+  var length = String(raw == null ? '' : raw).length;
+  return length + ' of ' + MAX_COMMIT_MESSAGE_LENGTH + ' characters used';
+}
+
 /** Summary line shown alongside a commit in the history list. */
 export function commitSummary(message, fileCount) {
   var n = Math.max(0, Number(fileCount) || 0);
@@ -41,6 +47,7 @@ export default {
   MAX_COMMIT_MESSAGE_LENGTH,
   validateCommitMessage,
   commitCounter,
+  commitCounterLabel,
   isOverLimit,
   commitSummary,
 };

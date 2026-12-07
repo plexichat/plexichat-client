@@ -7,6 +7,75 @@
 export const FILTER_FIELDS = Object.freeze(['owner', 'type', 'date', 'collection', 'pinned']);
 export const DATE_OPTIONS = Object.freeze(['any', 'today', 'week', 'month']);
 
+/**
+ * Bounded, read-only lookup of filter date windows.
+ *
+ * matchesDate() runs once per item in the launcher's domain list on every
+ * filter render (`items.filter(item => matchesFilters(item, ...))`). The old
+ * body rebuilt this three-entry map from a constant day length for every item,
+ * even though neither the keys nor the spans ever vary. Build it once, lazily,
+ * and share the frozen table; a build counter and reset seam make reuse
+ * assertable without a DOM. No item data or user input is part of the table.
+ */
+const DAY_MS = 24 * 60 * 60 * 1000;
+let _dateWindows = null;
+export const dateWindowStats = { builds: 0 };
+
+export function getDateWindows() {
+    if (_dateWindows === null) {
+        _dateWindows = Object.freeze({
+            today: DAY_MS,
+            week: 7 * DAY_MS,
+            month: 30 * DAY_MS,
+        });
+        dateWindowStats.builds += 1;
+    }
+    return _dateWindows;
+}
+
+/** Test/maintenance helper: drop the shared table and reset the counter. */
+export function clearDateWindows() {
+    _dateWindows = null;
+    dateWindowStats.builds = 0;
+}
+
+/** Debounce window (ms) for the free-text owner filter input. */
+export const OWNER_FILTER_DEBOUNCE_MS = 200;
+
+/**
+ * Coalesce rapid input events from a search-style filter field into a single
+ * callback carrying the latest value. The launcher's owner field is wired to
+ * onChange -> loadDomainHome(), so an un-coalesced keystroke fires a fresh set
+ * of API requests; typing a short owner name used to issue several reloads.
+ *
+ * Scalar-friendly: `pending` is inspectable and `cancel()` drops a queued
+ * callback when the bar is torn down.
+ *
+ * @param {(value: string) => void} callback
+ * @param {number} [delay]
+ * @returns {{schedule:(value:string)=>void, cancel:()=>void, pending:boolean}}
+ */
+export function createFilterInputDebouncer(callback, delay = OWNER_FILTER_DEBOUNCE_MS) {
+    let timer = null;
+    const wait = Math.max(0, Number(delay) || 0);
+    return {
+        schedule(value) {
+            if (timer !== null) clearTimeout(timer);
+            timer = setTimeout(() => {
+                timer = null;
+                callback(value);
+            }, wait);
+        },
+        cancel() {
+            if (timer !== null) {
+                clearTimeout(timer);
+                timer = null;
+            }
+        },
+        get pending() { return timer !== null; },
+    };
+}
+
 export function createFilterState() {
     return { owner: '', type: '', date: 'any', collection: '', pinned: false };
 }
@@ -28,6 +97,18 @@ export function hasActiveFilters(filters = {}) {
     return Boolean(f.owner || f.type || f.collection || f.pinned || f.date !== 'any');
 }
 
+/** Number of active predicates, used for the filter feedback indicator. */
+export function activeFilterCount(filters = {}) {
+    const f = normalizeFilters(filters);
+    let count = 0;
+    if (f.owner) count += 1;
+    if (f.type) count += 1;
+    if (f.collection) count += 1;
+    if (f.pinned) count += 1;
+    if (f.date !== 'any') count += 1;
+    return count;
+}
+
 function itemTime(item) {
     const raw = item?.updated_at ?? item?.updatedAt ?? item?.created_at ?? item?.createdAt ?? 0;
     const value = Number(raw);
@@ -38,9 +119,7 @@ function matchesDate(item, range, now = Date.now()) {
     if (range === 'any') return true;
     const time = itemTime(item);
     if (!time) return false;
-    const day = 24 * 60 * 60 * 1000;
-    const windows = { today: day, week: 7 * day, month: 30 * day };
-    const span = windows[range];
+    const span = getDateWindows()[range];
     return span ? (now - time) <= span : true;
 }
 
@@ -126,9 +205,17 @@ export function renderFilterBar({ filters, collections = [], onChange } = {}) {
     ownerTitle.textContent = 'Owner';
     const ownerInput = document.createElement('input');
     ownerInput.type = 'search';
+    // Give the search input its own programmatic accessible name. A wrapping
+    // <label> is only a visual association here; an explicit aria-label keeps
+    // the field announced as "Filter by owner" when it receives focus.
+    ownerInput.setAttribute('aria-label', 'Filter by owner');
     ownerInput.placeholder = 'Any owner';
     ownerInput.value = current.owner;
-    ownerInput.addEventListener('input', () => emit({ owner: ownerInput.value }));
+    // The owner field is a search input: debounce its onChange so the
+    // launcher does not re-fetch the whole domain list on every keystroke.
+    const ownerDebouncer = createFilterInputDebouncer((value) => emit({ owner: value }));
+    ownerInput.addEventListener('input', () => ownerDebouncer.schedule(ownerInput.value));
+    root.cancelPendingFilterInput = () => ownerDebouncer.cancel();
     owner.append(ownerTitle, ownerInput);
     root.appendChild(owner);
 
@@ -163,6 +250,31 @@ export function renderFilterBar({ filters, collections = [], onChange } = {}) {
     pinned.addEventListener('change', () => emit({ pinned: pinned.checked }));
     pinnedLabel.append(pinned, document.createTextNode(' Pinned only'));
     root.appendChild(pinnedLabel);
+
+    // Feedback: tell the user filters are narrowing the list and offer a single
+    // action to reset all five controls instead of hunting each one down.
+    const activeCount = activeFilterCount(current);
+    const feedback = document.createElement('div');
+    feedback.className = 'plexisuite-filter-feedback';
+    feedback.setAttribute('role', 'status');
+    feedback.setAttribute('aria-live', 'polite');
+
+    const indicator = document.createElement('span');
+    indicator.className = 'plexisuite-filter-active-count';
+    indicator.textContent = activeCount
+        ? `${activeCount} filter${activeCount === 1 ? '' : 's'} active`
+        : 'No filters applied';
+    feedback.appendChild(indicator);
+
+    if (activeCount > 0) {
+        const clear = document.createElement('button');
+        clear.type = 'button';
+        clear.className = 'btn btn-link btn-sm plexisuite-filter-clear';
+        clear.textContent = 'Clear filters';
+        clear.addEventListener('click', () => onChange?.(createFilterState()));
+        feedback.appendChild(clear);
+    }
+    root.appendChild(feedback);
 
     return root;
 }

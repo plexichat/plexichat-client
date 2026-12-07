@@ -13,12 +13,97 @@ import { parseCsv, parseJson, extractFields, mergeAll, missingFields } from '../
 var _popoverEl = null;
 var _ignoredWords = {};
 
+/**
+ * Edge-aware vertical placement for the fixed ribbon popovers.
+ *
+ * `showPopover` used to always position the popover at `anchor.bottom + gap`.
+ * When a ribbon button sat near the bottom of the viewport, that put most of
+ * the popover (capped at 60vh by CSS) below the fold, leaving its bottom
+ * controls unreachable. Keep the "open below" look when it fits, flip above
+ * the anchor when that has room, and otherwise clamp the box fully inside the
+ * viewport. Pure scalar helper so the geometry is testable without a DOM.
+ *
+ * @param {number} belowTop - Preferred top (anchor bottom + gap).
+ * @param {number} anchorTop - Anchor's top viewport coordinate.
+ * @param {number} height - Measured popover height.
+ * @param {number} viewportHeight - Available viewport height.
+ * @param {number} [gap=6] - Gap kept between anchor and popover when flipped.
+ * @param {number} [margin=8] - Minimum viewport inset.
+ * @returns {number} Flipped/clamped top coordinate.
+ */
+export function positionPopoverTop(belowTop, anchorTop, height, viewportHeight, gap = 6, margin = 8) {
+    const inset = Math.max(0, Number(margin) || 0);
+    const h = Math.max(0, Number(height) || 0);
+    const vh = Math.max(0, Number(viewportHeight) || 0);
+    const preferred = Number(belowTop);
+    const top = Number(anchorTop);
+    const maxTop = Math.max(inset, vh - h - inset);
+
+    // Prefer below the anchor; only flip when it does not fit and there is
+    // enough room above. Otherwise keep the design and clamp into view.
+    const fitsBelow = Number.isFinite(preferred) && preferred + h <= vh - inset;
+    if (!fitsBelow && Number.isFinite(top)) {
+        const aboveTop = top - h - Math.max(0, Number(gap) || 0);
+        if (aboveTop >= inset) return Math.min(aboveTop, maxTop);
+    }
+    if (!Number.isFinite(preferred)) return inset;
+    return Math.min(Math.max(preferred, inset), maxTop);
+}
+
 export function closePopover() {
     if (_popoverEl) {
-        if (_popoverEl._cleanup) _popoverEl._cleanup();
-        if (_popoverEl.parentNode) _popoverEl.parentNode.removeChild(_popoverEl);
+        var pop = _popoverEl;
+        // Remember the opener, then drop the reference so a closed popover
+        // keeps no stale state that could leak into a later (or other-account)
+        // session.
+        var previous = pop._previouslyFocused || null;
+        pop._previouslyFocused = null;
+        if (pop._cleanup) pop._cleanup();
+        if (pop.parentNode) pop.parentNode.removeChild(pop);
+        // The ribbon trigger is a popup control. Reset its expanded state on
+        // every close path so assistive tech never announces an open popover
+        // after Escape, an outside click, a selection, or another trigger took
+        // over. Keep no reference to a dismissed trigger.
+        var trigger = pop._trigger || null;
+        pop._trigger = null;
+        if (trigger && typeof trigger.setAttribute === "function") {
+            trigger.setAttribute("aria-expanded", "false");
+        }
+        // Escape / outside-click dismissal used to leave focus on the removed
+        // popover node (i.e. <body>), so keyboard users lost their place. Put
+        // focus back on whichever control opened the popover, if it is still
+        // in the document.
+        var stillInDoc = typeof document.contains === "function"
+            ? document.contains(previous)
+            : true;
+        if (previous && typeof previous.focus === "function" && stillInDoc) {
+            previous.focus();
+        }
     }
     _popoverEl = null;
+}
+
+/**
+ * First focusable control inside a popover, in DOM order. A popover is mounted
+ * at the end of <body>, far from its ribbon trigger, so when an opener does not
+ * focus one of its own controls a keyboard user would have to Tab through the
+ * rest of the page to reach it. Pure scalar/attribute helper: returns the
+ * first focusable element, or null when there is none.
+ *
+ * @param {Element} container
+ * @returns {HTMLElement|null}
+ */
+function firstFocusableControl(container) {
+    if (!container || typeof container.querySelectorAll !== "function") return null;
+    var candidates = container.querySelectorAll(
+        'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), ' +
+        'select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+    );
+    for (var i = 0; i < candidates.length; i += 1) {
+        var el = candidates[i];
+        if (el && typeof el.focus === "function") return el;
+    }
+    return null;
 }
 
 export function showPopover(anchor, contentNode) {
@@ -27,11 +112,43 @@ export function showPopover(anchor, contentNode) {
     pop.className = "plexiscribe-popover";
     pop.setAttribute("role", "dialog");
     pop.appendChild(contentNode);
+    // The ribbon button that opened this popup must expose both the popup
+    // role and its live open state. showPopover() is the single open path;
+    // closePopover() is the single close path, so this pair stays in sync for
+    // every popover (symbol, equation, thesaurus, mail merge, date/time).
+    if (anchor && typeof anchor.setAttribute === "function") {
+        anchor.setAttribute("aria-haspopup", "dialog");
+        anchor.setAttribute("aria-expanded", "true");
+    }
+    pop._trigger = anchor && typeof anchor.setAttribute === "function" ? anchor : null;
+    // Record the opener before the popover's own controls take focus (several
+    // open* helpers focus an input via a deferred timer). Fall back to the
+    // anchor when the opening click did not focus the trigger.
+    var opener = typeof document.activeElement !== "undefined" ? document.activeElement : null;
+    if (!opener || opener === document.body || opener === document.documentElement ||
+        typeof opener.focus !== "function") {
+        opener = anchor && typeof anchor.focus === "function" ? anchor : null;
+    }
+    pop._previouslyFocused = opener;
     document.body.appendChild(pop);
+
+    // The popover sits at the very end of <body>, far from its ribbon trigger
+    // in tab order. Pickers and field popovers focus their own first control,
+    // but the spell-check, mail-merge and date/time popovers did not: opening
+    // one by keyboard left focus on the trigger with no way into the popover
+    // short of a full Tab tour of the page. Land focus on the first control.
+    if (typeof document.activeElement === "undefined" || !pop.contains(document.activeElement)) {
+        var firstControl = firstFocusableControl(pop);
+        if (firstControl) firstControl.focus();
+    }
 
     var rect = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
     pop.style.position = "fixed";
-    pop.style.top = ((rect ? rect.bottom : 120) + 6) + "px";
+    var belowTop = (rect ? rect.bottom : 120) + 6;
+    var anchorTop = rect ? rect.top : 114;
+    pop.style.top = positionPopoverTop(
+        belowTop, anchorTop, pop.offsetHeight || 0, window.innerHeight || 0,
+    ) + "px";
     var left = rect ? rect.left : 120;
     pop.style.left = Math.max(8, Math.min(left, window.innerWidth - 340)) + "px";
 
@@ -43,12 +160,22 @@ export function showPopover(anchor, contentNode) {
     function onEscape(e) {
         if (e.key === "Escape") closePopover();
     }
-    // Defer so the opening click does not immediately close it.
-    setTimeout(function () {
+    // Defer so the opening click does not immediately close it. A popover can
+    // be closed before that zero-delay timer runs (a second ribbon button,
+    // programmatic close, etc.). Guard the timer and cancel it on close so it
+    // cannot arm listeners for a popover that is already gone -- otherwise every
+    // rapid open/close leaked a `mousedown` + `keydown` pair on `document`.
+    var closed = false;
+    var armTimer = setTimeout(function () {
+        armTimer = null;
+        if (closed) return;
         document.addEventListener("mousedown", onOutsideClick);
         document.addEventListener("keydown", onEscape);
     }, 0);
     pop._cleanup = function () {
+        if (closed) return;
+        closed = true;
+        if (armTimer !== null) { clearTimeout(armTimer); armTimer = null; }
         document.removeEventListener("mousedown", onOutsideClick);
         document.removeEventListener("keydown", onEscape);
     };
@@ -102,6 +229,7 @@ export function openEquationPopover(anchor) {
     input.type = "text";
     input.className = "plexiscribe-equation-input";
     input.placeholder = "e.g. x^2 + sqrt(y), frac(a,b), pi";
+    input.setAttribute("aria-label", "Equation");
     container.appendChild(input);
 
     var insertBtn = document.createElement("button");
@@ -401,6 +529,7 @@ export function openMailMergePopover(anchor, editor) {
     textarea.className = "plexiscribe-mailmerge-input";
     textarea.rows = 6;
     textarea.placeholder = "Name,City\nAlice,Paris\nBob,London";
+    textarea.setAttribute("aria-label", label.textContent);
     container.appendChild(textarea);
 
     var btnRow = document.createElement("div");
@@ -419,6 +548,10 @@ export function openMailMergePopover(anchor, editor) {
 
     var result = document.createElement("div");
     result.className = "plexiscribe-mailmerge-result";
+    result.setAttribute("tabindex", "0");
+    result.setAttribute("role", "region");
+    result.setAttribute("aria-label", "Mail merge results");
+    result.setAttribute("aria-live", "polite");
     container.appendChild(result);
 
     function parseSource(raw) {
@@ -441,7 +574,9 @@ export function openMailMergePopover(anchor, editor) {
         var bodyText = editor ? (editor.textContent || "") : "";
         var fields = extractFields(bodyText);
         var missing = missingFields(bodyText, rows);
-        var merged = mergeAll(bodyText, rows, 3);
+        // The preview appends via createTextNode (inert text), so keep literal
+        // characters literal here; the apply path below uses the safe default.
+        var merged = mergeAll(bodyText, rows, 3, { escapeValues: false });
 
         result.innerHTML = "";
         var meta = document.createElement("div");
@@ -504,6 +639,7 @@ export function openHeaderFooterDialog(anchor) {
         input.className = "plexiscribe-equation-input";
         input.value = value || "";
         input.placeholder = "Repeats on every printed page";
+        input.setAttribute("aria-label", labelText);
         container.appendChild(input);
         return input;
     }

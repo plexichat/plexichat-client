@@ -5,16 +5,88 @@
 // Windowed rendering for large rosters. Exposes window.BoundedList; the member
 // list uses it to cap mounted rows instead of building a node per member.
 import './ui/bounded-list.js';
+// UX-145: the roster is a re-rendered (windowed) list. BoundedList only
+// re-derives tab stops for role="option" rows, so member rows kept the
+// tabIndex 0 assigned in createMemberItem and produced N Tab stops. The
+// active flag now drives the attribute on both render and selection.
+import {
+    memberItemTabIndex,
+    setMemberListTabStops,
+} from './ui/member-list-tabindex.js';
+import { resolveMemberActiveRowIndex } from './ui/member-list-tabindex.js';
+// The members sidebar header is retained from app.html; its painted count
+// and accessible name/live semantics are rewritten together on every render.
+import { syncMembersHeaderCount } from './members-header-count-aria.js';
+// Pronouns next to the display name in the profile modal. The value comes
+// from the visibility-projected profile GET (see profile-pronouns.js), never
+// from the member payload, so a private/limited profile shows nothing.
+import { syncProfilePronouns } from './profile-pronouns.js';
+// Per-user accent ring on the profile-modal avatar. Same visibility-projected
+// profile GET as pronouns; only a validated #RRGGBB ever reaches inline CSS.
+import { syncProfileAccent } from './profile-accent.js';
+// Private per-viewer note about the profiled user, shown only for other
+// users in the shared profile modal (never for self, never to the target).
+import { initProfilePrivateNote } from './friends/profile/private-note.js';
 // Bounded LRU memoization of the pure per-row render derivations (presence
 // token, escaped initials/name, sanitized avatar colour). The guards still run
 // on every miss; see ui/member-render-safety.js for the full rationale.
 import {
     normalizePresenceStatus,
+    presenceDotLabel,
     safeMemberRow,
 } from './ui/member-render-safety.js';
+// Statically imported escapers: `window.escapeHtml`, `window.escapeAttribute`
+// and the bare global `sanitizeCssColor` are writable bridges installed by
+// ui/index.js. Another page script, a DOM-clobbering gadget or a load-order
+// race can replace them with identity functions, which turns every
+// server-controlled value in the role / badge / tier templates below into a
+// stored-XSS sink. The static imports cannot be clobbered from outside the
+// module; the guards still run in full on every render.
+import { escapeHtml, escapeAttribute, sanitizeCssColor } from './ui/sanitize.js';
+// The Manage Roles dialog joins the shared modal stack: openModal moves
+// focus into it, adds dialog semantics and traps Tab; closeModal restores
+// focus to the member control that opened it instead of dropping it on <body>.
+import { openModal, closeModal } from './ui/modal.js';
 
 function getSafeRoleColor(color) {
     return typeof color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(color) ? color : '';
+}
+
+// Per-render index of the CURRENT server's usable (coloured, non-default)
+// roles. Finding a member's highest-positioned coloured role used to scan every
+// server role for every member with two .includes() calls and then sort the
+// matches — O(serverRoles x rolesPerMember) plus a per-member hierarchy sort on
+// every mounted row. Indexing once per renderMembersList() call reduces that to
+// O(rolesPerMember) Map lookups per member.
+//
+// The index is rebuilt from AppState on every render (BoundedList keeps only
+// this render's createItem closure on scroll), so it can never serve stale or
+// cross-user role data. getSafeRoleColor remains the sole colour gate; id
+// coercion matches the old `member.roles.includes(r.id) ||
+// member.roles.includes(String(r.id))` predicate exactly.
+function buildRoleColorIndex(serverRoles) {
+    const byId = new Map();
+    for (let i = 0; i < serverRoles.length; i += 1) {
+        const role = serverRoles[i];
+        const color = getSafeRoleColor(role.color);
+        if (!color || color === '#000000' || color === '#99aab5') continue;
+        const entry = { color, position: role.position || 0, order: i };
+        // Value-keyed Map (no prototype chain). Index under both the raw id and
+        // its string form; a per-key list keeps cross-type id collisions safe.
+        // Stable tie-break on equal positions uses the original role order.
+        const keys = [role.id];
+        const asString = String(role.id);
+        if (asString !== role.id) keys.push(asString);
+        for (const key of keys) {
+            let list = byId.get(key);
+            if (!list) {
+                list = [];
+                byId.set(key, list);
+            }
+            list.push(entry);
+        }
+    }
+    return byId;
 }
 
 // Gateway member chunks are untrusted. Bound both the number of entries one
@@ -34,7 +106,27 @@ function readStoredStatus() {
     }
 }
 
+// Monotonic token for the newest member load. A server switch (or an account
+// switch that clears the sidebar) can leave several getServerMembers requests
+// in flight; only the newest may paint into the shared #members-list. This is
+// a local request number, not cached user data, so it stays clean across
+// accounts.
+let membersLoadGeneration = 0;
+
+// A failed REST load is not an empty roster. Failures are kept per server id so
+// a switch cannot show another server's error panel or reuse its Retry.
+const memberLoadFailed = new Set();
+
 async function loadMembers(serverId) {
+    const generation = ++membersLoadGeneration;
+    const key = String(serverId);
+    const isCurrent = () =>
+        generation === membersLoadGeneration &&
+        key === String(AppState.currentServer?.id);
+    const list = document.getElementById('members-list');
+    memberLoadFailed.delete(key);
+    list?.setAttribute?.('aria-busy', 'true');
+
     // Load roles first for proper member display
     await loadRolesForMembers(serverId);
     
@@ -48,9 +140,16 @@ async function loadMembers(serverId) {
     }
     
     const result = await PlexiAPI.getServerMembers(serverId);
+    if (!isCurrent()) return;
+    if (list) list.removeAttribute('aria-busy');
     if (result.error) {
-        // If we already have members from WS, don't show error
-        if (!AppState.members[serverId]) {
+        // If we already have members from WS, don't show an error: that roster
+        // is real data. Otherwise flag the failure so renderMembersList offers
+        // a retry instead of the misleading "no members in this server" state.
+        const hasMembers = Array.isArray(AppState.members[serverId]) && AppState.members[serverId].length > 0;
+        if (!hasMembers) {
+            memberLoadFailed.add(key);
+            renderMembersList(serverId);
             window.showToast('Failed to load members', 'error');
         }
         return;
@@ -59,13 +158,35 @@ async function loadMembers(serverId) {
     // API returns {items, has_more}; tolerate a bare array for legacy responses
     const members = Array.isArray(result) ? result : (result?.items || []);
     
-    // Enrich presence data from relationships (which are kept up-to-date by WebSocket)
-    // The API may return stale presence, but relationships have real-time updates
+    // Enrich presence data from relationships (which are kept up-to-date by
+    // WebSocket). The API may return stale presence, but relationships have
+    // real-time updates.
+    //
+    // This used to run a linear `.find()` over the whole relationship list for
+    // every member, making a roster load O(members × relationships) — e.g.
+    // 50k members against 10k relationships is 500M comparisons on a server
+    // switch. Index relationships once per load instead: O(members +
+    // relationships). The Map is local to this call and rebuilt from the
+    // current AppState.relationships every time, so a later relationship change
+    // or account switch can never serve a stale/cross-user presence. Map keys
+    // are compared by value, so a hostile id such as "__proto__" cannot resolve
+    // to an inherited entry. First-match-wins semantics are preserved.
+    const relationships = Array.isArray(AppState.relationships)
+        ? AppState.relationships
+        : [];
+    const presenceById = new Map();
+    for (const rel of relationships) {
+        if (rel == null) continue;
+        const key = String(rel.user_id);
+        if (!presenceById.has(key)) presenceById.set(key, rel);
+    }
+    const selfId = String(AppState.currentUser?.id);
+
     members.forEach(member => {
         const memberId = String(member.user_id || member.id);
         
         // Check if this is the current user - use their known status
-        if (memberId === String(AppState.currentUser?.id)) {
+        if (memberId === selfId) {
             const currentStatus = AppState.currentUserStatus || 
                                   readStoredStatus() || 
                                   'online';
@@ -74,13 +195,24 @@ async function loadMembers(serverId) {
         }
         
         // Check relationships for up-to-date presence
-        const rel = AppState.relationships?.find(r => String(r.user_id) === memberId);
+        const rel = presenceById.get(memberId);
         if (rel?.presence?.status) {
             member.presence = rel.presence;
         }
     });
     
+    // A late response for a server the user already left must neither cache
+    // stale roster data nor paint it into the shared member sidebar. Require
+    // both the still-active server and the newest request: a plain server-id
+    // check alone would still render the oldest response in an A -> B -> A
+    // switch, and writing after an account switch would leak the old account's
+    // data back into a freshly cleared AppState.
+    if (generation !== membersLoadGeneration ||
+        String(serverId) !== String(AppState.currentServer?.id)) return;
+
     AppState.members[serverId] = members;
+    memberLoadFailed.delete(key);
+    list?.removeAttribute?.('aria-busy');
     renderMembersList(serverId);
 
     // If this is the current server, update input status (for timeouts)
@@ -97,6 +229,9 @@ async function loadMembers(serverId) {
 function handleMembersChunk(data) {
     const serverId = data?.guild_id;
     if (!serverId) return;
+    // Real roster data arrived; the earlier REST failure is no longer the
+    // state to present, so drop the flag before the render below.
+    memberLoadFailed.delete(String(serverId));
 
     // A non-array `members` value used to be stored wholesale on chunk 0;
     // renderMembersList then called .filter() on it and threw, blanking the
@@ -143,12 +278,86 @@ async function loadRolesForMembers(serverId) {
     AppState.roles[serverId] = Array.isArray(result) ? result : [];
 }
 
+// UX-145: the row holding the sole Tab stop, keyed by user id so it
+// survives roster re-renders, window swaps and presence updates.
+let activeMemberId = null;
+
+function memberRowId(member) {
+    return String(member?.user_id ?? member?.id ?? '');
+}
+
+// UX-145: selection path. Re-derive the single stop across the mounted
+// rows from the newly active member instead of leaving every row at 0.
+function selectMemberItem(member) {
+    activeMemberId = memberRowId(member);
+    const rows = Array.from(document.querySelectorAll(
+        '#members-list .member-item:not(.remote-member)',
+    ));
+    const activeIndex = rows.findIndex(
+        (row) => String(row.dataset?.userId) === activeMemberId,
+    );
+    setMemberListTabStops(rows, activeIndex < 0 ? 0 : activeIndex);
+}
+
+// The roster is fully re-rendered on every roster/presence/role update:
+// BoundedList replaces all mounted nodes, so a member row that held DOM focus
+// was discarded with them and a keyboard user's focus fell back to <body> on
+// every update. Capture the focused row's stable key before the rebuild and
+// restore focus to the same member afterwards. Matching is done over the
+// mounted rows by dataset key (never by building a CSS selector out of the
+// server-supplied id), so an untrusted member id cannot inject selector syntax.
+function focusedMemberRowKey(list) {
+    const active = document.activeElement;
+    const row = active && typeof active.closest === 'function'
+        ? active.closest('.member-item')
+        : null;
+    if (!row || !list.contains(row)) return null;
+    return row.dataset.boundedKey || null;
+}
+
+function restoreMemberRowFocus(list, key) {
+    if (!key) return;
+    const rows = list.querySelectorAll('.member-item');
+    for (let i = 0; i < rows.length; i += 1) {
+        if (rows[i].dataset.boundedKey === key) {
+            // preventScroll: the row was on screen when it was focused.
+            rows[i].focus({ preventScroll: true });
+            return;
+        }
+    }
+}
+
 function renderMembersList(serverId) {
     const list = document.getElementById('members-list');
     if (!list) return;
 
+    const key = String(serverId);
+    const failed = memberLoadFailed.has(key);
+    const hasMembers = Array.isArray(AppState.members[serverId]) && AppState.members[serverId].length > 0;
+    // Include the failure flag in the render key: an error -> roster/retry
+    // transition cannot be mistaken for an unchanged empty roster.
+    const renderKey = JSON.stringify([failed, key]);
+    if (failed && !hasMembers) {
+        if (list._memberErrorRenderKey !== renderKey) {
+            window.BoundedList.dispose(list);
+            list.innerHTML = '<div class="empty-state member-list-error" role="alert"><p>Could not load members.</p><button type="button" class="btn btn-secondary member-list-retry" aria-label="Retry loading members">Retry</button></div>';
+            list.querySelector('.member-list-retry')?.addEventListener('click', () => { void loadMembers(key); });
+            list._memberErrorRenderKey = renderKey;
+        }
+        return;
+    }
+    list._memberErrorRenderKey = null;
+
     const members = AppState.members[serverId] || [];
     const serverRoles = AppState.roles?.[serverId] || [];
+
+    // Index the current server's coloured roles ONCE per render. Every member
+    // row in this pass reuses it instead of re-scanning/re-sorting all roles.
+    // Built from current AppState (never cached across renders), so an account
+    // or server switch always gets fresh role data.
+    const roleColorIndex = AppState.currentServer
+        ? buildRoleColorIndex(AppState.roles?.[AppState.currentServer.id] || [])
+        : null;
 
     // Get hoisted roles sorted by position
     const hoistedRoles = serverRoles
@@ -183,11 +392,24 @@ function renderMembersList(serverId) {
         const ungrouped = [];
 
         online.forEach(member => {
-            const memberRoleIds = member.roles || [];
+            const rawRoles = member.roles || [];
+            // The old loop ran member.roles.includes() once or twice for EVERY
+            // hoisted role: O(hoistedRoles x rolesPerMember) index scans per
+            // online member, over the whole roster. Build one value-keyed index
+            // per member from the current roster entry instead, then consult it
+            // in O(1): O(hoistedRoles + rolesPerMember). Set.has() and includes()
+            // share SameValueZero matching, and hoistedRoles is still visited
+            // in order, so the first matching role still wins exactly as before.
+            // The Set is rebuilt on every render, so no stale/cross-user role
+            // data can leak in. Non-array legacy values keep the old path.
+            const roleIds = Array.isArray(rawRoles) ? new Set(rawRoles) : null;
             let assigned = false;
 
             for (const role of hoistedRoles) {
-                if (memberRoleIds.includes(role.id) || memberRoleIds.includes(String(role.id))) {
+                const match = roleIds
+                    ? (roleIds.has(role.id) || roleIds.has(String(role.id)))
+                    : (rawRoles.includes(role.id) || rawRoles.includes(String(role.id)));
+                if (match) {
                     const key = String(role.id);
                     let bucket = grouped.get(key);
                     if (!bucket) {
@@ -225,48 +447,79 @@ function renderMembersList(serverId) {
         pushMembers(offline);
     }
 
-    const viewportContainer = list.closest('.members-sidebar') || list;
-    window.BoundedList.render(list, rows, {
-        viewportContainer,
-        // A member row is ~44px tall; buffer/estimate only drive spacers and
-        // the window slice, the hard MAX cap is what bounds mounted nodes.
-        estimate: 44,
-        buffer: 20,
-        maxMounted: window.BoundedList.MAX_MOUNTED_ROWS,
-        getKey: (row) => row.key,
-        createItem: (row) => {
-            if (row.type === 'header') {
-                const header = document.createElement('div');
-                header.className = 'members-header';
-                const title = document.createElement('h3');
-                if (row.color) {
-                    title.style.color = row.color;
+    // UX-145: derive the active flag once per render from the retained
+    // member id (null -> first member row) instead of tabIndex 0 on all.
+    // A retained id from a previous roster (server/account switch or a member
+    // who left) can be absent here; the resolver falls back to the first member
+    // row so the mounted list always keeps one keyboard entry point.
+    const activeRowIndex = resolveMemberActiveRowIndex(rows, activeMemberId, memberRowId);
+    const rowIndexById = new Map(rows.map((row, index) => [row, index]));
+
+    // Read the focused row before the rebuild below replaces every node, then
+    // put focus back on the same member after it. A no-op when focus is
+    // elsewhere (composer, a dialog, another sidebar), so this never steals it.
+    const focusedKey = focusedMemberRowKey(list);
+
+    // An empty roster used to fall through to BoundedList.render([], ...),
+    // which leaves a blank sidebar with no explanation. Show a localizable
+    // empty-state message instead. It is built from this render's own data and
+    // replaces the list contents on every call, so a server/account switch can
+    // never leave another roster's message behind.
+    if (rows.length === 0) {
+        window.BoundedList.dispose(list);
+        list.innerHTML = '<div class="empty-state" role="status" aria-live="polite" aria-atomic="true">No members in this server yet.</div>';
+    } else {
+        const viewportContainer = list.closest('.members-sidebar') || list;
+        window.BoundedList.render(list, rows, {
+            viewportContainer,
+            // A member row is ~44px tall; buffer/estimate only drive spacers and
+            // the window slice, the hard MAX cap is what bounds mounted nodes.
+            estimate: 44,
+            buffer: 20,
+            maxMounted: window.BoundedList.MAX_MOUNTED_ROWS,
+            getKey: (row) => row.key,
+            createItem: (row) => {
+                if (row.type === 'header') {
+                    const header = document.createElement('div');
+                    header.className = 'members-header';
+                    const title = document.createElement('h3');
+                    if (row.color) {
+                        title.style.color = row.color;
+                    }
+                    title.textContent = row.label;
+                    header.replaceChildren(title);
+                    return header;
                 }
-                title.textContent = row.label;
-                header.replaceChildren(title);
-                return header;
-            }
-            // createMemberItem keeps every existing escaping/attribute guard.
-            return createMemberItem(row.member);
-        },
-    });
+                // createMemberItem keeps every existing escaping/attribute guard.
+                return createMemberItem(
+                row.member,
+                roleColorIndex,
+                rowIndexById.get(row) === activeRowIndex,
+            );
+            },
+        });
+    }
+
+    restoreMemberRowFocus(list, focusedKey);
 
     // Update the sidebar header to a single, informative title (e.g. "Members — N")
     const total = members.length;
     const headerEl = document.querySelector('#members-sidebar .members-header h3');
-    if (headerEl) headerEl.textContent = `Members — ${total}`;
+    // Keep the retained header's visible count and its accessible name in
+    // sync on every roster update path (WCAG 4.1.2 / 4.1.3).
+    syncMembersHeaderCount(headerEl, total);
     const subEl = document.getElementById('members-sidebar-subtitle');
     if (subEl) subEl.textContent = '';
 }
 
-function createMemberItem(member) {
+function createMemberItem(member, roleColorIndex, isActive = false) {
     const item = document.createElement('div');
     item.className = 'member-item';
     item.setAttribute('role', 'listitem');
     item.dataset.userId = member.user_id || member.id;
     
-    // Get member's highest role color
-    const roleColor = getMemberRoleColor(member);
+    // Get member's highest role color from this render's role index
+    const roleColor = getMemberRoleColor(member, roleColorIndex);
     
     // Build avatar. The per-row derivations are bounded-LRU memoized in
     // ui/member-render-safety.js: the presence whitelist, the initials filter,
@@ -279,7 +532,7 @@ function createMemberItem(member) {
     item.innerHTML = `
         <div class="member-avatar" style="background: ${row.avatarColor}">
             <span class="avatar-initials">${row.initials}</span>
-            <span class="presence-dot ${row.presenceClass}"></span>
+            <span class="presence-dot ${row.presenceClass}" role="img" aria-label="${escapeAttribute(presenceDotLabel(row.presenceClass))}"></span>
         </div>
     `;
 
@@ -302,40 +555,88 @@ function createMemberItem(member) {
         loadAvatarByUserId(avatarEl, userId);
     }
     
-    item.addEventListener('contextmenu', (e) => showMemberContextMenu(e, member));
-    item.addEventListener('click', () => showMemberProfile(member));
+    // The member row is the trigger for the actions menu (Manage Roles / Kick /
+    // Ban / Report ...), which has no other UI path. Make the trigger a
+    // keyboard target and expose the standard Shift+F10 / ContextMenu-key
+    // invocation so keyboard and screen-reader users can reach those actions
+    // without a right-click. Focus into/out of the menu itself is handled by
+    // ContextMenu.show()/hide().
+    // UX-145: render path -- exactly one row is a Tab stop, derived from
+    // the active flag rather than assigned to every mounted row.
+    item.tabIndex = memberItemTabIndex(isActive);
+    item.setAttribute('aria-haspopup', 'menu');
+    item.addEventListener('contextmenu', (e) => {
+        selectMemberItem(member);
+        showMemberContextMenu(e, member);
+    });
+    item.addEventListener('focus', () => selectMemberItem(member));
+    item.addEventListener('keydown', (e) => {
+        // Enter / Space activate the row's primary action (open the profile)
+        // through the same item.click() -> showMemberProfile path as a pointer
+        // click. A focusable div has no implicit activation, so without this a
+        // keyboard or screen-reader user had to hunt through the actions menu
+        // just to open the row they were already focused on.
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            item.click();
+            return;
+        }
+        if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return;
+        e.preventDefault();
+        showMemberContextMenu(e, member);
+    });
+    item.addEventListener('click', () => {
+        selectMemberItem(member);
+        showMemberProfile(member);
+    });
     
     return item;
 }
 
-function getMemberRoleColor(member) {
-    if (!AppState.currentServer || !member.roles || member.roles.length === 0) {
+function getMemberRoleColor(member, colorIndex) {
+    if (!colorIndex || !member.roles || member.roles.length === 0) {
         return null;
     }
-    
-    const serverId = AppState.currentServer.id;
-    const serverRoles = AppState.roles?.[serverId] || [];
-    
-    if (serverRoles.length === 0) return null;
-    
-    // Find member's roles and get the highest positioned one with a color
-    const memberRoles = serverRoles
-        .filter(r => member.roles.includes(r.id) || member.roles.includes(String(r.id)))
-        .sort((a, b) => (b.position || 0) - (a.position || 0));
-    
-    for (const role of memberRoles) {
-        const roleColor = getSafeRoleColor(role.color);
-        if (roleColor && roleColor !== '#000000' && roleColor !== '#99aab5') {
-            return roleColor;
+
+    // Only roles the member actually holds are visited (O(rolesPerMember));
+    // the winner is the highest position, ties broken by original role order —
+    // exactly the old filter + stable sort + first-coloured logic.
+    let best = null;
+    for (const roleId of member.roles) {
+        const matches = colorIndex.get(roleId);
+        if (!matches) continue;
+        for (const entry of matches) {
+            if (best === null
+                || entry.position > best.position
+                || (entry.position === best.position && entry.order < best.order)) {
+                best = entry;
+            }
         }
     }
-    
-    return null;
+
+    return best ? best.color : null;
 }
 
 function showMemberContextMenu(e, member) {
     e.preventDefault();
-    
+
+    // A keyboard invocation (Shift+F10 / Menu key) reports clientX/clientY as
+    // 0,0. Anchor the menu to the focused row instead of pinning it to the
+    // viewport corner, matching the message context menu's behaviour.
+    let x = e.clientX;
+    let y = e.clientY;
+    if (!x && !y) {
+        const target = e.currentTarget
+            || (e.target && typeof e.target.closest === 'function' ? e.target.closest('.member-item') : null);
+        const rect = target && typeof target.getBoundingClientRect === 'function'
+            ? target.getBoundingClientRect()
+            : null;
+        if (rect) {
+            x = rect.left + 16;
+            y = rect.top + Math.min(rect.height, 20);
+        }
+    }
+
     const isOwner = String(AppState.currentServer?.owner_id) === String(AppState.currentUser?.id);
     const isSelf = String(member.user_id || member.id) === String(AppState.currentUser?.id);
     
@@ -383,7 +684,7 @@ function showMemberContextMenu(e, member) {
         }
     }
     
-    ContextMenu.show(e.clientX, e.clientY, items);
+    ContextMenu.show(x, y, items);
 }
 
 /**
@@ -411,13 +712,13 @@ async function openMemberRolesModal(member) {
             <div class="modal-overlay"></div>
             <div class="modal-content">
                 <div class="modal-header">
-                    <h2>Manage Roles</h2>
-                    <button class="close-btn" data-close>&times;</button>
+                    <h2 id="role-modal-title">Manage Roles</h2>
+                    <button class="close-btn" data-close aria-label="Close manage roles dialog" title="Close manage roles dialog">&times;</button>
                 </div>
                 <div class="member-info-brief">
                     <span id="role-modal-username"></span>
                 </div>
-                <div class="roles-selection-list" id="member-roles-list">
+                <div class="roles-selection-list" id="member-roles-list" role="group" aria-labelledby="role-modal-title">
                     ${renderMenuLoading('Loading roles...')}
                 </div>
                 <div class="modal-actions">
@@ -426,8 +727,10 @@ async function openMemberRolesModal(member) {
             </div>
         `;
         document.body.appendChild(modal);
-        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
-        modal.querySelector('[data-close]').addEventListener('click', () => modal.classList.add('hidden'));
+        modal.querySelector('.modal-overlay').addEventListener('click', () => closeModal('member-roles-modal'));
+        modal.querySelectorAll('[data-close]').forEach(btn => {
+            btn.addEventListener('click', () => closeModal('member-roles-modal'));
+        });
     }
 
     document.getElementById('role-modal-username').textContent = member.nickname || member.username;
@@ -441,9 +744,9 @@ async function openMemberRolesModal(member) {
             const roleColor = getSafeRoleColor(role.color);
             const colorStyle = roleColor ? `border-left: 4px solid ${roleColor}` : '';
             return `
-                <div class="role-selection-item ${hasRole ? 'active' : ''}" data-role-id="${window.escapeAttribute(String(role.id))}" style="${colorStyle}">
-                    <span>${window.escapeHtml(role.name)}</span>
-                    <input type="checkbox" aria-label="${window.escapeAttribute(role.name)}" ${hasRole ? 'checked' : ''}>
+                <div class="role-selection-item ${hasRole ? 'active' : ''}" data-role-id="${escapeAttribute(String(role.id))}" style="${colorStyle}">
+                    <span>${escapeHtml(role.name)}</span>
+                    <input type="checkbox" aria-label="${escapeAttribute(role.name)}" ${hasRole ? 'checked' : ''}>
                 </div>
             `;
         }).join('');
@@ -470,7 +773,13 @@ async function openMemberRolesModal(member) {
                 item.innerHTML = origContent;
 
                 if (!result.error) {
-                    checkbox.checked = isAdding;
+                    // Restoring innerHTML rebuilt the checkbox: the reference
+                    // captured before the spinner is detached, so writing to it
+                    // never changes what the user sees. Re-query the live input
+                    // or the next click reads the stale state and repeats the
+                    // same operation instead of toggling back.
+                    const liveCheckbox = item.querySelector('input');
+                    if (liveCheckbox) liveCheckbox.checked = isAdding;
                     item.classList.toggle('active', isAdding);
                     // Update local member state
                     if (isAdding) {
@@ -480,6 +789,7 @@ async function openMemberRolesModal(member) {
                         member.roles = member.roles.filter(r => String(r) !== String(roleId));
                     }
                     renderMembersList(serverId);
+                    window.showToast(isAdding ? 'Role assigned' : 'Role removed', 'success');
                 } else {
                     window.showToast('Failed to update role: ' + result.error.message, 'error');
                 }
@@ -487,7 +797,7 @@ async function openMemberRolesModal(member) {
         });
     }
 
-    modal.classList.remove('hidden');
+    openModal('member-roles-modal');
 }
 
 async function showMemberProfile(member) {
@@ -513,6 +823,22 @@ async function showMemberProfile(member) {
         }
     } catch (e) {
         console.warn('Failed to fetch presence:', e);
+    }
+
+    // Fetch the visibility-projected profile for pronouns. getUser (the
+    // public user payload) carries no pronouns, and the member payload must
+    // not grow one either: that would bypass the owner's profile_visibility
+    // setting. A failed fetch leaves userProfile null -> nothing painted.
+    let userProfile = null;
+    try {
+        if (typeof PlexiAPI.getUserProfile === 'function') {
+            const profileResult = await PlexiAPI.getUserProfile(userId);
+            if (!profileResult.error) {
+                userProfile = profileResult;
+            }
+        }
+    } catch (e) {
+        console.warn('Failed to fetch user profile:', e);
     }
     
     // Fetch user features (badges, tier)
@@ -572,6 +898,12 @@ async function showMemberProfile(member) {
     if (usernameEl) {
         usernameEl.textContent = userData.nickname || userData.username || 'Unknown User';
     }
+
+    // Populate pronouns next to the display name (hidden when unset or
+    // withheld by the profile visibility projection; also clears any value
+    // left over from the previously viewed user).
+    syncProfilePronouns(modal.querySelector('#profile-pronouns'), userProfile);
+    syncProfileAccent(modal.querySelector('#profile-avatar'), userProfile);
     
     // Populate user ID
     const userIdEl = modal.querySelector('#profile-user-id');
@@ -591,8 +923,13 @@ async function showMemberProfile(member) {
         statusEl.className = `profile-status ${status}`;
     }
     
-    // Populate created at (Unix milliseconds from the REST API)
+    // Populate created at (Unix milliseconds from the REST API). The modal
+    // element is reused across opens, so clear the previous user's join date
+    // first: it used to be written only when created_at was present, which
+    // left the last viewed user's date on screen after a failed or partial
+    // getUser for the next one.
     const createdAtEl = modal.querySelector('#profile-created-at');
+    if (createdAtEl) createdAtEl.textContent = '';
     if (createdAtEl && userData.created_at) {
         // created_at is Unix milliseconds; tolerate a seconds value from an
         // older response by scaling anything below the millisecond boundary,
@@ -623,6 +960,7 @@ async function showMemberProfile(member) {
     // Populate badges with tier limits tooltip
     const badgesEl = modal.querySelector('#profile-badges');
     if (badgesEl) {
+        const hasTierLimits = Boolean(userFeatures?.tier_limits);
         if (userFeatures && userFeatures.badges && userFeatures.badges.length > 0) {
             badgesEl.innerHTML = userFeatures.badges.map(badge => {
                 // Normalize badge to object with display info
@@ -643,26 +981,30 @@ async function showMemberProfile(member) {
                     ? known.icon
                     : (isString || !badge.icon
                         ? '<i class="ph ph-tag"></i>'
-                        : window.escapeHtml(badge.icon));
+                        : escapeHtml(badge.icon));
 
+                const tooltipAttrs = hasTierLimits
+                    ? ' tabindex="0" role="button"'
+                    : '';
                 return `
-                    <span class="profile-badge" 
-                          data-badge-name="${window.escapeAttribute(name)}"
+                    <span class="profile-badge"${tooltipAttrs}
+                          data-badge-name="${escapeAttribute(name)}"
                           style="--badge-color: ${sanitizeCssColor(info.color)}">
                         <span class="badge-icon">${iconHtml}</span>
-                        <span class="badge-name">${window.escapeHtml(info.display_name)}</span>
+                        <span class="badge-name">${escapeHtml(info.display_name)}</span>
                     </span>
                 `;
             }).join('');
             badgesEl.classList.remove('hidden');
             
-            // Add hover handlers for tier limits tooltip
-            if (userFeatures.tier_limits) {
+            // Hover AND keyboard handlers; Escape is handled on the document.
+            if (hasTierLimits) {
                 badgesEl.querySelectorAll('.profile-badge').forEach(badgeEl => {
-                    badgeEl.addEventListener('mouseenter', (e) => {
-                        showTierLimitsTooltip(e, userFeatures.tier, userFeatures.tier_limits);
-                    });
+                    const show = (e) => showTierLimitsTooltip(e, userFeatures.tier, userFeatures.tier_limits);
+                    badgeEl.addEventListener('mouseenter', show);
                     badgeEl.addEventListener('mouseleave', hideTierLimitsTooltip);
+                    badgeEl.addEventListener('focusin', show);
+                    badgeEl.addEventListener('focusout', hideTierLimitsTooltip);
                 });
             }
         } else {
@@ -685,17 +1027,17 @@ async function showMemberProfile(member) {
             if (!isFriend) {
                 actionsHtml += '<button class="btn btn-secondary" id="profile-add-friend-btn">Add Friend</button>';
             }
-            actionsHtml += '<button class="btn btn-secondary" id="profile-copy-id-btn">Copy ID</button>';
+            actionsHtml += '<button class="btn btn-secondary" id="profile-copy-id-btn">Copy user ID</button>';
         }
         actionsEl.innerHTML = actionsHtml;
         if (!isSelf) {
             document.getElementById('profile-message-btn')?.addEventListener('click', () => {
                 openDM(userId);
-                document.getElementById('user-profile-modal')?.classList.add('hidden');
+                closeModal('user-profile-modal');
             });
             document.getElementById('profile-add-friend-btn')?.addEventListener('click', () => {
                 window.sendFriendRequest(userId);
-                document.getElementById('user-profile-modal')?.classList.add('hidden');
+                closeModal('user-profile-modal');
             });
             document.getElementById('profile-copy-id-btn')?.addEventListener('click', () => {
                 window.copyToClipboard(String(userId), 'User ID copied');
@@ -703,14 +1045,23 @@ async function showMemberProfile(member) {
         }
     }
     
-    modal.classList.remove('hidden');
+    // Private note section (other users only; hidden for self inside).
+    // Fire-and-forget: it never blocks or fails the member profile render.
+    void initProfilePrivateNote(userId);
+
+    openModal('user-profile-modal');
 }
 
 async function kickMember(userId) {
     if (!AppState.currentServer) return;
-    
+
     const reason = prompt('Reason for kick (optional):');
-    
+    // prompt() returns null on Cancel/Esc. Without this guard `reason || null`
+    // below collapses a cancel into a reason-less kick, so backing out of the
+    // dialog still irreversibly removes the member. An empty string is a
+    // confirmed (reason-less) kick and proceeds.
+    if (reason === null) return;
+
     const result = await PlexiAPI.kickMember(AppState.currentServer.id, userId, reason || null);
     if (result.error) {
         let errorMsg = result.error.message;
@@ -727,8 +1078,11 @@ async function kickMember(userId) {
 
 async function banMember(userId) {
     if (!AppState.currentServer) return;
-    
+
     const reason = prompt('Reason for ban (optional):');
+    // As in kickMember: null means the reason prompt was cancelled, so abort
+    // instead of collapsing it into a reason-less ban.
+    if (reason === null) return;
     const deleteDays = confirm('Delete messages from the last 7 days?') ? 7 : 0;
     
     const result = await PlexiAPI.banMember(AppState.currentServer.id, userId, reason || null, deleteDays);
@@ -830,9 +1184,19 @@ function handleMemberUpdate(data) {
 
 function handleMemberRemove(data) {
     const serverId = data.guild_id || AppState.currentServer?.id;
-    if (!serverId || !AppState.members[serverId]) return;
-    
     const userId = String(data.user?.id || data.user_id || data.id || '');
+
+    // A self-kick withdraws this account's server membership, and the Stash
+    // manager gates every server-scoped preview/download on that membership.
+    // Fail closed: drop cached signed capability URLs (and the server's cached
+    // member/server-icon images) before any early return. Removing ANOTHER
+    // member changes nothing for us, so must not invalidate our cache.
+    if (userId && userId === String(AppState.currentUser?.id)) {
+        try { globalThis.window?.invalidateStashCapability?.(); } catch { /* no Stash UI */ }
+        try { globalThis.window?.revokeAvatarCaches?.(); } catch { /* no avatar UI */ }
+    }
+
+    if (!serverId || !AppState.members[serverId]) return;
     if (!userId) return;
     AppState.members[serverId] = AppState.members[serverId].filter(m => String(m.user_id || m.id) !== userId);
     
@@ -842,6 +1206,12 @@ function handleMemberRemove(data) {
 }
 
 // ==================== Tier Limits Tooltip ====================
+
+let tierTooltipEscapeAttached = false;
+let tierTooltipBadge = null;
+function onTierTooltipDocumentKeydown(event) {
+    if (event.key === 'Escape') hideTierLimitsTooltip();
+}
 
 /**
  * Show tooltip with tier limits when hovering over a badge
@@ -889,7 +1259,7 @@ function showTierLimitsTooltip(event, tierName, tierLimits) {
             limitsHtml += `
                 <div class="tier-limit-row ${isUnlimited ? 'unlimited' : ''}">
                     <span class="tier-limit-label">${label}</span>
-                    <span class="tier-limit-value">${window.escapeHtml(value)}</span>
+                    <span class="tier-limit-value">${escapeHtml(value)}</span>
                 </div>
             `;
         }
@@ -898,7 +1268,7 @@ function showTierLimitsTooltip(event, tierName, tierLimits) {
     tooltip.innerHTML = `
         <div class="tier-tooltip-header">
             <span class="tier-tooltip-icon"><i class="ph ph-star"></i></span>
-            <span class="tier-tooltip-name">${window.escapeHtml(tierName || 'Standard')} Tier</span>
+            <span class="tier-tooltip-name">${escapeHtml(tierName || 'Standard')} Tier</span>
         </div>
         <div class="tier-tooltip-subtitle">Rate Limits & Features</div>
         <div class="tier-limits-list">
@@ -907,6 +1277,19 @@ function showTierLimitsTooltip(event, tierName, tierLimits) {
     `;
     
     document.body.appendChild(tooltip);
+
+    // The bubble only exists while it is visible. Wire the trigger link now
+    // and drop it on hide so aria-describedby never references a missing node.
+    const trigger = event.target?.closest?.('.profile-badge') || event.target;
+    if (trigger) {
+        trigger.setAttribute('aria-describedby', 'tier-limits-tooltip');
+        tierTooltipBadge = trigger;
+    }
+    
+    if (!tierTooltipEscapeAttached) {
+        document.addEventListener('keydown', onTierTooltipDocumentKeydown);
+        tierTooltipEscapeAttached = true;
+    }
     
     // Position the tooltip
     const rect = event.target.getBoundingClientRect();
@@ -933,13 +1316,26 @@ function showTierLimitsTooltip(event, tierName, tierLimits) {
  * Hide the tier limits tooltip
  */
 function hideTierLimitsTooltip() {
+    if (tierTooltipBadge) {
+        const kept = (tierTooltipBadge.getAttribute('aria-describedby') || '')
+            .split(/\s+/)
+            .filter((id) => id && id !== 'tier-limits-tooltip');
+        if (kept.length) tierTooltipBadge.setAttribute('aria-describedby', kept.join(' '));
+        else tierTooltipBadge.removeAttribute('aria-describedby');
+        tierTooltipBadge = null;
+    }
     const tooltip = document.getElementById('tier-limits-tooltip');
     if (tooltip) {
         tooltip.remove();
     }
+    if (tierTooltipEscapeAttached) {
+        document.removeEventListener('keydown', onTierTooltipDocumentKeydown);
+        tierTooltipEscapeAttached = false;
+    }
 }
 
 window.normalizePresenceStatus = normalizePresenceStatus;
+window.openMemberRolesModal = openMemberRolesModal;
 window.loadMembers = loadMembers;
 window.renderMembersList = renderMembersList;
 window.showMemberProfile = showMemberProfile;

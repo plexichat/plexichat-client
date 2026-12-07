@@ -73,7 +73,7 @@ test('installStatus updates the strip from the local viewer cell map', () => {
         rangeBounds: () => ({ rowStart: 0, rowEnd: 0, columnStart: 0, columnEnd: 1 }),
     };
     const strip = installStatus({ state, root, api });
-    assert.equal(root.lastElementChild, strip);
+    assert.ok(root.lastElementChild === strip);
     api.updateSelectionStats();
     assert.equal(strip.querySelector('.psst-count').textContent, 'Count: 2');
     assert.equal(strip.querySelector('.psst-sum').textContent, 'Sum: 20');

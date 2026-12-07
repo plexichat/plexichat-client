@@ -28,6 +28,10 @@ export function isValidBootServerUrl(value, locationHref) {
     const code = candidate.charCodeAt(i);
     if (code < 0x20 || code === 0x7f) return false;
   }
+  // http(s) treats a backslash as a slash, so `https:\evil.example` resolves
+  // to `https://evil.example/`. Reject any backslash so a tampered value cannot
+  // hide an off-origin authority behind a look-alike host.
+  if (candidate.includes('\\')) return false;
   try {
     const base = locationHref ||
       (globalThis.window && globalThis.window.location && globalThis.window.location.href) ||

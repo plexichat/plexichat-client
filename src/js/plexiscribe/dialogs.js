@@ -1,8 +1,50 @@
+import { inertDialogSiblings } from "../ui/dialog-inert.js";
+
 var FIND_MATCHES = [];
 var FIND_CURRENT_INDEX = -1;
 var DIALOG_OVERLAY = null;
+// The control that had focus before a dialog opened. Hiding the overlay with a
+// focused input inside it leaves focus on <body>, so closeDialog() puts focus
+// back here. A pending deferred focus is tracked too: several show* helpers
+// focus an input via a timer, and that timer must not fire after the dialog was
+// closed (otherwise it steals focus back to a now-hidden node).
+var DIALOG_OPENER = null;
+var DIALOG_FOCUS_TIMER = null;
+var DIALOG_RESTORE_INERT = null;
+
+function rememberOpener() {
+    var active = typeof document.activeElement !== "undefined" ? document.activeElement : null;
+    if (!active || active === document.body || active === document.documentElement ||
+        typeof active.focus !== "function") {
+        DIALOG_OPENER = null;
+        return;
+    }
+    DIALOG_OPENER = active;
+}
+
+function deferDialogFocus(el, delay) {
+    if (DIALOG_FOCUS_TIMER !== null) clearTimeout(DIALOG_FOCUS_TIMER);
+    DIALOG_FOCUS_TIMER = setTimeout(function () {
+        DIALOG_FOCUS_TIMER = null;
+        // Only focus while the dialog is still open and the target is live.
+        if (DIALOG_OVERLAY && !DIALOG_OVERLAY.classList.contains("hidden") &&
+            el && document.contains(el)) {
+            el.focus();
+        }
+    }, delay || 0);
+}
 
 import { replaceSelectionText, replaceSelectionHtml, wrapSelectionInLink } from './format.js';
+// Static escaper, never the mutable `window.escapeHtml` bridge: a clobbered
+// bridge (page script / DOM clobbering) would turn the image caption below into
+// live markup when the fragment is parsed into the editor.
+import { escapeHtml } from '../ui/sanitize.js';
+
+function openDialogOverlay(overlay) {
+    overlay.classList.remove('hidden');
+    if (DIALOG_RESTORE_INERT) DIALOG_RESTORE_INERT();
+    DIALOG_RESTORE_INERT = inertDialogSiblings(overlay);
+}
 
 function createOverlay() {
     var existing = document.getElementById("plexiscribe-dialog-overlay");
@@ -13,6 +55,7 @@ function createOverlay() {
     overlay.className = "plexiscribe-dialog-overlay";
     overlay.setAttribute("role", "dialog");
     overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-labelledby", "plexiscribe-dialog-title");
     overlay.innerHTML = '<div class="plexiscribe-dialog-modal" id="plexiscribe-dialog-content"></div>';
     document.body.appendChild(overlay);
 
@@ -27,8 +70,23 @@ function createOverlay() {
 }
 
 function closeDialog() {
+    // Cancel any deferred input focus before hiding, so it cannot re-focus a
+    // node inside the now-hidden overlay after we restore focus to the opener.
+    if (DIALOG_FOCUS_TIMER !== null) {
+        clearTimeout(DIALOG_FOCUS_TIMER);
+        DIALOG_FOCUS_TIMER = null;
+    }
     if (DIALOG_OVERLAY) {
         DIALOG_OVERLAY.classList.add("hidden");
+    }
+    if (DIALOG_RESTORE_INERT) {
+        DIALOG_RESTORE_INERT();
+        DIALOG_RESTORE_INERT = null;
+    }
+    var opener = DIALOG_OPENER;
+    DIALOG_OPENER = null;
+    if (opener && document.contains(opener) && typeof opener.focus === "function") {
+        opener.focus();
     }
 }
 
@@ -42,19 +100,19 @@ export function showFindReplace(editor, _onFind, _onReplace) {
 
     modal.innerHTML =
         '<div class="plexiscribe-find-replace-dialog">' +
-        '<h3>Find &amp; Replace</h3>' +
+        '<h3 id="plexiscribe-dialog-title">Find &amp; Replace</h3>' +
         '<div class="find-replace-row">' +
-        '<label>Find:</label>' +
+        '<label for="plexiscribe-find-input">Find:</label>' +
         '<input type="text" id="plexiscribe-find-input" class="plexiscribe-dialog-input" />' +
         '</div>' +
         '<div class="find-replace-row">' +
-        '<label>Replace:</label>' +
+        '<label for="plexiscribe-replace-input">Replace:</label>' +
         '<input type="text" id="plexiscribe-replace-input" class="plexiscribe-dialog-input" />' +
         '</div>' +
         '<div class="find-replace-actions">' +
         '<button id="plexiscribe-find-prev" class="ribbon-btn">Previous</button>' +
         '<button id="plexiscribe-find-next" class="ribbon-btn">Next</button>' +
-        '<button id="plexiscribe-find-count" class="ribbon-btn" disabled>0 matches</button>' +
+        '<span id="plexiscribe-find-count" class="ribbon-btn" role="status" aria-live="polite" aria-atomic="true">0 matches</span>' +
         '</div>' +
         '<div class="find-replace-actions">' +
         '<button id="plexiscribe-replace" class="ribbon-btn">Replace</button>' +
@@ -63,7 +121,8 @@ export function showFindReplace(editor, _onFind, _onReplace) {
         '</div>' +
         '</div>';
 
-    overlay.classList.remove("hidden");
+    rememberOpener();
+    openDialogOverlay(overlay);
 
     var findInput = document.getElementById("plexiscribe-find-input");
     var replaceInput = document.getElementById("plexiscribe-replace-input");
@@ -76,7 +135,7 @@ export function showFindReplace(editor, _onFind, _onReplace) {
 
     if (!findInput) return;
 
-    setTimeout(function () { findInput.focus(); }, 50);
+    deferDialogFocus(findInput, 50);
 
     // updateFindMatches() walks the document; coalesce keystrokes.
     var findTimer = null;
@@ -251,25 +310,26 @@ export function showInsertTable(editor, rows, cols) {
 
     var gridHtml = "";
     for (var r = 0; r < maxRows; r++) {
-        gridHtml += '<div class="table-grid-row">';
+        gridHtml += '<div class="table-grid-row" role="row">';
         for (var c = 0; c < maxCols; c++) {
             var selected = r < rows && c < cols;
-            gridHtml += '<div class="table-grid-cell' + (selected ? " selected" : "") + '" data-row="' + r + '" data-col="' + c + '"></div>';
+            gridHtml += '<div class="table-grid-cell' + (selected ? " selected" : "") + '" role="gridcell" aria-selected="' + (selected ? "true" : "false") + '" aria-label="' + (c + 1) + ' columns by ' + (r + 1) + ' rows" data-row="' + r + '" data-col="' + c + '"></div>';
         }
         gridHtml += '</div>';
     }
 
     modal.innerHTML =
         '<div class="plexiscribe-insert-table-dialog">' +
-        '<h3>Insert Table</h3>' +
-        '<div class="table-grid">' + gridHtml + '</div>' +
+        '<h3 id="plexiscribe-dialog-title">Insert Table</h3>' +
+        '<div class="table-grid" role="grid" aria-multiselectable="true" aria-label="Table size: choose rows and columns">' + gridHtml + '</div>' +
         '<div class="find-replace-actions">' +
         '<button id="plexiscribe-table-insert" class="ribbon-btn">Insert ' + rows + '&times;' + cols + '</button>' +
         '<button id="plexiscribe-dialog-close" class="ribbon-btn">Cancel</button>' +
         '</div>' +
         '</div>';
 
-    overlay.classList.remove("hidden");
+    rememberOpener();
+    openDialogOverlay(overlay);
 
     modal.querySelectorAll(".table-grid-cell").forEach(function (cell) {
         cell.addEventListener("click", function () {
@@ -279,7 +339,9 @@ export function showInsertTable(editor, rows, cols) {
                 rows = r + 1;
                 cols = c + 1;
                 modal.querySelectorAll(".table-grid-cell").forEach(function (cc) {
-                    cc.classList.toggle("selected", parseInt(cc.dataset.row) < rows && parseInt(cc.dataset.col) < cols);
+                    var isSelected = parseInt(cc.dataset.row) < rows && parseInt(cc.dataset.col) < cols;
+                    cc.classList.toggle("selected", isSelected);
+                    cc.setAttribute("aria-selected", isSelected ? "true" : "false");
                 });
                 modal.querySelector("#plexiscribe-table-insert").textContent = "Insert " + rows + "\u00d7" + cols;
             }
@@ -289,15 +351,19 @@ export function showInsertTable(editor, rows, cols) {
     var insertBtn = document.getElementById("plexiscribe-table-insert");
     if (insertBtn) {
         insertBtn.addEventListener("click", function () {
-            var tableHtml = "<table>";
-            for (var rr = 0; rr < rows; rr++) {
+            var tableHtml = '<table aria-label="Inserted table"><thead><tr>';
+            for (var cc = 0; cc < cols; cc++) {
+                tableHtml += '<th scope="col">Header</th>';
+            }
+            tableHtml += '</tr></thead><tbody>';
+            for (var rr = 1; rr < rows; rr++) {
                 tableHtml += "<tr>";
-                for (var cc = 0; cc < cols; cc++) {
-                    tableHtml += rr === 0 ? "<th>Header</th>" : "<td>Cell</td>";
+                for (var cc2 = 0; cc2 < cols; cc2++) {
+                    tableHtml += "<td>Cell</td>";
                 }
                 tableHtml += "</tr>";
             }
-            tableHtml += "</table>";
+            tableHtml += "</tbody></table>";
             replaceSelectionHtml(tableHtml);
             closeDialog();
         });
@@ -318,10 +384,10 @@ export function showInsertImage(editor, url, caption) {
 
     modal.innerHTML =
         '<div class="plexiscribe-insert-image-dialog">' +
-        '<h3>Insert Image</h3>' +
-        '<div class="find-replace-row"><label>URL:</label>' +
+        '<h3 id="plexiscribe-dialog-title">Insert Image</h3>' +
+        '<div class="find-replace-row"><label for="plexiscribe-image-url">URL:</label>' +
         '<input type="text" id="plexiscribe-image-url" class="plexiscribe-dialog-input" value="' + escapeAttr(url) + '" /></div>' +
-        '<div class="find-replace-row"><label>Caption:</label>' +
+        '<div class="find-replace-row"><label for="plexiscribe-image-caption">Caption:</label>' +
         '<input type="text" id="plexiscribe-image-caption" class="plexiscribe-dialog-input" value="' + escapeAttr(caption) + '" /></div>' +
         '<div class="find-replace-actions">' +
         '<button id="plexiscribe-image-insert" class="ribbon-btn">Insert</button>' +
@@ -329,22 +395,24 @@ export function showInsertImage(editor, url, caption) {
         '</div>' +
         '</div>';
 
-    overlay.classList.remove("hidden");
+    rememberOpener();
+    openDialogOverlay(overlay);
 
     var urlInput = document.getElementById("plexiscribe-image-url");
     var captionInput = document.getElementById("plexiscribe-image-caption");
     var insertBtn = document.getElementById("plexiscribe-image-insert");
     var closeBtn = document.getElementById("plexiscribe-dialog-close");
 
-    if (urlInput) setTimeout(function () { urlInput.focus(); }, 50);
+    if (urlInput) deferDialogFocus(urlInput, 50);
 
     if (insertBtn) {
         insertBtn.addEventListener("click", function () {
             var src = urlInput ? urlInput.value : "";
             if (src) {
                 var captionText = captionInput ? captionInput.value : "";
-                var html = '<figure><img src="' + escapeAttr(src) + '" alt="' + escapeAttr(captionText) + '"/>';
-                if (captionText) html += '<figcaption>' + window.escapeHtml(captionText) + '</figcaption>';
+                var altText = (captionText || "").trim() || "Document image";
+                var html = '<figure><img src="' + escapeAttr(src) + '" alt="' + escapeAttr(altText) + '"/>';
+                if (captionText) html += '<figcaption>' + escapeHtml(captionText) + '</figcaption>';
                 html += '</figure>';
                 replaceSelectionHtml(html);
             }
@@ -365,10 +433,10 @@ export function showInsertLink(editor, url, text) {
 
     modal.innerHTML =
         '<div class="plexiscribe-insert-link-dialog">' +
-        '<h3>Insert Link</h3>' +
-        '<div class="find-replace-row"><label>URL:</label>' +
+        '<h3 id="plexiscribe-dialog-title">Insert Link</h3>' +
+        '<div class="find-replace-row"><label for="plexiscribe-link-url">URL:</label>' +
         '<input type="text" id="plexiscribe-link-url" class="plexiscribe-dialog-input" value="' + escapeAttr(url) + '" /></div>' +
-        '<div class="find-replace-row"><label>Text:</label>' +
+        '<div class="find-replace-row"><label for="plexiscribe-link-text">Text:</label>' +
         '<input type="text" id="plexiscribe-link-text" class="plexiscribe-dialog-input" value="' + escapeAttr(text) + '" /></div>' +
         '<div class="find-replace-actions">' +
         '<button id="plexiscribe-link-insert" class="ribbon-btn">Insert</button>' +
@@ -376,14 +444,15 @@ export function showInsertLink(editor, url, text) {
         '</div>' +
         '</div>';
 
-    overlay.classList.remove("hidden");
+    rememberOpener();
+    openDialogOverlay(overlay);
 
     var urlInput = document.getElementById("plexiscribe-link-url");
     var textInput = document.getElementById("plexiscribe-link-text");
     var insertBtn = document.getElementById("plexiscribe-link-insert");
     var closeBtn = document.getElementById("plexiscribe-dialog-close");
 
-    if (urlInput) setTimeout(function () { urlInput.focus(); }, 50);
+    if (urlInput) deferDialogFocus(urlInput, 50);
 
     if (insertBtn) {
         insertBtn.addEventListener("click", function () {
@@ -424,16 +493,16 @@ export function showTableProperties(editor, tableId) {
 
     modal.innerHTML =
         '<div class="plexiscribe-table-properties-dialog">' +
-        '<h3>Table Properties</h3>' +
-        '<div class="find-replace-row"><label>Table ID:</label>' +
+        '<h3 id="plexiscribe-dialog-title">Table Properties</h3>' +
+        '<div class="find-replace-row"><label for="plexiscribe-table-id">Table ID:</label>' +
         '<input type="text" id="plexiscribe-table-id" class="plexiscribe-dialog-input" value="' + escapeAttr(tableId) + '" /></div>' +
-        '<div class="find-replace-row"><label>Rows:</label>' +
+        '<div class="find-replace-row"><label for="plexiscribe-table-rows">Rows:</label>' +
         '<input type="number" id="plexiscribe-table-rows" class="plexiscribe-dialog-input" value="1" min="1" /></div>' +
-        '<div class="find-replace-row"><label>Cols:</label>' +
+        '<div class="find-replace-row"><label for="plexiscribe-table-cols">Cols:</label>' +
         '<input type="number" id="plexiscribe-table-cols" class="plexiscribe-dialog-input" value="1" min="1" /></div>' +
-        '<div class="find-replace-row"><label>Border Width:</label>' +
+        '<div class="find-replace-row"><label for="plexiscribe-table-border">Border Width:</label>' +
         '<input type="number" id="plexiscribe-table-border" class="plexiscribe-dialog-input" value="1" min="0" max="10" /></div>' +
-        '<div class="find-replace-row"><label>Cell Padding:</label>' +
+        '<div class="find-replace-row"><label for="plexiscribe-table-padding">Cell Padding:</label>' +
         '<input type="number" id="plexiscribe-table-padding" class="plexiscribe-dialog-input" value="8" min="0" /></div>' +
         '<div class="find-replace-actions">' +
         '<button id="plexiscribe-table-apply" class="ribbon-btn">Apply</button>' +
@@ -441,7 +510,8 @@ export function showTableProperties(editor, tableId) {
         '</div>' +
         '</div>';
 
-    overlay.classList.remove("hidden");
+    rememberOpener();
+    openDialogOverlay(overlay);
 
     var applyBtn = document.getElementById("plexiscribe-table-apply");
     var closeBtn = document.getElementById("plexiscribe-dialog-close");
@@ -454,17 +524,21 @@ export function showTableProperties(editor, tableId) {
             var border = document.getElementById("plexiscribe-table-border");
             var padding = document.getElementById("plexiscribe-table-padding");
 
-            var html = '<table' + (id && id.value ? ' id="' + escapeAttr(id.value) + '"' : '') + ' style="border-collapse:collapse;border:' + (border ? parseInt(border.value) || 1 : 1) + 'px solid #ccc;padding:' + (padding ? parseInt(padding.value) || 8 : 8) + 'px;">';
+            var html = '<table aria-label="Inserted table"' + (id && id.value ? ' id="' + escapeAttr(id.value) + '"' : '') + ' style="border-collapse:collapse;border:' + (border ? parseInt(border.value) || 1 : 1) + 'px solid #ccc;padding:' + (padding ? parseInt(padding.value) || 8 : 8) + 'px;"><thead><tr>';
             var r = parseInt(rows ? rows.value : 1) || 1;
             var c = parseInt(cols ? cols.value : 1) || 1;
-            for (var rr = 0; rr < r; rr++) {
+            for (var cc = 0; cc < c; cc++) {
+                html += '<th scope="col">Header</th>';
+            }
+            html += '</tr></thead><tbody>';
+            for (var rr = 1; rr < r; rr++) {
                 html += "<tr>";
-                for (var cc = 0; cc < c; cc++) {
-                    html += rr === 0 ? "<th>Header</th>" : "<td>Cell</td>";
+                for (var cc2 = 0; cc2 < c; cc2++) {
+                    html += "<td>Cell</td>";
                 }
                 html += "</tr>";
             }
-            html += "</table>";
+            html += "</tbody></table>";
             replaceSelectionHtml(html);
             closeDialog();
         });

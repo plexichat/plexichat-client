@@ -8,6 +8,49 @@
     display: none;
 }
 
+/* The mobile header label is a plain paragraph so the settings document
+   outline starts at its sr-only h1. Mirror the previous h3 type scale to keep
+   the visible label pixel-identical. */
+.settings-mobile-title {
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-tight);
+    color: var(--text-primary);
+}
+
+/* ==================== Section Header ====================
+   Applications is the only settings section whose heading carries a subtitle
+   inside a wrapper rather than a bare heading. Sibling sections get their
+   heading-to-card gap from the heading's large bottom margin, but the subtitle
+   class only declares a top margin, so the subtitle here sat flush against the
+   first card. Give the wrapper that same bottom gap via the existing token. */
+.settings-section-header {
+    margin-bottom: var(--space-lg);
+}
+
+/* ==================== Settings field help text ====================
+   `.form-help` is a right-aligned flex row built for the sign-in card's
+   "Forgot password?" link. The Applications and Bot Token settings cards
+   reuse that class for plain descriptive guidance, so `justify-content:
+   flex-end` pinned those sentences to the card's right edge while the field
+   labels they describe stayed on the left. Override it only inside settings
+   cards; the sign-in link keeps its original right alignment. */
+.settings-card .form-help {
+    justify-content: flex-start;
+}
+
+/* ==================== Bot Capabilities list ====================
+   The Applications form reuses the shared `.checkbox-group` flex row for
+   "Bot Capabilities", whose four labels are full sentences ("Interaction
+   Components (buttons, selects)" etc.). In one non-wrapping row they were
+   squeezed into narrow multi-line columns and pushed past the card on
+   narrower viewports, so the capabilities did not read as one aligned list.
+   Stack only this group; every other checkbox-group keeps its row layout. */
+#app-capabilities {
+    flex-direction: column;
+    align-items: flex-start;
+}
+
 /* ==================== Choice Cards (theme / accent / layout) ====================
    The native radio stays in the DOM and in the tab order; only its box is
    clipped. Hiding it with `display: none` made every appearance choice
@@ -49,6 +92,9 @@
 }
 
 .theme-preview {
+    /* Anchor the selected-state cue to the swatch itself rather than to the
+       whole choice label, which also contains the caption below the swatch. */
+    position: relative;
     width: 60px;
     height: 40px;
     border-radius: var(--sq-sm);
@@ -64,6 +110,28 @@
 .theme-option input:checked + .theme-preview {
     border-color: var(--accent);
     box-shadow: 0 0 0 3px rgb(var(--accent-rgb), 0.18);
+}
+
+/* The checked swatch was marked only by an accent border/glow. On the Light
+   swatch (#f5f5f5) the default accent ring lands at ~1.70:1 -- below the 3:1
+   minimum for a state indicator -- so selecting Light looked unselected.
+   Pin a small Phosphor check inside a white disc to the swatch corner: the
+   dark glyph clears AA on the disc, and the disc reads on both light and dark
+   swatches. Original colours, sizes and the hover lift are untouched. */
+.theme-option input:checked + .theme-preview::before {
+    content: "\f33e";
+    font-family: Phosphor, sans-serif;
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #fff;
+    color: #111827;
+    font-size: var(--text-2xs);
+    line-height: 12px;
+    text-align: center;
 }
 
 .theme-option input:focus-visible + .theme-preview {
@@ -210,21 +278,28 @@
 /* Artifact settings */
 #plexiscribe-section .setting-field,
 #plexiscript-section .setting-field,
-#whiteboard-section .setting-field {
+#whiteboard-section .setting-field,
+#plexisum-section .setting-field,
+#plexistash-section .setting-field {
   margin-bottom: 12px;
 }
 
 #plexiscribe-section .setting-field label,
 #plexiscript-section .setting-field label,
-#whiteboard-section .setting-field label {
+#whiteboard-section .setting-field label,
+#plexisum-section .setting-field label,
+#plexistash-section .setting-field label {
   display: block;
   margin-bottom: 4px;
   font-size: 0.8125rem;
-  color: #9ca3af;
+  color: var(--text-muted);
 }
 
 #plexiscribe-section select,
-#plexiscript-section select {
+#plexiscript-section select,
+#whiteboard-section select,
+#plexisum-section select,
+#plexistash-section select {
   width: 100%;
   padding: 6px 10px;
   border: 1px solid #374151;
@@ -276,6 +351,14 @@
     font-family: var(--font-mono);
     color: var(--text-primary);
     user-select: all;
+
+    /* The 2FA secret is one unbroken base32 string. As an inline-block with
+       no width cap and no soft-wrap opportunity it kept its full min-content
+       width and pushed past the narrow settings card, clipping the tail. Cap
+       it to the card and let the long token wrap into readable lines;
+       `user-select: all` still copies the whole secret. */
+    max-width: 100%;
+    overflow-wrap: anywhere;
 }
 
 /* ==================== Backup Codes ==================== */
@@ -349,6 +432,32 @@
     color: var(--warning);
 }
 
+/* Keyboard focus for the Feedback rating stars. In
+   settings/feedback/index.js each `.star` is a focusable custom control
+   (role="button", tabindex="0") whose pointer affordance is the `:hover`
+   warm ink plus `cursor: pointer`. It had no `:focus-visible` rule of its
+   own, so the token-backed layered ring used by other controls was absent.
+   `box-shadow: var(--focus-ring)` is layout-neutral, so star geometry is
+   unchanged; the suppressed outline is restored by the global
+   forced-colors `:focus-visible` rule (!important, CanvasText) when
+   shadows are stripped. */
+.rating-stars .star:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
+/* WCAG 1.4.1 - the selected rating was signalled only by the star colour, so
+   in greyscale a reader could not tell how many stars were chosen. Mirror the
+   reaction chips: add a small Phosphor check glyph on selected stars and leave
+   every original colour token untouched. */
+.rating-stars .star.active::after {
+    content: "\f33e";
+    font-family: Phosphor, sans-serif;
+    font-size: var(--text-2xs);
+    color: var(--text-primary);
+    line-height: 1;
+}
+
 .feedback-status {
     margin-bottom: 12px;
     font-size: 0.8125rem;
@@ -378,7 +487,7 @@
     gap: 6px;
     padding: 2px 0;
     color: var(--error);
-    transition: color 0.2s ease;
+    transition: color var(--transition);
 }
 
 .requirement.satisfied {
@@ -410,11 +519,20 @@
     flex-wrap: wrap;
 }
 
+/* The layout-mode cards form one appearance-grid row: `.layout-mode-options`
+   is a flex row whose default `align-items: stretch` gives every label the
+   same height. Each label must therefore be a flex box and its card must grow
+   to fill it, otherwise the card surfaces keep their intrinsic heights. The
+   two captions differ in length (the longer one wraps to a second line), so
+   without this the cards visibly mismatched inside one row. Only geometry is
+   changed -- every colour, spacing and content token is left untouched. */
 .layout-mode-option {
     cursor: pointer;
+    display: flex;
 }
 
 .layout-mode-card {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -425,11 +543,29 @@
     border-radius: var(--radius-lg);
     transition: var(--transition);
     min-width: 180px;
+    flex: 1;
 }
 
 .layout-mode-option input:checked + .layout-mode-card {
     border-color: var(--accent);
     background: var(--bg-hover);
+}
+
+/* WCAG 1.4.1 - the chosen layout card was signalled only by an accent border
+   and a --bg-hover fill, and `.layout-mode-card:hover` paints that very same
+   accent border, so a hovered card and the selected card were indistinguishable
+   without colour perception. Pin a small Phosphor check glyph to the card's
+   corner as a shape cue that survives greyscale; every original colour token
+   is left untouched. */
+.layout-mode-option input:checked + .layout-mode-card::after {
+    content: "\f33e";
+    font-family: Phosphor, sans-serif;
+    position: absolute;
+    top: var(--space-xs);
+    right: var(--space-xs);
+    font-size: var(--text-xs);
+    color: var(--accent-ink);
+    line-height: 1;
 }
 
 .layout-mode-option input:focus-visible + .layout-mode-card {
@@ -695,6 +831,12 @@
     flex-direction: column;
     gap: var(--space-sm);
     margin-top: var(--space-sm);
+
+    /* Async loading paints a single .data-export-hint line here while
+       getDataExports() is in flight; the settled host is a stack of
+       .data-export-item cards. Reserve a token-backed floor so the Danger
+       Zone card below does not jump when the fetch lands. */
+    min-height: calc(var(--space-2xl) * 2);
 }
 
 .data-export-list:empty {
@@ -707,7 +849,7 @@
     justify-content: space-between;
     gap: var(--space-md);
     padding: var(--space-sm) var(--space-md);
-    border: 1px solid var(--border, rgb(255, 255, 255, 0.08));
+    border: 1px solid var(--border);
     border-radius: var(--radius, 8px);
     background: var(--bg-elevated, rgb(255, 255, 255, 0.02));
     flex-wrap: wrap;
@@ -740,8 +882,8 @@
 }
 
 .data-export-status.pending { background: var(--warning-soft, rgb(255, 193, 7, 0.15)); color: var(--warning); }
-.data-export-status.approved { background: var(--accent-soft, rgb(0, 123, 255, 0.15)); color: var(--accent); }
-.data-export-status.generating { background: var(--accent-soft, rgb(0, 123, 255, 0.18)); color: var(--accent); }
+.data-export-status.approved { background: var(--accent-soft, rgb(0, 123, 255, 0.15)); color: var(--accent-ink); }
+.data-export-status.generating { background: var(--accent-soft, rgb(0, 123, 255, 0.18)); color: var(--accent-ink); }
 .data-export-status.ready { background: var(--success-soft, rgb(40, 167, 69, 0.18)); color: var(--success); }
 .data-export-status.downloaded { background: var(--success-soft, rgb(40, 167, 69, 0.12)); color: var(--success); }
 .data-export-status.failed { background: var(--error-soft, rgb(220, 53, 69, 0.18)); color: var(--error); }
@@ -762,23 +904,32 @@
 }
 
 .settings-help-link {
-    color: var(--accent, #6366f1);
-    text-decoration: none;
+    color: var(--accent-ink);
+    text-decoration: underline;
     font-size: var(--text-xs);
     margin-left: var(--space-xs);
 }
 
 .settings-help-link:hover {
+    color: var(--accent-ink-hover);
     text-decoration: underline;
 }
 
+/* ==================== Settings help tooltip ====================
+   The 18px "?" badge painted white ink on `var(--muted, #9ca3af)`, but
+   `--muted` is never defined in any theme, so every theme fell back to
+   the fixed grey: white-on-#9ca3af is only 2.54:1, below WCAG AA for the
+   tiny glyph. Pair the themed muted fill with page ink instead -- dark
+   ink on a light-grey fill in dark themes, dark-grey ink on near-white
+   in the light theme -- so the badge clears AA everywhere. The floating
+   `::after` bubble colours and all geometry are left untouched. */
 .setting-tooltip {
     display: inline-block;
     width: 18px;
     height: 18px;
     border-radius: 50%;
-    background: var(--muted, #9ca3af);
-    color: #fff;
+    background: var(--text-muted);
+    color: var(--bg-primary);
     text-align: center;
     line-height: 18px;
     font-size: var(--text-2xs);
@@ -787,7 +938,8 @@
     position: relative;
 }
 
-.setting-tooltip:hover::after {
+.setting-tooltip:hover::after,
+.setting-tooltip:focus-visible::after {
     content: attr(title);
 
     /* Informational tooltip only: never let it intercept clicks meant for the
@@ -808,9 +960,33 @@
     box-shadow: 0 4px 6px rgb(0,0,0,0.3);
 }
 
+/* Keyboard focus draws the shared --focus-ring token. --accent-ink and --ring
+   resolve to the same colour in both themes, so the ring's appearance is kept;
+   forced-colors strips the shadow but the global CanvasText outline (!important)
+   still supplies the system-colour ring. */
+.setting-tooltip:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
+/* ==================== Help tooltip portal ====================
+   The help bubble was painted by `.setting-tooltip::after` with
+   `position: absolute` inside `.settings-main`. That scroller clips paint
+   (`overflow-y: auto`, plus `contain: layout paint` on mobile), so when the
+   "?" icon sat near the top edge of the scroller the bubble's text was cut
+   off with no way to reveal it. Opt-in triggers now render through the shared
+   accessible tooltip system, which portals a `position: fixed`, viewport-
+   clamped bubble to <body>. Suppress the legacy pseudo bubble only for those
+   opt-in triggers so the two never paint together; the original rule stays
+   intact as the no-JS fallback. Badge, colours and geometry are unchanged. */
+.setting-tooltip[data-tooltip-portal]:hover::after,
+.setting-tooltip[data-tooltip-portal]:focus-visible::after {
+    content: none;
+}
+
 /* ---- Data Export: intuitive guidance + lifecycle ---- */
 .data-export-intro {
-    border: 1px solid var(--border, rgb(255, 255, 255, 0.08));
+    border: 1px solid var(--border);
     border-radius: var(--radius, 8px);
     background: var(--bg-elevated, rgb(255, 255, 255, 0.02));
     padding: var(--space-md);
@@ -824,7 +1000,12 @@
 
 .data-export-intro-copy {
     margin: 0 0 var(--space-sm);
-    color: var(--text, #e5e7eb);
+
+    /* `--text` is not declared by any theme, so its fixed light-grey
+       fallback always won: the intro copy sat at ~1.3:1 on the light
+       theme's white card. Use the themed page ink so it clears AA in
+       every theme; all layout tokens and markup are untouched. */
+    color: var(--text-primary);
     font-size: var(--text-sm);
 }
 
@@ -876,7 +1057,7 @@
     font-size: var(--text-xs);
     padding: 2px 8px;
     border-radius: 999px;
-    border: 1px solid var(--border, rgb(255, 255, 255, 0.1));
+    border: 1px solid var(--border);
     color: var(--text-muted, #9ca3af);
 }
 
@@ -888,11 +1069,260 @@
 
 .data-export-timeline-step[data-state="current"] {
     background: var(--accent, #6366f1);
-    color: #fff;
+    color: var(--color-primary-contrast);
     border-color: transparent;
     font-weight: 600;
 }
 
 .data-export-timeline-step[data-state="upcoming"] {
-    opacity: 0.55;
+    /* --text-muted already clears AA on the dark settings surfaces
+       (--bg-secondary / --bg-elevated: 5.00-6.83:1 in every theme).
+       Compositing the whole status label at 0.55 dragged it down to
+       2.25-3.15:1; keep the token at full opacity instead. */
+}
+
+/* ==================== Async list loading height floor ==================== */
+
+/* Block-level async hosts in settings.html carry data-loading-label.
+   paintLoadingPlaceholders() paints renderInlineLoading() into each while its
+   rows are fetched: one inline line (~20px) where the settled list is a stack
+   of ~80px cards/rows. Without a floor the controls below (Revoke All Other
+   Sessions, New Application, #passkey-actions) and the following section jump
+   down every time a fetch lands. Reserve a token-backed floor so the layout
+   keeps its geometry through the loading -> content swap. */
+.passkey-list, .sessions-list, .applications-list {
+    min-height: calc(var(--space-2xl) * 2);
+}
+
+/* ==================== Passkey rows ====================
+   Security > Passkeys renders each key with `.passkey-item` / `.passkey-info` /
+   `.passkey-details` / `.passkey-actions`, but none of those classes had a rule:
+   the key icon, device name, metadata and both action buttons stacked as
+   unstyled block content instead of one aligned row, and a long device name
+   could not shrink. Lay each passkey out as a flex row -- icon plus a
+   shrinkable, ellipsizing details column on the left, actions pinned on the
+   right -- with a small gap so the row reads and fits like the session rows
+   above it. Geometry only: colours, tokens and markup are untouched. */
+.passkey-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-md);
+    margin-bottom: var(--space-sm);
+}
+
+.passkey-info {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    flex: 1;
+    min-width: 0;
+}
+
+.passkey-details {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.passkey-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.passkey-meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.passkey-actions {
+    display: flex;
+    gap: var(--space-xs);
+    flex-shrink: 0;
+}
+
+/* ==================== Help tooltip on narrow settings viewports ====================
+   `.setting-tooltip::after` centres a bubble up to 280px wide over an 18px
+   help icon. In the mobile layout that icon sits at the left edge of the
+   card, so the centred bubble starts ~90px off-screen at a 320px CSS width
+   (400% zoom) and its opening lines are clipped with no way to scroll.
+   Below the mobile breakpoint anchor the bubble to the icon's left edge and
+   cap it to the viewport. Desktop centring, colours and every token are
+   untouched; geometry only. */
+@media (width <= 768px) {
+    .setting-tooltip:hover::after,
+    .setting-tooltip:focus-visible::after {
+        left: 0;
+        transform: none;
+        max-width: calc(100vw - 48px);
+    }
+}
+
+/* ==================== Settings dialog callouts ====================
+   The Delete Account and Request Data Export dialogs in settings.html wrap
+   their safeguard/step lists in `.alert.alert-danger` / `.alert.alert-info`,
+   but no committed rule styled those classes anywhere in the cascade. Because
+   the base reset also clears `list-style`, the "Warning:" and "How it works:"
+   blocks rendered as bare text: the five deletion safeguards and four export
+   steps ran together with no container, no semantic tint and no separation,
+   so the destructive warning read like ordinary copy. Give both callouts a
+   token-backed surface, a semantic accent edge and a restored list rhythm.
+   Only these two settings dialogs use `.alert`; every colour and spacing
+   token is themed and no other component is touched. */
+body.settings-page .alert {
+    padding: var(--space-md);
+    border: 1px solid var(--border);
+    border-left-width: 4px;
+    border-radius: var(--radius);
+    margin-bottom: var(--space-md);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}
+
+body.settings-page .alert-danger {
+    border-left-color: var(--error);
+}
+
+body.settings-page .alert-info {
+    border-left-color: var(--accent);
+}
+
+body.settings-page .alert ul {
+    list-style: disc;
+    padding-left: 1.25em;
+    margin-top: var(--space-sm);
+}
+
+body.settings-page .alert li + li {
+    margin-top: 4px;
+}
+
+/* ==================== One-time bot-token warning ====================
+   Applications > Bot Token emits `#bot-token-onetime-hint` with
+   `class="form-help onetime-hint"` only while a freshly issued secret is on
+   screen. `.onetime-hint` had no rule anywhere in the cascade, so the urgent
+   "copy it now -- you cannot retrieve it later" notice rendered as the same
+   plain guidance copy as the routine "keep your token secret" line directly
+   below it: a one-shot warning read like ordinary copy. Give it a themed
+   warning edge and a quiet surface so the higher-priority message reads as
+   one. The inline margin-top stays authoritative; only paint and padding are
+   added, and every colour/spacing token is theme-aware. */
+body.settings-page .onetime-hint {
+    display: block;
+    padding: var(--space-sm) var(--space-md);
+    border-left: 3px solid var(--warning);
+    border-radius: var(--radius);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}
+
+/* ==================== Passkeys list load-error state ==================== */
+
+/* loadPasskeys() (src/js/settings/security/passkeys.js and the mirrored
+   src/js/modules/settings/settings-sessions.js) paints a refused fetch into
+   `<p class="text-danger">Failed to load passkeys.</p>`. `.text-danger` had no
+   rule anywhere in the committed cascade, so the failure rendered as plain
+   body text inside #passkey-list -- visually indistinguishable from the
+   honest "No passkeys registered yet" empty state beside it. Scope one
+   treatment to that panel: themed error ink, a token-backed tint and a
+   dashed outline as a non-colour shape cue. Tokens only; the shared empty
+   state and unsupported-browser copy stay untouched. */
+#passkey-list .text-danger {
+    display: block;
+    margin: 0;
+    padding: var(--space-sm) var(--space-md);
+    color: var(--error);
+    border: 1px dashed color-mix(in srgb, var(--error) 45%, var(--border));
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--error) 6%, transparent);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+}
+
+/* ==================== Push settings devices load-error state ============ */
+
+/* showPushSettingsModal() (src/js/features/push.js) painted a failed
+   listPushTokens() fetch into `#push-devices-list` with the very same
+   `<p class="settings-description">` used by the honest "No devices
+   registered." empty state -- the failure read as ordinary copy with no
+   error cue at all. Both refusal/throw branches now carry a scoped
+   `.push-devices-load-error` class; give that one state themed error ink,
+   a token-backed tint and a dashed outline as a non-colour shape cue.
+   Tokens only; the empty state and the in-flight loading block stay
+   byte-for-byte untouched. */
+#push-devices-list .push-devices-load-error {
+    display: block;
+    margin: 0;
+    padding: var(--space-sm) var(--space-md);
+    color: var(--error);
+    border: 1px dashed color-mix(in srgb, var(--error) 45%, var(--border));
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--error) 6%, transparent);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+}
+
+/* ==================== Data-export list load-error state ==================== */
+
+/* setupDataExport()/refreshList() (src/js/settings/account/data-export.js)
+   writes a failed getDataExports() request into #data-export-rate-limit-info,
+   the same node that carries the benign rate-limit guidance and the
+   "no exports yet" copy. With no class of its own, "Failed to load exports."
+   rendered in the same muted ink and layout as ordinary copy -- an error
+   state with no distinct treatment. Both the API-refusal and throw branches
+   now tag that node with `.data-export-load-error`; give it themed error ink,
+   a token-backed tint and a dashed outline as a non-colour shape cue. Tokens
+   only; the in-flight loading hint, the honest empty state and settled export
+   rows stay untouched. */
+#data-export-rate-limit-info.data-export-load-error {
+    display: block;
+    margin-top: var(--space-xs);
+    padding: var(--space-sm) var(--space-md);
+    color: var(--error);
+    border: 1px dashed color-mix(in srgb, var(--error) 45%, var(--border));
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--error) 6%, transparent);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+}
+
+/* ==================== Known Devices action group ====================
+   Settings > Sessions renders each known device with
+   `<div class="device-actions">` wrapping the Rename / Forget buttons
+   (src/js/settings/sessions/devices.js). Every other hook on that row
+   (`.session-item`, `.session-info`, `.session-device`, `.session-details`,
+   `.device-trusted`) had a committed rule, but `.device-actions` did not:
+   the two buttons sat as loose inline-blocks with no gap and were shoved
+   around by a long, user-renamed device name instead of staying one pinned
+   group. Mirror the passkey action group already in this file: a
+   shrink-proof flex row with a token gap. Geometry only -- no new colour
+   or hard-coded token. */
+.device-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    flex-shrink: 0;
+}
+
+/* ==================== Passkey row icon ====================
+   Security > Passkeys emits `<div class="passkey-icon">` at the head of every
+   `.passkey-info` row (src/js/settings/security/passkeys.js and the mirrored
+   src/js/modules/settings/settings-sessions.js). The passkey row fix above
+   styled the name, metadata and actions but left this wrapper with no rule
+   anywhere in the cascade: a plain block in a shrinking flex row let a long
+   device name crumple the lock glyph, and it inherited ordinary body ink
+   instead of themed accent ink. Centre it as a fixed cell and paint it with
+   existing ink/type tokens; layout, markup and every other passkey rule stay
+   untouched. */
+.passkey-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: var(--text-lg);
+    color: var(--accent-ink);
 }

@@ -221,10 +221,20 @@ async function assignRole(serverId, memberId, roleId) {
  * @returns {Promise<ApiResponse<{success: boolean}>>}
  */
 async function removeRole(serverId, memberId, roleId) {
-  return request(
+  const result = await request(
     "DELETE",
     `/servers/${serverId}/members/${memberId}/roles/${roleId}`,
   );
+  // Only a role removed from THIS account can withdraw our own Stash
+  // authorization (role-derived server.manage gates preview/download of
+  // server-scoped items). Removing a role from someone else leaves our cache
+  // valid - never invalidate for that case.
+  const viewerId = globalThis.AppState?.currentUser?.id
+    ?? globalThis.window?.AppState?.currentUser?.id;
+  if (!result?.error && viewerId != null && String(memberId) === String(viewerId)) {
+    try { globalThis.window?.invalidateStashCapability?.(); } catch { /* no Stash UI */ }
+  }
+  return result;
 }
 
 /**

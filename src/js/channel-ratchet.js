@@ -28,6 +28,15 @@ const CONTEXT_TAG = "plexichat.channel-message.v3";
 const NONCE_BYTES = 12;
 const KEY_BYTES = 32;
 
+// The first-hit interval mirror (`PlexiRatchet._intervals`) is keyed only by
+// channel id and is consulted before the identity-scoped backing cache in
+// state/ratchet.js. That backing cache is LRU-capped, but without a bound here
+// the mirror still grows for the lifetime of the tab as the user reads more
+// channels (or a hostile server streams ids). Keep both caches at the same
+// bound with the same policy: a hit refreshes recency, the oldest key is
+// evicted at the cap, and an evicted interval is simply refetched.
+const RATCHET_MIRROR_CAP = 256;
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -152,6 +161,26 @@ class PlexiRatchet {
   }
 
   /**
+   * Store an interval in the bounded first-hit mirror, promoting it to the
+   * most-recently-used end. The mirror is a fast path only: evicting an entry
+   * just means the next lookup falls through to the scoped backing cache or
+   * the network, never that decryption correctness changes.
+   * @param {string} key
+   * @param {object} interval
+   * @returns {object} the stored interval
+   */
+  _rememberInterval(key, interval) {
+    if (this._intervals.has(key)) this._intervals.delete(key);
+    this._intervals.set(key, interval);
+    while (this._intervals.size > RATCHET_MIRROR_CAP) {
+      const oldest = this._intervals.keys().next();
+      if (oldest.done) break;
+      this._intervals.delete(oldest.value);
+    }
+    return interval;
+  }
+
+  /**
    * Return the active interval for a channel, fetching from the
    * server if not cached.
    * @param {string|number} channelId
@@ -160,12 +189,13 @@ class PlexiRatchet {
   async getActiveInterval(channelId) {
     const key = String(channelId);
     if (this._intervals.has(key)) {
-      return this._intervals.get(key);
+      // Promote on hit so a busy channel is not evicted as a cold one.
+      return this._rememberInterval(key, this._intervals.get(key));
     }
     if (this.cache && typeof this.cache.get === "function") {
       const cached = await this.cache.get(key);
       if (cached) {
-        this._intervals.set(key, cached);
+        this._rememberInterval(key, cached);
         return cached;
       }
     }
@@ -176,7 +206,7 @@ class PlexiRatchet {
       snapshot = null;
     }
     if (snapshot && snapshot.interval) {
-      this._intervals.set(key, snapshot.interval);
+      this._rememberInterval(key, snapshot.interval);
       if (this.cache && typeof this.cache.set === "function") {
         try {
           await this.cache.set(key, snapshot.interval);
@@ -204,6 +234,21 @@ class PlexiRatchet {
         void err;
       }
     }
+  }
+
+  /**
+   * Drop every interval held only in this instance's in-memory map.
+   *
+   * The backing `cache` adapter is scoped to the signed-in identity
+   * (state/ratchet.js), but this mirror is keyed only by channel id and is
+   * consulted first in getActiveInterval(). On a same-tab account switch the
+   * old account's intervals would otherwise be served straight from memory —
+   * including when the new account's refresh is denied — so the account-switch
+   * seam calls this to clear the mirror. The scoped backing cache is left
+   * intact: its own per-user keys keep the two accounts isolated.
+   */
+  clearCachedIntervals() {
+    this._intervals.clear();
   }
 
   /**
@@ -384,6 +429,7 @@ const _internals = {
   base64ToBytes,
   constantTimeEqual,
   idToDecimalString,
+  RATCHET_MIRROR_CAP,
   WIRE_PREFIX,
   CONTEXT_TAG,
   NONCE_BYTES,

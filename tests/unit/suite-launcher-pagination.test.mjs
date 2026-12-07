@@ -29,7 +29,9 @@ test('renderPagination reports page changes and honors bounds', () => {
     globalThis.document = window.document;
     const seen = [];
     const nav = renderPagination({ page: 1, pageCount: 3, onPage: (p) => seen.push(p) });
-    assert.match(nav.querySelector('.plexisuite-page-label').textContent, /Page 2 of 3/);
+    const label = nav.querySelector('.plexisuite-page-label');
+    assert.match(label.textContent, /Page 2 of 3/);
+    assert.equal(label.getAttribute('aria-current'), 'page');
     nav.querySelector('[data-page="2"]').click();
     nav.querySelector('[data-page="0"]').click();
     assert.deepEqual(seen, [2, 0]);

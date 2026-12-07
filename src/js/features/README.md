@@ -12,6 +12,7 @@ Feature-expansion UI. Attach the public surface to `window.PlexiFeatures`.
 | `types.js` | JSDoc `@typedef` types. |
 | `ratchet.js` | Channel ratchet feature gate. |
 | `bookmarks.js` | Bookmarks modal. |
+| `channel-bookmarks.js` | Channel shortcuts ("bookmark a channel"): sidebar section, context-menu toggle, unread badges. |
 | `scheduled.js` | Scheduled messages modal. |
 | `forward.js` | Forward message modal. |
 | `profile.js` | Edit profile modal. |
@@ -50,6 +51,9 @@ All methods are available on `window.PlexiFeatures` and as named exports from `i
 | `getChannelRatchetSnapshot(channelId)` | Get the ratchet interval snapshot for a channel. |
 | `showBookmarksModal(conversationId?)` | Open the bookmarks modal. |
 | `addBookmarkFromMessage(message)` | Save a bookmark from a message. |
+| `loadChannelBookmarks()` | Fetch and render the caller's channel shortcuts. |
+| `toggleChannelBookmark(channel)` | Add or remove a channel shortcut (context-menu action). |
+| `isChannelBookmarked(channelId)` | Whether a channel currently has a shortcut. |
 | `showScheduledMessagesModal()` | Open the scheduled messages modal. |
 | `showCreateScheduledMessageForm()` | Open the create scheduled-message form. |
 | `showForwardModal(message)` | Open the forward-message modal. |

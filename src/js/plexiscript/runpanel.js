@@ -6,6 +6,7 @@ import { runCodeSandboxed, isRunnableInBrowser } from "../plexiscript/runtime.js
 import { suggestCompletions, expandSnippet } from "../plexiscript/intellisense.js";
 import { wordAt, hoverDocs, signatureHelp } from "../plexiscript/docs.js";
 import { filterOutput, appendOutputEntry } from "../plexiscript/output-filter.js";
+import { setTerminalExpanded } from "../plexiscript/terminal-expanded-aria.js";
 
 export function createRunPanel(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
@@ -32,7 +33,22 @@ export function createRunPanel(ctx) {
     var out = terminalOut();
     if (!out) return;
     out.innerHTML = "";
-    var entries = filterOutput(state.terminalEntries || [], state.terminalFilter || { level: "all", query: "" });
+    var allEntries = state.terminalEntries || [];
+    var entries = filterOutput(allEntries, state.terminalFilter || { level: "all", query: "" });
+    // A cleared container used to stay empty when nothing survived the filter
+    // (or before anything was run), leaving a blank terminal indistinguishable
+    // from a broken panel. Build the message from this render's own slices so a
+    // later filter change or an account/file switch cannot leave a stale note.
+    if (!entries.length) {
+      var empty = document.createElement("div");
+      empty.className = "empty-state plexiscript-terminal-empty";
+      empty.setAttribute("role", "status");
+      empty.textContent = allEntries.length
+        ? "No output matches the current filter."
+        : "No output yet. Run your code to see results here.";
+      out.appendChild(empty);
+      return;
+    }
     entries.forEach(function (entry) {
       var line = document.createElement("div");
       line.className = "plexiscript-terminal-line" + (entry.kind ? " " + entry.kind : "");
@@ -47,9 +63,19 @@ export function createRunPanel(ctx) {
     rerenderTerminal();
   }
 
+  // Single paint path for the custom terminal disclosure. Both the toolbar
+  // toggle and the run/debug reveal routes go through here so the trigger's
+  // announced state can never drift from the region's visible state.
+  function syncTerminalDisclosure(open) {
+    var term = $(MODAL_ID + "-terminal");
+    if (term) term.classList.toggle("hidden", !open);
+    setTerminalExpanded($(MODAL_ID + "-terminal-toggle"), open, MODAL_ID + "-terminal");
+  }
+
   function toggleTerminal() {
     var term = $(MODAL_ID + "-terminal");
-    if (term) term.classList.toggle("hidden");
+    if (!term) return;
+    syncTerminalDisclosure(term.classList.contains("hidden"));
   }
 
   function clearTerminal() {
@@ -60,8 +86,7 @@ export function createRunPanel(ctx) {
   function runCode() {
     if (!state.editor) return;
     var source = getContentModule();
-    var term = $(MODAL_ID + "-terminal");
-    if (term) term.classList.remove("hidden");
+    syncTerminalDisclosure(true);
     clearTerminal();
     if (!isRunnableInBrowser(state.language)) {
       appendTerminalLine("In-browser execution supports JavaScript, TypeScript, and JSON only. " + state.language + " cannot run in the sandbox.", "error");
@@ -265,6 +290,7 @@ export function createRunPanel(ctx) {
     rerenderTerminal,
     setTerminalFilter,
     toggleTerminal,
+    syncTerminalDisclosure,
     clearTerminal,
     runCode,
     showCompletions,

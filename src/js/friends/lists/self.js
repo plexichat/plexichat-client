@@ -28,6 +28,9 @@ export function createSelfItem() {
         </div>
     `;
 
+    // Name the dot so the self row's accessible name carries presence state.
+    setFriendPresenceDotAccessibleName(item.querySelector('.presence-dot'), presenceStatus);
+
     // Try to load avatar by user ID
     if (AppState.currentUser?.id) {
         const avatarEl = item.querySelector('.friend-avatar');
@@ -51,3 +54,4 @@ export function createSelfItem() {
 // Import dependencies (external modules are exposed as window globals)
 import { openPersonalNotes } from '../notes/index.js';
 import { safeAvatarColor, safeHtmlText, safeInitials } from './render-safety.js';
+import { setFriendPresenceDotAccessibleName } from './presence-dot-accessible-name.js';

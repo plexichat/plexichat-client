@@ -282,7 +282,14 @@ export function setupTelemetrySettings() {
 
     telemetryToggle.addEventListener('change', (e) => {
         const enabled = e.target.checked;
-        writeLocalSetting('plexichat-telemetry-enabled', enabled ? 'true' : 'false');
+        // A refused write (blocked storage, quota) must not be reported as a
+        // saved choice: the opt-in would silently reset on the next load. Put
+        // the control back and leave telemetry untouched instead.
+        if (!writeLocalSetting('plexichat-telemetry-enabled', enabled ? 'true' : 'false')) {
+            e.target.checked = !enabled;
+            window.showToast('Telemetry preference could not be saved in this browser', 'error');
+            return;
+        }
 
         if (typeof PlexiTelemetry !== 'undefined') {
             PlexiTelemetry.setEnabled(enabled);

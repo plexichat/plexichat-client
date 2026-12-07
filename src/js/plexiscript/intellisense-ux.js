@@ -10,6 +10,62 @@ var COMPLETIONS_ID = 'plexiscript-ux-completions';
 var SIGNATURE_ID = 'plexiscript-ux-signature';
 var HOVER_ID = 'plexiscript-ux-hover';
 
+/**
+ * Edge-aware placement for the fixed IntelliSense overlays (completions,
+ * signature help and hover docs all share positionNearCaret()).
+ *
+ * positionNearCaret() used to write
+ *   left = Math.max(0, rect.left + 24)
+ *   top  = Math.max(0, rect.top + 24)
+ * unconditionally. That lower-only clamp kept an overlay on screen at the
+ * top/left but did nothing at the right or bottom: a 20-item completion list
+ * is several hundred pixels tall, so on a short viewport it ran below the
+ * fold, and a wide signature/hover card near the right edge was cut off.
+ * There was no upper bound and no flip on either axis.
+ *
+ * Keep the "just below and right of the editor's top-left corner" look when
+ * it fits, flip above the anchor when that has room, and otherwise clamp the
+ * overlay fully inside the viewport. Plain numbers in / plain numbers out so
+ * the boundary cases are testable without constructing a DOM.
+ *
+ * @param {{left:number, top:number}} anchor - Editor's viewport rect origin.
+ * @param {{width:number, height:number}} panel - Measured overlay size.
+ * @param {{width:number, height:number}} viewport - Available viewport size.
+ * @param {number} [gap=24] - Offset kept from the anchor in the common case.
+ * @param {number} [margin=8] - Minimum inset from a viewport edge.
+ * @returns {{left:number, top:number}}
+ */
+export function resolveNearCaretPosition(anchor, panel, viewport, gap = 24, margin = 8) {
+  const num = (v) => (Number.isFinite(v) ? v : 0);
+  const aLeft = num(anchor?.left);
+  const aTop = num(anchor?.top);
+  const pWidth = num(panel?.width);
+  const pHeight = num(panel?.height);
+  const vWidth = num(viewport?.width);
+  const vHeight = num(viewport?.height);
+  const g = num(gap);
+  const inset = Math.max(0, num(margin));
+
+  // Horizontal: keep the old left = anchor.left + gap placement when it fits,
+  // then clamp against the overlay's real width. The old code had no upper
+  // bound, so a wide card near the right edge was cut off.
+  const maxLeft = Math.max(inset, vWidth - pWidth - inset);
+  const left = Math.min(Math.max(aLeft + g, inset), maxLeft);
+
+  // Vertical: prefer below the anchor, flip above when that has room, and
+  // clamp as a last resort so no part of the overlay is left off-screen.
+  const maxTop = Math.max(inset, vHeight - pHeight - inset);
+  const belowTop = aTop + g;
+  if (Number.isFinite(belowTop) && belowTop + pHeight <= vHeight - inset) {
+    return { left, top: belowTop };
+  }
+  const aboveTop = aTop - pHeight - g;
+  if (Number.isFinite(aboveTop) && aboveTop >= inset) {
+    return { left, top: Math.min(aboveTop, maxTop) };
+  }
+  return { left, top: Math.min(Math.max(belowTop, inset), maxTop) };
+}
+
 function popup(id, className) {
   var existing = document.getElementById(id);
   if (existing) existing.remove();
@@ -53,6 +109,8 @@ export function createIntellisenseUX(ctx) {
   }
 
   function closeCompletions() {
+    var host = state.editor && state.editor.dom;
+    if (host) host.removeAttribute('aria-activedescendant');
     closeId(COMPLETIONS_ID);
     currentSuggestions = [];
     activeIndex = 0;
@@ -66,6 +124,26 @@ export function createIntellisenseUX(ctx) {
     closeSignature();
     closeHover();
     if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
+  }
+
+  // The completion popup follows the combobox/listbox pattern: focus stays in
+  // the editor, which owns aria-activedescendant, and every row is an option
+  // with an explicit selected state. Without this, Arrow keys changed the
+  // visual highlight while assistive tech announced nothing.
+  function syncCompletionAria() {
+    var el = document.getElementById(COMPLETIONS_ID);
+    if (!el) return;
+    var rows = el.querySelectorAll('.ps-ux-completion-item');
+    rows.forEach(function (row, i) {
+      row.setAttribute('aria-selected', i === activeIndex ? 'true' : 'false');
+    });
+    var host = state.editor && state.editor.dom;
+    var active = rows[activeIndex];
+    if (host && active && active.id) {
+      host.setAttribute('aria-activedescendant', active.id);
+    } else if (host) {
+      host.removeAttribute('aria-activedescendant');
+    }
   }
 
   /** Show completions with a documentation strip for the active item. */
@@ -86,11 +164,17 @@ export function createIntellisenseUX(ctx) {
 
     var el = popup(COMPLETIONS_ID, 'plexiscript-overlay plexiscript-ux-completions');
     var list = document.createElement('div');
+    list.id = COMPLETIONS_ID + '-list';
     list.className = 'ps-ux-completion-list';
+    list.setAttribute('role', 'listbox');
+    list.setAttribute('aria-label', 'Code completions');
     currentSuggestions.forEach(function (s, index) {
       var row = document.createElement('div');
+      row.id = COMPLETIONS_ID + '-option-' + index;
       row.className = 'ps-ux-completion-item' + (index === activeIndex ? ' active' : '');
       row.setAttribute('data-index', String(index));
+      row.setAttribute('role', 'option');
+      row.setAttribute('aria-selected', index === activeIndex ? 'true' : 'false');
       var label = document.createElement('span');
       label.className = 'ps-ux-completion-label';
       label.textContent = s.label;
@@ -109,6 +193,7 @@ export function createIntellisenseUX(ctx) {
     el.appendChild(detail);
     positionNearCaret(el);
     updateDetail();
+    syncCompletionAria();
 
     if (!handlerInstalled) {
       setTimeout(function () {
@@ -126,6 +211,7 @@ export function createIntellisenseUX(ctx) {
     el.querySelectorAll('.ps-ux-completion-item').forEach(function (row, i) {
       row.classList.toggle('active', i === activeIndex);
     });
+    syncCompletionAria();
     updateDetail();
   }
 
@@ -251,8 +337,13 @@ export function createIntellisenseUX(ctx) {
   function positionNearCaret(el) {
     if (!state.editor || !state.editor.dom || !el.getBoundingClientRect) return;
     var rect = state.editor.dom.getBoundingClientRect();
-    el.style.left = Math.max(0, rect.left + 24) + 'px';
-    el.style.top = Math.max(0, rect.top + 24) + 'px';
+    var pos = resolveNearCaretPosition(
+      { left: rect.left, top: rect.top },
+      { width: el.offsetWidth, height: el.offsetHeight },
+      { width: window.innerWidth, height: window.innerHeight },
+    );
+    el.style.left = pos.left + 'px';
+    el.style.top = pos.top + 'px';
   }
 
   /** Attach keyboard/mouse triggers to an editor DOM node. */

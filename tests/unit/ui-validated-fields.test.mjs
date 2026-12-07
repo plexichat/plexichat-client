@@ -124,7 +124,7 @@ test('createFormValidator validates all fields, reports errors and focuses the f
     const result = form.validate();
     assert.equal(result.valid, false);
     assert.deepEqual(Object.keys(result.errors), ['first', 'last']);
-    assert.equal(document.activeElement, a.control, 'first invalid control receives focus');
+    assert.ok(document.activeElement === a.control, 'first invalid control receives focus');
 
     a.setValue('A');
     b.setValue('B');

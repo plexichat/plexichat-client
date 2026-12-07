@@ -13,5 +13,5 @@ yarn-error.log*
 *.pem
 *.key
 *.crt
-.secrets.baseline
+.ci/.secrets.baseline
 docker/runtime/

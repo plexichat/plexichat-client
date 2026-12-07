@@ -11,6 +11,60 @@
  * ``attachFormulaErrorTooltips`` are the only functions that touch the DOM.
  */
 
+let nextFormulaTooltipId = 0;
+
+/**
+ * Edge-aware placement for the fixed formula-error tooltip.
+ *
+ * show() used to write left = Math.min(cell.right, innerWidth - 340) and
+ * top = cell.bottom + 4 unconditionally. The top had no upper bound and no
+ * flip, so an error in a cell near the bottom of the viewport drew the whole
+ * explanation below the fold with its cause list and jump links unreachable.
+ * The horizontal clamp used a hard-coded 340px guess and had no lower bound.
+ *
+ * Keep the anchored right/below look when it fits, flip above the cell when
+ * that has room, and otherwise clamp the measured tooltip inside the
+ * viewport. Plain numbers in / plain numbers out so the edge cases are
+ * testable without constructing a DOM.
+ *
+ * @param {{right:number, top:number, bottom:number}} cell - Cell viewport rect.
+ * @param {{width:number, height:number}} tooltip - Measured tooltip size.
+ * @param {{width:number, height:number}} viewport - Available viewport size.
+ * @param {number} [gap=4] - Gap kept from the cell in the common case.
+ * @param {number} [margin=8] - Minimum inset from a viewport edge.
+ * @returns {{left:number, top:number}}
+ */
+export function resolveFormulaErrorTooltipPosition(cell, tooltip, viewport, gap = 4, margin = 8) {
+    const num = (value) => (Number.isFinite(value) ? value : 0);
+    const cRight = num(cell?.right);
+    const cTop = num(cell?.top);
+    const cBottom = num(cell?.bottom);
+    const tWidth = num(tooltip?.width);
+    const tHeight = num(tooltip?.height);
+    const vWidth = num(viewport?.width);
+    const vHeight = num(viewport?.height);
+    const g = num(gap);
+    const inset = Math.max(0, num(margin));
+
+    // Horizontal: keep the old left = cell.right placement when it fits, then
+    // clamp both edges against the tooltip's real width.
+    const maxLeft = Math.max(inset, vWidth - tWidth - inset);
+    const left = Math.min(Math.max(cRight, inset), maxLeft);
+
+    // Vertical: prefer below the cell, flip above when that has room, and
+    // clamp as a last resort so no part of the tooltip is clipped.
+    const maxTop = Math.max(inset, vHeight - tHeight - inset);
+    const belowTop = cBottom + g;
+    if (Number.isFinite(belowTop) && belowTop + tHeight <= vHeight - inset) {
+        return { left, top: belowTop };
+    }
+    const aboveTop = cTop - tHeight - g;
+    if (Number.isFinite(aboveTop) && aboveTop >= inset) {
+        return { left, top: Math.min(aboveTop, maxTop) };
+    }
+    return { left, top: Math.min(Math.max(belowTop, inset), maxTop) };
+}
+
 /** Error metadata shared by every surface (desktop, local viewer, tooltips). */
 export const FORMULA_ERRORS = {
     '#REF!': {
@@ -140,13 +194,45 @@ function reasonForCell(cell) {
  * @param {(row:number,column:number)=>Object} [context.getCell]
  * @returns {Array<{ref:string,row:?number,column:?number,reason:string}>}
  */
+/**
+ * findCauseRefs() builds the cause list for every error-cell explanation:
+ * hover, focus and keyboard traversal of any error cell in the grid, plus the
+ * client-formulas explainError() entry point. It used to compile up to four
+ * fresh /g expressions on each call. The scanners depend only on the error
+ * code, never on user, sheet or workbook data, so build the three distinct
+ * expressions once, lazily, and share them. Global regexes carry lastIndex
+ * state, so every use resets it before scanning; the bundle is created exactly
+ * once and can never grow.
+ */
+let _causeRefRegexes = null;
+export const causeRefRegexStats = { builds: 0 };
+
+export function getCauseRefRegexes() {
+    if (_causeRefRegexes === null) {
+        _causeRefRegexes = {
+            refError: /(?:'[^']+'|[A-Za-z_]\w*!)?([A-Za-z]{1,3}\d+)?#REF!/g,
+            divisor: /\/\s*(\$?[A-Za-z]{1,3}\$?\d+|0\b|\([^)]*\))/g,
+            cellRef: /\$?([A-Za-z]{1,3})\$?(\d+)/g,
+        };
+        causeRefRegexStats.builds += 1;
+    }
+    return _causeRefRegexes;
+}
+
+/** Diagnostics/maintenance seam: drop the shared regexes and reset the counter. */
+export function clearCauseRefRegexes() {
+    _causeRefRegexes = null;
+    causeRefRegexStats.builds = 0;
+}
+
 export function findCauseRefs(formula, code, context = {}) {
     const text = String(formula || '');
     const refs = [];
     const getCell = typeof context.getCell === 'function' ? context.getCell : null;
 
     if (code === '#REF!') {
-        const pattern = /(?:'[^']+'|[A-Za-z_]\w*!)?([A-Za-z]{1,3}\d+)?#REF!/g;
+        const pattern = getCauseRefRegexes().refError;
+        pattern.lastIndex = 0;
         let match;
         while ((match = pattern.exec(text)) !== null) {
             const parsed = match[1] ? parseCellRef(match[1]) : null;
@@ -164,7 +250,8 @@ export function findCauseRefs(formula, code, context = {}) {
     }
 
     if (code === '#DIV/0!') {
-        const pattern = /\/\s*(\$?[A-Za-z]{1,3}\$?\d+|0\b|\([^)]*\))/g;
+        const pattern = getCauseRefRegexes().divisor;
+        pattern.lastIndex = 0;
         let match;
         while ((match = pattern.exec(text)) !== null) {
             const parsed = parseCellRef(match[1]);
@@ -178,7 +265,8 @@ export function findCauseRefs(formula, code, context = {}) {
     }
 
     if (code === '#VALUE!') {
-        const pattern = /\$?([A-Za-z]{1,3})\$?(\d+)/g;
+        const pattern = getCauseRefRegexes().cellRef;
+        pattern.lastIndex = 0;
         let match;
         while ((match = pattern.exec(text)) !== null) {
             const row = Number(match[2]) - 1;
@@ -208,7 +296,8 @@ export function findCauseRefs(formula, code, context = {}) {
 
     // Other errors do not have a reliable single-cell cause; surface any refs
     // in the formula so the user still has a useful starting point.
-    const pattern = /\$?([A-Za-z]{1,3})\$?(\d+)/g;
+    const pattern = getCauseRefRegexes().cellRef;
+    pattern.lastIndex = 0;
     let match;
     while ((match = pattern.exec(text)) !== null) {
         const parsed = parseCellRef(match[0]);
@@ -250,6 +339,7 @@ export function explainFormulaError(value, context = {}) {
  */
 export function renderErrorTooltip(explanation, { onJump } = {}) {
     const tooltip = document.createElement('div');
+    tooltip.id = `pserr-tooltip-${++nextFormulaTooltipId}`;
     tooltip.className = 'plexisum-formula-error-tooltip';
     tooltip.setAttribute('role', 'tooltip');
 
@@ -325,16 +415,41 @@ export function renderErrorTooltip(explanation, { onJump } = {}) {
  * @param {(row:number,column:number)=>Object} [options.getCell]
  * @param {(row:number,column:number)=*> [options.keyFor]
  * @param {(cause:Object)=>void} [options.onJump]
+ * @param {()=*> [options.getSelectedCell] - selected cell key/element, used by showSelected()
  */
-export function attachFormulaErrorTooltips(container, { cells, getCell, keyFor, onJump } = {}) {
+export function attachFormulaErrorTooltips(container, { cells, getCell, keyFor, onJump, getSelectedCell } = {}) {
     if (!container) return () => {};
     const keyOf = typeof keyFor === 'function' ? keyFor : (row, column) => row * 16384 + column;
     const readCell = typeof getCell === 'function'
         ? getCell
         : (row, column) => cells?.get(keyOf(row, column));
     let tooltip = null;
+    let describedCell = null;
+    let describedId = null;
+    let docKeydownAttached = false;
+
+    /** Remove the aria-describedby link added for the current tooltip. */
+    function unlink() {
+        if (!describedCell || !describedId) return;
+        const remaining = (describedCell.getAttribute('aria-describedby') || '')
+            .split(/\s+/)
+            .filter((id) => id && id !== describedId);
+        if (remaining.length) describedCell.setAttribute('aria-describedby', remaining.join(' '));
+        else describedCell.removeAttribute('aria-describedby');
+        describedCell = null;
+        describedId = null;
+    }
+
+    function onDocumentKeydown(event) {
+        if (event.key === 'Escape' && tooltip) hide();
+    }
 
     function hide() {
+        if (docKeydownAttached) {
+            document.removeEventListener('keydown', onDocumentKeydown);
+            docKeydownAttached = false;
+        }
+        unlink();
         if (tooltip) {
             tooltip.remove();
             tooltip = null;
@@ -375,11 +490,36 @@ export function attachFormulaErrorTooltips(container, { cells, getCell, keyFor, 
             },
         });
         document.body.appendChild(tooltip);
+
+        // A screen reader focused on the error cell must hear the explanation,
+        // not just see it on hover. Link the role="tooltip" bubble with
+        // aria-describedby while preserving any descriptions the cell already
+        // had, and drop the link again on hide/dispose (WCAG 1.4.13).
+        const describedBy = (td.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+        if (!describedBy.includes(tooltip.id)) describedBy.push(tooltip.id);
+        td.setAttribute('aria-describedby', describedBy.join(' '));
+        describedCell = td;
+        describedId = tooltip.id;
+
+        // The grid is a single tab stop, so focus often stays on the container
+        // while a cell is selected; the trigger-level handler alone cannot see
+        // Escape. A document listener makes the tooltip dismissible without
+        // moving the pointer or focus, for both hover and focus surfaces.
+        if (!docKeydownAttached) {
+            document.addEventListener('keydown', onDocumentKeydown);
+            docKeydownAttached = true;
+        }
+
         const rect = typeof td.getBoundingClientRect === 'function'
             ? td.getBoundingClientRect()
-            : { right: 0, bottom: 0 };
-        tooltip.style.left = `${Math.min(rect.right || 0, (globalThis.innerWidth || 1280) - 340)}px`;
-        tooltip.style.top = `${(rect.bottom || 0) + 4}px`;
+            : { right: 0, top: 0, bottom: 0 };
+        const pos = resolveFormulaErrorTooltipPosition(
+            { right: rect.right, top: rect.top, bottom: rect.bottom },
+            { width: tooltip.offsetWidth, height: tooltip.offsetHeight },
+            { width: globalThis.innerWidth || 0, height: globalThis.innerHeight || 0 },
+        );
+        tooltip.style.left = `${pos.left}px`;
+        tooltip.style.top = `${pos.top}px`;
     }
 
     function onOver(event) {
@@ -394,11 +534,31 @@ export function attachFormulaErrorTooltips(container, { cells, getCell, keyFor, 
     container.addEventListener('focusin', onOver);
     container.addEventListener('mouseout', onOut);
     container.addEventListener('focusout', onOut);
-    return () => {
+
+    /** Surface the explanation for the current selection (single-tab-stop grid). */
+    function showSelected() {
+        let target = null;
+        if (typeof getSelectedCell === 'function') {
+            const selected = getSelectedCell();
+            if (selected == null) { hide(); return; }
+            if (typeof selected === 'number' || typeof selected === 'string') {
+                target = container.querySelector(`[data-cell="${String(selected)}"]`);
+            } else if (selected.closest) {
+                target = selected.closest('[data-cell]');
+            }
+        } else {
+            target = container.querySelector('.is-selected[data-cell]')
+                || container.querySelector('[data-cell][aria-selected="true"]');
+        }
+        show(target);
+    }
+    const dispose = () => {
         container.removeEventListener('mouseover', onOver);
         container.removeEventListener('focusin', onOver);
         container.removeEventListener('mouseout', onOut);
         container.removeEventListener('focusout', onOut);
         hide();
     };
+    dispose.showSelected = showSelected;
+    return dispose;
 }

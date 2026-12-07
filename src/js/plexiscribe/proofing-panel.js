@@ -8,6 +8,7 @@
  */
 import { spellcheckText } from './spellcheck.js';
 import { countDocument } from './proofing.js';
+import { applyProofingRovingTabindex } from './proofing-roving-tabindex.js';
 
 const PANEL_ID = 'plexiscribe-proofing-panel';
 const ignoredWords = new Set();
@@ -72,7 +73,9 @@ function scan() {
             span.className = 'plexiscribe-misspelled';
             span.textContent = text.slice(issue.start, issue.end);
             span.setAttribute('data-word', issue.word);
-            span.tabIndex = 0;
+            // Spans start inert; the deduplicated pass below derives the one
+            // tab stop from the active occurrence (the first on a fresh scan).
+            span.tabIndex = -1;
             fragment.appendChild(span);
             issueSpans.push({ element: span, word: issue.word, suggestions: issue.suggestions || [] });
             cursor = issue.end;
@@ -81,12 +84,19 @@ function scan() {
         textNode.parentNode.replaceChild(fragment, textNode);
     });
     issues = groupIssues(issueSpans);
+    // Render path: a re-scan used to leave every occurrence in the tab order
+    // (N stops) or, after a full clear, none. Derive the sole stop from the
+    // active index so the rebuilt markup is keyboard-navigable immediately.
+    applyProofingRovingTabindex(issueSpans.map((entry) => entry.element), currentIndex);
 }
 
 function setCurrent(index) {
     if (!issueSpans.length) return;
     currentIndex = (index + issueSpans.length) % issueSpans.length;
     issueSpans.forEach((entry, i) => entry.element.classList.toggle('current', i === currentIndex));
+    // Selection path: moving the visual `current` flag must move the tab stop
+    // with it, otherwise Tab still lands on the previously active occurrence.
+    applyProofingRovingTabindex(issueSpans.map((entry) => entry.element), currentIndex);
     const active = issueSpans[currentIndex].element;
     if (active && typeof active.scrollIntoView === 'function') active.scrollIntoView({ block: 'nearest' });
     updateStatus();
@@ -98,9 +108,11 @@ function updateStatus() {
     const status = panel.querySelector('.plexiscribe-proof-status');
     if (!status) return;
     const total = issueSpans.length;
-    status.textContent = total
+    const message = total
         ? (currentIndex + 1) + ' of ' + total + ' occurrences · ' + issues.length + ' distinct'
         : 'No issues found';
+    status.textContent = message;
+    status.setAttribute('aria-label', message);
 }
 
 function clearPanel() {
@@ -119,7 +131,7 @@ function render() {
 
     const head = document.createElement('div');
     head.className = 'plexiscribe-proof-head';
-    const title = document.createElement('h4');
+    const title = document.createElement('h3');
     title.textContent = 'Proofing';
     const close = document.createElement('button');
     close.type = 'button';
@@ -132,6 +144,12 @@ function render() {
 
     const status = document.createElement('div');
     status.className = 'plexiscribe-proof-status';
+    // The retained occurrence counter used to be visual-only: give it a named
+    // status role and a polite live region so stepping through occurrences or
+    // applying a fix announces instead of only repainting. updateStatus()
+    // rewrites the name in lockstep on every update path.
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
     panel.appendChild(status);
 
     const stats = document.createElement('div');
@@ -232,7 +250,14 @@ export function openProofingPanel(editor) {
     }
     editorRef = editor && (editor.element || editor) ? (editor.element || editor) : null;
     if (!editorRef) return null;
-    return render();
+    const panel = render();
+    // The ribbon Spell Check trigger sits far from the docked panel in DOM
+    // order. A click-opened panel that leaves focus on the trigger strands
+    // keyboard users with no way in (and no quick way to dismiss), so move
+    // focus to the panel's first control on open. This lives in the opener,
+    // not render(), so suggestion re-renders do not steal focus back.
+    panel?.querySelector('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')?.focus?.();
+    return panel;
 }
 
 export function closeProofingPanel() {

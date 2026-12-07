@@ -9,6 +9,8 @@
  * via `data-tooltip` so the label is visible on hover *and* focus.
  */
 
+import { registerTooltip } from '../../ui/tooltip.js';
+
 // Actions whose buttons represent an on/off or mutually-exclusive state.
 const TOGGLE_ACTIONS = new Set([
     'bold', 'italic', 'underline', 'strikeThrough',
@@ -92,7 +94,18 @@ export function ensureAccessibleNames(root) {
         if (el.tagName && el.tagName.toLowerCase() === 'button' &&
             isIconOnly(el) && el.querySelector('i') && label) {
             const shortcut = SHORTCUTS[el.getAttribute('data-action')];
-            el.setAttribute('data-tooltip', shortcut ? label + ' (' + shortcut + ')' : label);
+            const tip = shortcut ? label + ' (' + shortcut + ')' : label;
+            el.setAttribute('data-tooltip', tip);
+            // The attribute used to be inert: no CSS rule consumed it and no
+            // script wired it, so sighted users saw no tooltip on hover/focus
+            // and assistive tech got no role="tooltip" association. Use the
+            // shared accessible tooltip (hover + focus + Escape + viewport
+            // clamp). registerTooltip detaches any prior bubble on this node,
+            // keeping repeated ensureAccessibleNames() calls idempotent.
+            registerTooltip(el, tip);
+            // A native title would be announced again alongside the linked
+            // role="tooltip" description; the custom bubble replaces it.
+            el.removeAttribute('title');
         }
         if (el.hasAttribute && el.hasAttribute('data-action') &&
             TOGGLE_ACTIONS.has(el.getAttribute('data-action')) &&

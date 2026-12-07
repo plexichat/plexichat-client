@@ -1,6 +1,7 @@
 import { } from '../app/init.js';
 import { readStorage } from '../storage.js';
-import { normalizeIceServers } from './ids.js';
+import { fetchIceConfig } from './ice-fetch.js';
+import { reportVoiceMediaFailure } from './media-permission.js';
 // Voice state and the method groups merged onto VoiceManager by voice.js.
 // Peer connections and the SFU session.
 
@@ -66,6 +67,16 @@ init() {
      },
 
 async joinChannel(channelId) {
+        // The join spans an ICE fetch and the microphone permission prompt, so
+        // a double click (or two channels clicked in quick succession) used to
+        // open two parallel joins: two getUserMedia prompts and two racing
+        // VOICE_CONNECT frames. The attempt control must stay busy until the
+        // in-flight attempt settles; ignore overlapping requests instead of
+        // stacking them.
+        if (this._joinInProgress) {
+            return;
+        }
+
         if (this.currentChannelId === channelId) {
             return;
         }
@@ -109,26 +120,33 @@ async joinChannel(channelId) {
             await this.leaveChannel();
         }
 
+        // The rest of the join is asynchronous (ICE config fetch, then the
+        // microphone permission prompt). Show an immediate, clearly-labelled
+        // joining state so the click has visible feedback while we wait, without
+        // marking the channel as actually connected.
+        this._joinInProgress = true;
+        this._joiningChannelId = channelId;
+        this._updateVoiceUI();
+
         try {
             // Fetch ICE servers from server (includes TURN credentials). The
             // request is time-boxed: with the uplink down this fetch used to
             // hang, so clicking a voice channel did nothing at all for a
-            // minute or more before the join even started.
+            // minute or more before the join even started. Concurrent joins and
+            // rapid switch/reconnect replays now share one request, and a
+            // validated config is reused briefly (credential-scoped TTL) so a
+            // re-join does not re-mint TURN credentials unnecessarily.
             try {
-                const iceResponse = await fetch(`${PlexiAPI.baseUrl}/voice/ice-servers`, {
-                    headers: {
-                        'Authorization': `Bearer ${PlexiAPI?.token || window.PLEXICHAT_TOKEN || ''}`
-                    },
-                    signal: this._iceFetchSignal(5000)
+                const iceServers = await fetchIceConfig({
+                    baseUrl: PlexiAPI.baseUrl,
+                    token: PlexiAPI?.token || window.PLEXICHAT_TOKEN || '',
+                    signal: this._iceFetchSignal(5000),
+                    doFetch: (url, options) => fetch(url, options),
                 });
-                if (iceResponse.ok) {
-                    const iceData = await iceResponse.json();
-                    const normalized = normalizeIceServers(iceData && iceData.ice_servers);
-                    if (normalized) {
-                        this.iceServers = normalized;
-                        this.iceServersFetched = true;
-                        console.log('Fetched ICE servers from server:', this.iceServers.length);
-                    }
+                if (iceServers) {
+                    this.iceServers = iceServers;
+                    this.iceServersFetched = true;
+                    console.log('Fetched ICE servers from server:', this.iceServers.length);
                 }
             } catch (iceErr) {
                 console.warn('Failed to fetch ICE servers, using fallback:', iceErr);
@@ -142,6 +160,10 @@ async joinChannel(channelId) {
             });
 
             this.currentChannelId = channelId;
+            // The connection is now real; drop the transient joining label so
+            // the panel switches back to its normal "Connecting..." state.
+            this._joinInProgress = false;
+            this._joiningChannelId = null;
 
             // The join is signalled over the gateway socket; if that is not
             // open there is nothing to connect to, and waiting would just
@@ -183,6 +205,13 @@ async joinChannel(channelId) {
                 window.showToast('Failed to join voice channel: ' + err.message, 'error');
             }
             this._cleanup();
+        } finally {
+            // Any path out of the join must clear the transient label; the
+            // error path's _cleanup() resets other state but never touched
+            // these fields.
+            this._joinInProgress = false;
+            this._joiningChannelId = null;
+            this._updateVoiceUI();
         }
     },
 
@@ -192,6 +221,10 @@ async leaveChannel() {
         this._sendVoiceMessage(this.OPCODES.VOICE_DISCONNECT, {
             channel_id: this.currentChannelId
         });
+
+        // Announce the successful leave while the panel is still visible:
+        // _cleanup()/_updateVoiceUI() hide it immediately afterwards.
+        this._announceVoiceDisconnect?.();
 
         this._cleanup();
         this._updateVoiceUI();
@@ -241,6 +274,19 @@ toggleDeafen() {
 async toggleVideo() {
         if (!this.currentChannelId) return;
 
+        // Starting the camera awaits the permission prompt, which can sit
+        // open for seconds. There was no busy state on the toggle, so a
+        // second click stacked another getUserMedia: the later stream
+        // overwrote localVideoStream and the first stream's tracks were
+        // never stopped (camera left running with no tile owning it).
+        if (this._videoToggleInProgress) return;
+        this._videoToggleInProgress = true;
+        const videoBtn = document.getElementById('voice-video-btn');
+        if (videoBtn) {
+            videoBtn.disabled = true;
+            videoBtn.setAttribute('aria-busy', 'true');
+        }
+
         try {
             if (this.isVideoEnabled) {
                 // Stop video
@@ -283,11 +329,24 @@ async toggleVideo() {
 
         } catch (err) {
             console.error('Failed to toggle video:', err);
-            if (err.name === 'NotAllowedError') {
-                window.showToast('Camera access denied', 'error');
-            } else {
-                window.showToast('Failed to access camera: ' + err.message, 'error');
+            // A denied or missing camera must be announced with a next step,
+            // and the toggle must fall back to the real (off) state.
+            this.isVideoEnabled = false;
+            reportVoiceMediaFailure('camera', err,
+                (message, type) => window.showToast(message, type),
+                document.getElementById('voice-video-btn'));
+        } finally {
+            // Every settle path (started, stopped, denied) must release the
+            // toggle and repaint its pressed state from the real flag: the
+            // failure branch above flips isVideoEnabled without repainting,
+            // so a denied camera previously left the button .active.
+            this._videoToggleInProgress = false;
+            const btn = document.getElementById('voice-video-btn');
+            if (btn) {
+                btn.disabled = false;
+                btn.setAttribute('aria-busy', 'false');
             }
+            this._updateVoiceUI();
         }
     },
 
@@ -339,11 +398,14 @@ async toggleScreenShare() {
 
         } catch (err) {
             console.error('Failed to toggle screen share:', err);
-            if (err.name === 'NotAllowedError') {
-                // User cancelled - not an error
-            } else {
-                window.showToast('Failed to share screen: ' + err.message, 'error');
-            }
+            // getDisplayMedia rejects with NotAllowedError both when the user
+            // cancels and when permission is denied. Silence left the toggle
+            // looking as if nothing had happened, so always announce an
+            // actionable error and restore the true pressed state.
+            this.isScreenSharing = false;
+            reportVoiceMediaFailure('screen share', err,
+                (message, type) => window.showToast(message, type),
+                document.getElementById('voice-screen-btn'));
         }
     },
 
@@ -675,6 +737,16 @@ async handleSDPAnswer(data) {
             if (!fromUserId) return;
             const pc = this.peerConnections.get(fromUserId);
             if (!pc) return;
+            // An answer is only valid against an offer of ours that is still
+            // outstanding. A stale, replayed or spoofed answer arriving while
+            // no local offer is out (e.g. after a glare rollback, or before
+            // any offer was sent at all) would otherwise be applied anyway and
+            // overwrite the peer's negotiated session description, forcing its
+            // signalling state. Apply the same guard the SFU path uses above.
+            if (pc.signalingState !== 'have-local-offer') {
+                console.warn('Ignoring stale mesh SDP answer in state:', pc.signalingState);
+                return;
+            }
             await pc.setRemoteDescription(new RTCSessionDescription({
                 type: data.type || 'answer',
                 sdp: data.sdp
@@ -710,7 +782,18 @@ async handleICECandidate(data) {
 
             const fromUserId = String(data.from_user_id || data.user_id || '');
             if (!fromUserId) return;
-            const pc = this.peerConnections.get(fromUserId) || this._ensurePeerConnection(fromUserId);
+            // Fail closed: a candidate is a follow-up to an offer/answer that
+            // already established the peer. It must never CREATE a peer. The
+            // old `get(...) || _ensurePeerConnection(...)` let a single
+            // server/peer-controlled ICE frame with an arbitrary `from_user_id`
+            // open a new RTCPeerConnection, which publishes our local tracks and
+            // fires onnegotiationneeded -> a VOICE_SDP_OFFER carrying our ICE
+            // candidates (and therefore our IP addresses) to the named user.
+            // A hostile or spoofed signalling frame could turn any voice frame
+            // into an unsolicited WebRTC call to a chosen id, leaking network
+            // metadata and forcing an SDP exchange. handleSDPAnswer already
+            // looks up only; ICE candidates must do the same.
+            const pc = this.peerConnections.get(fromUserId);
             if (!pc) return;
 
             await pc.addIceCandidate(

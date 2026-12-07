@@ -83,9 +83,9 @@ test('Tab and Shift+Tab stay inside the dialog', async () => {
   const last = focusables[focusables.length - 1];
   last.focus();
   key(last, 'Tab');
-  assert.equal(document.activeElement, focusables[0], 'Tab wraps to first control');
+  assert.ok(document.activeElement === focusables[0], 'Tab wraps to first control');
   key(focusables[0], 'Tab', { shiftKey: true });
-  assert.equal(document.activeElement, last, 'Shift+Tab wraps to last control');
+  assert.ok(document.activeElement === last, 'Shift+Tab wraps to last control');
   dialog.querySelector('.plexisum-dialog-actions .btn-secondary').click();
   await promise;
 });
@@ -97,4 +97,23 @@ test('data-table insert no longer uses window.prompt for the top-left cell', () 
   );
   assert.doesNotMatch(source, /window\.prompt\([^\n]*Top-left/);
   assert.match(source, /api\.showCellPicker\(\{/);
+});
+
+test('cell-picker grid cells expose gridcell role and aria-selected state', async () => {
+  const { api } = makeCtx();
+  const promise = api.showCellPicker({ columns: 3, rows: 2, value: 'A1' });
+  const dialog = document.querySelector('.plexisum-dialog-cellpicker');
+  const grid = dialog.querySelector('.plexisum-cellpicker-grid');
+  assert.equal(grid.getAttribute('role'), 'grid', 'container still declares role="grid"');
+  const cells = Array.from(dialog.querySelectorAll('.plexisum-cellpicker-cell'));
+  assert.equal(cells.length, 6);
+  assert.ok(cells.every((cell) => cell.getAttribute('role') === 'gridcell'),
+    'every cell must declare role="gridcell"');
+  assert.ok(cells.every((cell) => ['true', 'false'].includes(cell.getAttribute('aria-selected'))),
+    'every cell must expose aria-selected as true or false');
+  dialog.querySelector('[data-address="1:1"]').click(); // B2
+  assert.equal(dialog.querySelector('[data-address="1:1"]').getAttribute('aria-selected'), 'true');
+  assert.equal(dialog.querySelector('[data-address="0:0"]').getAttribute('aria-selected'), 'false');
+  dialog.querySelector('.plexisum-dialog-actions .btn-secondary').click();
+  await promise;
 });

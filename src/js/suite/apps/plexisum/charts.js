@@ -11,6 +11,31 @@
  * 
  * Renders charts from data ranges as inline SVG.
  */
+// Chart builders parse every data row on each render, and each row used to
+// allocate a fresh `/[$,\s%]/g` to strip currency/grouping decorations before
+// parseFloat. The pattern is a constant shared by all three builders, so build
+// it lazily once and reuse it. The expression is global; String.prototype.replace
+// resets lastIndex itself, and the getter clears it as well so a stray direct
+// exec() cannot leave the shared matcher dirty. Only one expression is ever
+// created, so the shared value is bounded.
+let _numericCleanupRegex = null;
+export const numericCleanupRegexStats = { builds: 0 };
+
+export function getNumericCleanupRegex() {
+    if (_numericCleanupRegex === null) {
+        _numericCleanupRegex = /[$,\s%]/g;
+        numericCleanupRegexStats.builds += 1;
+    }
+    _numericCleanupRegex.lastIndex = 0;
+    return _numericCleanupRegex;
+}
+
+/** Diagnostics/maintenance seam: drop the shared regex and reset the counter. */
+export function clearNumericCleanupRegex() {
+    _numericCleanupRegex = null;
+    numericCleanupRegexStats.builds = 0;
+}
+
 export class ChartEngine {
     /**
      * Create a chart from data
@@ -89,7 +114,7 @@ export class ChartEngine {
         
         const labels = rows.map(r => String(r[0] ?? ''));
         const values = rows.map(r => {
-            const num = parseFloat(String(r[valueCol]).replace(/[$,\s%]/g, ''));
+            const num = parseFloat(String(r[valueCol]).replace(getNumericCleanupRegex(), ''));
             return isNaN(num) ? 0 : num;
         });
         
@@ -174,7 +199,7 @@ export class ChartEngine {
         
         const labels = rows.map(r => String(r[0] ?? ''));
         const values = rows.map(r => {
-            const num = parseFloat(String(r[valueCol]).replace(/[$,\s%]/g, ''));
+            const num = parseFloat(String(r[valueCol]).replace(getNumericCleanupRegex(), ''));
             return isNaN(num) ? 0 : num;
         });
         
@@ -258,7 +283,7 @@ export class ChartEngine {
         
         const labels = rows.map(r => String(r[0] ?? ''));
         const values = rows.map(r => {
-            const num = parseFloat(String(r[valueCol]).replace(/[$,\s%]/g, ''));
+            const num = parseFloat(String(r[valueCol]).replace(getNumericCleanupRegex(), ''));
             return isNaN(num) ? 0 : Math.abs(num);
         });
         

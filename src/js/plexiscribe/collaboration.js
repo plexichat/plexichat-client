@@ -1,5 +1,5 @@
 import { stringifySnowflakeIds } from '../snowflakes.js';
-import { sanitizeStyles } from './document.js';
+import { sanitizeCssValue, sanitizeStyles, sanitizeStyleAssignment } from './document.js';
 
 // A remote full-content sync / replace-all payload is influenced by another
 // collaborator (or a forged snapshot). Bound the number of blocks it may
@@ -98,9 +98,15 @@ function applyFormatOp(editorEl, op) {
     if (op.blockIndex >= blocks.length) return false;
 
     var node = blocks[op.blockIndex];
-    if (node.nodeType === 1 && op.property) {
-        node.style[op.property] = op.value != null ? op.value : "";
-        if (op.property === "fontWeight" && op.value === "normal") {
+    if (node.nodeType === 1) {
+        // Remote ops are attacker-influenced: never assign `op.property` /
+        // `op.value` straight to the style object. Route them through the same
+        // allowlist + CSS scrubbing the full-content sync path uses, so a
+        // `cssText`, `backgroundImage: url(...)` or `__proto__` op is refused.
+        var safe = sanitizeStyleAssignment(op.property, op.value);
+        if (!safe) return false;
+        node.style[safe.property] = safe.value;
+        if (safe.property === "fontWeight" && safe.value === "normal") {
             node.style.removeProperty("fontWeight");
         }
     }
@@ -165,6 +171,32 @@ function applyFormatOp(editorEl, op) {
       return false;
  }
 
+ function sanitizeStyleAttribute(value) {
+     // Remote full-content sync writes sanitizeHtml() output straight to
+     // innerHTML, and `style` is an allowed attribute. Without scrubbing its
+     // value a peer (or forged gateway frame) can smuggle a url() tracking
+     // beacon, an expression() payload or a javascript: reference into another
+     // user's document — the exact sinks every other style path here refuses.
+     // Parse declarations individually, allowlist the property name and run the
+     // value through the canonical scrubber; drop anything unsafe (fail closed)
+     // rather than trying to escape it.
+     var declarations = String(value == null ? "" : value).split(";");
+     var out = [];
+     for (var i = 0; i < declarations.length; i++) {
+         var decl = declarations[i];
+         var colon = decl.indexOf(":");
+         if (colon === -1) continue;
+         var prop = decl.slice(0, colon).trim().toLowerCase();
+         // CSS property names are ASCII letters/hyphens only. This also keeps
+         // `__proto__`-style keys and extra-declaration tricks out.
+         if (!/^[a-z-]+$/.test(prop)) continue;
+         var cleaned = sanitizeCssValue(decl.slice(colon + 1));
+         if (!cleaned) continue;
+         out.push(prop + ":" + cleaned);
+     }
+     return out.join(";");
+ }
+
  function sanitizeHtml(html) {
      if (typeof html !== 'string') return '';
      var doc = new DOMParser().parseFromString(html, 'text/html');
@@ -185,6 +217,15 @@ function applyFormatOp(editorEl, op) {
              var attrName = attrs[j].name.toLowerCase();
              if (attrName.startsWith('on') || allowedAttrs.indexOf(attrName) === -1) {
                  el.removeAttribute(attrs[j].name);
+             } else if (attrName === 'style') {
+                 // `style` is an allowed attribute, but remote HTML is untrusted:
+                 // scrub scriptable CSS out of its value before it reaches innerHTML.
+                 var cleanedStyle = sanitizeStyleAttribute(el.getAttribute(attrs[j].name));
+                 if (!cleanedStyle) {
+                     el.removeAttribute(attrs[j].name);
+                 } else {
+                     el.setAttribute(attrs[j].name, cleanedStyle);
+                 }
              }
          }
           if (el.tagName.toLowerCase() === 'a') {

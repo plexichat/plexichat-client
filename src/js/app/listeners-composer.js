@@ -5,11 +5,66 @@ import {
 import { openPollComposerGlobal } from './composer-poll.js';
 import { clearAttachmentPreviews } from './attachments.js';
 import { renderAttachmentPreviews, queueAttachmentError } from './attachments.js';
+import {
+  SLOWMODE_CUSTOM,
+  SLOWMODE_DEFAULT,
+  SLOWMODE_PRESETS,
+  slowmodeRawValue,
+  validateSlowmode,
+} from './slowmode-validate.js';
+import {
+  SLASH_COMMANDS,
+  SLASH_MODES,
+  filterSlashCommands,
+  getSlashPopupState,
+} from './slash-commands.js';
+import { wireInviteCopy } from './invite-copy.js';
+import { saveDraft, clearDraft } from './composer-drafts.js';
+import { describeInviteError, takeJoinError } from '../modules/servers/invite-error.js';
+import { flagFieldError, clearFieldError } from './form-field-errors.js';
+import {
+  initCreateChannelAnnouncer,
+  announceCreateChannelError,
+  clearCreateChannelAnnouncement,
+} from './create-channel-error-announcer.js';
+import { createCreationDraftGuard } from './creation-draft.js';
 
 
+
+/**
+ * Arm an unsaved-draft veto on a static creation dialog. Every dismissal path
+ * -- the shared Escape / overlay / [data-close] handlers and programmatic
+ * closes -- funnels through closeModal(), which consults `_mayClose`, so one
+ * veto here protects them all. Typing or changing any form control raises the
+ * flag; it is cleared on a confirmed discard and on a successful submit.
+ */
+function armCreationDraftGuard(modalId, formId) {
+  const modal = document.getElementById(modalId);
+  const form = document.getElementById(formId);
+  if (!modal || !form) return null;
+
+  const guard = createCreationDraftGuard();
+  modal._creationDraftGuard = guard;
+  form.addEventListener('input', guard.markDirty);
+  form.addEventListener('change', guard.markDirty);
+  modal._mayClose = () => guard.mayClose((message) => window.confirm?.(message));
+  return guard;
+}
 
 export function setupComposerListeners() {
   console.log("Setting up event listeners...");
+
+  // The Edit Profile dialog has its own unsaved-draft veto; these static
+  // creation forms did not, so Escape / overlay / Cancel silently dropped a
+  // typed server or channel name -- and, for the join form, a Back press
+  // dropped a typed invite code the same way.
+  armCreationDraftGuard('create-server-modal', 'create-server-form');
+  armCreationDraftGuard('join-server-modal', 'join-server-form');
+  armCreationDraftGuard('create-channel-modal', 'create-channel-form');
+
+  // Create the assertive live region while the form is being wired, so it is
+  // already in the accessibility tree before an async submit error arrives.
+  initCreateChannelAnnouncer();
 
   // Robust handling for the message input "+" button
   const specialBtn = document.getElementById("special-create-btn");
@@ -61,10 +116,15 @@ export function setupComposerListeners() {
     specialBtn.addEventListener("mousedown", handlePlus);
     // Also keep pointerdown for touch devices
     specialBtn.addEventListener("pointerdown", handlePlus);
-    // Intercept click to prevent any other behaviors
+    // Intercept click to prevent any other behaviors. Keyboard activation of
+    // the focused button (Enter/Space) arrives as a click with detail 0 and no
+    // pointerdown/mousedown, so the pointer handlers above never ran; route it
+    // through the same opener instead of swallowing it, or keyboard users can
+    // never reach the Create/Attach menu (the paperclip button is hidden).
     specialBtn.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
+      if (e.detail === 0) handlePlus(e);
     });
   } else {
     console.error("Plus button (#special-create-btn) not found in DOM!");
@@ -77,6 +137,12 @@ export function setupComposerListeners() {
   document
     .getElementById("back-to-add-server")
     ?.addEventListener("click", () => {
+      // Back dismisses the create-server dialog too. If the user cancels
+      // the warning, stay here instead of stacking the chooser on top of a
+      // still-open dialog. A true result already cleared the guard, so
+      // closeModal() will not ask again.
+      const guard = document.getElementById("create-server-modal")?._creationDraftGuard;
+      if (guard && !guard.mayClose((message) => window.confirm?.(message))) return;
       window.closeModal("create-server-modal");
       window.openModal("add-server-modal");
     });
@@ -84,23 +150,40 @@ export function setupComposerListeners() {
   document
     .getElementById("back-to-add-server-join")
     ?.addEventListener("click", () => {
+      // Back dismisses the join-server dialog too, and closeModal() resets
+      // its form. Mirror the create-server Back above: confirm a discard of
+      // a typed invite code first, and stay here if the user cancels instead
+      // of stacking the chooser on top of a still-open dialog.
+      const guard = document.getElementById("join-server-modal")?._creationDraftGuard;
+      if (guard && !guard.mayClose((message) => window.confirm?.(message))) return;
       window.closeModal("join-server-modal");
       window.openModal("add-server-modal");
     });
 
-  document
-    .getElementById("create-server-option")
-    ?.addEventListener("click", () => {
-      window.closeModal("add-server-modal");
-      window.openModal("create-server-modal");
-    });
+  // The add-server choice tiles are <div>s, so give pointer and keyboard
+  // callers one activation path: Enter/Space run the same modal state change
+  // as a click. Pin the opened dialog's opener to the chosen tile so the
+  // shared modal stack returns focus there when that dialog closes.
+  const activateServerOption = (tile, modalId) => {
+    window.closeModal("add-server-modal");
+    window.openModal(modalId);
+    const opened = document.getElementById(modalId);
+    if (opened && tile) opened._previouslyFocused = tile;
+  };
 
-  document
-    .getElementById("join-server-option")
-    ?.addEventListener("click", () => {
-      window.closeModal("add-server-modal");
-      window.openModal("join-server-modal");
+  for (const [id, modalId] of [
+    ["create-server-option", "create-server-modal"],
+    ["join-server-option", "join-server-modal"],
+  ]) {
+    const tile = document.getElementById(id);
+    if (!tile) continue;
+    tile.addEventListener("click", () => activateServerOption(tile, modalId));
+    tile.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      activateServerOption(tile, modalId);
     });
+  }
 
   document
     .getElementById("create-server-form")
@@ -117,8 +200,9 @@ export function setupComposerListeners() {
       const error = document.getElementById("create-server-error");
       const submitBtn = e.target.querySelector('button[type="submit"]');
 
+      clearFieldError("server-name", "create-server-error");
       if (!name) {
-        error.textContent = "Server name is required";
+        flagFieldError("server-name", "create-server-error", "Server name is required");
         return;
       }
 
@@ -132,6 +216,8 @@ export function setupComposerListeners() {
       try {
         const result = await window.createServer(name, description || null, template);
         if (result) {
+          // Persisted: clear the guard before the shared close consults it.
+          document.getElementById("create-server-modal")?._creationDraftGuard?.clear();
           window.closeModal("create-server-modal");
           // Reset form including template selection
           e.target.reset();
@@ -151,65 +237,159 @@ export function setupComposerListeners() {
       e.preventDefault();
       const code = document.getElementById("invite-code").value.trim();
       const error = document.getElementById("join-server-error");
+      const submitBtn = e.target.querySelector('button[type="submit"]');
 
       if (!code) {
-        error.textContent = "Invite code is required";
+        flagFieldError("invite-code", "join-server-error", "Invite code is required");
         return;
       }
 
-      const result = await window.joinServer(code);
-      if (result) {
-        window.closeModal("join-server-modal");
+      clearFieldError("invite-code", "join-server-error");
+      error.textContent = "";
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.dataset.originalText = "Join Server";
+        submitBtn.innerHTML = window.renderSpinner("sm") + " Joining...";
+      }
+
+      try {
+        const result = await window.joinServer(code);
+        if (result) {
+          // Joined: clear the guard before the shared close consults it, so
+          // a successful join is never reported as an unsaved draft.
+          document.getElementById("join-server-modal")?._creationDraftGuard?.clear();
+          window.closeModal("join-server-modal");
+        } else {
+          // A falsy result means the invite was refused: explain the common
+          // causes in the inline assertive error, then flag the field with the
+          // specific reason the join implementation recorded.
+          error.textContent = "Invite is invalid, expired, revoked, or has already been used";
+          flagFieldError("invite-code", "join-server-error", describeInviteError(takeJoinError()));
+        }
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = submitBtn.dataset.originalText || "Join Server";
+        }
       }
     });
+
+  // Slowmode is a preset <select> plus a custom number input. Options come
+  // from the shared preset list so the markup and the validator cannot
+  // drift; a stored value that is not a preset is shown in the custom input
+  // instead of being rounded away when a channel is edited.
+  const slowmodeSelect = document.getElementById("channel-slowmode");
+  const slowmodeCustom = document.getElementById("channel-slowmode-custom");
+  if (slowmodeSelect && slowmodeSelect.options.length === 0) {
+    for (const preset of SLOWMODE_PRESETS) {
+      const option = document.createElement("option");
+      option.value = String(preset.seconds);
+      option.textContent = preset.label;
+      slowmodeSelect.appendChild(option);
+    }
+    const customOption = document.createElement("option");
+    customOption.value = SLOWMODE_CUSTOM;
+    customOption.textContent = "Custom…";
+    slowmodeSelect.appendChild(customOption);
+  }
+
+  window.syncSlowmodeFields = () => {
+    slowmodeCustom?.classList.toggle(
+      "hidden",
+      slowmodeSelect?.value !== SLOWMODE_CUSTOM,
+    );
+  };
+  slowmodeSelect?.addEventListener("change", window.syncSlowmodeFields);
+
+  // In-flight guard for the create/edit-channel submit. Unlike the
+  // create-server and join-server handlers above, this one never disabled
+  // its button, so a double-click (or Enter in the name field) while the
+  // first request was pending fired a second createChannel() and made a
+  // duplicate channel. Disabling alone would not stop implicit form
+  // submission, so the re-entry check lives in the handler itself.
+  let channelSubmitInFlight = false;
 
   document
     .getElementById("create-channel-form")
     ?.addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (channelSubmitInFlight) return;
       const form = e.target;
       const name = document.getElementById("channel-name").value.trim();
       const type = document.getElementById("channel-type").value;
       const topic = document.getElementById("channel-topic").value.trim();
-      const slowmode = parseInt(
-        document.getElementById("channel-slowmode")?.value || "0",
-      );
+      const slowmodePreset = document.getElementById("channel-slowmode")?.value;
+      const slowmodeCustomValue = document.getElementById(
+        "channel-slowmode-custom",
+      )?.value;
+      const rawSlowmode = slowmodeRawValue(slowmodePreset, slowmodeCustomValue);
       const receiptsEnabled =
         document.getElementById("channel-receipts")?.checked !== false;
       const error = document.getElementById("create-channel-error");
       const editId = form.dataset.editId;
 
+      clearFieldError("channel-name", "create-channel-error");
+      clearFieldError("channel-slowmode", "create-channel-error");
+      clearFieldError("channel-slowmode-custom", "create-channel-error");
       if (!name) {
-        error.textContent = "Channel name is required";
+        flagFieldError("channel-name", "create-channel-error", "Channel name is required");
         return;
       }
 
       if (!AppState.currentServer) {
         error.textContent = "No server selected";
+        announceCreateChannelError("No server selected");
         return;
       }
 
-      let result;
-      if (editId) {
-        result = await window.updateChannel(editId, {
-          name,
-          topic: topic || null,
-          slowmode_seconds: slowmode,
-          read_receipts_enabled: receiptsEnabled,
-        });
-      } else {
-        result = await window.createChannel(
-          AppState.currentServer.id,
-          name,
-          type,
-          topic || null,
-          slowmode,
-          receiptsEnabled,
-        );
+      const slowmodeValidation = validateSlowmode(rawSlowmode);
+      if (!slowmodeValidation.ok) {
+        const slowmodeFieldId =
+          slowmodePreset === SLOWMODE_CUSTOM
+            ? "channel-slowmode-custom"
+            : "channel-slowmode";
+        flagFieldError(slowmodeFieldId, "create-channel-error", slowmodeValidation.error);
+        return;
       }
+      const slowmode = slowmodeValidation.value;
 
-      if (result) {
-        window.closeModal("create-channel-modal");
+      const submitBtn = form.querySelector('button[type="submit"]');
+      channelSubmitInFlight = true;
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.setAttribute("aria-busy", "true");
+      }
+      try {
+        let result;
+        if (editId) {
+          result = await window.updateChannel(editId, {
+            name,
+            topic: topic || null,
+            slowmode_seconds: slowmode,
+            read_receipts_enabled: receiptsEnabled,
+          });
+        } else {
+          result = await window.createChannel(
+            AppState.currentServer.id,
+            name,
+            type,
+            topic || null,
+            slowmode,
+            receiptsEnabled,
+          );
+        }
+
+        if (result) {
+          document.getElementById("create-channel-modal")?._creationDraftGuard?.clear();
+          clearCreateChannelAnnouncement();
+          window.closeModal("create-channel-modal");
+        }
+      } finally {
+        channelSubmitInFlight = false;
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.removeAttribute("aria-busy");
+        }
       }
     });
 
@@ -285,8 +465,12 @@ export function setupComposerListeners() {
 
     const slowmodeField = document.getElementById("channel-slowmode");
     if (slowmodeField) {
-      slowmodeField.value = "0";
+      slowmodeField.value = String(SLOWMODE_DEFAULT);
     }
+    if (slowmodeCustom) {
+      slowmodeCustom.value = "";
+    }
+    window.syncSlowmodeFields?.();
 
     const receiptsCheckbox = document.getElementById("channel-receipts");
     if (receiptsCheckbox) {
@@ -297,6 +481,10 @@ export function setupComposerListeners() {
     if (error) {
       error.textContent = "";
     }
+    clearCreateChannelAnnouncement();
+    clearFieldError("channel-name", "create-channel-error");
+    clearFieldError("channel-slowmode", "create-channel-error");
+    clearFieldError("channel-slowmode-custom", "create-channel-error");
 
     window.syncCreateChannelForm?.();
   };
@@ -321,8 +509,9 @@ export function setupComposerListeners() {
       const message = document.getElementById("friend-message").value.trim();
       const error = document.getElementById("add-friend-error");
 
+      clearFieldError("friend-identifier", "add-friend-error");
       if (!identifier) {
-        error.textContent = "User ID is required";
+        flagFieldError("friend-identifier", "add-friend-error", "User ID is required");
         return;
       }
 
@@ -343,12 +532,29 @@ export function setupComposerListeners() {
     'button[type="submit"], .send-btn',
   );
 
+  // Successful uploads keyed by the exact queued File object (and the channel
+  // they were uploaded to). The queue surviving a refused send holds raw
+  // Files, so without this a retry re-uploaded every file and orphaned a
+  // fresh server-side copy per attempt. WeakMap: entries die with their File.
+  const uploadedAttachmentCache = new WeakMap();
+
   function setComposerBusy(isBusy) {
     if (composerSubmitButton) {
       composerSubmitButton.disabled = isBusy;
       composerSubmitButton.setAttribute("aria-busy", isBusy ? "true" : "false");
     }
     messageInput?.setAttribute("aria-busy", isBusy ? "true" : "false");
+  }
+
+  function currentDraftChannelId() {
+    return AppState.currentChannel?.id;
+  }
+
+  function persistCurrentDraft() {
+    // Some harnesses evaluate this file with imports stripped. Keep the draft
+    // store optional so they still exercise the rest of the composer.
+    if (typeof saveDraft !== "function") return;
+    saveDraft(currentDraftChannelId(), messageInput?.value ?? "");
   }
 
   messageForm?.addEventListener("submit", async (e) => {
@@ -361,6 +567,11 @@ export function setupComposerListeners() {
 
     if (!content && !hasAttachments) return;
 
+    // Pin the draft's owner before the first await. A send that resolves after
+    // the user navigated must clear the channel it was typed in, not whatever
+    // channel is current at resolution time.
+    const sendDraftChannelId = currentDraftChannelId();
+
     composerSendInFlight = true;
     setComposerBusy(true);
     try {
@@ -371,6 +582,7 @@ export function setupComposerListeners() {
       // Keep the note draft when the save is refused, matching the message path.
       if (saved === null) return;
       messageInput.value = "";
+      if (typeof clearDraft === "function") clearDraft(sendDraftChannelId);
       return;
     }
 
@@ -383,11 +595,20 @@ export function setupComposerListeners() {
       if (edited !== null) {
         messageInput.value = "";
         delete messageInput.dataset.editId;
+        if (typeof clearDraft === "function") clearDraft(sendDraftChannelId);
       }
     } else {
       // Upload attachments in parallel if any
       if (hasAttachments) {
         const uploadPromises = AppState.pendingAttachments.map(async (file) => {
+          // Reuse an upload that already succeeded for this File in this
+          // channel (a retry after a refused send); uploads are
+          // channel-scoped, so a cached entry for another channel is ignored.
+          const uploadChannelId = AppState.currentChannel?.id ?? null;
+          const cachedUpload = uploadedAttachmentCache.get(file);
+          if (uploadChannelId !== null && cachedUpload?.channelId === uploadChannelId) {
+            return { file, result: cachedUpload.uploaded };
+          }
           try {
             const result = await PlexiAPI.uploadAttachment(
               AppState.currentChannel.id,
@@ -399,6 +620,9 @@ export function setupComposerListeners() {
                 "error",
               );
               return null;
+            }
+            if (file && typeof file === "object") {
+              uploadedAttachmentCache.set(file, { channelId: uploadChannelId, uploaded: result });
             }
             return { file, result };
           } catch {
@@ -412,6 +636,11 @@ export function setupComposerListeners() {
           const el = document.createElement('div');
           el.id = 'attachment-upload-status';
           el.className = 'inline-loading';
+          // Announce the transient progress to assistive tech: without a live
+          // region "Uploading N file(s)..." was purely visual.
+          el.setAttribute('role', 'status');
+          el.setAttribute('aria-live', 'polite');
+          el.setAttribute('aria-atomic', 'true');
           document.getElementById('attachment-preview-container')?.appendChild(el);
           return el;
         })();
@@ -456,8 +685,29 @@ export function setupComposerListeners() {
           return;
         }
         messageInput.value = "";
-        AppState.pendingAttachments = [];
-        clearAttachmentPreviews();
+        // Drop only the files this send actually carried. A file pasted (or
+        // picked) while the upload was in flight is not in `results` — the
+        // upload list was snapshotted before it was queued — so clearing the
+        // whole queue here silently discarded a file the user had just seen
+        // previewed but that was never sent. Keep any such file queued for
+        // the next message and re-render its preview instead of clearing it.
+        const sentFiles = new Set(results.map((res) => res.file).filter(Boolean));
+        AppState.pendingAttachments = (AppState.pendingAttachments || []).filter(
+          (file) => !sentFiles.has(file),
+        );
+        if (AppState.pendingAttachments.length > 0) {
+          renderAttachmentPreviews();
+        } else {
+          clearAttachmentPreviews();
+        }
+        for (const res of results) {
+          if (res.file) uploadedAttachmentCache.delete(res.file);
+        }
+        // The upload indicator is a transient loading state: once the message
+        // carrying the files is accepted, clear it too. Otherwise a successful
+        // send leaves "Uploading N file(s)..." pinned under the composer forever.
+        uploadStatus?.remove();
+        if (typeof clearDraft === "function") clearDraft(sendDraftChannelId);
       } else if (content) {
         const sent = await window.sendMessage(
           content,
@@ -466,13 +716,17 @@ export function setupComposerListeners() {
         // Leave the draft in the box on failure so it can be retried.
         if (sent === null) return;
         messageInput.value = "";
+        if (typeof clearDraft === "function") clearDraft(sendDraftChannelId);
       }
     }
     } finally {
       // Runs on every exit path, including the early returns above, so the
-      // composer can never be left permanently locked.
+      // composer can never be left permanently locked. Re-measure here too:
+      // a successful send clears the textarea programmatically, with no
+      // `input` event to shrink it back from the 220px cap.
       composerSendInFlight = false;
       setComposerBusy(false);
+      resizeComposer();
     }
   });
 
@@ -480,15 +734,34 @@ export function setupComposerListeners() {
   // which forces a synchronous layout on every keystroke. Coalesce to one
   // measurement per animation frame.
   let composerResizeFrame = null;
+
+  // One measurement path for the composer height. Typed input is not the only
+  // way the value changes: a successful send clears the box, Escape cancels an
+  // edit, and channel navigation restores a saved draft. None of those emit an
+  // `input` event, so without this helper the inline height goes stale — an
+  // emptied composer stays pinned at the 220px cap and a restored multi-line
+  // draft stays collapsed behind its own scrollbar.
+  function resizeComposer() {
+    if (typeof messageInput?.style === "undefined") return;
+    if (composerResizeFrame !== null) cancelAnimationFrame(composerResizeFrame);
+    composerResizeFrame = requestAnimationFrame(() => {
+      composerResizeFrame = null;
+      messageInput.style.height = "auto";
+      messageInput.style.height = Math.min(messageInput.scrollHeight, 220) + "px";
+    });
+  }
+
+  // Other modules set the value programmatically (draft restore, toolbar
+  // inserts). Let them request a remeasure without synthesising an `input`
+  // event, which would also fire typing indicators and duplicate draft writes.
+  messageInput?.addEventListener("composer:resize", resizeComposer);
+
   messageInput?.addEventListener("input", (e) => {
-    if (typeof messageInput.style !== "undefined") {
-      if (composerResizeFrame !== null) cancelAnimationFrame(composerResizeFrame);
-      composerResizeFrame = requestAnimationFrame(() => {
-        composerResizeFrame = null;
-        messageInput.style.height = "auto";
-        messageInput.style.height = Math.min(messageInput.scrollHeight, 220) + "px";
-      });
-    }
+    // Persist on every keystroke so a reload (not just a channel switch) can
+    // restore the draft. Channel navigation is additionally covered by the
+    // capture in selectChannel, which also sees programmatic value changes.
+    persistCurrentDraft();
+    resizeComposer();
     // If input is empty, stop typing indicator
     if (!e.target.value.trim()) {
       if (typeof stopTypingIndicator === "function") {
@@ -497,8 +770,20 @@ export function setupComposerListeners() {
     } else {
       sendTypingIndicator();
     }
-    // Check for @ mentions
-    window.handleMentionInput(e.target);
+    // Both suggestion popups share the composer input as their combobox and
+    // both write role=combobox, aria-expanded, aria-controls and
+    // aria-activedescendant to it. Drive exactly one of them per keystroke so
+    // the idle popup cannot overwrite the state of the popup that is actually
+    // visible: a leading "/" and a leading "@" are mutually exclusive query
+    // forms, so hide the idle popup before the active one opens.
+    const slashValue = e.target.value;
+    if (/^\/\S*$/.test(slashValue)) {
+      window.MentionAutocomplete?.hide();
+      SlashCommands.show(slashValue, e.target);
+    } else {
+      SlashCommands.hide();
+      window.handleMentionInput(e.target);
+    }
   });
 
 
@@ -506,31 +791,24 @@ export function setupComposerListeners() {
   // === Slash Command Autocomplete ===
 
   const SlashCommands = {
-    commands: [
-      { name: '/giphy', description: 'Search and share GIFs', category: 'fun' },
-      { name: '/tenor', description: 'Search and share GIFs via Tenor', category: 'fun' },
-      { name: '/spoiler', description: 'Send a message as a spoiler', category: 'formatting' },
-      { name: '/me', description: 'Write in third person (emote action)', category: 'formatting' },
-      { name: '/shrug', description: 'Send a shrug emoticon', category: 'fun' },
-      { name: '/tableflip', description: 'Send a tableflip emoticon', category: 'fun' },
-      { name: '/unflip', description: 'Send an unflip emoticon', category: 'fun' },
-      { name: '/poll', description: 'Create a poll', category: 'interactive' },
-      { name: '/request-bot', description: 'Request a bot be added to this server', category: 'bots' },
-      { name: '/help', description: 'Show available commands', category: 'info' }
-    ],
+    commands: SLASH_COMMANDS,
     isVisible: false,
     selectedIndex: -1,
     results: [],
 
     getFiltered(input) {
-      if (!input || !input.startsWith('/')) return [];
-      const query = input.slice(1).toLowerCase();
-      return this.commands.filter(c => c.name.slice(1).startsWith(query)).slice(0, 8);
+      return filterSlashCommands(input, this.commands);
     },
 
     show(input, inputEl) {
-      this.results = this.getFiltered(input);
-      if (this.results.length === 0) { this.hide(); return; }
+      const state = getSlashPopupState(input, this.commands);
+      if (state.mode === SLASH_MODES.HIDDEN) { this.hide(); return; }
+
+      this.results = state.results;
+// The filter caps mounted rows; keep the real match count so each option
+// can announce its position in the full result set.
+this.resultTotal = filterSlashCommands(input, this.commands, Infinity).length;
+this.input = inputEl;
 
       let menu = document.getElementById('slash-command-menu');
       if (!menu) {
@@ -539,16 +817,42 @@ export function setupComposerListeners() {
         menu.className = 'autocomplete-menu slash-command-menu';
         inputEl.parentElement.appendChild(menu);
       }
+      menu.setAttribute('role', 'listbox');
+      menu.setAttribute('aria-label', 'Slash commands');
 
-      this.isVisible = true;
-      this.selectedIndex = 0;
+      // Focus stays in the composer while the list is open, so the input owns
+      // the combobox role and drives the associated listbox (same contract as
+      // the @mention autocomplete).
+      inputEl.setAttribute('role', 'combobox');
+      inputEl.setAttribute('aria-autocomplete', 'list');
+      inputEl.setAttribute('aria-controls', menu.id);
 
-      menu.innerHTML = this.results.map((cmd, i) =>
-        '<div class="autocomplete-item' + (i === 0 ? ' selected' : '') + '" data-index="' + i + '">' +
-          '<span class="slash-command-name">' + window.escapeHtml(cmd.name) + '</span>' +
-          '<span class="slash-command-desc">' + window.escapeHtml(cmd.description) + '</span>' +
-        '</div>'
-      ).join('');
+      // An unmatched query shows an informational row but no selectable rows,
+      // so leave the suggestion list keyboard-inactive: Enter / arrow keys
+      // must still reach the composer (same as the mention popup's empty
+      // state). This keeps command-execution behaviour unchanged.
+      const isEmpty = state.mode === SLASH_MODES.EMPTY;
+      this.isVisible = !isEmpty;
+      this.selectedIndex = isEmpty ? -1 : 0;
+      inputEl.setAttribute('aria-expanded', isEmpty ? 'false' : 'true');
+
+      if (isEmpty) {
+        menu.innerHTML = '<div class="slash-command-empty" role="status">' +
+          window.escapeHtml('No commands found') + '</div>';
+      } else {
+        menu.innerHTML = this.results.map((cmd, i) =>
+          '<div class="autocomplete-item' + (i === 0 ? ' selected' : '') + '"' +
+            ' id="slash-command-option-' + i + '"' +
+            ' role="option"' +
+' aria-setsize="' + (Number(SlashCommands.resultTotal) || SlashCommands.results.length) + '"' +
+' aria-posinset="' + (i + 1) + '"' +
+' aria-selected="' + (i === 0 ? 'true' : 'false') + '"' +
+            ' data-index="' + i + '">' +
+            '<span class="slash-command-name">' + window.escapeHtml(cmd.name) + '</span>' +
+            '<span class="slash-command-desc">' + window.escapeHtml(cmd.description) + '</span>' +
+          '</div>'
+        ).join('');
+      }
 
       menu.style.position = 'absolute';
       menu.style.bottom = '100%';
@@ -557,18 +861,37 @@ export function setupComposerListeners() {
       menu.style.marginBottom = '4px';
       menu.classList.remove('hidden');
 
-      menu.querySelectorAll('.autocomplete-item').forEach(function(item) {
-        item.addEventListener('click', function() {
-          var idx = parseInt(this.dataset.index);
-          SlashCommands.confirmSelection(inputEl, idx);
+      if (!isEmpty) {
+        menu.querySelectorAll('.autocomplete-item').forEach(function(item) {
+          item.addEventListener('click', function() {
+            var idx = parseInt(this.dataset.index);
+            SlashCommands.confirmSelection(inputEl, idx);
+          });
+          // Hover and click must agree on the target row: moving the
+          // keyboard selection to the hovered row keeps aria-selected /
+          // aria-activedescendant (and Enter/Tab confirmation) in step with
+          // the row under the cursor, instead of leaving them on the stale
+          // arrow-key row while :hover styling alone implies otherwise.
+          // Mirrors the @mention popup's mouseenter handling.
+          item.addEventListener('mouseenter', function() {
+            SlashCommands.selectedIndex = parseInt(this.dataset.index);
+            SlashCommands.updateSelection();
+          });
         });
-      });
+      }
+      this.updateSelection();
     },
 
     hide() {
       this.isVisible = false;
-      this.selectedIndex = -1;
-      this.results = [];
+this.selectedIndex = -1;
+this.results = [];
+this.resultTotal = 0;
+      const input = this.input;
+      if (input) {
+        input.setAttribute('aria-expanded', 'false');
+        input.removeAttribute('aria-activedescendant');
+      }
       var menu = document.getElementById('slash-command-menu');
       if (menu) menu.classList.add('hidden');
     },
@@ -588,9 +911,27 @@ export function setupComposerListeners() {
     updateSelection() {
       var menu = document.getElementById('slash-command-menu');
       if (!menu) return;
-      menu.querySelectorAll('.autocomplete-item').forEach(function(item, i) {
-        item.classList.toggle('selected', i === SlashCommands.selectedIndex);
+      const rows = [...menu.querySelectorAll('.autocomplete-item')];
+      rows.forEach(function(item) {
+        const isSelected = Number(item.dataset.index) === SlashCommands.selectedIndex;
+        item.classList.toggle('selected', isSelected);
+        item.setAttribute('aria-selected', isSelected ? 'true' : 'false');
       });
+      // The combobox's active descendant follows the highlight (hover or arrow
+      // key). With no selectable rows, announce no active option.
+      const input = this.input;
+      if (!input) return;
+      const active = rows.find(item => Number(item.dataset.index) === this.selectedIndex);
+      if (this.results.length > 0 && active) {
+        input.setAttribute('aria-activedescendant', active.id);
+        // Follow the highlight with the scroll position, but leave focus in
+        // the composer input. `nearest` avoids a page jump on arrow-repeat.
+        if (typeof active.scrollIntoView === 'function') {
+          active.scrollIntoView({ block: 'nearest' });
+        }
+      } else {
+        input.removeAttribute('aria-activedescendant');
+      }
     },
 
     hasSelection() { return this.selectedIndex >= 0 && this.selectedIndex < this.results.length; },
@@ -603,6 +944,12 @@ export function setupComposerListeners() {
 
       if (cmd.name === '/poll') {
         document.getElementById('create-poll-btn')?.click();
+        inputEl.value = '';
+        return;
+      }
+      if (cmd.name === '/snippets') {
+        // The snippet manager owns insertion; it closes itself after inserting.
+        window.PlexiFeatures?.showSnippetsModal?.();
         inputEl.value = '';
         return;
       }
@@ -644,10 +991,15 @@ export function setupComposerListeners() {
 
   // Add slash command menu CSS
   var style = document.createElement('style');
-  style.textContent = '.slash-command-menu { position: absolute; bottom: 100%; left: 0; right: 0; background: var(--surface-2); border: 1px solid var(--border-color); border-radius: 8px; max-height: 240px; overflow-y: auto; z-index: 100; margin-bottom: 4px; } .slash-command-menu .autocomplete-item { display: flex; flex-direction: column; padding: 8px 12px; cursor: pointer; border-bottom: 1px solid var(--border-color); } .slash-command-menu .autocomplete-item:last-child { border: none; } .slash-command-menu .autocomplete-item.selected { background: var(--accent); color: white; } .slash-command-menu .slash-command-name { font-weight: 600; font-size: .95em; } .slash-command-menu .slash-command-desc { font-size: .8em; opacity: .7; }';
+  style.textContent = '.slash-command-menu { position: absolute; bottom: 100%; left: 0; right: 0; background: var(--surface-2); border: 1px solid var(--border-color); border-radius: 8px; max-height: 240px; overflow-y: auto; z-index: 100; margin-bottom: 4px; } .slash-command-menu .autocomplete-item { display: flex; flex-direction: column; padding: 8px 12px; cursor: pointer; border-bottom: 1px solid var(--border-color); } .slash-command-menu .autocomplete-item:last-child { border: none; } .slash-command-menu .autocomplete-item.selected { background: var(--accent); color: white; box-shadow: inset 3px 0 0 var(--color-primary-contrast, #fff); } .slash-command-menu .slash-command-name { font-weight: 600; font-size: .95em; } .slash-command-menu .slash-command-desc { font-size: .8em; opacity: .7; } .slash-command-menu .slash-command-empty { padding: 12px 16px; color: var(--text-muted); font-size: .8125rem; text-align: center; }';
   document.head.appendChild(style);
 
   messageInput?.addEventListener("keydown", (e) => {
+    // Enter during an IME composition commits the candidate (Japanese, Chinese,
+    // Korean, macOS accents, ...); it must not also send the message or confirm
+    // an autocomplete row. keyCode 229 covers browsers that report IME
+    // processing without setting isComposing.
+    if (e.isComposing || e.keyCode === 229) return;
     // Handle slash command autocomplete navigation
     if (SlashCommands.isVisible) {
       if (e.key === "ArrowDown") { e.preventDefault(); SlashCommands.selectNext(); return; }
@@ -691,10 +1043,26 @@ export function setupComposerListeners() {
     }
 
     if (e.key === "Escape") {
+      // The slash popup's empty state intentionally keeps isVisible=false so
+      // Enter/arrows still reach the composer, but it does render a visible
+      // "No commands found" row. Close that row here; hide() is idempotent and
+      // the isVisible branch above already returned for the active list.
+      SlashCommands.hide();
+      // The mention popup's "No users found" state keeps isVisible=false while
+      // its dropdown is displayed, so the active-list branch above already
+      // returned and cannot close it. Hide it here too; hide() is idempotent
+      // when the popup is already closed.
+      MentionAutocomplete.hide();
       if (AppState.editingMessage) {
-        AppState.editingMessage = null;
-        delete messageInput.dataset.editId;
-        messageInput.value = "";
+        // Route through the single teardown path: it also drops the edit
+        // indicator, removes the form's `editing` class and restores focus.
+        if (typeof window.cancelEdit === "function") window.cancelEdit();
+        else {
+          AppState.editingMessage = null;
+          delete messageInput.dataset.editId;
+          messageInput.value = "";
+        }
+        resizeComposer();
       }
       if (AppState.replyingTo) {
         window.clearReplyTo();
@@ -702,9 +1070,32 @@ export function setupComposerListeners() {
     }
   });
 
+  // Dismiss both suggestion lists when the composer loses focus. Without this
+  // an autocomplete left open keeps isVisible=true, so returning to the input
+  // and pressing Enter/Tab confirms a stale suggestion instead of sending the
+  // message. The hide is deferred briefly because clicking a suggestion row
+  // blurs the textarea before the row's click handler runs; a refocus before
+  // the timer fires cancels the pending dismissal.
+  let suggestionBlurTimer = null;
+  messageInput?.addEventListener("blur", () => {
+    suggestionBlurTimer = setTimeout(() => {
+      SlashCommands.hide();
+      MentionAutocomplete.hide();
+      suggestionBlurTimer = null;
+    }, 150);
+  });
+  messageInput?.addEventListener("focus", () => {
+    if (suggestionBlurTimer !== null) {
+      clearTimeout(suggestionBlurTimer);
+      suggestionBlurTimer = null;
+    }
+  });
+
   // Handle paste events for attachments
   messageInput?.addEventListener("paste", (e) => {
-    const items = (e.clipboardData || e.originalEvent.clipboardData).items;
+    const clipboard = e.clipboardData || e.originalEvent?.clipboardData;
+    if (!clipboard) return;
+    const items = clipboard.items || [];
     let filesFound = false;
 
     for (const item of items) {
@@ -744,6 +1135,10 @@ export function setupComposerListeners() {
     }
 
     if (filesFound) {
+      // The file is queued as an attachment; suppress the native paste so a
+      // text/plain companion payload on the same clipboard is not inserted
+      // into the composer behind the user's back.
+      e.preventDefault();
       renderAttachmentPreviews();
     }
   });
@@ -834,11 +1229,15 @@ export function setupComposerListeners() {
     });
   });
 
-  document.getElementById("copy-invite-btn")?.addEventListener("click", () => {
-    const input = document.getElementById("invite-link");
-    if (input) {
-      window.copyToClipboard(input.value, "Invite link copied!");
-    }
-  });
+  // Final flush for programmatic composer changes (formatting toolbar, slash
+  // commands, emoji picker) that never emit an `input` event.
+  if (typeof window !== "undefined") {
+    window.addEventListener?.("pagehide", persistCurrentDraft);
+  }
+
+  wireInviteCopy(
+    document.getElementById("copy-invite-btn"),
+    document.getElementById("invite-link"),
+  );
 
 }

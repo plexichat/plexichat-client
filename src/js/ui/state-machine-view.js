@@ -166,7 +166,13 @@ export function createStateView(options = {}) {
 
     function announce(payload) {
         const custom = payload && payload.announcement;
-        announcer.textContent = custom || ANNOUNCEMENTS[state] || '';
+        const message = custom || ANNOUNCEMENTS[state] || '';
+        // Legal self-transitions (LOAD while loading, EMPTY while empty,
+        // SUCCESS while content, FAIL while error, RESET while idle) repaint
+        // the same status. Rewriting identical text into a polite live region
+        // makes assistive tech re-announce a stale message on every repaint,
+        // so only write when the announcement actually changes.
+        if (announcer.textContent !== message) announcer.textContent = message;
     }
 
     function send(event, payload = {}) {

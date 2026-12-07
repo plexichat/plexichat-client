@@ -374,8 +374,8 @@ function buildNotesGroupHtml(type, label, notes) {
             '<div class="plexiscribe-note-item" data-note-id="' + escapeAttr(n && n.id) + '" data-note-type="' + type + '">' +
             '<span class="plexiscribe-note-item-number">' + (Number.isFinite(num) ? num : "") + ".</span>" +
             '<span class="plexiscribe-note-item-body" contenteditable="true">' + noteBodyHtml(n && n.text) + "</span>" +
-            '<button type="button" class="plexiscribe-note-jump" title="Go to reference">\u21a9</button>' +
-            '<button type="button" class="plexiscribe-note-delete" title="Delete note">\u00d7</button>' +
+            '<button type="button" class="plexiscribe-note-jump" title="Go to reference" aria-label="Go to reference">\u21a9</button>' +
+            '<button type="button" class="plexiscribe-note-delete" title="Delete note" aria-label="Delete note">\u00d7</button>' +
             "</div>";
     });
     return (

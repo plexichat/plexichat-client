@@ -4,6 +4,8 @@
  * Extracted from servers.js
  */
 
+import { redactInviteCodeForLog } from './parts/invite-qr-log.js';
+
 const ServerQRScanner = {
     stream: null,
     scanning: false,
@@ -126,7 +128,7 @@ const ServerQRScanner = {
         const statusEl = document.getElementById('server-qr-scanner-status');
         const errorEl = document.getElementById('server-qr-scanner-error');
 
-        console.log('Server QR Code detected:', data);
+        console.log('Server QR Code detected:', redactInviteCodeForLog(data));
 
         // Check if it's a valid invite URL
         const inviteMatch = data.match(/\/invite\/([a-zA-Z0-9]+)/);

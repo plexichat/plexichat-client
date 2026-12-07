@@ -71,6 +71,9 @@ export async function isChannelRatchetEnabled(force = false) {
  * @returns {Promise<number|null>}
  */
 export async function getChannelRatchetSnapshot(channelId) {
+    // Never reuse the previous account's in-memory interval: reconcile the
+    // mirror owner before any cache/API path can serve a stale value.
+    syncRatchetCacheOwner();
     // A truthy non-channel value (e.g. [] or {}) passed the old `!channelId`
     // guard and reached the API/cache as String(channelId) == ''. Restrict the
     // identifier to a non-empty string or a finite number so hostile/odd
@@ -104,6 +107,60 @@ export async function getChannelRatchetSnapshot(channelId) {
 
 /** @type {object|null} */
 let _plexiRatchet = null;
+
+// The singleton's in-memory interval map (`PlexiRatchet._intervals`) is keyed
+// ONLY by channel id. The backing cache adapter below is scoped to the signed
+// in identity (state/ratchet.js), but this first-hit mirror is not: without an
+// owner check, a same-tab account switch leaves user A's private key material
+// cached under a channel id that user B also has a row for. On a denied refresh
+// there is no network round trip to overwrite it, so B is decrypted with A's
+// interval straight from memory. Track the owner of the singleton mirror and
+// drop it as soon as the identity changes.
+let _ratchetOwner = undefined;
+
+function ratchetOwnerId() {
+    try {
+        const state = globalThis.window?.AppState || globalThis.AppState;
+        const id = state && state.currentUser ? state.currentUser.id : null;
+        return id === null || id === undefined || id === '' ? 'anonymous' : String(id);
+    } catch {
+        return 'anonymous';
+    }
+}
+
+/**
+ * Fail-closed account-switch seam for the in-memory ratchet interval mirror.
+ * reconcileUserScopedCache() (app/lifecycle.js) calls this on an identity
+ * change; the decrypt/snapshot entry points also call it so a stale interval
+ * is never used even if the canonical switch hook was bypassed. The scoped
+ * backing cache is intentionally left alone — it keys by identity itself.
+ * @returns {string} the owner whose in-memory intervals are now current
+ */
+export function syncRatchetCacheOwner() {
+    const owner = ratchetOwnerId();
+    if (owner === _ratchetOwner) return owner;
+    const hadOwner = _ratchetOwner !== undefined;
+    _ratchetOwner = owner;
+    // First observation (module load / bare pre-boot render): the mirror is
+    // empty, so only an actual *change* of owner drops state — otherwise a
+    // render before boot could wipe an interval a caller had just fetched.
+    if (!hadOwner) return owner;
+    if (_plexiRatchet && typeof _plexiRatchet.clearCachedIntervals === 'function') {
+        _plexiRatchet.clearCachedIntervals();
+    }
+    return owner;
+}
+if (typeof window !== 'undefined') window.syncRatchetCacheOwner = syncRatchetCacheOwner;
+
+/** Diagnostics seam: current mirror owner and live interval count. */
+export function getRatchetCacheStats() {
+    return {
+        owner: _ratchetOwner,
+        intervals: _plexiRatchet && _plexiRatchet._intervals
+            ? _plexiRatchet._intervals.size
+            : 0,
+    };
+}
 
 /**
  * Lazily build the PlexiRatchet singleton, bound to the API facade and the
@@ -168,6 +225,9 @@ export function invalidateChannelRatchet(channelId) {
  * @returns {Promise<object>}
  */
 export async function decryptMessageForRender(channelId, message) {
+    // Fail closed: a stale interval must never decrypt an incoming envelope
+    // for a new account, even if the canonical switch hook was bypassed.
+    syncRatchetCacheOwner();
     _getRatchet();
     return decryptMessageContent(channelId, message);
 }

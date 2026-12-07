@@ -4,7 +4,45 @@
  * Extracted from message-ui.js
  */
 
-import { escapeHtml, escapeCssSelector, setSafeInnerHtml } from './message-sanitize.js';
+import { escapeHtml, escapeAttribute, escapeCssSelector, setSafeInnerHtml } from './message-sanitize.js';
+import { inertDialogSiblings } from '../../ui/dialog-inert.js';
+import { openModal, closeModal } from '../../ui/modal.js';
+
+let convertModalRestoreInert = () => {};
+
+function hideConvertModal() {
+    convertModalRestoreInert();
+    convertModalRestoreInert = () => {};
+    // Route dismissal through the shared modal stack so focus returns to the
+    // control that opened the dialog instead of dropping to <body>.
+    closeModal("convert-to-edit-modal");
+}
+
+/**
+ * Accessible name for the icon-only dismiss button of the Pinned Messages
+ * modal. The `&times;` glyph carries no reliable accessible name, so without
+ * a label assistive tech announces a bare "button". This helper is pure --
+ * derived only from a constant, with no module-level mutable state -- so the
+ * label cannot leak across account switches. The caller escapes it with
+ * `escapeAttribute`.
+ * @returns {string}
+ */
+function pinnedMessagesCloseLabel() {
+    return 'Close pinned messages';
+}
+
+/**
+ * Accessible name for the icon-only dismiss button of the Report Message
+ * modal. The `&times;` glyph carries no reliable accessible name, so without
+ * a label assistive tech announces a bare "button". This helper is pure --
+ * derived only from a constant, with no module-level mutable state -- so the
+ * label cannot leak across account switches. The caller escapes it with
+ * `escapeAttribute`.
+ * @returns {string}
+ */
+function reportMessageCloseLabel() {
+    return 'Close report message dialog';
+}
 
 /**
  * A channel can accumulate an unbounded number of pinned messages, and the
@@ -148,39 +186,101 @@ const MessageActions = {
         }
 
         if (typeof window.ContextMenu !== 'undefined') {
-            window.ContextMenu.show(e.clientX, e.clientY, items);
+            // `x`/`y` fall back to the focused row for keyboard invocations,
+            // where clientX/clientY are 0,0 (see above).
+            window.ContextMenu.show(x, y, items);
         }
     },
 
     /** Show pinned messages modal */
     async showPinnedMessages() {
         if (!AppState.currentChannel) { if (typeof showToast === 'function') window.showToast("Select a channel first", "error"); return; }
-        const result = await window.PlexiAPI?.getPinnedMessages(AppState.currentChannel.id);
-        if (result?.error) { if (typeof showToast === 'function') window.showToast("Failed to load pinned messages: " + result.error.message, "error"); return; }
+        const channelId = AppState.currentChannel.id;
+        // Monotonic token for the newest pinned request. A channel switch (or
+        // an account switch that reopens the modal) can leave several of these
+        // GETs in flight; only the newest may paint. This is a local request
+        // number, not cached user data, so it stays clean across accounts.
+        const generation = (this._pinnedLoadGeneration = (this._pinnedLoadGeneration || 0) + 1);
+        const result = await window.PlexiAPI?.getPinnedMessages(channelId);
+        // A late response for a channel the user has already left must not
+        // (re)open the shared pinned modal with stale rows. Require both the
+        // still-active channel and the newest request before painting.
+        if (generation !== this._pinnedLoadGeneration || channelId !== AppState.currentChannel?.id) return;
+        if (result?.error) {
+            // A failed fetch is not "no pins": a toast vanishes and leaves the
+            // user with nothing to act on. Paint an announced, retryable panel
+            // in the shared modal; keep the toast for parity with other lists.
+            this.showPinnedLoadError();
+            if (typeof showToast === 'function') window.showToast("Failed to load pinned messages: " + result.error.message, "error");
+            return;
+        }
         this.showPinnedMessagesModal(Array.isArray(result) ? result : []);
     },
 
     showPinnedMessagesModal(messages) {
+        const modal = this._getPinnedModal();
+        const list = modal.querySelector("#pinned-messages-list");
+        const all = Array.isArray(messages) ? messages : [];
+        // CHANNEL_PINS_UPDATE (including replayed/duplicate frames) and a
+        // second click on the pinned button both re-fetch and land here with
+        // the same rows. The mounted strip is a pure function of the fields
+        // below, so skip tearing it down when nothing the rows show changed.
+        // JSON-encode every field (never a delimiter join, so a crafted
+        // author/content cannot collide with a different strip), include the
+        // already-formatted timestamp so a relative label cannot go stale, and
+        // keep the key on the list so a rebuilt modal cannot reuse it. An
+        // external clear (childElementCount === 0) forces a rebuild; delegated
+        // listeners are installed once by _setupPinnedDelegation and are not
+        // re-bound on a skipped pass.
+        const signature = JSON.stringify([
+            String(typeof AppState !== 'undefined' ? (AppState.currentChannel?.id ?? "") : ""),
+            all.map(msg => [
+                String(msg?.id ?? ""),
+                String(msg?.author_username ?? ""),
+                String(msg?.content ?? ""),
+                String(formatTimestamp(msg?.created_at)),
+            ]),
+        ]);
+        if (list._pinnedRenderKey !== signature || list.childElementCount === 0) {
+            if (all.length === 0) {
+                setSafeInnerHtml(list, '<div class="empty-state"><p>No pinned messages in this channel.</p></div>');
+                delete list._pinned;
+            } else {
+                this._renderPinnedWindow(list, all, modal);
+            }
+            list._pinnedRenderKey = signature;
+        }
+        this._setupPinnedDelegation(list, modal);
+        openModal("pinned-messages-modal");
+    },
+
+    /** Lazily build the shared pinned modal for both success and error paint. */
+    _getPinnedModal() {
         let modal = document.getElementById("pinned-messages-modal");
         if (!modal) {
             modal = document.createElement("div");
             modal.id = "pinned-messages-modal";
             modal.className = "modal hidden";
-            modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content"><div class="modal-header"><h2>Pinned Messages</h2><button class="close-btn" data-close>&times;</button></div><div class="pinned-messages-list" id="pinned-messages-list"></div></div>`;
+            modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content"><div class="modal-header"><h2>Pinned Messages</h2><button class="close-btn" data-close aria-label="${escapeAttribute(pinnedMessagesCloseLabel())}" title="${escapeAttribute(pinnedMessagesCloseLabel())}">&times;</button></div><div class="pinned-messages-list" id="pinned-messages-list" tabindex="0" role="region" aria-label="Pinned messages"></div></div>`;
             document.body.appendChild(modal);
-            modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
-            modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => modal.classList.add("hidden")));
+            modal.querySelector(".modal-overlay").addEventListener("click", () => closeModal("pinned-messages-modal"));
+            modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => closeModal("pinned-messages-modal")));
         }
+        return modal;
+    },
+
+    /** A failed pinned fetch gets an announced panel with a working retry. */
+    showPinnedLoadError() {
+        const modal = this._getPinnedModal();
         const list = modal.querySelector("#pinned-messages-list");
-        const all = Array.isArray(messages) ? messages : [];
-        if (all.length === 0) {
-            setSafeInnerHtml(list, '<div class="empty-state"><p>No pinned messages in this channel.</p></div>');
-            delete list._pinned;
-        } else {
-            this._renderPinnedWindow(list, all, modal);
-        }
+        // Drop cached success signatures so the next successful load cannot be
+        // mistaken for an unchanged strip and skip its rebuild.
+        delete list._pinnedRenderKey;
+        delete list._pinned;
+        setSafeInnerHtml(list, '<div class="empty-state pinned-list-error" role="alert"><p>Could not load pinned messages.</p><button type="button" class="btn btn-secondary pinned-list-retry" aria-label="Retry loading pinned messages">Retry</button></div>');
+        list.querySelector('.pinned-list-retry')?.addEventListener('click', () => { void this.showPinnedMessages(); });
         this._setupPinnedDelegation(list, modal);
-        modal.classList.remove("hidden");
+        openModal("pinned-messages-modal");
     },
 
     /** Build the markup for one pinned-message row (escaping unchanged). */
@@ -255,7 +355,20 @@ const MessageActions = {
         if (!list || list._pinnedDelegationSetup) return;
         list._pinnedDelegationSetup = true;
 
-        list.addEventListener("scroll", () => this.updatePinnedWindow(list));
+        // Scroll bursts fire far faster than paint. Each updatePinnedWindow
+        // reads layout (list.scrollTop / list.clientHeight) and can replace
+        // the whole row slice, so coalesce into one run per animation frame.
+        let scrollFrame = 0;
+        const scheduleFrame = (typeof globalThis.requestAnimationFrame === 'function')
+            ? globalThis.requestAnimationFrame.bind(globalThis)
+            : (cb) => setTimeout(cb, 0);
+        list.addEventListener("scroll", () => {
+            if (scrollFrame) return;
+            scrollFrame = scheduleFrame(() => {
+                scrollFrame = 0;
+                this.updatePinnedWindow(list);
+            });
+        }, { passive: true });
 
         list.addEventListener("click", (event) => {
             const row = event.target && typeof event.target.closest === "function"
@@ -265,24 +378,62 @@ const MessageActions = {
             const id = row.dataset.messageId;
 
             if (event.target.closest(".jump-btn")) {
-                modal.classList.add("hidden");
+                closeModal("pinned-messages-modal");
                 if (typeof window.scrollToMessage === "function") window.scrollToMessage(id);
                 return;
             }
             if (event.target.closest(".unpin-btn")) {
                 const context = list._pinned;
                 if (!context) return;
-                const index = context.messages.findIndex(m => String(m?.id) === String(id));
-                if (index >= 0) context.messages.splice(index, 1);
-                if (typeof window.unpinMessage === "function") {
-                    void Promise.resolve(window.unpinMessage(id)).catch(() => {});
-                }
-                if (context.messages.length === 0) {
-                    setSafeInnerHtml(list, '<div class="empty-state"><p>No pinned messages in this channel.</p></div>');
-                    delete list._pinned;
-                } else {
-                    this._renderPinnedWindow(list, context.messages, context.modal);
-                }
+                const messages = context.messages;
+                if (messages.findIndex(m => String(m?.id) === String(id)) < 0) return;
+                if (typeof window.unpinMessage !== "function") return;
+                // Confirm-first: the row used to be spliced out before the
+                // DELETE settled (and its rejection swallowed), so a failed
+                // unpin dropped the pin from this list while the server --
+                // and the main message list's `pinned` flag -- still had it,
+                // and the stale render signature then suppressed the rebuild
+                // on reopen. Now nothing is removed until unpinMessage
+                // resolves a non-false outcome; MessageState resolves false
+                // on an API {error} (legacy stubs resolving undefined still
+                // count as success), and a throw/rejection is a failure too.
+                if (!list._pinnedUnpinning) list._pinnedUnpinning = new Set();
+                if (list._pinnedUnpinning.has(id)) return;
+                list._pinnedUnpinning.add(id);
+                const btn = event.target.closest(".unpin-btn");
+                if (btn) btn.disabled = true;
+                void (async () => {
+                    let ok;
+                    try {
+                        ok = await window.unpinMessage(id);
+                    } catch {
+                        ok = false;
+                    } finally {
+                        list._pinnedUnpinning.delete(id);
+                    }
+                    if (ok === false) {
+                        if (btn) btn.disabled = false;
+                        return;
+                    }
+                    // A refetch/channel switch during the request may have
+                    // replaced the backing array; that fresher paint already
+                    // reflects server state, so never splice the stale one.
+                    const current = list._pinned;
+                    if (!current || current.messages !== messages) return;
+                    const at = current.messages.findIndex(m => String(m?.id) === String(id));
+                    if (at < 0) return;
+                    current.messages.splice(at, 1);
+                    // The cached signature still describes the pre-unpin
+                    // strip; drop it so the next paint rebuilds from the
+                    // fetched rows instead of skipping on a stale match.
+                    delete list._pinnedRenderKey;
+                    if (current.messages.length === 0) {
+                        setSafeInnerHtml(list, '<div class="empty-state"><p>No pinned messages in this channel.</p></div>');
+                        delete list._pinned;
+                    } else {
+                        this._renderPinnedWindow(list, current.messages, current.modal);
+                    }
+                })();
             }
         });
     },
@@ -294,7 +445,7 @@ const MessageActions = {
             modal = document.createElement("div");
             modal.id = "report-message-modal";
             modal.className = "modal";
-            modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content"><div class="modal-header"><h2>Report Message</h2><button class="close-btn" data-close>&times;</button></div><div class="modal-body"><p style="color:var(--text-muted);margin-bottom:16px;">Report this message for violating community guidelines.</p><div class="report-message-preview"><div class="report-preview-author"></div><div class="report-preview-content"></div></div><div class="form-group"><label for="report-msg-category">Category</label><select id="report-msg-category" class="form-input"><option value="harassment">Harassment</option><option value="hate_speech">Hate Speech</option><option value="threats">Threats</option><option value="spam">Spam</option><option value="inappropriate">Inappropriate</option><option value="illegal">Illegal</option><option value="impersonation">Impersonation</option><option value="other">Other</option></select></div><div class="form-group"><label for="report-msg-reason">Reason</label><input type="text" id="report-msg-reason" class="form-input" maxlength="500"></div><div class="form-group"><label for="report-msg-details">Additional Details</label><textarea id="report-msg-details" class="form-input" rows="3"></textarea></div></div><div class="modal-actions"><button class="btn btn-secondary" data-close>Cancel</button><button class="btn btn-danger" id="submit-msg-report-btn">Submit Report</button></div></div>`;
+            modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content"><div class="modal-header"><h2>Report Message</h2><button class="close-btn" data-close aria-label="${escapeAttribute(reportMessageCloseLabel())}" title="${escapeAttribute(reportMessageCloseLabel())}">&times;</button></div><div class="modal-body"><p style="color:var(--text-muted);margin-bottom:16px;">Report this message for violating community guidelines.</p><div class="report-message-preview"><div class="report-preview-author"></div><div class="report-preview-content" role="region" aria-label="Reported message preview" tabindex="0"></div></div><div class="form-group"><label for="report-msg-category">Category</label><select id="report-msg-category" class="form-input"><option value="" disabled selected>Select a category…</option><option value="harassment">Harassment</option><option value="hate_speech">Hate Speech</option><option value="threats">Threats</option><option value="spam">Spam</option><option value="inappropriate">Inappropriate</option><option value="illegal">Illegal</option><option value="impersonation">Impersonation</option><option value="other">Other</option></select></div><div class="form-group"><label for="report-msg-reason">Reason</label><input type="text" id="report-msg-reason" class="form-input" maxlength="500"></div><div class="form-group"><label for="report-msg-details">Additional Details</label><textarea id="report-msg-details" class="form-input" rows="3"></textarea></div></div><div class="modal-actions"><button class="btn btn-secondary" data-close>Cancel</button><button class="btn btn-danger" id="submit-msg-report-btn">Submit Report</button></div></div>`;
             document.body.appendChild(modal);
             modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
             modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => modal.classList.add("hidden")));
@@ -305,14 +456,29 @@ const MessageActions = {
         modal.dataset.channelId = AppState.currentChannel?.id || "";
         modal.dataset.serverId = AppState.currentServer?.id || "";
         modal.dataset.authorId = message.author_id;
+        // Start with no category chosen on every open. The select used to
+        // keep whatever category was chosen for the last reported message,
+        // and its first option (Harassment) was the silent default, so a
+        // report could be filed under an accusation the user never picked.
+        const categoryEl = modal.querySelector("#report-msg-category");
+        categoryEl.value = "";
+        categoryEl.removeAttribute("aria-invalid");
         document.getElementById("submit-msg-report-btn").onclick = () => this.submitMessageReport(modal);
         modal.classList.remove("hidden");
+        // The "Report Message" context-menu action opens this dialog appended
+        // to document.body, far from the message row that triggered it. Focus
+        // used to stay on the trigger, so keyboard users had to Tab through the
+        // whole app behind the overlay to reach the form or its dismiss
+        // controls. Land focus on the first real control as soon as it opens.
+        modal.querySelector("#report-msg-category")?.focus?.();
     },
 
     async submitMessageReport(modal) {
         const mid = modal.dataset.messageId, cid = modal.dataset.channelId, sid = modal.dataset.serverId || null;
-        const cat = document.getElementById("report-msg-category").value, reason = document.getElementById("report-msg-reason").value.trim(), det = document.getElementById("report-msg-details").value.trim();
+        const catEl = document.getElementById("report-msg-category"), cat = catEl.value, reason = document.getElementById("report-msg-reason").value.trim(), det = document.getElementById("report-msg-details").value.trim();
         if (!reason) { if (typeof showToast === 'function') window.showToast("Please provide a reason", "error"); return; }
+        if (!cat) { catEl.setAttribute("aria-invalid", "true"); catEl.focus(); if (typeof showToast === 'function') window.showToast("Please select a category", "error"); return; }
+        catEl.removeAttribute("aria-invalid");
         const btn = document.getElementById("submit-msg-report-btn"); btn.disabled = true; btn.textContent = "Submitting...";
         try {
             const r = await window.PlexiAPI?.reportMessage(mid, cid, reason, cat, det || null, sid);
@@ -482,8 +648,8 @@ const MessageActions = {
                     </div>
                 </div>`;
             document.body.appendChild(modal);
-            modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
-            modal.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => modal.classList.add("hidden")));
+            modal.querySelector(".modal-overlay").addEventListener("click", () => hideConvertModal());
+            modal.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => hideConvertModal()));
         }
         const nameEl = modal.querySelector("#convert-to-edit-filename");
         if (nameEl) nameEl.textContent = attachment.filename || "";
@@ -492,10 +658,13 @@ const MessageActions = {
         modal.dataset.attachmentFilename = attachment.filename || "";
         const btn = modal.querySelector("#convert-and-edit-btn");
         btn.onclick = () => {
-            modal.classList.add("hidden");
+            hideConvertModal();
             this.convertAndEdit(message, attachment, attachmentId);
         };
-        modal.classList.remove("hidden");
+        // Route through the shared modal stack: it moves focus into the named
+        // dialog, traps Tab and restores focus to the opener on dismissal.
+        openModal("convert-to-edit-modal");
+        convertModalRestoreInert = inertDialogSiblings(modal);
     },
 
     /** Convert the attachment, then open the editor (or fall back to detail). */

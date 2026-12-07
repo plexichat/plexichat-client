@@ -43,7 +43,10 @@ export function rankQuickOpen(query, files, recent, options) {
     if (b.fuzzy !== a.fuzzy) return b.fuzzy - a.fuzzy;
     return a.order - b.order;
   });
-  return ranked.slice(0, limit);
+  const capped = ranked.slice(0, limit);
+// Non-enumerable so DOM-free deep-equality tests still see the same array.
+Object.defineProperty(capped, 'totalMatches', { value: ranked.length, enumerable: false });
+return capped;
 }
 
 /** Short label shown on a result row when recency influenced its position. */

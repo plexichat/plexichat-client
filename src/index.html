@@ -7,20 +7,21 @@
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <link rel="apple-touch-icon" href="/favicon.svg" />
         <link rel="preload" href="/fonts/inter/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
-        <script src="/config.js?v=1.0.0a147"></script>
+        <script src="/config.js?v=1.0.0a150"></script>
         <script src="/js/theme-init.js"></script>
         <link rel="stylesheet" href="/css/entry-main.css" />
     </head>
     <body class="auth-page">
+        <a class="skip-link" href="#main">Skip to main content</a>
 
-        <div class="auth-container">
+        <div class="auth-container" id="main" role="main" tabindex="-1">
             <div class="auth-card">
                 <div class="auth-header">
                     <h1>Plexichat</h1>
                     <p>Welcome back! Sign in to continue.</p>
                 </div>
 
-                <div id="status-message" class="status-message hidden"></div>
+                <div id="status-message" class="status-message hidden" role="status" aria-live="polite"></div>
 
                 <!-- Login section (hidden during 2FA flow) -->
                 <div id="login-section">
@@ -51,6 +52,8 @@
                                 type="text"
                                 id="access-token"
                                 name="access_token"
+                                required
+                                aria-required="true"
                                 autocomplete="off"
                             />
                             <small class="hint">Required by this server</small>
@@ -63,6 +66,7 @@
                                 id="username"
                                 name="username"
                                 required
+                                aria-required="true"
                                 autocomplete="username"
                             />
                         </div>
@@ -75,6 +79,7 @@
                                     id="password"
                                     name="password"
                                     required
+                                    aria-required="true"
                                     autocomplete="current-password"
                                 />
                                 <button
@@ -135,8 +140,8 @@
                         id="oauth-container"
                         style="display: none"
                     >
-                        <a
-                            href="#"
+                        <button
+                            type="button"
                             class="oauth-btn google-btn"
                             id="oauth-google"
                             data-provider="google"
@@ -144,9 +149,9 @@
                         >
                             <i class="ph ph-google-logo"></i>
                             Google
-                        </a>
-                        <a
-                            href="#"
+                        </button>
+                        <button
+                            type="button"
                             class="oauth-btn github-btn"
                             id="oauth-github"
                             data-provider="github"
@@ -154,9 +159,9 @@
                         >
                             <i class="ph ph-github-logo"></i>
                             GitHub
-                        </a>
-                        <a
-                            href="#"
+                        </button>
+                        <button
+                            type="button"
                             class="oauth-btn microsoft-btn"
                             id="oauth-microsoft"
                             data-provider="microsoft"
@@ -164,7 +169,7 @@
                         >
                             <i class="ph ph-windows-logo"></i>
                             Microsoft
-                        </a>
+                        </button>
                     </div>
                 </div>
                 <!-- /#login-section -->
@@ -186,8 +191,9 @@
                                 id="twofa-code"
                                 name="code"
                                 required
-                                maxlength="8"
+                                aria-required="true"
                                 autocomplete="one-time-code"
+                                aria-describedby="twofa-error"
                             />
                         </div>
                         <div class="error-message" id="twofa-error"></div>

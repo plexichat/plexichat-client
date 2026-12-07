@@ -26,6 +26,20 @@
     z-index: var(--z-modal-backdrop);
 }
 
+/* The federated Join panels (src/js/join.js) build the remote-profile modal
+   and the instance panel with a `.modal-backdrop` child and wire a click-to-
+   dismiss handler on it. Without a matching rule the backdrop collapsed to an
+   empty block, so the page behind the dialog stayed bright and the dialog text
+   lost contrast. Give it the same themed, token-backed scrim as .modal-overlay. */
+.modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgb(0, 0, 0, 0.55);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    z-index: var(--z-modal-backdrop);
+}
+
 /* ==================== Modal Content ==================== */
 .modal-content {
     position: relative;
@@ -65,6 +79,7 @@
 
 .modal-content.modal-fullscreen {
     width: 100vw;
+    height: 100vh;
     height: 100dvh;
     max-width: none;
     max-height: none;
@@ -88,7 +103,7 @@
 .modal-actions {
     display: flex;
     justify-content: flex-end;
-    gap: 12px;
+    gap: var(--space-3);
     margin-top: var(--space-lg);
 }
 
@@ -127,6 +142,19 @@
     -webkit-backdrop-filter: blur(4px);
 }
 
+/* Stacked dialogs: every .pcx-dialog carries its own full-viewport backdrop,
+   so an open child used to composite a second 55% black scrim (and a second
+   4px blur) over the dialog beneath it -- the page behind a two-dialog stack
+   measured ~52/52/52 on white instead of ~115/115/115. The covered dialog is
+   inert and marked data-pcx-ancestor-hidden by ui/dialog-stack.js; keep its
+   backdrop as an inert click target only and let the top dialog's backdrop be
+   the single scrim for the whole stack. */
+.pcx-dialog[data-pcx-ancestor-hidden='true'] .pcx-dialog-backdrop {
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
 .pcx-dialog-panel {
     position: relative;
     display: flex;
@@ -158,6 +186,12 @@
 
 .pcx-dialog-close {
     flex: 0 0 auto;
+
+    /* WCAG 2.5.8: a bare 20px glyph with no padding was a ~20x20 pointer
+       target. Grow the hit box to 24x24 with the existing --space-6 token;
+       the transparent fill, borderless chrome and muted ink are unchanged. */
+    min-width: var(--space-6);
+    min-height: var(--space-6);
     border: 0;
     background: transparent;
     color: var(--text-muted);
@@ -239,11 +273,17 @@
 .pcx-prompt-input:focus-visible {
     outline: none;
     border-color: var(--accent);
-    box-shadow: 0 0 0 2px rgb(var(--accent-rgb), 0.12);
+    box-shadow: var(--focus-ring);
 }
 
 .pcx-prompt-input[aria-invalid='true'] {
     border-color: var(--danger);
+
+    /* WCAG 1.4.1: match the shared dialog/form field treatment - a dashed
+       outline is a shape cue that survives greyscale, so the rejected value
+       is not signalled by the red border alone. */
+    outline: 1px dashed var(--danger);
+    outline-offset: 1px;
 }
 
 .pcx-prompt-error {
@@ -267,4 +307,71 @@
 
 .pcx-dialog--destructive .pcx-dialog-title {
     color: var(--danger);
+}
+
+/* ==================== Modal Danger ==================== */
+
+/* showAccountSuspendedModal() (src/js/ui/modal.js) paints the forced,
+   non-dismissible "Account Suspended" dialog with `.modal-content .modal-danger`,
+   but only `.modal-warning` had a tone rule anywhere in the cascade. The most
+   severe dialog in the app therefore rendered with the same neutral frame as an
+   ordinary modal: no danger affordance at all. Give it the same token-backed
+   treatment the warning variant gets -- a --danger border and heading ink -- so
+   the hard-stop state reads as critical in every theme. No new colours or magic
+   values; the base modal layout is untouched. */
+.modal-danger {
+    border: 2px solid var(--danger);
+}
+
+.modal-danger .modal-header h2 {
+    color: var(--danger);
+}
+
+/* ==================== Modal Body ==================== */
+
+/* Every JS-built dialog (showRateLimitModal, showForceUsernameChangeModal,
+   showAccountSuspendedModal, showAutoModAuditModal in src/js/ui/modal.js and
+   the feature dialogs) wraps its copy in a `.modal-body` container, but no
+   stylesheet in the committed tree declared the class. Body copy therefore
+   inherited ad-hoc colour from its mount point and sat flush against the
+   header/actions. Give it themed ink and token-backed rhythm; no new colours
+   or magic values, and the modal frame is untouched. */
+.modal-body {
+    color: var(--text-secondary);
+    padding-block: var(--space-sm);
+}
+
+/* Separate the scrollable region from the dialog chrome. The classic
+   dialogs (ui/modal.js and the feature dialogs) emit .modal-header,
+   .modal-body and .modal-actions as direct children of .modal-content,
+   but the frame scrolled as one box (`max-height: 90vh; overflow-y: auto`
+   on .modal-content), so at small viewport heights or high zoom the
+   header -- with its close button -- and the footer actions scrolled out
+   of view and the dialog could only be dismissed by scrolling it first.
+   The shared .pcx-dialog-panel already avoids this by making only its
+   body scroll. Mirror that here, scoped by :has(.modal-body) so
+   body-less cards (profile, artifact/whiteboard editors) keep their own
+   shell rules untouched: the frame becomes a flex column that clips its
+   own overflow, header and actions keep their natural height, and the
+   body absorbs the remaining height and is the only scroll region.
+   `min-height: 0` is what lets the body actually shrink below its
+   content size instead of forcing the frame past its max-height.
+   The descendant form is deliberate: the selector budget rejects a child
+   combinator inside :has(), and .modal-content never nests another
+   .modal-content, so `:has(.modal-body)` selects the same frames. */
+.modal .modal-content:has(.modal-body) {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.modal .modal-content:has(.modal-body) > .modal-header,
+.modal .modal-content:has(.modal-body) > .modal-actions {
+    flex: 0 0 auto;
+}
+
+.modal .modal-content:has(.modal-body) > .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
 }

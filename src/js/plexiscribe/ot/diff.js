@@ -2,6 +2,7 @@
 
 import { diffTextComponents, makeTextOp } from './text.js';
 import { cloneMarks, diffMarksForBlock, normalizeBlocks } from './model.js';
+import { safeCloneObject } from './safe-copy.js';
 
 function stylesEqual(a, b) {
     const keysA = Object.keys(a || {});
@@ -51,7 +52,7 @@ export function diffBlocks(oldBlocks, newBlocks) {
                     id: block.id,
                     type: block.type,
                     content: block.content,
-                    styles: Object.assign({}, block.styles),
+                    styles: safeCloneObject(block.styles),
                     marks: cloneMarks(block.marks),
                 },
             });
@@ -69,7 +70,7 @@ export function diffBlocks(oldBlocks, newBlocks) {
             ops.push({
                 op_type: "set_style",
                 block_id: block.id,
-                styles: Object.assign({}, block.styles),
+                styles: safeCloneObject(block.styles),
             });
         }
         const components =

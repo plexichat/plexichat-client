@@ -55,6 +55,11 @@
     gap: var(--space-sm);
     padding: var(--space-md) var(--space-sm);
     border-right: 1px solid var(--border);
+
+    /* The primary rail carries navigation ink/controls over a 92% glass
+       wash. Keep an opaque token fill first; the translucent declaration
+       wins where supported, so the normal design is unchanged. */
+    background: var(--bg-secondary);
     background: color-mix(in srgb, var(--bg-secondary) 92%, transparent);
 }
 
@@ -126,8 +131,8 @@
     text-decoration: none;
     cursor: pointer;
     transition:
-        background-color 0.12s ease,
-        color 0.12s ease;
+        background-color var(--dur-fast) ease,
+        color var(--dur-fast) ease;
 }
 
 .suite-rail-item i {
@@ -142,7 +147,28 @@
 
 .suite-rail-item.active {
     background: var(--surface-selected);
-    color: var(--accent);
+    color: var(--accent-ink);
+
+    /* WCAG 1.4.1: fill + ink were the only normal-theme differences from any
+       sibling rail item (the base rule sets `border: none`). Pin a 3px inset
+       left bar so the current app is marked by a persistent shape, not hue.
+       The forced-colors block below keeps its own CanvasText edge. */
+    box-shadow: inset 3px 0 0 var(--accent-ink);
+}
+
+/* Windows High Contrast / `forced-colors: active`: the active rail item is
+   marked only with an author background and colour (the base rule sets
+   `border: none`), so forced-colors collapses it to the same Canvas as its
+   siblings and the selection disappears. Redraw it with the Highlight /
+   HighlightText system colours plus a CanvasText edge, leaving the normal
+   theme untouched. */
+@media (forced-colors: active) {
+    .suite-rail-item.active,
+    .suite-rail-item[aria-current="page"] {
+        background: Highlight;
+        border: 2px solid CanvasText;
+        color: HighlightText;
+    }
 }
 
 /* ----- Main column ----- */
@@ -162,6 +188,14 @@
     min-height: 56px;
     padding: 8px 20px;
     border-bottom: 1px solid var(--border);
+
+    /* The sticky bar carries token ink (title + --color-text-muted/
+       --text-muted eyebrow) over an 88% glass wash. When the blurred
+       backdrop cannot hold a stable fill, scrolling content bleeds
+       through and can push that ink below its contrast target. Keep
+       an opaque token fill first; the translucent declaration wins
+       where supported, so the normal design is unchanged. */
+    background: var(--bg-secondary);
     background: color-mix(in srgb, var(--bg-secondary) 88%, transparent);
     backdrop-filter: blur(16px);
 }
@@ -244,6 +278,12 @@
 /* ----- Stage hosting the launcher shell ----- */
 
 .suite-stage {
+    /* `.suite-stage-loading` is absolutely positioned with `inset: 0`. No
+       ancestor between it and `.suite-frame` established a containing block,
+       so the loading scrim resolved against the whole frame and covered the
+       top bar and ribbon (including their controls) instead of just the
+       stage. Keep the scrim scoped to the stage it describes. */
+    position: relative;
     flex: 1 1 0;
     min-height: 0;
     display: flex;
@@ -367,7 +407,7 @@
 }
 
 .suite-ribbon-label {
-    font-size: 10px;
+    font-size: var(--text-2xs);
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -410,12 +450,18 @@
 }
 
 .suite-ribbon-btn.is-primary:hover {
-    background: var(--accent-strong, var(--accent));
+    background: var(--accent-hover);
     color: var(--color-primary-contrast);
 }
 
 .suite-ribbon-btn:disabled {
-    opacity: 0.4;
+    /* Opacity at 0.4 composited the label into the ribbon and pushed the
+       text far below WCAG AA. Mute with theme-aware tokens instead: the
+       label rests on full-alpha --text-muted (clears AA on --bg-tertiary),
+       and the neutral surface keeps the dimmed look for both the default
+       and .is-primary variants. */
+    color: var(--text-muted);
+    background: var(--bg-tertiary);
     cursor: not-allowed;
 }
 
@@ -431,8 +477,21 @@
     position: absolute;
     top: calc(100% + 6px);
     right: 0;
-    z-index: var(--z-dropdown);
+
+    /* The ribbon menu shares the root stacking context with the suite app
+       panels (.plexistash-panel at --z-overlay, .plexisum-panel at --z-modal).
+       At --z-dropdown (100) an open workspace panel paints over the menu and
+       swallows clicks on its items. The menu popup tier clears both panel
+       levels while staying below tooltips and toasts. */
+    z-index: var(--z-context-menu);
     min-width: 210px;
+
+    /* Right-anchored at `right: 0` with a 210px min-width and no left edge;
+       the mobile header can put its right edge near the viewport edge, so a
+       narrow viewport pushes the dropdown left edge off-screen. Cap the used
+       width to the viewport minus the 16px gutters used by the other dropdowns
+       so every item stays reachable (WCAG 1.4.10 reflow). */
+    max-width: calc(100vw - 16px);
     display: flex;
     flex-direction: column;
     padding: 6px;
@@ -472,7 +531,7 @@
     margin: 8px 10px 4px;
     font-size: 10px;
     font-weight: 600;
-    letter-spacing: 0.08em;
+    letter-spacing: var(--tracking-caps);
     text-transform: uppercase;
     color: var(--text-muted);
 }
@@ -537,7 +596,7 @@
     position: absolute;
     top: 14px;
     left: 84px;
-    z-index: var(--z-dropdown, 1000);
+    z-index: var(--z-modal);
     display: flex;
     flex-direction: column;
     width: min(580px, calc(100vw - 100px));
@@ -622,7 +681,7 @@
 .suite-app-picker-copy span {
     overflow: hidden;
     color: var(--text-muted);
-    font-size: 10px;
+    font-size: var(--text-xs);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -639,19 +698,23 @@
 .suite-app-picker-footer button {
     border: 0;
     background: transparent;
-    color: var(--accent);
+    color: var(--accent-ink);
     font: inherit;
     cursor: pointer;
 }
 
 .suite-app-picker-footer a {
     color: var(--text-secondary);
-    text-decoration: none;
+
+    /* Dotted hairline in the link's own ink gives these body-text links a
+       persistent non-colour cue; the tint, type and layout stay as before. */
+    text-decoration: underline dotted currentcolor;
+    text-underline-offset: var(--space-3xs);
 }
 
 .suite-app-picker-footer a:hover,
 .suite-app-picker-footer button:hover {
-    color: var(--accent);
+    color: var(--accent-ink-hover);
 }
 
 @media (width <= 900px) {
@@ -761,6 +824,16 @@
     background: var(--surface-hover);
 }
 
+/* WCAG 1.4.1 (Use of Color): the keyboard-selected command-palette row was
+   styled exactly like a hovered row -- only a border colour and a background
+   colour changed, while the base row keeps a neutral 1px transparent border.
+   A greyscale / colour-blind reader could not tell which option was active.
+   Pin an inset left bar as a shape cue that survives hue loss; every original
+   colour token above is left untouched. */
+.suite-palette-item.active {
+    box-shadow: inset 3px 0 0 var(--accent, #6366f1);
+}
+
 .suite-palette-item-label {
     flex: 1 1 auto;
     min-width: 0;
@@ -779,11 +852,62 @@
 .suite-palette-footer {
     display: flex;
     justify-content: space-between;
-    gap: var(--space-sm);
+
+    /* WCAG 1.4.10 reflow: createCommandPalette() mounts three labelled
+       segments in this one row -- the "N commands" live status, the
+       "up/down navigate, Enter run" shortcut list and the labelled
+       "Keyboard shortcuts" button. The overlay is width-capped and clips its
+       own overflow, so at a 320px viewport / 200% zoom the trailing button
+       was pushed out of view. Let the segments wrap onto token-spaced rows
+       while keeping one row whenever they fit; each labelled segment stays a
+       single line. Geometry only: colours, type, padding and the segment set
+       are unchanged. */
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space-sm);
+
+    /* Inherited so each wrapped segment keeps its own label on one line
+       without a universal-child selector. */
+    white-space: nowrap;
     padding: 8px 14px;
     border-top: 1px solid var(--border);
     color: var(--text-muted);
     font-size: var(--text-2xs);
+}
+
+/* The palette footer help is a semantic <dl> of key/action pairs. Keep the
+   compact one-line painted layout and a visual separator between pairs. */
+.suite-palette-help {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2xs);
+    margin: 0;
+}
+
+.suite-palette-help dt,
+.suite-palette-help dd { margin: 0; }
+
+.suite-palette-help dd::after {
+    content: '·';
+    margin-left: var(--space-2xs);
+}
+.suite-palette-help dd:last-of-type::after { content: none; }
+
+/* Pointer trigger for the same `?` cheatsheet the key hints summarize. */
+.suite-palette-help-button {
+    align-self: center;
+    padding: 2px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-secondary, transparent);
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: var(--text-2xs);
+    cursor: pointer;
+}
+
+.suite-palette-help-button:focus-visible {
+    outline: var(--suite-focus-ring-size, 2px) solid var(--accent, #6366f1);
+    outline-offset: 2px;
 }
 
 /* ---------- Recent items quick switch (app picker) ---------- */
@@ -971,7 +1095,6 @@
     }
 
     .suite-topbar-search {
-        order: 3;
         flex: 1 1 100%;
         max-width: none;
     }
@@ -1088,12 +1211,12 @@
 
 @media (width <= 600px) {
     .suite-rail-toggle { display: inline-flex; }
-    .suite-rail { transition: width 180ms ease, padding 180ms ease; }
+    .suite-rail { transition: width var(--dur) ease, padding var(--dur) ease; }
 
     .suite-frame.suite-rail-collapsed .suite-rail {
         width: 0;
         padding-inline: 0;
-        border-right: 0;
+        border-inline-end: 0;
         overflow: hidden;
     }
 
@@ -1167,7 +1290,7 @@
     cursor: pointer;
 }
 
-.suite-context-editor-apply { color: var(--accent) !important; }
+.suite-context-editor-apply { color: var(--accent-ink) !important; }
 
 .suite-picker-loading {
     position: absolute;
@@ -1206,4 +1329,16 @@
     width: min(420px, 70%);
     height: 8px;
     border-radius: var(--radius-full);
+}
+
+/* ---------- JS-applied app-picker loading state ---------- */
+
+/* `setPickerLoading()` in suite/shared/picker-skeleton.js toggles `.is-loading`
+   on the suite app picker while its `.suite-picker-loading` skeleton overlay
+   is present. The base picker rule uses a neutral `--border` boundary, so the
+   busy state had no distinct visual cue of its own. Deepen the boundary with
+   an existing design token; the overlay and its shimmer remain the primary
+   loading signal. */
+.suite-app-picker.is-loading {
+    border-color: var(--border-strong);
 }

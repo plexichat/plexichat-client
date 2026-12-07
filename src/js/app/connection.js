@@ -2,6 +2,7 @@
 
 import {
 } from '../suite/shared/navigation.js';
+import { closeModal, openModal } from '../ui/modal.js';
 
 
 // sessionStorage can be refused (private mode, policy). A throw here aborted
@@ -77,6 +78,9 @@ export function showHttpWarningModal() {
   const modal = document.createElement("div");
   modal.id = "http-warning-modal";
   modal.className = "modal";
+  // Acknowledgement is mandatory, so Escape must not dismiss the warning;
+  // data-persistent keeps it open while still allowing the shared Tab trap.
+  modal.setAttribute("data-persistent", "true");
   modal.innerHTML = `
         <div class="modal-overlay"></div>
         <div class="modal-content modal-warning" role="dialog" aria-modal="true" aria-labelledby="http-warning-title">
@@ -104,7 +108,11 @@ export function showHttpWarningModal() {
     .querySelector("#http-warning-continue")
     .addEventListener("click", () => {
       writeSession("http-warning-dismissed", "true");
-      modal.remove();
+      // Close through the shared stack: it clears the inert state applied to
+      // the rest of the page and restores focus to whatever opened the warning.
+      closeModal(modal.id);
     });
+
+  openModal(modal.id);
 }
 

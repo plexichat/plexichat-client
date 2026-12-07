@@ -12,6 +12,9 @@ import { openDM } from '../actions/dm.js';
 import { showReportUserModal } from '../context-menu.js';
 import { formatStatusText } from '../events/index.js';
 import { safePresence } from '../lists/render-safety.js';
+import { syncProfilePronouns } from '../../profile-pronouns.js';
+import { syncProfileAccent } from '../../profile-accent.js';
+import { initProfilePrivateNote } from './private-note.js';
 
 /**
  * Load user info (username/avatar) into a list element
@@ -55,7 +58,14 @@ export async function showUserProfile(userId) {
     const statusEl = document.getElementById('profile-status');
     const createdAtEl = document.getElementById('profile-created-at');
     const actionsEl = document.getElementById('profile-actions');
+    const pronounsEl = document.getElementById('profile-pronouns');
 
+    // Clear the previous user's pronouns up front: the modal element is
+    // reused across opens, and a stale value must never show while loading.
+    syncProfilePronouns(pronounsEl, null);
+    // Same reuse hazard for the accent ring: clear the previous user's
+    // accent before the async profile GET resolves.
+    syncProfileAccent(avatarEl, null);
     if (usernameEl) usernameEl.innerHTML = window.renderInlineLoading('Loading profile...');
     if (userIdEl) userIdEl.textContent = '';
     if (statusEl) statusEl.textContent = '';
@@ -67,6 +77,11 @@ export async function showUserProfile(userId) {
     }
     if (presenceDotEl) presenceDotEl.className = 'profile-presence-dot offline';
 
+    // Private note section (other users only; hidden for self inside).
+    // Fire-and-forget: it loads/saves independently and never fails the
+    // profile render.
+    void initProfilePrivateNote(userId);
+
     try {
         const user = await PlexiAPI.getUser(userId);
         if (user.error) {
@@ -76,6 +91,22 @@ export async function showUserProfile(userId) {
         }
 
         const presence = await PlexiAPI.getPresence(userId);
+
+        // Pronouns ride on the visibility-projected profile GET (the public
+        // user payload has none). A missing/failing fetch paints nothing
+        // rather than failing the whole modal, so it stays best-effort here
+        // unlike the getUser/getPresence loads above.
+        let userProfile = null;
+        try {
+            if (typeof PlexiAPI.getUserProfile === 'function') {
+                const profileResult = await PlexiAPI.getUserProfile(userId);
+                if (!profileResult?.error) userProfile = profileResult;
+            }
+        } catch {
+            userProfile = null;
+        }
+        syncProfilePronouns(pronounsEl, userProfile);
+        syncProfileAccent(avatarEl, userProfile);
 
         if (usernameEl) usernameEl.textContent = user.username || 'Unknown User';
         if (userIdEl) userIdEl.textContent = `ID: ${user.id}`;

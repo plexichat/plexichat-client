@@ -7,11 +7,37 @@
  * adding another cross-section hook to the manager.
  */
 import { buildTocHtml, extractHeadings } from './toc.js';
+import { applyOutlineRovingTabindex } from './outline-roving-tabindex.js';
 
 const PANEL_ID = 'plexiscribe-outline-panel';
 
 let activeIndex = -1;
 let headings = [];
+// The ribbon "Document map" trigger sits far from the docked side panel in
+// DOM order. renderOutline() moves focus into the panel's Close control, so
+// dismissing it used to remove the focused node and drop focus to <body>.
+// Remember the opener on open and hand focus back on every close path.
+let panelOpener = null;
+
+function rememberPanelOpener() {
+    const active = typeof document.activeElement !== 'undefined' ? document.activeElement : null;
+    const existing = document.getElementById(PANEL_ID);
+    // A re-render triggered from inside an open panel must not adopt its
+    // about-to-be-removed Close control as the opener; keep the real trigger.
+    if (existing && existing.contains(active)) return;
+    if (!active || active === document.body || active === document.documentElement ||
+        typeof active.focus !== 'function') {
+        panelOpener = null;
+        return;
+    }
+    panelOpener = active;
+}
+
+function removeOutlinePanel() {
+    const panel = document.getElementById(PANEL_ID);
+    if (panel && panel.parentNode) panel.parentNode.removeChild(panel);
+    activeIndex = -1;
+}
 
 function editorRoot() {
     return document.querySelector('.plexiscribe-editor');
@@ -19,6 +45,13 @@ function editorRoot() {
 
 function pageContainer() {
     return document.querySelector('.plexiscribe-page-container');
+}
+
+/** True when the user asked the OS to minimise non-essential motion. */
+function prefersReducedMotion() {
+    return typeof window !== 'undefined'
+        && typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 function headingNodes() {
@@ -44,6 +77,29 @@ function escapeSelector(value) {
     return String(value).replace(/["\\]/g, '\\$&');
 }
 
+/**
+ * Build an id -> element index from the CURRENT editor subtree in one pass.
+ *
+ * syncOutline() runs on every caret move / scroll and used to issue one full
+ * `editor.querySelector('[id="..."]')` per heading (N DOM scans per event on
+ * a long document). Resolving through this index makes the pass O(nodes +
+ * headings). The index is local to the calling event and never cached at
+ * module scope, so swapping the editor/document cannot leave a stale node in
+ * the lookup. Keys are the raw id text, so no heading id is interpolated into
+ * a selector at all, and the first node wins on duplicate ids — the same
+ * document-order result querySelector gave.
+ */
+function buildHeadingIndex(editor) {
+    const byId = new Map();
+    if (!editor || typeof editor.querySelectorAll !== 'function') return byId;
+    const nodes = editor.querySelectorAll('[id]');
+    for (let i = 0; i < nodes.length; i++) {
+        const id = nodes[i].id;
+        if (id && !byId.has(id)) byId.set(id, nodes[i]);
+    }
+    return byId;
+}
+
 function setActive(index, scroll) {
     const panel = document.getElementById(PANEL_ID);
     if (!panel) return;
@@ -53,6 +109,9 @@ function setActive(index, scroll) {
         if (i === index) row.setAttribute('aria-current', 'location');
         else row.removeAttribute('aria-current');
     });
+    // The active row is the group's only Tab stop; keep it that way when a
+    // caret move / navigation re-runs setActive over the rebuilt rows.
+    applyOutlineRovingTabindex(Array.from(rows), index);
     activeIndex = index;
     if (!scroll || !headings[index]) return;
     const editor = editorRoot();
@@ -60,7 +119,11 @@ function setActive(index, scroll) {
     const target = editor.querySelector('[id="' + escapeSelector(headings[index].id) + '"]');
     if (!target) return;
     if (typeof target.scrollIntoView === 'function') {
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        // A CSS @media rule cannot override a JS scroll behavior option. Fall
+        // back to an instant jump for reduced-motion users; everyone else keeps
+        // the smooth scroll.
+        const behavior = prefersReducedMotion() ? 'auto' : 'smooth';
+        target.scrollIntoView({ behavior, block: 'start' });
     } else if (pageContainer()) {
         pageContainer().scrollTop = Math.max(0, target.offsetTop - 24);
     }
@@ -90,22 +153,29 @@ export function syncOutline() {
         if (idx >= 0) { setActive(idx, false); return; }
     }
     const top = pageContainer() ? pageContainer().scrollTop : editor.scrollTop || 0;
+    const byId = buildHeadingIndex(editor);
     let best = 0;
     headings.forEach((h, i) => {
-        const el = editor.querySelector('[id="' + escapeSelector(h.id) + '"]');
+        const el = byId.get(String(h.id));
         if (el && el.offsetTop <= top + 32) best = i;
     });
     setActive(best, false);
 }
 
 export function closeOutline() {
-    const panel = document.getElementById(PANEL_ID);
-    if (panel && panel.parentNode) panel.parentNode.removeChild(panel);
-    activeIndex = -1;
+    removeOutlinePanel();
+    const opener = panelOpener;
+    panelOpener = null;
+    if (opener && document.contains(opener) && typeof opener.focus === 'function') {
+        opener.focus();
+    }
 }
 
 export function renderOutline() {
-    closeOutline();
+    rememberPanelOpener();
+    // Remove the old markup without invoking closeOutline()'s focus handoff:
+    // the opener was just captured and should only receive focus on dismissal.
+    removeOutlinePanel();
     headings = collectOutline();
     const panel = document.createElement('div');
     panel.id = PANEL_ID;
@@ -115,7 +185,7 @@ export function renderOutline() {
 
     const head = document.createElement('div');
     head.className = 'plexiscribe-outline-head';
-    const title = document.createElement('h4');
+    const title = document.createElement('h3');
     title.textContent = 'Document map';
     const close = document.createElement('button');
     close.type = 'button';
@@ -135,8 +205,12 @@ export function renderOutline() {
         list.appendChild(empty);
     } else {
         list.innerHTML = buildTocHtml(headings);
-        list.querySelectorAll('.plexiscribe-toc-row').forEach((row, i) => {
-            row.tabIndex = 0;
+        const rows = Array.from(list.querySelectorAll('.plexiscribe-toc-row'));
+        // A re-render used to leave every heading row in the tab order (or,
+        // if all were demoted, none). Derive the sole tab stop from the
+        // active index so exactly one row survives the rebuild.
+        applyOutlineRovingTabindex(rows, activeIndex);
+        rows.forEach((row, i) => {
             row.setAttribute('role', 'button');
             row.setAttribute('aria-label', 'Jump to ' + headings[i].text);
             const go = (event) => {
@@ -169,6 +243,12 @@ export function renderOutline() {
     const host = pageContainer() || document.body;
     host.appendChild(panel);
     if (headings.length) setActive(0, false);
+    // The "Document map" ribbon button that opens this side panel lives
+    // outside it in DOM order, so focus used to stay on the trigger and
+    // keyboard users could neither reach the outline rows nor dismiss the
+    // panel without a long Tab tour. Land focus on the Close control on
+    // open so the panel is immediately navigable and dismissible.
+    if (close && typeof close.focus === 'function') close.focus();
     return panel;
 }
 

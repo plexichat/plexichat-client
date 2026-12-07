@@ -76,8 +76,14 @@ function makeNotifications(count, prefix = 'n') {
 function referenceHtml(notifications) {
     return notifications.map((notif) => {
         const safeId = escapeAttribute(notif.id);
+        // The row carries an explicit accessible name: title, preview, time and
+        // the unread/read state, each escaped on its own.
+        const labelParts = [escapeAttribute(notif.title || 'New notification')];
+        if (notif.content_preview) labelParts.push(escapeAttribute(notif.content_preview));
+        labelParts.push(escapeAttribute(`t${notif.created_at}`));
+        labelParts.push(notif.read ? 'read' : 'unread');
         return `
-            <div class="notification-item ${notif.read ? '' : 'unread'}" data-id="${safeId}" role="button" tabindex="0">
+            <div class="notification-item ${notif.read ? '' : 'unread'}" data-id="${safeId}" role="button" tabindex="0" aria-label="${labelParts.join(', ')}">
                 <div class="notification-avatar" id="notif-avatar-${safeId}"></div>
                 <div class="notification-content">
                     <div class="notification-title">${escapeHtml(notif.title || 'New notification')}</div>

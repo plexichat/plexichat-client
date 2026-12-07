@@ -26,6 +26,10 @@ function isValidServerUrl(value) {
         var code = candidate.charCodeAt(i);
         if (code < 0x20 || code === 0x7f) return false;
     }
+    // http(s) treats a backslash as a slash, so `https:\evil.example` resolves
+    // to `https://evil.example/`. Reject any backslash so the reset token and
+    // new password cannot be shipped to a look-alike off-origin host.
+    if (candidate.includes("\\")) return false;
     try {
         var base = (window.location && window.location.href)
             ? window.location.href
@@ -93,6 +97,21 @@ function resolveServerAddress() {
         e.preventDefault();
         errorMessage.textContent = "";
 
+        // A mismatch is reported against this field, so start each attempt
+        // from a clean state and keep it clean when the values do agree.
+        var confirmField = document.getElementById("confirm-password");
+        if (confirmField) {
+            confirmField.removeAttribute("aria-invalid");
+            var priorDescribedBy = (confirmField.getAttribute("aria-describedby") || "")
+                .split(/\s+/)
+                .filter(function (id) { return id && id !== "error-message"; });
+            if (priorDescribedBy.length) {
+                confirmField.setAttribute("aria-describedby", priorDescribedBy.join(" "));
+            } else {
+                confirmField.removeAttribute("aria-describedby");
+            }
+        }
+
         var token = document.getElementById("token").value;
         var password = document.getElementById("password").value;
         var confirmPassword =
@@ -101,11 +120,31 @@ function resolveServerAddress() {
 
         if (password !== confirmPassword) {
             errorMessage.textContent = "Passwords do not match.";
+            // WCAG 3.3.1: a message alone leaves a keyboard/screen-reader user
+            // on the submit button with no idea which control to fix. Mark the
+            // offending field, tie it to the (assertive) message and move focus
+            // there so the failure is both identified and announced.
+            if (confirmField) {
+                confirmField.setAttribute("aria-invalid", "true");
+                var describedBy = (confirmField.getAttribute("aria-describedby") || "")
+                    .split(/\s+/)
+                    .filter(Boolean);
+                if (describedBy.indexOf("error-message") === -1) {
+                    describedBy.push("error-message");
+                }
+                confirmField.setAttribute("aria-describedby", describedBy.join(" "));
+                confirmField.focus();
+            }
             return;
         }
 
+        // Disabled + a label swap is silent to assistive tech. Mirror the
+        // forgot-password page and expose the in-flight state on both the
+        // button and the form so screen readers can tell work is underway.
         submitBtn.disabled = true;
+        submitBtn.setAttribute("aria-busy", "true");
         submitBtn.textContent = "Resetting...";
+        form.setAttribute("aria-busy", "true");
 
         try {
             var apiUrl =
@@ -138,7 +177,9 @@ function resolveServerAddress() {
                 "An error occurred. Please try again later.";
         } finally {
             submitBtn.disabled = false;
+            submitBtn.removeAttribute("aria-busy");
             submitBtn.textContent = "Reset Password";
+            form.removeAttribute("aria-busy");
         }
     });
 

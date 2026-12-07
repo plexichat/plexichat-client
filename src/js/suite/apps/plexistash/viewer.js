@@ -13,6 +13,7 @@ import {
     redeemStashDownloadTicket,
 } from '../../../api/stash.js';
 import { renderStashItemPreview } from './preview.js';
+import { safeMediaUrl } from './media-url.js';
 import { safeDownloadFilename } from '../../shared/download-filename.js';
 import {
     createPreviewControls,
@@ -20,6 +21,16 @@ import {
     resolvePreviewShortcut,
     toggleFullscreen,
 } from './preview-controls.js';
+import { isFullscreen, setFullscreenPressed } from './fullscreen-aria.js';
+import { attachFocusTrap, captureFocusReturn } from './focus-trap.js';
+import { inertDialogSiblings } from '../../../ui/dialog-inert.js';
+
+// Opening a second file preview while the first is still resolving leaves two
+// ticket round trips in flight. Track the newest load so a stale response can
+// never clear the busy flag owned by the preview the user is now looking at.
+let previewGeneration = 0;
+let activePreviewStage = null;
+let viewerTitleSeq = 0;
 
 function icon(name) {
     const node = document.createElement('i');
@@ -29,13 +40,20 @@ function icon(name) {
     return node;
 }
 
-function safeHref(value) {
-    try {
-        const url = new URL(String(value || ''), window.location.origin);
-        return /^https?:$/.test(url.protocol) ? url.href : null;
-    } catch {
-        return null;
-    }
+/**
+ * Guard for the redeemed media URL and stored link URLs that reach DOM sinks
+ * (`<a>.href`, and the media elements in preview.js). A bare `new URL()` +
+ * protocol check is not enough: the WHATWG parser strips ASCII control chars
+ * before resolving, so `"/\t/evil.example/x"` becomes the off-site authority
+ * `"//evil.example/x"`, and a leading `//` or backslash pair is an authority
+ * directly. Those shapes used to survive here even though the sibling preview
+ * path (media-url.js::safeMediaUrl) rejects them, letting a hostile
+ * `media_url` from the redemption response navigate a download/ link click to
+ * an attacker origin. Delegate to the same canonical guard so every server
+ * URL reaching a viewer sink is held to one standard.
+ */
+export function safeHref(value) {
+    return safeMediaUrl(value);
 }
 
 function metaFor(item) {
@@ -104,6 +122,7 @@ function linkNode(item) {
         anchor.target = '_blank';
         anchor.rel = 'noopener noreferrer';
         anchor.textContent = href;
+        anchor.setAttribute('aria-label', `${href} (opens in a new tab)`);
         wrap.appendChild(anchor);
     } else {
         const missing = document.createElement('span');
@@ -127,23 +146,31 @@ export function openStashViewer(item, {
     navigationTotal = 0,
 } = {}) {
     if (!item) return { close: () => {} };
+    let navIndex = navigationIndex;
+    const restoreFocus = captureFocusReturn();
     const overlay = document.createElement('div');
     overlay.className = 'plexistash-viewer-overlay';
     overlay.setAttribute('role', 'presentation');
 
+    const titleId = `plexistash-viewer-title-${++viewerTitleSeq}`;
     const dialog = document.createElement('div');
     dialog.className = 'plexistash-viewer';
     dialog.setAttribute('role', 'dialog');
     dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-labelledby', titleId);
     dialog.setAttribute('aria-label', `Preview ${item.title || 'file'}`);
 
     const header = document.createElement('header');
     header.className = 'plexistash-viewer-head';
+    header.setAttribute('aria-label', 'File preview');
     const appIcon = icon(item.item_type === 'note' ? 'note' : item.item_type === 'link' ? 'link' : 'file');
     appIcon.classList.add('plexistash-viewer-appicon');
     const copy = document.createElement('div');
     copy.className = 'plexistash-viewer-copy';
     const title = document.createElement('strong');
+    title.id = titleId;
+    title.setAttribute('role', 'heading');
+    title.setAttribute('aria-level', '2');
     title.textContent = item.title || 'Untitled item';
     const meta = document.createElement('span');
     meta.textContent = metaFor(item);
@@ -187,10 +214,28 @@ export function openStashViewer(item, {
     const isFile = item.item_type === 'file' || item.item_type === 'shortcut';
     let transformer = null;
     let controls = null;
+    let fullscreenBtn = null;
     let stage = null;
+    let clearBusy = () => {};
     if (isFile) {
+        const generation = ++previewGeneration;
+
         stage = document.createElement('div');
         stage.className = 'plexistash-viewer-stage';
+        // The preview is fetched over the network while the spinner is up.
+        // Mark the shared stage busy so assistive tech does not read the
+        // shimmer as settled content. A superseded stage is handed back to
+        // the user as soon as a newer preview takes over.
+        if (activePreviewStage && activePreviewStage !== stage && document.contains(activePreviewStage)) {
+            activePreviewStage.setAttribute('aria-busy', 'false');
+        }
+        activePreviewStage = stage;
+        stage.setAttribute('aria-busy', 'true');
+        clearBusy = () => {
+            // Only the load that still owns the stage may clear its flag.
+            if (generation === previewGeneration) stage.setAttribute('aria-busy', 'false');
+        };
+
         transformer = createPreviewTransformer(stage);
         const controlsWrap = document.createElement('div');
         controlsWrap.className = 'plexistash-viewer-controls-wrap';
@@ -200,17 +245,35 @@ export function openStashViewer(item, {
             onZoomReset: () => syncZoom(transformer.reset().zoom),
             onRotateLeft: () => transformer.rotateLeft(),
             onRotateRight: () => transformer.rotateRight(),
-            onFullscreen: () => toggleFullscreen(body),
+            onFullscreen: () => { void toggleFullscreen(body); syncFullscreen(); },
             onPrevious: () => navigate(-1),
             onNext: () => navigate(1),
+            onSelect: (index) => {
+                const target = Number(index);
+                if (!Number.isFinite(target) || target === navIndex) return;
+                navigate(target - navIndex);
+                navIndex = target;
+            },
         });
+        fullscreenBtn = controls.element.querySelector('.plexistash-preview-ctrl-fullscreen');
+        document.addEventListener('fullscreenchange', syncFullscreen);
+        syncFullscreen();
         controls.setNavigation(navigationIndex, navigationTotal);
         controlsWrap.appendChild(controls.element);
+        // The strip is the gallery's assistive-tech surface: focusable, named
+        // thumbnails with an exposed selected state and arrow-key navigation.
+        if (controls.stripElement) controlsWrap.appendChild(controls.stripElement);
         body.append(controlsWrap, stage);
     }
 
     function syncZoom(zoom) {
         controls?.setZoom(zoom);
+    }
+
+    // Keep the fullscreen toggle's pressed state in lockstep with the real
+    // fullscreen element, including exits via Esc or the browser UI.
+    function syncFullscreen() {
+        setFullscreenPressed(fullscreenBtn, isFullscreen(document, body));
     }
 
     /** Ask the host to show the adjacent item (direction: -1 previous, +1 next). */
@@ -221,13 +284,20 @@ export function openStashViewer(item, {
     dialog.append(header, body);
     overlay.appendChild(dialog);
     document.body.appendChild(overlay);
+    const releaseTrap = attachFocusTrap(dialog);
+    const restoreInert = inertDialogSiblings(overlay);
 
     function close() {
+        releaseTrap();
+        restoreInert();
         document.removeEventListener('keydown', onKeydown, true);
+        document.removeEventListener('fullscreenchange', syncFullscreen);
+        if (stage && activePreviewStage === stage) activePreviewStage = null;
         if (document.fullscreenElement && body.contains(document.fullscreenElement)) {
             void document.exitFullscreen?.().catch?.(() => {});
         }
         overlay.remove();
+        restoreFocus();
     }
 
     function onKeydown(event) {
@@ -238,6 +308,10 @@ export function openStashViewer(item, {
         }
         const target = event.target;
         if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(String(target.tagName || ''))) return;
+        // The thumbnail strip owns Arrow/Home/End while one of its tabs has
+        // focus; the dialog shortcut layer must not navigate a second time.
+        if (target && typeof target.closest === 'function'
+            && target.closest('.plexistash-preview-thumbstrip')) return;
         const action = resolvePreviewShortcut(event);
         if (!action) return;
         if (action === 'previous' || action === 'next') {
@@ -253,7 +327,7 @@ export function openStashViewer(item, {
             case 'reset': syncZoom(transformer.reset().zoom); break;
             case 'rotate-left': transformer.rotateLeft(); break;
             case 'rotate-right': transformer.rotateRight(); break;
-            case 'fullscreen': toggleFullscreen(body); break;
+            case 'fullscreen': toggleFullscreen(body); syncFullscreen(); break;
             default: break;
         }
     }
@@ -279,6 +353,7 @@ export function openStashViewer(item, {
         redeemTicket: redeemStashDownloadTicket,
     }).then((preview) => {
         if (!document.contains(overlay)) return;
+        clearBusy();
         stage.replaceChildren();
         if (preview) {
             stage.appendChild(preview);
@@ -297,6 +372,7 @@ export function openStashViewer(item, {
         stage.appendChild(fallback);
     }).catch(() => {
         if (!document.contains(overlay)) return;
+        clearBusy();
         stage.replaceChildren();
         const failed = document.createElement('div');
         failed.className = 'plexistash-viewer-fallback';

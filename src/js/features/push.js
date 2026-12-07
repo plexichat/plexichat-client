@@ -2,6 +2,7 @@
 import { retryWhenTransient } from '../api/retry.js';
 import { readStorage, writeStorage, removeStorage } from '../storage.js';
 import { escapeAttribute, escapeHtml } from '../ui/sanitize.js';
+import { openModal, closeModal } from '../ui/modal.js';
 
 // Push token rows are built from server-controlled fields (platform,
 // token_hint, device_id, id) interpolated into an innerHTML template. Use the
@@ -80,12 +81,12 @@ export async function showPushSettingsModal() {
     if (!modal) {
         modal = document.createElement('div');
         modal.id = 'push-settings-modal';
-        modal.className = 'modal';
+        modal.className = 'modal hidden';
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content" role="dialog" aria-modal="true">
+            <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="push-settings-modal-title">
                 <div class="modal-header">
-                    <h2><i class="ph ph-bell"></i> Push Notifications</h2>
+                    <h2 id="push-settings-modal-title"><i class="ph ph-bell"></i> Push Notifications</h2>
                     <button class="icon-btn" data-close aria-label="Close">&times;</button>
                 </div>
                 <div class="modal-body">
@@ -95,11 +96,55 @@ export async function showPushSettingsModal() {
             </div>
         `;
         document.body.appendChild(modal);
-        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
-        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => modal.classList.add('hidden')));
+
+        // The dialog is routed through the shared openModal/closeModal stack,
+        // which captures/restores the opener and owns Escape and Tab
+        // containment. `_focusFirst` stays as a small local helper so focus
+        // lands on a real control (not the modal wrapper) on every open.
+        const FOCUSABLE_SELECTOR = [
+            'a[href]',
+            'button:not([disabled])',
+            'input:not([disabled]):not([type="hidden"])',
+            'select:not([disabled])',
+            'textarea:not([disabled])',
+            '[tabindex]:not([tabindex="-1"])',
+        ].join(', ');
+        modal._focusFirst = () => {
+            const target = Array.from(modal.querySelectorAll(FOCUSABLE_SELECTOR)).find(
+                (el) => !el.disabled
+                    && el.getAttribute('aria-hidden') !== 'true'
+                    && !el.closest('[hidden]')
+                    && !el.closest('[aria-hidden="true"]'),
+            ) || modal;
+            if (typeof target.focus === 'function') target.focus();
+        };
+        const close = () => closeModal('push-settings-modal');
+        modal._close = close;
+
+        // Escape is the standard dismissal key for a role="dialog". Once
+        // setupModalCloseHandlers() has run (the normal app path), the central
+        // listener owns Escape for the topmost stacked dialog, so defer to it.
+        // This local listener remains active only for hosts/tests that open the
+        // dialog without the central handlers, keeping Escape dismissal there.
+        document.addEventListener('keydown', (e) => {
+            if (document.documentElement.dataset.modalCloseHandlersBound === 'true') return;
+            if (e.key !== 'Escape') return;
+            if (modal.classList.contains('hidden')) return;
+            e.preventDefault();
+            close();
+        });
+
+        modal.querySelector('.modal-overlay').addEventListener('click', close);
+        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
     }
 
-    modal.classList.remove('hidden');
+    // A same-dialog refresh (enable/disable/remove) re-enters this function
+    // while the dialog is still visible; do not replace the real opener with a
+    // control inside the dialog on that path.
+    // Same-dialog refresh re-enters while the dialog is still stacked;
+    // openModal keeps the opener captured on the first open in that case.
+    openModal('push-settings-modal');
+    modal._focusFirst();
     const loadingEl = modal.querySelector('#push-settings-loading');
     const contentEl = modal.querySelector('#push-settings-content');
     loadingEl.classList.remove('hidden');
@@ -113,8 +158,8 @@ export async function showPushSettingsModal() {
     contentEl.classList.remove('hidden');
 
     contentEl.innerHTML = `
-        <div class="form-group">
-            <label>Browser Notifications</label>
+        <div class="form-group" role="group" aria-labelledby="push-browser-notifications-label">
+            <label id="push-browser-notifications-label">Browser Notifications</label>
             <p class="settings-description">
                 ${supported
                     ? `Current status: <strong>${permission}</strong>. ${permission === 'default' ? 'Click below to request permission.' : permission === 'granted' ? 'Notifications are enabled.' : 'Notifications are blocked. Please enable in browser settings.'}`
@@ -123,8 +168,8 @@ export async function showPushSettingsModal() {
             ${supported && permission === 'default' ? '<button class="btn btn-primary" id="request-push-perm-btn">Enable Notifications</button>' : ''}
             ${supported && permission === 'granted' ? '<button class="btn btn-secondary" id="disable-push-btn">Disable Push Notifications</button>' : ''}
         </div>
-        <div class="form-group">
-            <label>Registered Devices</label>
+        <div class="form-group" role="group" aria-labelledby="push-registered-devices-label">
+            <label id="push-registered-devices-label">Registered Devices</label>
             <div id="push-devices-list" aria-live="polite">${renderLoadingBlock('Loading devices...')}</div>
         </div>
     `;
@@ -147,6 +192,11 @@ export async function showPushSettingsModal() {
                 }
             } catch {
                 if (typeof showToast === 'function') window.showToast('Failed to request permission', 'error');
+                // The prompt can reject instead of resolving with 'denied'.
+                // Without this the button stayed disabled with its spinner
+                // and "Requesting..." label forever, with no way to retry.
+                requestBtn.disabled = false;
+                requestBtn.innerHTML = requestBtn.dataset.originalText || 'Enable Notifications';
             }
         });
     }
@@ -188,6 +238,11 @@ export async function showPushSettingsModal() {
     }
 
     const devicesEl = contentEl.querySelector('#push-devices-list');
+    // The devices list shows a spinner while the token request is in flight,
+    // but a visual spinner alone does not tell assistive tech that the region
+    // is updating. Mark the container busy until every settle path has painted
+    // the real rows (or the load error).
+    if (devicesEl) devicesEl.setAttribute('aria-busy', 'true');
     try {
         try {
             const result = await PlexiAPI.listPushTokens();
@@ -235,9 +290,11 @@ export async function showPushSettingsModal() {
                 });
             }
         } catch {
-            devicesEl.innerHTML = '<p class="settings-description">Error loading devices.</p>';
+            devicesEl.innerHTML = '<p class="settings-description push-devices-load-error">Error loading devices.</p>';
         }
     } catch {
-        devicesEl.innerHTML = '<p class="settings-description">Error loading devices.</p>';
+        devicesEl.innerHTML = '<p class="settings-description push-devices-load-error">Error loading devices.</p>';
+    } finally {
+        if (devicesEl) devicesEl.setAttribute('aria-busy', 'false');
     }
 }

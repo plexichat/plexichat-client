@@ -30,7 +30,7 @@ test('resolves with the entered value on submit', async () => {
     const promise = showPrompt({ title: 'Name', value: 'Ada' });
     const input = document.querySelector('.pcx-prompt-input');
     assert.equal(input.value, 'Ada');
-    assert.equal(document.activeElement, input, 'the field is focused on open');
+    assert.ok(document.activeElement === input, 'the field is focused on open');
 
     input.value = 'Grace';
     submitForm();
@@ -58,7 +58,7 @@ test('a validation rejection keeps the dialog open and flags the field', async (
     assert.equal(promise.dialog.isOpen, true);
     assert.equal(errorEl.textContent, 'Numbers only');
     assert.equal(input.getAttribute('aria-invalid'), 'true');
-    assert.equal(document.activeElement, input);
+    assert.ok(document.activeElement === input);
 
     input.value = '42';
     submitForm();

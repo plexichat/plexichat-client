@@ -23,6 +23,27 @@ let _passwordValue = "";
 
 const MAX_SERVER_URL_LENGTH = 2048;
 
+// Mirrors the server's hard password floor (``_ABSOLUTE_MIN_PASSWORD_LENGTH``
+// in src/core/auth/passwords.py, which config may raise but never lower). The
+// meter and the submit check used to ask for 8, so an 8-11 character password
+// satisfied every visible requirement and was then refused by the API.
+const PASSWORD_MIN_LENGTH = 12;
+
+// Mirrors the server's default ``authentication.accounts.username_pattern``
+// and its reserved-name list, so an unusable username is caught on the form
+// instead of coming back as an opaque "Request validation failed".
+const USERNAME_PATTERN = /^[A-Za-z0-9_]+$/;
+const RESERVED_USERNAMES = new Set([
+  "admin",
+  "administrator",
+  "system",
+  "bot",
+  "api",
+  "root",
+  "null",
+  "undefined",
+]);
+
 /**
  * True for a value that may seed the API server address. Mirrors the gate
  * login.js applies to the same config/stored values: http(s) only, an explicit
@@ -130,19 +151,37 @@ async function initRegisterPage() {
     });
   }
 
+  // The requirement rows and the confirm-match nodes are static for this page.
+  // Resolve them once here instead of on every keystroke: the input handlers
+  // below used to re-run querySelector(All) for the same elements on each
+  // input event, which is measurable when a password is typed character by
+  // character.
+  const requirementRows = Array.from(
+    document.querySelectorAll("#password-requirements .requirement"),
+  ).map((row) => ({ row, key: row.dataset.req }));
+  // The requirement list is also the password-strength meter: resolve it once
+  // so its live ARIA value can be updated on each keystroke without re-querying.
+  const requirementsMeter = document.getElementById("password-requirements");
+  const confirmMatchEls = {
+    group: document.getElementById("confirm-password-group"),
+    hint: document.querySelector("#confirm-password-group .hint"),
+  };
+
   // Password requirements - live update as the user types
   if (passwordInput) {
     passwordInput.addEventListener("input", () => {
       _passwordValue = passwordInput.value;
-      updatePasswordRequirements(_passwordValue);
+      updatePasswordRequirements(_passwordValue, requirementRows, requirementsMeter);
       if (confirmInput && confirmInput.value) {
-        validatePasswordMatch();
+        validatePasswordMatch(passwordInput, confirmInput, confirmMatchEls);
       }
     });
-    updatePasswordRequirements("");
+    updatePasswordRequirements("", requirementRows, requirementsMeter);
   }
   if (confirmInput) {
-    confirmInput.addEventListener("input", validatePasswordMatch);
+    confirmInput.addEventListener("input", () => {
+      validatePasswordMatch(passwordInput, confirmInput, confirmMatchEls);
+    });
   }
 
   // Toggle show/hide for password fields
@@ -191,7 +230,7 @@ function applyVersionBadge() {
 // ─── password strength ───────────────────────────────────────────────────────
 function checkPasswordRequirements(value) {
   return {
-    length: value.length >= 8,
+    length: value.length >= PASSWORD_MIN_LENGTH,
     uppercase: /[A-Z]/.test(value),
     lowercase: /[a-z]/.test(value),
     digit: /[0-9]/.test(value),
@@ -203,23 +242,40 @@ function isPasswordStrong(value) {
   return Object.values(checkPasswordRequirements(value)).every(Boolean);
 }
 
-function updatePasswordRequirements(value) {
+function updatePasswordRequirements(value, rows, meter) {
   const checks = checkPasswordRequirements(value);
-  document.querySelectorAll("#password-requirements .requirement").forEach((el) => {
-    const key = el.getAttribute("data-req");
-    const met = !!checks[key];
-    el.classList.toggle("satisfied", met);
-    const icon = el.querySelector(".req-icon");
-    if (icon) icon.innerHTML = met ? '<i class="ph ph-check"></i>' : '<i class="ph ph-x"></i>';
-  });
+  const targets = rows || Array.from(
+    document.querySelectorAll("#password-requirements .requirement"),
+  ).map((el) => ({ row: el, key: el.dataset.req }));
+  let satisfied = 0;
+  for (const { row, key } of targets) {
+    const ok = Boolean(checks[key]);
+    if (ok) satisfied += 1;
+    // The check/cross icon is drawn from the .satisfied class by CSS
+    // (`.requirement.satisfied .req-icon::before` in settings.css and
+    // helpers.css). Writing innerHTML into every .req-icon here used to parse
+    // five HTML fragments on every keystroke without changing the rendering.
+    row.classList.toggle("satisfied", ok);
+  }
+  // The strength was previously conveyed only by colour/icons. Expose a
+  // scalar value plus a text status so assistive tech can report it too.
+  const meterEl = meter || document.getElementById("password-requirements");
+  if (meterEl) {
+    const max = targets.length;
+    meterEl.setAttribute("role", "meter");
+    meterEl.setAttribute("aria-valuemin", "0");
+    meterEl.setAttribute("aria-valuemax", String(max));
+    meterEl.setAttribute("aria-valuenow", String(satisfied));
+    meterEl.setAttribute("aria-valuetext", `${satisfied} of ${max} password requirements met`);
+  }
 }
 
-function validatePasswordMatch() {
-  const pw = document.getElementById("password")?.value || "";
-  const cpw = document.getElementById("confirm-password")?.value || "";
-  const hint = document.querySelector("#confirm-password-group .hint");
-  const group = document.getElementById("confirm-password-group");
+function validatePasswordMatch(passwordEl, confirmEl, elements) {
+  const pw = passwordEl?.value || "";
+  const cpw = confirmEl?.value || "";
+  const group = elements ? elements.group : document.getElementById("confirm-password-group");
   if (!group) return;
+  const hint = elements ? elements.hint : document.querySelector("#confirm-password-group .hint");
   if (cpw.length === 0) {
     group.classList.remove("mismatch", "match");
     if (hint) hint.textContent = "Re-enter the password to confirm";
@@ -261,6 +317,15 @@ async function probeServer(url) {
       const needsToken = caps.access_token_required === true;
       const tokenGroup = document.getElementById("access-token-group");
       if (tokenGroup) tokenGroup.classList.toggle("hidden", !needsToken);
+      // A `required` control inside the hidden group cannot be focused, so the
+      // browser refuses to submit at all ("An invalid form control with
+      // name='access_token' is not focusable") and no register request is made.
+      // Keep the requirement and the field in step with its visibility.
+      const tokenInput = document.getElementById("access-token");
+      if (tokenInput) {
+        tokenInput.required = needsToken;
+        tokenInput.disabled = !needsToken;
+      }
 
       // Age gate mode (boolean checkbox vs DOB)
       const ageMode = caps.age_gate_mode || "none"; // "none" | "checkbox" | "dob"
@@ -312,11 +377,107 @@ function writeStored(key, value) {
   }
 }
 
+// ─── field-level validation feedback ──────────────────────────────────────────
+// A form-level banner alone does not tell a keyboard or screen-reader user
+// which control to fix. Each client-side validation failure now also marks the
+// offending field invalid, shows an inline message tied to it with
+// aria-describedby, and moves focus there. Messages reuse the same wording as
+// the banner so the two never disagree.
+const FIELD_ERROR_CLASS = "field-error";
+const FIELD_ERROR_HANDLER = Symbol("pcxFieldErrorHandler");
+const fieldErrorId = (inputId) => `${inputId}-error`;
+
+function detachFieldErrorHandler(element) {
+  const handler = element && element[FIELD_ERROR_HANDLER];
+  if (!handler) return;
+  element.removeEventListener("input", handler);
+  delete element[FIELD_ERROR_HANDLER];
+}
+
+// Clear one field's inline message, aria-invalid flag and aria-describedby
+// link, and detach its correction listener. Shared by the on-edit handler and
+// the submit-time sweep so listeners cannot accumulate across attempts.
+function clearFieldError(input) {
+  if (!input || !input.id) return;
+  const id = fieldErrorId(input.id);
+  const error = document.getElementById(id);
+  if (error) error.remove();
+  input.removeAttribute("aria-invalid");
+  const describedBy = (input.getAttribute("aria-describedby") || "")
+    .split(/\s+/)
+    .filter((token) => token && token !== id);
+  if (describedBy.length) input.setAttribute("aria-describedby", describedBy.join(" "));
+  else input.removeAttribute("aria-describedby");
+  detachFieldErrorHandler(input);
+}
+
+function clearFieldErrors() {
+  const errors = Array.from(document.querySelectorAll(`.${FIELD_ERROR_CLASS}`));
+  const ids = errors.map((el) => el.id).filter(Boolean);
+  errors.forEach((el) => el.remove());
+  document.querySelectorAll("[aria-invalid='true']").forEach((el) => {
+    el.removeAttribute("aria-invalid");
+    detachFieldErrorHandler(el);
+  });
+  ids.forEach((id) => {
+    const inputId = id.endsWith("-error") ? id.slice(0, -"-error".length) : id;
+    detachFieldErrorHandler(document.getElementById(inputId));
+  });
+  if (!ids.length) return;
+  document.querySelectorAll("[aria-describedby]").forEach((el) => {
+    const kept = (el.getAttribute("aria-describedby") || "")
+      .split(/\s+/)
+      .filter((id) => id && !ids.includes(id));
+    if (kept.length) el.setAttribute("aria-describedby", kept.join(" "));
+    else el.removeAttribute("aria-describedby");
+  });
+}
+
+function showFieldError(inputId, message) {
+  const input = document.getElementById(inputId);
+  if (!input) return;
+  // Drop any flag/listener left by an earlier attempt before re-flagging.
+  clearFieldError(input);
+  const id = fieldErrorId(inputId);
+  let error = document.getElementById(id);
+  if (!error) {
+    error = document.createElement("small");
+    error.className = FIELD_ERROR_CLASS;
+    error.id = id;
+    const group = input.closest(".form-group") || input.parentElement;
+    if (group) group.appendChild(error);
+    else if (input.parentNode) input.parentNode.insertBefore(error, input.nextSibling);
+  }
+  // A linked error still needs to be announced when it appears. Without
+  // role=alert / aria-live=assertive the inline text changes silently and a
+  // screen reader is not told that validation failed (matches login.js).
+  error.setAttribute("role", "alert");
+  error.setAttribute("aria-live", "assertive");
+  error.textContent = message;
+  input.setAttribute("aria-invalid", "true");
+  const describedBy = (input.getAttribute("aria-describedby") || "")
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!describedBy.includes(id)) describedBy.push(id);
+  input.setAttribute("aria-describedby", describedBy.join(" "));
+  input.focus();
+
+  // A corrected value must stop reading as invalid immediately; waiting for
+  // the next submit leaves a stale inline error and aria-invalid on screen.
+  const onCorrection = () => {
+    if (input.getAttribute("aria-invalid") === "true") clearFieldError(input);
+  };
+  input[FIELD_ERROR_HANDLER] = onCorrection;
+  input.addEventListener("input", onCorrection);
+}
+
 async function handleRegisterSubmit() {
+  clearFieldErrors();
   const serverInput = document.getElementById("server-address");
   const url = (serverInput?.value || "").trim();
   if (!url) {
     showStatus("Please enter a server address");
+    showFieldError("server-address", "Please enter a server address");
     return;
   }
   // The registration body carries the new account's email and password.
@@ -326,6 +487,7 @@ async function handleRegisterSubmit() {
   const base = normalizeServerAddress(url);
   if (!base) {
     showStatus("Please enter a valid server address");
+    showFieldError("server-address", "Please enter a valid server address");
     return;
   }
 
@@ -344,18 +506,38 @@ async function handleRegisterSubmit() {
   // Client-side validation
   if (username.length < 3 || username.length > 32) {
     showStatus("Username must be 3-32 characters");
+    showFieldError("username", "Username must be 3-32 characters");
+    return;
+  }
+  // The server accepts letters, digits and underscores only (its
+  // ``username_pattern`` default) and refuses a short list of reserved names.
+  // Posting anything else came back as an opaque "Request validation failed",
+  // with nothing on screen pointing at the username.
+  if (!USERNAME_PATTERN.test(username)) {
+    const message = "Username can only contain letters, numbers, and underscores";
+    showStatus(message);
+    showFieldError("username", message);
+    return;
+  }
+  if (RESERVED_USERNAMES.has(username.toLowerCase())) {
+    const message = "This username is reserved";
+    showStatus(message);
+    showFieldError("username", message);
     return;
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     showStatus("Please enter a valid email address");
+    showFieldError("email", "Please enter a valid email address");
     return;
   }
   if (!isPasswordStrong(password)) {
     showStatus("Password does not meet all requirements");
+    showFieldError("password", "Password does not meet all requirements");
     return;
   }
   if (password !== confirm) {
     showStatus("Passwords do not match");
+    showFieldError("confirm-password", "Passwords do not match");
     return;
   }
 
@@ -413,6 +595,9 @@ function showStatus(message) {
 function setSubmitLoading(loading, formId, label) {
   const btn = document.querySelector(`#${formId} [type="submit"]`);
   if (!btn) return;
+  const form = document.getElementById?.(formId);
+  if (loading) form?.setAttribute?.('aria-busy', 'true');
+  else form?.removeAttribute?.('aria-busy');
   btn.disabled = loading;
   if (loading) {
     btn.dataset.originalText = btn.textContent;
