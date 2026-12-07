@@ -1238,6 +1238,46 @@ this.resultTotal = 0;
       }
 
       const text = selected || placeholder;
+
+      // Toggle the inline formats off instead of nesting another pair: a
+      // second click (or a click on text that already carries the markers)
+      // removes them. `code` has asymmetric fences, so only markers that
+      // wrap symmetrically participate. A marker must be an exact run:
+      // italic must not eat one star of bold's `**`.
+      if (before === after) {
+        const marker = before;
+        const char = marker[0];
+        const isExactMarker = (value, from, to) =>
+          from >= 0 &&
+          to <= value.length &&
+          value.slice(from, to) === marker &&
+          value[from - 1] !== char &&
+          value[to] !== char;
+        const value = input.value;
+        const outerWrapped =
+          isExactMarker(value, start - marker.length, start) &&
+          isExactMarker(value, end, end + marker.length);
+        const innerWrapped =
+          selected.length >= marker.length * 2 &&
+          isExactMarker(selected, 0, marker.length) &&
+          isExactMarker(
+            selected,
+            selected.length - marker.length,
+            selected.length,
+          );
+        if (outerWrapped || innerWrapped) {
+          const from = outerWrapped ? start - marker.length : start;
+          const to = outerWrapped ? end + marker.length : end;
+          const inner = outerWrapped
+            ? selected
+            : selected.slice(marker.length, selected.length - marker.length);
+          input.focus();
+          input.setRangeText(inner, from, to, "end");
+          input.setSelectionRange(from, from + inner.length);
+          return;
+        }
+      }
+
       input.focus();
       input.setRangeText(before + text + after, start, end, "end");
       // Select the inner text so the user can type over it
