@@ -32,6 +32,18 @@ function activateSection(section) {
         candidate.classList.toggle('active', candidate === targetSection);
     });
 
+    // The nav column is its own scroll container (layout/sidebar.css), but
+    // activation never moved it. On a short viewport (or in the mobile
+    // drawer) a deep link or a restored tab could mark a row active below the
+    // fold while the column stayed at scrollTop 0 -- the selection was
+    // invisible until the user scrolled by hand. Bring the active row into
+    // the scrollport; `block: 'nearest'` is a no-op when it is already
+    // visible, so an ordinary click on a visible tab does not move anything.
+    const activeLink = navLinks.find((link) => link.dataset.section === section);
+    if (activeLink && typeof activeLink.scrollIntoView === 'function') {
+        activeLink.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+
     // Panels live inside one scroll container (.settings-main). Without this a
     // switch from a long panel to another keeps the previous scroll offset, so
     // the newly selected panel opens mid-way down with its heading off-screen.
