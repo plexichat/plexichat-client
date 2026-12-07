@@ -254,7 +254,12 @@ var WebSocketManager = window.WebSocketManager || {
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) {
                 this.isTabHidden = true;
-                this.wasConnectedBeforeHide = this.isConnected();
+                // A handshake that is still in flight is live work too: if it
+                // fails while hidden, onClose() returns early and nothing else
+                // would retry on return. Treat it like an open socket so the
+                // show branch resumes the connection instead of stranding it.
+                this.wasConnectedBeforeHide = this.isConnected() ||
+                    Boolean(AppState.ws && AppState.ws.readyState === WebSocket.CONNECTING);
                 // A retry may already be queued for an outage. Clearing it
                 // below used to strand the client offline for good: on return
                 // the handler only reconnected if the socket had been OPEN
@@ -272,8 +277,12 @@ var WebSocketManager = window.WebSocketManager || {
                 this.wasConnectedBeforeHide = false;
                 this.reconnectPendingBeforeHide = false;
                 // Tab became visible again - reconnect if the socket was live
-                // before hiding or an outage retry was in flight.
-                if (resumeReconnect && !this.isConnected()) {
+                // before hiding or an outage retry was in flight. Skip while a
+                // handshake is still in flight: connect() would stack a second
+                // socket on top of it and orphan the first.
+                const connecting = Boolean(
+                    AppState.ws && AppState.ws.readyState === WebSocket.CONNECTING);
+                if (resumeReconnect && !this.isConnected() && !connecting) {
                     console.log('Tab visible again, reconnecting WebSocket...');
                     AppState.wsReconnectAttempts = 0; // Reset attempts for fresh reconnect
                     this.connect();
