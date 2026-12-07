@@ -72,7 +72,7 @@ test('focus stays on the same reaction chip after its row is repainted', () => {
     const patched = MessageUI.patchMessages('c1', {});
 
     assert.equal(patched.replaced, 1, 'the changed row was rebuilt');
-    assert.notEqual(document.activeElement, document.body, 'focus must not fall to <body>');
+    assert.notEqual(document.activeElement?.tagName, 'BODY', 'focus must not fall to <body>');
     assert.equal(chipEmoji(), EMOJI, 'focus moved to the same emoji chip in the fresh row');
     assert.equal(
         document.activeElement.closest('.message')?.dataset.messageId,
@@ -94,7 +94,7 @@ test('focus lands on the message row when the toggled chip disappears', () => {
 
     assert.equal(chipEmoji(), null, 'the old chip is gone');
     assert.equal(document.activeElement?.dataset?.messageId, 'm2', 'focus fell back to the message row');
-    assert.notEqual(document.activeElement, document.body, 'focus must not fall to <body>');
+    assert.notEqual(document.activeElement?.tagName, 'BODY', 'focus must not fall to <body>');
 });
 
 test('a repaint that reuses the row leaves focus alone', () => {
