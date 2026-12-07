@@ -356,6 +356,20 @@
     color: var(--text-primary);
 }
 
+/* The Join dialogs (src/js/join.js) emit their header dismiss control as a
+   bare `.modal-close` button and no component rule sized it: after the global
+   button reset it was just the '×' glyph at the 14px body font, an ~8x21
+   pointer target. WCAG 2.5.8 asks for at least 24x24. Grow the invisible hit
+   box with the existing --space-6 token and centre the glyph; ink, fill and
+   borderless chrome stay untouched. */
+.modal-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--space-6);
+    min-height: var(--space-6);
+}
+
 /* Close glyphs are buttons, not links. Several are rendered as a bare "×"
    and inherited a hairline underline from surrounding link styles; keep every
    close/remove control visually flat. */
