@@ -110,6 +110,17 @@ export default defineConfig({
     // vite dev server, the backend, and the browser pool simultaneously). The
     // retried test is the same strict test - no assertions are weakened.
     retries: process.env.CI ? 2 : 1,
+    // Playwright's default 30s test timeout is shorter than the waits the heavy
+    // specs declare for themselves: sum-univer.spec.cjs asks 45s for the Univer
+    // chunk to attach before it touches anything, and sum-mobile.spec.cjs the
+    // same for the host and a 30s toPass after it. Under the default the test is
+    // killed while still inside a wait it was written to allow, which is how
+    // pipeline #3040 failed both specs on a contended runner while the identical
+    // suites passed 172 of 174. 60s fits every declared wait (45s plus the
+    // interactions that follow) and stays under the 80s ceiling the slow-test
+    // gate applies to an e2e shard at its 4x load cap, so a test that really has
+    // doubled in cost still trips a gate rather than merely timing out here.
+    timeout: 60000,
     // Two workers on the 4-core reference box: the suite is 171 tests, and
     // they took 6.7 min at 2 workers (repeated twice, all passed) against
     // 13.0 min at 1 worker in CI job 30705 -- the job is the client
