@@ -19,6 +19,7 @@ import {
   cancelScheduledPersistentSave,
   _getCached,
   _peekCached,
+  _cloneCachedValue,
   _setCache,
   _setEtagCache,
   _getEtagCache,
@@ -670,11 +671,10 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
   // Capture what the conditional path needs BEFORE the fresh-cache check
   // below: _getCached() DROPS an expired entry, so a lookup taken afterwards
   // would find nothing and a 304 could not be answered from the stale body.
-  // MRU-promoting read so frequently revalidated endpoints keep their ETag
-  // when the bounded map truncates.
+  // Hold the body WITHOUT cloning (snapshots are immutable); 304 clones it.
   const etagForRevalidation = method === "GET" ? _getEtagCache(cacheKey) : null;
   const staleBodyForRevalidation = etagForRevalidation
-    ? _peekCached(cacheKey)
+    ? _peekCached(cacheKey, { clone: false })
     : null;
 
   if (method === "GET" && useCache) {
@@ -956,9 +956,8 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
       }
 
       if (response.status === 304) {
-        const cached =
-          _getCached(cacheKey, { allowStale: true }) ||
-          staleBodyForRevalidation;
+        const cached = _getCached(cacheKey, { allowStale: true }) ||
+          (staleBodyForRevalidation && _cloneCachedValue(staleBodyForRevalidation));
         if (cached) {
           // Content is unchanged: refresh the entry so it is no longer stale
           // (guarded so a mid-flight session change cannot repopulate the new
