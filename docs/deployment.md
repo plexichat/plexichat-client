@@ -42,7 +42,7 @@ You confirm `dist/index.html` exists after extraction.
 
 ## Step 4: Configure Nginx
 
-You copy `plexichat-client/nginx.conf.example:24` to `/etc/nginx/sites-available/plexichat-client`. You edit the bracketed placeholders and you set `root /var/www/plexichat-client/dist`. You choose one deployment mode.
+You copy `plexichat-client/nginx.conf.example` to `/etc/nginx/sites-available/plexichat-client`. You edit the bracketed placeholders and you set `root /var/www/plexichat-client/dist`. You choose one deployment mode.
 
 ### Option A: Single-server mode (same origin)
 
@@ -147,8 +147,8 @@ You check backend health after you deploy:
 | Check | URL | Source |
 | --- | --- | --- |
 | Basic | `GET /health` | `health` |
-| Ready | `GET /api/v1/ready` | `plexichat/src/api/routes/health.py:18` |
-| Capabilities | `GET /api/v1/capabilities` | `src/js/api/core.js` |
+| Ready | `GET /api/v1/ready` | `plexichat/src/api/routes/health.py:24` |
+| Capabilities | `GET /api/v1/capabilities` | `src/js/api/health.js` |
 
 You expect `200` for healthy backends.
 
@@ -167,24 +167,24 @@ window.PLEXICHAT_CONFIG = {
 You mount it in Docker:
 
 ```
-./docker/runtime/client-config.js:/usr/share/nginx/html/config.js:ro
+plexichat/docker/runtime/client-config.js:/usr/share/nginx/html/config.js:ro
 ```
 
 You avoid rebuilding for config changes.
 
 ### Backend config keys
 
-You set the server host with `server.host`. You do not use `api.host` (`config:54`).
+You set the server host with `server.host`. You do not use `api.host` (`plexichat/src/config_defaults.py:82`).
 
-You set the prefix with `api_prefix`. You do not use `prefix` (`config:131`). It defaults to `/api/v1`.
+You set the prefix with `api_prefix`. You do not use `prefix` (`plexichat/src/config_defaults.py:142`). It defaults to `/api/v1`.
 
-You set TLS with `tls`. You do not use `api.ssl` (`config:599`).
+You set TLS with `tls`. You do not use `api.ssl` (`plexichat/src/config_defaults.py:661`).
 
-You use `aiortc` for WebRTC. You do not default to `mediasoup` (`config:399`).
+You use `aiortc` for WebRTC. You do not default to `mediasoup` (`plexichat/src/config_defaults.py:429`).
 
 ## Rate limits
 
-You plan for the real limits defined in `plexichat/src/config_defaults.py:270`:
+You plan for the real limits defined in `plexichat/src/config_defaults.py:299`:
 
 | Scope | Limit | Window | Burst |
 | --- | --- | --- | --- |

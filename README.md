@@ -7,7 +7,7 @@ Plexichat web client is a static Vite app that talks to the Plexichat server. Yo
 - Nginx serves static HTML, JS, and CSS.
 - Your browser calls the REST API at `/api/v1`.
 - Your browser opens a WebSocket at `/gateway` for live events.
-- The app caches data in IndexedDB for fast reloads.
+- The chat shell caches API responses in `localStorage`; the Suite stores workspace data in IndexedDB for fast reloads.
 
 ```text
 Browser -> Nginx (static files) -> Plexichat API at /api/v1
@@ -16,14 +16,14 @@ Browser -> WebSocket at /gateway -> Plexichat gateway
 
 - The API base is `/api/v1`. See `plexichat-client/src/js/api/core.js`.
 - The gateway path is `/gateway`. See `plexichat-client/vite.config.js` (`server.proxy` and `preview.proxy`) and `plexichat/src/api/websocket/gateway.py` (`gateway_endpoint`).
-- The readiness probe is `GET /api/v1/ready`. See `plexichat/src/api/routes/health.py:18`.
+- The readiness probe is `GET /api/v1/ready`. See `plexichat/src/api/routes/health.py:24`.
 
 ## Features
 
 You can do the following in the current client:
 
 - Register, log in, and set up 2FA with a QR code.
-- Log in with OAuth using PKCE: you send `code_challenge` with `S256` to start the login, and you send `code_verifier` on the callback. See `plexichat/src/api/routes/auth/oauth.py:128` and `plexichat/src/api/schemas/auth.py:274`. The `redirect_uri` must exactly match the allow-list.
+- Log in with OAuth using PKCE: you send `code_challenge` with `S256` to start the login, and you send `code_verifier` on the callback. See `plexichat/src/api/routes/auth/oauth.py:842` and `plexichat/src/api/schemas/auth.py:315`. The `redirect_uri` must exactly match the allow-list.
 - Send messages and use threads in channels. Messages include `deleted`, `mentions`, and `poll`/`poll_results` when present.
 - Mention users, roles, `@everyone`, and `@here`. You see highlights and alerts.
 - Receive live updates for messages and presence through the gateway.
@@ -43,7 +43,7 @@ You can do the following in the current client:
 - Add emoji reactions.
 - Use Markdown (bold, italic, code).
 
-Bookmarks, scheduled messages, and message forwarding are implemented in `src/js/features/` (`bookmarks.js`, `scheduled.js`, `forward.js`) with API clients in `src/js/api/`, and the server serves `POST`/`GET`/`DELETE /api/v1/features/bookmarks`, `/api/v1/features/scheduled-messages`, and `POST /api/v1/features/forward`. They are reachable from the message context menu and from `Ctrl+Shift+B` (bookmarks) and `Ctrl+Shift+S` (scheduled messages).
+Bookmarks, scheduled messages, and message forwarding are implemented in `src/js/features/` (`bookmarks.js`, `scheduled.js`, `forward.js`) with API clients in `src/js/api/`, and the server serves `POST`/`GET`/`DELETE /api/v1/features/bookmarks`, `/api/v1/features/scheduled-messages`, and `POST /api/v1/features/forward`. They are reachable from the message context menu (bookmarks and forwarding), the user panel (bookmarks and scheduled messages), and `Ctrl+Shift+B` (bookmarks) / `Ctrl+Shift+S` (scheduled messages).
 
 Trusted devices and per-session duration controls are implemented too, on both
 sides. The server exposes `GET /api/v1/auth/devices`,
@@ -51,7 +51,7 @@ sides. The server exposes `GET /api/v1/auth/devices`,
 `POST /api/v1/auth/devices/trust` / `/untrust` (see
 `plexichat/src/api/routes/auth/devices.py`), and it reads
 `sessions.trusted_expire_hours` from
-`plexichat/src/config_defaults_authentication.py:111`. The client exposes
+`plexichat/src/config_defaults_authentication.py:114`. The client exposes
 device management and the session-duration control under Settings → Sessions
 (`src/js/settings/sessions/`).
 
@@ -59,7 +59,7 @@ device management and the session-duration control under Settings → Sessions
 
 - Node.js (see `plexichat-client/package.json` engines if set)
 - Python `3.14` on the server
-- Postgres `18-alpine` and Valkey `9.1.1` on the server. See `docker-compose.yml` (`db` service).
+- Postgres `18-alpine` and Valkey `9.1.1` on the server. See `plexichat/docker/docker-compose.yml` (`db` service).
 
 ## Install
 
@@ -145,7 +145,7 @@ window.PLEXICHAT_CONFIG = {
 To mount the config in Docker, use:
 
 ```text
-./docker/runtime/client-config.js:/usr/share/nginx/html/config.js:ro
+plexichat/docker/runtime/client-config.js:/usr/share/nginx/html/config.js:ro
 ```
 
 ## Configure Nginx
@@ -183,15 +183,15 @@ server {
 
 | Topic | Correct value |
 |-------|---------------|
-| Channel create field | `channel_type` (values: `text`, `voice`, `category`), plus `read_receipts_enabled`. See `plexichat/src/api/schemas/servers.py:87`. |
-| Message `read_by` | List of `ReaderInfo` objects with `id`, `username`, `avatar_url`. See `plexichat/src/api/schemas/messages.py:94`. |
-| Presence `GET /users/{id}/presence` | Returns `404` when you are not a friend and do not share a server with the target. See `plexichat/src/api/routes/presence.py:379`. |
-| Rate limits | Global `25000/60s` burst `5000`, user `10000/60s` burst `2500`. See `plexichat/src/config_defaults.py:270`. |
+| Channel create field | `channel_type` (values: `text`, `voice`, `category`), plus `read_receipts_enabled`. See `plexichat/src/api/schemas/servers.py:149`. |
+| Message `read_by` | List of `ReaderInfo` objects with `id`, `username`, `avatar_url`. See `plexichat/src/api/schemas/messages.py:198`. |
+| Presence `GET /users/{id}/presence` | Returns `404` when you are not a friend and do not share a server with the target. See `plexichat/src/api/routes/presence.py:644`. |
+| Rate limits | Global `25000/60s` burst `5000`, user `10000/60s` burst `2500`. See `plexichat/src/config_defaults.py:299`. |
 | Extra routes | `POST /channels/{id}/messages/bulk-delete`, `GET /channels/{id}/messages/last-read`, `GET /media/proxy`, webhook `PATCH /webhooks/{id}` and `POST /webhooks/{id}/regenerate-token`, `PUT /users/@me/settings/bulk`, media `GET /api/v1/media/attachments/{filename}` |
 
 ## Gateway opcodes and intents
 
-- Opcodes include `50 RATCHET_UPDATE`, `60 ARTIFACT_SUBSCRIBE`, `61 ARTIFACT_UNSUBSCRIBE`, `62 ARTIFACT_OP`, `63 ARTIFACT_SYNC`, `64 SUM_SUBSCRIBE`, `65 SUM_UNSUBSCRIBE`, `66 SUM_OP`, `67 SUM_SYNC`. See `plexichat/src/api/websocket/opcodes.py:40`.
+- Opcodes include `50 RATCHET_UPDATE`, `60 ARTIFACT_SUBSCRIBE`, `61 ARTIFACT_UNSUBSCRIBE`, `62 ARTIFACT_OP`, `63 ARTIFACT_SYNC`, `64 SUM_SUBSCRIBE`, `65 SUM_UNSUBSCRIBE`, `66 SUM_OP`, `67 SUM_SYNC`. See `plexichat/src/api/websocket/opcodes.py:42`.
 - Intents include `20 ARTIFACTS` and `21 SUMS`. See `plexichat/src/core/events/types.py:120`.
 
 ## Server config keys
@@ -206,7 +206,7 @@ If you edit the server config, use these keys. The old keys no longer exist:
 | `tls` | `api.ssl` |
 | SFU `aiortc` (default) | `mediasoup` |
 
-Proof: `plexichat/src/config_defaults.py:70`, `plexichat/src/config_defaults.py:130`, `plexichat/src/config_defaults.py:396`, `plexichat/src/config_defaults.py:618`.
+Proof: `plexichat/src/config_defaults.py:82`, `plexichat/src/config_defaults.py:142`, `plexichat/src/config_defaults.py:429`, `plexichat/src/config_defaults.py:661`.
 
 ## Project layout
 
@@ -237,7 +237,7 @@ plexichat-client/
       members.js
       channels.js
       ui.js
-      settings.js
+      settings/
       notifications.js
       mobile.js
       voice.js
@@ -261,7 +261,7 @@ That tag pipeline merges `dev` into `master` (`create_merge_request` requires th
 release tag and ignores a green `dev` pipeline without one), builds Vite, pushes
 the nginx bundle, and publishes `dist.zip` to GitLab Releases. `master` then cuts
 a build marker `<version>-build<pipeline id>` from `validate_master_and_tag`,
-with the prefix read from `package.json` (`1.0.0-build<pipeline id>` today); that
+with the prefix read from `package.json` (`1.0.0a147-build<pipeline id>` today); that
 marker starts no pipeline and does not match the release pattern.
 
 To install a published build:

@@ -4,7 +4,7 @@ You build the client with Vite, you serve static files with Nginx, and you confi
 
 ## Runtime config file
 
-You serve `/config.js` from the document root and you populate `window.PLEXICHAT_CONFIG`. You can read the source in `src/js/api/index.js:177`.
+You serve `/config.js` from the document root and you populate `window.PLEXICHAT_CONFIG`. You can read the source in `src/js/api/index.js:191`.
 
 Create `public/config.js` or `/usr/share/nginx/html/config.js`:
 
@@ -20,9 +20,9 @@ window.PLEXICHAT_CONFIG = {
 | --- | --- |
 | `serverUrl` | Default API URL for the login page |
 | `hideServerField` | Hide the server input on login |
-| `defaultTheme` | Theme before user sync (`dark`, `light`, `midnight`, `forest`, `ocean`, `sunset`, `nord`) |
+| `defaultTheme` | Theme before user sync (`dark`, `light`, `midnight`, `abyss`, `forest`, `ocean`, `sunset`, `nord`) |
 
-You cache the active URL in `localStorage.plexichat_server_url`. You also accept `plexichat_server_address` for legacy clients. You choose the first valid `https://` URL from the candidates.
+You cache the active URL in `localStorage.plexichat_server_url`. You also accept `plexichat_server_address` for legacy clients. You choose the first valid absolute `http(s)` URL from the candidates.
 
 ## Build-time config with Vite
 
@@ -42,10 +42,10 @@ You configure the backend separately. You do not copy client keys to the server.
 
 | Correct key | Incorrect key | Location |
 | --- | --- | --- |
-| `server.host` | `api.host` | `plexichat/src/config_defaults.py:70` |
-| `api_prefix` | `prefix` | `plexichat/src/config_defaults.py:130` |
-| `tls` | `api.ssl` | `plexichat/src/config_defaults.py:618` |
-| `aiortc` (default) | `mediasoup` | `plexichat/src/config_defaults.py:396` |
+| `server.host` | `api.host` | `plexichat/src/config_defaults.py:82` |
+| `api_prefix` | `prefix` | `plexichat/src/config_defaults.py:142` |
+| `tls` | `api.ssl` | `plexichat/src/config_defaults.py:661` |
+| `aiortc` (default) | `mediasoup` | `plexichat/src/config_defaults.py:429` |
 
 Guidance:
 
@@ -90,7 +90,7 @@ You send intents on `IDENTIFY`. You include:
 - `1<<20` — `ARTIFACTS`
 - `1<<21` — `SUMS`
 
-You handle opcodes `50` and `60`–`67` for the encryption ratchet and real-time fabric. See `src/js/websocket.js:7`. Do not omit these opcodes or the `ARTIFACTS` and `SUMS` intents.
+You handle opcodes `50` and `60`–`68` for the encryption ratchet and real-time fabric. See `src/js/websocket.js:14`. Do not omit these opcodes or the `ARTIFACTS` and `SUMS` intents.
 
 ## Health endpoints
 
@@ -99,7 +99,7 @@ You expose these endpoints for monitoring:
 | Endpoint | Purpose | Source |
 | --- | --- | --- |
 | `GET /health` | Basic health | `health` |
-| `GET /api/v1/ready` | Readiness | `plexichat/src/api/routes/health.py:18` |
+| `GET /api/v1/ready` | Readiness | `plexichat/src/api/routes/health.py:24` |
 
 ## localStorage preferences
 
