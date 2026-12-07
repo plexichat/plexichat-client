@@ -271,6 +271,13 @@
        enough that black clears AA on it (the darkest, indigo, lands at 4.7:1);
        white sat at 2.8:1 on the default teal. */
     --color-primary-contrast: oklch(0% 0 0deg);
+
+    /* Legacy on-accent ink consumed by the PlexiSum cell picker (selected cell
+       and its check glyph) and the PlexiStash version-restore hover. The token
+       was never defined, so every consumer kept its #fff fallback -- 1.85:1 on
+       the default teal accent, far below WCAG AA. Alias it to the canonical
+       --color-primary-contrast so those labels are AA-safe in every theme. */
+    --text-on-accent: var(--color-primary-contrast);
     --color-danger: var(--danger);
     --color-danger-hover: var(--danger-hover, var(--danger));
     --color-warning: var(--warning);
