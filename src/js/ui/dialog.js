@@ -52,19 +52,30 @@ function getFocusable(root) {
 
 // Mirror the modal service: mark exactly the body siblings we disable so we
 // can restore them on close without disturbing anything else. Stacked dialogs
-// are body children too, so only the top dialog stays interactive.
+// are body children too, so only the top dialog stays interactive. The prior
+// inert / aria-hidden state is remembered per element because a lower layer
+// (the shared modal stack) may have hidden the same content first: closing the
+// dialog must not hand the page back to the user while that modal is open.
 const DIALOG_INERT_MARKER = 'data-dialog-inerted';
+const DIALOG_PRIOR_INERT = 'data-dialog-prior-inert';
+const DIALOG_PRIOR_ARIA_HIDDEN = 'data-dialog-prior-aria-hidden';
 
 function syncInertState() {
     document.querySelectorAll(`[${DIALOG_INERT_MARKER}]`).forEach((el) => {
-        el.removeAttribute('inert');
-        el.removeAttribute('aria-hidden');
+        if (el.getAttribute(DIALOG_PRIOR_INERT) !== '1') el.removeAttribute('inert');
+        const priorAriaHidden = el.getAttribute(DIALOG_PRIOR_ARIA_HIDDEN);
+        if (priorAriaHidden === null || priorAriaHidden === '') el.removeAttribute('aria-hidden');
+        else el.setAttribute('aria-hidden', priorAriaHidden);
+        el.removeAttribute(DIALOG_PRIOR_INERT);
+        el.removeAttribute(DIALOG_PRIOR_ARIA_HIDDEN);
         el.removeAttribute(DIALOG_INERT_MARKER);
     });
     const top = openDialogs[openDialogs.length - 1];
     if (!top || top.element.parentElement !== document.body) return;
     Array.from(document.body.children).forEach((el) => {
         if (el === top.element) return;
+        el.setAttribute(DIALOG_PRIOR_INERT, el.hasAttribute('inert') ? '1' : '0');
+        el.setAttribute(DIALOG_PRIOR_ARIA_HIDDEN, el.getAttribute('aria-hidden') ?? '');
         el.setAttribute('inert', '');
         el.setAttribute('aria-hidden', 'true');
         el.setAttribute(DIALOG_INERT_MARKER, '');

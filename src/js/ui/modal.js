@@ -38,14 +38,23 @@ function getFocusable(modal) {
  */
 function syncInertState() {
     document.querySelectorAll('[data-modal-inerted]').forEach((el) => {
-        el.removeAttribute('inert');
-        el.removeAttribute('aria-hidden');
+        if (el.getAttribute('data-modal-prior-inert') !== '1') el.removeAttribute('inert');
+        const priorAriaHidden = el.getAttribute('data-modal-prior-aria-hidden');
+        if (priorAriaHidden === null || priorAriaHidden === '') el.removeAttribute('aria-hidden');
+        else el.setAttribute('aria-hidden', priorAriaHidden);
+        el.removeAttribute('data-modal-prior-inert');
+        el.removeAttribute('data-modal-prior-aria-hidden');
         el.removeAttribute('data-modal-inerted');
     });
     const top = modalStack[modalStack.length - 1];
     if (!top || top.parentElement !== document.body) return;
     Array.from(document.body.children).forEach((el) => {
         if (el === top) return;
+        // Remember what was already inert (a dialog from ui/dialog.js may be
+        // open underneath): restoring must not un-hide the page while that
+        // lower layer still owns it.
+        el.setAttribute('data-modal-prior-inert', el.hasAttribute('inert') ? '1' : '0');
+        el.setAttribute('data-modal-prior-aria-hidden', el.getAttribute('aria-hidden') ?? '');
         el.setAttribute('inert', '');
         el.setAttribute('aria-hidden', 'true');
         el.setAttribute('data-modal-inerted', '');
