@@ -407,6 +407,16 @@
 #devices-list.sessions-list {
     max-height: 60vh;
     overflow-y: auto;
+
+    /* Reserve the global 6px scrollbar gutter up front. Every device row is a
+       full-width `.session-item` flex row whose `.device-actions` group
+       (Rename / Forget) is pinned to the right edge, and this list has no
+       horizontal padding of its own. Without a stable gutter the bar pops in
+       on first overflow and shifts every row 6px on classic-scrollbar
+       platforms, or paints over the right edge of the action group on
+       overlay-scrollbar platforms. Gutter-only: the 60vh cap, the windowed
+       render and the row layout stay intact. */
+    scrollbar-gutter: stable;
 }
 
 /* ==================== Feedback Form ==================== */
