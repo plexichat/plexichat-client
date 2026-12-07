@@ -349,25 +349,28 @@
    header -- with its close button -- and the footer actions scrolled out
    of view and the dialog could only be dismissed by scrolling it first.
    The shared .pcx-dialog-panel already avoids this by making only its
-   body scroll. Mirror that here, scoped by :has(> .modal-body) so
+   body scroll. Mirror that here, scoped by :has(.modal-body) so
    body-less cards (profile, artifact/whiteboard editors) keep their own
    shell rules untouched: the frame becomes a flex column that clips its
    own overflow, header and actions keep their natural height, and the
    body absorbs the remaining height and is the only scroll region.
    `min-height: 0` is what lets the body actually shrink below its
-   content size instead of forcing the frame past its max-height. */
-.modal .modal-content:has(> .modal-body) {
+   content size instead of forcing the frame past its max-height.
+   The descendant form is deliberate: the selector budget rejects a
+   child combinator inside :has(), and .modal-content never nests
+   another .modal-content, so it selects the same frames. */
+.modal .modal-content:has(.modal-body) {
     display: flex;
     flex-direction: column;
     overflow: hidden;
 }
 
-.modal .modal-content:has(> .modal-body) > .modal-header,
-.modal .modal-content:has(> .modal-body) > .modal-actions {
+.modal .modal-content:has(.modal-body) > .modal-header,
+.modal .modal-content:has(.modal-body) > .modal-actions {
     flex: 0 0 auto;
 }
 
-.modal .modal-content:has(> .modal-body) > .modal-body {
+.modal .modal-content:has(.modal-body) > .modal-body {
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
