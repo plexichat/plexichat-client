@@ -575,6 +575,22 @@ export function setupComposerListeners() {
     saveDraft(currentDraftChannelId(), messageInput?.value ?? "");
   }
 
+  // The textarea stays editable while a send is in flight: the user may type
+  // the next message, or switch channels and have another channel's draft
+  // restored, before the request resolves. Clearing the box unconditionally
+  // on success threw that newer text away even though it was never sent.
+  // Clear only the submitted text, and only while the composer still belongs
+  // to the channel that sent it; otherwise just drop the sent channel's draft.
+  function settleSentDraft(submittedValue, sentChannelId) {
+    const sameChannel =
+      String(currentDraftChannelId() ?? '') === String(sentChannelId ?? '');
+    if (sameChannel) {
+      if (messageInput.value !== submittedValue) return;
+      messageInput.value = "";
+    }
+    if (typeof clearDraft === "function") clearDraft(sentChannelId);
+  }
+
   messageForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (composerSendInFlight || composerBlocked) return;
@@ -589,6 +605,9 @@ export function setupComposerListeners() {
     // the user navigated must clear the channel it was typed in, not whatever
     // channel is current at resolution time.
     const sendDraftChannelId = currentDraftChannelId();
+    // Snapshot the submitted text for the same reason: only this text may be
+    // cleared from the box once the send succeeds.
+    const submittedValue = messageInput.value;
 
     composerSendInFlight = true;
     setComposerBusy(true);
@@ -599,8 +618,7 @@ export function setupComposerListeners() {
       const saved = await window.sendPersonalNote(content);
       // Keep the note draft when the save is refused, matching the message path.
       if (saved === null) return;
-      messageInput.value = "";
-      if (typeof clearDraft === "function") clearDraft(sendDraftChannelId);
+      settleSentDraft(submittedValue, sendDraftChannelId);
       return;
     }
 
@@ -611,9 +629,8 @@ export function setupComposerListeners() {
       // Only drop the edit buffer when the server accepted the edit. On
       // failure the text stays in the box so it can be retried.
       if (edited !== null) {
-        messageInput.value = "";
         delete messageInput.dataset.editId;
-        if (typeof clearDraft === "function") clearDraft(sendDraftChannelId);
+        settleSentDraft(submittedValue, sendDraftChannelId);
       }
     } else {
       // Upload attachments in parallel if any
@@ -702,7 +719,7 @@ export function setupComposerListeners() {
           uploadStatus?.remove();
           return;
         }
-        messageInput.value = "";
+        settleSentDraft(submittedValue, sendDraftChannelId);
         // Drop only the files this send actually carried. A file pasted (or
         // picked) while the upload was in flight is not in `results` — the
         // upload list was snapshotted before it was queued — so clearing the
@@ -733,8 +750,7 @@ export function setupComposerListeners() {
         );
         // Leave the draft in the box on failure so it can be retried.
         if (sent === null) return;
-        messageInput.value = "";
-        if (typeof clearDraft === "function") clearDraft(sendDraftChannelId);
+        settleSentDraft(submittedValue, sendDraftChannelId);
       }
     }
     } finally {
