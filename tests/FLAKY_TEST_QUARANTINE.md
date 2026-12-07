@@ -14,6 +14,7 @@ deterministic signal exists and the wait is bounded and short.
 | `unit/plexisum-conditional-format-preview.test.mjs`, `unit/plexisum-panels-cf-rules.test.mjs` | The conditional-format preview debounces `input` by 100 ms | Dispatch `change` (the source's immediate-commit path) before asserting; no sleeping |
 | `unit/plexisum-print-pagination.test.mjs`, `unit/plexisum-panels-print-pages.test.mjs` | The print recompute debounces `input` by 120 ms | Dispatch `change` before asserting |
 | `unit/ui-toast-manager.test.mjs` | Auto-dismiss tests waited 30–60 ms of real time | Node fake timers (`mock.timers.enable`/`tick`); the source uses bare `setTimeout`, which the mocks intercept |
+| `unit/plexisum-share-link-copy-feedback.test.mjs`, `unit/plexistash-share-copy-feedback.test.mjs`, `unit/invite-link-copy-feedback.test.mjs`, `unit/plexisum-share-copy-live-announce.test.mjs`, `unit/plexistash-share-copy-live-announce.test.mjs` | Slept 1300 ms for a 1200 ms label-reset timer (only 100 ms of margin), so a loaded runner could assert before the reset fired | Node fake timers around the clipboard promise flush (`setImmediate`) and `tick(1200)`; the sources use bare `setTimeout` |
 | `e2e/suite-core-flows.spec.cjs` (new) | Find highlights on an 80 ms debounce; cell writes flush through a 450 ms batch timer | Playwright auto-waiting expectations, `waitForRequest` and `waitForURL`; no fixed sleeps |
 
 ## Remaining — real time is intentional

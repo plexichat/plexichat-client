@@ -48,7 +48,10 @@ Object.defineProperty(globalThis, 'navigator', {
 const { createShareLinkCopyButton } = await import('../../src/js/suite/apps/plexisum/workspace/share-copy.js');
 
 function reset() { toasts.length = 0; failCopy = false; }
-const tick = () => new Promise((resolve) => setTimeout(resolve, 30));
+// Flush the clipboard promise chain (microtasks) without advancing timers.
+const flush = async () => {
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+};
 
 test('the copy button exposes its label flip as a polite live region', () => {
     reset();
@@ -58,23 +61,25 @@ test('the copy button exposes its label flip as a polite live region', () => {
     assert.equal(button.type, 'button', 'the native button role is preserved');
 });
 
-test('the announced confirmation is the copied label', async () => {
+test('the announced confirmation is the copied label', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     reset();
     const button = createShareLinkCopyButton('https://x.test/suite/sum/share/7');
     button.dispatch('click');
-    await tick();
+    await flush();
     assert.equal(button.textContent, 'Copied!', 'the announced text is the confirmation');
     assert.equal(toasts.length, 1, 'the outcome is also reported through the toast');
     assert.equal(toasts[0].type, 'success');
     assert.equal(button.getAttribute('aria-live'), 'polite', 'still polite after the copy');
 });
 
-test('a failed copy announces no stale success label', async () => {
+test('a failed copy announces no stale success label', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     reset();
     failCopy = true;
     const button = createShareLinkCopyButton('https://x.test/suite/sum/share/7');
     button.dispatch('click');
-    await tick();
+    await flush();
     assert.equal(button.textContent, 'Copy link', 'failure keeps the idle label');
     assert.equal(toasts.length, 1, 'the failure is reported');
     assert.equal(toasts[0].type, 'error');
