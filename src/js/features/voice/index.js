@@ -10,6 +10,26 @@ let _voiceStartTime = null;
 let _voiceChunks = [];
 let _voiceTimerInterval = null;
 
+// Hide the recorder panel without stranding focus. The panel is hidden (not
+// removed) after Send, Cancel and a denied microphone request, but if one of
+// its controls owned focus, hiding it drops keyboard and screen-reader users
+// on <body> with no way back. Hand focus to the composer trigger that opened
+// the recorder first.
+function _hideRecorderPanel() {
+    const panel = document.getElementById('voice-recorder-panel');
+    if (!panel) return;
+    const active = document.activeElement;
+    const focusInside = !!(
+        active &&
+        typeof panel.contains === 'function' &&
+        panel.contains(active)
+    );
+    panel.classList.add('hidden');
+    if (!focusInside) return;
+    const trigger = document.getElementById('voice-msg-btn');
+    if (trigger && typeof trigger.focus === 'function') trigger.focus();
+}
+
 export async function showVoiceRecorder() {
     if (_voiceMediaRecorder?.state === 'recording') {
         await _stopVoiceRecording(false);
@@ -97,7 +117,7 @@ export async function showVoiceRecorder() {
 
     } catch {
         if (typeof showToast === 'function') window.showToast('Microphone access denied', 'error');
-        recorder.classList.add('hidden');
+        _hideRecorderPanel();
         _voiceStartTime = null;
     }
 }
@@ -106,8 +126,7 @@ export function _stopVoiceRecording(cancel = false) {
     if (_voiceTimerInterval) clearInterval(_voiceTimerInterval);
     _voiceTimerInterval = null;
 
-    const panel = document.getElementById('voice-recorder-panel');
-    if (panel) panel.classList.add('hidden');
+    _hideRecorderPanel();
 
     if (cancel) {
         _voiceChunks = [];
