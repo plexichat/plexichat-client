@@ -27,8 +27,13 @@ import {
 import {
   renderServerList,
   selectServer,
-  serverActivity,
 } from './server-list.js';
+
+// Imported from the leaf module, not server-list.js: this module is evaluated
+// while server-list.js is still on the stack (server-list -> server-channels-
+// menus -> here), so reading server-list's `const` binding at module-eval time
+// below would hit its temporal dead zone.
+import { serverActivity } from './server-activity.js';
 
 import {
   joinServer,

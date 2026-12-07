@@ -17,7 +17,7 @@ import {
 
 import {
   serverActivity,
-} from './server-list.js';
+} from './server-activity.js';
 
 // Escape/sanitize with the canonical static helpers from ui/sanitize.js, never
 // the mutable `window.escapeHtml` / `window.escapeAttribute` / `window.sanitizeUrl`

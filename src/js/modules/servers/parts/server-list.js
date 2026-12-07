@@ -5,6 +5,11 @@
  * entry point so the historical "import './servers'" path stays stable.
  */
 
+// Shared activity state, imported first: it is a dependency-free leaf, so it
+// is evaluated before any module on the server-list/server-unread-create
+// cycle can read the binding.
+import { serverActivity } from './server-activity.js';
+
 import {
   _queuePrefetch,
   showServerContextMenu,
@@ -166,9 +171,6 @@ async function loadServers() {
     await cacheServers(AppState.servers);
     window.renderServerList();
 }
-
-// Server activity tracking
-const serverActivity = new Map();
 
 /**
  * Check if the current user has a permission in a server
