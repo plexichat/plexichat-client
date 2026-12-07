@@ -68,6 +68,28 @@ test('a DM keeps its recipient placeholder and is never permission-gated', () =>
     assert.equal(state.placeholder, 'Message alice');
 });
 
+test('a server timeout never blocks a direct conversation', () => {
+    // Timeouts are membership state on one server; opening a DM while timed
+    // out there must leave the DM composer usable (the backend only gates
+    // server-channel sends). The stale currentServer made the DM look like a
+    // server channel and locked it with a countdown.
+    const now = 1_000_000;
+    for (const channelName of ['alice', 'Project group', 'Personal Notes']) {
+        const state = resolveComposerAccess({
+            hasChannel: true,
+            channelName,
+            isDM: true,
+            timeoutUntilMs: now + 65_000,
+            timeoutReason: 'spam',
+            nowMs: now,
+        });
+        assert.equal(state.kind, COMPOSER_ACCESS.READY, `${channelName} stays usable`);
+        assert.equal(state.disabled, false);
+        assert.equal(state.placeholder, `Message ${channelName}`);
+        assert.equal(state.noticeText, null);
+    }
+});
+
 test('an active timeout disables the composer and carries a countdown', () => {
     const now = 1_000_000;
     const state = resolveComposerAccess({
@@ -176,6 +198,10 @@ test('the shell renders the shared state and emits composer:status', () => {
     assert.match(source, /resolveComposerAccess\(/);
     assert.match(source, /hasPermission\(serverId,\s*'messages\.send'\)/);
     assert.match(source, /hasOwnProperty\.call\(AppState\.permissions,\s*serverId\)/);
+    // Direct conversations (dm, group_dm, notes) are classified the same way
+    // here as everywhere else in selectChannel, so their placeholder is not
+    // "#channel" and a stale server timeout is not applied to them.
+    assert.match(source, /isDM: isDirectConversation\(channel\?\.channel_type\)/);
     assert.match(source, /classList\.add\('cannot-send'\)/);
     assert.match(source, /className = 'permission-notice'/);
     assert.match(source, /new CustomEvent\('composer:status'/);

@@ -90,8 +90,15 @@ export function resolveComposerAccess(facts = {}) {
         ? `Message ${channelName}`
         : `Message #${channelName}`;
 
+    // A server timeout is per-server membership state. Direct conversations
+    // (DMs, group DMs, notes) are not in a server, so a timeout earned
+    // elsewhere must not lock their composer: the backend only enforces
+    // timeouts on server-channel sends.
     const timeoutUntil = Number(facts.timeoutUntilMs);
-    if (facts.timeoutUntilMs != null && Number.isFinite(timeoutUntil) && timeoutUntil > nowMs) {
+    if (facts.isDM !== true
+        && facts.timeoutUntilMs != null
+        && Number.isFinite(timeoutUntil)
+        && timeoutUntil > nowMs) {
         const remainingSeconds = Math.max(1, Math.ceil((timeoutUntil - nowMs) / 1000));
         const reason = typeof facts.timeoutReason === 'string' && facts.timeoutReason.trim()
             ? ` Reason: ${facts.timeoutReason.trim()}`

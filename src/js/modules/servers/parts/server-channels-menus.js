@@ -413,7 +413,7 @@ function updateMessageInputStatus() {
     const access = resolveComposerAccess({
         hasChannel: Boolean(channel),
         channelName: channel?.name || '',
-        isDM: channel?.channel_type === 'dm',
+        isDM: isDirectConversation(channel?.channel_type),
         permissionsApply,
         permissionsKnown,
         canSendMessages,
