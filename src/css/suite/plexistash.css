@@ -470,13 +470,6 @@
     flex-wrap: wrap;
 }
 
-.plexistash-collections {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 180px;
-}
-
 .plexistash-collection {
     text-align: left;
     border: none;

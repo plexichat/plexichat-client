@@ -1674,11 +1674,6 @@ mark.plexisuite-search-match {
     margin-bottom: var(--space-sm);
 }
 
-.plexisuite-section-note {
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-}
-
 .plexisuite-jump-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));

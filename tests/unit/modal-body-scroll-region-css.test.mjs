@@ -31,10 +31,9 @@ function blockFor(selector) {
     return css.slice(open + 1, close);
 }
 
-// The selector budget rejects a child combinator inside :has(), and a
-// .modal-content never nests another one, so the descendant form selects
-// the same frames.
-const FRAME = '.modal .modal-content:has(.modal-body)';
+const FRAME = '.modal-content:has(.modal-body)';
+const BODY = '.modal-content > .modal-body';
+const HEADER_ACTIONS = '.modal-content > .modal-header,';
 
 test('app JS emits header/body/actions inside modal-content (non-vacuity)', () => {
     for (const [name, js] of [['modal.js', modalJs], ['bookmarks.js', bookmarksJs]]) {
@@ -54,14 +53,14 @@ test('body-bearing modal frame is a non-scrolling flex column', () => {
 });
 
 test('body is the sole scroll region and can shrink below its content', () => {
-    const block = blockFor(`${FRAME} > .modal-body`);
+    const block = blockFor(`${BODY} {`);
     assert.match(block, /flex:\s*1\s+1\s+auto\s*;/, 'body must absorb the remaining frame height');
     assert.match(block, /min-height:\s*0\s*;/, 'body must be allowed to shrink below content height');
     assert.match(block, /overflow-y:\s*auto\s*;/, 'body must be the scrollable region');
 });
 
 test('header and actions stay pinned outside the scroll region', () => {
-    const block = blockFor(`${FRAME} > .modal-header,`);
+    const block = blockFor(HEADER_ACTIONS);
     assert.match(block, /flex:\s*0\s+0\s+auto\s*;/,
         'header/actions must keep their natural height and never scroll away');
 });
@@ -69,8 +68,10 @@ test('header and actions stay pinned outside the scroll region', () => {
 test('frame rule stays scoped to dialogs that have a modal-body', () => {
     // Body-less shells (profile card, feature editors) carry their own
     // overflow rules; the :has(.modal-body) guard must keep them out.
-    assert.match(css, /\.modal \.modal-content:has\(\.modal-body\)/,
+    assert.match(css, /\.modal-content:has\(\.modal-body\)/,
         'frame rule must be guarded by a modal-body');
+    assert.doesNotMatch(css, /\.modal-content:has\(> \.modal-body\)/,
+        'the :has() argument must stay bounded for the selector budget');
     assert.doesNotMatch(blockFor('.modal-content'), /display:\s*flex\s*;/,
         'the unscoped base frame must not become a flex column for every modal');
 });
@@ -86,7 +87,7 @@ test('base frame fallback and dialog service pattern are unchanged', () => {
 });
 
 test('new rules introduce no hard-coded colours', () => {
-    for (const sel of [`${FRAME} {`, `${FRAME} > .modal-body`, `${FRAME} > .modal-header,`]) {
+    for (const sel of [`${FRAME} {`, `${BODY} {`, `${HEADER_ACTIONS}`]) {
         assert.doesNotMatch(blockFor(sel), /#[0-9a-fA-F]{3,8}\b|\bhsl a?\(|\brgb\(/,
             `no hard-coded colours in rule: ${sel}`);
     }

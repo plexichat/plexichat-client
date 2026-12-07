@@ -358,19 +358,27 @@
    content size instead of forcing the frame past its max-height.
    The descendant form is deliberate: the selector budget rejects a
    child combinator inside :has(), and .modal-content never nests
-   another .modal-content, so it selects the same frames. */
-.modal .modal-content:has(.modal-body) {
+   another .modal-content, so it selects the same frames.
+
+   The guard is evaluated once on the frame; the child rules below carry
+   no :has() of their own (their flex properties are inert unless the
+   frame guard above turned the parent into a flex column), and the
+   redundant `.modal` ancestor is dropped because every .modal-content is
+   mounted inside a .modal. Every .modal-body in src/app.html and src/js
+   is a direct child of .modal-content, so the descendant guard matches
+   exactly the same frames as a child guard would. */
+.modal-content:has(.modal-body) {
     display: flex;
     flex-direction: column;
     overflow: hidden;
 }
 
-.modal .modal-content:has(.modal-body) > .modal-header,
-.modal .modal-content:has(.modal-body) > .modal-actions {
+.modal-content > .modal-header,
+.modal-content > .modal-actions {
     flex: 0 0 auto;
 }
 
-.modal .modal-content:has(.modal-body) > .modal-body {
+.modal-content > .modal-body {
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;

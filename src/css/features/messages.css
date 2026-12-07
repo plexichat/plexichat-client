@@ -1404,14 +1404,9 @@ body.compact-mode .message-avatar {
   transition: width 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.poll-option-results.poll-option-selected,
-.poll-option-choice.selected,
-.poll-option-button.selected {
+.poll-option-results.poll-option-selected {
   border-color: var(--accent);
   background: var(--surface-selected) !important;
-}
-
-.poll-option-results.poll-option-selected {
   border-left-width: 4px;
 }
 
