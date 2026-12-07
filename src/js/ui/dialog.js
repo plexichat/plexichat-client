@@ -193,6 +193,11 @@ export function createDialog(options = {}) {
 
     function onKeyDown(event) {
         if (openDialogs[openDialogs.length - 1] !== handle) return;
+        // A higher layer (for example a modal from ui/modal.js) inerted this
+        // dialog and owns keyboard interaction now. Handling the key here
+        // would swallow Tab into an inert subtree and could close this dialog
+        // while the layer above stays open.
+        if (element.closest('[inert]') || element.closest('[aria-hidden="true"]')) return;
 
         if (event.key === 'Escape') {
             if (!closeOnEscape) return;

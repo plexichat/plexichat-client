@@ -192,6 +192,11 @@ export function setupModalCloseHandlers() {
         if (e.key !== 'Tab') return;
         const top = modalStack[modalStack.length - 1];
         if (!top) return;
+        // A higher layer (for example a dialog from ui/dialog.js) inerted this
+        // modal and owns keyboard interaction now. Trapping here would swallow
+        // Tab and try to focus a control inside the inert subtree, stranding
+        // keyboard users inside the dialog on top.
+        if (top.hasAttribute('inert') || top.getAttribute('aria-hidden') === 'true') return;
         const focusables = getFocusable(top);
         if (focusables.length === 0) {
             e.preventDefault();
