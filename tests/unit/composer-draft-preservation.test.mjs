@@ -79,7 +79,15 @@ test('a failed upload batch keeps the files queued', () => {
   );
   assert.match(
     body,
-    /if \(sent === null\) \{\s*uploadStatus\?\.remove\(\);\s*return;\s*\}\s*messageInput\.value = "";\s*AppState\.pendingAttachments = \[\];\s*clearAttachmentPreviews\(\);/,
-    'the attachment queue is cleared only after a successful send',
+    /if \(sent === null\) \{\s*uploadStatus\?\.remove\(\);\s*return;\s*\}\s*messageInput\.value = "";/,
+    'a failed send keeps the draft and the file queue for a retry',
+  );
+  // A successful send drops only the files it carried: a file queued while the
+  // upload was in flight is not in `results`, so it must stay previewed for the
+  // next message instead of being discarded with the whole queue.
+  assert.match(
+    body,
+    /const sentFiles = new Set\(results\.map\(\(res\) => res\.file\)\.filter\(Boolean\)\);\s*AppState\.pendingAttachments = \(AppState\.pendingAttachments \|\| \[\]\)\.filter\(\s*\(file\) => !sentFiles\.has\(file\),?\s*\);/,
+    'the attachment queue is pruned to the files that were sent',
   );
 });
