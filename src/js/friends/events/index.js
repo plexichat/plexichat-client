@@ -6,6 +6,7 @@ import {
     clearPresenceExpiry,
     schedulePresenceExpiry,
 } from '../../presence-expiry.js';
+import { setUserPanelStatus } from '../../ui/user-panel-status.js';
 
 // The local block list is a privacy boundary owned by the user, not by the
 // gateway. A RELATIONSHIP_ADD frame is server-controlled (it can be forged by
@@ -123,10 +124,7 @@ export function handlePresenceUpdate(data) {
 
     // Update current user status display if it's our own presence
     if (userId === String(AppState.currentUser?.id)) {
-        const statusDisplay = document.getElementById('status-display');
-        if (statusDisplay) {
-            statusDisplay.textContent = formatStatusText(data.status, data.custom_status, data.custom_emoji);
-        }
+        setUserPanelStatus(formatStatusText(data.status, data.custom_status, data.custom_emoji));
         // Update user panel presence dot. Presence is peer-controlled, so
         // whitelist it before it becomes a CSS class name.
         const userPanelDot = document.querySelector('#user-panel .presence-dot');

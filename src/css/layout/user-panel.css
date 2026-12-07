@@ -47,6 +47,17 @@
     color: var(--text-muted);
     line-height: 1.3;
     margin-top: 2px;
+
+    /* A custom status is arbitrary text plus an optional emoji, but the
+       column beside the actions is only ~85px wide. With no clamp a spaced
+       status wrapped the 64px panel to ~120px, and an unbroken one painted
+       277px of text across the sidebar and the controls. Ellipsize like the
+       username above; the full label stays recoverable through the title
+       mirrored by setUserPanelStatus(). */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
 }
 
 .user-actions {

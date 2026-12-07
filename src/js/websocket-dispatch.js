@@ -18,6 +18,7 @@
  */
 import { escapeHtml, escapeAttribute, escapeCssSelector } from './ui/sanitize.js';
 import { isBlockedUserId, formatStatusText } from './friends/events/index.js';
+import { setUserPanelStatus } from './ui/user-panel-status.js';
 
 // Payload fields below are interpolated into an HTML attribute. Escape with
 // the statically imported escaper, never a mutable window bridge. A hostile
@@ -78,7 +79,7 @@ export function handleGatewayDispatch(manager, eventType, data) {
             const statusDisplay = document.getElementById('status-display');
             const presenceDot = document.getElementById('user-presence-dot');
             if (statusDisplay) {
-                statusDisplay.textContent = typeof window.formatUserStatus === 'function' ? window.formatUserStatus(displayStatus) : (displayStatus.charAt(0).toUpperCase() + displayStatus.slice(1));
+                setUserPanelStatus(typeof window.formatUserStatus === 'function' ? window.formatUserStatus(displayStatus) : (displayStatus.charAt(0).toUpperCase() + displayStatus.slice(1)));
             }
             if (presenceDot) {
                 presenceDot.className = `presence-dot ${safePresenceClass(displayStatus)}`;
@@ -385,11 +386,11 @@ export function handleGatewayDispatch(manager, eventType, data) {
                     // formatted identically to the friends/events handler.
                     const expiresAt = Number(data.custom_status_expires_at) || 0;
                     const expired = expiresAt > 0 && expiresAt <= Date.now();
-                    statusDisplay.textContent = formatStatusText(
+                    setUserPanelStatus(formatStatusText(
                         data.status,
                         expired ? null : data.custom_status,
                         expired ? null : data.custom_emoji,
-                    );
+                    ));
                 }
                 if (presenceDot) {
                     presenceDot.className = `presence-dot ${safePresenceClass(data.status)}`;

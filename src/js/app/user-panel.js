@@ -4,6 +4,7 @@ import {
 } from '../suite/shared/navigation.js';
 import { reconcileUserScopedCache } from './lifecycle.js';
 import { readStorage, writeStorage } from '../storage.js';
+import { setUserPanelStatus } from '../ui/user-panel-status.js';
 import { } from './init.js';
 
 // The connected status is echoed from web storage ("plexichat-connected-status")
@@ -147,7 +148,7 @@ export async function updateUserPanel() {
         ? AppState.currentUser.custom_emoji.trim()
         : "";
     const label = customStatus || formatUserStatus(displayStatus);
-    status.textContent = customEmoji ? `${customEmoji} ${label}` : label;
+    setUserPanelStatus(customEmoji ? `${customEmoji} ${label}` : label);
   }
   if (presenceDot) {
     presenceDot.className = `presence-dot ${safePresenceClass(displayStatus)}`;
@@ -223,7 +224,7 @@ export async function setUserStatus(status) {
   const presenceDot = document.getElementById("user-presence-dot");
   const displayStatus = status === "invisible" ? "offline" : status;
 
-  if (statusDisplay) statusDisplay.textContent = formatUserStatus(displayStatus);
+  if (statusDisplay) setUserPanelStatus(formatUserStatus(displayStatus));
   if (presenceDot) presenceDot.className = `presence-dot ${safePresenceClass(displayStatus)}`;
 
   window.showToast("Status updated", "success");
