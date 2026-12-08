@@ -49,6 +49,33 @@ export function formatPasskeyCreatedAt(createdAt) {
 }
 
 /**
+ * Paints the terminal load failure with a Retry control.
+ *
+ * The failure used to be a dead end: the error copy had no recovery action, so
+ * a transient request failure could only be retried by leaving Settings and
+ * coming back. The control re-runs the same load in place and disables itself
+ * while that request is in flight, so repeated clicks cannot stack requests.
+ * A repeated failure rebuilds this state and detaches the clicked control, so
+ * focus moves to the fresh Retry instead of dropping the keyboard user on
+ * <body>; a success renders rows (or the honest empty state) and leaves no
+ * Retry behind.
+ *
+ * @param {HTMLElement} passkeyList - The #passkey-list container
+ */
+function renderPasskeyLoadError(passkeyList) {
+    passkeyList.innerHTML = '<p class="text-danger">Failed to load passkeys.</p><button type="button" class="btn btn-secondary passkey-list-retry" aria-label="Retry loading passkeys">Retry</button>';
+    passkeyList.querySelector('.passkey-list-retry')?.addEventListener('click', async (event) => {
+        const retry = event.currentTarget;
+        if (retry.disabled) return;
+        retry.disabled = true;
+        retry.setAttribute('aria-busy', 'true');
+        await loadPasskeys();
+        const next = passkeyList.querySelector('.passkey-list-retry');
+        if (next && typeof next.focus === 'function') next.focus();
+    });
+}
+
+/**
  * Loads passkeys from the server
  * @async
  * @function
@@ -74,7 +101,7 @@ export async function loadPasskeys() {
         // then threw from `.map`, so a refused load left the shared state a
         // non-array. Report the refusal and leave the state alone instead.
         if (!Array.isArray(passkeys)) {
-            passkeyList.innerHTML = '<p class="text-danger">Failed to load passkeys.</p>';
+            renderPasskeyLoadError(passkeyList);
             if (addPasskeyBtn) addPasskeyBtn.style.display = 'inline-flex';
             return;
         }
@@ -123,7 +150,7 @@ export async function loadPasskeys() {
         if (addPasskeyBtn) addPasskeyBtn.style.display = 'inline-flex';
     } catch (err) {
         console.error('Failed to load passkeys:', err);
-        passkeyList.innerHTML = '<p class="text-danger">Failed to load passkeys.</p>';
+        renderPasskeyLoadError(passkeyList);
     }
 }
 
