@@ -772,6 +772,34 @@ input[type="range"]:disabled::-moz-range-thumb {
     gap: 1px;
 }
 
+/* WCAG 1.4.10 reflow: the toolbar packs ~10 fixed 32px buttons plus the
+   divider on the left and the 34px send button on the right. In a narrow
+   desktop content column (both sidebars open, or a small window) the left
+   group's min-content width is wider than the squircle, and because the
+   composer is `overflow: visible` the extra buttons painted outside the
+   field and pushed the send button out of reach. Let the group shrink and
+   scroll horizontally (the pattern body.mobile-layout already used), pin
+   the send group, and keep a 4px gutter around the buttons so their focus
+   outlines are not clipped by the scrollport. */
+.composer-tools-left {
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    padding: 4px;
+    margin: -4px;
+}
+
+.composer-tools-left::-webkit-scrollbar {
+    display: none;
+}
+
+.composer-tools-right {
+    flex: 0 0 auto;
+}
+
 .composer-divider {
     width: 1px;
     height: 18px;
