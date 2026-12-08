@@ -76,9 +76,19 @@
     text-overflow: ellipsis;
 }
 
+/* The status line carries an arbitrary, user-authored custom status (see
+   formatStatusText), and the info column beside a 40px avatar in the 240px
+   DM sidebar is only ~100px wide. Without an overflow guard a long or
+   unbroken status wraps the row to several lines (or spills past the Message
+   button), so DM rows change height with status length. Clip it to the single
+   line the row is designed for, with the same ellipsis pattern as the name. */
 .friend-status {
     font-size: var(--text-xs);
     color: var(--text-muted);
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .friend-request-message {
