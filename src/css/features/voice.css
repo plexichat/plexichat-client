@@ -343,8 +343,21 @@
    invisible) and the timer / Cancel / Send controls stacked without any
    alignment or token spacing. Give the row a token-backed surface and a
    single-line layout so the recording state and its controls read as one
-   status bar. */
+   status bar.
+
+   The mount point matters too: #message-input-container is a non-wrapping
+   flex row (components/inputs.css) holding #message-form. As a plain flex
+   item the status bar sat beside the form and took its max-content width out
+   of the composer -- at 320px the field collapsed to a few dozen pixels. Give
+   the panel a full-width basis and let the container wrap only while the
+   recorder is mounted, so the bar takes its own line under the composer (the
+   border-top is the separator) and the field keeps full width. */
+.message-input-container:has(> .voice-recorder-panel) {
+    flex-wrap: wrap;
+}
+
 .voice-recorder-panel {
+    flex: 1 1 100%;
     padding: var(--space-2) var(--message-padding-left, var(--space-4));
     border-top: 1px solid var(--border);
     background: var(--bg-secondary);
