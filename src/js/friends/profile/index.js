@@ -53,6 +53,15 @@ export async function showUserProfile(userId) {
     const modal = document.getElementById('user-profile-modal');
     if (!modal) return;
 
+    // The modal element is reused and every open runs its own async loads.
+    // A response for the previously viewed user can resolve after a newer
+    // profile has painted; its writes used to clobber the newer name, id,
+    // actions, presence and local-time refresh, and a stale failure closed
+    // the modal that now showed the newer user. Only the newest open applies.
+    const generation = (modal._profileLoadGeneration =
+        (modal._profileLoadGeneration || 0) + 1);
+    const isStale = () => generation !== modal._profileLoadGeneration;
+
     window.openModal('user-profile-modal');
 
     const usernameEl = document.getElementById('profile-username');
@@ -92,6 +101,7 @@ export async function showUserProfile(userId) {
 
     try {
         const user = await PlexiAPI.getUser(userId);
+        if (isStale()) return;
         if (user.error) {
             window.showToast('Failed to load user profile', 'error');
             window.closeModal('user-profile-modal');
@@ -99,6 +109,7 @@ export async function showUserProfile(userId) {
         }
 
         const presence = await PlexiAPI.getPresence(userId);
+        if (isStale()) return;
 
         // Pronouns ride on the visibility-projected profile GET (the public
         // user payload has none). A missing/failing fetch paints nothing
@@ -113,6 +124,7 @@ export async function showUserProfile(userId) {
         } catch {
             userProfile = null;
         }
+        if (isStale()) return;
         syncProfilePronouns(pronounsEl, userProfile);
         syncProfileAccent(avatarEl, userProfile);
         startProfileLocalTimeRefresh(localTimeEl, userProfile);
@@ -225,6 +237,9 @@ export async function showUserProfile(userId) {
             }
         }
     } catch (err) {
+        // A failure of an open that has already been superseded says nothing
+        // about the profile now on screen: do not toast or close it.
+        if (isStale()) return;
         console.error('Error loading user profile:', err);
         window.showToast('Failed to load user profile', 'error');
         window.closeModal('user-profile-modal');
