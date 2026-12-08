@@ -43,7 +43,7 @@ function blockFor(selector) {
 test('inline equation spans are bounded and use the editor ink token', () => {
     const block = blockFor(EQ);
     assert.match(block, /display:\s*inline-block\b/, 'equation is a bounded inline box');
-    assert.match(block, /color:\s*var\(--bg-tertiary\)\s*;/, 'ink matches the surrounding editor text');
+    assert.match(block, /color:\s*var\(--scribe-ink\b/, 'ink matches the surrounding paper text');
 });
 
 test('fractions stack numerator over denominator with a bar', () => {
@@ -52,14 +52,14 @@ test('fractions stack numerator over denominator with a bar', () => {
     assert.match(frac, /flex-direction:\s*column\b/, 'numerator sits over denominator');
 
     const num = blockFor(`${FRAC} .num`);
-    assert.match(num, /border-bottom:\s*1px solid var\(--bg-tertiary\)/, 'fraction bar separates the parts');
+    assert.match(num, /border-bottom:\s*1px solid var\(--scribe-ink\b/, 'fraction bar separates the parts');
 
     const den = blockFor(`${FRAC} .den`);
     assert.match(den, /padding:\s*0 2px/, 'denominator has breathing room');
 });
 
 test('radicals draw an overline over the radicand', () => {
-    assert.match(blockFor(RAD), /border-top:\s*1px solid var\(--bg-tertiary\)/, 'radical overline is drawn');
+    assert.match(blockFor(RAD), /border-top:\s*1px solid var\(--scribe-ink\b/, 'radical overline is drawn');
 });
 
 test('the styled classes are emitted by live JS (non-vacuity)', () => {
