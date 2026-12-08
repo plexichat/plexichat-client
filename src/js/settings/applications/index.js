@@ -27,6 +27,12 @@ let currentBotToken = null;
 let tokenRevealed = false;
 let tokenPanelCleanupBound = false;
 
+// Every token fetch/clear takes a ticket. An async response is applied only
+// while its ticket is still current, so a slow response for a previously
+// selected application can never repopulate the panel after the user switched
+// apps, started another fetch, or left the section (which clears the secret).
+let tokenRequestSeq = 0;
+
 /**
  * Shows or hides the one-time "copy it now" warning. Hidden by default and on
  * every mask/clear so a stale warning never outlives the secret it refers to
@@ -85,6 +91,9 @@ function showTokenError(message) {
  * @name clearBotToken
  */
 export function clearBotToken() {
+    // Invalidate any in-flight token request: its response must not
+    // repopulate the panel after the secret was deliberately dropped.
+    tokenRequestSeq += 1;
     currentBotToken = null;
     maskTokenDisplay();
 }
@@ -314,11 +323,15 @@ export async function showBotToken(appId) {
     // DOM or memory while the new token is in flight.
     clearBotToken();
     tokenAppId = String(appId);
+    // Ticket for this fetch; clearBotToken() (app switch, panel hide,
+    // regenerate) bumps the counter and makes this response stale.
+    var requestSeq = tokenRequestSeq;
     tokenDisplay.innerHTML = window.renderInlineLoading('Loading...');
     container.classList.remove('hidden');
 
     try {
         var result = await PlexiAPI.getBotToken(appId);
+        if (requestSeq !== tokenRequestSeq) return;
         if (result && !result.error && result.token) {
             currentBotToken = result.token;
             tokenDisplay.textContent = MASKED_TOKEN_DISPLAY;
@@ -335,6 +348,7 @@ export async function showBotToken(appId) {
             showTokenError('Failed to load token');
         }
     } catch {
+        if (requestSeq !== tokenRequestSeq) return;
         showTokenError('Failed to load token');
     }
 }
@@ -441,6 +455,11 @@ export function setupApplicationHandlers() {
         }
         if (!confirm('Regenerate bot token? The old token will stop working immediately.')) return;
 
+        // Ticket for this regeneration: a later app switch or panel hide bumps
+        // tokenRequestSeq, and the response must then not be painted into a
+        // display that no longer belongs to this application.
+        var requestSeq = tokenRequestSeq;
+
         // Regeneration is an async round-trip that silently invalidates the old
         // token. Disable the button and show in-progress feedback so an impatient
         // double-click cannot fire a second regeneration (which would discard the
@@ -453,6 +472,12 @@ export function setupApplicationHandlers() {
         }
         try {
             var result = await PlexiAPI.regenerateBotToken(appId);
+            if (requestSeq !== tokenRequestSeq) {
+                // The panel moved on while the request was in flight; the old
+                // token is already invalid, but its replacement belongs to a
+                // different application than the one now displayed.
+                return;
+            }
             if (result && !result.error) {
                 var newSecret = result.secret || result.token || '';
                 currentBotToken = newSecret;
