@@ -256,6 +256,17 @@
     transform: rotate(180deg);
 }
 
+/* The collapse toggle is the only in-app control that expands a compact rail
+   again, but the broad `.channel-header .icon-btn` hide rule above also
+   matched it (it is one of the header icon buttons): once collapsed, the
+   button vanished and the rail stayed at --channel-sidebar-compact-width until
+   the Appearance setting was changed. Re-show just the toggle; the other
+   header actions stay hidden in compact mode. `.hidden` still wins on mobile
+   and when collapsible mode is off because it is `display: none !important`. */
+.channel-sidebar.compact .channel-header .sidebar-toggle-btn {
+    display: inline-flex;
+}
+
 /* ==================== Channel Header ==================== */
 .channel-header {
     height: var(--header-height);
