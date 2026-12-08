@@ -689,21 +689,42 @@ var WebSocketManager = window.WebSocketManager || {
         if (canBatch) batching.beginStateBatch();
         try {
             for (const item of pending) {
-                this.handleDispatch(item.eventType, item.data);
+                // Collect before dispatch: a presence handler can apply the new
+                // status and then throw on a later UI step, and the dot still
+                // has to be patched from the state that was applied.
                 if (item.eventType === 'PRESENCE_UPDATE' && item.data && item.data.user_id != null) {
                     presenceIds.add(String(item.data.user_id));
+                }
+                // Isolate each frame. The whole burst is drained in one
+                // microtask, so a single handler that throws (malformed
+                // payload, UI module bug) used to abort the loop: every later
+                // typing/unread/presence frame in the same burst was silently
+                // dropped and the microtask rejected unhandled. The
+                // synchronous path is already isolated per frame by
+                // onMessage's try/catch; the batched path keeps the same
+                // contract - every handler still runs, only the timing is
+                // coalesced.
+                try {
+                    this.handleDispatch(item.eventType, item.data);
+                } catch (err) {
+                    console.error('[WebSocket] dispatch failed for', item.eventType, err);
                 }
                 if (batching && typeof batching.markStateDirty === 'function') {
                     batching.markStateDirty(scopeForEvent(item.eventType, item.data));
                 }
             }
-            // All handlers have now written the new presence into AppState.
-            // Patch the affected dots once instead of once per frame, and never
-            // rebuild a message row for a status flip.
-            if (presenceIds.size && messageState && typeof messageState.refreshMessagePresences === 'function') {
-                messageState.refreshMessagePresences(presenceIds);
-            }
         } finally {
+            // All handlers have run (or failed in isolation). Patch the
+            // affected dots once instead of once per frame, and never rebuild
+            // a message row for a status flip. A failing patch must not skip
+            // the batch close below.
+            if (presenceIds.size && messageState && typeof messageState.refreshMessagePresences === 'function') {
+                try {
+                    messageState.refreshMessagePresences(presenceIds);
+                } catch (err) {
+                    console.warn('[WebSocket] presence dot refresh failed:', err);
+                }
+            }
             if (canBatch) batching.endStateBatch();
         }
         return pending.length;
