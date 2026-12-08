@@ -119,6 +119,18 @@
     border-radius: 2px;
 }
 
+/* Windows High Contrast / forced-colors: the matched-term tint is an author
+   color-mix fill with --text-primary ink. forced-colors collapses the fill to
+   Canvas and the ink to CanvasText, so the <mark> becomes identical to the
+   surrounding snippet and the match is lost (WCAG 1.4.1). Redraw it with the
+   Highlight / HighlightText system pair; normal themes keep their tokens. */
+@media (forced-colors: active) {
+    .search-highlight {
+        background: Highlight;
+        color: HighlightText;
+    }
+}
+
 /* ==================== Pinned Messages ==================== */
 .pinned-messages-list {
     max-height: 400px;
