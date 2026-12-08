@@ -10,6 +10,12 @@
     display: flex;
     align-items: center;
     justify-content: center;
+
+    /* Keep centered dialogs inside the device safe area. The values are 0px
+       on screens without cutouts, so the flex centering is unchanged there;
+       on a notched phone in landscape they stop the dialog from sliding
+       under the notch or the home indicator. */
+    padding: var(--safe-area-top) var(--safe-area-right) var(--safe-area-bottom) var(--safe-area-left);
 }
 
 .modal.hidden {
@@ -85,6 +91,16 @@
     max-height: none;
     border-radius: 0;
     margin: 0;
+
+    /* The frame stays edge-to-edge, but its contents may not paint under the
+       cutout: add the safe-area insets to the frame padding so the header
+       (and its close control) clears the notch and the footer clears the
+       home indicator in both orientations. */
+    padding:
+        calc(var(--space-lg) + var(--safe-area-top))
+        calc(var(--space-lg) + var(--safe-area-right))
+        calc(var(--space-lg) + var(--safe-area-bottom))
+        calc(var(--space-lg) + var(--safe-area-left));
 }
 
 /* ==================== Modal Header ==================== */
@@ -142,7 +158,15 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: var(--space-md);
+
+    /* The panel is centered, so the container pad is what keeps it off the
+       notch and the home indicator. max() preserves the original rhythm on
+       screens whose insets are smaller than the spacing token. */
+    padding:
+        max(var(--space-md), var(--safe-area-top))
+        max(var(--space-md), var(--safe-area-right))
+        max(var(--space-md), var(--safe-area-bottom))
+        max(var(--space-md), var(--safe-area-left));
 }
 
 .pcx-dialog-backdrop {
