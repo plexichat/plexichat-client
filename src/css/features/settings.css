@@ -51,6 +51,25 @@
     align-items: flex-start;
 }
 
+/* ==================== Applications list rows on narrow screens ====================
+   `#applications-list` renders each app as one `.application-card` flex row
+   (features/messages.css): a fixed 48px icon, two 16px gaps, a shrinkable
+   info column and a `flex-shrink: 0` action group holding Edit / Token /
+   Delete. At the 320px CSS width produced by 400% zoom the row's content box
+   is only ~204px, while the icon, both gaps and the non-shrinking buttons
+   alone need more than that: the info column collapsed to zero and the
+   buttons painted past the card, giving the settings pane a horizontal
+   scrollbar (WCAG 1.4.10). Let the row wrap below the mobile breakpoint so
+   the action group drops to its own line, and keep it right-aligned there.
+   Wider viewports keep the single-row layout untouched. */
+body.settings-page.mobile-layout #applications-list .application-card {
+    flex-wrap: wrap;
+}
+
+body.settings-page.mobile-layout #applications-list .application-actions {
+    margin-left: auto;
+}
+
 /* ==================== Choice Cards (theme / accent / layout) ====================
    The native radio stays in the DOM and in the tab order; only its box is
    clipped. Hiding it with `display: none` made every appearance choice
