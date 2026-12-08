@@ -246,6 +246,13 @@ export async function showPushSettingsModal() {
     try {
         try {
             const result = await PlexiAPI.listPushTokens();
+            // request() resolves a refusal as {error} instead of throwing, so
+            // without this guard a failed list fell through to the empty
+            // branch and told the user "No devices registered." while the
+            // server still held their devices. Treat it as a failed load.
+            if (result && result.error) {
+                throw new Error(result.error.message || 'Failed to load push devices');
+            }
             const tokens = (result && result.tokens) || [];
             if (tokens.length === 0) {
                 devicesEl.innerHTML = '<p class="settings-description">No devices registered.</p>';
