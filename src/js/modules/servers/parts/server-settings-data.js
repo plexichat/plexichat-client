@@ -817,7 +817,7 @@ async function loadOnboardingPresets(serverId) {
                 <h4>${escapeHtml(p.name)}</h4>
                 <p>${escapeHtml(p.desc)}</p>
             </div>
-            <button class="btn btn-secondary btn-sm apply-preset-btn" data-preset-id="${p.id}">Apply</button>
+            <button class="btn btn-secondary btn-sm apply-preset-btn" data-preset-id="${p.id}" aria-label="Apply ${escapeAttribute(p.name)} preset">Apply</button>
         </div>
     `).join('');
 
