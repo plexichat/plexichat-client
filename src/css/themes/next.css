@@ -257,8 +257,15 @@ body.theme-next .messages-list {
     gap: 0;
 }
 
+/* Row padding belongs to features/messages.css: the base `.message` rule
+   already supplies the same 6px/20px geometry (--space-2xs is 6px and
+   --message-padding-* are 20px in base/variables.css). Re-declaring it here
+   at (0,2,1) outranked every `.message-compact` grouping rule (0,2,0) because
+   this theme layer is imported later, so continuation rows were spaced
+   exactly like full rows. Keep only the theme's row transition and
+   containment; `margin: 0` stays so the virtual list measures exact
+   offsetHeights. */
 body.theme-next .message {
-    padding: var(--space-2xs) var(--message-padding-right) var(--space-2xs) var(--message-padding-left);
     margin: 0;
     transition: background var(--dur-fast) var(--ease-out);
 

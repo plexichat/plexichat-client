@@ -464,9 +464,16 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
   opacity: 1 !important;
 }
 
-body.compact-mode .message {
-  padding-top: 6px;
-  padding-bottom: 6px;
+/* Compact mode trims the padding around the smaller 32px avatar column.
+   Grouped continuation rows already collapse to 1-10px through the
+   .message-compact rules above, and system notes keep their 1px rhythm; a
+   bare `body.compact-mode .message` rule outranks both at (0,2,1) and
+   re-inflated them back to the 6px base, so the density toggle only ever
+   shrank the avatar. Scope it to full author rows and make it actually
+   tighter than the base padding. */
+body.compact-mode .message:not(.message-compact, .message-system) {
+  padding-top: var(--space-3xs);
+  padding-bottom: var(--space-3xs);
 }
 
 body.compact-mode .message-avatar,
@@ -642,12 +649,6 @@ body.compact-mode .message-avatar {
 
 
 .reply-preview {
-  /* Flex child of .message-reply-ref beside the fixed-size .reply-icon.
-     `white-space: nowrap` makes its automatic minimum size the whole
-     unbroken excerpt, so without `min-width: 0` the ellipsis below was a
-     dead declaration and a long quoted body overflowed the message column
-     (same treatment as .reply-author). */
-  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
