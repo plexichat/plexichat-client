@@ -32,6 +32,13 @@ export const searchIndexCache = new Map();
 /** Diagnostics: how many haystacks were actually built (i.e. cache misses). */
 export const searchIndexComputes = { count: 0 };
 
+/**
+ * Diagnostics: how many field-list keys were derived. filterByText() used to
+ * pay this per item per keystroke; it now derives one key per query and shares
+ * it across the whole item pass.
+ */
+export const searchIndexKeyBuilds = { count: 0 };
+
 /** True when two arrays of field values are element-for-element identical. */
 function sameParts(a, b) {
     if (a.length !== b.length) return false;
@@ -48,6 +55,7 @@ function sameParts(a, b) {
  * rather than its identity. Length-prefixing keeps odd names unambiguous.
  */
 function fieldsKey(fields) {
+    searchIndexKeyBuilds.count += 1;
     return fields
         .map((field) => String(field))
         .map((field) => field.length + ':' + field)
@@ -63,6 +71,33 @@ function store(item, entry) {
     }
     searchIndexCache.set(item, entry);
     return entry.lower;
+}
+
+/**
+ * Field-list path of haystackFor. `key` is the already-derived fieldsKey so a
+ * caller filtering many items with one field list pays for the key once.
+ *
+ * @param {*} item
+ * @param {Array<string>} fields
+ * @param {string} key
+ * @returns {string} lowercased haystack
+ */
+function haystackForFieldList(item, fields, key) {
+    const entry = searchIndexCache.get(item);
+    const parts = fields.map((field) => item?.[field]);
+    if (entry && !entry.isFunction && entry.fieldsKey === key && sameParts(entry.parts, parts)) {
+        // Refresh recency without changing the (immutable) cached value.
+        searchIndexCache.delete(item);
+        searchIndexCache.set(item, entry);
+        return entry.lower;
+    }
+    const raw = parts.join(' ');
+    return store(item, {
+        isFunction: false,
+        fieldsKey: key,
+        parts,
+        lower: String(raw || '').toLowerCase(),
+    });
 }
 
 /**
@@ -82,10 +117,8 @@ function store(item, entry) {
  * @returns {string} lowercased haystack
  */
 export function haystackFor(item, fields) {
-    const isFunction = typeof fields === 'function';
-    const entry = searchIndexCache.get(item);
-
-    if (isFunction) {
+    if (typeof fields === 'function') {
+        const entry = searchIndexCache.get(item);
         const raw = fields(item);
         if (entry && entry.isFunction && entry.raw === raw) {
             // Refresh recency without changing the (immutable) cached value.
@@ -96,27 +129,14 @@ export function haystackFor(item, fields) {
         return store(item, { isFunction: true, raw, lower: String(raw || '').toLowerCase() });
     }
 
-    const key = fieldsKey(fields);
-    const parts = fields.map((field) => item?.[field]);
-    if (entry && !entry.isFunction && entry.fieldsKey === key && sameParts(entry.parts, parts)) {
-        // Refresh recency without changing the (immutable) cached value.
-        searchIndexCache.delete(item);
-        searchIndexCache.set(item, entry);
-        return entry.lower;
-    }
-    const raw = parts.join(' ');
-    return store(item, {
-        isFunction: false,
-        fieldsKey: key,
-        parts,
-        lower: String(raw || '').toLowerCase(),
-    });
+    return haystackForFieldList(item, fields, fieldsKey(fields));
 }
 
 /** Test/maintenance helper: drop every cached haystack and reset diagnostics. */
 export function clearSearchIndexCache() {
     searchIndexCache.clear();
     searchIndexComputes.count = 0;
+    searchIndexKeyBuilds.count = 0;
 }
 
 /**
@@ -134,7 +154,13 @@ export function filterByText(items, query, fields) {
     if (!needle) return items;
     // The query changes on every keystroke while the per-item haystacks do
     // not, so repeated queries reuse the already-lowercased index entries.
-    return items.filter((item) => haystackFor(item, fields).includes(needle));
+    if (typeof fields === 'function') {
+        return items.filter((item) => haystackFor(item, fields).includes(needle));
+    }
+    // Every item in this pass shares the same field list: derive its key once
+    // instead of rebuilding it (map+join over the names) for each item.
+    const key = fieldsKey(fields);
+    return items.filter((item) => haystackForFieldList(item, fields, key).includes(needle));
 }
 
 /**
