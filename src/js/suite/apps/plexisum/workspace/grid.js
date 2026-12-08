@@ -1303,6 +1303,14 @@ function formulaAtAddress(addressText) {
     // impossible, so only the visible slice (plus overscan) exists in the DOM
     // as an accessibility tree; the canvas remains the visual surface.
     let virtualWindowKey = null;
+    // Rows currently in the a11y tree, keyed by absolute row index. A scroll
+    // shifts the window by a row or two, so the overlapping rows are reused
+    // instead of tearing down and recreating the whole slice (and every cell
+    // in it) on each frame.
+    const virtualRowEls = new Map();
+    // Everything a rendered row's contents depend on besides its index. When
+    // it changes the pooled rows would be stale, so the pool is rebuilt.
+    let virtualRowShape = null;
     const A11Y_ROW_HEIGHT = 24;
 
     function a11yRowsEl() {
@@ -1315,6 +1323,56 @@ function formulaAtAddress(addressText) {
             gridHostEl.appendChild(host);
         }
         return host;
+    }
+
+    function virtualCellLabel(row, column) {
+        const cellData = state.cells.get(api.cellKey(row, column));
+        const value = cellData?.value_type === 'formula'
+            ? (cellData.computed ?? cellData.formula ?? '')
+            : (cellData?.value ?? '');
+        return `${columnLabel(column)}${row + 1}${value == null || value === '' ? '' : ` ${String(value)}`}`;
+    }
+
+    function buildVirtualRow(row, columnCount, range, rowHeight) {
+        const rowEl = document.createElement('div');
+        rowEl.className = 'plexisum-a11y-row';
+        rowEl.setAttribute('role', 'row');
+        rowEl.setAttribute('aria-rowindex', String(row + 1));
+        rowEl.style.height = `${rowHeight}px`;
+        const header = document.createElement('div');
+        header.className = 'plexisum-a11y-rowheader';
+        header.setAttribute('role', 'rowheader');
+        header.setAttribute('aria-rowindex', String(row + 1));
+        header.textContent = String(row + 1);
+        rowEl.appendChild(header);
+        const selectedRowStart = Math.min(range.startRow, range.endRow);
+        const selectedRowEnd = Math.max(range.startRow, range.endRow);
+        const selectedColumnStart = Math.min(range.startColumn, range.endColumn);
+        const selectedColumnEnd = Math.max(range.startColumn, range.endColumn);
+        for (let column = 0; column < columnCount; column += 1) {
+            const cell = document.createElement('div');
+            cell.className = 'plexisum-a11y-cell';
+            cell.setAttribute('role', 'gridcell');
+            cell.setAttribute('aria-rowindex', String(row + 1));
+            cell.setAttribute('aria-colindex', String(column + 1));
+            const selected = row >= selectedRowStart && row <= selectedRowEnd
+                && column >= selectedColumnStart && column <= selectedColumnEnd;
+            cell.setAttribute('aria-selected', selected ? 'true' : 'false');
+            cell.setAttribute('aria-label', virtualCellLabel(row, column));
+            rowEl.appendChild(cell);
+        }
+        return rowEl;
+    }
+
+    // A reused row keeps its structure (same row, same shape), but the cell
+    // values behind it may have changed since it was built; re-sync the labels
+    // so a reused row is never staler than a rebuilt one.
+    function refreshVirtualRowLabels(rowEl, row, columnCount) {
+        const cells = rowEl.children;
+        for (let column = 0; column < columnCount; column += 1) {
+            const cell = cells[column + 1];
+            if (cell) cell.setAttribute('aria-label', virtualCellLabel(row, column));
+        }
     }
 
     function renderVirtualRows(force = false) {
@@ -1337,42 +1395,45 @@ function formulaAtAddress(addressText) {
         if (!force && key === virtualWindowKey) return host;
         virtualWindowKey = key;
 
-        host.innerHTML = '';
         host.style.transform = `translateY(${view.offsetY}px)`;
         gridHostEl.setAttribute?.('aria-rowcount', String(MAX_ROWS));
         gridHostEl.setAttribute?.('aria-colcount', String(MAX_COLUMNS));
 
-        for (let row = view.startRow; row <= view.endRow; row += 1) {
-            const rowEl = document.createElement('div');
-            rowEl.className = 'plexisum-a11y-row';
-            rowEl.setAttribute('role', 'row');
-            rowEl.setAttribute('aria-rowindex', String(row + 1));
-            rowEl.style.height = `${view.rowHeight}px`;
-            const header = document.createElement('div');
-            header.className = 'plexisum-a11y-rowheader';
-            header.setAttribute('role', 'rowheader');
-            header.setAttribute('aria-rowindex', String(row + 1));
-            header.textContent = String(row + 1);
-            rowEl.appendChild(header);
-            for (let column = 0; column < columnCount; column += 1) {
-                const cell = document.createElement('div');
-                cell.className = 'plexisum-a11y-cell';
-                cell.setAttribute('role', 'gridcell');
-                cell.setAttribute('aria-rowindex', String(row + 1));
-                cell.setAttribute('aria-colindex', String(column + 1));
-                const selected = row >= Math.min(range.startRow, range.endRow)
-                    && row <= Math.max(range.startRow, range.endRow)
-                    && column >= Math.min(range.startColumn, range.endColumn)
-                    && column <= Math.max(range.startColumn, range.endColumn);
-                cell.setAttribute('aria-selected', selected ? 'true' : 'false');
-                const cellData = state.cells.get(api.cellKey(row, column));
-                const value = cellData?.value_type === 'formula'
-                    ? (cellData.computed ?? cellData.formula ?? '')
-                    : (cellData?.value ?? '');
-                cell.setAttribute('aria-label', `${columnLabel(column)}${row + 1}${value == null || value === '' ? '' : ` ${String(value)}`}`);
-                rowEl.appendChild(cell);
+        const shape = `${columnCount}:${range.startRow}:${range.startColumn}:${range.endRow}:${range.endColumn}:${view.rowHeight}`;
+        if (force || shape !== virtualRowShape || !host.firstChild) {
+            virtualRowShape = shape;
+            virtualRowEls.clear();
+            host.innerHTML = '';
+            for (let row = view.startRow; row <= view.endRow; row += 1) {
+                const rowEl = buildVirtualRow(row, columnCount, range, view.rowHeight);
+                virtualRowEls.set(row, rowEl);
+                host.appendChild(rowEl);
             }
-            host.appendChild(rowEl);
+            return host;
+        }
+
+        // Scroll-only change: keep the rows that are still inside the window
+        // and only create the ones entering it. Walk bottom-up so a new row is
+        // inserted before its already-rendered successor and the slice keeps
+        // its row order without re-appending the kept rows.
+        for (const [row, rowEl] of virtualRowEls) {
+            if (row < view.startRow || row > view.endRow) {
+                rowEl.remove();
+                virtualRowEls.delete(row);
+            } else {
+                refreshVirtualRowLabels(rowEl, row, columnCount);
+            }
+        }
+        let nextRowEl = null;
+        for (let row = view.endRow; row >= view.startRow; row -= 1) {
+            let rowEl = virtualRowEls.get(row);
+            if (!rowEl) {
+                rowEl = buildVirtualRow(row, columnCount, range, view.rowHeight);
+                virtualRowEls.set(row, rowEl);
+                if (nextRowEl) host.insertBefore(rowEl, nextRowEl);
+                else host.appendChild(rowEl);
+            }
+            nextRowEl = rowEl;
         }
         return host;
     }
