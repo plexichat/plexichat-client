@@ -152,6 +152,20 @@
             const fragment = document.createDocumentFragment();
             fragment.appendChild(this._makeSpacer('top', window.padTop, window.estimate));
 
+            // Scroll-driven swaps can reuse the rows that stay inside the
+            // window: shifting the slice by one row used to rebuild every
+            // mounted row even though all but one were unchanged. A reused row
+            // keeps its exact node, listeners and media state. Repaints do not
+            // opt in (they may have changed message content in place).
+            const reusable = options.reuseNodes === true && list ? new Map() : null;
+            if (reusable) {
+                list.querySelectorAll('.message').forEach((node) => {
+                    const id = node.dataset ? node.dataset.messageId : null;
+                    if (id != null && id !== '') reusable.set(String(id), node);
+                });
+            }
+            let reused = 0;
+
             const lastReadIndex = Number(options.lastReadIndex) >= 0 ? Number(options.lastReadIndex) : -1;
             let dividerInserted = false;
             for (let i = window.startIndex; i < window.endIndex; i += 1) {
@@ -164,7 +178,17 @@
                     fragment.appendChild(divider);
                     dividerInserted = true;
                 }
-                const el = createElement(all[i], all, i, options.handlers);
+                let el = null;
+                if (reusable) {
+                    const message = all[i];
+                    const key = message && message.id != null ? String(message.id) : '';
+                    if (key && reusable.has(key)) {
+                        el = reusable.get(key);
+                        reusable.delete(key);
+                        reused += 1;
+                    }
+                }
+                if (!el) el = createElement(all[i], all, i, options.handlers);
                 if (el) fragment.appendChild(el);
             }
             fragment.appendChild(this._makeSpacer('bottom', window.padBottom, window.estimate));
@@ -181,7 +205,7 @@
                 window,
                 channelId: options.channelId,
             };
-            return Object.assign({}, window, { scrollRestored: priorScroll });
+            return Object.assign({}, window, { scrollRestored: priorScroll, reused });
         },
 
         /**
@@ -212,7 +236,7 @@
                 context.messages,
                 context.createElement,
                 viewport,
-                context.options,
+                Object.assign({}, context.options, { reuseNodes: true }),
             );
             return Object.assign({ changed: true }, result);
         },
