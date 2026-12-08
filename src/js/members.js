@@ -1092,9 +1092,14 @@ async function banMember(userId) {
     // As in kickMember: null means the reason prompt was cancelled, so abort
     // instead of collapsing it into a reason-less ban.
     if (reason === null) return;
-    const deleteDays = confirm('Delete messages from the last 7 days?') ? 7 : 0;
-    
-    const result = await PlexiAPI.banMember(AppState.currentServer.id, userId, reason || null, deleteDays);
+    // Confirm the ban itself. This prompt used to ask whether to delete the
+    // last 7 days of messages, but the server rejects a non-zero
+    // delete_message_days (message purge on ban is not supported), so
+    // answering Yes made the ban fail outright while Cancel still banned.
+    // Cancel here aborts, as a confirmation's Cancel should.
+    if (!confirm('Ban this member from the server? Their messages will be kept.')) return;
+
+    const result = await PlexiAPI.banMember(AppState.currentServer.id, userId, reason || null, 0);
     if (result.error) {
         let errorMsg = result.error.message;
         if (result.error.code === 403) errorMsg = 'You do not have permission to ban members';
