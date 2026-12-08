@@ -584,17 +584,44 @@
         top: 0;
         right: 0;
         bottom: 0;
-        z-index: var(--z-drawer, 100);
+
+        /* This fixed drawer sits outside .main-content, so it competes at the
+           root with the app chrome. It used `var(--z-drawer, 100)` -- a token
+           that does not exist in the design system -- so the fallback 100 put
+           it under the sticky top bar / mobile sidebars (--z-sticky 200,
+           --z-sidebar 300) and the bottom nav (--z-nav 400): the pane header,
+           its close button and the last artifact rows were covered. Use the
+           same drawer tier as the thread panels. */
+        z-index: var(--z-sidebar);
         width: 88vw;
         max-width: 360px;
         box-shadow: var(--shadow-elevated);
+    }
+
+    /* The bottom nav stays above the drawer (--z-nav 400 > --z-sidebar 300),
+       so reserve its height plus the safe areas exactly as the thread panels
+       do; the drawer covers the top bar and owns the top inset. */
+    body.mobile-layout .artifacts-pane {
+        padding-top: var(--safe-area-top);
+        padding-bottom: calc(var(--mobile-nav-height) + var(--safe-area-bottom));
+    }
+
+    /* While the keyboard is open mobile.js hides the bottom nav, so drop its
+       reserved space and let the drawer reclaim it. */
+    body.mobile-layout.keyboard-visible .artifacts-pane {
+        padding-bottom: 0;
     }
 }
 
 /* ==================== Create Menu ==================== */
 .artifacts-create-menu {
     position: fixed;
-    z-index: var(--z-dropdown, 400);
+
+    /* Anchored popup owned by the drawer: it must clear the drawer's own
+       tier (--z-sidebar) as well as the rest of the app chrome, so it uses
+       the shared menu tier like the context menu, emoji picker and voice
+       menu. At --z-dropdown (100) the raised drawer would bury it. */
+    z-index: var(--z-context-menu);
     min-width: 200px;
 
     /* JS right-anchors this fixed menu to the "+" button via
