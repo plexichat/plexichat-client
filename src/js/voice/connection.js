@@ -473,6 +473,17 @@ _ensurePeerConnection(peerUserId) {
         pc.onconnectionstatechange = () => {
             const state = pc.connectionState;
             console.log('Voice peer connection state:', peerId, state);
+            if (state === 'connected') {
+                // The retry budget is per outage, not per call. Without this
+                // reset a peer that recovered three times over a long call was
+                // removed for good on the fourth blip ("Max reconnect attempts
+                // reached") even though every earlier reconnect had worked.
+                // Only the live connection may clear it: a stale handler from
+                // a replaced pc must not wipe the new one's attempts.
+                if (this.peerConnections.get(peerId) === pc) {
+                    this._peerReconnectAttempts.delete(peerId);
+                }
+            }
             if (state === 'failed' || state === 'disconnected') {
                 this._updateVoiceParticipants();
                 this._attemptReconnect();
