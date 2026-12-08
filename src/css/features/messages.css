@@ -649,6 +649,12 @@ body.compact-mode .message-avatar {
 
 
 .reply-preview {
+  /* Flex child of .message-reply-ref beside the fixed-size .reply-icon.
+     `white-space: nowrap` makes its automatic minimum size the whole
+     unbroken excerpt, so without `min-width: 0` the ellipsis below was a
+     dead declaration and a long quoted body overflowed the message column
+     (same treatment as .reply-author). */
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
