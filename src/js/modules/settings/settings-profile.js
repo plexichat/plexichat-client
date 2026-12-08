@@ -317,10 +317,13 @@ async function handleStatusSubmit(e) {
     const customStatusExpiry = document.getElementById('custom-status-expiry')?.value || null;
     const status = document.getElementById('presence-status')?.value || 'online';
 
+    // A missing input is null ("leave unchanged"); an empty input is ''
+    // ("clear"). Collapsing both to null made clearing a custom status a
+    // no-op on the server.
     const result = await PlexiAPI.updatePresence(
         status,
-        customStatus || null,
-        customEmoji || null,
+        customStatus ?? null,
+        customEmoji ?? null,
         customStatusExpiry
     );
 
@@ -343,8 +346,8 @@ async function handleStatusSubmit(e) {
     if (typeof WebSocketManager !== 'undefined' && WebSocketManager.isConnected?.()) {
         WebSocketManager.updatePresence(
             status,
-            customStatus || null,
-            customEmoji || null,
+            customStatus ?? null,
+            customEmoji ?? null,
             customStatusExpiry
         );
     }
