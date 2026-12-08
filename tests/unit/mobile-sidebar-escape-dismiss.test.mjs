@@ -60,7 +60,8 @@ test('Escape closes open sidebars when no sheet is open', () => {
     const block = escapeHandlerBlock();
     assert.match(block, /isChannelSidebarOpen\(\)/, 'channel sidebar state is checked');
     assert.match(block, /isMembersSidebarOpen\(\)/, 'members sidebar state is checked');
-    assert.match(block, /this\.closeAllSidebars\(\);/, 'open sidebars close via closeAllSidebars');
+    assert.match(block, /this\.closeAllSidebars\(\{ restoreFocus: true \}\);/,
+        'open sidebars close via closeAllSidebars and hand focus back');
 });
 
 test('Escape is left to an open modal dialog', () => {

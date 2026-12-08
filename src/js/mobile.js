@@ -28,6 +28,7 @@ var MobileManager = window.MobileManager || {
     _stateListenersBound: false,
     _resizeListenerBound: false,
     _escapeDismissBound: false,
+    _sidebarOpener: null,
 
     /**
      * Initialize mobile detection and handlers
@@ -441,7 +442,7 @@ var MobileManager = window.MobileManager || {
         overlay.dataset.overlayBound = 'true';
 
         overlay.addEventListener('click', () => {
-            this.closeAllSidebars();
+            this.closeAllSidebars({ restoreFocus: true });
         });
     },
 
@@ -471,7 +472,7 @@ var MobileManager = window.MobileManager || {
 
             if (this.isChannelSidebarOpen() || this.isMembersSidebarOpen()
                 || document.querySelector('.server-sidebar')?.classList.contains('open')) {
-                this.closeAllSidebars();
+                this.closeAllSidebars({ restoreFocus: true });
             }
         });
     },
@@ -668,6 +669,7 @@ var MobileManager = window.MobileManager || {
      */
     focusSidebarOnOpen(sidebar) {
         if (!sidebar) return;
+        this.rememberSidebarOpener(sidebar);
         const selector = [
             'a[href]',
             'button:not([disabled])',
@@ -690,13 +692,45 @@ var MobileManager = window.MobileManager || {
     },
 
     /**
+     * Remember what had focus before a panel took it. Closed sidebars are only
+     * translated off-screen (no display:none or inert), so a control left
+     * focused inside one keeps receiving Tab presses while it is invisible.
+     * Dismissal hands focus back to this element.
+     */
+    rememberSidebarOpener(sidebar) {
+        const active = document.activeElement;
+        const inPanel = active?.closest?.('.server-sidebar, .channel-sidebar, .members-sidebar');
+        if (active && active !== document.body && !inPanel && typeof active.focus === 'function') {
+            this._sidebarOpener = active;
+            return;
+        }
+        // Opened by swipe or a re-render: fall back to the panel's trigger.
+        this._sidebarOpener = sidebar?.classList.contains('members-sidebar')
+            ? document.getElementById('mobile-members-btn')
+            : document.getElementById('mobile-menu-btn');
+    },
+
+    /**
+     * Return focus to the control that opened the dismissed panel, falling
+     * back to the hamburger when that opener is gone (e.g. nav re-render).
+     */
+    restoreSidebarFocus() {
+        const opener = this._sidebarOpener;
+        this._sidebarOpener = null;
+        const target = opener && opener.isConnected !== false
+            ? opener
+            : document.getElementById('mobile-menu-btn');
+        if (target && typeof target.focus === 'function') target.focus();
+    },
+
+    /**
      * Toggle channel sidebar - on mobile this opens as a near-full-screen overlay
      */
     toggleChannelSidebar() {
         const channelSidebar = document.querySelector('.channel-sidebar');
 
         if (channelSidebar?.classList.contains('open')) {
-            this.closeAllSidebars();
+            this.closeAllSidebars({ restoreFocus: true });
         } else {
             this.openChannelSidebar();
         }
@@ -726,16 +760,13 @@ var MobileManager = window.MobileManager || {
      */
     toggleMembersSidebar() {
         const membersSidebar = document.querySelector('.members-sidebar');
-        const overlay = document.querySelector('.mobile-overlay');
 
         if (membersSidebar?.classList.contains('open')) {
-            membersSidebar?.classList.remove('open');
-            overlay?.classList.remove('active');
-            document.body.classList.remove('sidebar-open');
-            this.setMembersButtonState(false);
+            this.closeAllSidebars({ restoreFocus: true });
         } else {
             this.closeAllSidebars();
             membersSidebar?.classList.add('open');
+            const overlay = document.querySelector('.mobile-overlay');
             overlay?.classList.add('active');
             document.body.classList.add('sidebar-open');
             this.setMembersButtonState(true);
@@ -793,14 +824,17 @@ var MobileManager = window.MobileManager || {
     },
 
     /**
-     * Close all sidebars
+     * Close all sidebars. Dismissal paths (Escape, overlay tap, re-tapping the
+     * trigger) pass restoreFocus so focus does not stay in the off-screen
+     * panel; selection-driven closes leave focus where the app puts it next.
      */
-    closeAllSidebars() {
+    closeAllSidebars({ restoreFocus = false } = {}) {
         document.querySelector('.server-sidebar')?.classList.remove('open');
         document.querySelector('.channel-sidebar')?.classList.remove('open');
         document.querySelector('.members-sidebar')?.classList.remove('open');
         document.querySelector('.mobile-overlay')?.classList.remove('active');
         document.body.classList.remove('sidebar-open');
+        if (restoreFocus) this.restoreSidebarFocus();
         this.setMembersButtonState(false);
         this.setMenuButtonState(false);
     },
