@@ -183,9 +183,15 @@ export function setupNavigation() {
 
     const applyHash = () => {
         const hashSection = sectionFromHash();
-        if (!hashSection || !activateSection(hashSection)) {
-            activateSection(navLinks[0].dataset.section);
-        }
+        if (hashSection && activateSection(hashSection)) return;
+        // Back/Forward can land on the hash-less entry that opened settings.
+        // That entry carries no section in the URL, but history.state names
+        // the section it was showing (seeded by navigation-state.js), so
+        // restore it instead of snapping to the first tab.
+        const state = window.history && window.history.state;
+        const stateSection = state && typeof state === 'object' ? state.settingsSection : '';
+        if (!hashSection && stateSection && activateSection(stateSection)) return;
+        activateSection(navLinks[0].dataset.section);
     };
 
     if (!hashNavigationBound) {
