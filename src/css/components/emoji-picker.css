@@ -248,6 +248,20 @@
     text-align: center;
 }
 
+/* The transient loading placeholder is a direct grid child too:
+   EmojiPicker._renderPicker() mounts renderMenuLoading() inside the Server
+   category's 8-column .emoji-category-grid, and StickerPicker._renderPicker()
+   mounts it straight into #sticker-grid.emoji-grid (also 8 columns). Like the
+   .emoji-empty state above it had no span rule, so `.pcx-menu-loading`
+   (width: 100%; min-width: 0) was confined to a single ~36px track: the 28px
+   spinner plus a message wrapped into a tall one-character-wide strip while
+   the picker loaded. Span the full row so the loading state keeps the panel's
+   normal width; the bar's own padding/flex layout is untouched. */
+.emoji-grid > .pcx-menu-loading,
+.emoji-category-grid > .pcx-menu-loading {
+    grid-column: 1 / -1;
+}
+
 /* ==================== Custom Emoji ==================== */
 .custom-emoji {
     width: 28px;
