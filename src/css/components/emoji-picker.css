@@ -131,6 +131,17 @@
     box-shadow: var(--focus-ring);
 }
 
+/* Keep the selected-tab cue while the tab has keyboard focus. `.active` and
+   `:focus-visible` both set `box-shadow` at the same specificity (0,2,0), and
+   the focus rule above comes later, so focusing the selected tab - the roving
+   tab stop, focused on open and after every arrow-key switch - replaced its
+   inset bottom bar with the ring and the non-colour selection cue vanished
+   exactly for keyboard users. Compose both: the outward focus-ring layers and
+   the inside bottom bar do not overlap. */
+.emoji-tab.active:focus-visible {
+    box-shadow: var(--focus-ring), inset 0 -2px 0 currentcolor;
+}
+
 /* ==================== Emoji Grid ==================== */
 #emoji-grid {
     max-height: 300px;
