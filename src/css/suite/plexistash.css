@@ -1600,6 +1600,76 @@
     border-color: var(--accent);
 }
 
+/* ── floating upload queue ───────────────────────────────────────────────── */
+
+/* upload.js builds the upload-queue overlay at runtime (`ensureQueuePanel()`)
+   and appends it to <body>, documenting it as a floating panel in the
+   bottom-right above toasts. None of its four classes had a rule anywhere in
+   the committed cascade, so the panel rendered in normal flow after the
+   100dvh app shell: off-screen, with no surface, no viewport cap and no
+   scroll region, leaving the per-row progress / error / cancel / retry
+   controls unreachable once the list grew. Pin it over the viewport, give it
+   the elevated surface used by sibling overlays, and let only the row list
+   scroll. Tokens only; the row grid and progress-bar rules below are
+   untouched. */
+.plexistash-upload-queue {
+    position: fixed;
+    right: var(--space-5);
+    bottom: var(--space-5);
+    z-index: calc(var(--z-toast) + 1);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    width: min(360px, calc(100vw - 2 * var(--space-5)));
+    max-height: min(50dvh, 420px);
+    padding: var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-elevated);
+    box-shadow: var(--shadow-menu);
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+    overflow: hidden;
+}
+
+.plexistash-upload-queue-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.plexistash-upload-queue-head > strong {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.plexistash-upload-queue-count {
+    flex: 0 0 auto;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+}
+
+.plexistash-upload-queue-close {
+    flex: 0 0 auto;
+}
+
+.plexistash-upload-queue-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    list-style: none;
+}
+
 .plexistash-upload-row {
     display: grid;
     grid-template-columns: 18px 1fr auto auto;
