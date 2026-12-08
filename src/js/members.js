@@ -120,18 +120,42 @@ let membersLoadGeneration = 0;
 // a switch cannot show another server's error panel or reuse its Retry.
 const memberLoadFailed = new Set();
 
+// Roster loads currently in flight, per server id, holding the newest
+// generation for that server. #members-list is one shared element and a server
+// switch never cleared it, so while the new server's roster was loading the
+// sidebar kept showing the previous server's members under the new server's
+// header. renderMembersList() reads this map to paint an explicit loading state
+// (or the cached roster, when there is one) instead of stale rows.
+const memberLoadsInFlight = new Map();
+
 async function loadMembers(serverId) {
     const generation = ++membersLoadGeneration;
     const key = String(serverId);
     const isCurrent = () =>
         generation === membersLoadGeneration &&
         key === String(AppState.currentServer?.id);
+    // Only the newest load for this server owns the loading entry; a
+    // superseded one must not clear it out from under its successor.
+    const settle = () => {
+        if (memberLoadsInFlight.get(key) === generation) memberLoadsInFlight.delete(key);
+    };
     const list = document.getElementById('members-list');
     memberLoadFailed.delete(key);
+    memberLoadsInFlight.set(key, generation);
     list?.setAttribute?.('aria-busy', 'true');
+    // Paint this server's state immediately: its cached roster when there is
+    // one, otherwise a loading message. Without this the shared sidebar kept
+    // the previous server's rows until the request resolved.
+    if (isCurrent()) renderMembersList(serverId);
 
-    // Load roles first for proper member display
-    await loadRolesForMembers(serverId);
+    // Load roles first for proper member display. A failed role load only
+    // costs role colours/grouping; it must not abort the roster load (and
+    // leave the in-flight entry behind).
+    try {
+        await loadRolesForMembers(serverId);
+    } catch {
+        // Continue with whatever roles are already cached.
+    }
     
     // Try to load via WebSocket if connected (faster, handles presence better)
     if (WebSocketManager.isConnected()) {
@@ -142,10 +166,22 @@ async function loadMembers(serverId) {
         // We don't return here - we'll still trigger REST fallback if WS fails or is slow
     }
     
-    const result = await PlexiAPI.getServerMembers(serverId);
-    if (!isCurrent()) return;
+    // A network failure rejects instead of resolving with {error}. Treat it as
+    // a failed load so the loading state settles into the retry panel instead
+    // of staying on screen forever.
+    let result;
+    try {
+        result = await PlexiAPI.getServerMembers(serverId);
+    } catch (error) {
+        result = { error: { message: error?.message || 'Network error' } };
+    }
+    if (!isCurrent()) {
+        settle();
+        return;
+    }
     if (list) list.removeAttribute('aria-busy');
     if (result.error) {
+        settle();
         // If we already have members from WS, don't show an error: that roster
         // is real data. Otherwise flag the failure so renderMembersList offers
         // a retry instead of the misleading "no members in this server" state.
@@ -211,10 +247,14 @@ async function loadMembers(serverId) {
     // switch, and writing after an account switch would leak the old account's
     // data back into a freshly cleared AppState.
     if (generation !== membersLoadGeneration ||
-        String(serverId) !== String(AppState.currentServer?.id)) return;
+        String(serverId) !== String(AppState.currentServer?.id)) {
+        settle();
+        return;
+    }
 
     AppState.members[serverId] = members;
     memberLoadFailed.delete(key);
+    settle();
     list?.removeAttribute?.('aria-busy');
     renderMembersList(serverId);
 
@@ -337,6 +377,10 @@ function renderMembersList(serverId) {
     const key = String(serverId);
     const failed = memberLoadFailed.has(key);
     const hasMembers = Array.isArray(AppState.members[serverId]) && AppState.members[serverId].length > 0;
+    // While the newest load for this server is in flight, an empty cached
+    // roster means "loading", not "no members": the shared sidebar must not
+    // keep the previous server's rows or claim this server is empty.
+    const loading = !hasMembers && memberLoadsInFlight.has(key);
     // Include the failure flag in the render key: an error -> roster/retry
     // transition cannot be mistaken for an unchanged empty roster.
     const renderKey = JSON.stringify([failed, key]);
@@ -470,7 +514,9 @@ function renderMembersList(serverId) {
     // never leave another roster's message behind.
     if (rows.length === 0) {
         window.BoundedList.dispose(list);
-        list.innerHTML = '<div class="empty-state" role="status" aria-live="polite" aria-atomic="true">No members in this server yet.</div>';
+        list.innerHTML = loading
+            ? '<div class="empty-state member-list-loading" role="status" aria-live="polite" aria-atomic="true">Loading members…</div>'
+            : '<div class="empty-state" role="status" aria-live="polite" aria-atomic="true">No members in this server yet.</div>';
     } else {
         const viewportContainer = list.closest('.members-sidebar') || list;
         window.BoundedList.render(list, rows, {
