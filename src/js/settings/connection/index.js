@@ -43,7 +43,9 @@ export function loadServerConfig() {
     const cfg = window.PLEXICHAT_CONFIG || {};
     const configuredUrl = (cfg.serverUrl || '').trim();
     const hideField = cfg.hideServerField === true;
-    const savedAddress = readLocalSetting('plexichat-server-address');
+    const savedAddress =
+        readLocalSetting('plexichat_server_url') ||
+        readLocalSetting('plexichat-server-address');
     const currentApiUrl = window.PLEXICHAT_API_URL || 'http://localhost:8000';
 
     serverAddressInput.placeholder = currentApiUrl.replace('/api/v1', '');
@@ -105,10 +107,12 @@ export function setupServerConfigForm() {
                 }
             }
 
-            writeLocalSetting('plexichat-server-address', address);
+            writeLocalSetting('plexichat_server_url', address);
+            removeLocalSetting('plexichat-server-address');
             window.showToast('Server address saved. Reconnecting...', 'success');
             setTimeout(() => window.location.reload(), 1000);
         } else {
+            removeLocalSetting('plexichat_server_url');
             removeLocalSetting('plexichat-server-address');
             window.showToast('Server address cleared.', 'success');
         }
