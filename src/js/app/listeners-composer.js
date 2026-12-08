@@ -294,10 +294,17 @@ export function setupComposerListeners() {
   }
 
   window.syncSlowmodeFields = () => {
-    slowmodeCustom?.classList.toggle(
-      "hidden",
-      slowmodeSelect?.value !== SLOWMODE_CUSTOM,
-    );
+    const isCustom = slowmodeSelect?.value === SLOWMODE_CUSTOM;
+    // The whole slowmode group is hidden for voice/stage channels. A control
+    // hidden with CSS is still a candidate for native constraint validation:
+    // an out-of-range value left in this input silently blocked the form from
+    // submitting, with no visible control to explain why. Disable it whenever
+    // it is not shown -- disabled controls are barred from validation -- and
+    // keep its value for when Custom is selected again.
+    const slowmodeShown =
+      !slowmodeSelect?.closest(".form-group")?.classList.contains("hidden");
+    slowmodeCustom?.classList.toggle("hidden", !isCustom || !slowmodeShown);
+    if (slowmodeCustom) slowmodeCustom.disabled = !isCustom || !slowmodeShown;
   };
   slowmodeSelect?.addEventListener("change", window.syncSlowmodeFields);
 
@@ -342,7 +349,17 @@ export function setupComposerListeners() {
         return;
       }
 
-      const slowmodeValidation = validateSlowmode(rawSlowmode);
+      // Reconcile the custom-input state with the select before validating:
+      // a programmatic value change (or a leftover hidden value) must not
+      // leave the wrong control enabled/disabled.
+      window.syncSlowmodeFields?.();
+      // Slowmode only applies to text-like channels; the field is hidden for
+      // voice/stage, so validating (or flagging) it there would produce an
+      // invisible error on a control the user cannot see or fix.
+      const slowmodeApplies = TEXTUAL_CHANNEL_TYPES.has(type);
+      const slowmodeValidation = slowmodeApplies
+        ? validateSlowmode(rawSlowmode)
+        : { ok: true, value: SLOWMODE_DEFAULT, error: "" };
       if (!slowmodeValidation.ok) {
         const slowmodeFieldId =
           slowmodePreset === SLOWMODE_CUSTOM
@@ -365,7 +382,9 @@ export function setupComposerListeners() {
           result = await window.updateChannel(editId, {
             name,
             topic: topic || null,
-            slowmode_seconds: slowmode,
+            // Hidden slowmode belongs to voice/stage: omitting it keeps the
+            // stored value instead of overwriting it with a hidden field.
+            ...(slowmodeApplies ? { slowmode_seconds: slowmode } : {}),
             read_receipts_enabled: receiptsEnabled,
           });
         } else {
@@ -413,6 +432,9 @@ export function setupComposerListeners() {
 
     topicGroup?.classList.toggle("hidden", selectedType === "voice");
     slowmodeGroup?.classList.toggle("hidden", !isTextual);
+    // Keep the slowmode controls' disabled state in step with the group:
+    // a CSS-hidden number input still blocks native validation.
+    window.syncSlowmodeFields?.();
     if (receiptsGroup) {
       if (isTextual) {
         receiptsGroup.classList.remove("hidden");
