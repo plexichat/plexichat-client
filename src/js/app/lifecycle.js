@@ -37,11 +37,19 @@ export async function handleInitialRoute() {
   const initialRoute = window.PLEXICHAT_INITIAL_ROUTE || {};
   const path = initialRoute.path || window.location.pathname;
   const route = { ...initialRoute };
-  const serverChannelMatch = path.match(/^\/app\/servers\/([^/]+)\/channels\/([^/]+)/);
+  // The channel segment is optional: selectServer() pushes a server-only URL
+  // (/app/servers/<id>) whenever a server is opened without a channel, so a
+  // reload or shared link to that URL must still land on the server instead of
+  // falling through to the last-chat restore.
+  const serverChannelMatch = path.match(/^\/app\/servers\/([^/]+)(?:\/channels\/([^/]+))?/);
   const dmMatch = path.match(/^\/app\/dms\/([^/]+)/);
   if (serverChannelMatch) {
     route.server_id ||= decodeRoutePart(serverChannelMatch[1]);
-    route.channel_id ||= decodeRoutePart(serverChannelMatch[2]);
+    // decodeURIComponent(undefined) would yield the literal "undefined", so
+    // only decode a channel segment that is actually present.
+    if (serverChannelMatch[2]) {
+      route.channel_id ||= decodeRoutePart(serverChannelMatch[2]);
+    }
   } else if (dmMatch) {
     route.channel_id ||= decodeRoutePart(dmMatch[1]);
   }
