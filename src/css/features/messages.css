@@ -1341,11 +1341,17 @@ body.compact-mode .message-avatar {
   box-shadow: 0 4px 15px rgb(0, 0, 0, 0.15);
 }
 
+/* Poll question and option labels are user-controlled text. A single
+   unbroken token (URL, hash, base64) kept its min-content width: in the flex
+   `.poll-option-header` it widened `.message-poll` past the message column
+   and was unreachable at ~320px (WCAG 1.4.10). Let the text shrink and break
+   long tokens; word-spaced text is laid out exactly as before. */
 .poll-question {
   font-weight: 600;
   font-size: var(--text-base);
   margin-bottom: 6px;
   color: var(--text-primary);
+  overflow-wrap: anywhere;
 }
 
 .poll-meta {
@@ -1404,6 +1410,7 @@ body.compact-mode .message-avatar {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   margin-bottom: 8px;
   position: relative;
   z-index: 2;
@@ -1412,12 +1419,15 @@ body.compact-mode .message-avatar {
 .poll-option-text {
   font-size: var(--text-sm);
   font-weight: 500;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .poll-option-count {
   font-size: var(--text-xs);
   color: var(--text-muted);
   font-weight: 600;
+  flex: 0 0 auto;
 }
 
 .poll-bar {
