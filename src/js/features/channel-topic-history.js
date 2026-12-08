@@ -228,10 +228,23 @@ async function refresh() {
     if (!activeChannel) return;
     loadError = null;
     renderLoading();
-    const result = await globalThis.PlexiAPI?.getChannelTopicHistory?.(
-        activeChannel.id,
-        READ_LIMIT,
-    );
+    let result;
+    try {
+        result = await globalThis.PlexiAPI?.getChannelTopicHistory?.(
+            activeChannel.id,
+            READ_LIMIT,
+        );
+    } catch (err) {
+        // request() rejects on a transport failure (it only resolves {error}
+        // for an HTTP response). Without this catch the rejection escaped
+        // refresh() and the dialog stayed on the loading state with
+        // aria-busy="true" forever -- no error, no retry, and assistive tech
+        // never heard that the load had failed.
+        entries = [];
+        loadError = `Failed to load topic history: ${err?.message || 'Unknown error'}`;
+        render();
+        return;
+    }
     if (result?.error) {
         entries = [];
         loadError =
