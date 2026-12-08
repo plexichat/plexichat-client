@@ -292,7 +292,15 @@ async function loadServerInvites(serverId) {
             // A revoke/delete is destructive and irreversible: require an
             // explicit confirmation before touching the invite at all.
             if (!window.confirm('Delete this invite? The link will stop working immediately.')) return;
-            
+
+            // The row is removed on success, so a keyboard user's focus would
+            // fall to <body> and they would have to tab back into the settings
+            // modal to revoke the next invite. Remember that the action was
+            // keyboard-started, and the row slot, so focus can be handed to
+            // the button that slides into it (same contract as the bots list).
+            const startedFromKeyboard = document.activeElement === btn;
+            const slot = [...list.querySelectorAll('.delete-invite-btn')].indexOf(btn);
+
             // Disable button and show loading state
             btn.disabled = true;
             btn.innerHTML = window.renderSpinner('xs') + ' Deleting...';
@@ -303,6 +311,14 @@ async function loadServerInvites(serverId) {
                 window.showToast('Failed to delete invite' + reason, 'error');
                 btn.disabled = false;
                 btn.textContent = 'Delete';
+                // Disabling the button dropped focus; return it to the
+                // retryable control unless the user moved somewhere else.
+                if (startedFromKeyboard
+                    && (document.activeElement === btn
+                        || document.activeElement === document.body
+                        || !document.activeElement)) {
+                    btn.focus();
+                }
             } else {
                 // Reflect the new state immediately: mark it revoked before
                 // dropping the row so no stale "active" state survives.
@@ -320,6 +336,23 @@ async function loadServerInvites(serverId) {
                 // Check if list is now empty
                 if (list.querySelectorAll('.invite-item').length === 0) {
                     list.innerHTML = '<div class="empty-state">No active invites</div>';
+                }
+                // Reclaim focus only when nothing else took it meanwhile:
+                // never steal it from where the user moved on purpose.
+                const focusLost = !document.activeElement
+                    || document.activeElement === document.body
+                    || !document.contains(document.activeElement);
+                if (startedFromKeyboard && focusLost) {
+                    const remaining = [...list.querySelectorAll('.delete-invite-btn')];
+                    const next = remaining[Math.min(Math.max(slot, 0), remaining.length - 1)];
+                    if (next) {
+                        next.focus();
+                    } else {
+                        // No row left to host focus: keep a stop on the list
+                        // so a keyboard user is not dumped on <body>.
+                        if (!list.hasAttribute('tabindex')) list.setAttribute('tabindex', '-1');
+                        list.focus();
+                    }
                 }
             }
         });
