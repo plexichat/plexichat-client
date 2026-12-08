@@ -352,7 +352,15 @@ textarea:read-only {
     border-radius: 50%;
     top: 2px;
     left: 3px;
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+
+    /* WCAG 1.4.11: the thumb is the switch's only on/off cue, but white sits
+       at ~1.23:1 on the light unchecked track (--bg-tertiary) and 1.8-2.5:1
+       on the checked --accent fill in eight of nine themes, so the knob and
+       its position vanished. Ring it with the accent-contrast ink: 5.9-11.6:1
+       against --accent and 17:1 against the light track, so at least one of
+       the two edges always clears 3:1. forced-colors strips the shadow but
+       redraws the thumb as CanvasText further down. */
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.25), 0 0 0 1px var(--color-primary-contrast);
 
     /* Slide with a compositor-only transform. Animating `left` forced a
        layout pass on every frame for every visible settings toggle. */
