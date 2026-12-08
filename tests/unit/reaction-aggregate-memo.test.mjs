@@ -19,6 +19,7 @@ import {
     getReactionSignature,
     invalidateReactionAggregate,
     reactionAggregateCacheSize,
+    reactionAggregateComputes,
     clearReactionAggregateCache,
 } from '../../src/js/modules/messages/reaction-aggregate.js';
 
@@ -84,11 +85,55 @@ test('the memo is bounded and evicts oldest-first', () => {
 });
 
 test('invalidating with no id clears the whole cache', () => {
-    getReactionSignature({ id: 'a', reactions: [] });
-    getReactionSignature({ id: 'b', reactions: [] });
+    getReactionSignature({ id: 'a', reactions: [{ emoji: '👍', count: 1, me: false }] });
+    getReactionSignature({ id: 'b', reactions: [{ emoji: '🎉', count: 2, me: true }] });
     assert.equal(reactionAggregateCacheSize(), 2);
     invalidateReactionAggregate();
     assert.equal(reactionAggregateCacheSize(), 0);
+});
+
+// Rows without reactions are the overwhelming majority of a channel. They used
+// to occupy a memo slot, pay the LRU recency delete/set and get aggregated on
+// every miss, evicting the entries that actually save work. The fast path
+// returns '' before touching the memo.
+test('reaction-less rows do no aggregation and take no memo slots', () => {
+    for (let i = 0; i < REACTION_AGGREGATE_MAX * 2; i += 1) {
+        assert.equal(getReactionSignature({ id: `plain-${i}` }), '');
+        assert.equal(getReactionSignature({ id: `empty-${i}`, reactions: [] }), '');
+    }
+    assert.equal(reactionAggregateComputes.count, 0, 'no reaction array was aggregated');
+    assert.equal(reactionAggregateCacheSize(), 0, 'no slot was spent on an empty signature');
+});
+
+test('a cached reaction row survives a flood of reaction-less rows', () => {
+    const hot = { id: 'hot-mixed', reactions: [{ emoji: '🔥', count: 2, me: true }] };
+    assert.equal(getReactionSignature(hot), '🔥:2:1');
+    assert.equal(reactionAggregateComputes.count, 1);
+
+    for (let i = 0; i < REACTION_AGGREGATE_MAX * 2; i += 1) {
+        getReactionSignature({ id: `plain-${i}`, reactions: [] });
+    }
+
+    assert.equal(reactionAggregateCacheSize(), 1, 'the reaction row is the only cached entry');
+    // A memo hit returns the old value even after an un-invalidated in-place
+    // mutation; a recompute would read 9. This proves the entry survived.
+    hot.reactions[0].count = 9;
+    assert.equal(getReactionSignature(hot), '🔥:2:1', 'hot row was a memo hit');
+    assert.equal(reactionAggregateComputes.count, 1, 'still a single aggregation');
+});
+
+test('a reaction row read repeatedly aggregates exactly once', () => {
+    const message = { id: 'repeat', reactions: [{ emoji: '✅', count: 1, me: false }] };
+    for (let i = 0; i < 50; i += 1) assert.equal(getReactionSignature(message), '✅:1:0');
+    assert.equal(reactionAggregateComputes.count, 1, '50 repaints, one aggregation');
+});
+
+test('emptying a reactions array in place yields the empty signature', () => {
+    const message = { id: 'emptied', reactions: [{ emoji: '👍', count: 3, me: true }] };
+    assert.equal(getReactionSignature(message), '👍:3:1');
+    message.reactions.length = 0;
+    assert.equal(getReactionSignature(message), '', 'no stale chip signature');
+    assert.equal(reactionAggregateComputes.count, 1, 'the empty fast path does not aggregate');
 });
 
 // The pure module is only useful if the render path and every mutation site
