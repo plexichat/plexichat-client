@@ -1032,7 +1032,14 @@ function openServerSettings(server) {
                 
                 const result = await PlexiAPI.createSticker(serverId, name, file);
                 if (result.error) {
-                    window.showToast(`Failed to upload ${file.name}: ${result.error.message}`, 'error');
+                    // Mirror the emoji upload: a toast alone is transient and
+                    // not associated with the picker, so flag the hidden input,
+                    // link + announce the inline error and focus the visible
+                    // button that proxies it.
+                    const message = `Failed to upload ${file.name}: ${result.error.message || 'request failed'}`;
+                    flagFieldError('sticker-upload-input', 'sticker-upload-error', message);
+                    modal.querySelector('#upload-sticker-btn')?.focus();
+                    window.showToast(message, 'error');
                 } else {
                     window.showToast(`Sticker ${name} uploaded!`, 'success');
                 }
