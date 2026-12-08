@@ -482,7 +482,7 @@ function renderServerWebhooksList(serverId, webhooks) {
             : '';
 
         return `
-            <div class="webhook-item" data-webhook-id="${escapeAttribute(String(w.id))}" data-requires-signature="${w.require_signed_deliveries ? '1' : '0'}">
+            <div class="webhook-item" data-webhook-id="${escapeAttribute(String(w.id))}" data-webhook-name="${escapeAttribute(w.name || 'Webhook')}" data-requires-signature="${w.require_signed_deliveries ? '1' : '0'}">
                 ${avatarHtml}
                 <div class="webhook-item-main">
                     <div class="webhook-item-name">${escapeHtml(w.name || 'Webhook')} ${signedBadge}</div>
@@ -538,7 +538,10 @@ function renderServerWebhooksList(serverId, webhooks) {
             const webhookId = item?.dataset.webhookId;
             if (!webhookId) return;
 
-            const currentName = item?.querySelector('.webhook-item-name')?.textContent || '';
+            // Prefill from the stored name, never from .webhook-item-name's
+            // textContent: that node also holds the "Signed" badge, so
+            // accepting the prefill would append the badge to the name.
+            const currentName = item?.dataset.webhookName || '';
             const newName = prompt('Webhook name', currentName);
             if (newName === null) return;
 
