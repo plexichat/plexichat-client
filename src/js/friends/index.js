@@ -236,6 +236,12 @@ function renderFriendsListNow() {
     // Clear the sidebar to prevent duplicates
     list.innerHTML = '';
 
+    // Build the whole strip off-document and insert it once. Appending each
+    // row to the live list invalidates style/layout for every row, so a
+    // capped rebuild of a few hundred rows cost a few hundred mutations;
+    // one fragment append makes that a single mutation regardless of size.
+    const pending = document.createDocumentFragment();
+
     // Ensure Add Friend button exists
     const addFriendBtn = document.createElement('div');
     addFriendBtn.className = 'channel-item add-friend-btn';
@@ -259,7 +265,7 @@ function renderFriendsListNow() {
         addFriendBtn.click();
     });
     addFriendBtn.addEventListener('click', () => window.openModal('add-friend-modal'));
-    list.appendChild(addFriendBtn);
+    pending.appendChild(addFriendBtn);
 
     // Ensure Self Item exists (Personal Notes)
     if (AppState.currentUser) {
@@ -267,7 +273,7 @@ function renderFriendsListNow() {
         if (AppState.currentChannel?.channel_type === 'notes') {
             selfItem.classList.add('active');
         }
-        list.appendChild(selfItem);
+        pending.appendChild(selfItem);
     }
 
     // Structural derivation (self-filter, dedupe, status buckets, blocked
@@ -307,12 +313,12 @@ function renderFriendsListNow() {
                 headerText.setAttribute('aria-label', label);
             }
             header.appendChild(headerText);
-            list.appendChild(header);
+            pending.appendChild(header);
 
             const cap = FRIEND_SECTION_ROW_CAP;
             let shown = Math.min(items.length, cap);
             for (let i = 0; i < shown; i += 1) {
-                list.appendChild(createFn(items[i]));
+                pending.appendChild(createFn(items[i]));
             }
 
             if (shown < items.length) {
@@ -337,7 +343,7 @@ function renderFriendsListNow() {
                         more.remove();
                     }
                 });
-                list.appendChild(more);
+                pending.appendChild(more);
             }
         }
     };
@@ -365,7 +371,7 @@ function renderFriendsListNow() {
         const empty = document.createElement('div');
         empty.className = 'empty-state';
         empty.textContent = 'No pending friend requests. Requests will appear here.';
-        list.appendChild(empty);
+        pending.appendChild(empty);
     }
 
     // Merge active DM conversations (may include non-friends) with friends.
@@ -388,8 +394,10 @@ function renderFriendsListNow() {
         const empty = document.createElement('div');
         empty.className = 'empty-state';
         empty.textContent = 'No blocked users. Blocked users will appear here.';
-        list.appendChild(empty);
+        pending.appendChild(empty);
     }
+
+    list.appendChild(pending);
 }
 
 /**

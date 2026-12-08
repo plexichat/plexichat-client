@@ -147,29 +147,47 @@ export function deriveFriendListModel(relationships, dmChannels, currentUserId) 
     const rels = Array.isArray(relationships) ? relationships : [];
     const channels = Array.isArray(dmChannels) ? dmChannels : [];
 
-    // Drop self, then dedupe by user id (first occurrence wins).
-    const otherRelationships = rels.filter(r => String(r.user_id) !== selfId);
+    // Drop self and dedupe by user id (first occurrence wins), bucketing by
+    // status in the same pass. This used to be a dedupe filter followed by four
+    // independent status filters plus a separate blocked scan: five full walks
+    // of the roster (and five `status` reads per entry) for one grouping.
     const seenUserIds = new Set();
-    const uniqueRelationships = otherRelationships.filter(r => {
+    const uniqueRelationships = [];
+    const pendingIncoming = [];
+    const pendingOutgoing = [];
+    const friends = [];
+    const blocked = [];
+    const friendUserIds = new Set();
+    const hiddenUserIds = new Set();
+    for (const r of rels) {
         const uid = String(r.user_id);
-        if (seenUserIds.has(uid)) return false;
+        if (uid === selfId || seenUserIds.has(uid)) continue;
         seenUserIds.add(uid);
-        return true;
-    });
-
-    // Bucket by status.
-    const pendingIncoming = uniqueRelationships.filter(r => r.status === 'pending_incoming');
-    const pendingOutgoing = uniqueRelationships.filter(r => r.status === 'pending_outgoing');
-    const friends = uniqueRelationships.filter(r => r.status === 'friend');
-    const blocked = uniqueRelationships.filter(r => r.status === 'blocked');
+        uniqueRelationships.push(r);
+        switch (r.status) {
+            case 'pending_incoming':
+                pendingIncoming.push(r);
+                hiddenUserIds.add(uid);
+                break;
+            case 'pending_outgoing':
+                pendingOutgoing.push(r);
+                hiddenUserIds.add(uid);
+                break;
+            case 'friend':
+                friends.push(r);
+                friendUserIds.add(uid);
+                break;
+            case 'blocked':
+                blocked.push(r);
+                break;
+            default:
+                break;
+        }
+    }
 
     // Blocked ids are derived from *all* relationships, not just the deduped
     // ones, so a stale duplicate can never leak into the DM section.
     const blockedIds = getBlockedUserIds(rels);
-    const friendUserIds = new Set(friends.map(f => String(f.user_id)));
-    const hiddenUserIds = new Set(
-        [...pendingIncoming, ...pendingOutgoing].map(r => String(r.user_id)),
-    );
     for (const id of blockedIds) hiddenUserIds.add(id);
 
     const visibleFriends = friends.filter(f => !blockedIds.has(String(f.user_id)));
