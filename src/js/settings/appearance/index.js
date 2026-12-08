@@ -181,6 +181,15 @@ export function setupTheme() {
 
     document.getElementById('compact-mode')?.addEventListener('change', async (e) => {
         const requested = e.target.checked;
+        // Apply locally first, exactly like theme, accent, font size and
+        // layout: the switch flips instantly, so the density and the local
+        // mirror must follow instantly too. Awaiting the debounced cloud
+        // write here kept the old layout (and the old stored value) for a
+        // second or more while the switch already claimed the new one, and a
+        // slow or hanging request left the two out of step indefinitely. The
+        // revert below restores both when the server refuses the value.
+        document.body.classList.toggle('compact-mode', requested);
+        writeLocalSetting('plexichat-compact', requested.toString());
         const outcome = await syncSettingToCloud('compact_mode', requested.toString());
         if (outcome && outcome.ok === false) {
             e.target.checked = !requested;
@@ -189,8 +198,6 @@ export function setupTheme() {
             window.showToast('Failed to update compact mode', 'error');
             return;
         }
-        document.body.classList.toggle('compact-mode', requested);
-        writeLocalSetting('plexichat-compact', requested.toString());
         if (outcome && outcome.unsynced) {
             window.showToast('Compact mode applied on this device but not synced', 'info');
             return;
