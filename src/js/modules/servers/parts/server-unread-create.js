@@ -311,8 +311,24 @@ async function createServer(name, description, template) {
     const templateDef = SERVER_TEMPLATES[template || 'blank'];
     const failedChannels = [];
     if (templateDef && templateDef.channels && templateDef.channels.length > 0) {
+        // The backend seeds every new server with a default #general channel,
+        // and every non-blank template also lists one: creating it again left
+        // the server with two channels of the same name, which mentions and the
+        // sidebar cannot tell apart. Read what the server already has and skip
+        // template entries whose name collides. A failed probe keeps the old
+        // behaviour: attempting the channel is better than silently dropping it.
+        let existingNames = new Set();
+        if (typeof PlexiAPI.getServerChannels === 'function') {
+            const existing = await PlexiAPI.getServerChannels(result.id);
+            if (Array.isArray(existing)) {
+                existingNames = new Set(existing
+                    .map(ch => String(ch?.name || '').trim().toLowerCase())
+                    .filter(Boolean));
+            }
+        }
         window.showToast('Creating channels from template...', 'info');
         for (const ch of templateDef.channels) {
+            if (existingNames.has(String(ch.name).trim().toLowerCase())) continue;
             const channelResult = await PlexiAPI.createChannel(result.id, {
                 name: ch.name,
                 channel_type: ch.channel_type,
