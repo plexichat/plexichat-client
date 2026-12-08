@@ -279,6 +279,25 @@ textarea:read-only {
     }
 }
 
+/* Windows High Contrast / `forced-colors: active`: the reachability dot marks
+   its state only with an author `background` token (muted / success / error),
+   which forced-colors collapses to the system Canvas colour. The ok/err
+   cut-outs above are painted with `--bg-primary`, itself forced to Canvas, so
+   every state rendered as the same plain disc and the indicator vanished.
+   Map each state to the distinct system colours used by the sibling presence
+   indicators and give the dot a CanvasText edge; normal theming and the
+   shape cues stay exactly as authored. */
+@media (forced-colors: active) {
+    .server-status-dot {
+        border: 1px solid CanvasText;
+        background: Canvas;
+    }
+
+    .server-status-dot.checking { background: CanvasText; }
+    .server-status-dot.ok { background: Highlight; }
+    .server-status-dot.err { background: ButtonText; }
+}
+
 
 .server-input-wrapper input {
     flex: 1;
