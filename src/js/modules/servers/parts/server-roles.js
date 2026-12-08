@@ -259,16 +259,23 @@ function createRoleModal() {
         });
 
         const data = {
-            name: document.getElementById('role-name').value.trim(),
             color: document.getElementById('role-color').value,
             hoist: document.getElementById('role-hoist').checked,
             mentionable: document.getElementById('role-mentionable').checked,
             permissions: perms
         };
-        
-        if (!data.name) {
-            showRoleError('Role name is required');
-            return;
+
+        // The default (@everyone) role's name field is disabled because the
+        // name is locked. A disabled field must be left out of the payload:
+        // the server treats any present `name` key on that role as a rename
+        // attempt and rejects the whole update, so echoing the unchanged
+        // value would make colour and permission edits fail too.
+        if (!nameInput.disabled) {
+            data.name = nameInput.value.trim();
+            if (!data.name) {
+                showRoleError('Role name is required');
+                return;
+            }
         }
 
         // A second activation must not fire another create/update while this
