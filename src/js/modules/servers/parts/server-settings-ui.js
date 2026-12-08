@@ -189,7 +189,7 @@ function openServerSettings(server) {
                                 </div>
                                 <div class="error-message" id="server-settings-error"></div>
                                 <div class="form-actions">
-                                    <button type="submit" class="btn btn-primary">Save Changes</button>
+                                    <button type="submit" class="btn btn-primary" id="save-server-settings-btn">Save Changes</button>
                                 </div>
                             </form>
                         </div>
@@ -831,6 +831,12 @@ function openServerSettings(server) {
 
         modal.querySelector('#server-settings-form').addEventListener('submit', async (e) => {
             e.preventDefault();
+            const saveBtn = document.getElementById('save-server-settings-btn');
+            // Enter in a field (or a double click) dispatches submit even while
+            // the button is disabled, so the disabled state alone is not a
+            // guard: a second write could start and its slower response could
+            // overwrite the newer values.
+            if (saveBtn?.disabled) return;
             const serverId = modal.dataset.serverId;
             const name = document.getElementById('edit-server-name').value.trim();
             const description = document.getElementById('edit-server-description').value.trim();
@@ -852,16 +858,39 @@ function openServerSettings(server) {
                 return;
             }
             const maxReactions = maxReactionsValidation.value;
-            
-            const result = await updateServer(serverId, { 
-                name, 
-                description: description || null,
-                verification_level: verificationLevel,
-                default_message_notifications: defaultNotifications,
-                max_reactions_per_message: maxReactions
-            });
-            if (result) {
-                window.showToast('Server settings saved', 'success');
+
+            if (saveBtn) {
+                saveBtn.disabled = true;
+                saveBtn.setAttribute('aria-busy', 'true');
+            }
+            try {
+                const result = await updateServer(serverId, { 
+                    name, 
+                    description: description || null,
+                    verification_level: verificationLevel,
+                    default_message_notifications: defaultNotifications,
+                    max_reactions_per_message: maxReactions
+                });
+                if (result) {
+                    window.showToast('Server settings saved', 'success');
+                }
+            } catch (err) {
+                // request() throws on a transport failure; updateServer only
+                // reports resolved {error} responses, so an uncaught rejection
+                // left the user with no feedback at all.
+                const reason = typeof err?.message === 'string' ? err.message.trim() : '';
+                const message = 'Failed to save server settings: ' + (reason || 'request failed');
+                if (error) {
+                    error.textContent = message;
+                    error.setAttribute('role', 'alert');
+                    error.setAttribute('aria-live', 'assertive');
+                }
+                window.showToast(message, 'error');
+            } finally {
+                if (saveBtn) {
+                    saveBtn.disabled = false;
+                    saveBtn.removeAttribute('aria-busy');
+                }
             }
         });
         
