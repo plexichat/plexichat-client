@@ -61,7 +61,7 @@ export function createFriendItem(rel) {
         if (isSelf) {
             openPersonalNotes();
         } else {
-            openDM(rel.user_id);
+            openDM(rel.user_id, rel.channel_id);
         }
     });
 
@@ -76,7 +76,7 @@ export function createFriendItem(rel) {
         if (isSelf) {
             openPersonalNotes();
         } else {
-            openDM(rel.user_id);
+            openDM(rel.user_id, rel.channel_id);
         }
     });
 
