@@ -303,7 +303,12 @@
     width: 100%;
     padding: 10px 12px;
     background: var(--bg-tertiary);
-    border: 1px solid var(--border);
+
+    /* WCAG 1.4.11: same boundary as .pcx-dialog-input - the fill is
+       ~1.02-1.23:1 against the dialog panel, and --border only reaches
+       1.06-1.29:1 against the fill. --text-muted clears 3:1 in every theme
+       (5.14-6.41:1) and matches the rest of the form controls. */
+    border: 1px solid var(--text-muted);
     border-radius: var(--radius);
     color: var(--text-primary);
     font-size: var(--text-sm);
