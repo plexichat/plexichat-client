@@ -488,11 +488,22 @@ body.compact-mode .message-avatar {
   min-height: 32px;
 }
 
-/* ==================== Scroll to Bottom Button ==================== */
+/* ==================== Scroll to Bottom Button ====================
+   Anchored to the message pane, not the viewport. The control is appended
+   inside .messages-container (the scrollport), which already ends where the
+   composer begins and sits between the sidebars. `position: fixed` with a
+   magic 100px/40px offset ignored all of that: it floated over the composer
+   as soon as the input grew (multi-line draft, reply/edit indicator) and on
+   mobile it landed on top of the composer above the bottom nav, and it
+   painted over the members sidebar when that was open. Sticky keeps it
+   pinned above the composer while scrolling, inside the pane, at every
+   width, without measuring anything. */
 .scroll-to-bottom-btn {
-  position: fixed;
-  bottom: 100px;
-  right: 40px;
+  position: sticky;
+  bottom: var(--space-md);
+  width: max-content;
+  margin-left: auto;
+  margin-right: var(--space-md);
   background: var(--bg-secondary);
   color: var(--text-primary);
   border: 1px solid var(--border);
