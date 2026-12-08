@@ -31,7 +31,7 @@ import {
   handleServerCreate,
   handleServerDelete,
   handleServerUpdate,
-} from './server-roles.js';
+} from './server-mutations.js';
 
 import {
   showHomeHeaderMenu,
@@ -504,6 +504,12 @@ function renderBotRequestsList(serverId, requests) {
     window.BoundedList.render(list, requests, {
         getKey: function(req, index) { return keys[index]; },
         createItem: function(req) {
+            // GET /bots/servers/{id}/requests returns reviewed requests too
+            // (pending / approved / denied) when no status filter is sent.
+            // Review actions on a settled request can only fail ("Request
+            // already approved"), so expose them for pending rows only; the
+            // status pill still shows the outcome for the rest.
+            const isPending = String(req.status || 'pending').toLowerCase() === 'pending';
             const template = document.createElement('template');
             // Same escaping helpers and sinks as the former full render.
             template.innerHTML = '<div class="bot-request-item" data-req-id="' + escapeAttribute(String(req.id)) + '">' +
@@ -512,12 +518,15 @@ function renderBotRequestsList(serverId, requests) {
                     '<span class="request-reason">' + (req.reason ? escapeHtml(req.reason) : 'No reason') + '</span>' +
                     '<span class="request-status">' + escapeHtml(req.status || 'pending') + '</span>' +
                 '</div>' +
-                '<div class="request-actions">' +
-                    '<button class="btn btn-small btn-success approve-request-btn">Approve</button>' +
-                    '<button class="btn btn-small btn-danger deny-request-btn">Deny</button>' +
-                '</div>' +
+                (isPending
+                    ? '<div class="request-actions">' +
+                        '<button class="btn btn-small btn-success approve-request-btn">Approve</button>' +
+                        '<button class="btn btn-small btn-danger deny-request-btn">Deny</button>' +
+                      '</div>'
+                    : '') +
             '</div>';
             const item = template.content.firstElementChild;
+            if (!isPending) return item;
             item.querySelector('.approve-request-btn').addEventListener('click', function() {
                 const btn = this;
                 runSingleFlight(btn, async () => {
