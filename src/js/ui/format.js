@@ -84,6 +84,11 @@ export function formatTimestamp(timestamp, short = false, allowFuture = false) {
     // Standardize to milliseconds if it's in seconds
     const normalizedTimestamp = value < 10000000000 ? value * 1000 : value;
     const date = new Date(normalizedTimestamp);
+    // Intl.DateTimeFormat#format throws a RangeError on an invalid Date. A
+    // malformed server/legacy timestamp must degrade to an empty label (the
+    // same contract as formatAbsoluteTimestamp) instead of aborting the whole
+    // message list or panel that is rendering it.
+    if (Number.isNaN(date.getTime())) return '';
 
     if (short) {
         return getDateTimeFormatter('time-24', { hour: '2-digit', minute: '2-digit', hour12: false }).format(date);
