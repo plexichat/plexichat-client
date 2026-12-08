@@ -263,11 +263,19 @@
     border-top: 1px solid var(--border);
 }
 
+/* The member-list boot skeleton is swapped for real `.member-item` rows.
+   Those rows are 50px tall (32px avatar + 8px vertical padding + 2px bottom
+   margin) with a 10px gap and 10px side padding, while the placeholder used
+   6px/12px padding, an 8px gap and no bottom margin. Eight placeholders
+   therefore reserved 48px less than the roster that replaced them and the
+   sidebar jumped on every server switch. Mirror the final row box so the
+   loading -> content swap is layout-neutral. */
 .skeleton-member-row {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 6px 12px;
+    gap: 10px;
+    padding: 8px 10px;
+    margin-bottom: 2px;
 }
 
 .skeleton-member-row .skeleton-text {
