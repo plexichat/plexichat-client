@@ -671,6 +671,14 @@ body.compact-mode .message-avatar {
 .message-text p { margin: 0 0 6px; }
 .message-text p:last-child { margin-bottom: 0; }
 .message-text ul, .message-text ol { margin: 4px 0; padding-left: 22px; }
+
+/* base/reset.css clears the UA markers for every list (the app's nav lists
+   draw their own affordances), but markdown lists are content: without these
+   rules a rendered `- item` / `1. item` loses its bullet or number in every
+   theme and an ordered list reads as a run of paragraphs. Restore the native
+   marker per list type, scoped to message text. */
+.message-text ul { list-style: disc; }
+.message-text ol { list-style: decimal; }
 .message-text li { margin: 2px 0; }
 
 .message-text blockquote {
