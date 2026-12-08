@@ -194,6 +194,17 @@
     min-width: 32px;
 }
 
+/* Only the workspace tabs are drag-reorderable (grid.js sets the reflected
+   `draggable` attribute); local-viewer tabs stay click-only. Advertise the
+   grab affordance on the drag-enabled tabs without mislabelling the rest. */
+.plexisum-sheet-tab[draggable='true'] {
+    cursor: grab;
+}
+
+.plexisum-sheet-tab[draggable='true']:active {
+    cursor: grabbing;
+}
+
 /* Share / range / versions panels */
 
 .plexisum-panel {

@@ -669,18 +669,27 @@ function renderSheetTabs() {
         tab.addEventListener('dblclick', (event) => beginSheetRename(event, sheet, label));
         tab.addEventListener('dragstart', (event) => {
             sheetDragIndex = index;
+            tab.classList.add('is-dragging');
             event.dataTransfer?.setData?.('text/plain', String(index));
         });
-        tab.addEventListener('dragover', (event) => { event.preventDefault(); tab.classList.add('is-drop-target'); });
+        tab.addEventListener('dragover', (event) => {
+            event.preventDefault();
+            if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+            tab.classList.add('is-drop-target');
+        });
         tab.addEventListener('dragleave', () => tab.classList.remove('is-drop-target'));
         tab.addEventListener('drop', (event) => {
             event.preventDefault();
             tab.classList.remove('is-drop-target');
+            // The reorder re-renders the strip, so clear the source ghost on
+            // every tab before the dragged node is detached.
+            sheetTabs.querySelectorAll('.plexisum-sheet-tab.is-dragging')
+                .forEach((node) => node.classList.remove('is-dragging'));
             reorderSheet(sheetDragIndex, index);
             sheetDragIndex = -1;
         });
         tab.addEventListener('dragend', () => {
-            tab.classList.remove('is-drop-target');
+            tab.classList.remove('is-drop-target', 'is-dragging');
             sheetDragIndex = -1;
         });
         tab.addEventListener('contextmenu', (event) => api.openSheetMenu(event, sheet));
