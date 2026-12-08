@@ -61,7 +61,9 @@ test('recorder panel claims a full-width line instead of sharing the form row', 
     const panel = blockFor(VOICE_CSS, '.voice-recorder-panel');
     assert.match(panel, /flex:\s*1 1 100%\s*;/, 'panel basis spans the container line');
 
-    const wrapping = blockFor(VOICE_CSS, '.message-input-container:has(> .voice-recorder-panel)');
+    // Descendant :has() is the budget-approved equivalent of the child form:
+    // the panel is appended directly to the container and never nests.
+    const wrapping = blockFor(VOICE_CSS, '.message-input-container:has(.voice-recorder-panel)');
     assert.match(wrapping, /flex-wrap:\s*wrap\s*;/, 'container wraps only while the recorder is mounted');
 });
 
