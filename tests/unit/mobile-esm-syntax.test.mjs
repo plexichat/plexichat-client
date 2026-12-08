@@ -12,7 +12,7 @@ import { spawnSync } from 'node:child_process';
 const source = fs.readFileSync(new URL('../../src/js/mobile.js', import.meta.url), 'utf8');
 
 test('committed source keeps the object-literal separator before setupSidebarCloseOnSelect', () => {
-    assert.match(source, /this\.setMenuButtonState\(false\);\s*\},[^]*?setupSidebarCloseOnSelect\(\) \{/);
+    assert.match(source, /this\.setMenuButtonState\(false\);[\s\S]*?\n {4}\},\n[\s\S]*?setupSidebarCloseOnSelect\(\) \{/);
     assert.equal(source.includes('setupSidebarCloseOnSelect'), true, 'handler is retained');
 });
 

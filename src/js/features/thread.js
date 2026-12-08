@@ -1,6 +1,7 @@
 
 import { escapeAttribute, escapeHtml } from '../ui/sanitize.js';
 import { openModal, closeModal } from '../ui/modal.js';
+import { registerHistoryDismiss, unregisterHistoryDismiss } from '../ui/history-dismiss.js';
 import { flagFieldError, clearFieldError } from '../app/form-field-errors.js';
 // Windowed rendering for the server-controlled thread list. A channel can
 // accumulate an arbitrary number of threads; mounting one row (and two
@@ -158,6 +159,7 @@ function focusThreadComposer(drawer) {
 function closeThreadDrawer(drawer) {
     if (!drawer) return;
     drawer.classList.remove('open');
+    unregisterHistoryDismiss('thread-drawer');
     const opener = _threadDrawerOpener;
     _threadDrawerOpener = null;
     restoreOpener(opener);
@@ -715,6 +717,7 @@ export async function openThread(threadId) {
     }
     const wasOpen = drawer.classList.contains('open');
     drawer.classList.add('open');
+    registerHistoryDismiss('thread-drawer', () => closeThreadDrawer(drawer));
     if (!wasOpen && !drawer.contains(previousFocus)) {
         _threadDrawerOpener = rememberOpener(previousFocus);
     }

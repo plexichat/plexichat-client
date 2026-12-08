@@ -1,4 +1,9 @@
 import { buildMobileServerGridMarkup } from './ui/mobile-server-markup.js';
+import {
+    handleHistoryPop,
+    registerHistoryDismiss,
+    unregisterHistoryDismiss,
+} from './ui/history-dismiss.js';
 
 /** True when the user asked the OS to minimise non-essential motion. */
 function prefersReducedMotion() {
@@ -28,6 +33,8 @@ var MobileManager = window.MobileManager || {
     _stateListenersBound: false,
     _resizeListenerBound: false,
     _escapeDismissBound: false,
+    _historyDismissBound: false,
+    _historyDismissReentrant: false,
     _sidebarOpener: null,
 
     /**
@@ -40,6 +47,7 @@ var MobileManager = window.MobileManager || {
         this.setupMobileOverlay();
         this.setupTouchHandlers();
         this._setupEscapeDismiss();
+        this._setupHistoryDismiss();
         this.setupKeyboardHandling();
         if (!this._stateListenersBound) {
             document.addEventListener('layoutModeChange', () => this.checkMobile());
@@ -477,6 +485,63 @@ var MobileManager = window.MobileManager || {
         });
     },
 
+    /**
+     * Browser / Android Back is the touch equivalent of Escape: it must close
+     * an open mobile drawer or the servers sheet instead of navigating the
+     * channel behind it. Each open overlay family owns one marker history
+     * entry (ui/history-dismiss.js); the popstate listener here consumes it,
+     * and the shell's channel-replay handler asks the same guard first.
+     */
+    _setupHistoryDismiss() {
+        if (this._historyDismissBound) return;
+        this._historyDismissBound = true;
+
+        window.addEventListener('popstate', (e) => {
+            handleHistoryPop(e);
+        });
+    },
+
+    isServersSheetOpen() {
+        return Boolean(
+            document.getElementById('mobile-servers-sheet')?.classList.contains('open'),
+        );
+    },
+
+    isAnySidebarOpen() {
+        return Boolean(
+            this.isChannelSidebarOpen()
+            || this.isMembersSidebarOpen()
+            || document.querySelector('.server-sidebar')?.classList.contains('open'),
+        );
+    },
+
+    isAnyOverlayOpen() {
+        return this.isAnySidebarOpen() || this.isServersSheetOpen();
+    },
+
+    /**
+     * Mirror the overlay state into the history guard. Called after every
+     * open/close path (including the swipe and selection-driven ones).
+     */
+    _syncHistoryDismiss() {
+        if (this._historyDismissReentrant) return;
+        if (!this.isAnyOverlayOpen()) {
+            unregisterHistoryDismiss('mobile-overlay');
+            return;
+        }
+        registerHistoryDismiss('mobile-overlay', () => {
+            // The guard has already consumed the history entry; run the
+            // normal close paths without letting them touch history again.
+            this._historyDismissReentrant = true;
+            try {
+                this.closeMobileServersSheet();
+                this.closeAllSidebars({ restoreFocus: true });
+            } finally {
+                this._historyDismissReentrant = false;
+            }
+        });
+    },
+
     // =====================================================================
     // TOUCH HANDLERS
     // =====================================================================
@@ -641,6 +706,7 @@ var MobileManager = window.MobileManager || {
             channelSidebar?.classList.add('open');
             overlay?.classList.add('active');
         }
+        this._syncHistoryDismiss();
     },
 
     /**
@@ -657,6 +723,7 @@ var MobileManager = window.MobileManager || {
             serverSidebar?.classList.add('open');
             overlay?.classList.add('active');
         }
+        this._syncHistoryDismiss();
     },
 
     /**
@@ -753,6 +820,7 @@ var MobileManager = window.MobileManager || {
         this.setMembersButtonState(false);
         this.setMenuButtonState(true);
         this.focusSidebarOnOpen(channelSidebar);
+        this._syncHistoryDismiss();
     },
 
     /**
@@ -772,6 +840,7 @@ var MobileManager = window.MobileManager || {
             this.setMembersButtonState(true);
             this.focusSidebarOnOpen(membersSidebar);
         }
+        this._syncHistoryDismiss();
     },
 
     /**
@@ -787,6 +856,7 @@ var MobileManager = window.MobileManager || {
         document.body.classList.add('sidebar-open');
         this.setMembersButtonState(true);
         this.focusSidebarOnOpen(membersSidebar);
+        this._syncHistoryDismiss();
     },
 
     setMembersButtonState(isOpen) {
@@ -837,6 +907,7 @@ var MobileManager = window.MobileManager || {
         if (restoreFocus) this.restoreSidebarFocus();
         this.setMembersButtonState(false);
         this.setMenuButtonState(false);
+        this._syncHistoryDismiss();
     },
 
     /**
@@ -942,6 +1013,7 @@ var MobileManager = window.MobileManager || {
 
         requestAnimationFrame(() => {
             sheet.classList.add('open');
+            this._syncHistoryDismiss();
         });
     },
 
@@ -1003,6 +1075,7 @@ var MobileManager = window.MobileManager || {
         const sheet = document.getElementById('mobile-servers-sheet');
         if (sheet) {
             sheet.classList.remove('open');
+            this._syncHistoryDismiss();
             setTimeout(() => sheet.remove(), 300);
         }
     },
