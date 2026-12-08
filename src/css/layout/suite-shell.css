@@ -785,13 +785,16 @@
 .suite-palette-input:focus { outline: none; }
 
 .suite-palette-esc,
+.suite-palette-help kbd,
 .suite-palette-item-hint {
+    flex: 0 0 auto;
     padding: 2px 6px;
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
     color: var(--text-muted);
     font-family: var(--font-mono);
     font-size: var(--text-2xs);
+    white-space: nowrap;
 }
 
 .suite-palette-list {
