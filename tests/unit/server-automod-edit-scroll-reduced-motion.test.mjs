@@ -26,6 +26,13 @@ function makeEl() {
         textContent: '',
         checked: false,
         classList: { add() {}, remove() {}, toggle() {} },
+        // editAutomodRule() resets the editor first, so the fake node must
+        // support the attribute calls made by clearFieldError().
+        getAttribute() { return ''; },
+        setAttribute() {},
+        removeAttribute() {},
+        addEventListener() {},
+        removeEventListener() {},
         scrollIntoView(options) { scrolls.push(options); },
     };
 }

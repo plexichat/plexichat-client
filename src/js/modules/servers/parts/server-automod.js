@@ -342,7 +342,13 @@ async function editAutomodRule(serverId, ruleId) {
     
     const rule = result.find(r => String(r.id) === String(ruleId));
     if (!rule) return;
-    
+
+    // Populate from the editor's defaults. Editing used to paint the rule on
+    // top of the previous one's state: hidden type-specific fields survived
+    // and resurfaced when the rule type changed, and an inline error flagged
+    // by a failed save stayed on a control that now held a valid value
+    // (programmatic value assignment fires no input/change event to clear it).
+    resetAutomodEditor();
     currentEditingRuleId = ruleId;
     document.getElementById('automod-editor-title').textContent = 'Edit Rule: ' + rule.name;
     document.getElementById('automod-rule-name').value = rule.name;
