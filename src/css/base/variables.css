@@ -497,6 +497,15 @@
     --error: oklch(82% 0.21 25deg);
     --danger: oklch(82% 0.21 25deg);
     --danger-hover: oklch(86% 0.21 25deg);
+
+    /* Success/good ink was inherited at 74% like the danger tokens above:
+       4.65:1 on --bg-elevated and 4.27:1 on --bg-hover -- below AA for the
+       `.status-enabled` / `.status-active` text labels on Nord's lighter
+       surfaces once a row hovers. 78% (same hue/chroma) clears AA on every
+       Nord surface up to the hover tint, and the theme-aware page ink on
+       those fills only gains contrast, as with danger. */
+    --success: oklch(78% 0.19 145deg);
+    --good: oklch(78% 0.19 145deg);
     --border: oklch(40% 0.01 250deg);
 
     /* Accent ink. --accent-ink aliases --accent in every dark theme, so the
