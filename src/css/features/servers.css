@@ -849,3 +849,70 @@
     vertical-align: middle;
     white-space: nowrap;
 }
+
+/* ==================== Server bot / bot-request list rows ==================== */
+
+/* renderServerBotsList() and renderBotRequestsList() in
+   src/js/modules/servers/parts/server-extras.js emit `#server-bots-list` /
+   `#server-bot-requests-list` containers with class `bots-list` and rows
+   `.bot-item` / `.bot-request-item` holding `.bot-info` / `.request-info`
+   (`.bot-name`, `.bot-status`, `.request-app-name`, `.request-reason`,
+   `.request-status`) and `.bot-actions` / `.request-actions`. None of the
+   container, row, info or actions classes had a rule anywhere in the
+   committed cascade (only the `.request-status` pill above and the
+   `.status-active` / `.status-disabled` colours exist), so each row
+   rendered as unspaced stacked text: the bot name ran into its status, the
+   request app id ran into its reason, and the Remove / Approve / Deny
+   buttons sat flush against the labels with no separation between rows.
+   The `remove-bot-btn` / `approve-request-btn` / `deny-request-btn` classes
+   are JS hooks on already-styled `.btn` variants and need no rule of their
+   own. Give the containers and rows the same token-backed flex layout as
+   the `.webhook-item` rows above; tokens only, no hardcoded colours. */
+.bots-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+}
+
+.bot-item,
+.bot-request-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-md);
+    padding: var(--space-sm) var(--space-md);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-secondary);
+}
+
+.bot-info,
+.request-info {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-sm);
+    flex: 1;
+    min-width: 0;
+}
+
+.bot-name,
+.request-app-name {
+    font-weight: var(--weight-semibold);
+    color: var(--text-primary);
+}
+
+.bot-status {
+    white-space: nowrap;
+}
+
+.request-reason {
+    color: var(--text-secondary);
+}
+
+.bot-actions,
+.request-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    flex-shrink: 0;
+}

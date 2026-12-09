@@ -1,0 +1,92 @@
+/**
+ * Server bot / bot-request list row layout regression.
+ *
+ * renderServerBotsList() and renderBotRequestsList() in
+ * src/js/modules/servers/parts/server-extras.js emit `.bots-list`
+ * containers and `.bot-item` / `.bot-request-item` rows holding
+ * `.bot-info` / `.request-info`, `.bot-name` and `.bot-actions` /
+ * `.request-actions`. None of those container/row/info/actions classes had
+ * a CSS rule anywhere in the committed cascade, so rows rendered as
+ * unspaced stacked text and the Remove / Approve / Deny actions sat flush
+ * against the labels. This guard keeps token-backed rules for the layout
+ * classes present in servers.css. The remove/approve/deny button classes
+ * are JS hooks on styled `.btn` variants, so they are not asserted here.
+ *
+ * Scalar CSS/JS text assertions only - no happy-dom DOM deep-diff.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const serversCss = readFileSync(new URL('../../src/css/features/servers.css', import.meta.url), 'utf8');
+const variablesCss = readFileSync(new URL('../../src/css/base/variables.css', import.meta.url), 'utf8');
+const extrasJs = readFileSync(new URL('../../src/js/modules/servers/parts/server-extras.js', import.meta.url), 'utf8');
+const cssPlain = serversCss.replace(/\/\*[\s\S]*?\*\//g, '');
+
+/** Declaration body of the first rule whose selector text starts with `needle`. */
+function blockStartingWith(needle) {
+    const start = cssPlain.indexOf(needle);
+    assert.notEqual(start, -1, `missing CSS rule starting with: ${needle}`);
+    const open = cssPlain.indexOf('{', start);
+    const close = cssPlain.indexOf('}', open);
+    assert.notEqual(close, -1, `unbalanced CSS block: ${needle}`);
+    return cssPlain.slice(open + 1, close);
+}
+
+test('bot and bot-request lists emit the row layout classes', () => {
+    assert.match(extrasJs, /class="bot-item"/, 'bot row is emitted');
+    assert.match(extrasJs, /<div class="bot-info">/, 'bot info cluster is emitted');
+    assert.match(extrasJs, /class="bot-name"/, 'bot name is emitted');
+    assert.match(extrasJs, /<div class="bot-actions">/, 'bot actions cluster is emitted');
+    assert.match(extrasJs, /class="bot-request-item"/, 'bot request row is emitted');
+    assert.match(extrasJs, /<div class="request-info">/, 'request info cluster is emitted');
+    assert.match(extrasJs, /<div class="request-actions">/, 'request actions cluster is emitted');
+});
+
+test('servers.css defines the bots-list container as a spaced column', () => {
+    const block = blockStartingWith('.bots-list');
+    assert.match(block, /display:\s*flex\s*;/, 'container is a flex column');
+    assert.match(block, /flex-direction:\s*column\s*;/, 'rows stack vertically');
+    assert.match(block, /gap:\s*var\(--space-sm\)\s*;/, 'token-backed row gap');
+});
+
+test('bot and bot-request rows use the themed flex row layout', () => {
+    for (const selector of ['.bot-item', '.bot-request-item']) {
+        const block = blockStartingWith(selector);
+        assert.match(block, /display:\s*flex\s*;/, `${selector} is a flex row`);
+        assert.match(block, /align-items:\s*center\s*;/, `${selector} aligns its actions`);
+        assert.match(block, /gap:\s*var\(--space-md\)\s*;/, `${selector} has token-backed gap`);
+        assert.match(block, /border:\s*1px solid var\(--border\)\s*;/, `${selector} has a themed edge`);
+        assert.match(block, /background:\s*var\(--bg-secondary\)\s*;/, `${selector} has a themed surface`);
+        assert.doesNotMatch(block, /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\boklch\(/, 'no hardcoded colour');
+    }
+});
+
+test('info clusters shrink and actions stay off the labels', () => {
+    for (const selector of ['.bot-info', '.request-info']) {
+        const block = blockStartingWith(selector);
+        assert.match(block, /display:\s*flex\s*;/, `${selector} is a flex cluster`);
+        assert.match(block, /flex:\s*1\s*;/, `${selector} takes the row's free space`);
+        assert.match(block, /min-width:\s*0\s*;/, `${selector} can shrink instead of overflowing`);
+    }
+    for (const selector of ['.bot-actions', '.request-actions']) {
+        const block = blockStartingWith(selector);
+        assert.match(block, /display:\s*flex\s*;/, `${selector} lays out its buttons`);
+        assert.match(block, /gap:\s*var\(--space-sm\)\s*;/, `${selector} has token-backed button gap`);
+        assert.match(block, /flex-shrink:\s*0\s*;/, `${selector} is not squeezed by long labels`);
+    }
+});
+
+test('bot name and request reason use themed ink tokens', () => {
+    const name = blockStartingWith('.bot-name');
+    assert.match(name, /font-weight:\s*var\(--weight-semibold\)\s*;/, 'bot name is emphasised');
+    assert.match(name, /color:\s*var\(--text-primary\)\s*;/, 'bot name uses primary ink');
+    const reason = blockStartingWith('.request-reason');
+    assert.match(reason, /color:\s*var\(--text-secondary\)\s*;/, 'request reason uses secondary ink');
+});
+
+test('referenced tokens exist in the design system', () => {
+    for (const token of ['--space-sm', '--space-md', '--border', '--radius', '--bg-secondary', '--weight-semibold', '--text-primary', '--text-secondary']) {
+        assert.match(variablesCss, new RegExp(`${token}:`), `${token} is defined`);
+    }
+});
