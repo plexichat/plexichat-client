@@ -360,7 +360,19 @@ async toggleVideo() {
             console.error('Failed to toggle video:', err);
             // A denied or missing camera must be announced with a next step,
             // and the toggle must fall back to the real (off) state.
+            // A failure after capture succeeded (e.g. addTrack throwing) must
+            // also release the acquired tracks and preview, not leave a
+            // phantom camera running with the toggle repainted off; the next
+            // start would otherwise overwrite localVideoStream and leak the
+            // first stream's tracks. Mirrors toggleScreenShare's catch.
+            if (this.localVideoStream) {
+                this.localVideoStream.getTracks().forEach(track => {
+                    try { track.stop(); } catch { }
+                });
+                this.localVideoStream = null;
+            }
             this.isVideoEnabled = false;
+            this._hideLocalVideo();
             reportVoiceMediaFailure('camera', err,
                 (message, type) => window.showToast(message, type),
                 document.getElementById('voice-video-btn'));
