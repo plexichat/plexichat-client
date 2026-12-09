@@ -379,6 +379,28 @@ function showHomeMenu(x, y) {
     ContextMenu.show(x, y, items);
 }
 
+// Single pending timeout-countdown poll. updateMessageInputStatus also runs
+// on member-list refreshes and channel switches, so arming a fresh 1s timer
+// on every timed-out call stacked one perpetual timer chain per call: each
+// chain kept re-rendering the notice and re-dispatching composer:status
+// every second for the whole timeout. Only the first caller arms the poll;
+// later calls just re-render, and leaving the timed-out state cancels it.
+let timeoutPollTimer = null;
+
+function scheduleTimeoutPoll() {
+    if (timeoutPollTimer !== null) return;
+    timeoutPollTimer = setTimeout(() => {
+        timeoutPollTimer = null;
+        updateMessageInputStatus();
+    }, 1000);
+}
+
+function cancelTimeoutPoll() {
+    if (timeoutPollTimer === null) return;
+    clearTimeout(timeoutPollTimer);
+    timeoutPollTimer = null;
+}
+
 /**
  * Update the message input area from the conversation's send state.
  *
@@ -436,7 +458,7 @@ function updateMessageInputStatus() {
         notice.textContent = access.noticeText;
         container.insertBefore(notice, input);
         // Re-check when the timeout may have expired.
-        setTimeout(updateMessageInputStatus, 1000);
+        scheduleTimeoutPoll();
     } else if (access.kind === COMPOSER_ACCESS.NO_PERMISSION) {
         container.classList.add('cannot-send');
         const notice = document.createElement('div');
@@ -447,6 +469,11 @@ function updateMessageInputStatus() {
         notice.textContent = access.noticeText;
         container.insertBefore(notice, input);
     }
+
+    // Any non-timeout state (expired, lifted, permission-only, ready) ends
+    // the countdown: drop the pending poll instead of letting it fire once
+    // more against a composer that is no longer blocked by a timeout.
+    if (access.kind !== COMPOSER_ACCESS.TIMEOUT) cancelTimeoutPoll();
 
     input.dispatchEvent(new CustomEvent('composer:status', {
         bubbles: true,
