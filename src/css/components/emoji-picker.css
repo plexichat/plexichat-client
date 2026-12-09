@@ -57,9 +57,18 @@
     display: none;
 }
 
+/* Category rail fit: the strip holds up to ten tabs (Server plus the
+   nine unicode categories; the sticker picker reuses this class).
+   A 30px tab floor needed 10*30 + 9*2 + 2*3 = 324px against the
+   302px strip of the 320px popover, leaving the last tab a sliver
+   past the edge of a scrollbar-hidden scroll strip, and overflowed
+   even nine tabs under the 100vw-20px cap at a 320px CSS viewport.
+   Floor tabs at 24px, the WCAG 2.5.8 target-size minimum (they are
+   32px tall), so flex distributes the strip evenly and every tab
+   fits; narrower viewports still scroll with targets >= 24px. */
 .emoji-tab {
     flex: 1 1 0;
-    min-width: 30px;
+    min-width: 24px;
     height: 32px;
     display: flex;
     align-items: center;
