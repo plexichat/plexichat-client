@@ -51,11 +51,28 @@ document.addEventListener("DOMContentLoaded", function () {
         if (typeof panel.focus === 'function') panel.focus();
     }
 
+    /**
+     * Close the drawer through one path so every dismissal (trigger re-tap,
+     * overlay tap, Escape) keeps the same invariants. Opening moved focus
+     * inside the panel, and the closed drawer is only translated off-screen,
+     * so a dismissal that leaves focus where it was strands keyboard users on
+     * an invisible control; hand it back to the trigger instead -- the same
+     * restore the main mobile drawers do in mobile.js.
+     */
+    function closeSidebar() {
+        if (!sidebar || !sidebar.classList.contains("open")) return;
+        sidebar.classList.remove("open");
+        overlay.classList.remove("active");
+        syncExpanded();
+        if (mobileMenuBtn && typeof mobileMenuBtn.focus === 'function') {
+            mobileMenuBtn.focus();
+        }
+    }
+
     function toggleSidebar() {
         var isOpen = sidebar.classList.contains("open");
         if (isOpen) {
-            sidebar.classList.remove("open");
-            overlay.classList.remove("active");
+            closeSidebar();
         } else {
             sidebar.classList.add("open");
             overlay.classList.add("active");
@@ -70,9 +87,16 @@ document.addEventListener("DOMContentLoaded", function () {
         syncExpanded(); // closed at rest
         mobileMenuBtn.addEventListener("click", toggleSidebar);
     }
-    overlay.addEventListener("click", function () {
-        sidebar.classList.remove("open");
-        overlay.classList.remove("active");
-        syncExpanded();
+    overlay.addEventListener("click", closeSidebar);
+
+    // The drawer has no close control of its own and focus is moved inside
+    // it on open, so without an Escape path a keyboard user could escape
+    // only by tabbing back out to the trigger behind the overlay. Mirror
+    // mobile.js: Escape closes the drawer, but yields while a modal dialog
+    // is open because ui/modal.js owns Escape for its topmost modal.
+    document.addEventListener("keydown", function (event) {
+        if (event.key !== "Escape") return;
+        if (document.querySelector(".modal:not(.hidden)")) return;
+        closeSidebar();
     });
 });
