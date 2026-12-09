@@ -74,8 +74,28 @@
     cursor: pointer;
 }
 
+/* Keep the native radio in the tab order but clip it to 1px, matching the
+   settings choice cards (.theme-option/.layout-mode-option in settings.css):
+   `display: none` removed the radio from keyboard focus entirely, so the
+   template radiogroup in the Add Server modal could not be operated or even
+   reached by keyboard, and no focus ring ever landed on the visible card. */
 .template-option input {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+/* Draw the keyboard ring on the visible sibling card, as the settings
+   choice cards do. box-shadow keeps the token ring layout-neutral; the
+   forced-colors block below redraws it with a system outline. */
+.template-option input:focus-visible + .template-card {
+    box-shadow: var(--focus-ring);
 }
 
 .template-card {
@@ -128,6 +148,14 @@
         background: Highlight;
         color: HighlightText;
         border: 2px solid CanvasText;
+    }
+
+    /* box-shadow is stripped in forced-colors and the global ring lands on
+       the clipped 1px input, so outline the visible card instead (same
+       treatment reset.css gives the settings choice cards). */
+    .template-option input:focus-visible + .template-card {
+        outline: 2px solid CanvasText;
+        outline-offset: 2px;
     }
 }
 
