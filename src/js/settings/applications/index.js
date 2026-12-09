@@ -398,6 +398,10 @@ export function setupApplicationHandlers() {
 
         var btn = document.getElementById('save-app-btn');
         btn.disabled = true;
+        // A disabled button with a busy label is silent to assistive tech;
+        // expose the in-flight state through aria-busy like sibling
+        // settings submit handlers, and clear it in finally below.
+        btn.setAttribute('aria-busy', 'true');
         btn.dataset.originalText = 'Save';
         btn.innerHTML = window.renderSpinner('sm') + ' Saving...';
         error.textContent = '';
@@ -427,6 +431,7 @@ export function setupApplicationHandlers() {
             flagFieldError('app-name', 'app-form-error', error.textContent);
         } finally {
             btn.disabled = false;
+            btn.removeAttribute('aria-busy');
             btn.innerHTML = btn.dataset.originalText || 'Save';
         }
     });
@@ -467,6 +472,7 @@ export function setupApplicationHandlers() {
         var btn = e.currentTarget;
         if (btn) {
             btn.disabled = true;
+            btn.setAttribute('aria-busy', 'true');
             btn.dataset.originalText = 'Regenerate';
             btn.innerHTML = window.renderSpinner('sm') + ' Regenerating...';
         }
@@ -500,6 +506,7 @@ export function setupApplicationHandlers() {
         } finally {
             if (btn) {
                 btn.disabled = false;
+                btn.removeAttribute('aria-busy');
                 btn.innerHTML = btn.dataset.originalText || 'Regenerate';
             }
         }
