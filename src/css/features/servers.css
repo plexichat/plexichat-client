@@ -221,7 +221,17 @@
 
 #server-emoji-list {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+
+    /* The 280px floor is capped at the container width, as the presets grid
+       below already does. Server settings is a fullscreen modal: at the
+       320px CSS width produced by 400% zoom its content box is 320px minus
+       2x --space-lg (24px) of modal padding and 2x --space-md (16px) of
+       .server-settings-main padding, i.e. 240px. The bare 280px track floor
+       forced the grid 40px past the pane, and the modal's paint containment
+       clipped each row's trailing Copy/Delete actions off-screen. With the
+       cap the track floor is the container itself, so one column always
+       fits; wider panes keep the same 280px multi-column rhythm. */
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
     gap: var(--space-md);
 }
 
