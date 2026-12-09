@@ -124,11 +124,14 @@ async function selectChannel(channelId) {
     AppState.editingMessage = null;
     // The shared textarea was just repainted with the incoming channel's
     // draft, so an open @mention popup still shows the outgoing channel's
-    // roster and mentionStart against text that no longer exists here.
-    // Dismiss it on a real channel change; hide() also cancels any pending
-    // debounced search so it cannot reopen over the new channel's draft.
+    // roster and mentionStart against text that no longer exists here, and
+    // an open slash popup still holds the outgoing channel's command list.
+    // Dismiss both on a real channel change; their hide() also cancels any
+    // pending debounced search / blur dismissal so nothing can reopen (or
+    // close a freshly reopened popup) over the new channel's draft.
     if (String(oldChannelId ?? '') !== String(channelId)) {
         window.MentionAutocomplete?.hide();
+        window.SlashCommands?.hide();
     }
     document.querySelector('.edit-indicator')?.remove();
     document.getElementById('message-form')?.classList.remove('editing');

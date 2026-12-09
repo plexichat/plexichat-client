@@ -846,6 +846,22 @@ export function setupComposerListeners() {
 
   // === Slash Command Autocomplete ===
 
+  // Pending deferred dismissal for both suggestion popups (the blur handler
+  // below). Declared above SlashCommands so hide() can cancel it: a channel
+  // switch dismisses the popups directly, and a blur timer armed in the
+  // outgoing channel must not fire later and close a popup reopened in the
+  // incoming one -- the rail path's refocus cancels it, but a background
+  // switch (deep link, popstate, auto-select) never blurs/focuses at all.
+  // One handle, cleared before every re-arm, so a second blur can never
+  // orphan a timer nobody can cancel.
+  let suggestionBlurTimer = null;
+  function cancelSuggestionBlurTimer() {
+    if (suggestionBlurTimer !== null) {
+      clearTimeout(suggestionBlurTimer);
+      suggestionBlurTimer = null;
+    }
+  }
+
   const SlashCommands = {
     commands: SLASH_COMMANDS,
     isVisible: false,
@@ -939,6 +955,7 @@ this.input = inputEl;
     },
 
     hide() {
+      cancelSuggestionBlurTimer();
       this.isVisible = false;
 this.selectedIndex = -1;
 this.results = [];
@@ -1045,6 +1062,12 @@ this.resultTotal = 0;
     }
   };
 
+  // selectChannel swaps the shared textarea on a channel change and must
+  // dismiss this popup too (it already hides MentionAutocomplete); without
+  // this bridge the slash list, its results and aria-expanded survive into
+  // the incoming channel, where Enter could confirm an outgoing suggestion.
+  window.SlashCommands = SlashCommands;
+
   // Add slash command menu CSS
   var style = document.createElement('style');
   style.textContent = '.slash-command-menu { position: absolute; bottom: 100%; left: 0; right: 0; background: var(--surface-2); border: 1px solid var(--border-color); border-radius: 8px; max-height: 240px; overflow-y: auto; z-index: 100; margin-bottom: 4px; } .slash-command-menu .autocomplete-item { display: flex; flex-direction: column; padding: 8px 12px; cursor: pointer; border-bottom: 1px solid var(--border-color); } .slash-command-menu .autocomplete-item:last-child { border: none; } .slash-command-menu .autocomplete-item.selected { background: var(--accent); color: white; box-shadow: inset 3px 0 0 var(--color-primary-contrast, #fff); } .slash-command-menu .slash-command-name { font-weight: 600; font-size: .95em; } .slash-command-menu .slash-command-desc { font-size: .8em; opacity: .7; } .slash-command-menu .slash-command-empty { padding: 12px 16px; color: var(--text-muted); font-size: .8125rem; text-align: center; }';
@@ -1132,8 +1155,8 @@ this.resultTotal = 0;
   // message. The hide is deferred briefly because clicking a suggestion row
   // blurs the textarea before the row's click handler runs; a refocus before
   // the timer fires cancels the pending dismissal.
-  let suggestionBlurTimer = null;
   messageInput?.addEventListener("blur", () => {
+    cancelSuggestionBlurTimer();
     suggestionBlurTimer = setTimeout(() => {
       SlashCommands.hide();
       MentionAutocomplete.hide();
@@ -1141,10 +1164,7 @@ this.resultTotal = 0;
     }, 150);
   });
   messageInput?.addEventListener("focus", () => {
-    if (suggestionBlurTimer !== null) {
-      clearTimeout(suggestionBlurTimer);
-      suggestionBlurTimer = null;
-    }
+    cancelSuggestionBlurTimer();
   });
 
   // Handle paste events for attachments
