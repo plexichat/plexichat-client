@@ -201,6 +201,16 @@ function syncMemberPresenceDot(presenceDot, status) {
     if (!presenceDot) return;
     const presence = normalizePresenceStatus(status);
     presenceDot.className = `presence-dot ${presence}`;
+    // Keep the row-level offline class (members.css keys the avatar/name
+    // recede on it instead of `:has(.presence-dot.offline)`) in step with
+    // the dot, derived from the same whitelisted token. Guarded: some
+    // callers/tests hand us dot-like objects without closest().
+    const memberItem = typeof presenceDot.closest === 'function'
+        ? presenceDot.closest('.member-item')
+        : null;
+    if (memberItem && memberItem.classList) {
+        memberItem.classList.toggle('is-offline', presence === 'offline');
+    }
     if (presenceDot.getAttribute('role') !== 'img') {
         presenceDot.setAttribute('role', 'img');
     }

@@ -44,9 +44,20 @@ function ruleAt(source, sel, occurrence = 0) {
     throw new Error(`unbalanced block for ${sel}`);
 }
 
-/** Declaration body of the standalone (last) `.mention-item.selected` rule. */
+/** Declaration body of the standalone normal-theme `.mention-item.selected`
+ *  rule: the occurrence carrying the accent fill (the forced-colors
+ *  occurrence further down carries system colours instead). */
 function selectedRule(source) {
-    return ruleAt(source, selected, 1);
+    for (let occurrence = 0; ; occurrence += 1) {
+        let body;
+        try {
+            body = ruleAt(source, selected, occurrence);
+        } catch {
+            break;
+        }
+        if (body.includes('var(--accent)')) return body;
+    }
+    throw new Error('accent .mention-item.selected rule not found');
 }
 
 /** Declaration body of the `@media (forced-colors: active)` block. */

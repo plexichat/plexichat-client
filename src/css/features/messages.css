@@ -1306,14 +1306,14 @@ body.compact-mode .message-avatar {
   background: var(--bg-hover);
 }
 
+/* The shared `.poll-option-results, .poll-option-choice, .poll-option-button`
+   block below re-declares display/padding/border/background/border-radius
+   for this row at the same specificity, so those five declarations were
+   dead in this first block; only the layout/ink this block uniquely owns
+   remains. */
 .poll-option-choice {
-  display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  background: var(--bg-secondary);
-  border-radius: var(--radius-sm);
   color: var(--text-primary);
 }
 
@@ -1322,13 +1322,8 @@ body.compact-mode .message-avatar {
 }
 
 .poll-option-results {
-  display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  background: var(--bg-secondary);
-  border-radius: var(--radius-sm);
 }
 
 .message-poll {

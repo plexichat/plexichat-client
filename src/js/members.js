@@ -578,6 +578,12 @@ function createMemberItem(member, roleColorIndex, isActive = false) {
     const displayName = member.nickname || member.username || 'Unknown';
     const row = safeMemberRow(displayName, member.presence?.status, getAvatarColor(userId));
 
+    // Offline rows recede via this row class instead of a
+    // `:has(.presence-dot.offline)` rule: the token is already whitelisted
+    // here, and the in-place presence path (syncMemberPresenceDot) keeps the
+    // class in step when only the dot changes.
+    if (row.presenceClass === 'offline') item.classList.add('is-offline');
+
     item.innerHTML = `
         <div class="member-avatar" style="background: ${row.avatarColor}">
             <span class="avatar-initials">${row.initials}</span>

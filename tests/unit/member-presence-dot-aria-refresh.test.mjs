@@ -64,6 +64,19 @@ test('in-place member presence updates refresh the announced name with the class
     assert.equal(memberDot.getAttribute('aria-label'), 'Offline');
 });
 
+test('in-place updates keep the row-level is-offline class in step with the dot', () => {
+    const { memberDot } = mountRows();
+    const memberItem = memberDot.closest('.member-item');
+
+    updateMemberPresenceInPlace(USER_ID, 'offline');
+    assert.equal(memberItem.classList.contains('is-offline'), true,
+        'an offline dot must carry the class members.css keys the recede on');
+
+    updateMemberPresenceInPlace(USER_ID, 'online');
+    assert.equal(memberItem.classList.contains('is-offline'), false,
+        'coming back online must drop the recede class with the dot state');
+});
+
 test('the lightweight friend-presence helper keeps the member dot name in sync too', () => {
     const { memberDot } = mountRows();
 

@@ -44,8 +44,10 @@
     contain-intrinsic-size: auto 46px;
 }
 
-.mention-item:hover,
-.mention-item.selected {
+/* `.selected` is deliberately not in this group: its accent fill below
+   fully overrides the hover fill, so listing it here only added a selector
+   the cascade had to match and discard on every mention row. */
+.mention-item:hover {
     background: var(--bg-hover);
 }
 

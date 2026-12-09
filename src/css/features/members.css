@@ -57,13 +57,17 @@
     flex-shrink: 0;
 }
 
-/* Offline members recede: desaturated avatar and muted name */
-.member-item:has(.presence-dot.offline) .member-avatar {
+/* Offline members recede: desaturated avatar and muted name. Keyed on the
+   `.is-offline` row class (set from the same whitelisted presence token in
+   createMemberItem / syncMemberPresenceDot) instead of
+   `:has(.presence-dot.offline)`: presence flips re-style the member list on
+   the hot path, and a class-keyed rule needs no descendant :has() scan. */
+.member-item.is-offline .member-avatar {
     filter: saturate(0.55);
     opacity: 0.85;
 }
 
-.member-item:has(.presence-dot.offline) .member-name {
+.member-item.is-offline .member-name {
     color: var(--text-muted);
 }
 
@@ -145,7 +149,7 @@
    edge - a shape rather than a colour. The normal-theme filter and opacity
    above are untouched. */
 @media (forced-colors: active) {
-    .member-item:has(.presence-dot.offline) .member-avatar {
+    .member-item.is-offline .member-avatar {
         filter: none;
         outline: 1px dashed GrayText;
         outline-offset: 1px;

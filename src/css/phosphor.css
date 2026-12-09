@@ -16,13 +16,18 @@ Generated using nucleoapp.com
 /* ------------------------
 	base class definition
 ------------------------- */
-[class^="ph-"],
-[class*=" ph-"] {
+
+/* Every icon emitter (static markup and JS templates alike) carries the
+   base `ph` class next to its `ph-<glyph>` class, so key the base rules on
+   `.ph` instead of the document-wide `[class^="ph-"]` / `[class*=" ph-"]`
+   attribute matches: a class selector uses the class index, an attribute
+   substring selector is re-tested against every element on each style
+   recalculation. */
+.ph {
   display: inline-flex;
 }
 
-[class^="ph-"]::before,
-[class*=" ph-"]::before {
+.ph::before {
   font: normal normal normal 1em/1 Phosphor, sans-serif;
   font-family: Phosphor, sans-serif;
   color: inherit;
