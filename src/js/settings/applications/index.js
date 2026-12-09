@@ -53,8 +53,20 @@ function setOneTimeHintVisible(visible) {
  * legacy `dataset.token`/`dataset.revealed` attributes in case an older code
  * path (or a cached page) wrote the secret there.
  */
+function syncRevealTokenButton() {
+    var revealBtn = document.getElementById('reveal-token-btn');
+    if (!revealBtn) return;
+    revealBtn.setAttribute('aria-pressed', tokenRevealed ? 'true' : 'false');
+    revealBtn.textContent = tokenRevealed ? 'Hide' : 'Reveal';
+}
+
 function maskTokenDisplay() {
     var tokenDisplay = document.getElementById('bot-token-value');
+    // Keep the Reveal/Hide toggle in sync with the masked state on every
+    // reset path (app switch, panel hide, regenerate), so the button never
+    // claims the secret is visible after maskTokenDisplay() hid it.
+    tokenRevealed = false;
+    syncRevealTokenButton();
     if (!tokenDisplay) return;
     // The span doubles as the masked secret / loading placeholder / one-time
     // info copy. Strip assertive alert semantics on every reset so a previous
@@ -448,6 +460,11 @@ export function setupApplicationHandlers() {
         if (!currentBotToken) return;
         tokenRevealed = !tokenRevealed;
         tokenDisplay.textContent = tokenRevealed ? currentBotToken : MASKED_TOKEN_DISPLAY;
+        // The toggle label/pressed state must follow the secret's visibility:
+        // a button still reading "Reveal" while the token is on screen (with
+        // no aria-pressed) gives sighted and assistive-tech users no cue that
+        // a second click will hide it again.
+        syncRevealTokenButton();
     });
 
     document.getElementById('regenerate-token-btn')?.addEventListener('click', async function(e) {
