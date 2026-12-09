@@ -805,6 +805,30 @@
     border: 1px solid var(--text-muted);
 }
 
+/* Windows High Contrast / `forced-colors: active`: enabled vs disabled is
+   told apart by shape -- a solid `--success` disc vs a hollow ring. There is
+   no border on the solid disc, and forced-colors collapses its author fill
+   to Canvas, so the enabled dot vanished against the settings-table row
+   while the disabled hollow ring (a real border) survived, inverting the
+   shape cue. Remap the solid disc to a Highlight fill with a CanvasText edge
+   and keep the hollow variant hollow on Canvas with the same edge; the
+   reset's border-box sizing keeps the 1px edge inside the token-sized box,
+   so geometry is unchanged. Normal themes are untouched. */
+@media (forced-colors: active) {
+    .status-dot {
+        border: 1px solid CanvasText;
+    }
+
+    .status-dot.active {
+        background: Highlight;
+    }
+
+    .status-dot.inactive {
+        background: Canvas;
+        border-color: CanvasText;
+    }
+}
+
 /* ==================== Bot-request list status state ==================== */
 
 /* renderBotRequests() in src/js/modules/servers/parts/server-extras.js emits a
