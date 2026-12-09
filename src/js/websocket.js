@@ -385,7 +385,15 @@ var WebSocketManager = window.WebSocketManager || {
                 // De-duplicate replayed events: after a RESUME the server
                 // replays buffered events with s > client_seq, but any event
                 // delivered live during that window is also streamed again.
-                else if (seq != null && seq > 0 && this.lastAppliedSequence &&
+                // RESUMED is exempt: it is a session-boundary marker, not a
+                // replayed data event, and its `s` is the session high-water
+                // mark. On a clean resume (nothing buffered while away) that
+                // mark equals the applied cursor, so the floor check would
+                // drop it and skip the dispatch handler that re-pins Sum
+                // subscriptions the server dropped on disconnect. The floor
+                // still does not advance on RESUMED (see below), so buffered
+                // replays in (floor, M] are delivered normally.
+                else if (t !== 'RESUMED' && seq != null && seq > 0 && this.lastAppliedSequence &&
                          seq <= this.lastAppliedSequence) {
                     break;
                 }
