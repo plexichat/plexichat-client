@@ -102,6 +102,20 @@
     pointer-events: none;
 }
 
+/* Windows High Contrast / `forced-colors: active`: the activity dot above is
+   filled only with the author `--accent` background, which forced-colors
+   collapses to Canvas, so on an inactive tile the dot lost its solid fill and
+   read as an empty ring against the tile. Remap it to the Highlight fill with
+   a CanvasText edge (the same treatment as `.voice-rec-dot`); on the active
+   tile, whose forced background is also Highlight, the edge is what keeps the
+   dot's disc separate from the tile. Normal themes are untouched. */
+@media (forced-colors: active) {
+    .server-item .activity-dot {
+        background: Highlight;
+        border-color: CanvasText;
+    }
+}
+
 .server-item svg {
     width: 24px;
     height: 24px;
