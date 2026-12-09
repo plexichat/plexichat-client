@@ -122,6 +122,12 @@ function resolveServerAddress() {
 
     form.addEventListener("submit", async function (e) {
         e.preventDefault();
+        // Enter in a field fires submit even while the button is disabled, so
+        // the disabled flag alone is not a re-entry fence (the forgot-password
+        // and register pages guard the same case). Without this check a second
+        // submit during the in-flight request sent a duplicate reset POST,
+        // whose error could paint over a reset that was succeeding.
+        if (submitBtn.disabled) return;
         errorMessage.textContent = "";
 
         // A mismatch is reported against this field, so start each attempt
