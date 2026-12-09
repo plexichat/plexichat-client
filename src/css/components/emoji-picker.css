@@ -164,6 +164,21 @@
     margin-bottom: var(--space-md);
 }
 
+/* Both pickers render exactly one `.emoji-category` as a direct child of the
+   `#emoji-grid` / `#sticker-grid` panel, which is itself an 8-column
+   `.emoji-grid`. Without a span rule the category auto-placed into the first
+   track only and took its width from its inner grid's min-content: the
+   sticker layout (3 x 80px tiles + gaps/padding = 272px) left a dead strip
+   inside the 302px panel content box, while the emoji layout's min-content
+   (~306px) inflated the first `1fr` track past the panel and relied on paint
+   containment clipping to look full-width. Span every track and let the
+   category shrink to the panel (`min-width: 0` drops its automatic minimum
+   size so the spanned min-content cannot re-inflate the tracks). */
+.emoji-grid > .emoji-category {
+    grid-column: 1 / -1;
+    min-width: 0;
+}
+
 .emoji-category:last-child {
     margin-bottom: 0;
 }
