@@ -306,6 +306,25 @@
     opacity: 1;
 }
 
+/* WCAG 1.4.10: `#server-sticker-list` is the same `<div class="emoji-list">`
+   in the same fullscreen settings modal as `#server-emoji-list`, but the
+   capped-container rule above is scoped to the emoji id only, so the sticker
+   list fell back to the generic `.emoji-list` thumb grid in emoji-picker.css
+   (`repeat(auto-fill, minmax(80px, 1fr))`, 12px gap). At the 320px CSS width
+   produced by 400% zoom the pane content box is 240px (see the emoji rule),
+   so that floor put two ~114px columns across the pane for rows that must
+   hold a preview, the sticker name and the 24px-minimum Delete button: the
+   name was squeezed to a sliver (the ellipsis rules below stop it painting
+   over the button, but the row itself never fits). Give the sticker list the
+   same container-capped 280px floor and gap as its emoji sibling, so one
+   column always fits at narrow widths and wider panes keep the same rhythm
+   on both tabs. Geometry only -- colours and type are untouched. */
+#server-sticker-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+    gap: var(--space-md);
+}
+
 /* WCAG 1.4.10: the sticker settings list reuses `.emoji-item` / `.emoji-name`
    but is rooted at `#server-sticker-list`, so none of the
    `#server-emoji-list`-scoped reflow rules above reach it. `sticker.name` is
