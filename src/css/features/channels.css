@@ -150,6 +150,31 @@
     flex: 1;
 }
 
+/* Create Invite expiry row: app.html pairs the "Expires After" and
+   "Max Uses" selects in `.form-row > .form-group.col` inside
+   #create-invite-modal, but no committed rule styled that pair for this
+   modal (only the export-transcript modal scopes its own .form-row), so
+   the two selects stacked full-width at every width instead of sharing
+   the row the markup asks for. Lay them out as the export modal does,
+   with min-width: 0 so each select can shrink below its longest option
+   instead of pushing past the paint-contained modal at narrow widths,
+   and stack the pair below 480px so neither select is squeezed. */
+#create-invite-modal .form-row {
+    display: flex;
+    gap: var(--space-md);
+}
+
+#create-invite-modal .form-row .col {
+    flex: 1;
+    min-width: 0;
+}
+
+@media (width <= 480px) {
+    #create-invite-modal .form-row {
+        flex-direction: column;
+    }
+}
+
 /* ==================== Friends Invite List ==================== */
 .friends-invite-list {
     max-height: 300px;
