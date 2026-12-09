@@ -191,6 +191,21 @@ export function createHistoryDismiss({ getHistory = defaultGetHistory } = {}) {
 
 const shared = createHistoryDismiss();
 
+// Classic (non-module) scripts cannot import this guard, yet some overlays
+// are still owned by them -- the settings mobile drawer in the shipped
+// public/js/settings-page.js is one. Publish the shared instance on window
+// so those scripts can register their dismissal when the bridge is present
+// (modules execute before DOMContentLoaded, when the classic drawer binds)
+// and silently skip Back handling when it is not.
+if (typeof window !== 'undefined' && window) {
+    window.__pcxHistoryDismiss = {
+        register: (key, dismiss) => shared.register(key, dismiss),
+        unregister: (key) => shared.unregister(key),
+        handlePop: (event) => shared.handlePop(event),
+        has: (key) => shared.has(key),
+    };
+}
+
 export function registerHistoryDismiss(key, dismiss) {
     shared.register(key, dismiss);
 }

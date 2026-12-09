@@ -2,6 +2,7 @@
  * Settings Module - Navigation
  * @module settings/navigation
  */
+import { handleHistoryPop, unregisterHistoryDismiss } from '../ui/history-dismiss.js';
 
 let sections = [];
 let navLinks = [];
@@ -141,6 +142,11 @@ export function setupNavigation() {
                 const overlay = document.querySelector('.mobile-overlay');
                 sidebar?.classList.remove('open');
                 overlay?.classList.remove('active');
+                // This close path bypasses settings-page.js's closeSidebar,
+                // so drop the drawer's Back guard here too; the guard leaves
+                // the section entry pushed above untouched (see sync() in
+                // ui/history-dismiss.js) and skips its stale marker on Back.
+                unregisterHistoryDismiss('settings-sidebar');
                 // Selecting a section is another close path for the settings
                 // sidebar disclosure. Refresh the trigger so aria-expanded
                 // does not stay "true" over a panel that is now hidden.
@@ -197,7 +203,15 @@ export function setupNavigation() {
     if (!hashNavigationBound) {
         hashNavigationBound = true;
         window.addEventListener('hashchange', applyHash);
-        window.addEventListener('popstate', applyHash);
+        window.addEventListener('popstate', (event) => {
+            // An open settings drawer (or the marker entry it pushed) owns
+            // this Back press: it was already dismissed, do not also replay
+            // the settings-section entry underneath it. Mirrors the shell
+            // popstate guard in app/listeners-shell.js; the shared guard
+            // deduplicates the same event across listeners.
+            if (handleHistoryPop(event)) return;
+            applyHash();
+        });
     }
     applyHash();
 }

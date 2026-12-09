@@ -21,6 +21,19 @@ document.addEventListener("DOMContentLoaded", function () {
         mobileMenuBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
     }
 
+    // Browser Back dismissal (ui/history-dismiss.js): that module owns the
+    // shared marker-history guard, but this classic script cannot import it.
+    // The module publishes a window bridge on pages that load it (settings
+    // does, via entry-settings -> mobile.js) before DOMContentLoaded fires;
+    // without it the drawer keeps its previous Back behaviour unchanged.
+    function historyDismiss() {
+        if (typeof window === 'undefined' || !window) return null;
+        var bridge = window.__pcxHistoryDismiss;
+        if (!bridge || typeof bridge.register !== 'function'
+            || typeof bridge.unregister !== 'function') return null;
+        return bridge;
+    }
+
     /**
      * The hamburger trigger sits outside the settings sidebar in DOM order, so
      * opening the drawer left focus on the button and keyboard users had to Tab
@@ -64,6 +77,11 @@ document.addEventListener("DOMContentLoaded", function () {
         sidebar.classList.remove("open");
         overlay.classList.remove("active");
         syncExpanded();
+        // Coming through the UI (trigger/overlay/Escape) removes the Back
+        // guard's marker entry; coming through Back itself, the guard has
+        // already cleared the registry, so this unregister is a no-op.
+        var dismissGuard = historyDismiss();
+        if (dismissGuard) dismissGuard.unregister("settings-sidebar");
         if (mobileMenuBtn && typeof mobileMenuBtn.focus === 'function') {
             mobileMenuBtn.focus();
         }
@@ -79,6 +97,11 @@ document.addEventListener("DOMContentLoaded", function () {
             // Move focus off the trigger into the freshly opened drawer so
             // keyboard users can reach the settings nav and dismiss it.
             focusSidebarOnOpen(sidebar);
+            // Arm the Back guard: one marker history entry backs this drawer,
+            // so Back closes it (via closeSidebar) instead of replaying the
+            // settings-section entry underneath navigation.js.
+            var dismissGuard = historyDismiss();
+            if (dismissGuard) dismissGuard.register("settings-sidebar", closeSidebar);
         }
         syncExpanded();
     }
