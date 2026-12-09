@@ -960,6 +960,11 @@ function openServerSettings(server) {
 
         // Channel settings save button
         modal.querySelector('#save-channel-settings-btn')?.addEventListener('click', async () => {
+            const saveBtn = modal.querySelector('#save-channel-settings-btn');
+            // Mirror the Overview guard: a double click (or a programmatic
+            // dispatch while disabled) must not start a second write whose
+            // slower response could overwrite the newer values / baseline.
+            if (saveBtn?.disabled) return;
             const serverId = modal.dataset.serverId;
             const defaultChannelId = document.getElementById('default-channel-select')?.value || null;
             const systemChannelId = document.getElementById('system-channel-select')?.value || '';
@@ -971,6 +976,10 @@ function openServerSettings(server) {
             // an empty select value means "None".
             payload.system_channel_id = systemChannelId ? String(systemChannelId) : '0';
 
+            if (saveBtn) {
+                saveBtn.disabled = true;
+                saveBtn.setAttribute('aria-busy', 'true');
+            }
             try {
                 const result = await updateServer(serverId, payload);
                 // updateServer resolves to {error} for a refused save; the old
@@ -990,6 +999,11 @@ function openServerSettings(server) {
                 // click handler rejected and the user saw no feedback at all.
                 const reason = typeof err?.message === 'string' ? err.message.trim() : '';
                 window.showToast('Failed to save channel settings: ' + (reason || 'request failed'), 'error');
+            } finally {
+                if (saveBtn) {
+                    saveBtn.disabled = false;
+                    saveBtn.removeAttribute('aria-busy');
+                }
             }
         });
         
