@@ -22,6 +22,12 @@ _joinInProgress: false,
 
 _joiningChannelId: null,
 
+// Set by leaveChannel() while a join is still in flight (the panel and its
+// Disconnect button are already visible then, but currentChannelId is not
+// set until the mic prompt resolves). The join checks this after every
+// await and aborts instead of entering the channel the user just left.
+_joinCancelRequested: false,
+
 // Same transient-busy role for the camera toggle: toggleVideo() awaits the
 // camera permission prompt, so without this a second click stacked a second
 // getUserMedia and the first stream leaked (overwritten, never stopped).

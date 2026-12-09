@@ -126,6 +126,7 @@ async joinChannel(channelId) {
         // marking the channel as actually connected.
         this._joinInProgress = true;
         this._joiningChannelId = channelId;
+        this._joinCancelRequested = false;
         this._updateVoiceUI();
 
         try {
@@ -153,11 +154,27 @@ async joinChannel(channelId) {
                 // Keep fallback ICE servers
             }
 
+            // The user clicked Disconnect while the ICE fetch was in flight:
+            // honour it now instead of prompting for the microphone and
+            // joining a channel they already left.
+            if (this._joinCancelRequested) {
+                return;
+            }
+
             // Request microphone access
             this.localStream = await navigator.mediaDevices.getUserMedia({
                 audio: this._getAudioConstraints(),
                 video: false
             });
+
+            // Same cancellation, requested while the permission prompt was
+            // open. Release the just-acquired tracks rather than publishing
+            // them to a channel the user has already left.
+            if (this._joinCancelRequested) {
+                this.localStream.getTracks().forEach(track => track.stop());
+                this.localStream = null;
+                return;
+            }
 
             this.currentChannelId = channelId;
             // The connection is now real; drop the transient joining label so
@@ -211,12 +228,24 @@ async joinChannel(channelId) {
             // these fields.
             this._joinInProgress = false;
             this._joiningChannelId = null;
+            this._joinCancelRequested = false;
             this._updateVoiceUI();
         }
     },
 
 async leaveChannel() {
-        if (!this.currentChannelId) return;
+        if (!this.currentChannelId) {
+            // Not connected yet, but a join may still be in flight (its
+            // panel and Disconnect button are visible during the ICE fetch
+            // and the mic prompt). Record the cancellation so that join
+            // aborts at its next await instead of connecting anyway. The
+            // join keeps _joinInProgress set until it settles, so the busy
+            // guard still blocks a stacked second attempt meanwhile.
+            if (this._joinInProgress) {
+                this._joinCancelRequested = true;
+            }
+            return;
+        }
 
         this._sendVoiceMessage(this.OPCODES.VOICE_DISCONNECT, {
             channel_id: this.currentChannelId
