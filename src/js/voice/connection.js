@@ -382,6 +382,20 @@ async toggleVideo() {
 async toggleScreenShare() {
         if (!this.currentChannelId) return;
 
+        // Starting a share awaits the getDisplayMedia picker, which can sit
+        // open for seconds. toggleVideo() already guards this for the camera;
+        // the screen toggle had no busy state, so a second click stacked
+        // another getDisplayMedia whose stream overwrote screenStream and
+        // leaked the first stream's tracks (capture left running, owned by
+        // no preview tile, and published twice to peers).
+        if (this._screenToggleInProgress) return;
+        this._screenToggleInProgress = true;
+        const screenBtn = document.getElementById('voice-screen-btn');
+        if (screenBtn) {
+            screenBtn.disabled = true;
+            screenBtn.setAttribute('aria-busy', 'true');
+        }
+
         try {
             if (this.isScreenSharing) {
                 // Stop screen share
@@ -409,10 +423,22 @@ async toggleScreenShare() {
                     audio: true
                 });
 
-                // Handle user stopping share via browser UI
-                this.screenStream.getVideoTracks()[0].onended = () => {
-                    this.toggleScreenShare();
-                };
+                // Handle user stopping share via browser UI. Guard both
+                // absence of a video track (audio-only captures dereferenced
+                // [0] and threw into the permission-error path) and staleness:
+                // an ended event from a replaced stream must not stop the
+                // share that superseded it, and one arriving while this
+                // toggle is mid-stop is dropped by the busy guard above
+                // instead of re-entering and restarting a share.
+                const sharedStream = this.screenStream;
+                const videoTrack = sharedStream.getVideoTracks()[0];
+                if (videoTrack) {
+                    videoTrack.onended = () => {
+                        if (this.screenStream === sharedStream) {
+                            this.toggleScreenShare();
+                        }
+                    };
+                }
 
                 this.screenStream.getTracks().forEach(track => {
                     this.peerConnections.forEach((pc) => pc.addTrack(track, this.screenStream));
@@ -431,10 +457,32 @@ async toggleScreenShare() {
             // cancels and when permission is denied. Silence left the toggle
             // looking as if nothing had happened, so always announce an
             // actionable error and restore the true pressed state.
+            // A failure after capture succeeded (e.g. addTrack throwing) must
+            // also release the acquired tracks and preview, not leave a
+            // phantom share running with the toggle repainted off.
+            if (this.screenStream) {
+                this.screenStream.getTracks().forEach(track => {
+                    try { track.stop(); } catch { }
+                });
+                this.screenStream = null;
+            }
             this.isScreenSharing = false;
+            this._hideScreenShare();
             reportVoiceMediaFailure('screen share', err,
                 (message, type) => window.showToast(message, type),
                 document.getElementById('voice-screen-btn'));
+        } finally {
+            // Every settle path (started, stopped, denied) must release the
+            // toggle and repaint its pressed state from the real flag: the
+            // failure branch above flips isScreenSharing without repainting,
+            // so a denied picker previously left the button .active.
+            this._screenToggleInProgress = false;
+            const btn = document.getElementById('voice-screen-btn');
+            if (btn) {
+                btn.disabled = false;
+                btn.setAttribute('aria-busy', 'false');
+            }
+            this._updateVoiceUI();
         }
     },
 

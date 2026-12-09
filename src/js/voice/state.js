@@ -33,6 +33,11 @@ _joinCancelRequested: false,
 // getUserMedia and the first stream leaked (overwritten, never stopped).
 _videoToggleInProgress: false,
 
+// Same transient-busy role for the screen-share toggle: toggleScreenShare()
+// awaits the getDisplayMedia picker, so a second click used to stack a
+// second capture and leak the first screenStream (overwritten, never stopped).
+_screenToggleInProgress: false,
+
 isMuted: false,
 
 isDeafened: false,
