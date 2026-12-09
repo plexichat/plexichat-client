@@ -1808,6 +1808,18 @@
     padding: 5px 8px;
     border: 1px solid var(--border);
     text-align: left;
+
+    /* Version-compare values are server-supplied (author, checksum): a
+       single unbreakable token otherwise sets the column's min-content
+       width in auto table layout, widening the table past the fixed
+       400px panel (.plexistash-panel) and pushing the "Newer version"
+       column off-view inside a vertically-scrolling body. Give the
+       token a wrap opportunity inside its cell instead of truncating
+       it -- the full checksum/author must stay readable to compare
+       versions -- mirroring .settings-table td and the workspace
+       preview tables. Geometry only; padding, border and alignment
+       are untouched. */
+    overflow-wrap: anywhere;
 }
 
 .plexistash-version-compare-table tr.is-changed td {
