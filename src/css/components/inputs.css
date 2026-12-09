@@ -104,6 +104,27 @@ textarea:read-only {
     cursor: default;
 }
 
+/* ==================== Disabled fields ====================
+   A disabled .form-group control (e.g. the channel-type <select> in Edit
+   Channel, disabled in channels.js, or the server-address field while a
+   reachability check runs) rendered pixel-identical to its enabled state in
+   normal themes: the author background/ink above override any UA dimming and
+   only forced-colors mode mapped it to GrayText. Mute the surface and ink
+   with the same tokens as the read-only fields above, drop the pointer
+   affordance, and add a dashed outline inside the box as a non-colour cue
+   (the .btn:disabled / range pattern), so no geometry changes. Declared
+   after the read-only rule so a control that is both keeps the disabled
+   treatment. */
+.form-group input:disabled,
+.form-group textarea:disabled,
+.form-group select:disabled {
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    cursor: not-allowed;
+    outline: 1px dashed var(--border-strong);
+    outline-offset: -1px;
+}
+
 /* ==================== Hint Text ==================== */
 .form-group .hint {
     display: block;
