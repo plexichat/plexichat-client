@@ -473,10 +473,19 @@
     /* Was 50% (3.42:1) -- below AA. */
     --text-muted: oklch(63% 0.01 320deg);
     --border: oklch(24% 0.02 320deg);
-    --accent: oklch(65% 0.2 25deg);
+    /* Accent ink. --accent-ink aliases --accent in every dark theme, so
+       the accent itself is the ink here. At 65%/60% the resting ink only
+       reached 4.90:1 on --bg-hover and the hover ink fell to 4.33:1 on
+       --bg-tertiary, 4.09:1 on --bg-elevated and 3.99:1 on --bg-hover --
+       below AA for the accent links/labels that consume them. The pair
+       now sits at 70%/65% (same 5-point step, hover still darker),
+       clearing AA on every sunset surface (worst case 4.90:1 for the
+       hover ink on --bg-hover) while black on-accent ink stays AA on
+       both fills. */
+    --accent: oklch(70% 0.2 25deg);
     --accent-rgb: 255, 107, 107;
-    --accent-hover: oklch(60% 0.2 25deg);
-    --accent-soft: color-mix(in oklch, oklch(65% 0.2 25deg) 16%, transparent);
+    --accent-hover: oklch(65% 0.2 25deg);
+    --accent-soft: color-mix(in oklch, oklch(70% 0.2 25deg) 16%, transparent);
 }
 
 /* Nord Theme
