@@ -229,10 +229,15 @@ function resolveServerAddress() {
                     input.type = "text";
                     eyeIcon.classList.add("hidden");
                     eyeOffIcon.classList.remove("hidden");
+                    // Keep the accessible name describing the next action,
+                    // as login.js/register.js do: without this the toggle
+                    // kept announcing "Show password" while revealed.
+                    btn.setAttribute("aria-label", "Hide password");
                 } else {
                     input.type = "password";
                     eyeIcon.classList.remove("hidden");
                     eyeOffIcon.classList.add("hidden");
+                    btn.setAttribute("aria-label", "Show password");
                 }
             });
         });
