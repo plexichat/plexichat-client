@@ -266,18 +266,23 @@ async function loadServerInvites(serverId) {
         const isExpired = expiryMs > 0 && expiryMs <= Date.now();
         // Support the boolean flag, the timestamp form and the legacy alias.
         const isRevoked = Boolean(invite.revoked ?? invite.revoked_at ?? invite.is_revoked);
+        // max_uses = 0 is unlimited (the backend redeem guard); at or over
+        // the cap the invite is dead even with a future or no expiry, so
+        // surface it like an expired invite instead of an active row.
+        const isExhausted = maxUses > 0 && uses >= maxUses;
         const expiryText = expiryMs
             ? `Expires: ${formatInviteExpiry(expiryMs)}`
             : 'No expiry';
-        const stateLabel = isRevoked ? 'Revoked' : (isExpired ? 'Expired' : '');
+        const stateLabel = isRevoked ? 'Revoked' : (isExpired ? 'Expired' : (isExhausted ? 'Exhausted' : ''));
+        const stateClass = isRevoked ? 'is-revoked' : (isExpired ? 'is-expired' : 'is-exhausted');
         return `
-        <div class="invite-item ${isRevoked || isExpired ? 'is-inactive' : ''}" data-code="${escapeAttribute(encodeURIComponent(invite.code))}" data-revoked="${isRevoked ? 'true' : 'false'}">
+        <div class="invite-item ${isRevoked || isExpired || isExhausted ? 'is-inactive' : ''}" data-code="${escapeAttribute(encodeURIComponent(invite.code))}" data-revoked="${isRevoked ? 'true' : 'false'}">
             <div class="invite-info">
                 <span class="invite-code">${escapeHtml(invite.code)}</span>
                 <span class="invite-uses">${escapeHtml(usesText)}</span>
                 <span class="invite-creator">by ${escapeHtml(invite.inviter?.username || 'Unknown')}</span>
                 <span class="invite-expiry">${escapeHtml(expiryText)}</span>
-                ${stateLabel ? `<span class="invite-state ${isRevoked ? 'is-revoked' : 'is-expired'}">${stateLabel}</span>` : ''}
+                ${stateLabel ? `<span class="invite-state ${stateClass}">${stateLabel}</span>` : ''}
             </div>
             <button class="btn btn-small btn-danger delete-invite-btn" title="Delete this invite">Delete</button>
         </div>
