@@ -685,9 +685,13 @@
    system Canvas colour. The active tab then looks identical to its siblings
    and the selection disappears. Redraw it with the Highlight / HighlightText
    system colours plus a CanvasText bottom edge so the state stays
-   distinguishable, leaving the normal theme untouched. */
+   distinguishable, leaving the normal theme untouched. The sidebar rail's
+   combined `.danger.active` tab is listed explicitly: its higher-specificity
+   author ink would otherwise beat HighlightText here and be forced to
+   CanvasText on the Highlight fill. */
 @media (forced-colors: active) {
     .server-settings-tabs button.active,
+    .server-settings-nav .settings-tab.danger.active,
     .settings-tab.active,
     .server-join-tab.active {
         background: Highlight;
