@@ -413,12 +413,21 @@ function runSingleFlight(btn, action) {
 // A successful bot-list mutation rebuilds the list via loadServerBots(), which
 // detaches the clicked action button. Remember whether it held focus and the
 // row slot it occupied, then move focus to the action button that slides into
-// that slot (or keep a focus stop on the list when there is no such row).
+// that slot (or keep a focus stop on the list when there is no such row). A
+// reviewed bot request stays in the list as a settled row with no action
+// buttons, so the row at the slot may have nothing to focus: scan forward
+// from the slot, then backward, for the next row still carrying the action.
 function refocusBotAction(list, hadFocus, slot, rowSelector, buttonSelector) {
     if (!hadFocus || !list) return;
     const rows = list.querySelectorAll(rowSelector);
-    const nextRow = rows[Math.min(Math.max(slot, 0), rows.length - 1)];
-    const nextBtn = nextRow && nextRow.querySelector(buttonSelector);
+    const start = rows.length ? Math.min(Math.max(slot, 0), rows.length - 1) : 0;
+    let nextBtn = null;
+    for (let i = start; i < rows.length && !nextBtn; i += 1) {
+        nextBtn = rows[i].querySelector(buttonSelector);
+    }
+    for (let i = start - 1; i >= 0 && !nextBtn; i -= 1) {
+        nextBtn = rows[i].querySelector(buttonSelector);
+    }
     if (nextBtn) {
         nextBtn.focus();
     } else {
