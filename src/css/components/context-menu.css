@@ -10,7 +10,20 @@
     border-radius: var(--sq);
     corner-shape: var(--corner-smoothing);
     padding: 6px;
-    min-width: 200px;
+
+    /* show() in context-menu.js clamps left/top to an 8px margin but cannot
+       shrink the box: a nowrap long label or a long item list made the menu
+       wider/taller than the viewport, and the far-edge items were clipped
+       and unreachable. Keep the 200px preferred floor, capped to the
+       viewport minus both 8px gutters (min-width would otherwise win over
+       max-width below 216px), cap the used height the same way, and scroll
+       vertically, so the label ellipsis has a bound to act on and every
+       item stays reachable (WCAG 1.4.10 reflow). */
+    min-width: min(200px, calc(100vw - 16px));
+    max-width: calc(100vw - 16px);
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
     box-shadow: var(--shadow-menu);
     z-index: var(--z-context-menu);
     transform-origin: top left;
