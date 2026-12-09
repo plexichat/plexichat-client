@@ -96,12 +96,18 @@
 }
 
 /* ==================== Danger Items ==================== */
+/* Danger ink uses --danger-hover, not --error. --error clears AA (4.5:1)
+   for this 13px label on --bg-elevated in every theme, but on this row's
+   own hover tint (12% error over elevated, see below) it fell to ~4.4:1
+   in the nord theme. --danger-hover is the stronger danger tone every
+   theme already declares (deepened in light, lightened in dark/nord) and
+   clears AA on both surfaces in all themes. */
 .context-menu-item.danger {
-    color: var(--error);
+    color: var(--danger-hover);
 }
 
 .context-menu-item.danger i.ph {
-    color: var(--error);
+    color: var(--danger-hover);
 }
 
 .context-menu-item.danger:hover {
