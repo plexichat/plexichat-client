@@ -35,7 +35,7 @@ sudo chown www-data:www-data /var/www/plexichat-client
 ```bash
 cd /tmp
 wget <release_download_url>/dist.zip
-unzip dist.zip -d /var/www/plexichat-client
+unzip dist.zip -d /var/www/plexichat-client/dist
 ```
 
 You confirm `dist/index.html` exists after extraction.
@@ -147,7 +147,7 @@ You check backend health after you deploy:
 | Check | URL | Source |
 | --- | --- | --- |
 | Basic | `GET /health` | `health` |
-| Ready | `GET /api/v1/ready` | `plexichat/src/api/routes/health.py:24` |
+| Ready | `GET /api/v1/ready` | `plexichat/src/api/routes/health.py:40` |
 | Capabilities | `GET /api/v1/capabilities` | `src/js/api/health.js` |
 
 You expect `200` for healthy backends.

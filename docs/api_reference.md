@@ -4,7 +4,7 @@ This reference describes how the Plexichat web client talks to the backend. You 
 
 ## Base URL
 
-You set the base URL to `/api/v1`. The client normalizes any input URL to `https://host/api/v1` as implemented in `src/js/api/core.js:400`.
+You set the base URL to `/api/v1`. `normalizeApiBaseUrl` in `src/js/api/core.js:400` defaults to `<origin>/api/v1`, preserves an existing `/api/vN` suffix, and appends `/api/v1` otherwise.
 
 ## Authentication
 
@@ -113,7 +113,7 @@ You also include the default non-privileged intents. You need `ARTIFACTS` and `S
 | Purpose | Request |
 | --- | --- |
 | General health | `GET /health` |
-| Readiness | `GET /api/v1/ready` — see `plexichat/src/api/routes/health.py:24` |
+| Readiness | `GET /api/v1/ready` — see `plexichat/src/api/routes/health.py:40` |
 | Client and server versions | `GET /version` |
 | Version negotiation | `POST /version/negotiate` |
 | Feature flags | `GET /capabilities` |
@@ -191,7 +191,7 @@ You batch acknowledgements with `PlexiAPI.acknowledgeMessages(channelId, message
 | Create upload session | `POST /media/upload/session` |
 | Upload chunk | `POST /media/upload/chunk/{sessionId}` |
 | Complete upload | `POST /media/upload/complete/{sessionId}` |
-| Proxy media | `GET /media/proxy?url=` — see `plexichat/src/api/routes/media.py:712` |
+| Proxy media | `GET /media/proxy?url=` — see `plexichat/src/api/routes/media.py:771` |
 
 You use chunked upload for large files: create a session, upload chunks, then complete the session. You fetch external media through the proxy endpoint to avoid leaking credentials.
 
@@ -234,12 +234,13 @@ You check permission scopes in `plexichat/src/core/admin/permissions.py:58`. The
 
 ## Admin
 
-You access admin sub-routers under `/admin`. See `plexichat/src/api/routes/__init__.py:36`:
+You access admin sub-routers under `/admin` (mounted at `plexichat/src/api/routes/__init__.py:104`):
 
 - `/admin/security` — blocked IPs and force logout
 - `/admin/users` — user management
-- `/admin/reports` — reports queue
 - `/admin/audit/logs` — audit logs
+
+Reports are separate: the reports router has prefix `/reports` (`plexichat/src/api/routes/reports.py:24`) and is mounted at the API root, not under `/admin`.
 
 You need an admin scope for each admin route.
 

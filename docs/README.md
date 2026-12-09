@@ -10,6 +10,7 @@ Use this guide to build, run, and integrate the Plexichat web client.
 | `client-configuration.md` | Build and runtime config |
 | `deployment.md` | How you deploy with Nginx and Releases |
 | `README.md` | This guide |
+| `a136-to-a217-gap-and-build-plan.md` | Historical a136/a217 gap plan snapshot (not current version guidance) |
 
 ## Big picture
 
@@ -23,7 +24,7 @@ Browser -> WebSocket at /gateway -> Plexichat gateway
 
 - The API base is `/api/v1`. See `plexichat-client/src/js/api/core.js`.
 - The WebSocket gateway is at `/gateway`. See `plexichat-client/vite.config.js` (`server.proxy` and `preview.proxy`) and `plexichat/src/api/websocket/gateway.py` (`gateway_endpoint`).
-- The readiness probe is at `GET /api/v1/ready`. See `plexichat/src/api/routes/health.py:24`.
+- The readiness probe is at `GET /api/v1/ready`. See `plexichat/src/api/routes/health.py:40`.
 
 ## Features
 
@@ -34,7 +35,7 @@ You can do the following with the current client:
 - Add friends and send DMs.
 - Use voice, video, and screen share through WebRTC.
 - Choose themes and sync settings to the cloud.
-- Cache API responses in `localStorage` (the Suite uses IndexedDB for workspace data) for fast loads.
+- Cache API responses in `localStorage` (`plexichat_api_cache`), chat state/messages in IndexedDB, and Suite workspace data in IndexedDB for fast loads.
 
 Bookmarks, message forwarding, and scheduled messages exist as `/features/*` endpoints (see `api_reference.md`). Trusted devices and per-session durations also exist: the server serves `GET /auth/devices` and `/auth/devices/trust` / `/untrust` (`plexichat/src/api/routes/auth/devices.py`) and configures `sessions.trusted_expire_hours` (`plexichat/src/config_defaults_authentication.py:114`); the client exposes them under Settings → Sessions (`src/js/settings/sessions/`).
 
@@ -73,7 +74,7 @@ All entry files are in `src/`:
 
 2. Open `http://localhost:5173` in your browser.
 
-The dev server proxies `/api` and `/gateway` to `http://127.0.0.1:5411`. See `plexichat-client/vite.config.js` (`server.proxy`).
+The dev server proxies `/api`, `/health`, and `/gateway` to `http://127.0.0.1:5411`. See `plexichat-client/vite.config.js` (`server.proxy`).
 
 ## Run in production
 
@@ -105,7 +106,7 @@ The dev server proxies `/api` and `/gateway` to `http://127.0.0.1:5411`. See `pl
 | Extra routes | `POST /channels/{id}/messages/bulk-delete`, `GET /channels/{id}/messages/last-read`, `GET /media/proxy`, webhook `PATCH /webhooks/{id}` and `POST /webhooks/{id}/regenerate-token`, `PUT /users/@me/settings/bulk`, media `GET /api/v1/media/attachments/{filename}`. |
 | Admin RBAC | `*` and `users.*` are invalid when you create a role. See `plexichat/src/core/admin/permissions.py:184`. Valid scopes are in `plexichat/src/core/admin/permissions.py:58` (for example, use `reports.action`, not `reports.resolve`). |
 | Gateway | Path is `/gateway`. Opcodes include `50 RATCHET_UPDATE` and `60-67` for `ARTIFACT`/`SUM`. Intents include `20 ARTIFACTS` and `21 SUMS`. See `plexichat/src/api/websocket/opcodes.py:42` and `plexichat/src/core/events/types.py:120`. |
-| Health | Readiness is `GET /api/v1/ready`. See `plexichat/src/api/routes/health.py:24`. |
+| Health | Readiness is `GET /api/v1/ready`. See `plexichat/src/api/routes/health.py:40`. |
 | Infra | Postgres `18-alpine`, Valkey `9.1.1`, Python `3.14`. See `plexichat/docker/docker-compose.yml` (`db` service). |
 | Server config | Use `server.host`/`server.port`/`server.reload`, `api_prefix`, flat `cors`, `tls`, and SFU `aiortc`. Do not use `api.host`/`api.port`/`api.workers`, `api.prefix`, `api.ssl`, or `mediasoup`. |
 

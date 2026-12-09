@@ -99,7 +99,7 @@ You expose these endpoints for monitoring:
 | Endpoint | Purpose | Source |
 | --- | --- | --- |
 | `GET /health` | Basic health | `health` |
-| `GET /api/v1/ready` | Readiness | `plexichat/src/api/routes/health.py:24` |
+| `GET /api/v1/ready` | Readiness | `plexichat/src/api/routes/health.py:40` |
 
 ## localStorage preferences
 
