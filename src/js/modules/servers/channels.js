@@ -117,6 +117,23 @@ function renderChannelList(serverId) {
 
     list.innerHTML = '';
 
+    // Build into a detached fragment and mount once: appending each row (and
+    // category header) to the live list forced incremental DOM churn per row,
+    // and the roving-tabindex pass then re-scanned the whole subtree with
+    // querySelectorAll('.channel-item') + a spread copy. Collecting rows as
+    // they are created removes both passes; order is unchanged.
+    const fragment = document.createDocumentFragment();
+    const channelRows = [];
+    let activeIndex = -1;
+    const appendChannel = (channel) => {
+        const item = createChannelItem(channel);
+        if (activeIndex < 0 && item.getAttribute?.('aria-current') === 'page') {
+            activeIndex = channelRows.length;
+        }
+        channelRows.push(item);
+        fragment.appendChild(item);
+    };
+
     // Only show the + button to users who can actually create channels
     // (server-side requires the `channels.manage` grant).
     const canManageChannels =
@@ -141,39 +158,33 @@ function renderChannelList(serverId) {
                 window.openModal('create-channel-modal');
             }
         });
-        list.appendChild(addChannelBtn);
+        fragment.appendChild(addChannelBtn);
     }
 
-    uncategorized.forEach(channel => {
-        list.appendChild(createChannelItem(channel));
-    });
+    uncategorized.forEach(appendChannel);
 
     categories.forEach(category => {
         const catEl = document.createElement('div');
         catEl.className = 'channel-category';
         catEl.innerHTML = `<span class="channel-category-name">${escapeHtml(category.name)}</span>`;
-        list.appendChild(catEl);
+        fragment.appendChild(catEl);
 
-        (byCategory.get(category.id) || emptyChannelBucket()).forEach(channel => {
-            list.appendChild(createChannelItem(channel));
-        });
+        (byCategory.get(category.id) || emptyChannelBucket()).forEach(appendChannel);
     });
 
     // A server with no channels used to render a blank sidebar (the + button
     // only appears for users who can manage channels), leaving no explanation
     // and no way to tell whether the list was still loading.
     if (channels.length === 0) {
-        list.appendChild(createEmptyState({
+        fragment.appendChild(createEmptyState({
             icon: '#',
             title: 'No channels yet',
             message: "This server doesn't have any channels. Ask a server admin to create one.",
             className: 'channel-list-empty',
         }));
     }
+    list.appendChild(fragment);
     // Render path: keep exactly one tab stop, on the active channel row.
-    const channelRows = [...list.querySelectorAll('.channel-item')];
-    const activeIndex = channelRows.findIndex(
-        (row) => row.getAttribute?.('aria-current') === 'page');
     applyChannelItemTabindex(channelRows, activeIndex);
 }
 
