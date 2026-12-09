@@ -591,7 +591,10 @@ const MessageRenderer = {
         const isSystem = String(message.author_id) === "0";
         const actuallyCompact = shouldCompact && !isSystem;
         const compactClass = actuallyCompact ? " message-compact" : "";
-        const hoverTimestampHtml = `<div class="message-gutter-compact"><span class="message-hover-timestamp"${timestampTitleAttr(message.created_at)}>${escapeHtml(formatTimestamp(message.created_at, true))}</span></div>`;
+        // Only compact rows render the gutter hover timestamp; building it
+        // eagerly paid a formatTimestamp + absolute-title format on every
+        // full row for a string that was then discarded.
+        const hoverTimestampHtml = actuallyCompact ? `<div class="message-gutter-compact"><span class="message-hover-timestamp"${timestampTitleAttr(message.created_at)}>${escapeHtml(formatTimestamp(message.created_at, true))}</span></div>` : "";
 
         // Inline artifact card: render a rich, distinct block when the message
         // carries the "artifact" message type (or references an artifact id).
