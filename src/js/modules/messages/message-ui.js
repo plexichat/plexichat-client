@@ -957,19 +957,54 @@ window.MessageUI = window.MessageUI || (function () {
                 };
                 const renderSavedSearches = () => {
                     if (!savedSearchListEl) return;
+                    // Replacing the tray DOM destroys whichever run/delete
+                    // button had focus, dropping a keyboard user onto <body>
+                    // and restarting tab order from the top of the page. The
+                    // tray re-renders on every async load (each modal open
+                    // re-reads the list), so capture the focused entry and
+                    // control here -- the one path every render goes through
+                    // -- and restore it on the re-rendered row: the same
+                    // entry id if it survived, else the row that took its
+                    // place (clamped), else the save action / search input.
+                    // Focus outside the tray is never touched or stolen.
+                    const activeEl = document.activeElement;
+                    const focusedItem = (activeEl && savedSearchListEl.contains(activeEl))
+                        ? activeEl.closest?.('.saved-search-item')
+                        : null;
+                    const focusedId = focusedItem?.dataset?.savedSearchId ?? null;
+                    const focusedIndex = focusedItem
+                        ? [...savedSearchListEl.querySelectorAll('.saved-search-item')].indexOf(focusedItem)
+                        : -1;
+                    const focusedControl = activeEl?.classList?.contains('saved-search-delete')
+                        ? '.saved-search-delete'
+                        : '.saved-search-run';
                     if (savedSearchItems.length === 0) {
                         setSafeInnerHtml(
                             savedSearchListEl,
                             `<p class="saved-searches-empty">${escapeHtml(SAVED_SEARCH_COPY.empty)}</p>`,
                         );
-                        return;
+                    } else {
+                        setSafeInnerHtml(savedSearchListEl, savedSearchItems.map((item) => {
+                            const id = escapeAttribute(String(item.id ?? ''));
+                            const name = escapeHtml(String(item.name ?? ''));
+                            const scope = savedSearchScope(item.scope);
+                            return `<div class="saved-search-item" data-saved-search-id="${id}"><button type="button" class="saved-search-run" title="Run saved search"><span class="saved-search-name">${name}</span><span class="saved-search-scope">${escapeHtml(scope)}</span></button><button type="button" class="saved-search-delete" aria-label="Delete saved search ${name}" title="Delete saved search">&times;</button></div>`;
+                        }).join(''));
                     }
-                    setSafeInnerHtml(savedSearchListEl, savedSearchItems.map((item) => {
-                        const id = escapeAttribute(String(item.id ?? ''));
-                        const name = escapeHtml(String(item.name ?? ''));
-                        const scope = savedSearchScope(item.scope);
-                        return `<div class="saved-search-item" data-saved-search-id="${id}"><button type="button" class="saved-search-run" title="Run saved search"><span class="saved-search-name">${name}</span><span class="saved-search-scope">${escapeHtml(scope)}</span></button><button type="button" class="saved-search-delete" aria-label="Delete saved search ${name}" title="Delete saved search">&times;</button></div>`;
-                    }).join(''));
+                    if (!focusedItem) return;
+                    const renderedRows = [...savedSearchListEl.querySelectorAll('.saved-search-item')];
+                    const restoredRow = renderedRows.find(
+                        (row) => row.dataset.savedSearchId === focusedId,
+                    ) || renderedRows[Math.min(Math.max(focusedIndex, 0), renderedRows.length - 1)];
+                    const restoredControl = restoredRow?.querySelector(focusedControl)
+                        || restoredRow?.querySelector('.saved-search-run');
+                    if (restoredControl) {
+                        restoredControl.focus();
+                    } else if (saveSearchBtn && !saveSearchBtn.hidden) {
+                        saveSearchBtn.focus();
+                    } else {
+                        input.focus();
+                    }
                 };
                 const loadSavedSearches = async () => {
                     const api = savedSearchApi();
