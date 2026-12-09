@@ -364,13 +364,18 @@
     /* Semantic colours double as fills with white text and as text on the
        page. The dark-theme values are tuned for dark surfaces and were
        unreadable here (success sat at ~1.9:1 on white), so the light theme
-       uses a mid-dark tone that clears AA in both directions. */
-    --success: oklch(50% 0.15 148deg);
-    --good: oklch(50% 0.15 148deg);
-    --warning: oklch(52% 0.13 70deg);
-    --error: oklch(50% 0.18 25deg);
-    --danger: oklch(50% 0.18 25deg);
-    --danger-hover: oklch(45% 0.17 25deg);
+       uses a mid-dark tone that clears AA in both directions. The tones
+       also have to clear AA as ink on --bg-hover (86%), the darkest light
+       surface: at 50%/52% success sat at 3.67:1, warning at 3.71:1 and
+       error/danger at 4.31:1 there -- below AA for the status text that
+       sits on hovered/selected rows. Deepening each by a few lightness
+       points keeps white-on-fill contrast higher in both directions. */
+    --success: oklch(44% 0.15 148deg);
+    --good: oklch(44% 0.15 148deg);
+    --warning: oklch(46% 0.13 70deg);
+    --error: oklch(47% 0.18 25deg);
+    --danger: oklch(47% 0.18 25deg);
+    --danger-hover: oklch(42% 0.17 25deg);
     --surface-hover: rgb(0 0 0 / 0.045);
     --surface-active: rgb(0 0 0 / 0.08);
     --surface-selected: rgb(var(--accent-rgb), 0.12);
