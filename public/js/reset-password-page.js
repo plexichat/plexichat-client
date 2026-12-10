@@ -96,6 +96,55 @@ function resolveServerAddress() {
     var passwordField = document.getElementById("password");
     var confirmField = document.getElementById("confirm-password");
 
+    // Server failures only wrote to the banner: focus stayed on the
+    // re-enabled submit button and no field was identified as the one to
+    // fix, unlike the mismatch path below (WCAG 3.3.1; forgot-password now
+    // flags its email field the same way). The route's errors are
+    // attributable: its only 401 is an invalid/expired token, a 400 naming
+    // the token is a malformed one, and its only other 400 is a weak
+    // password -- so flag that field, link it to the banner and focus it.
+    // A 500 or a network failure cannot be attributed, so it stays
+    // banner-only rather than marking a field that may be correct.
+    function flagFieldForServerError(field) {
+        if (!field || typeof field.setAttribute !== "function") return;
+        field.setAttribute("aria-invalid", "true");
+        var describedBy = (typeof field.getAttribute === "function"
+            ? field.getAttribute("aria-describedby") || ""
+            : "")
+            .split(/\s+/)
+            .filter(Boolean);
+        if (describedBy.indexOf("error-message") === -1) {
+            describedBy.push("error-message");
+        }
+        field.setAttribute("aria-describedby", describedBy.join(" "));
+        if (typeof field.focus === "function") field.focus();
+    }
+
+    function clearFieldForServerError(field) {
+        if (!field || typeof field.getAttribute !== "function"
+            || field.getAttribute("aria-invalid") !== "true") return false;
+        field.removeAttribute("aria-invalid");
+        var kept = (field.getAttribute("aria-describedby") || "")
+            .split(/\s+/)
+            .filter(function (id) { return id && id !== "error-message"; });
+        if (kept.length) field.setAttribute("aria-describedby", kept.join(" "));
+        else field.removeAttribute("aria-describedby");
+        return true;
+    }
+
+    // Editing the flagged field drops the stale flag/link/banner at once,
+    // instead of leaving assistive tech pointing at a corrected value.
+    if (tokenField && typeof tokenField.addEventListener === "function") {
+        tokenField.addEventListener("input", function () {
+            if (clearFieldForServerError(tokenField)) errorMessage.textContent = "";
+        });
+    }
+    if (passwordField && typeof passwordField.addEventListener === "function") {
+        passwordField.addEventListener("input", function () {
+            if (clearFieldForServerError(passwordField)) errorMessage.textContent = "";
+        });
+    }
+
     // A mismatch flags the confirm field invalid and ties it to the assertive
     // #error-message. Once either half of the pair is edited that state is
     // stale: keeping aria-invalid and the error link makes a screen reader
@@ -132,6 +181,10 @@ function resolveServerAddress() {
 
         // A mismatch is reported against this field, so start each attempt
         // from a clean state and keep it clean when the values do agree.
+        // Drop any server-error flag from a previous attempt the same way,
+        // so its link cannot survive into (or past) this attempt.
+        clearFieldForServerError(tokenField);
+        clearFieldForServerError(passwordField);
         if (confirmField) {
             confirmField.removeAttribute("aria-invalid");
             var priorDescribedBy = (confirmField.getAttribute("aria-describedby") || "")
@@ -198,6 +251,12 @@ function resolveServerAddress() {
 
             if (result.error) {
                 errorMessage.textContent = result.error.message;
+                var serverMessage = result.error.message || "";
+                if (response.status === 401 || /token/i.test(serverMessage)) {
+                    flagFieldForServerError(tokenField);
+                } else if (response.status === 400) {
+                    flagFieldForServerError(passwordField);
+                }
             } else {
                 alert(
                     "Password has been successfully reset. You can now sign in.",
