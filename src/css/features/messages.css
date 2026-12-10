@@ -408,8 +408,11 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
   padding-bottom: 1px;
 }
 
-/* Give the last row of a group room before the next author */
-.message-compact:not(:has(+ .message-compact)) {
+/* Give the last row of a group room before the next author. The
+   `message-compact-group-last` class is stamped by the message renderers
+   (message-grouping.js) instead of a :not(:has(+ ...)) lookup, which
+   re-scanned siblings on every style recalculation in the hot list. */
+.message-compact-group-last {
   padding-bottom: 10px;
   margin-bottom: 2px;
 }

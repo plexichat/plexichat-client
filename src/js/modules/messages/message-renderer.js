@@ -5,7 +5,7 @@
  */
 
 import { escapeAttribute, escapeHtml, sanitizeUrl, sanitizeCssColor, sanitizeMessageHtml, sanitizePresenceClass, setSafeInnerHtml } from './message-sanitize.js';
-import { shouldCompactMessage } from './message-grouping.js';
+import { isCompactGroupLast, shouldCompactMessage, stampCompactGroupLast } from './message-grouping.js';
 import { formatAbsoluteTimestamp } from '../../ui/format.js';
 import { readStorage } from '../../storage.js';
 import { getReaderNames } from './reader-signature.js';
@@ -360,6 +360,7 @@ const MessageRenderer = {
 
         list.innerHTML = "";
         list.appendChild(fragment);
+        stampCompactGroupLast(list);
     },
 
     /**
@@ -393,6 +394,7 @@ const MessageRenderer = {
             html.push(this.createMessageHTML(msg, shouldCompact, replyIndex));
         });
         setSafeInnerHtml(list, html.join(""));
+        stampCompactGroupLast(list);
 
         const messageById = new Map(messages.map((m) => [String(m.id), m]));
         list.querySelectorAll(".message").forEach((el) => {
@@ -487,6 +489,9 @@ const MessageRenderer = {
         const temp = document.createElement("div");
         setSafeInnerHtml(temp, this.createMessageHTML(msg, shouldCompact, replyIndex));
         const el = temp.firstElementChild;
+        if (shouldCompact && isCompactGroupLast(messages, globalIndex)) {
+            el.classList.add('message-compact-group-last');
+        }
 
         if (handlers && typeof handlers.setupMessageEventHandlers === 'function') {
             handlers.setupMessageEventHandlers(el, msg);

@@ -25,6 +25,7 @@ function _hideRecorderPanel() {
         panel.contains(active)
     );
     panel.classList.add('hidden');
+    document.getElementById('message-input-container')?.classList.remove('voice-recorder-open');
     if (!focusInside) return;
     const trigger = document.getElementById('voice-msg-btn');
     if (trigger && typeof trigger.focus === 'function') trigger.focus();
@@ -66,6 +67,7 @@ export async function showVoiceRecorder() {
     }
 
     recorder.classList.remove('hidden');
+    document.getElementById('message-input-container')?.classList.add('voice-recorder-open');
     // The voice-message button that opens this panel lives in the
     // composer, far from the recorder in DOM order. Land focus on
     // Cancel so keyboard users can act on (or dismiss) the panel

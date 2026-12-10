@@ -14,7 +14,7 @@ import { showElementLoading, hideElementLoading } from '../../ui/dom-loading.js'
 // Canonical quote-safe escapers (ui/sanitize.js): used directly so markup
 // never depends on the window-global bridge installed at app runtime.
 import { escapeAttribute, escapeHtml, escapeCssSelector, sanitizeMessageHtml, sanitizePresenceClass, sanitizeUrl, setSafeInnerHtml } from './message-sanitize.js';
-import { shouldCompactMessage } from './message-grouping.js';
+import { isCompactGroupLast, shouldCompactMessage, stampCompactGroupLast } from './message-grouping.js';
 import { readStorage } from '../../storage.js';
 import { getReactionSignature } from './reaction-aggregate.js';
 import { getReaderNames, getReaderSignature } from './reader-signature.js';
@@ -369,6 +369,7 @@ window.MessageUI = window.MessageUI || (function () {
                 if (!inPlace) list.insertBefore(el, next);
                 next = el;
             }
+            stampCompactGroupLast(list);
             // Re-seat focus only when the focused row was actually rebuilt: a
             // reused row still owns the original chip. When the toggled chip is
             // gone (its count reached zero) fall back to the message row, which
@@ -525,6 +526,7 @@ window.MessageUI = window.MessageUI || (function () {
 
             list.innerHTML = "";
             list.appendChild(fragment);
+            stampCompactGroupLast(list);
             list.dataset.renderedChannel = String(channelId);
         },
 
@@ -571,6 +573,7 @@ window.MessageUI = window.MessageUI || (function () {
                 html.push(this.createMessageHTML(msg, this._shouldCompactAt(messages, i)));
             });
             setSafeInnerHtml(list, html.join(""));
+        stampCompactGroupLast(list);
 
             const messageById = new Map(messages.map((m) => [String(m.id), m]));
             list.querySelectorAll(".message").forEach((el) => {
@@ -654,6 +657,9 @@ window.MessageUI = window.MessageUI || (function () {
             const temp = document.createElement("div");
             setSafeInnerHtml(temp, this.createMessageHTML(msg, shouldCompact));
             const el = temp.firstElementChild;
+            if (shouldCompact && isCompactGroupLast(messages, globalIndex)) {
+                el.classList.add('message-compact-group-last');
+            }
 
             if (handlers && typeof handlers.setupMessageEventHandlers === 'function') {
                 handlers.setupMessageEventHandlers(el, msg);

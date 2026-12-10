@@ -8,6 +8,7 @@ import { bindMediaTranscriptButtons } from './ui/media-transcript.js';
 import { runJoinRequest } from './modules/servers/join-button-feedback.js';
 import { bindOpenServerButtons } from './modules/messages/server-invite-actions.js';
 import { applyPollOptionTabindex } from './modules/messages/poll-roving-tabindex.js';
+import { stampCompactGroupLastRow } from './modules/messages/message-grouping.js';
 
 (function() {
     // Focus target captured when an edit starts. Cancel (button, Escape or a
@@ -124,6 +125,7 @@ import { applyPollOptionTabindex } from './modules/messages/poll-roving-tabindex
             list.querySelector(".no-messages")?.remove();
             const msgEl = ui.createMessageElement(msg, AppState.messages[msg.channel_id], AppState.messages[msg.channel_id].length - 1, { setupMessageEventHandlers: window.setupMessageEventHandlers });
             list.appendChild(msgEl);
+            stampCompactGroupLastRow(msgEl);
             const myId = String(AppState.currentUser?.id || AppState.currentUser?.user_id || "");
             const isOwnMessage = String(msg.author_id) === myId || msg._isOwnMessage;
             if (wasAtBottom || isOwnMessage) {
@@ -141,6 +143,7 @@ import { applyPollOptionTabindex } from './modules/messages/poll-roving-tabindex
             if (el) {
                 const newEl = ui.createMessageElement(msg, AppState.messages[msg.channel_id], index, { setupMessageEventHandlers: window.setupMessageEventHandlers });
                 el.replaceWith(newEl);
+                stampCompactGroupLastRow(newEl);
             }
         }
     });
@@ -153,7 +156,9 @@ import { applyPollOptionTabindex } from './modules/messages/poll-roving-tabindex
                 // SECURITY: Targeted DOM removal instead of full rerender
                 const msgId = data.id || data.message_id;
                 const el = findMessageElement(msgId);
+                const prevRow = el?.previousElementSibling || null;
                 removeMessageElement(el);
+                stampCompactGroupLastRow(prevRow);
                 
                 // Update AppState
                 if (AppState.messages[eventChannelId]) {
@@ -376,6 +381,7 @@ import { applyPollOptionTabindex } from './modules/messages/poll-roving-tabindex
                     const index = messages.findIndex(m => String(m.id) === String(message.id));
                     const newEl = window.renderMessage(message, messages, index);
                     el.replaceWith(newEl);
+                    stampCompactGroupLastRow(newEl);
                 }
             }
         }));

@@ -7,6 +7,7 @@
 import { escapeHtml, escapeAttribute, escapeCssSelector, setSafeInnerHtml } from './message-sanitize.js';
 import { inertDialogSiblings } from '../../ui/dialog-inert.js';
 import { openModal, closeModal } from '../../ui/modal.js';
+import { stampCompactGroupLastRow } from './message-grouping.js';
 
 let convertModalRestoreInert = () => {};
 
@@ -565,6 +566,7 @@ const MessageActions = {
         const index = messages.findIndex((m) => String(m.id) === String(message.id));
         const newEl = window.MessageRenderer.createMessageElement(message, messages, index >= 0 ? index : messages.length - 1, { setupMessageEventHandlers: window.setupMessageEventHandlers });
         el.replaceWith(newEl);
+        stampCompactGroupLastRow(newEl);
     },
 
     /** Refresh the artifacts pane if it is currently open. */

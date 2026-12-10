@@ -142,6 +142,7 @@ export function createValidatedField(options = {}) {
     if (isRequired) {
         control.required = true;
         control.setAttribute('aria-required', 'true');
+        root.classList.add('pcx-vfield-required');
     }
     if (value !== undefined && value !== null) control.value = String(value);
 

@@ -364,11 +364,11 @@
    the panel a full-width basis and let the container wrap only while the
    recorder is mounted, so the bar takes its own line under the composer (the
    border-top is the separator) and the field keeps full width.
-   The descendant form is deliberate: the selector budget rejects a child
-   combinator inside :has(), and the panel is appended directly to
-   #message-input-container and never nests another panel, so it matches the
-   same container. */
-.message-input-container:has(.voice-recorder-panel) {
+   Keyed on the `voice-recorder-open` class that showVoiceRecorder() /
+   _hideRecorderPanel() toggle on the container instead of a descendant
+   :has() scan: the composer restyles on every keystroke, and the panel is
+   hidden (not removed) between takes, so :has() also matched a hidden panel. */
+.message-input-container.voice-recorder-open {
     flex-wrap: wrap;
 }
 

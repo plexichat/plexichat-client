@@ -61,10 +61,12 @@ test('recorder panel claims a full-width line instead of sharing the form row', 
     const panel = blockFor(VOICE_CSS, '.voice-recorder-panel');
     assert.match(panel, /flex:\s*1 1 100%\s*;/, 'panel basis spans the container line');
 
-    // Descendant :has() is the budget-approved equivalent of the child form:
-    // the panel is appended directly to the container and never nests.
-    const wrapping = blockFor(VOICE_CSS, '.message-input-container:has(.voice-recorder-panel)');
-    assert.match(wrapping, /flex-wrap:\s*wrap\s*;/, 'container wraps only while the recorder is mounted');
+    // Class-keyed instead of :has(.voice-recorder-panel): the composer is
+    // restyled on every keystroke, and showVoiceRecorder() toggles the
+    // `voice-recorder-open` class on the container as the panel shows/hides.
+    const wrapping = blockFor(VOICE_CSS, '.message-input-container.voice-recorder-open');
+    assert.match(wrapping, /flex-wrap:\s*wrap\s*;/, 'container wraps only while the recorder is open');
+    assert.doesNotMatch(VOICE_CSS, /\.message-input-container:has\(/, 'no descendant :has() scan on the composer');
 });
 
 test('live JS mounts the panel as a direct child of the composer container', () => {
@@ -75,4 +77,8 @@ test('live JS mounts the panel as a direct child of the composer container', () 
     );
     assert.match(JS, /recorder\.className\s*=\s*['"]voice-recorder-panel['"]/,
         'the mounted node carries the styled class');
+    assert.match(JS, /getElementById\(['"]message-input-container['"]\)\?\.classList\.add\(['"]voice-recorder-open['"]\)/,
+        'showing the panel marks the container');
+    assert.match(JS, /getElementById\(['"]message-input-container['"]\)\?\.classList\.remove\(['"]voice-recorder-open['"]\)/,
+        'hiding the panel unmarks the container');
 });
