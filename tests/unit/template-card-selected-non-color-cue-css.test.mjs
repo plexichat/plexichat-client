@@ -54,8 +54,10 @@ test('selection shares its accent edge with hover, so it needs a shape cue', () 
     const input = ruleFor(css, '.template-option input');
     assert.equal(/border-color:\s*var\(--accent\)\s*;/.test(hover), true,
         'hover paints the same edge: colour alone cannot mark the selection');
-    assert.equal(/display:\s*none\s*;/.test(input), true,
-        'the native radio is hidden, so no checked glyph survives');
+    assert.equal(/display:\s*none\s*;/.test(input), false,
+        'the native radio stays keyboard-focusable (clipped, not display:none)');
+    assert.equal(/clip-path:\s*inset\(50%\)\s*;/.test(input), true,
+        'the native radio is clipped to 1px, so no checked glyph survives');
     assert.equal(/(box-shadow|outline|font-weight)\s*:/.test(checked), false,
         'the checked rule itself still carries no shape/typographic cue');
 });

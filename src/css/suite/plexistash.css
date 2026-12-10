@@ -470,13 +470,6 @@
     flex-wrap: wrap;
 }
 
-.plexistash-collections {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 180px;
-}
-
 .plexistash-collection {
     text-align: left;
     border: none;
@@ -1607,11 +1600,112 @@
     border-color: var(--accent);
 }
 
+/* ── floating upload queue ───────────────────────────────────────────────── */
+
+/* upload.js builds the upload-queue overlay at runtime (`ensureQueuePanel()`)
+   and appends it to <body>, documenting it as a floating panel in the
+   bottom-right above toasts. None of its four classes had a rule anywhere in
+   the committed cascade, so the panel rendered in normal flow after the
+   100dvh app shell: off-screen, with no surface, no viewport cap and no
+   scroll region, leaving the per-row progress / error / cancel / retry
+   controls unreachable once the list grew. Pin it over the viewport, give it
+   the elevated surface used by sibling overlays, and let only the row list
+   scroll. Tokens only; the row grid and progress-bar rules below are
+   untouched. */
+.plexistash-upload-queue {
+    position: fixed;
+    right: var(--space-5);
+    bottom: var(--space-5);
+    z-index: calc(var(--z-toast) + 1);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    width: min(360px, calc(100vw - 2 * var(--space-5)));
+    max-height: min(50dvh, 420px);
+    padding: var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-elevated);
+    box-shadow: var(--shadow-menu);
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+    overflow: hidden;
+}
+
+.plexistash-upload-queue-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.plexistash-upload-queue-head > strong {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.plexistash-upload-queue-count {
+    flex: 0 0 auto;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+}
+
+.plexistash-upload-queue-close {
+    flex: 0 0 auto;
+}
+
+.plexistash-upload-queue-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    list-style: none;
+}
+
 .plexistash-upload-row {
     display: grid;
     grid-template-columns: 18px 1fr auto auto;
     align-items: center;
     gap: 6px;
+
+    /* The progress track is pinned to the row's bottom edge. upload.js sets
+       this inline, but upload-queue.js builds the same track without any
+       inline positioning, so the row itself must be the containing block. */
+    position: relative;
+}
+
+/* Shared upload progress track/fill for both queue-row renderers.
+   upload.js assigns these properties inline, but createUploadTaskRow()
+   (upload-queue.js) emits bare spans and only ever writes the fill's width:
+   an inline span ignores width, and a fill with no height or background
+   paints nothing, so the bar was invisible no matter what percent it
+   carried. Give the shared classes their geometry and theme ink once. */
+.plexistash-upload-bar-track {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 3px;
+    border-radius: 999px;
+    background: var(--bg-tertiary);
+    pointer-events: none;
+}
+
+.plexistash-upload-bar {
+    display: block;
+    width: 0;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--accent);
+    transition: width var(--dur-fast) linear;
 }
 
 /* PlexiStash upload queue filenames come straight from File.name, which can
@@ -1714,6 +1808,18 @@
     padding: 5px 8px;
     border: 1px solid var(--border);
     text-align: left;
+
+    /* Version-compare values are server-supplied (author, checksum): a
+       single unbreakable token otherwise sets the column's min-content
+       width in auto table layout, widening the table past the fixed
+       400px panel (.plexistash-panel) and pushing the "Newer version"
+       column off-view inside a vertically-scrolling body. Give the
+       token a wrap opportunity inside its cell instead of truncating
+       it -- the full checksum/author must stay readable to compare
+       versions -- mirroring .settings-table td and the workspace
+       preview tables. Geometry only; padding, border and alignment
+       are untouched. */
+    overflow-wrap: anywhere;
 }
 
 .plexistash-version-compare-table tr.is-changed td {
@@ -1963,13 +2069,15 @@
     cursor: progress;
 }
 
-/* Stash panels slide in on open and file cards / the viewer stage tween their
-   hover surface. Those are decorative: keep the end state, drop the motion. */
+/* Stash panels slide in on open, file cards / the viewer stage tween their
+   hover surface, and the upload fill eases its width. Those are decorative:
+   keep the end state, drop the motion. */
 @media (prefers-reduced-motion: reduce) {
     .plexistash-panel {
         animation: none;
     }
 
+    .plexistash-upload-bar,
     .plexistash-file-card,
     .plexistash-viewer-stage {
         transition: none;

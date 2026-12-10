@@ -61,7 +61,7 @@ test('the note marker keeps every visual declaration', () => {
     assert.match(noteRef, /font-size:\s*0\.7em\s*;/);
     assert.match(noteRef, /line-height:\s*1\s*;/);
     assert.match(noteRef, /vertical-align:\s*super\s*;/);
-    assert.match(noteRef, /color:\s*var\(--accent\)\s*;/);
+    assert.match(noteRef, /color:\s*var\(--scribe-link\b/);
     assert.match(noteRef, /cursor:\s*pointer\s*;/);
     assert.match(noteRef, /margin:\s*0 1px\s*;/);
     assert.match(hover, /text-decoration:\s*underline\s*;/);

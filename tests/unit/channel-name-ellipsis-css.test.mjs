@@ -34,8 +34,6 @@ function ruleFor(css, selector) {
 }
 
 test('channel name span truncates with an ellipsis instead of overflowing', () => {
-    // Badges are excluded so they keep their own sizing; the name span is the
-    // only `> span` child left.
     const block = ruleFor(source, '.channel-item > span:not(.unread-count-badge):not(.channel-muted-badge)');
     assert.match(block, /flex:\s*1\s*;/);
     assert.match(block, /min-width:\s*0\s*;/);

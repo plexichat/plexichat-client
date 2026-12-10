@@ -47,6 +47,19 @@ test('the role pill is a themed mini badge with real spacing', () => {
   assert.match(rule, /white-space:\s*nowrap\s*;/, 'role name must not wrap');
 });
 
+test('an overlong role name truncates inside the pill instead of overhanging the row', () => {
+  const rule = blockFor('.role-pill-mini');
+  assert.match(rule, /max-width:\s*100%\s*;/, 'pill must not exceed the checkbox row');
+  assert.match(rule, /overflow:\s*hidden\s*;/, 'the overflow must be clipped for the ellipsis');
+  assert.match(rule, /text-overflow:\s*ellipsis\s*;/, 'truncation must read as an ellipsis');
+  // The cut is visual only: the full server-supplied name stays in the DOM,
+  // so the checkbox row's accessible name is never abbreviated.
+  assert.match(js, /<span class="role-pill-mini"[^>]*>\$\{escapeHtml\(role\.name\)\}<\/span>/,
+    'the pill renders the full escaped role name');
+  assert.doesNotMatch(js, /role\.name\.(slice|substring|substr)\(/,
+    'the role name must not be shortened in the DOM');
+});
+
 test('the role-pill rule introduces no hard-coded colours', () => {
   const rule = blockFor('.role-pill-mini');
   assert.doesNotMatch(rule, /#[0-9a-fA-F]{3,8}\b/, 'pill ink/fill must stay theme-aware');

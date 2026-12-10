@@ -4,6 +4,11 @@
 // toggle-off path. A matching pair is now removed when the selection (or
 // the text around it) already carries the markers.
 //
+// The inserts use setRangeText(), which fires no `input` event. Without a
+// `composer:resize` notification the auto-growing textarea and the
+// character-limit counter kept describing the pre-insert value until the
+// next keystroke; every mutation path now requests a remeasure.
+//
 // Scalar/string assertions only; no happy-dom DOM deep-diff.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -61,17 +66,21 @@ function loadComposer() {
     '<button type="button" class="fmt-btn" data-fmt="bold"></button>' +
     '<button type="button" class="fmt-btn" data-fmt="italic"></button>' +
     '<button type="button" class="fmt-btn" data-fmt="strike"></button>' +
+    '<button type="button" class="fmt-btn" data-fmt="ol"></button>' +
+    '<button type="button" class="fmt-btn" data-fmt="ul"></button>' +
     '</div></form></div>';
   window.escapeHtml = (s) => String(s ?? '');
   window.handleMentionInput = noop;
 
   api.setupComposerListeners();
   const input = document.getElementById('message-input');
+  let resizeRequests = 0;
+  input.addEventListener('composer:resize', () => { resizeRequests += 1; });
   const click = (fmt) => {
     const btn = document.querySelector(`.fmt-btn[data-fmt="${fmt}"]`);
     btn.dispatchEvent(new window.Event('click', { bubbles: true }));
   };
-  return { input, click };
+  return { input, click, resizeRequests: () => resizeRequests };
 }
 
 test('clicking Bold twice removes the markers instead of nesting them', () => {
@@ -119,4 +128,26 @@ test('Strikethrough toggles off as well', () => {
   assert.equal(input.value, '~~gone~~');
   click('strike');
   assert.equal(input.value, 'gone');
+});
+
+test('formatting inserts request a composer remeasure', () => {
+  const { input, click, resizeRequests } = loadComposer();
+  input.value = 'hello';
+  input.setSelectionRange(0, 5);
+
+  click('bold');
+  assert.equal(resizeRequests(), 1, 'the wrap path must notify auto-grow and the counter');
+
+  click('bold');
+  assert.equal(resizeRequests(), 2, 'the toggle-off path must notify as well');
+});
+
+test('list inserts request a composer remeasure', () => {
+  const { input, click, resizeRequests } = loadComposer();
+  input.value = 'one\ntwo';
+  input.setSelectionRange(0, 7);
+
+  click('ol');
+  assert.equal(input.value, '1. one\n2. two');
+  assert.equal(resizeRequests(), 1);
 });

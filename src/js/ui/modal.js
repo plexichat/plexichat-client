@@ -1,5 +1,5 @@
 import { escapeCssSelector, escapeHtml } from './sanitize.js';
-import { parseRetryAfterSeconds, formatCountdown } from '../cooldown-feedback.js';
+import { parseRetryAfterSeconds, formatCountdown, remainingSeconds } from '../cooldown-feedback.js';
 import { flagFieldError, clearFieldError } from '../app/form-field-errors.js';
 
 // Elements that can receive keyboard focus, used by the Tab trap below.
@@ -38,14 +38,23 @@ function getFocusable(modal) {
  */
 function syncInertState() {
     document.querySelectorAll('[data-modal-inerted]').forEach((el) => {
-        el.removeAttribute('inert');
-        el.removeAttribute('aria-hidden');
+        if (el.getAttribute('data-modal-prior-inert') !== '1') el.removeAttribute('inert');
+        const priorAriaHidden = el.getAttribute('data-modal-prior-aria-hidden');
+        if (priorAriaHidden === null || priorAriaHidden === '') el.removeAttribute('aria-hidden');
+        else el.setAttribute('aria-hidden', priorAriaHidden);
+        el.removeAttribute('data-modal-prior-inert');
+        el.removeAttribute('data-modal-prior-aria-hidden');
         el.removeAttribute('data-modal-inerted');
     });
     const top = modalStack[modalStack.length - 1];
     if (!top || top.parentElement !== document.body) return;
     Array.from(document.body.children).forEach((el) => {
         if (el === top) return;
+        // Remember what was already inert (a dialog from ui/dialog.js may be
+        // open underneath): restoring must not un-hide the page while that
+        // lower layer still owns it.
+        el.setAttribute('data-modal-prior-inert', el.hasAttribute('inert') ? '1' : '0');
+        el.setAttribute('data-modal-prior-aria-hidden', el.getAttribute('aria-hidden') ?? '');
         el.setAttribute('inert', '');
         el.setAttribute('aria-hidden', 'true');
         el.setAttribute('data-modal-inerted', '');
@@ -192,6 +201,11 @@ export function setupModalCloseHandlers() {
         if (e.key !== 'Tab') return;
         const top = modalStack[modalStack.length - 1];
         if (!top) return;
+        // A higher layer (for example a dialog from ui/dialog.js) inerted this
+        // modal and owns keyboard interaction now. Trapping here would swallow
+        // Tab and try to focus a control inside the inert subtree, stranding
+        // keyboard users inside the dialog on top.
+        if (top.hasAttribute('inert') || top.getAttribute('aria-hidden') === 'true') return;
         const focusables = getFocusable(top);
         if (focusables.length === 0) {
             e.preventDefault();
@@ -297,6 +311,9 @@ export function showForceUsernameChangeModal() {
 
 let _rateLimitModalLastShown = 0;
 let _rateLimitCountdownTimer = null;
+// Absolute end of the cooldown. The visible counter is derived from this on
+// every tick so a throttled/delayed interval catches up instead of drifting.
+let _rateLimitDeadline = 0;
 
 // One ticker at a time. The dialog can be dismissed via the shared modal
 // stack (Escape / closeModal) as well as its own buttons, so every tick also
@@ -339,6 +356,7 @@ export function showRateLimitModal(info = {}) {
         if (cooldownSeconds == null) cooldownSeconds = parseRetryAfterSeconds(diff);
     }
     if (cooldownSeconds == null) cooldownSeconds = 0;
+    _rateLimitDeadline = Date.now() + cooldownSeconds * 1000;
 
     let modal = document.getElementById(modalId);
     if (!modal) {
@@ -392,7 +410,7 @@ export function showRateLimitModal(info = {}) {
                 stopRateLimitCountdown();
                 return;
             }
-            countdownLeft = Math.max(0, countdownLeft - 1);
+            countdownLeft = remainingSeconds(_rateLimitDeadline);
             label.textContent = countdownLeft === 0
                 ? 'You can try again now.'
                 : `Try again in ${formatCountdown(countdownLeft)}`;

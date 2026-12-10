@@ -207,6 +207,50 @@ test('the shell renders the shared state and emits composer:status', () => {
     assert.match(source, /new CustomEvent\('composer:status'/);
 });
 
+test('the timeout countdown poll is single-flight, not one timer chain per refresh', () => {
+    // updateMessageInputStatus runs on channel switches and every member-list
+    // refresh. Arming a bare setTimeout in the timed-out branch stacked a new
+    // perpetual 1s chain per call, so a long timeout accumulated chains that
+    // each re-rendered the notice and re-dispatched composer:status per
+    // second. The poll must be armed at most once and cancelled on exit.
+    const source = read(path.join(JS_DIR, 'modules/servers/parts/server-channels-menus.js'));
+    assert.doesNotMatch(
+        source,
+        /setTimeout\(updateMessageInputStatus,\s*1000\)/,
+        'the timed-out branch must not arm a bare timer per call',
+    );
+    assert.match(
+        source,
+        /function scheduleTimeoutPoll\(\) \{\s*\n\s*if \(timeoutPollTimer !== null\) return;/,
+        'scheduleTimeoutPoll is a no-op while a poll is already pending',
+    );
+    const schedulerStart = source.indexOf('function scheduleTimeoutPoll()');
+    const schedulerEnd = source.indexOf('function cancelTimeoutPoll()', schedulerStart);
+    assert.ok(schedulerStart !== -1 && schedulerEnd > schedulerStart, 'scheduler helpers are present');
+    const scheduler = source.slice(schedulerStart, schedulerEnd);
+    assert.equal(
+        scheduler.split('setTimeout(').length - 1,
+        1,
+        'exactly one timer is armed by the scheduler',
+    );
+    assert.match(
+        scheduler,
+        /timeoutPollTimer = setTimeout\(\(\) => \{\s*\n\s*timeoutPollTimer = null;\s*\n\s*updateMessageInputStatus\(\);\s*\n\s*\}, 1000\);/,
+        'the poll clears its own handle before re-checking, so the chain can re-arm',
+    );
+    assert.match(
+        source,
+        /function cancelTimeoutPoll\(\) \{\s*\n\s*if \(timeoutPollTimer === null\) return;\s*\n\s*clearTimeout\(timeoutPollTimer\);/,
+        'cancelTimeoutPoll clears the pending poll',
+    );
+    assert.match(source, /scheduleTimeoutPoll\(\);/, 'the timed-out branch arms the single-flight poll');
+    assert.match(
+        source,
+        /if \(access\.kind !== COMPOSER_ACCESS\.TIMEOUT\) cancelTimeoutPoll\(\);/,
+        'leaving the timed-out state cancels the pending poll',
+    );
+});
+
 test('a blocked composer cannot be submitted from the Send button', () => {
     const source = read(path.join(JS_DIR, 'app/listeners-composer.js'));
     assert.match(source, /addEventListener\("composer:status"/);

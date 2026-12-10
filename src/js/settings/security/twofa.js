@@ -223,6 +223,18 @@ export async function doEnable2FA(password) {
 }
 
 /**
+ * Move focus into a panel that was just revealed, or back to the action that
+ * replaced a hidden one. Hiding the focused element's ancestor drops focus to
+ * <body> in every browser, so a panel swap without this strands keyboard users
+ * at the top of the document.
+ * @param {string} elementId
+ */
+function focusAfter2FAPanelSwap(elementId) {
+    const element = document.getElementById?.(elementId);
+    if (element && typeof element.focus === 'function') element.focus();
+}
+
+/**
  * Shows the disable 2FA form
  * @function
  * @export
@@ -231,6 +243,10 @@ export async function doEnable2FA(password) {
 export function showDisable2FA() {
     document.getElementById('2fa-actions').classList.add('hidden');
     document.getElementById('2fa-disable-container').classList.remove('hidden');
+    // The button that opened this panel is now hidden with its container.
+    // Move focus to the first field of the revealed form instead of letting
+    // the browser drop it to <body>.
+    focusAfter2FAPanelSwap('disable-2fa-password');
 }
 
 /**
@@ -246,6 +262,8 @@ export function cancelDisable2FA() {
     document.getElementById('disable-2fa-code').value = '';
     clearTwoFAFieldError('disable-2fa-password', 'disable-2fa-error');
     clearTwoFAFieldError('disable-2fa-code', 'disable-2fa-error');
+    // Same swap in reverse: the focused Cancel button is hidden with the form.
+    focusAfter2FAPanelSwap('setup-2fa-btn');
 }
 
 /**
@@ -469,6 +487,9 @@ export function handleCancel2FA() {
     document.getElementById('2fa-actions').classList.remove('hidden');
     document.getElementById('2fa-confirm-code').value = '';
     clearTwoFAFieldError('2fa-confirm-code', '2fa-error');
+    // The Cancel button that was just used lives in the hidden panel; hand
+    // focus to the revealed action rather than dropping it to <body>.
+    focusAfter2FAPanelSwap('setup-2fa-btn');
 }
 
 /**

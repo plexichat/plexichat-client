@@ -8,6 +8,7 @@ import { bindMediaTranscriptButtons } from './ui/media-transcript.js';
 import { runJoinRequest } from './modules/servers/join-button-feedback.js';
 import { bindOpenServerButtons } from './modules/messages/server-invite-actions.js';
 import { applyPollOptionTabindex } from './modules/messages/poll-roving-tabindex.js';
+import { stampCompactGroupLastRow } from './modules/messages/message-grouping.js';
 
 (function() {
     // Focus target captured when an edit starts. Cancel (button, Escape or a
@@ -124,6 +125,7 @@ import { applyPollOptionTabindex } from './modules/messages/poll-roving-tabindex
             list.querySelector(".no-messages")?.remove();
             const msgEl = ui.createMessageElement(msg, AppState.messages[msg.channel_id], AppState.messages[msg.channel_id].length - 1, { setupMessageEventHandlers: window.setupMessageEventHandlers });
             list.appendChild(msgEl);
+            stampCompactGroupLastRow(msgEl);
             const myId = String(AppState.currentUser?.id || AppState.currentUser?.user_id || "");
             const isOwnMessage = String(msg.author_id) === myId || msg._isOwnMessage;
             if (wasAtBottom || isOwnMessage) {
@@ -141,6 +143,7 @@ import { applyPollOptionTabindex } from './modules/messages/poll-roving-tabindex
             if (el) {
                 const newEl = ui.createMessageElement(msg, AppState.messages[msg.channel_id], index, { setupMessageEventHandlers: window.setupMessageEventHandlers });
                 el.replaceWith(newEl);
+                stampCompactGroupLastRow(newEl);
             }
         }
     });
@@ -153,7 +156,9 @@ import { applyPollOptionTabindex } from './modules/messages/poll-roving-tabindex
                 // SECURITY: Targeted DOM removal instead of full rerender
                 const msgId = data.id || data.message_id;
                 const el = findMessageElement(msgId);
+                const prevRow = el?.previousElementSibling || null;
                 removeMessageElement(el);
+                stampCompactGroupLastRow(prevRow);
                 
                 // Update AppState
                 if (AppState.messages[eventChannelId]) {
@@ -376,6 +381,7 @@ import { applyPollOptionTabindex } from './modules/messages/poll-roving-tabindex
                     const index = messages.findIndex(m => String(m.id) === String(message.id));
                     const newEl = window.renderMessage(message, messages, index);
                     el.replaceWith(newEl);
+                    stampCompactGroupLastRow(newEl);
                 }
             }
         }));
@@ -469,6 +475,19 @@ import { applyPollOptionTabindex } from './modules/messages/poll-roving-tabindex
         }
     };
 
+    // Editing rewrites the shared composer textarea programmatically, so no
+    // `input` event fires and its inline auto-size height goes stale: a long
+    // message opens clipped behind a scrollbar, and cancelling an edit can
+    // leave an empty box pinned at the 220px cap. The composer listens for
+    // `composer:resize`; dispatch it from the input's own realm so the event
+    // constructor matches the element (non-browser hosts reject the global one).
+    const requestComposerResize = (input) => {
+        if (!input) return;
+        const view = input.ownerDocument?.defaultView;
+        const EventCtor = view?.Event || (typeof Event !== 'undefined' ? Event : null);
+        if (EventCtor) input.dispatchEvent(new EventCtor('composer:resize'));
+    };
+
     window.startEditMessage = (message) => {
         // Never silently discard a dirty edit draft: starting an edit for
         // another message used to overwrite the composer, losing the text
@@ -499,6 +518,7 @@ import { applyPollOptionTabindex } from './modules/messages/poll-roving-tabindex
             input.value = message.content;
             input.dataset.editId = message.id;
             input.focus();
+            requestComposerResize(input);
         }
         if (form) {
             form.classList.add("editing");
@@ -524,6 +544,7 @@ import { applyPollOptionTabindex } from './modules/messages/poll-roving-tabindex
         if (input) {
             input.value = "";
             delete input.dataset.editId;
+            requestComposerResize(input);
         }
         if (form) {
             form.classList.remove("editing");

@@ -83,6 +83,26 @@ test('RESUMED carries the latest sequence but does not raise the dedup floor bef
     assert.deepEqual(replayIds, [7, 9, 10], 'buffered events between N and M must all be delivered');
 });
 
+test('a clean resume (RESUMED at the applied cursor) is still delivered', () => {
+    reset({ floor: 3 });
+    const calls = recordedDispatch();
+
+    // Nothing was buffered while away, so the server's RESUMED high-water
+    // mark equals the client's applied cursor (s === floor). Dropping it as
+    // a "replay" would skip the dispatch handler that re-pins Sum
+    // subscriptions the server dropped when the old connection closed.
+    WebSocketManager.handleMessage({ op: OP.DISPATCH, t: 'RESUMED', s: 3, d: {} });
+    assert.equal(calls.length, 1, 'a clean-resume RESUMED must reach its handler');
+    assert.equal(calls[0].eventType, 'RESUMED');
+    assert.equal(WebSocketManager.lastAppliedSequence, 3,
+        'RESUMED must not raise the dedup floor');
+
+    // Live traffic after the clean resume still advances the floor normally.
+    WebSocketManager.handleMessage({ op: OP.DISPATCH, t: 'MESSAGE_CREATE', s: 4, d: { id: 'after' } });
+    assert.equal(calls.length, 2, 'post-resume events are delivered');
+    assert.equal(WebSocketManager.lastAppliedSequence, 4);
+});
+
 test('frames without a sequence never advance the dedup floor', () => {
     reset({ floor: 8 });
     const calls = recordedDispatch();

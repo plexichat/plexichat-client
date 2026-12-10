@@ -9,7 +9,9 @@
  * clears AA on every accent chip. The literal also ignored per-theme accent
  * shifts (dark / light / midnight / abyss / forest / ocean / sunset / nord).
  * features/messages.css now binds the ink to that token, leaving the themed
- * accent fill/edge and all other style variants untouched.
+ * accent fill/edge untouched. The success/danger styles (style-3/style-4)
+ * carried the same literal-white defect on their semantic fills and now use
+ * the theme-aware page ink (see theme-sunset-semantic-fill-ink-contrast).
  *
  * Scalar/attribute assertions only - no happy-dom DOM deep-diff, no screenshot.
  */
@@ -75,10 +77,12 @@ test('the referenced ink token is an existing design token', () => {
 });
 
 test('neighbouring interaction-button states remain intact', () => {
-    assert.match(ruleFor('.interaction-button.style-3'), /color:\s*white\s*;/,
-        'success style keeps its existing ink');
-    assert.match(ruleFor('.interaction-button.style-4'), /color:\s*white\s*;/,
-        'danger style keeps its existing ink');
+    // White on the dark-theme semantic fills was ~2.15:1 (success) /
+    // ~3.43:1 (danger); both styles now use the theme-aware page ink.
+    assert.match(ruleFor('.interaction-button.style-3'), /color:\s*var\(--bg-primary\)\s*;/,
+        'success style uses the theme-aware page ink');
+    assert.match(ruleFor('.interaction-button.style-4'), /color:\s*var\(--bg-primary\)\s*;/,
+        'danger style uses the theme-aware page ink');
     assert.match(ruleFor('.interaction-button.loading'), /color:\s*transparent\s*;/,
         'loading state keeps its hidden label');
 });

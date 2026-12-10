@@ -85,8 +85,24 @@ for (const key of Object.keys(emojiState)) mirrorState(EmojiPicker, 'EmojiPicker
 // Bootstrap calls init() eagerly; the real picker self-initialises in show(),
 // so there is nothing to install until the view is actually opened.
 EmojiPicker.init = () => {};
-EmojiPicker.show = (...args) => loadPickers().then((m) => m.EmojiPicker.show(...args));
-EmojiPicker.hide = () => (ready ? ready.EmojiPicker.hide() : undefined);
+// Generation guards for a show() still waiting on the lazy chunk: hide()
+// before the import resolves must suppress that pending show, otherwise
+// the picker opens over whatever replaced the opening context (Welcome
+// after the open channel is deleted, the next account's UI after a
+// same-tab switch). A show() issued after the hide gets a fresh
+// generation and still opens.
+let emojiShowGeneration = 0;
+EmojiPicker.show = (...args) => {
+    const generation = ++emojiShowGeneration;
+    return loadPickers().then((m) => {
+        if (generation !== emojiShowGeneration) return undefined;
+        return m.EmojiPicker.show(...args);
+    });
+};
+EmojiPicker.hide = () => {
+    emojiShowGeneration += 1;
+    return ready ? ready.EmojiPicker.hide() : undefined;
+};
 EmojiPicker.loadServerEmojis = (...args) => loadPickers().then((m) => m.EmojiPicker.loadServerEmojis(...args));
 EmojiPicker.updateServerEmojis = (serverId, emojis = []) => {
     bufferedEmojis = { serverId, emojis };
@@ -103,8 +119,19 @@ const StickerPicker = {};
 for (const key of Object.keys(stickerState)) mirrorState(StickerPicker, 'StickerPicker', stickerState, key);
 
 StickerPicker.init = () => {};
-StickerPicker.show = (...args) => loadPickers().then((m) => m.StickerPicker.show(...args));
-StickerPicker.hide = () => (ready ? ready.StickerPicker.hide() : undefined);
+// Same pending-show generation guard as EmojiPicker above.
+let stickerShowGeneration = 0;
+StickerPicker.show = (...args) => {
+    const generation = ++stickerShowGeneration;
+    return loadPickers().then((m) => {
+        if (generation !== stickerShowGeneration) return undefined;
+        return m.StickerPicker.show(...args);
+    });
+};
+StickerPicker.hide = () => {
+    stickerShowGeneration += 1;
+    return ready ? ready.StickerPicker.hide() : undefined;
+};
 StickerPicker.loadServerStickers = (serverId, ...rest) => {
     stickerState.currentServerId = serverId;
     bufferedStickers = { serverId };

@@ -37,7 +37,7 @@ function blockFor(selector) {
 test('profile UI emits the invisible status state and its label', () => {
     assert.match(js, /statusEl\.className = `profile-status \$\{status\}`/, 'status pill uses the state class');
     assert.match(safety, /PRESENCE_STATES = new Set\(\[[^\]]*'invisible'[^\]]*\]\)/, 'invisible is a whitelisted presence state');
-    assert.match(formatting, /case 'invisible': return 'Invisible'/, 'the pill has a real "Invisible" label');
+    assert.match(formatting, /case 'invisible':\s*label = 'Invisible';/, 'the pill has a real "Invisible" label');
 });
 
 test('the shared invisible utility hides any element carrying that class', () => {

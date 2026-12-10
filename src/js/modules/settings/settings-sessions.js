@@ -174,6 +174,29 @@ function bufferToBase64url(buffer) {
     return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
 }
 
+/**
+ * Paints the terminal passkey load failure with a Retry control (see the
+ * mirrored helper in settings/security/passkeys.js). Without it the error copy
+ * was a dead end, so a transient failure could only be retried by leaving
+ * Settings and coming back. The control re-runs this load in place and
+ * disables itself while the request is in flight; a repeated failure moves
+ * focus to the fresh Retry instead of dropping the keyboard user on <body>.
+ *
+ * @param {HTMLElement} passkeyList - The #passkey-list container
+ */
+function renderPasskeyLoadError(passkeyList) {
+    passkeyList.innerHTML = '<p class="text-danger">Failed to load passkeys.</p><button type="button" class="btn btn-secondary passkey-list-retry" aria-label="Retry loading passkeys">Retry</button>';
+    passkeyList.querySelector('.passkey-list-retry')?.addEventListener('click', async (event) => {
+        const retry = event.currentTarget;
+        if (retry.disabled) return;
+        retry.disabled = true;
+        retry.setAttribute('aria-busy', 'true');
+        await loadPasskeys();
+        const next = passkeyList.querySelector('.passkey-list-retry');
+        if (next && typeof next.focus === 'function') next.focus();
+    });
+}
+
 async function loadPasskeys() {
     const passkeyList = document.getElementById('passkey-list');
     if (!passkeyList) return;
@@ -191,7 +214,7 @@ async function loadPasskeys() {
         // flows search -- and then rendered "No passkeys registered yet." once
         // `.map` threw. Report the refusal and leave the state alone instead.
         if (!Array.isArray(passkeys)) {
-            passkeyList.innerHTML = '<p class="text-danger">Failed to load passkeys.</p>';
+            renderPasskeyLoadError(passkeyList);
             return;
         }
         currentPasskeys = passkeys;
@@ -224,7 +247,7 @@ async function loadPasskeys() {
             btn.addEventListener('click', () => renamePasskey(btn.dataset.id));
         });
     } catch {
-        passkeyList.innerHTML = '<p class="text-danger">Failed to load passkeys.</p>';
+        renderPasskeyLoadError(passkeyList);
     }
 }
 

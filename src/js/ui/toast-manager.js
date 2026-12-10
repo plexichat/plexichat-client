@@ -57,6 +57,36 @@ export function createToastManager(options = {}) {
             onAction = null,
             duration = defaultMs,
         } = options;
+        const messageText = String(message);
+        const typeText = String(type);
+        const actionText = String(actionLabel || '');
+        const durationMs = Math.max(0, Number(duration) || 0);
+        // Retry loops and gateway bursts can re-show the identical action
+        // toast (same message, type and action label). Every other toast
+        // surface (ui/toast.js, settings/utils.js, toast-center.js) collapses
+        // a live duplicate; this manager did not, so each repeat stacked
+        // another live-region node and re-announced it, assertively for
+        // errors. Collapse onto the live entry instead: adopt the newest
+        // callback/duration, restart its clock (respecting hover/focus
+        // pause) and, for polite toasts only, flip a zero-width space so the
+        // live region re-announces the repeat instead of staying silent.
+        // Error floods stay deduped and silent, matching ui/toast.js.
+        const duplicate = Array.from(toasts.values()).find(
+            (entry) => entry.message === messageText
+                && entry.type === typeText
+                && entry.actionLabel === actionText,
+        );
+        if (duplicate) {
+            duplicate.onAction = typeof onAction === 'function' ? onAction : null;
+            duplicate.ms = durationMs;
+            if (duplicate.type !== 'error') {
+                duplicate.announceFlip = !duplicate.announceFlip;
+                duplicate.text.textContent =
+                    `${duplicate.message}${duplicate.announceFlip ? '\u200b' : ''}`;
+            }
+            if (duplicate.restartTimer) duplicate.restartTimer();
+            return duplicate.handle;
+        }
         const id = ++nextId;
         // Only errors interrupt screen-reader users. Warnings are advisory and
         // stay polite/status, matching ui/toast.js, settings/utils.js and
@@ -86,7 +116,10 @@ export function createToastManager(options = {}) {
             // button without depending on live-region text.
             action.setAttribute('aria-label', String(actionLabel));
             const onClick = () => {
-                if (typeof onAction === 'function') onAction(id);
+                // Read the live entry's callback so a deduped repeat's newest
+                // onAction (adopted above) is the one that fires.
+                const current = toasts.get(id);
+                if (current && typeof current.onAction === 'function') current.onAction(id);
                 dismiss(id);
             };
             action.addEventListener('click', onClick);
@@ -98,8 +131,12 @@ export function createToastManager(options = {}) {
 
         ensureRoot().appendChild(element);
 
-        const ms = Math.max(0, Number(duration) || 0);
-        const entry = { element, timer: null, cleanup };
+        const entry = {
+            element, text, timer: null, cleanup,
+            message: messageText, type: typeText, actionLabel: actionText,
+            onAction: typeof onAction === 'function' ? onAction : null,
+            ms: durationMs, announceFlip: false, restartTimer: null, handle: null,
+        };
         // Pause the auto-dismiss clock while the toast is hovered or contains
         // focus, matching ui/toast.js and toast-center.js. Without this the
         // action toast vanished on a fixed timer even while a pointer user was
@@ -115,12 +152,15 @@ export function createToastManager(options = {}) {
         };
         const scheduleTimer = () => {
             clearTimer();
-            if (ms > 0) entry.timer = setTimeout(() => dismiss(id), ms);
+            if (entry.ms > 0) entry.timer = setTimeout(() => dismiss(id), entry.ms);
         };
         const refreshPause = () => {
             if (focusInside || pointerInside) clearTimer();
             else scheduleTimer();
         };
+        // A deduped repeat re-enters refreshPause, so it restarts the clock
+        // from the latest hit without arming a timer under hover/focus.
+        entry.restartTimer = () => refreshPause();
         const onMouseEnter = () => { pointerInside = true; refreshPause(); };
         const onMouseLeave = () => { pointerInside = false; refreshPause(); };
         const onFocusIn = () => { focusInside = true; refreshPause(); };
@@ -150,14 +190,19 @@ export function createToastManager(options = {}) {
             dismiss(oldest);
         }
 
-        return {
+        const handle = {
             id,
             element,
             dismiss: () => dismiss(id),
             update(nextMessage) {
-                text.textContent = String(nextMessage);
+                // Keep the dedupe key in sync with the renamed message.
+                entry.message = String(nextMessage);
+                entry.announceFlip = false;
+                text.textContent = entry.message;
             },
         };
+        entry.handle = handle;
+        return handle;
     }
 
     function dismissAll() {

@@ -2,6 +2,8 @@
 // by W3-RFB refactor. Behavior-preserving: cross-section references
 // resolve late through `ctx` so initialization order never matters.
 
+import { isEditableTarget } from "../app/shortcut-guard.js";
+
 export function createLifecycle(ctx) {
   // Late-bound delegates to the owning manager's shared closures.
   function beginStroke(...a) { return ctx.beginStroke(...a); }
@@ -423,6 +425,13 @@ export function createLifecycle(ctx) {
   function onKeydown(e) {
     if (state.closed) return;
     if (state.editingText) return; // let the inline editor handle keys
+    // Toolbar fields (stroke colour / width) and the board-comment popup are
+    // text-entry controls: they own Backspace, Ctrl+Z, Space and friends. This
+    // document-level handler used to run through them, so Backspace in a
+    // comment deleted the selected canvas object, Ctrl+Z undid the drawing
+    // instead of the text, and Space armed pan mode mid-typing. Defer to the
+    // same shared guard the shell's global shortcuts use.
+    if (isEditableTarget(e.target)) return;
     if (e.code === "Space" && !state.readOnly) {
       state.spaceHeld = true;
     }

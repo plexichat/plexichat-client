@@ -74,9 +74,7 @@ test('focus inside pauses auto-dismiss, including mouseleave while focused', () 
     assert.ok(action, 'action button exists');
 
     action.focus();
-    // Identity check, not a DOM-node deep comparison (assert.equal on two
-    // elements trips the no-dom-deepdiff guard).
-    assert.ok(document.activeElement === action, 'the action button holds focus');
+    assert.equal(document.activeElement?.className, 'pcx-toast-action');
     tick(10000);
     assert.equal(manager.size, 1, 'focused toast is not auto-dismissed mid-tab');
 

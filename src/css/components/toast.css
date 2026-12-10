@@ -31,6 +31,19 @@
     max-width: min(350px, calc(100vw - 2 * var(--space-5)));
 }
 
+/* The toast box is capped to the viewport (max-width above), but a message
+   made of one unbroken token - a URL, an id, a long error code - has no break
+   opportunity, so it painted past the rounded border, over the close control
+   and potentially off-screen. Error messages are exactly the ones that carry
+   tokens and URLs. Every toast surface renders its text through
+   .pcx-toast-message, so one rule covers them all. `anywhere` (unlike
+   `break-word`) also shrinks the min-content width of the flex-column
+   .pcx-toast message, letting that flex item actually wrap instead of
+   overflowing. */
+.toast .pcx-toast-message {
+    overflow-wrap: anywhere;
+}
+
 @keyframes toast-in {
     from {
         opacity: 0;

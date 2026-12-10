@@ -118,6 +118,23 @@ test('narrow rows drop the actions below the info instead of crushing it', () =>
     }
 });
 
+test('narrower rows cap the actions group so its buttons wrap inside it', () => {
+    // Past the drop-to-own-line width: `flex-shrink: 0` sizes the group
+    // to its max-content (Approve + Deny on one line), so its internal
+    // `flex-wrap: wrap` never engaged and at pane widths narrower than
+    // that pair the nowrap `.btn` labels painted past the row. Capping
+    // the group at the row width lets the buttons stack inside it;
+    // `justify-content: flex-end` (a no-op at max-content, where there
+    // is no free space inside) keeps each stacked button right-aligned
+    // like the dropped line.
+    for (const selector of ['.bot-actions', '.request-actions']) {
+        const block = blockStartingWith(selector);
+        assert.match(block, /max-width:\s*100%\s*;/, `${selector} can never exceed the row width`);
+        assert.match(block, /justify-content:\s*flex-end\s*;/, `${selector} right-aligns internally wrapped buttons`);
+        assert.match(block, /flex-wrap:\s*wrap\s*;/, `${selector} wraps its buttons under the cap`);
+    }
+});
+
 test('referenced tokens exist in the design system', () => {
     for (const token of ['--space-sm', '--space-md', '--border', '--radius', '--bg-secondary', '--weight-semibold', '--text-primary', '--text-secondary']) {
         assert.match(variablesCss, new RegExp(`${token}:`), `${token} is defined`);

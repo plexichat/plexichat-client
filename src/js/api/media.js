@@ -182,13 +182,20 @@ async function createUploadSession(filename, contentType, totalSize) {
  * Upload a chunk.
  * @param {string} sessionId
  * @param {number} chunkIndex
- * @param {ArrayBuffer} chunkData
+ * @param {Blob|ArrayBuffer|ArrayBufferView} chunkData - A file slice (preferred:
+ *   no copy) or raw bytes.
  * @param {string} [checksum]
  * @returns {Promise<ApiResponse<{success: boolean, progress_percent: number, is_complete: boolean}>>}
  */
 async function uploadChunk(sessionId, chunkIndex, chunkData, checksum = null) {
   const formData = new FormData();
-  formData.append("file", new Blob([chunkData]));
+  // FormData carries a Blob as-is. Re-wrapping one in `new Blob([...])` copies
+  // the entire chunk (up to MAX_CHUNK_BYTES) into a second buffer; smartUpload
+  // already holds the file.slice() Blob, so only raw buffers need wrapping.
+  formData.append(
+    "file",
+    chunkData instanceof Blob ? chunkData : new Blob([chunkData]),
+  );
 
   // encodeURIComponent/URLSearchParams keep caller-supplied ids and checksums
   // from escaping the path segment or injecting extra query parameters.
@@ -319,7 +326,9 @@ async function smartUpload(file, onProgress = null) {
     let result = null;
     const maxAttempts = 3;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      result = await uploadChunk(sessionId, i, chunkData, checksum);
+      // Hand the sliced Blob to uploadChunk so the request body references the
+      // file bytes instead of copying the chunk into a second Blob.
+      result = await uploadChunk(sessionId, i, chunk, checksum);
       if (result && result.success) break;
       if (attempt < maxAttempts) {
         await new Promise((resolve) => {

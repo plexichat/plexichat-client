@@ -22,6 +22,7 @@ const USER_MARKER_KEY = 'plexichat-active-user-id';
 
 let _owner;
 let _clickBound = false;
+let _historyBound = false;
 let _restoring = false;
 
 /** Identity scope for the slot: signed-in user, else the reconciled marker. */
@@ -110,6 +111,52 @@ function bindClickPersistence() {
     }, true);
 }
 
+function activeSectionLink() {
+    return typeof document !== 'undefined' && typeof document.querySelector === 'function'
+        ? document.querySelector('.settings-nav a[data-section].active')
+        : null;
+}
+
+/**
+ * Name the section on the current history entry. A hash-less entry created
+ * before any tab was clicked has nothing in the URL to restore from, so Back
+ * used to snap to the first tab; history.state survives Back/Forward and
+ * lets navigation.js reopen what that entry was actually showing.
+ */
+function seedHistoryState() {
+    const history = globalThis.window?.history;
+    const location = globalThis.window?.location;
+    if (!history || typeof history.replaceState !== 'function') return;
+    const section = activeSectionLink()?.dataset?.section;
+    if (!section) return;
+    const current = history.state;
+    const base = current && typeof current === 'object' && !Array.isArray(current) ? current : {};
+    if (base.settingsSection === section) return;
+    const next = { ...base, settingsSection: section };
+    try {
+        if (typeof location?.href === 'string') history.replaceState(next, '', location.href);
+        else history.replaceState(next, '');
+    } catch {
+        // Locked-down history in some embeds; persistence is best effort.
+    }
+}
+
+function bindHistoryPersistence() {
+    if (_historyBound || typeof window === 'undefined' || !window.addEventListener) return;
+    _historyBound = true;
+    // Back/Forward (and manual hash edits) move the visible section after the
+    // base setup has run; keep the persisted slot in step so a later
+    // hash-less visit reopens the section the user actually left on.
+    const sync = () => {
+        if (_restoring) return;
+        const section = activeSectionLink()?.dataset?.section;
+        if (section) saveSection(section);
+        seedHistoryState();
+    };
+    window.addEventListener('popstate', sync);
+    window.addEventListener('hashchange', sync);
+}
+
 /**
  * Wrap the base setupNavigation: remember clicks, honour URL hash deep links,
  * and restore the saved tab on a hash-less visit.
@@ -118,21 +165,31 @@ function bindClickPersistence() {
 export function installPersistentNavigation(baseSetup) {
     bindClickPersistence();
     baseSetup();
+    // Registered after baseSetup so its popstate/hashchange handler runs after
+    // the base one has applied the URL.
+    bindHistoryPersistence();
 
     const hashSection = window.location.hash.slice(1);
     if (hashSection) {
         // A deep link is explicit intent; make a later plain /settings agree.
         const active = document.querySelector('.settings-nav a[data-section].active');
         if (active?.dataset?.section) saveSection(active.dataset.section);
+        seedHistoryState();
         return;
     }
 
     const saved = readSavedSection();
-    if (!saved) return;
+    if (!saved) {
+        seedHistoryState();
+        return;
+    }
     const links = [...document.querySelectorAll('.settings-nav a[data-section]')];
     const target = links.find((link) => link.dataset.section === saved);
     // links[0] is already active after the base setup; avoid a redundant click.
-    if (!target || target === links[0]) return;
+    if (!target || target === links[0]) {
+        seedHistoryState();
+        return;
+    }
     _restoring = true;
     // A restore must leave the URL alone: pushing `#profile` here would make
     // Back land on the hash-less page, which promptly restores `#profile`
@@ -154,4 +211,5 @@ export function installPersistentNavigation(baseSetup) {
         if (history && typeof pushState === 'function') history.pushState = pushState;
         _restoring = false;
     }
+    seedHistoryState();
 }

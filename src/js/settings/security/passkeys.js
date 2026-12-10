@@ -49,6 +49,33 @@ export function formatPasskeyCreatedAt(createdAt) {
 }
 
 /**
+ * Paints the terminal load failure with a Retry control.
+ *
+ * The failure used to be a dead end: the error copy had no recovery action, so
+ * a transient request failure could only be retried by leaving Settings and
+ * coming back. The control re-runs the same load in place and disables itself
+ * while that request is in flight, so repeated clicks cannot stack requests.
+ * A repeated failure rebuilds this state and detaches the clicked control, so
+ * focus moves to the fresh Retry instead of dropping the keyboard user on
+ * <body>; a success renders rows (or the honest empty state) and leaves no
+ * Retry behind.
+ *
+ * @param {HTMLElement} passkeyList - The #passkey-list container
+ */
+function renderPasskeyLoadError(passkeyList) {
+    passkeyList.innerHTML = '<p class="text-danger">Failed to load passkeys.</p><button type="button" class="btn btn-secondary passkey-list-retry" aria-label="Retry loading passkeys">Retry</button>';
+    passkeyList.querySelector('.passkey-list-retry')?.addEventListener('click', async (event) => {
+        const retry = event.currentTarget;
+        if (retry.disabled) return;
+        retry.disabled = true;
+        retry.setAttribute('aria-busy', 'true');
+        await loadPasskeys();
+        const next = passkeyList.querySelector('.passkey-list-retry');
+        if (next && typeof next.focus === 'function') next.focus();
+    });
+}
+
+/**
  * Loads passkeys from the server
  * @async
  * @function
@@ -74,7 +101,7 @@ export async function loadPasskeys() {
         // then threw from `.map`, so a refused load left the shared state a
         // non-array. Report the refusal and leave the state alone instead.
         if (!Array.isArray(passkeys)) {
-            passkeyList.innerHTML = '<p class="text-danger">Failed to load passkeys.</p>';
+            renderPasskeyLoadError(passkeyList);
             if (addPasskeyBtn) addPasskeyBtn.style.display = 'inline-flex';
             return;
         }
@@ -113,7 +140,7 @@ export async function loadPasskeys() {
             `).join('');
 
             document.querySelectorAll('.revoke-passkey-btn').forEach(btn => {
-                btn.addEventListener('click', () => revokePasskey(btn.dataset.id));
+                btn.addEventListener('click', () => revokePasskey(btn.dataset.id, btn));
             });
             document.querySelectorAll('.rename-passkey-btn').forEach(btn => {
                 btn.addEventListener('click', () => renamePasskey(btn.dataset.id));
@@ -123,7 +150,7 @@ export async function loadPasskeys() {
         if (addPasskeyBtn) addPasskeyBtn.style.display = 'inline-flex';
     } catch (err) {
         console.error('Failed to load passkeys:', err);
-        passkeyList.innerHTML = '<p class="text-danger">Failed to load passkeys.</p>';
+        renderPasskeyLoadError(passkeyList);
     }
 }
 
@@ -271,10 +298,46 @@ export async function handleAddPasskey(e) {
  * @export
  * @name revokePasskey
  */
-export async function revokePasskey(passkeyId) {
+// A successful revoke rebuilds #passkey-list via loadPasskeys(), which
+// detaches the clicked Remove button. Remember whether it held focus and the
+// row slot it occupied, then move focus to the Remove button of the row that
+// slides into that slot (scanning forward, then backward), or keep a focus
+// stop on the list when no row remains -- mirroring refocusApplicationDelete
+// for application cards. A revoke that never held focus must not steal it.
+function refocusPasskeyRevoke(list, hadFocus, slot) {
+    if (!hadFocus || !list) return;
+    const rows = list.querySelectorAll('.passkey-item');
+    const start = rows.length ? Math.min(Math.max(slot, 0), rows.length - 1) : 0;
+    let nextBtn = null;
+    for (let i = start; i < rows.length && !nextBtn; i += 1) {
+        nextBtn = rows[i].querySelector('.revoke-passkey-btn');
+    }
+    for (let i = start - 1; i >= 0 && !nextBtn; i -= 1) {
+        nextBtn = rows[i].querySelector('.revoke-passkey-btn');
+    }
+    if (nextBtn) {
+        nextBtn.focus();
+    } else {
+        // No row left to host focus: keep a focus stop in the list so a keyboard
+        // user is not dumped on <body>.
+        if (!list.hasAttribute('tabindex')) list.setAttribute('tabindex', '-1');
+        list.focus();
+    }
+}
+
+export async function revokePasskey(passkeyId, sourceBtn = null) {
     if (!confirm('Are you sure you want to remove this passkey? You will no longer be able to sign in with it.')) {
         return;
     }
+
+    const btn = sourceBtn || Array.from(document.querySelectorAll('.revoke-passkey-btn'))
+        .find((b) => String(b.dataset.id) === String(passkeyId));
+    const hadFocus = btn ? document.activeElement === btn : false;
+    const row = btn?.closest('.passkey-item');
+    const list = document.getElementById('passkey-list');
+    const slot = row && list
+        ? Array.prototype.indexOf.call(list.querySelectorAll('.passkey-item'), row)
+        : -1;
 
     try {
         const result = await PlexiAPI.revokePasskey(passkeyId);
@@ -282,6 +345,7 @@ export async function revokePasskey(passkeyId) {
             throw new Error(result.error.message);
         }
         await loadPasskeys();
+        refocusPasskeyRevoke(document.getElementById('passkey-list') || list, hadFocus, slot);
         window.showToast('Passkey removed successfully', 'success');
     } catch (err) {
         console.error('Failed to revoke passkey:', err);

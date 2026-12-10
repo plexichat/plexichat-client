@@ -143,6 +143,8 @@
     --mobile-panel-width: min(84vw, 320px);
     --safe-area-top: env(safe-area-inset-top, 0px);
     --safe-area-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-area-left: env(safe-area-inset-left, 0px);
+    --safe-area-right: env(safe-area-inset-right, 0px);
     --message-gutter: 72px;
     --message-padding-left: 20px;
     --message-padding-right: 20px;
@@ -224,6 +226,16 @@
        fill like every other overlay. */
     --surface-2: var(--bg-elevated);
 
+    /* The PlexiScribe popover (features/plexiscribe.css) paints its floating
+       surface with var(--surface-1, #1c1c24), but --surface-1 was never
+       declared anywhere in the cascade. The fallback stayed near-black in
+       every theme while --text-primary flips to near-black ink in the light
+       theme, so the popover's title, empty state and symbol buttons were
+       unreadable on a white page. Alias it to the canonical elevated surface
+       like its --surface-2 / --surface-elevated / --surface siblings so it
+       follows each theme instead of a dark literal. */
+    --surface-1: var(--bg-elevated);
+
     /* Ring / focus
        Aliased to --accent rather than pinned to a literal. It used to be a
        fixed teal oklch() that no theme overrode and that theme-init.js never
@@ -271,6 +283,13 @@
        enough that black clears AA on it (the darkest, indigo, lands at 4.7:1);
        white sat at 2.8:1 on the default teal. */
     --color-primary-contrast: oklch(0% 0 0deg);
+
+    /* Legacy on-accent ink consumed by the PlexiSum cell picker (selected cell
+       and its check glyph) and the PlexiStash version-restore hover. The token
+       was never defined, so every consumer kept its #fff fallback -- 1.85:1 on
+       the default teal accent, far below WCAG AA. Alias it to the canonical
+       --color-primary-contrast so those labels are AA-safe in every theme. */
+    --text-on-accent: var(--color-primary-contrast);
     --color-danger: var(--danger);
     --color-danger-hover: var(--danger-hover, var(--danger));
     --color-warning: var(--warning);
@@ -345,13 +364,18 @@
     /* Semantic colours double as fills with white text and as text on the
        page. The dark-theme values are tuned for dark surfaces and were
        unreadable here (success sat at ~1.9:1 on white), so the light theme
-       uses a mid-dark tone that clears AA in both directions. */
-    --success: oklch(50% 0.15 148deg);
-    --good: oklch(50% 0.15 148deg);
-    --warning: oklch(52% 0.13 70deg);
-    --error: oklch(50% 0.18 25deg);
-    --danger: oklch(50% 0.18 25deg);
-    --danger-hover: oklch(45% 0.17 25deg);
+       uses a mid-dark tone that clears AA in both directions. The tones
+       also have to clear AA as ink on --bg-hover (86%), the darkest light
+       surface: at 50%/52% success sat at 3.67:1, warning at 3.71:1 and
+       error/danger at 4.31:1 there -- below AA for the status text that
+       sits on hovered/selected rows. Deepening each by a few lightness
+       points keeps white-on-fill contrast higher in both directions. */
+    --success: oklch(44% 0.15 148deg);
+    --good: oklch(44% 0.15 148deg);
+    --warning: oklch(46% 0.13 70deg);
+    --error: oklch(47% 0.18 25deg);
+    --danger: oklch(47% 0.18 25deg);
+    --danger-hover: oklch(42% 0.17 25deg);
     --surface-hover: rgb(0 0 0 / 0.045);
     --surface-active: rgb(0 0 0 / 0.08);
     --surface-selected: rgb(var(--accent-rgb), 0.12);
@@ -449,10 +473,20 @@
     /* Was 50% (3.42:1) -- below AA. */
     --text-muted: oklch(63% 0.01 320deg);
     --border: oklch(24% 0.02 320deg);
-    --accent: oklch(65% 0.2 25deg);
+
+    /* Accent ink. --accent-ink aliases --accent in every dark theme, so
+       the accent itself is the ink here. At 65%/60% the resting ink only
+       reached 4.90:1 on --bg-hover and the hover ink fell to 4.33:1 on
+       --bg-tertiary, 4.09:1 on --bg-elevated and 3.99:1 on --bg-hover --
+       below AA for the accent links/labels that consume them. The pair
+       now sits at 70%/65% (same 5-point step, hover still darker),
+       clearing AA on every sunset surface (worst case 4.90:1 for the
+       hover ink on --bg-hover) while black on-accent ink stays AA on
+       both fills. */
+    --accent: oklch(70% 0.2 25deg);
     --accent-rgb: 255, 107, 107;
-    --accent-hover: oklch(60% 0.2 25deg);
-    --accent-soft: color-mix(in oklch, oklch(65% 0.2 25deg) 16%, transparent);
+    --accent-hover: oklch(65% 0.2 25deg);
+    --accent-soft: color-mix(in oklch, oklch(70% 0.2 25deg) 16%, transparent);
 }
 
 /* Nord Theme
@@ -478,11 +512,26 @@
     --error: oklch(82% 0.21 25deg);
     --danger: oklch(82% 0.21 25deg);
     --danger-hover: oklch(86% 0.21 25deg);
+
+    /* Success/good ink was inherited at 74% like the danger tokens above:
+       4.65:1 on --bg-elevated and 4.27:1 on --bg-hover -- below AA for the
+       `.status-enabled` / `.status-active` text labels on Nord's lighter
+       surfaces once a row hovers. 78% (same hue/chroma) clears AA on every
+       Nord surface up to the hover tint, and the theme-aware page ink on
+       those fills only gains contrast, as with danger. */
+    --success: oklch(78% 0.19 145deg);
+    --good: oklch(78% 0.19 145deg);
     --border: oklch(40% 0.01 250deg);
-    --accent: oklch(72% 0.1 210deg);
+
+    /* Accent ink. --accent-ink aliases --accent in every dark theme, so the
+       accent itself is the ink here. At 72% it only reached 4.18:1 on
+       --bg-elevated and 3.84:1 on --bg-hover -- below AA for the accent
+       labels/links that sit on Nord's much lighter surfaces. 82% (hover 78%)
+       clears AA on every Nord surface while staying darker on hover. */
+    --accent: oklch(82% 0.1 210deg);
     --accent-rgb: 136, 192, 208;
-    --accent-hover: oklch(68% 0.1 210deg);
-    --accent-soft: color-mix(in oklch, oklch(72% 0.1 210deg) 16%, transparent);
+    --accent-hover: oklch(78% 0.1 210deg);
+    --accent-soft: color-mix(in oklch, oklch(82% 0.1 210deg) 16%, transparent);
 }
 
 /* ==================== Font Size Variable Support ==================== */

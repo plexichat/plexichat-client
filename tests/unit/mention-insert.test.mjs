@@ -106,6 +106,40 @@ test('text after the cursor survives the insertion', () => {
   assert.equal(input.value, 'hi <@42>  there');
 });
 
+test('moving the caret past the query does not let Enter splice out the text between', () => {
+  const { document, MentionAutocomplete } = loadMentions();
+  // The popup was computed for the @al query, then the user clicked at the
+  // end of the message (no input event fires, so the list stays open).
+  const input = makeInput(document, 'hi @al there', 12);
+  selectUser(MentionAutocomplete, 3);
+
+  MentionAutocomplete.confirmSelection(input);
+
+  assert.equal(input.value, 'hi @al there',
+    'the words between the mention and the new caret are not deleted');
+});
+
+test('moving the caret before the query does not prepend a duplicate mention', () => {
+  const { document, MentionAutocomplete } = loadMentions();
+  const input = makeInput(document, '@ali', 0);
+  selectUser(MentionAutocomplete, 0);
+
+  MentionAutocomplete.confirmSelection(input);
+
+  assert.equal(input.value, '@ali', 'the typed query is left in place');
+});
+
+test('a forward selection over the query is replaced once, not duplicated', () => {
+  const { document, MentionAutocomplete } = loadMentions();
+  const input = makeInput(document, '@ali');
+  input.setSelectionRange(0, 4);
+  selectUser(MentionAutocomplete, 0);
+
+  MentionAutocomplete.confirmSelection(input);
+
+  assert.equal(input.value, '<@42> ');
+});
+
 test('renderMentions does not depend on a global escapeHtml helper', () => {
   const { renderMentions } = loadMentions();
 

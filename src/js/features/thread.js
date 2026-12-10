@@ -1,6 +1,7 @@
 
 import { escapeAttribute, escapeHtml } from '../ui/sanitize.js';
 import { openModal, closeModal } from '../ui/modal.js';
+import { registerHistoryDismiss, unregisterHistoryDismiss } from '../ui/history-dismiss.js';
 import { flagFieldError, clearFieldError } from '../app/form-field-errors.js';
 // Windowed rendering for the server-controlled thread list. A channel can
 // accumulate an arbitrary number of threads; mounting one row (and two
@@ -158,8 +159,25 @@ function focusThreadComposer(drawer) {
 function closeThreadDrawer(drawer) {
     if (!drawer) return;
     drawer.classList.remove('open');
+    unregisterHistoryDismiss('thread-drawer');
     const opener = _threadDrawerOpener;
     _threadDrawerOpener = null;
+    restoreOpener(opener);
+}
+
+// The threads LIST pane is the same kind of overlay as the detail drawer
+// above, but it never registered with the history-dismiss guard: on mobile
+// (where the pane is a fixed overlay, see thread-panel-mobile-chrome-css)
+// browser/Android Back navigated the channel underneath instead of closing
+// the pane, while Back on an open detail drawer closed it. Route the pane's
+// only close path through here so Back, the close button and a reopen all
+// share one unregister + focus-restore sequence, mirroring closeThreadDrawer.
+function closeThreadsPane(pane) {
+    if (!pane) return;
+    pane.classList.remove('open');
+    unregisterHistoryDismiss('threads-pane');
+    const opener = _threadPaneOpener;
+    _threadPaneOpener = null;
     restoreOpener(opener);
 }
 
@@ -368,17 +386,23 @@ export async function showThreadsPane() {
         `;
         document.querySelector('.app-container')?.appendChild(pane);
         pane.querySelector('#threads-close-btn').addEventListener('click', () => {
-            pane.classList.remove('open');
-            const opener = _threadPaneOpener;
-            _threadPaneOpener = null;
-            restoreOpener(opener);
+            closeThreadsPane(pane);
         });
         pane.querySelector('#threads-create-btn').addEventListener('click', () => showCreateThreadModal());
         pane.querySelector('#threads-archived-toggle').addEventListener('click', async (e) => {
             const btn = e.currentTarget;
+            // The pane element and this listener outlive channel switches, so
+            // resolve the channel at click time instead of closing over the
+            // one that first built the pane: otherwise "Show archived" (and
+            // the return to active) acted on the previous channel's list.
+            const targetChannelId = AppState.currentChannel?.id;
             const showingArchived = threadsShowArchived;
-            if (showingArchived) { threadsShowArchived = false; btn.dataset.mode=''; btn.textContent='Show archived'; setArchivedPressed(btn, false); renderThreadsList(getCachedThreads(channelId)); return; }
-            const res = await PlexiAPI.listArchivedThreads(channelId);
+            if (showingArchived) { threadsShowArchived = false; btn.dataset.mode=''; btn.textContent='Show archived'; setArchivedPressed(btn, false); renderThreadsList(targetChannelId ? getCachedThreads(targetChannelId) : []); return; }
+            if (!targetChannelId) { window.showToast('Select a channel first', 'error'); return; }
+            const res = await PlexiAPI.listArchivedThreads(targetChannelId);
+            // The channel can change while the request is in flight; never
+            // paint the old channel's archived rows into the current pane.
+            if (String(AppState.currentChannel?.id) !== String(targetChannelId)) return;
             // Read the failure from the result before flipping the button, so a
             // refused request leaves the toggle (and the list) where they were.
             if (res.error) {
@@ -399,6 +423,10 @@ export async function showThreadsPane() {
     _threadPaneOpener = rememberOpener(document.activeElement);
     if (_threadPaneOpener && pane.contains(_threadPaneOpener)) _threadPaneOpener = null;
     pane.classList.add('open');
+    // Arm the Back guard like the detail drawer does: one marker entry backs
+    // the pane, so Back closes it instead of replaying the channel entry
+    // underneath (listeners-shell.js consults the same guard first).
+    registerHistoryDismiss('threads-pane', () => closeThreadsPane(pane));
     // The header "Threads" toggle sits outside this right-side pane in DOM
     // order. Leaving focus on it stranded keyboard users with no way into the
     // thread list and no quick way to dismiss the pane. Land focus on the
@@ -706,6 +734,7 @@ export async function openThread(threadId) {
     }
     const wasOpen = drawer.classList.contains('open');
     drawer.classList.add('open');
+    registerHistoryDismiss('thread-drawer', () => closeThreadDrawer(drawer));
     if (!wasOpen && !drawer.contains(previousFocus)) {
         _threadDrawerOpener = rememberOpener(previousFocus);
     }

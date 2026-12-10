@@ -36,7 +36,7 @@ function ruleFor(source, selector) {
     throw new Error(`unbalanced block for ${selector}`);
 }
 
-/** Declaration bodies of every `@media (forced-colors: active)` block. */
+/** Every `@media (forced-colors: active)` block with its source offset. */
 function forcedColorsBlocks(source) {
     const needle = '@media (forced-colors: active)';
     const blocks = [];
@@ -56,15 +56,19 @@ function forcedColorsBlocks(source) {
             }
         }
         assert.notEqual(end, -1, 'unbalanced forced-colors block');
-        blocks.push(source.slice(open + 1, end));
+        blocks.push({ start, body: source.slice(open + 1, end) });
         from = end + 1;
     }
     return blocks;
 }
 
 const thumb = ruleFor(css, '.toggle-slider::after');
-const thumbOverride = forcedColorsBlocks(css).find((body) =>
+// inputs.css holds several forced-colors blocks (server status dot, switch
+// thumb, ...); pick the one that actually governs the thumb rather than the
+// first block in the file.
+const thumbBlock = forcedColorsBlocks(css).find(({ body }) =>
     /\.toggle-slider::after\s*\{/.test(body));
+const thumbOverride = thumbBlock?.body;
 
 test('normal-theme thumb depends on an author white background only', () => {
     assert.equal(/background:\s*white\s*;/.test(thumb), true,
@@ -83,8 +87,8 @@ test('forced-colors redraws the switch thumb with a system colour', () => {
 
 test('the forced-colors override leaves the base theme untouched', () => {
     const baseAt = css.indexOf('.toggle-slider::after {');
-    const mediaAt = css.indexOf('@media (forced-colors: active)');
-    assert.equal(mediaAt > baseAt, true,
+    assert.ok(thumbBlock, 'expected a forced-colors rule for .toggle-slider::after');
+    assert.equal(thumbBlock.start > baseAt, true,
         'the forced-colors block must come after the base thumb rule');
     assert.equal(/background:\s*white\s*;/.test(thumb), true,
         'the base white fill must stay intact for normal themes');

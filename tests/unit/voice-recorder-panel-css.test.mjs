@@ -42,20 +42,41 @@ function blockFor(source, selector) {
     assert.fail(`expected a \`${selector} { ... }\` rule`);
 }
 
-/** Declaration body of the `@media (forced-colors: active)` block. */
-function forcedColorsBlock(source) {
-    const start = source.indexOf('@media (forced-colors: active)');
-    assert.notEqual(start, -1, 'expected a forced-colors media block');
-    const open = source.indexOf('{', start);
-    let depth = 0;
-    for (let i = open; i < source.length; i += 1) {
-        if (source[i] === '{') depth += 1;
-        else if (source[i] === '}') {
-            depth -= 1;
-            if (depth === 0) return source.slice(open + 1, i);
+/** Declaration bodies of every `@media (forced-colors: active)` block. */
+function forcedColorsBlocks(source) {
+    const needle = '@media (forced-colors: active)';
+    const bodies = [];
+    let from = 0;
+    while (true) {
+        const start = source.indexOf(needle, from);
+        if (start === -1) break;
+        const open = source.indexOf('{', start);
+        assert.notEqual(open, -1, 'forced-colors block has no opening brace');
+        let depth = 0;
+        let end = -1;
+        for (let i = open; i < source.length; i += 1) {
+            if (source[i] === '{') depth += 1;
+            else if (source[i] === '}') {
+                depth -= 1;
+                if (depth === 0) { end = i; break; }
+            }
         }
+        assert.notEqual(end, -1, 'unbalanced forced-colors media block');
+        bodies.push(source.slice(open + 1, end));
+        from = end + 1;
     }
-    throw new Error('unbalanced forced-colors media block');
+    return bodies;
+}
+
+/**
+ * The forced-colors block that covers `selector`. Sources can hold several
+ * blocks (a search-highlight block precedes the recorder one in voice.css),
+ * so matching the first block in the file is not enough.
+ */
+function forcedColorsBlock(source, selector) {
+    const block = forcedColorsBlocks(source).find((body) => body.includes(selector));
+    assert.ok(block, `expected a forced-colors rule covering ${selector}`);
+    return block;
 }
 
 const EMITTED = [
@@ -121,7 +142,7 @@ test('recorder fix introduces no hard-coded colours', () => {
 });
 
 test('dot survives forced-colors like the voice recording dot', () => {
-    const block = forcedColorsBlock(CSS);
+    const block = forcedColorsBlock(CSS, '.voice-rec-dot');
     assert.equal(block.includes('.voice-rec-dot'), true,
         'the recorder dot must be covered by the forced-colors rule');
     assert.match(block, /background:\s*Highlight\s*;/, 'system-colour fill');
@@ -131,7 +152,7 @@ test('dot survives forced-colors like the voice recording dot', () => {
 test('already-fixed surfaces remain intact', () => {
     assert.match(blockFor(USER_PANEL, '.recording-dot'), /background:\s*var\(--error\)\s*;/,
         'voice-channel recording dot base fix preserved');
-    assert.equal(forcedColorsBlock(USER_PANEL).includes('.recording-dot'), true,
+    assert.equal(forcedColorsBlock(USER_PANEL, '.recording-dot').includes('.recording-dot'), true,
         'voice-channel recording dot forced-colors fix preserved');
     assert.match(blockFor(MESSAGES, '.typing-indicator'), /display:\s*flex\s*;/,
         'typing indicator row fix preserved');

@@ -187,6 +187,26 @@ async function initLoginPage() {
     showSection("login-section");
   });
 
+  // Password visibility toggle. index.html ships the toggle button, but
+  // login.js never wired it, so clicking the eye did nothing (the register and
+  // reset-password pages both handle theirs). Swap the input type and the
+  // icon/label, and keep focus on the toggle: otherwise some browsers drop it
+  // to <body> after the type change, leaving keyboard users with a dead
+  // Space/Enter target.
+  document.querySelectorAll(".toggle-password").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetId = btn.getAttribute("data-target");
+      const target = targetId ? document.getElementById(targetId) : null;
+      if (!target) return;
+      const isPassword = target.type === "password";
+      target.type = isPassword ? "text" : "password";
+      btn.querySelector(".eye-icon")?.classList.toggle("hidden", isPassword);
+      btn.querySelector(".eye-off-icon")?.classList.toggle("hidden", !isPassword);
+      btn.setAttribute("aria-label", isPassword ? "Hide password" : "Show password");
+      btn.focus();
+    });
+  });
+
   // M1: an OAuth sign-in that requires 2FA parked its challenge token here
   // (see entry-oauth-callback.js). Resume that flow by opening the 2FA step
   // with the challenge ready instead of forcing a re-login.
@@ -570,7 +590,13 @@ async function handleLoginSubmit() {
 // ─── 2FA form ─────────────────────────────────────────────────────────────────
 async function handleTwoFaSubmit() {
   clearFieldErrors();
-  const code = document.getElementById("twofa-code")?.value?.trim();
+  // A backup code is displayed as XXXX-XXXX and users often paste TOTP digits
+  // with a space. The server's code field is capped at 8 characters, so drop
+  // the separators here rather than silently truncating the pasted value at
+  // the input (see #twofa-code in index.html).
+  const code = (document.getElementById("twofa-code")?.value || "")
+    .trim()
+    .replace(/[\s-]+/g, "");
   if (!code) {
     showStatus("Enter your 2FA code");
     showFieldError(

@@ -5,7 +5,13 @@ import {
 import { openPollComposerGlobal } from './composer-poll.js';
 import { clearAttachmentPreviews } from './attachments.js';
 import { renderAttachmentPreviews, queueAttachmentError } from './attachments.js';
-import { validateSlowmode } from './slowmode-validate.js';
+import {
+  SLOWMODE_CUSTOM,
+  SLOWMODE_DEFAULT,
+  SLOWMODE_PRESETS,
+  slowmodeRawValue,
+  validateSlowmode,
+} from './slowmode-validate.js';
 import {
   SLASH_COMMANDS,
   SLASH_MODES,
@@ -14,7 +20,8 @@ import {
 } from './slash-commands.js';
 import { wireInviteCopy } from './invite-copy.js';
 import { saveDraft, clearDraft } from './composer-drafts.js';
-import { describeInviteError, takeJoinError } from '../modules/servers/invite-error.js';
+import { describeInviteError, isDefinitiveInviteRefusal, takeJoinError } from '../modules/servers/invite-error.js';
+import { JOIN_BUTTON_LABELS, isSameInviteCode, reviveJoinSubmitButton } from '../modules/servers/join-button-feedback.js';
 import { flagFieldError, clearFieldError } from './form-field-errors.js';
 import {
   initCreateChannelAnnouncer,
@@ -225,6 +232,23 @@ export function setupComposerListeners() {
       }
     });
 
+  // A code whose redeem was definitively refused (expired / revoked /
+  // use-capped) is parked here as {code, error}: the submit button then
+  // stays disabled as "Invite unavailable" instead of being restored to
+  // an inviting "Join Server" for the same dead code still in the field,
+  // where every extra click (or Enter) re-spent a redeem attempt against
+  // the guess budget. Editing the field to a different code revives the
+  // button (reviveJoinSubmitButton); unknown/network refusals never park.
+  let deadJoin = null;
+  const joinFormEl = document.getElementById("join-server-form");
+  joinFormEl?.addEventListener("input", (e) => {
+    if (!deadJoin || e.target?.id !== "invite-code") return;
+    const btn = joinFormEl.querySelector('button[type="submit"]');
+    if (reviveJoinSubmitButton(btn, deadJoin.code, e.target.value)) {
+      deadJoin = null;
+    }
+  });
+
   document
     .getElementById("join-server-form")
     ?.addEventListener("submit", async (e) => {
@@ -237,6 +261,18 @@ export function setupComposerListeners() {
         flagFieldError("invite-code", "join-server-error", "Invite code is required");
         return;
       }
+
+      // Enter-key implicit submission can bypass a disabled submit
+      // button, so refuse the parked dead code here too rather than
+      // spending another redeem attempt on it. Compare normalized
+      // invites, not raw field strings: the field may hold the bare
+      // code or the full /invite/ link form of the same dead invite.
+      if (deadJoin && isSameInviteCode(code, deadJoin.code)) {
+        error.textContent = "Invite is invalid, expired, revoked, or has already been used";
+        flagFieldError("invite-code", "join-server-error", describeInviteError(deadJoin.error));
+        return;
+      }
+      let refusedDead = false;
 
       clearFieldError("invite-code", "join-server-error");
       error.textContent = "";
@@ -257,16 +293,62 @@ export function setupComposerListeners() {
           // A falsy result means the invite was refused: explain the common
           // causes in the inline assertive error, then flag the field with the
           // specific reason the join implementation recorded.
+          const joinError = takeJoinError();
           error.textContent = "Invite is invalid, expired, revoked, or has already been used";
-          flagFieldError("invite-code", "join-server-error", describeInviteError(takeJoinError()));
+          flagFieldError("invite-code", "join-server-error", describeInviteError(joinError));
+          if (isDefinitiveInviteRefusal(joinError)) {
+            deadJoin = { code, error: joinError };
+            refusedDead = true;
+          }
         }
       } finally {
         if (submitBtn) {
-          submitBtn.disabled = false;
-          submitBtn.innerHTML = submitBtn.dataset.originalText || "Join Server";
+          if (refusedDead) {
+            // Terminal for this code: keep the button disabled under the
+            // unavailable label until the field is edited to a new code.
+            submitBtn.disabled = true;
+            submitBtn.textContent = JOIN_BUTTON_LABELS.unavailable;
+          } else {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = submitBtn.dataset.originalText || "Join Server";
+          }
         }
       }
     });
+
+  // Slowmode is a preset <select> plus a custom number input. Options come
+  // from the shared preset list so the markup and the validator cannot
+  // drift; a stored value that is not a preset is shown in the custom input
+  // instead of being rounded away when a channel is edited.
+  const slowmodeSelect = document.getElementById("channel-slowmode");
+  const slowmodeCustom = document.getElementById("channel-slowmode-custom");
+  if (slowmodeSelect?.options?.length === 0) {
+    for (const preset of SLOWMODE_PRESETS) {
+      const option = document.createElement("option");
+      option.value = String(preset.seconds);
+      option.textContent = preset.label;
+      slowmodeSelect.appendChild(option);
+    }
+    const customOption = document.createElement("option");
+    customOption.value = SLOWMODE_CUSTOM;
+    customOption.textContent = "Custom…";
+    slowmodeSelect.appendChild(customOption);
+  }
+
+  window.syncSlowmodeFields = () => {
+    const isCustom = slowmodeSelect?.value === SLOWMODE_CUSTOM;
+    // The whole slowmode group is hidden for voice/stage channels. A control
+    // hidden with CSS is still a candidate for native constraint validation:
+    // an out-of-range value left in this input silently blocked the form from
+    // submitting, with no visible control to explain why. Disable it whenever
+    // it is not shown -- disabled controls are barred from validation -- and
+    // keep its value for when Custom is selected again.
+    const slowmodeShown =
+      !slowmodeSelect?.closest(".form-group")?.classList.contains("hidden");
+    slowmodeCustom?.classList.toggle("hidden", !isCustom || !slowmodeShown);
+    if (slowmodeCustom) slowmodeCustom.disabled = !isCustom || !slowmodeShown;
+  };
+  slowmodeSelect?.addEventListener("change", window.syncSlowmodeFields);
 
   // In-flight guard for the create/edit-channel submit. Unlike the
   // create-server and join-server handlers above, this one never disabled
@@ -285,7 +367,11 @@ export function setupComposerListeners() {
       const name = document.getElementById("channel-name").value.trim();
       const type = document.getElementById("channel-type").value;
       const topic = document.getElementById("channel-topic").value.trim();
-      const rawSlowmode = document.getElementById("channel-slowmode")?.value;
+      const slowmodePreset = document.getElementById("channel-slowmode")?.value;
+      const slowmodeCustomValue = document.getElementById(
+        "channel-slowmode-custom",
+      )?.value;
+      const rawSlowmode = slowmodeRawValue(slowmodePreset, slowmodeCustomValue);
       const receiptsEnabled =
         document.getElementById("channel-receipts")?.checked !== false;
       const error = document.getElementById("create-channel-error");
@@ -293,6 +379,7 @@ export function setupComposerListeners() {
 
       clearFieldError("channel-name", "create-channel-error");
       clearFieldError("channel-slowmode", "create-channel-error");
+      clearFieldError("channel-slowmode-custom", "create-channel-error");
       if (!name) {
         flagFieldError("channel-name", "create-channel-error", "Channel name is required");
         return;
@@ -304,9 +391,23 @@ export function setupComposerListeners() {
         return;
       }
 
-      const slowmodeValidation = validateSlowmode(rawSlowmode);
+      // Reconcile the custom-input state with the select before validating:
+      // a programmatic value change (or a leftover hidden value) must not
+      // leave the wrong control enabled/disabled.
+      window.syncSlowmodeFields?.();
+      // Slowmode only applies to text-like channels; the field is hidden for
+      // voice/stage, so validating (or flagging) it there would produce an
+      // invisible error on a control the user cannot see or fix.
+      const slowmodeApplies = TEXTUAL_CHANNEL_TYPES.has(type);
+      const slowmodeValidation = slowmodeApplies
+        ? validateSlowmode(rawSlowmode)
+        : { ok: true, value: SLOWMODE_DEFAULT, error: "" };
       if (!slowmodeValidation.ok) {
-        flagFieldError("channel-slowmode", "create-channel-error", slowmodeValidation.error);
+        const slowmodeFieldId =
+          slowmodePreset === SLOWMODE_CUSTOM
+            ? "channel-slowmode-custom"
+            : "channel-slowmode";
+        flagFieldError(slowmodeFieldId, "create-channel-error", slowmodeValidation.error);
         return;
       }
       const slowmode = slowmodeValidation.value;
@@ -323,7 +424,9 @@ export function setupComposerListeners() {
           result = await window.updateChannel(editId, {
             name,
             topic: topic || null,
-            slowmode_seconds: slowmode,
+            // Hidden slowmode belongs to voice/stage: omitting it keeps the
+            // stored value instead of overwriting it with a hidden field.
+            ...(slowmodeApplies ? { slowmode_seconds: slowmode } : {}),
             read_receipts_enabled: receiptsEnabled,
           });
         } else {
@@ -371,6 +474,9 @@ export function setupComposerListeners() {
 
     topicGroup?.classList.toggle("hidden", selectedType === "voice");
     slowmodeGroup?.classList.toggle("hidden", !isTextual);
+    // Keep the slowmode controls' disabled state in step with the group:
+    // a CSS-hidden number input still blocks native validation.
+    window.syncSlowmodeFields?.();
     if (receiptsGroup) {
       if (isTextual) {
         receiptsGroup.classList.remove("hidden");
@@ -423,8 +529,12 @@ export function setupComposerListeners() {
 
     const slowmodeField = document.getElementById("channel-slowmode");
     if (slowmodeField) {
-      slowmodeField.value = "0";
+      slowmodeField.value = String(SLOWMODE_DEFAULT);
     }
+    if (slowmodeCustom) {
+      slowmodeCustom.value = "";
+    }
+    window.syncSlowmodeFields?.();
 
     const receiptsCheckbox = document.getElementById("channel-receipts");
     if (receiptsCheckbox) {
@@ -438,6 +548,7 @@ export function setupComposerListeners() {
     clearCreateChannelAnnouncement();
     clearFieldError("channel-name", "create-channel-error");
     clearFieldError("channel-slowmode", "create-channel-error");
+    clearFieldError("channel-slowmode-custom", "create-channel-error");
 
     window.syncCreateChannelForm?.();
   };
@@ -485,6 +596,14 @@ export function setupComposerListeners() {
     'button[type="submit"], .send-btn',
   );
 
+  // The composer can be blocked outside a send: a server timeout or a channel
+  // where this account has no messages.send permission. updateMessageInputStatus
+  // publishes that through `composer:status`; keep the separate Send button in
+  // step so a blocked draft cannot be submitted by clicking it (the textarea
+  // is disabled, the button is its own tab stop). Seed from the DOM in case a
+  // channel was selected before these listeners were wired.
+  let composerBlocked = messageInput?.disabled === true;
+
   // Successful uploads keyed by the exact queued File object (and the channel
   // they were uploaded to). The queue surviving a refused send holds raw
   // Files, so without this a retry re-uploaded every file and orphaned a
@@ -494,10 +613,20 @@ export function setupComposerListeners() {
   function setComposerBusy(isBusy) {
     if (composerSubmitButton) {
       composerSubmitButton.disabled = isBusy;
+      // A blocked composer stays disabled after the in-flight send settles.
+      if (!isBusy && composerBlocked) composerSubmitButton.disabled = true;
       composerSubmitButton.setAttribute("aria-busy", isBusy ? "true" : "false");
     }
     messageInput?.setAttribute("aria-busy", isBusy ? "true" : "false");
   }
+
+  messageInput?.addEventListener("composer:status", (event) => {
+    composerBlocked = Boolean(event.detail?.blocked);
+    if (composerSubmitButton && !composerSendInFlight) {
+      composerSubmitButton.disabled = composerBlocked;
+      composerSubmitButton.setAttribute("aria-disabled", composerBlocked ? "true" : "false");
+    }
+  });
 
   function currentDraftChannelId() {
     return AppState.currentChannel?.id;
@@ -510,9 +639,25 @@ export function setupComposerListeners() {
     saveDraft(currentDraftChannelId(), messageInput?.value ?? "");
   }
 
+  // The textarea stays editable while a send is in flight: the user may type
+  // the next message, or switch channels and have another channel's draft
+  // restored, before the request resolves. Clearing the box unconditionally
+  // on success threw that newer text away even though it was never sent.
+  // Clear only the submitted text, and only while the composer still belongs
+  // to the channel that sent it; otherwise just drop the sent channel's draft.
+  function settleSentDraft(submittedValue, sentChannelId) {
+    const sameChannel =
+      String(currentDraftChannelId() ?? '') === String(sentChannelId ?? '');
+    if (sameChannel) {
+      if (messageInput.value !== submittedValue) return;
+      messageInput.value = "";
+    }
+    if (typeof clearDraft === "function") clearDraft(sentChannelId);
+  }
+
   messageForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (composerSendInFlight) return;
+    if (composerSendInFlight || composerBlocked) return;
 
     var content = messageInput.value.trim();
     const hasAttachments =
@@ -524,6 +669,9 @@ export function setupComposerListeners() {
     // the user navigated must clear the channel it was typed in, not whatever
     // channel is current at resolution time.
     const sendDraftChannelId = currentDraftChannelId();
+    // Snapshot the submitted text for the same reason: only this text may be
+    // cleared from the box once the send succeeds.
+    const submittedValue = messageInput.value;
 
     composerSendInFlight = true;
     setComposerBusy(true);
@@ -534,8 +682,7 @@ export function setupComposerListeners() {
       const saved = await window.sendPersonalNote(content);
       // Keep the note draft when the save is refused, matching the message path.
       if (saved === null) return;
-      messageInput.value = "";
-      if (typeof clearDraft === "function") clearDraft(sendDraftChannelId);
+      settleSentDraft(submittedValue, sendDraftChannelId);
       return;
     }
 
@@ -546,9 +693,8 @@ export function setupComposerListeners() {
       // Only drop the edit buffer when the server accepted the edit. On
       // failure the text stays in the box so it can be retried.
       if (edited !== null) {
-        messageInput.value = "";
         delete messageInput.dataset.editId;
-        if (typeof clearDraft === "function") clearDraft(sendDraftChannelId);
+        settleSentDraft(submittedValue, sendDraftChannelId);
       }
     } else {
       // Upload attachments in parallel if any
@@ -637,7 +783,7 @@ export function setupComposerListeners() {
           uploadStatus?.remove();
           return;
         }
-        messageInput.value = "";
+        settleSentDraft(submittedValue, sendDraftChannelId);
         // Drop only the files this send actually carried. A file pasted (or
         // picked) while the upload was in flight is not in `results` — the
         // upload list was snapshotted before it was queued — so clearing the
@@ -668,8 +814,7 @@ export function setupComposerListeners() {
         );
         // Leave the draft in the box on failure so it can be retried.
         if (sent === null) return;
-        messageInput.value = "";
-        if (typeof clearDraft === "function") clearDraft(sendDraftChannelId);
+        settleSentDraft(submittedValue, sendDraftChannelId);
       }
     }
     } finally {
@@ -742,6 +887,22 @@ export function setupComposerListeners() {
 
 
   // === Slash Command Autocomplete ===
+
+  // Pending deferred dismissal for both suggestion popups (the blur handler
+  // below). Declared above SlashCommands so hide() can cancel it: a channel
+  // switch dismisses the popups directly, and a blur timer armed in the
+  // outgoing channel must not fire later and close a popup reopened in the
+  // incoming one -- the rail path's refocus cancels it, but a background
+  // switch (deep link, popstate, auto-select) never blurs/focuses at all.
+  // One handle, cleared before every re-arm, so a second blur can never
+  // orphan a timer nobody can cancel.
+  let suggestionBlurTimer = null;
+  function cancelSuggestionBlurTimer() {
+    if (suggestionBlurTimer !== null) {
+      clearTimeout(suggestionBlurTimer);
+      suggestionBlurTimer = null;
+    }
+  }
 
   const SlashCommands = {
     commands: SLASH_COMMANDS,
@@ -836,6 +997,7 @@ this.input = inputEl;
     },
 
     hide() {
+      cancelSuggestionBlurTimer();
       this.isVisible = false;
 this.selectedIndex = -1;
 this.results = [];
@@ -942,6 +1104,12 @@ this.resultTotal = 0;
     }
   };
 
+  // selectChannel swaps the shared textarea on a channel change and must
+  // dismiss this popup too (it already hides MentionAutocomplete); without
+  // this bridge the slash list, its results and aria-expanded survive into
+  // the incoming channel, where Enter could confirm an outgoing suggestion.
+  window.SlashCommands = SlashCommands;
+
   // Add slash command menu CSS
   var style = document.createElement('style');
   style.textContent = '.slash-command-menu { position: absolute; bottom: 100%; left: 0; right: 0; background: var(--surface-2); border: 1px solid var(--border-color); border-radius: 8px; max-height: 240px; overflow-y: auto; z-index: 100; margin-bottom: 4px; } .slash-command-menu .autocomplete-item { display: flex; flex-direction: column; padding: 8px 12px; cursor: pointer; border-bottom: 1px solid var(--border-color); } .slash-command-menu .autocomplete-item:last-child { border: none; } .slash-command-menu .autocomplete-item.selected { background: var(--accent); color: white; box-shadow: inset 3px 0 0 var(--color-primary-contrast, #fff); } .slash-command-menu .slash-command-name { font-weight: 600; font-size: .95em; } .slash-command-menu .slash-command-desc { font-size: .8em; opacity: .7; } .slash-command-menu .slash-command-empty { padding: 12px 16px; color: var(--text-muted); font-size: .8125rem; text-align: center; }';
@@ -1029,8 +1197,8 @@ this.resultTotal = 0;
   // message. The hide is deferred briefly because clicking a suggestion row
   // blurs the textarea before the row's click handler runs; a refocus before
   // the timer fires cancels the pending dismissal.
-  let suggestionBlurTimer = null;
   messageInput?.addEventListener("blur", () => {
+    cancelSuggestionBlurTimer();
     suggestionBlurTimer = setTimeout(() => {
       SlashCommands.hide();
       MentionAutocomplete.hide();
@@ -1038,10 +1206,7 @@ this.resultTotal = 0;
     }, 150);
   });
   messageInput?.addEventListener("focus", () => {
-    if (suggestionBlurTimer !== null) {
-      clearTimeout(suggestionBlurTimer);
-      suggestionBlurTimer = null;
-    }
+    cancelSuggestionBlurTimer();
   });
 
   // Handle paste events for attachments
@@ -1098,6 +1263,20 @@ this.resultTotal = 0;
 
   // === Composer formatting toolbar (Markdown-first, Slack-style) ===
   const composerFmtButtons = document.querySelectorAll(".composer .fmt-btn");
+
+  // setRangeText() (and the selection writes around it) fires no `input`
+  // event, so the auto-growing textarea and the character-limit counter keep
+  // describing the value from before the insert until the next keystroke.
+  // Request a remeasure through the same `composer:resize` channel that draft
+  // restore and edit start use; resizeComposer() and composer-limit.js both
+  // listen for it. Resolve Event from the input's own realm so the constructor
+  // matches the element in tests and non-browser hosts.
+  const requestComposerResize = (input) => {
+    const view = input?.ownerDocument?.defaultView;
+    const EventCtor = view?.Event || (typeof Event !== "undefined" ? Event : null);
+    if (EventCtor) input.dispatchEvent(new EventCtor("composer:resize"));
+  };
+
   composerFmtButtons.forEach((btn) => {
     // On mouse, prevent the button from stealing focus from the textarea
     // so the caret/selection stays put (desktop).  We deliberately do
@@ -1151,10 +1330,12 @@ this.resultTotal = 0;
             input.setRangeText(insertion, start, end, "end");
             const urlStart = start + label.length + 3;
             input.setSelectionRange(urlStart, urlStart + "https://".length);
+            requestComposerResize(input);
             return;
           }
           input.focus();
           input.setRangeText(`[${label}](${url})`, start, end, "end");
+          requestComposerResize(input);
           return;
         }
         case "ol":
@@ -1166,6 +1347,7 @@ this.resultTotal = 0;
             .join("\n");
           input.focus();
           input.setRangeText(prefixed, start, end, "end");
+          requestComposerResize(input);
           return;
         }
         default:
@@ -1173,12 +1355,54 @@ this.resultTotal = 0;
       }
 
       const text = selected || placeholder;
+
+      // Toggle the inline formats off instead of nesting another pair: a
+      // second click (or a click on text that already carries the markers)
+      // removes them. `code` has asymmetric fences, so only markers that
+      // wrap symmetrically participate. A marker must be an exact run:
+      // italic must not eat one star of bold's `**`.
+      if (before === after) {
+        const marker = before;
+        const char = marker[0];
+        const isExactMarker = (value, from, to) =>
+          from >= 0 &&
+          to <= value.length &&
+          value.slice(from, to) === marker &&
+          value[from - 1] !== char &&
+          value[to] !== char;
+        const value = input.value;
+        const outerWrapped =
+          isExactMarker(value, start - marker.length, start) &&
+          isExactMarker(value, end, end + marker.length);
+        const innerWrapped =
+          selected.length >= marker.length * 2 &&
+          isExactMarker(selected, 0, marker.length) &&
+          isExactMarker(
+            selected,
+            selected.length - marker.length,
+            selected.length,
+          );
+        if (outerWrapped || innerWrapped) {
+          const from = outerWrapped ? start - marker.length : start;
+          const to = outerWrapped ? end + marker.length : end;
+          const inner = outerWrapped
+            ? selected
+            : selected.slice(marker.length, selected.length - marker.length);
+          input.focus();
+          input.setRangeText(inner, from, to, "end");
+          input.setSelectionRange(from, from + inner.length);
+          requestComposerResize(input);
+          return;
+        }
+      }
+
       input.focus();
       input.setRangeText(before + text + after, start, end, "end");
       // Select the inner text so the user can type over it
       const selStart = start + before.length;
       const selEnd = selStart + text.length;
       input.setSelectionRange(selStart, selEnd);
+      requestComposerResize(input);
     });
   });
 

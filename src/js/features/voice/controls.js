@@ -110,11 +110,23 @@ export function wireVoiceControls() {
                 closeMenu();
             }
         });
+        // Capture phase: each item's own click handler opens a modal, and a
+        // modal records document.activeElement as the opener it restores on
+        // close. Closing from the bubble phase ran after that handler, so the
+        // opener was the menu row that had just been hidden with the menu and
+        // keyboard focus was stranded there. Hand focus back to the trigger
+        // before the item action runs, so the modal's opener is a live control.
+        // Capture phase: each item's own click handler opens a modal, and a
+        // modal records document.activeElement as the opener it restores on
+        // close. Closing from the bubble phase ran after that handler, so the
+        // opener was the menu row that had just been hidden with the menu and
+        // keyboard focus was stranded there. Hand focus back to the trigger
+        // before the item action runs, so the modal's opener is a live control.
         toolsMenu.addEventListener('click', (e) => {
             if (e.target.closest('.user-tools-item')) {
-                closeMenu();
+                closeMenu(true);
             }
-        });
+        }, true);
         document.addEventListener('click', (e) => {
             if (!toolsMenu.contains(e.target) && e.target !== toolsBtn && !toolsBtn.contains(e.target)) {
                 closeMenu();

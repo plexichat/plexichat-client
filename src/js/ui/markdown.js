@@ -25,14 +25,49 @@ export const MARKDOWN_CACHE_CAP = 256;
 export const markdownCache = new Map();
 export const markdownCacheStats = { hits: 0, misses: 0 };
 
+export const MARKDOWN_KEY_MEMO_CAP = 256;
+export const markdownKeyMemo = new Map();
+export const markdownKeyMemoStats = { builds: 0, hits: 0 };
+let _markdownKeyMemoOrigin = null;
+
 function _markdownCacheKey(text, options) {
     let origin = '';
     try {
         origin = (typeof window !== 'undefined' && window.location && window.location.origin) || '';
     } catch { /* non-browser context: no origin to fold in */ }
-    // JSON encoding of [origin, fullText, options] is unambiguous even when
-    // the message itself contains the separator or quote characters.
-    return JSON.stringify([origin, String(text), options == null ? null : options]);
+    // A changed origin invalidates every memoized key, even though the origin
+    // is part of each key -- this keeps stale-origin keys from lingering.
+    if (_markdownKeyMemoOrigin !== origin) {
+        markdownKeyMemo.clear();
+        _markdownKeyMemoOrigin = origin;
+    }
+    const src = String(text);
+    // The composite key is a pure function of (origin, fullText, options) and
+    // the common render passes no options. Keying the memo by the SOURCE
+    // string lets the engine reuse the hash it already cached on that string,
+    // so a repeat render is O(1) instead of re-running JSON.stringify over
+    // the whole message on every cache hit. A hit returns the exact key
+    // string markdownCache was populated with, so its hash is cached too.
+    // FIFO eviction: the hit path stays a single lookup, matching the
+    // deliberate policy of the escape memo in ui/sanitize.js.
+    if (options == null) {
+        const memoized = markdownKeyMemo.get(src);
+        if (memoized !== undefined) {
+            markdownKeyMemoStats.hits += 1;
+            return memoized;
+        }
+        markdownKeyMemoStats.builds += 1;
+        const key = JSON.stringify([origin, src, null]);
+        if (markdownKeyMemo.size >= MARKDOWN_KEY_MEMO_CAP) {
+            const oldest = markdownKeyMemo.keys().next().value;
+            if (oldest !== undefined) markdownKeyMemo.delete(oldest);
+        }
+        markdownKeyMemo.set(src, key);
+        return key;
+    }
+    // Options-bearing renders are rare (renderer flags) and an options bag has
+    // no cheap identity, so they keep the unambiguous JSON key as-is.
+    return JSON.stringify([origin, src, options]);
 }
 
 function _memoMarkdown(cache, cap, key, compute) {
@@ -380,14 +415,19 @@ function renderMarkdownUncached(text) {
 
     const lines = src.split("\n");
     const out = [];
-    let listType = null;
-    let listItems = [];
+    // Open list levels, outermost first. Each level remembers the indentation
+    // of its marker so a deeper item nests inside the previous item and a
+    // shallower one closes back out; flat lists stay a single level.
+    const listRoots = [];
+    const listStack = [];
+    const renderList = (lvl) => `<${lvl.tag}>`
+        + lvl.items.map((it) => `<li>${applyInline(it.text)}${it.children.map(renderList).join("")}</li>`).join("")
+        + `</${lvl.tag}>`;
     const flushList = () => {
-        if (!listItems.length) return;
-        const tag = listType === "ol" ? "ol" : "ul";
-        out.push(`<${tag}>` + listItems.map((it) => `<li>${applyInline(it)}</li>`).join("") + `</${tag}>`);
-        listItems = [];
-        listType = null;
+        if (!listRoots.length) return;
+        out.push(listRoots.map(renderList).join(""));
+        listRoots.length = 0;
+        listStack.length = 0;
     };
 
     for (let i = 0; i < lines.length; i++) {
@@ -418,14 +458,26 @@ function renderMarkdownUncached(text) {
             continue;
         }
 
-        // Lists: - / * / + or 1.
-        const ul = line.match(/^\s*[-*+]\s+(.*)$/);
-        const ol = line.match(/^\s*\d+\.\s+(.*)$/);
+        // Lists: - / * / + or 1. Leading indentation nests an item inside the
+        // previous one instead of flattening every item into a single list.
+        const ul = line.match(/^(\s*)[-*+]\s+(.*)$/);
+        const ol = line.match(/^(\s*)\d+\.\s+(.*)$/);
         if (ul || ol) {
             const type = ul ? "ul" : "ol";
-            if (listType && listType !== type) flushList();
-            listType = type;
-            listItems.push(ul ? ul[1] : ol[1]);
+            const indent = (ul ? ul[1] : ol[1]).replace(/\t/g, "    ").length;
+            // Dedent: close every level this item no longer belongs to.
+            while (listStack.length && indent < listStack[listStack.length - 1].indent) listStack.pop();
+            // A same-depth marker of the other kind starts a sibling list.
+            if (listStack.length && indent === listStack[listStack.length - 1].indent
+                && listStack[listStack.length - 1].tag !== type) listStack.pop();
+            if (!listStack.length || indent > listStack[listStack.length - 1].indent) {
+                const node = { indent, tag: type, items: [] };
+                const parent = listStack[listStack.length - 1];
+                if (parent) parent.items[parent.items.length - 1].children.push(node);
+                else listRoots.push(node);
+                listStack.push(node);
+            }
+            listStack[listStack.length - 1].items.push({ text: ul ? ul[2] : ol[2], children: [] });
             continue;
         }
 

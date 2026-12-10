@@ -14,7 +14,7 @@ import { showElementLoading, hideElementLoading } from '../../ui/dom-loading.js'
 // Canonical quote-safe escapers (ui/sanitize.js): used directly so markup
 // never depends on the window-global bridge installed at app runtime.
 import { escapeAttribute, escapeHtml, escapeCssSelector, sanitizeMessageHtml, sanitizePresenceClass, sanitizeUrl, setSafeInnerHtml } from './message-sanitize.js';
-import { shouldCompactMessage } from './message-grouping.js';
+import { isCompactGroupLast, shouldCompactMessage, stampCompactGroupLast } from './message-grouping.js';
 import { readStorage } from '../../storage.js';
 import { getReactionSignature } from './reaction-aggregate.js';
 import { getReaderNames, getReaderSignature } from './reader-signature.js';
@@ -304,11 +304,35 @@ window.MessageUI = window.MessageUI || (function () {
             if (list._virtual) { result.virtual = true; return result; }
 
             const messages = AppState.messages[channelId] || [];
+            // A row whose signature changed is rebuilt, destroying the control
+            // the reader was operating. A reaction toggle repaints exactly the
+            // row holding the activated chip, so a keyboard user who pressed
+            // Enter/Space on it was dropped to <body> and had to Tab from the
+            // top of the page again. Capture focus before the patch and put it
+            // back on the equivalent control afterwards.
+            const active = document.activeElement;
+            const focusedRow = active && typeof list.contains === 'function'
+                && list.contains(active) && typeof active.closest === 'function'
+                ? active.closest('.message')
+                : null;
+            const focusedChip = focusedRow && active.classList?.contains('reaction')
+                ? { messageId: String(focusedRow.dataset.messageId ?? ''), emoji: String(active.dataset?.emoji ?? '') }
+                : null;
             const existing = new Map();
             list.querySelectorAll('.message').forEach((el) => {
                 existing.set(String(el.dataset.messageId), el);
             });
+            // The unread divider is not a message row. Take it out before
+            // ordering: left in place it makes every row above it look out of
+            // position, so the minimal-move pass below would shuffle them all
+            // after it. It is re-seated once the rows are settled.
+            const dividers = list.querySelectorAll('.last-read-divider');
+            const divider = dividers[0] || null;
+            for (let i = 0; i < dividers.length; i += 1) dividers[i].remove();
+
             const wanted = new Set();
+            const ordered = [];
+            const rendered = new Map();
             result.total = messages.length;
 
             messages.forEach((message, index) => {
@@ -325,14 +349,77 @@ window.MessageUI = window.MessageUI || (function () {
                     el = fresh;
                     result.replaced += 1;
                 }
-                // Re-appending an existing node preserves its identity while
-                // restoring the order of the channel's messages.
-                list.appendChild(el);
+                ordered.push(el);
+                rendered.set(id, el);
             });
             existing.forEach((el, id) => {
                 if (!wanted.has(id)) { el.remove(); result.removed += 1; }
             });
+            // Place the rows in message order with the fewest DOM moves.
+            // Blindly re-appending every row forced n remove+insert pairs on
+            // every repaint even when nothing changed. Walking backwards from
+            // the last row and inserting only when a row is not already
+            // immediately before its successor costs zero moves for an
+            // unchanged list and moves only the rows that really changed
+            // position (identity, listeners and media state are still kept).
+            let next = null;
+            for (let i = ordered.length - 1; i >= 0; i -= 1) {
+                const el = ordered[i];
+                const inPlace = next ? el.nextSibling === next : el === list.lastChild;
+                if (!inPlace) list.insertBefore(el, next);
+                next = el;
+            }
+            stampCompactGroupLast(list);
+            // Re-seat focus only when the focused row was actually rebuilt: a
+            // reused row still owns the original chip. When the toggled chip is
+            // gone (its count reached zero) fall back to the message row, which
+            // is a tabindex="0" landmark, rather than leaving focus on <body>.
+            if (focusedChip && rendered.get(focusedChip.messageId) !== focusedRow) {
+                const row = rendered.get(focusedChip.messageId);
+                if (row) {
+                    const chips = row.querySelectorAll('.reaction');
+                    let target = null;
+                    for (let i = 0; i < chips.length; i += 1) {
+                        if (String(chips[i].dataset?.emoji ?? '') === focusedChip.emoji) { target = chips[i]; break; }
+                    }
+                    if (!target && row.hasAttribute('tabindex')) target = row;
+                    if (target && typeof target.focus === 'function') target.focus({ preventScroll: true });
+                }
+            }
+            this._placeLastReadDivider(list, channelId, messages, rendered, divider);
             return result;
+        },
+
+        /**
+         * Put the unread divider back at the read boundary after a patch.
+         *
+         * A full render inserts it before the first unread row; a patch used to
+         * leave it wherever it was while rows moved around it, and the first
+         * repaint (a reaction toggle, an edit, a presence refresh) dragged
+         * "New" above the whole channel. Derive the boundary from the live read
+         * marker again so a patch is positionally identical to a full render:
+         * before the first unread row, or gone when nothing is unread.
+         * `rendered` maps message id to its mounted row; `divider` is the
+         * detached node rescued from the list (or null).
+         */
+        _placeLastReadDivider(list, channelId, messages, rendered, divider = null) {
+            const lastRead = (AppState.lastRead || {})[String(channelId)];
+            const lastReadIndex = lastRead && lastRead.messageId
+                ? messages.findIndex((m) => String(m.id) === String(lastRead.messageId))
+                : -1;
+            const firstUnread = lastReadIndex >= 0 ? messages[lastReadIndex + 1] : null;
+            const target = firstUnread ? rendered.get(String(firstUnread.id ?? '')) : null;
+            if (!target) return;
+
+            let node = divider;
+            if (!node) {
+                node = document.createElement('div');
+                node.className = 'last-read-divider';
+                node.setAttribute('role', 'separator');
+                node.setAttribute('aria-label', 'New messages');
+                setSafeInnerHtml(node, '<span class="last-read-label">— New —</span>');
+            }
+            target.parentNode.insertBefore(node, target);
         },
 
         renderMessages(channelId, handlers, force) {
@@ -439,6 +526,7 @@ window.MessageUI = window.MessageUI || (function () {
 
             list.innerHTML = "";
             list.appendChild(fragment);
+            stampCompactGroupLast(list);
             list.dataset.renderedChannel = String(channelId);
         },
 
@@ -485,6 +573,7 @@ window.MessageUI = window.MessageUI || (function () {
                 html.push(this.createMessageHTML(msg, this._shouldCompactAt(messages, i)));
             });
             setSafeInnerHtml(list, html.join(""));
+        stampCompactGroupLast(list);
 
             const messageById = new Map(messages.map((m) => [String(m.id), m]));
             list.querySelectorAll(".message").forEach((el) => {
@@ -568,6 +657,9 @@ window.MessageUI = window.MessageUI || (function () {
             const temp = document.createElement("div");
             setSafeInnerHtml(temp, this.createMessageHTML(msg, shouldCompact));
             const el = temp.firstElementChild;
+            if (shouldCompact && isCompactGroupLast(messages, globalIndex)) {
+                el.classList.add('message-compact-group-last');
+            }
 
             if (handlers && typeof handlers.setupMessageEventHandlers === 'function') {
                 handlers.setupMessageEventHandlers(el, msg);
@@ -686,7 +778,7 @@ window.MessageUI = window.MessageUI || (function () {
                 modal = document.createElement("div");
                 modal.id = "search-modal";
                 modal.className = "modal hidden";
-                modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content search-modal-content"><div class="modal-header"><h2>Search Messages</h2><span id="search-backend-badge" class="search-backend-badge" title="Search backend"></span><button class="close-btn" data-close aria-label="Close message search dialog" title="Close message search dialog">&times;</button></div><div class="search-container"><div class="search-scope"><button class="scope-btn active" data-scope="channel" aria-pressed="true">This channel</button><button class="scope-btn" data-scope="server" aria-pressed="false">This server</button><button class="scope-btn" data-scope="global" aria-pressed="false">Everywhere</button></div><div class="form-group search-input-group"><input type="text" id="search-input" aria-label="Search messages" role="combobox" aria-autocomplete="list" aria-controls="search-suggestions" aria-expanded="false" placeholder='Search messages... (try: from:alice has:image "exact phrase")' autocomplete="off"><button type="button" id="search-clear" class="icon-btn search-clear" aria-label="Clear message search" title="Clear search" hidden>&times;</button><div id="search-suggestions" class="search-suggestions hidden" role="listbox" aria-label="Search suggestions"></div></div><div class="search-hint">Filters: <code>from:user</code> <code>in:#channel</code> <code>has:image</code> <code>before:2024-01-01</code> <code>mentions:me</code></div><div id="search-health-note" class="search-health-note hidden" role="status" aria-live="polite"></div><div class="search-results" id="search-results"></div></div></div>`;
+                modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content search-modal-content"><div class="modal-header"><h2>Search Messages</h2><span id="search-backend-badge" class="search-backend-badge" title="Search backend"></span><button class="close-btn" data-close aria-label="Close message search dialog" title="Close message search dialog">&times;</button></div><div class="search-container"><div class="search-scope"><button class="scope-btn active" data-scope="channel" aria-pressed="true">This channel</button><button class="scope-btn" data-scope="server" aria-pressed="false">This server</button><button class="scope-btn" data-scope="global" aria-pressed="false">Everywhere</button></div><div class="form-group search-input-group"><input type="text" id="search-input" aria-label="Search messages" role="combobox" aria-autocomplete="list" aria-controls="search-suggestions" aria-expanded="false" placeholder='Search messages... (try: from:alice has:image "exact phrase")' autocomplete="off"><button type="button" id="search-clear" class="icon-btn search-clear" aria-label="Clear message search" title="Clear search" hidden>&times;</button><div id="search-suggestions" class="search-suggestions hidden" role="listbox" aria-label="Search suggestions"></div></div><div class="search-hint">Filters: <code>from:user</code> <code>in:#channel</code> <code>has:image</code> <code>before:2024-01-01</code> <code>mentions:me</code></div><div class="saved-searches" id="saved-searches"><div class="saved-searches-header"><span id="saved-searches-title" class="saved-searches-title">Saved searches</span><button type="button" id="search-save" class="saved-search-save" hidden>Save search</button></div><div id="saved-searches-list" class="saved-searches-list" role="group" aria-labelledby="saved-searches-title"></div><div id="saved-searches-status" class="saved-searches-status" role="status" aria-live="polite"></div></div><div id="search-health-note" class="search-health-note hidden" role="status" aria-live="polite"></div><div class="search-results" id="search-results"></div></div></div>`;
                 document.body.appendChild(modal);
                 applyScopeRovingTabindex(modal.querySelectorAll('.scope-btn'), searchActiveScope);
                 modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
@@ -833,8 +925,263 @@ window.MessageUI = window.MessageUI || (function () {
                     container.removeAttribute("aria-busy");
                     container.innerHTML = '<div class="empty-state"><p>Type at least 2 characters to search</p></div>';
                     clearSearchResultsStatus();
+                    syncSaveSearchButton();
                     input.focus();
                 };
+                // --- Saved searches ---------------------------------------
+                // Per-user saved queries live on the backend
+                // (/search/saved-searches). The tray lists them inside the
+                // modal so a query can be re-run or deleted in place, with no
+                // page reload. The scope is part of the entry because "this
+                // channel" and "everywhere" mean different things for the
+                // same text. Bare PlexiAPI is the app-wide facade; tests and
+                // embeds may provide only part of it, hence the guards.
+                let savedSearchItems = [];
+                let savedSearchLoadToken = 0;
+                const savedSearchListEl = modal.querySelector('#saved-searches-list');
+                const savedSearchStatusEl = modal.querySelector('#saved-searches-status');
+                const saveSearchBtn = modal.querySelector('#search-save');
+                // Localizable copy for this surface (same convention as
+                // SEARCH_ERROR_MESSAGE above).
+                const SAVED_SEARCH_COPY = {
+                    empty: 'No saved searches yet.',
+                    loadError: 'Could not load saved searches.',
+                    saveError: 'Could not save this search.',
+                    deleteError: 'Could not delete that saved search.',
+                    saved: 'Search saved.',
+                    deleted: 'Saved search deleted.',
+                };
+                const SAVED_SEARCH_SCOPES = ['channel', 'server', 'global'];
+                const savedSearchApi = () => (
+                    typeof PlexiAPI !== 'undefined' ? PlexiAPI : undefined
+                );
+                const savedSearchScope = (scope) => (
+                    SAVED_SEARCH_SCOPES.includes(scope) ? scope : 'global'
+                );
+                const setSavedSearchStatus = (text) => {
+                    if (savedSearchStatusEl) savedSearchStatusEl.textContent = text || '';
+                };
+                const renderSavedSearches = () => {
+                    if (!savedSearchListEl) return;
+                    // Replacing the tray DOM destroys whichever run/delete
+                    // button had focus, dropping a keyboard user onto <body>
+                    // and restarting tab order from the top of the page. The
+                    // tray re-renders on every async load (each modal open
+                    // re-reads the list), so capture the focused entry and
+                    // control here -- the one path every render goes through
+                    // -- and restore it on the re-rendered row: the same
+                    // entry id if it survived, else the row that took its
+                    // place (clamped), else the save action / search input.
+                    // Focus outside the tray is never touched or stolen.
+                    const activeEl = document.activeElement;
+                    const focusedItem = (activeEl && savedSearchListEl.contains(activeEl))
+                        ? activeEl.closest?.('.saved-search-item')
+                        : null;
+                    const focusedId = focusedItem?.dataset?.savedSearchId ?? null;
+                    const focusedIndex = focusedItem
+                        ? [...savedSearchListEl.querySelectorAll('.saved-search-item')].indexOf(focusedItem)
+                        : -1;
+                    const focusedControl = activeEl?.classList?.contains('saved-search-delete')
+                        ? '.saved-search-delete'
+                        : '.saved-search-run';
+                    if (savedSearchItems.length === 0) {
+                        setSafeInnerHtml(
+                            savedSearchListEl,
+                            `<p class="saved-searches-empty">${escapeHtml(SAVED_SEARCH_COPY.empty)}</p>`,
+                        );
+                    } else {
+                        setSafeInnerHtml(savedSearchListEl, savedSearchItems.map((item) => {
+                            const id = escapeAttribute(String(item.id ?? ''));
+                            const name = escapeHtml(String(item.name ?? ''));
+                            const scope = savedSearchScope(item.scope);
+                            return `<div class="saved-search-item" data-saved-search-id="${id}"><button type="button" class="saved-search-run" title="Run saved search"><span class="saved-search-name">${name}</span><span class="saved-search-scope">${escapeHtml(scope)}</span></button><button type="button" class="saved-search-delete" aria-label="Delete saved search ${name}" title="Delete saved search">&times;</button></div>`;
+                        }).join(''));
+                    }
+                    if (!focusedItem) return;
+                    const renderedRows = [...savedSearchListEl.querySelectorAll('.saved-search-item')];
+                    const restoredRow = renderedRows.find(
+                        (row) => row.dataset.savedSearchId === focusedId,
+                    ) || renderedRows[Math.min(Math.max(focusedIndex, 0), renderedRows.length - 1)];
+                    const restoredControl = restoredRow?.querySelector(focusedControl)
+                        || restoredRow?.querySelector('.saved-search-run');
+                    if (restoredControl) {
+                        restoredControl.focus();
+                    } else if (saveSearchBtn && !saveSearchBtn.hidden) {
+                        saveSearchBtn.focus();
+                    } else {
+                        input.focus();
+                    }
+                };
+                const loadSavedSearches = async () => {
+                    const api = savedSearchApi();
+                    if (!api || typeof api.listSavedSearches !== 'function') {
+                        savedSearchItems = [];
+                        renderSavedSearches();
+                        return;
+                    }
+                    const token = ++savedSearchLoadToken;
+                    const account = searchAccount();
+                    try {
+                        const result = await api.listSavedSearches();
+                        // A newer load, or a same-tab account switch, must
+                        // never paint the previous account's entries.
+                        if (token !== savedSearchLoadToken || account !== searchAccount()) return;
+                        if (result?.error) {
+                            setSavedSearchStatus(SAVED_SEARCH_COPY.loadError);
+                            return;
+                        }
+                        const rows = result?.saved_searches;
+                        savedSearchItems = Array.isArray(rows) ? rows : [];
+                        renderSavedSearches();
+                    } catch {
+                        if (token === savedSearchLoadToken) {
+                            setSavedSearchStatus(SAVED_SEARCH_COPY.loadError);
+                        }
+                    }
+                };
+                const syncSaveSearchButton = () => {
+                    if (saveSearchBtn) saveSearchBtn.hidden = !input.value.trim();
+                };
+                const saveCurrentSearch = async () => {
+                    const api = savedSearchApi();
+                    const query = input.value.trim();
+                    if (!query) return;
+                    if (!api || typeof api.createSavedSearch !== 'function') {
+                        setSavedSearchStatus(SAVED_SEARCH_COPY.saveError);
+                        return;
+                    }
+                    // The query doubles as the entry name (capped like the
+                    // backend field). Saving the same name again refreshes
+                    // that entry's query and scope instead of duplicating it.
+                    const name = query.slice(0, 100);
+                    if (saveSearchBtn) saveSearchBtn.disabled = true;
+                    try {
+                        const result = await api.createSavedSearch(name, query, searchActiveScope);
+                        if (result?.error) {
+                            setSavedSearchStatus(result.error.message || SAVED_SEARCH_COPY.saveError);
+                            return;
+                        }
+                        const saved = result?.saved_search;
+                        if (saved && saved.id != null) {
+                            // Update the tray in place; no list reload needed.
+                            const index = savedSearchItems.findIndex(
+                                (item) => String(item.id) === String(saved.id),
+                            );
+                            if (index >= 0) savedSearchItems[index] = saved;
+                            else savedSearchItems.unshift(saved);
+                            renderSavedSearches();
+                        } else {
+                            await loadSavedSearches();
+                        }
+                        setSavedSearchStatus(SAVED_SEARCH_COPY.saved);
+                    } catch {
+                        setSavedSearchStatus(SAVED_SEARCH_COPY.saveError);
+                    } finally {
+                        if (saveSearchBtn) saveSearchBtn.disabled = false;
+                    }
+                };
+                const runSavedSearch = (item) => {
+                    if (!item) return;
+                    const query = String(item.query ?? '');
+                    if (!query) return;
+                    const scope = savedSearchScope(item.scope);
+                    input.value = query;
+                    if (clearBtn) clearBtn.hidden = false;
+                    resultsGate.cancel();
+                    suggGate.cancel();
+                    resultsWaitSeq += 1;
+                    suggWaitSeq += 1;
+                    setSearchSuggestionsExpanded(false);
+                    // Reuse the scope chip's own handler so active state,
+                    // aria-pressed, roving tabindex, the applied scope and the
+                    // search all stay on one path.
+                    const scopeBtn = modal.querySelector(`.scope-btn[data-scope="${scope}"]`);
+                    if (scopeBtn) {
+                        scopeBtn.click();
+                    } else {
+                        searchActiveScope = scope;
+                        void updateResults();
+                    }
+                    // The chip handler only searches for 2+ characters; a
+                    // shorter saved query still needs the short-query state.
+                    if (query.trim().length < 2) void updateResults();
+                    syncSaveSearchButton();
+                    input.focus();
+                };
+                // Re-rendering the tray destroys the delete button that had
+                // focus, which would drop a keyboard user onto <body> and
+                // restart their tab order from the top of the page. Move focus
+                // to the entry that took the removed row's place (or the last
+                // one), then to the save action / search input once the tray
+                // is empty. Only do this when focus was inside the tray, so a
+                // pointer-driven delete never steals it from somewhere else.
+                const restoreSavedSearchFocus = (removedIndex) => {
+                    if (!savedSearchListEl) return;
+                    const rows = [...savedSearchListEl.querySelectorAll('.saved-search-item')];
+                    const target = rows[Math.min(removedIndex, rows.length - 1)];
+                    const next = target?.querySelector('.saved-search-run');
+                    if (next) {
+                        next.focus();
+                    } else if (saveSearchBtn && !saveSearchBtn.hidden) {
+                        saveSearchBtn.focus();
+                    } else {
+                        input.focus();
+                    }
+                };
+                const deleteSavedSearch = async (savedId) => {
+                    const api = savedSearchApi();
+                    if (!api || typeof api.deleteSavedSearch !== 'function') {
+                        setSavedSearchStatus(SAVED_SEARCH_COPY.deleteError);
+                        return;
+                    }
+                    const hadFocus = !!savedSearchListEl
+                        && savedSearchListEl.contains(document.activeElement);
+                    const removedIndex = savedSearchItems.findIndex(
+                        (item) => String(item.id) === String(savedId),
+                    );
+                    try {
+                        const result = await api.deleteSavedSearch(savedId);
+                        if (result?.error) {
+                            setSavedSearchStatus(result.error.message || SAVED_SEARCH_COPY.deleteError);
+                            return;
+                        }
+                        // Drop the row locally: the tray updates in place,
+                        // with no page reload and no second list request.
+                        savedSearchItems = savedSearchItems.filter(
+                            (item) => String(item.id) !== String(savedId),
+                        );
+                        renderSavedSearches();
+                        if (hadFocus) restoreSavedSearchFocus(Math.max(0, removedIndex));
+                        setSavedSearchStatus(SAVED_SEARCH_COPY.deleted);
+                    } catch {
+                        setSavedSearchStatus(SAVED_SEARCH_COPY.deleteError);
+                    }
+                };
+                if (saveSearchBtn) {
+                    saveSearchBtn.addEventListener('click', () => { void saveCurrentSearch(); });
+                }
+                if (savedSearchListEl) {
+                    savedSearchListEl.addEventListener('click', (event) => {
+                        const itemEl = event.target?.closest?.('.saved-search-item');
+                        if (!itemEl) return;
+                        const item = savedSearchItems.find(
+                            (entry) => String(entry.id) === itemEl.dataset.savedSearchId,
+                        );
+                        if (event.target.closest('.saved-search-delete')) {
+                            void deleteSavedSearch(itemEl.dataset.savedSearchId);
+                            return;
+                        }
+                        if (event.target.closest('.saved-search-run')) runSavedSearch(item);
+                    });
+                }
+                input.addEventListener('input', syncSaveSearchButton);
+                // Reopen hooks: the modal element (and this closure) is reused,
+                // so a fresh open must hide the save action for the blanked
+                // input and re-read the list for the current account.
+                modal._savedSearchSync = syncSaveSearchButton;
+                modal._savedSearchRefresh = () => { void loadSavedSearches(); };
+                renderSavedSearches();
+                void loadSavedSearches();
                 input.addEventListener("input", () => {
                     if (clearBtn) clearBtn.hidden = !input.value;
                     const suggSeq = ++suggWaitSeq;
@@ -885,6 +1232,11 @@ window.MessageUI = window.MessageUI || (function () {
             const restoredScope = ['channel', 'server', 'global'].includes(returnSnapshot?.scope)
                 ? returnSnapshot.scope : 'channel';
             if (searchInputEl) searchInputEl.value = returnSnapshot ? returnSnapshot.query : "";
+            // Saved-search tray hooks installed by the creation block above:
+            // keep the save action in step with the restored query and re-read
+            // the list for whoever is signed in now.
+            modal._savedSearchSync?.();
+            modal._savedSearchRefresh?.();
             const searchClearBtn = modal.querySelector("#search-clear");
             if (searchClearBtn) searchClearBtn.hidden = !returnSnapshot;
             const defaultScopeBtn = modal.querySelector(`[data-scope="${restoredScope}"]`);

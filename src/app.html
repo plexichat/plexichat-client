@@ -607,6 +607,12 @@
                                 class="detail-value"
                             ></span>
                         </div>
+                        <div class="profile-detail-item">
+                            <span
+                                id="profile-local-time"
+                                class="detail-value"
+                            ></span>
+                        </div>
                     </div>
                     <div id="profile-actions" class="profile-actions"></div>
                     <!-- Private note about this user, visible only to the
@@ -844,16 +850,16 @@
                         />
                     </div>
                     <div class="form-group">
-                        <label for="channel-slowmode"
-                            >Slowmode (seconds, optional)</label
-                        >
+                        <label for="channel-slowmode">Slowmode</label>
+                        <select id="channel-slowmode" class="form-input"></select>
                         <input
                             type="number"
-                            id="channel-slowmode"
-                            class="form-input"
-                            placeholder="0"
+                            id="channel-slowmode-custom"
+                            class="form-input hidden"
+                            placeholder="Seconds (0-21600)"
                             min="0"
                             max="21600"
+                            inputmode="numeric"
                         />
                     </div>
                     <div class="form-group" id="channel-receipts-group">

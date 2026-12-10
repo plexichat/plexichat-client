@@ -11,6 +11,26 @@ import {
   isProfileDraftDirty,
   mayDiscardProfileDraft,
 } from './profile-draft.js';
+import { timezoneOptions } from '../profile-local-time.js';
+
+/**
+ * Rebuild the timezone <select> from the engine's zone list (or the bundled
+ * fallback). `selected` is guaranteed to be present when it is a valid zone,
+ * so a stored alias the engine omits from its canonical list is not lost;
+ * an invalid legacy value falls back to "Not set" (saving then clears it).
+ */
+function fillTimezoneOptions(select, selected = '') {
+    if (!select) return;
+    const zones = timezoneOptions(selected);
+    select.innerHTML = '<option value="">Not set</option>';
+    zones.forEach((zone) => {
+        const option = document.createElement('option');
+        option.value = zone;
+        option.textContent = zone;
+        select.appendChild(option);
+    });
+    select.value = zones.includes(selected) ? selected : '';
+}
 
 /** Read the current draft values out of the cached dialog. */
 function readProfileDraft(modal) {
@@ -61,7 +81,10 @@ export async function showEditProfileModal() {
                     </div>
                     <div class="form-group">
                         <label for="profile-timezone">Timezone</label>
-                        <input type="text" id="profile-timezone" class="form-input" maxlength="64" placeholder="America/Los_Angeles">
+                        <select id="profile-timezone" class="form-input">
+                            <option value="">Not set</option>
+                        </select>
+                        <p class="form-hint">Shown as your local time on your profile.</p>
                     </div>
                     <div class="form-group">
                         <label for="profile-banner">Banner Image URL</label>
@@ -134,6 +157,10 @@ export async function showEditProfileModal() {
 
         modal.querySelector('.modal-overlay').addEventListener('click', close);
         modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
+
+        // Populate the timezone picker once up front; every open rebuilds it
+        // around the stored value (see the prefill below).
+        fillTimezoneOptions(modal.querySelector('#profile-timezone'));
 
         // Accent colour: the native colour input is the control, the hidden
         // input is the saved state. "Use default" clears the hidden value so
@@ -280,6 +307,7 @@ export async function showEditProfileModal() {
             modal._prefilled = false;
             modal.querySelector('#profile-accent-value').value = '';
             modal.querySelector('#profile-accent').value = DEFAULT_PROFILE_ACCENT;
+            fillTimezoneOptions(modal.querySelector('#profile-timezone'));
         } else {
             modal._prefilled = true;
             modal.querySelector('#profile-bio').value = profile.bio || '';
@@ -289,7 +317,10 @@ export async function showEditProfileModal() {
                 profile.custom_status_emoji || profile.status_emoji || '';
             modal.querySelector('#profile-pronouns').value = profile.pronouns || '';
             modal.querySelector('#profile-location').value = profile.location || '';
-            modal.querySelector('#profile-timezone').value = profile.timezone || '';
+            fillTimezoneOptions(
+                modal.querySelector('#profile-timezone'),
+                profile.timezone || ''
+            );
             modal.querySelector('#profile-banner').value = profile.banner_url || '';
             const accent = normalizeProfileAccent(profile.accent_color);
             modal.querySelector('#profile-accent-value').value = accent;
@@ -313,6 +344,7 @@ export async function showEditProfileModal() {
         modal._existingSocialLinks = [];
         modal.querySelector('#profile-accent-value').value = '';
         modal.querySelector('#profile-accent').value = DEFAULT_PROFILE_ACCENT;
+        fillTimezoneOptions(modal.querySelector('#profile-timezone'));
     }
 
     // Snapshot what this open showed the user -- including the failed-prefill

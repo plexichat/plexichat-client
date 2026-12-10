@@ -7,11 +7,16 @@
  * component-level `:focus-visible` rule, so the token-backed layered ring used
  * by the other button-like controls was absent.
  *
- * The fix restores that ring with `box-shadow: var(--focus-ring)` (layout
- * neutral) plus `outline: none` at component specificity; the global
- * forced-colors `:focus-visible` rule (!important, CanvasText) still wins once
- * box-shadows are stripped. The stylesheet is read as text only - scalar /
- * boolean assertions, no happy-dom, no DOM deep-diff.
+ * The shared `--focus-ring` token is an OUTWARD ring reaching 4px beyond
+ * the tile, but `.emoji-category-grid` packs the 36px tiles at a 2px gap
+ * with 2px side padding: neighbouring tiles paint over the ring's side
+ * arms past the gap, leaving only the --bg-primary layer between tiles
+ * (the same geometry that took the outward ring off `.emoji-tab`). The
+ * fix draws the same 2px `--ring` marker as an INSET shadow like the
+ * tile's `:hover` ring, plus `outline: none` at component specificity;
+ * the global forced-colors `:focus-visible` rule (!important, CanvasText)
+ * still wins once box-shadows are stripped. Stylesheet/text only -
+ * scalar / boolean assertions, no happy-dom, no DOM deep-diff.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -47,13 +52,33 @@ test('the emoji tile has a pointer affordance (hover cue + cursor)', () => {
     assert.equal(/box-shadow\s*:/.test(hover), true);
 });
 
-test('the emoji tile restores the token-backed, layout-neutral focus ring', () => {
+test('premise: the outward ring never fit the 2px-gap tile grid', () => {
+    const grid = ruleFor(css, '.emoji-category-grid');
+    const gap = Number(grid.match(/gap:\s*([0-9.]+)px/)[1]);
+    const sidePad = Number(grid.match(/padding:\s*0\s+([0-9.]+)px/)[1]);
+    const token = vars.match(
+        /--focus-ring:\s*0 0 0 ([0-9.]+)px var\(--bg-primary\), 0 0 0 ([0-9.]+)px var\(--ring\)/,
+    );
+    assert.ok(token, '--focus-ring token anatomy');
+    assert.equal(gap, 2);
+    assert.equal(sidePad, 2);
+    assert.ok(gap < Number(token[2]), 'neighbours cover the ring arm past the gap');
+    assert.ok(sidePad < Number(token[2]), 'side padding clips the ring outer layer');
+});
+
+test('the emoji tile draws a layout-neutral inset focus ring', () => {
     const focus = ruleFor(css, '.emoji-item:focus-visible');
     assert.equal(/outline:\s*none\s*;/.test(focus), true);
-    assert.equal(/box-shadow:\s*var\(--focus-ring\)\s*;/.test(focus), true,
-        'keyboard focus uses the documented --focus-ring token');
+    assert.equal(
+        /box-shadow:\s*inset 0 0 0 2px var\(--ring, var\(--accent\)\)\s*;/.test(focus), true,
+        'keyboard focus draws the 2px --ring marker inset, inside the tile',
+    );
+    assert.equal(focus.includes('var(--focus-ring)'), false,
+        'the outward --focus-ring token is covered between 2px-gap tiles');
     assert.equal(/outline(?!-offset):(?!\s*none)/.test(focus), false,
         'no new outline colour declaration in the focus rule');
+    assert.equal(/(^|[^-])(width|height|padding|margin)\s*:/.test(focus), false,
+        'the focus rule must not change the 36px tile geometry');
 });
 
 test('the --focus-ring token is documented and is a box-shadow', () => {

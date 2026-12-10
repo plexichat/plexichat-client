@@ -329,36 +329,36 @@ window.MessageState = window.MessageState || (function() {
             // 1) Instant paint. Prefer the in-memory copy warmed by prefetch, then
             //    fall back to the IndexedDB cache. This makes channel switches feel
             //    instant even while the fresh network fetch is still in flight.
-            let painted = false;
+            const list = (typeof document !== 'undefined') && document.getElementById('messages-list');
             if ((AppState.messages[cid] || []).length > 0) {
                 if (isCurrent()) {
                     renderCallback(cid);
                     this._setupScrollBack(cid);
                     applyScroll();
                 }
-                painted = true;
-            } else if (typeof getCachedMessages === 'function') {
-                const cached = await getCachedMessages(cid);
-                if (cached.length > 0) {
-                    AppState.messages[cid] = cached;
-                    if (isCurrent()) {
-                        renderCallback(cid);
-                        this._setupScrollBack(cid);
-                        applyScroll();
-                    }
-                    painted = true;
-                }
-            }
-
-            const list = (typeof document !== 'undefined') && document.getElementById('messages-list');
-            if (!painted && isCurrent()) {
-                // Nothing cached yet: show skeleton while we fetch. The
-                // shimmer is purely visual, so mark the shared list busy for
-                // assistive tech until the network fetch settles.
-                if (list) {
+            } else {
+                // Nothing in memory: paint the skeleton BEFORE awaiting the
+                // cache. The IndexedDB read is async, and leaving the outgoing
+                // channel's rows on screen under the newly selected channel
+                // flashes the wrong conversation until it resolves. A cache
+                // hit repaints over the skeleton below. The shimmer is purely
+                // visual, so mark the shared list busy for assistive tech
+                // until the network fetch settles.
+                if (isCurrent() && list) {
                     list.setAttribute?.('aria-busy', 'true');
                     if (typeof renderSkeletonMessages === 'function') {
                         setSafeInnerHtml(list, renderSkeletonMessages(8));
+                    }
+                }
+                if (typeof getCachedMessages === 'function') {
+                    const cached = await getCachedMessages(cid);
+                    if (cached.length > 0) {
+                        AppState.messages[cid] = cached;
+                        if (isCurrent()) {
+                            renderCallback(cid);
+                            this._setupScrollBack(cid);
+                            applyScroll();
+                        }
                     }
                 }
             }
@@ -371,7 +371,35 @@ window.MessageState = window.MessageState || (function() {
             // shared list.
             if (!isCurrent()) return;
             if (list) list.setAttribute?.('aria-busy', 'false');
-            if (messages === null) return;
+            if (messages === null) {
+                // A failed fetch used to return here silently. With nothing
+                // cached the shimmering skeleton stayed on screen forever:
+                // no reason, no retry, and the list read as if it were still
+                // loading. Announce the failure and offer a retry in place,
+                // reusing the same empty-state + retry pattern as the pinned
+                // list and thread panel. Already-painted cache stays as-is.
+                const hasPaintedContent = (AppState.messages[cid] || []).length > 0;
+                if (!hasPaintedContent && list) {
+                    setSafeInnerHtml(list,
+                        '<div class="empty-state messages-load-error" role="alert">'
+                        + '<p>Could not load messages.</p>'
+                        + '<button type="button" class="btn btn-secondary messages-load-retry" aria-label="Retry loading messages">Retry</button>'
+                        + '</div>');
+                    list.querySelector('.messages-load-retry')?.addEventListener('click', async (event) => {
+                        const retry = event.currentTarget;
+                        retry.disabled = true;
+                        retry.setAttribute('aria-busy', 'true');
+                        await this.loadMessages(channelId, renderCallback, scrollCallback);
+                        // A repeated failure rebuilds the state, detaching the
+                        // clicked control: move focus to the fresh Retry so a
+                        // keyboard user is not dropped to <body>. On success
+                        // the messages render and no retry remains.
+                        const again = list.querySelector('.messages-load-retry');
+                        if (again && typeof again.focus === 'function') again.focus();
+                    });
+                }
+                return;
+            }
 
             renderCallback(cid, true);
             applyScroll();

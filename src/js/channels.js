@@ -3,6 +3,7 @@
  */
 
 import { bumpChannelStateVersion } from './modules/servers/channels-list-memo.js';
+import { slowmodeFieldValues } from './app/slowmode-validate.js';
 import { showConfirm } from './ui/confirm.js';
 
 // Gateway payload fields (`server_id`) are used as keys into the plain-object
@@ -334,7 +335,12 @@ function openEditChannelModal(channel) {
     document.getElementById('channel-type').value = channel.channel_type;
     document.getElementById('channel-type').disabled = true;
     document.getElementById('channel-topic').value = channel.topic || '';
-    document.getElementById('channel-slowmode').value = channel.slowmode_seconds || 0;
+    const slowmode = slowmodeFieldValues(channel.slowmode_seconds);
+    const slowmodeSelect = document.getElementById('channel-slowmode');
+    if (slowmodeSelect) slowmodeSelect.value = slowmode.preset;
+    const slowmodeCustom = document.getElementById('channel-slowmode-custom');
+    if (slowmodeCustom) slowmodeCustom.value = slowmode.custom;
+    window.syncSlowmodeFields?.();
     document.getElementById('channel-receipts').checked = channel.read_receipts_enabled !== false;
     
     const form = document.getElementById('create-channel-form');
@@ -398,6 +404,26 @@ function handleChannelDelete(data) {
     
     if (AppState.currentChannel?.id === data.id) {
         AppState.currentChannel = null;
+        // Deleting the open channel is a channel switch that bypasses
+        // selectChannel: dismiss the suggestion popups here too. Their
+        // hide() cancels the pending mention debounce (60ms) and the
+        // deferred blur dismissal (150ms); without it the mention timer
+        // resurrects the body-appended dropdown over the Welcome screen
+        // with the deleted channel's roster, and the slash list keeps
+        // results Enter could still confirm.
+        window.MentionAutocomplete?.hide();
+        window.SlashCommands?.hide();
+        // The body-level pickers and context menu are not inside the
+        // composer container hidden below, so hiding that container does
+        // not dismiss them: left open, the emoji/sticker pickers float
+        // over Welcome with a callback that still writes into the shared
+        // composer (or sends to a channel that no longer exists), and an
+        // open context menu keeps handlers for the deleted channel's
+        // messages. Their hide() also cancels a pending show (lazy chunk
+        // load / requestAnimationFrame), so nothing resurrects them here.
+        window.EmojiPicker?.hide();
+        window.StickerPicker?.hide();
+        window.ContextMenu?.hide();
         document.getElementById('welcome-screen')?.classList.remove('hidden');
         document.getElementById('messages-list')?.classList.add('hidden');
         document.getElementById('message-input-container')?.classList.add('hidden');

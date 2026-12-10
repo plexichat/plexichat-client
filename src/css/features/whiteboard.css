@@ -104,7 +104,13 @@
     width: 30px;
     height: 26px;
     padding: 1px;
-    border: 1px solid var(--border, var(--bg-tertiary));
+
+    /* SC 1.4.11: the 1px edge is the only stable boundary around the swatch
+       (its fill is whatever colour is selected and can match the toolbar).
+       --border lands at 1.06-1.29:1 against the --bg-tertiary toolbar in the
+       nine themes; --text-muted is the lowest token that clears 3:1 there
+       (5.15-6.41:1), matching the shared input[type="color"] rule. */
+    border: 1px solid var(--text-muted);
     border-radius: 6px;
     background: transparent;
     cursor: pointer;

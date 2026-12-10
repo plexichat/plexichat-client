@@ -17,7 +17,7 @@ import {
 
 import {
   serverActivity,
-} from './server-list.js';
+} from './server-activity.js';
 
 // Escape/sanitize with the canonical static helpers from ui/sanitize.js, never
 // the mutable `window.escapeHtml` / `window.escapeAttribute` / `window.sanitizeUrl`
@@ -266,18 +266,23 @@ async function loadServerInvites(serverId) {
         const isExpired = expiryMs > 0 && expiryMs <= Date.now();
         // Support the boolean flag, the timestamp form and the legacy alias.
         const isRevoked = Boolean(invite.revoked ?? invite.revoked_at ?? invite.is_revoked);
+        // max_uses = 0 is unlimited (the backend redeem guard); at or over
+        // the cap the invite is dead even with a future or no expiry, so
+        // surface it like an expired invite instead of an active row.
+        const isExhausted = maxUses > 0 && uses >= maxUses;
         const expiryText = expiryMs
             ? `Expires: ${formatInviteExpiry(expiryMs)}`
             : 'No expiry';
-        const stateLabel = isRevoked ? 'Revoked' : (isExpired ? 'Expired' : '');
+        const stateLabel = isRevoked ? 'Revoked' : (isExpired ? 'Expired' : (isExhausted ? 'Exhausted' : ''));
+        const stateClass = isRevoked ? 'is-revoked' : (isExpired ? 'is-expired' : 'is-exhausted');
         return `
-        <div class="invite-item ${isRevoked || isExpired ? 'is-inactive' : ''}" data-code="${escapeAttribute(encodeURIComponent(invite.code))}" data-revoked="${isRevoked ? 'true' : 'false'}">
+        <div class="invite-item ${isRevoked || isExpired || isExhausted ? 'is-inactive' : ''}" data-code="${escapeAttribute(encodeURIComponent(invite.code))}" data-revoked="${isRevoked ? 'true' : 'false'}">
             <div class="invite-info">
                 <span class="invite-code">${escapeHtml(invite.code)}</span>
                 <span class="invite-uses">${escapeHtml(usesText)}</span>
                 <span class="invite-creator">by ${escapeHtml(invite.inviter?.username || 'Unknown')}</span>
                 <span class="invite-expiry">${escapeHtml(expiryText)}</span>
-                ${stateLabel ? `<span class="invite-state ${isRevoked ? 'is-revoked' : 'is-expired'}">${stateLabel}</span>` : ''}
+                ${stateLabel ? `<span class="invite-state ${stateClass}">${stateLabel}</span>` : ''}
             </div>
             <button class="btn btn-small btn-danger delete-invite-btn" title="Delete this invite">Delete</button>
         </div>
@@ -292,7 +297,15 @@ async function loadServerInvites(serverId) {
             // A revoke/delete is destructive and irreversible: require an
             // explicit confirmation before touching the invite at all.
             if (!window.confirm('Delete this invite? The link will stop working immediately.')) return;
-            
+
+            // The row is removed on success, so a keyboard user's focus would
+            // fall to <body> and they would have to tab back into the settings
+            // modal to revoke the next invite. Remember that the action was
+            // keyboard-started, and the row slot, so focus can be handed to
+            // the button that slides into it (same contract as the bots list).
+            const startedFromKeyboard = document.activeElement === btn;
+            const slot = [...list.querySelectorAll('.delete-invite-btn')].indexOf(btn);
+
             // Disable button and show loading state
             btn.disabled = true;
             btn.innerHTML = window.renderSpinner('xs') + ' Deleting...';
@@ -303,6 +316,14 @@ async function loadServerInvites(serverId) {
                 window.showToast('Failed to delete invite' + reason, 'error');
                 btn.disabled = false;
                 btn.textContent = 'Delete';
+                // Disabling the button dropped focus; return it to the
+                // retryable control unless the user moved somewhere else.
+                if (startedFromKeyboard
+                    && (document.activeElement === btn
+                        || document.activeElement === document.body
+                        || !document.activeElement)) {
+                    btn.focus();
+                }
             } else {
                 // Reflect the new state immediately: mark it revoked before
                 // dropping the row so no stale "active" state survives.
@@ -320,6 +341,23 @@ async function loadServerInvites(serverId) {
                 // Check if list is now empty
                 if (list.querySelectorAll('.invite-item').length === 0) {
                     list.innerHTML = '<div class="empty-state">No active invites</div>';
+                }
+                // Reclaim focus only when nothing else took it meanwhile:
+                // never steal it from where the user moved on purpose.
+                const focusLost = !document.activeElement
+                    || document.activeElement === document.body
+                    || !document.contains(document.activeElement);
+                if (startedFromKeyboard && focusLost) {
+                    const remaining = [...list.querySelectorAll('.delete-invite-btn')];
+                    const next = remaining[Math.min(Math.max(slot, 0), remaining.length - 1)];
+                    if (next) {
+                        next.focus();
+                    } else {
+                        // No row left to host focus: keep a stop on the list
+                        // so a keyboard user is not dumped on <body>.
+                        if (!list.hasAttribute('tabindex')) list.setAttribute('tabindex', '-1');
+                        list.focus();
+                    }
                 }
             }
         });
@@ -449,7 +487,7 @@ function renderServerWebhooksList(serverId, webhooks) {
             : '';
 
         return `
-            <div class="webhook-item" data-webhook-id="${escapeAttribute(String(w.id))}" data-requires-signature="${w.require_signed_deliveries ? '1' : '0'}">
+            <div class="webhook-item" data-webhook-id="${escapeAttribute(String(w.id))}" data-webhook-name="${escapeAttribute(w.name || 'Webhook')}" data-requires-signature="${w.require_signed_deliveries ? '1' : '0'}">
                 ${avatarHtml}
                 <div class="webhook-item-main">
                     <div class="webhook-item-name">${escapeHtml(w.name || 'Webhook')} ${signedBadge}</div>
@@ -505,7 +543,10 @@ function renderServerWebhooksList(serverId, webhooks) {
             const webhookId = item?.dataset.webhookId;
             if (!webhookId) return;
 
-            const currentName = item?.querySelector('.webhook-item-name')?.textContent || '';
+            // Prefill from the stored name, never from .webhook-item-name's
+            // textContent: that node also holds the "Signed" badge, so
+            // accepting the prefill would append the badge to the name.
+            const currentName = item?.dataset.webhookName || '';
             const newName = prompt('Webhook name', currentName);
             if (newName === null) return;
 
@@ -548,6 +589,11 @@ function renderServerWebhooksList(serverId, webhooks) {
 }
 
 async function createServerWebhook(serverId) {
+    const createBtn = document.getElementById('create-webhook-btn');
+    // Mirror the Overview / Channels / Role / AutoMod guards: a double click
+    // (or a programmatic dispatch while disabled) must not start a second
+    // create that would leave a duplicate webhook behind.
+    if (createBtn?.disabled) return;
     const channelSelect = document.getElementById('webhook-channel-select');
     const nameInput = document.getElementById('webhook-name-input');
     const avatarInput = document.getElementById('webhook-avatar-input');
@@ -576,25 +622,48 @@ async function createServerWebhook(serverId) {
         return;
     }
 
-    const result = await PlexiAPI.createWebhook(channelId, name, avatarUrl || null, requireSigned);
-    if (result?.error) {
-        resultEl.textContent = '';
-        window.showToast('Failed to create webhook: ' + result.error.message, 'error');
-        return;
+    // Disable synchronously before the first await so a re-entrant call
+    // sees the guard; release in finally on success, refusal and failure.
+    if (createBtn?.disabled) return;
+    if (createBtn) {
+        createBtn.disabled = true;
+        createBtn.setAttribute('aria-busy', 'true');
     }
+    let created = false;
+    try {
+        const result = await PlexiAPI.createWebhook(channelId, name, avatarUrl || null, requireSigned);
+        if (result?.error) {
+            resultEl.textContent = '';
+            window.showToast('Failed to create webhook: ' + result.error.message, 'error');
+            return;
+        }
 
-    const urlText = result?.url || '';
-    if (urlText) {
-        resultEl.textContent = 'Webhook created. Secret shown below.';
-        openWebhookSecretModal(urlText);
-    } else {
-        resultEl.textContent = 'Webhook created.';
+        const urlText = result?.url || '';
+        if (urlText) {
+            resultEl.textContent = 'Webhook created. Secret shown below.';
+            openWebhookSecretModal(urlText);
+        } else {
+            resultEl.textContent = 'Webhook created.';
+        }
+
+        nameInput.value = '';
+        avatarInput.value = '';
+        window.showToast('Webhook created', 'success');
+        created = true;
+    } catch (err) {
+        // request() throws on a transport failure; without this the click
+        // handler rejected and the user saw no feedback at all.
+        const reason = typeof err?.message === 'string' ? err.message.trim() : '';
+        window.showToast('Failed to create webhook: ' + (reason || 'request failed'), 'error');
+    } finally {
+        if (createBtn) {
+            createBtn.disabled = false;
+            createBtn.removeAttribute('aria-busy');
+        }
     }
-
-    nameInput.value = '';
-    avatarInput.value = '';
-    window.showToast('Webhook created', 'success');
-    await loadServerWebhooks(serverId);
+    // Reload outside the guard's try so a reload transport failure is not
+    // reported as a failed create after the success toast.
+    if (created) await loadServerWebhooks(serverId);
 }
 
 async function sendWebhookTestMessage() {
@@ -784,7 +853,7 @@ async function loadOnboardingPresets(serverId) {
                 <h4>${escapeHtml(p.name)}</h4>
                 <p>${escapeHtml(p.desc)}</p>
             </div>
-            <button class="btn btn-secondary btn-sm apply-preset-btn" data-preset-id="${p.id}">Apply</button>
+            <button class="btn btn-secondary btn-sm apply-preset-btn" data-preset-id="${p.id}" aria-label="Apply ${escapeAttribute(p.name)} preset">Apply</button>
         </div>
     `).join('');
 

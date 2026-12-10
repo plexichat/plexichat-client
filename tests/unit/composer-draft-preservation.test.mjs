@@ -28,7 +28,7 @@ function submitHandler() {
 test('a refused edit keeps the text and the edit marker', () => {
   assert.match(
     submitHandler(),
-    /if \(edited !== null\)\s*\{\s*messageInput\.value = "";\s*delete messageInput\.dataset\.editId;/,
+    /if \(edited !== null\)\s*\{\s*delete messageInput\.dataset\.editId;\s*settleSentDraft\(submittedValue, sendDraftChannelId\);/,
     'the edit buffer and editId are dropped only after the edit succeeds',
   );
 });
@@ -37,7 +37,7 @@ test('a refused send does not clear the composer draft', () => {
   const body = submitHandler();
   assert.match(
     body,
-    /if \(sent === null\) return;\s*\n\s*messageInput\.value = "";/,
+    /if \(sent === null\) return;\s*\n\s*settleSentDraft\(submittedValue, sendDraftChannelId\);/,
     'the plain-send path clears only after the send succeeds',
   );
   assert.doesNotMatch(
@@ -77,17 +77,17 @@ test('a failed upload batch keeps the files queued', () => {
     /if \(results\.length === 0\) \{[\s\S]{0,200}?return;/,
     'an all-failed upload batch returns before clearing the queue',
   );
-  // A successful send drops only the files it carried: a file queued while the
-  // upload was in flight is not in `results` and stays previewed for the next
-  // message instead of being silently discarded.
   assert.match(
     body,
-    /const sentFiles = new Set\(results\.map\(\(res\) => res\.file\)\.filter\(Boolean\)\);/,
-    'the send records which files it actually carried',
+    /if \(sent === null\) \{\s*uploadStatus\?\.remove\(\);\s*return;\s*\}\s*settleSentDraft\(submittedValue, sendDraftChannelId\);/,
+    'a failed send keeps the draft and the file queue for a retry',
   );
+  // A successful send drops only the files it carried: a file queued while the
+  // upload was in flight is not in `results`, so it must stay previewed for the
+  // next message instead of being discarded with the whole queue.
   assert.match(
     body,
-    /AppState\.pendingAttachments = \(AppState\.pendingAttachments \|\| \[\]\)\.filter\(/,
-    'the attachment queue is pruned to those files, not emptied wholesale',
+    /const sentFiles = new Set\(results\.map\(\(res\) => res\.file\)\.filter\(Boolean\)\);\s*AppState\.pendingAttachments = \(AppState\.pendingAttachments \|\| \[\]\)\.filter\(\s*\(file\) => !sentFiles\.has\(file\),?\s*\);/,
+    'the attachment queue is pruned to the files that were sent',
   );
 });

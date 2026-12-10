@@ -521,6 +521,21 @@ function getCellFromSelection() {
 }
 
 /**
+ * Create an empty cell matching `reference`'s tag and header scope.
+ *
+ * Cloning only the tag name turned a `<th scope="col">` header into a bare
+ * `<th>`: a row or column inserted through the header row lost its
+ * column-header semantics (WCAG 1.3.1). Carry the scope over with the tag.
+ */
+function createEmptyCellLike(reference) {
+    var c = document.createElement(reference.tagName.toLowerCase());
+    var scope = reference.getAttribute("scope");
+    if (scope) c.setAttribute("scope", scope);
+    c.innerHTML = "<br>";
+    return c;
+}
+
+/**
  * Insert a row above or below the selected cell's row.
  */
 export function insertTableRow(position) {
@@ -530,9 +545,7 @@ export function insertTableRow(position) {
     var cells = row.querySelectorAll("td, th");
     var newRow = document.createElement("tr");
     for (var i = 0; i < cells.length; i++) {
-        var c = document.createElement(cells[i].tagName.toLowerCase());
-        c.innerHTML = "<br>";
-        newRow.appendChild(c);
+        newRow.appendChild(createEmptyCellLike(cells[i]));
     }
     if (position === "above") row.parentElement.insertBefore(newRow, row);
     else row.parentElement.insertBefore(newRow, row.nextSibling);
@@ -571,8 +584,7 @@ export function insertTableColumn(position) {
         if (!cells.length) continue;
         var refIndex = Math.min(cellIndex, cells.length - 1);
         var reference = cells[refIndex];
-        var newCell = document.createElement(reference.tagName.toLowerCase());
-        newCell.innerHTML = "<br>";
+        var newCell = createEmptyCellLike(reference);
         if (position === "left") rows[i].insertBefore(newCell, reference);
         else reference.parentElement.insertBefore(newCell, reference.nextSibling);
     }

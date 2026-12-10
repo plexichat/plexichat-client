@@ -432,6 +432,19 @@ _showLocalVideo(stream) {
         container.classList.remove('hidden');
     },
 
+_hideLocalVideo() {
+        const videoEl = document.getElementById('voice-video-local');
+        if (videoEl) {
+            videoEl.srcObject = null;
+            videoEl.remove();
+        }
+
+        const container = document.getElementById('voice-video-container');
+        if (container && container.children.length === 0) {
+            container.classList.add('hidden');
+        }
+    },
+
 _showRemoteVideo(peerId, stream) {
         const container = document.getElementById('voice-video-container');
         if (!container) return;

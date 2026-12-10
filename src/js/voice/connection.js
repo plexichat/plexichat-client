@@ -126,6 +126,7 @@ async joinChannel(channelId) {
         // marking the channel as actually connected.
         this._joinInProgress = true;
         this._joiningChannelId = channelId;
+        this._joinCancelRequested = false;
         this._updateVoiceUI();
 
         try {
@@ -153,11 +154,27 @@ async joinChannel(channelId) {
                 // Keep fallback ICE servers
             }
 
+            // The user clicked Disconnect while the ICE fetch was in flight:
+            // honour it now instead of prompting for the microphone and
+            // joining a channel they already left.
+            if (this._joinCancelRequested) {
+                return;
+            }
+
             // Request microphone access
             this.localStream = await navigator.mediaDevices.getUserMedia({
                 audio: this._getAudioConstraints(),
                 video: false
             });
+
+            // Same cancellation, requested while the permission prompt was
+            // open. Release the just-acquired tracks rather than publishing
+            // them to a channel the user has already left.
+            if (this._joinCancelRequested) {
+                this.localStream.getTracks().forEach(track => track.stop());
+                this.localStream = null;
+                return;
+            }
 
             this.currentChannelId = channelId;
             // The connection is now real; drop the transient joining label so
@@ -211,12 +228,24 @@ async joinChannel(channelId) {
             // these fields.
             this._joinInProgress = false;
             this._joiningChannelId = null;
+            this._joinCancelRequested = false;
             this._updateVoiceUI();
         }
     },
 
 async leaveChannel() {
-        if (!this.currentChannelId) return;
+        if (!this.currentChannelId) {
+            // Not connected yet, but a join may still be in flight (its
+            // panel and Disconnect button are visible during the ICE fetch
+            // and the mic prompt). Record the cancellation so that join
+            // aborts at its next await instead of connecting anyway. The
+            // join keeps _joinInProgress set until it settles, so the busy
+            // guard still blocks a stacked second attempt meanwhile.
+            if (this._joinInProgress) {
+                this._joinCancelRequested = true;
+            }
+            return;
+        }
 
         this._sendVoiceMessage(this.OPCODES.VOICE_DISCONNECT, {
             channel_id: this.currentChannelId
@@ -281,6 +310,8 @@ async toggleVideo() {
         // never stopped (camera left running with no tile owning it).
         if (this._videoToggleInProgress) return;
         this._videoToggleInProgress = true;
+        const sessionGeneration = this._sessionGeneration || 0;
+        const channelIdAtToggleStart = this.currentChannelId;
         const videoBtn = document.getElementById('voice-video-btn');
         if (videoBtn) {
             videoBtn.disabled = true;
@@ -314,6 +345,21 @@ async toggleVideo() {
                     }
                 });
 
+                // Leaving (or switching channels) while the camera prompt
+                // was open ran _cleanup(): it stopped the then-current
+                // streams and bumped the session generation, but this
+                // stream did not exist yet. Release the just-acquired
+                // tracks instead of publishing/previewing a camera in a
+                // session the user already left.
+                if ((this._sessionGeneration || 0) !== sessionGeneration ||
+                    this.currentChannelId !== channelIdAtToggleStart) {
+                    videoStream.getTracks().forEach(track => {
+                        try { track.stop(); } catch { }
+                    });
+                    this.isVideoEnabled = false;
+                    return;
+                }
+
                 this.localVideoStream = videoStream;
                 videoStream.getVideoTracks().forEach(track => {
                     // Add to all peer connections
@@ -331,7 +377,19 @@ async toggleVideo() {
             console.error('Failed to toggle video:', err);
             // A denied or missing camera must be announced with a next step,
             // and the toggle must fall back to the real (off) state.
+            // A failure after capture succeeded (e.g. addTrack throwing) must
+            // also release the acquired tracks and preview, not leave a
+            // phantom camera running with the toggle repainted off; the next
+            // start would otherwise overwrite localVideoStream and leak the
+            // first stream's tracks. Mirrors toggleScreenShare's catch.
+            if (this.localVideoStream) {
+                this.localVideoStream.getTracks().forEach(track => {
+                    try { track.stop(); } catch { }
+                });
+                this.localVideoStream = null;
+            }
             this.isVideoEnabled = false;
+            this._hideLocalVideo();
             reportVoiceMediaFailure('camera', err,
                 (message, type) => window.showToast(message, type),
                 document.getElementById('voice-video-btn'));
@@ -353,6 +411,22 @@ async toggleVideo() {
 async toggleScreenShare() {
         if (!this.currentChannelId) return;
 
+        // Starting a share awaits the getDisplayMedia picker, which can sit
+        // open for seconds. toggleVideo() already guards this for the camera;
+        // the screen toggle had no busy state, so a second click stacked
+        // another getDisplayMedia whose stream overwrote screenStream and
+        // leaked the first stream's tracks (capture left running, owned by
+        // no preview tile, and published twice to peers).
+        if (this._screenToggleInProgress) return;
+        this._screenToggleInProgress = true;
+        const sessionGeneration = this._sessionGeneration || 0;
+        const channelIdAtToggleStart = this.currentChannelId;
+        const screenBtn = document.getElementById('voice-screen-btn');
+        if (screenBtn) {
+            screenBtn.disabled = true;
+            screenBtn.setAttribute('aria-busy', 'true');
+        }
+
         try {
             if (this.isScreenSharing) {
                 // Stop screen share
@@ -372,7 +446,7 @@ async toggleScreenShare() {
                 this._hideScreenShare();
             } else {
                 // Start screen share
-                this.screenStream = await navigator.mediaDevices.getDisplayMedia({
+                const acquiredScreenStream = await navigator.mediaDevices.getDisplayMedia({
                     video: {
                         cursor: 'always',
                         displaySurface: 'monitor'
@@ -380,10 +454,36 @@ async toggleScreenShare() {
                     audio: true
                 });
 
-                // Handle user stopping share via browser UI
-                this.screenStream.getVideoTracks()[0].onended = () => {
-                    this.toggleScreenShare();
-                };
+                // Same leave-during-the-picker race as toggleVideo: the
+                // session was torn down while getDisplayMedia was pending,
+                // so release the just-acquired capture instead of
+                // resurrecting a share in a channel the user already left.
+                if ((this._sessionGeneration || 0) !== sessionGeneration ||
+                    this.currentChannelId !== channelIdAtToggleStart) {
+                    acquiredScreenStream.getTracks().forEach(track => {
+                        try { track.stop(); } catch { }
+                    });
+                    this.isScreenSharing = false;
+                    return;
+                }
+                this.screenStream = acquiredScreenStream;
+
+                // Handle user stopping share via browser UI. Guard both
+                // absence of a video track (audio-only captures dereferenced
+                // [0] and threw into the permission-error path) and staleness:
+                // an ended event from a replaced stream must not stop the
+                // share that superseded it, and one arriving while this
+                // toggle is mid-stop is dropped by the busy guard above
+                // instead of re-entering and restarting a share.
+                const sharedStream = this.screenStream;
+                const videoTrack = sharedStream.getVideoTracks()[0];
+                if (videoTrack) {
+                    videoTrack.onended = () => {
+                        if (this.screenStream === sharedStream) {
+                            this.toggleScreenShare();
+                        }
+                    };
+                }
 
                 this.screenStream.getTracks().forEach(track => {
                     this.peerConnections.forEach((pc) => pc.addTrack(track, this.screenStream));
@@ -402,10 +502,32 @@ async toggleScreenShare() {
             // cancels and when permission is denied. Silence left the toggle
             // looking as if nothing had happened, so always announce an
             // actionable error and restore the true pressed state.
+            // A failure after capture succeeded (e.g. addTrack throwing) must
+            // also release the acquired tracks and preview, not leave a
+            // phantom share running with the toggle repainted off.
+            if (this.screenStream) {
+                this.screenStream.getTracks().forEach(track => {
+                    try { track.stop(); } catch { }
+                });
+                this.screenStream = null;
+            }
             this.isScreenSharing = false;
+            this._hideScreenShare();
             reportVoiceMediaFailure('screen share', err,
                 (message, type) => window.showToast(message, type),
                 document.getElementById('voice-screen-btn'));
+        } finally {
+            // Every settle path (started, stopped, denied) must release the
+            // toggle and repaint its pressed state from the real flag: the
+            // failure branch above flips isScreenSharing without repainting,
+            // so a denied picker previously left the button .active.
+            this._screenToggleInProgress = false;
+            const btn = document.getElementById('voice-screen-btn');
+            if (btn) {
+                btn.disabled = false;
+                btn.setAttribute('aria-busy', 'false');
+            }
+            this._updateVoiceUI();
         }
     },
 
@@ -473,6 +595,17 @@ _ensurePeerConnection(peerUserId) {
         pc.onconnectionstatechange = () => {
             const state = pc.connectionState;
             console.log('Voice peer connection state:', peerId, state);
+            if (state === 'connected') {
+                // The retry budget is per outage, not per call. Without this
+                // reset a peer that recovered three times over a long call was
+                // removed for good on the fourth blip ("Max reconnect attempts
+                // reached") even though every earlier reconnect had worked.
+                // Only the live connection may clear it: a stale handler from
+                // a replaced pc must not wipe the new one's attempts.
+                if (this.peerConnections.get(peerId) === pc) {
+                    this._peerReconnectAttempts.delete(peerId);
+                }
+            }
             if (state === 'failed' || state === 'disconnected') {
                 this._updateVoiceParticipants();
                 this._attemptReconnect();

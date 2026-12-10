@@ -402,7 +402,11 @@ export function addQueueRow(filename, size) {
 
     return {
         setProgress(percent) {
-            if (cancelled) return;
+            // Bytes already on the wire cannot be recalled, but a paused row
+            // must not be repainted by the ticks still arriving: the next
+            // progress event used to overwrite the "Paused" label with a
+            // percentage and advance the bar, making Pause look broken.
+            if (cancelled || uploadQueue.waitWhilePaused(queueTask.id)) return;
             const value = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
             bar.style.opacity = '1';
             bar.style.width = `${value}%`;
