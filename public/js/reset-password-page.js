@@ -280,24 +280,33 @@ function resolveServerAddress() {
         .forEach(function (btn) {
             btn.addEventListener("click", function () {
                 var targetId = btn.dataset.target;
-                var input = document.getElementById(targetId);
+                var input = targetId ? document.getElementById(targetId) : null;
+                if (!input) return;
                 var eyeIcon = btn.querySelector(".eye-icon");
                 var eyeOffIcon = btn.querySelector(".eye-off-icon");
 
                 if (input.type === "password") {
                     input.type = "text";
-                    eyeIcon.classList.add("hidden");
-                    eyeOffIcon.classList.remove("hidden");
+                    if (eyeIcon) eyeIcon.classList.add("hidden");
+                    if (eyeOffIcon) eyeOffIcon.classList.remove("hidden");
                     // Keep the accessible name describing the next action,
                     // as login.js/register.js do: without this the toggle
                     // kept announcing "Show password" while revealed.
                     btn.setAttribute("aria-label", "Hide password");
                 } else {
                     input.type = "password";
-                    eyeIcon.classList.remove("hidden");
-                    eyeOffIcon.classList.add("hidden");
+                    if (eyeIcon) eyeIcon.classList.remove("hidden");
+                    if (eyeOffIcon) eyeOffIcon.classList.add("hidden");
                     btn.setAttribute("aria-label", "Show password");
                 }
+                // Keep focus on the toggle, as login.js does: some browsers
+                // drop focus to <body> when an input's type changes, leaving
+                // keyboard users with a dead Space/Enter target. The icon
+                // guards above matter the same way login.js/register.js
+                // guard theirs: an unguarded deref after the type flip
+                // aborted the handler before the aria-label updated, so the
+                // accessible name desynced from the revealed state.
+                if (typeof btn.focus === "function") btn.focus();
             });
         });
 })();
