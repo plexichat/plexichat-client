@@ -218,7 +218,7 @@ export async function loadApplications() {
                 list.querySelectorAll('.delete-app-btn').forEach(function(btn) {
                     btn.addEventListener('click', function() {
                         var card = btn.closest('.application-card');
-                        deleteApplication(card.dataset.appId);
+                        deleteApplication(card.dataset.appId, btn);
                     });
                 });
             }
@@ -296,6 +296,33 @@ export async function editApplication(appId) {
     }
 }
 
+// A successful delete rebuilds the list via loadApplications(), which
+// detaches the clicked Delete button. Remember whether it held focus and the
+// card slot it occupied, then move focus to the Delete button of the card
+// that slides into that slot (scanning forward, then backward), or keep a
+// focus stop on the list when no card remains -- mirroring refocusBotAction
+// for server bot actions. A delete that never held focus must not steal it.
+function refocusApplicationDelete(list, hadFocus, slot) {
+    if (!hadFocus || !list) return;
+    const cards = list.querySelectorAll('.application-card');
+    const start = cards.length ? Math.min(Math.max(slot, 0), cards.length - 1) : 0;
+    let nextBtn = null;
+    for (let i = start; i < cards.length && !nextBtn; i += 1) {
+        nextBtn = cards[i].querySelector('.delete-app-btn');
+    }
+    for (let i = start - 1; i >= 0 && !nextBtn; i -= 1) {
+        nextBtn = cards[i].querySelector('.delete-app-btn');
+    }
+    if (nextBtn) {
+        nextBtn.focus();
+    } else {
+        // No card left to host focus: keep a stop in the list so a keyboard
+        // user is not dumped on <body>.
+        if (!list.hasAttribute('tabindex')) list.setAttribute('tabindex', '-1');
+        list.focus();
+    }
+}
+
 /**
  * Deletes an application
  * @async
@@ -303,15 +330,23 @@ export async function editApplication(appId) {
  * @export
  * @name deleteApplication
  */
-export async function deleteApplication(appId) {
+export async function deleteApplication(appId, deleteBtn) {
     if (!confirm('Are you sure you want to delete this application? This action cannot be undone.')) return;
+    var list = document.getElementById('applications-list');
+    var hadFocus = !!(deleteBtn && document.activeElement === deleteBtn);
+    var card = deleteBtn ? deleteBtn.closest('.application-card') : null;
+    var slot = card && list
+        ? Array.prototype.indexOf.call(list.querySelectorAll('.application-card'), card)
+        : -1;
     try {
         var result = await PlexiAPI.deleteApplication(appId);
         if (result && !result.error) {
             if (tokenAppId === String(appId)) tokenAppId = null;
             clearBotToken();
             window.showToast('Application deleted', 'success');
-            loadApplications();
+            await loadApplications();
+            refocusApplicationDelete(
+                document.getElementById('applications-list') || list, hadFocus, slot);
         } else {
             window.showToast('Failed to delete application', 'error');
         }
