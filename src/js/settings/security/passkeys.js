@@ -140,7 +140,7 @@ export async function loadPasskeys() {
             `).join('');
 
             document.querySelectorAll('.revoke-passkey-btn').forEach(btn => {
-                btn.addEventListener('click', () => revokePasskey(btn.dataset.id));
+                btn.addEventListener('click', () => revokePasskey(btn.dataset.id, btn));
             });
             document.querySelectorAll('.rename-passkey-btn').forEach(btn => {
                 btn.addEventListener('click', () => renamePasskey(btn.dataset.id));
@@ -298,10 +298,46 @@ export async function handleAddPasskey(e) {
  * @export
  * @name revokePasskey
  */
-export async function revokePasskey(passkeyId) {
+// A successful revoke rebuilds #passkey-list via loadPasskeys(), which
+// detaches the clicked Remove button. Remember whether it held focus and the
+// row slot it occupied, then move focus to the Remove button of the row that
+// slides into that slot (scanning forward, then backward), or keep a focus
+// stop on the list when no row remains -- mirroring refocusApplicationDelete
+// for application cards. A revoke that never held focus must not steal it.
+function refocusPasskeyRevoke(list, hadFocus, slot) {
+    if (!hadFocus || !list) return;
+    const rows = list.querySelectorAll('.passkey-item');
+    const start = rows.length ? Math.min(Math.max(slot, 0), rows.length - 1) : 0;
+    let nextBtn = null;
+    for (let i = start; i < rows.length && !nextBtn; i += 1) {
+        nextBtn = rows[i].querySelector('.revoke-passkey-btn');
+    }
+    for (let i = start - 1; i >= 0 && !nextBtn; i -= 1) {
+        nextBtn = rows[i].querySelector('.revoke-passkey-btn');
+    }
+    if (nextBtn) {
+        nextBtn.focus();
+    } else {
+        // No row left to host focus: keep a focus stop in the list so a keyboard
+        // user is not dumped on <body>.
+        if (!list.hasAttribute('tabindex')) list.setAttribute('tabindex', '-1');
+        list.focus();
+    }
+}
+
+export async function revokePasskey(passkeyId, sourceBtn = null) {
     if (!confirm('Are you sure you want to remove this passkey? You will no longer be able to sign in with it.')) {
         return;
     }
+
+    const btn = sourceBtn || Array.from(document.querySelectorAll('.revoke-passkey-btn'))
+        .find((b) => String(b.dataset.id) === String(passkeyId));
+    const hadFocus = btn ? document.activeElement === btn : false;
+    const row = btn?.closest('.passkey-item');
+    const list = document.getElementById('passkey-list');
+    const slot = row && list
+        ? Array.prototype.indexOf.call(list.querySelectorAll('.passkey-item'), row)
+        : -1;
 
     try {
         const result = await PlexiAPI.revokePasskey(passkeyId);
@@ -309,6 +345,7 @@ export async function revokePasskey(passkeyId) {
             throw new Error(result.error.message);
         }
         await loadPasskeys();
+        refocusPasskeyRevoke(document.getElementById('passkey-list') || list, hadFocus, slot);
         window.showToast('Passkey removed successfully', 'success');
     } catch (err) {
         console.error('Failed to revoke passkey:', err);
