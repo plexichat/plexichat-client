@@ -449,6 +449,11 @@ async function editAutomodRule(serverId, ruleId) {
 }
 
 async function saveAutomodRule(serverId) {
+    const saveBtn = document.getElementById('save-automod-rule-btn');
+    // Mirror the Overview / Channels / Role guards: a double click (or a
+    // programmatic dispatch while disabled) must not start a second write
+    // that could create a duplicate rule, or settle last over newer values.
+    if (saveBtn?.disabled) return;
     // Keep the inline errors local to this save cycle so a stale message or
     // invalid flag cannot survive an editor reset or an account switch (cloud
     // settings are reloaded per account and the editor is rebuilt per modal
@@ -677,18 +682,35 @@ async function saveAutomodRule(serverId) {
         check_all: document.getElementById('automod-rule-check-all').checked
     };
     
-    let result;
-    if (currentEditingRuleId) {
-        result = await PlexiAPI.updateAutomodRule(serverId, currentEditingRuleId, data);
-    } else {
-        result = await PlexiAPI.createAutomodRule(serverId, data);
+    // Disable synchronously before the first await so a re-entrant call
+    // sees the guard; release in finally on success, refusal and failure.
+    if (saveBtn?.disabled) return;
+    if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.setAttribute('aria-busy', 'true');
     }
-    
-    if (result.error) {
-        window.showToast('Failed to save rule: ' + result.error.message, 'error');
-    } else {
-        window.showToast('Automod rule saved!', 'success');
-        loadServerAutomod(serverId);
+    try {
+        let result;
+        if (currentEditingRuleId) {
+            result = await PlexiAPI.updateAutomodRule(serverId, currentEditingRuleId, data);
+        } else {
+            result = await PlexiAPI.createAutomodRule(serverId, data);
+        }
+
+        if (result.error) {
+            window.showToast('Failed to save rule: ' + result.error.message, 'error');
+        } else {
+            window.showToast('Automod rule saved!', 'success');
+            loadServerAutomod(serverId);
+        }
+    } catch (err) {
+        const reason = typeof err?.message === 'string' ? err.message.trim() : '';
+        window.showToast('Failed to save rule: ' + (reason || 'request failed'), 'error');
+    } finally {
+        if (saveBtn) {
+            saveBtn.disabled = false;
+            saveBtn.removeAttribute('aria-busy');
+        }
     }
 }
 
