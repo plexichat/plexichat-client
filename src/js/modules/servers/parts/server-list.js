@@ -689,7 +689,25 @@ function renderChannelList(serverId) {
     const { categories, uncategorized, byCategory } = getCachedChannelGroups(serverId, channels);
     
     list.innerHTML = '';
-    
+
+    // Build into a detached fragment and mount once, collecting rows and
+    // the active index as createChannelItem() returns them. Appending
+    // every row/header to the live list and then re-scanning it with
+    // querySelectorAll('.channel-item') was O(rows) live insertions plus
+    // an O(subtree) scan on every render -- the same cost the fragment
+    // fix in modules/servers/channels.js removed from that renderer.
+    const fragment = document.createDocumentFragment();
+    const channelRows = [];
+    let activeIndex = -1;
+    const appendChannel = (channel) => {
+        const item = createChannelItem(channel);
+        if (activeIndex < 0 && AppState.currentChannel
+            && String(item.dataset.channelId) === String(AppState.currentChannel?.id)) {
+            activeIndex = channelRows.length;
+        }
+        channelRows.push(item);
+        fragment.appendChild(item);
+    };
     const addChannelBtn = document.createElement('div');
     addChannelBtn.className = 'channel-category';
     addChannelBtn.innerHTML = `
@@ -705,28 +723,22 @@ function renderChannelList(serverId) {
             window.openModal('create-channel-modal');
         }
     });
-    list.appendChild(addChannelBtn);
-    
-    uncategorized.forEach(channel => {
-        list.appendChild(createChannelItem(channel));
-    });
-    
+    fragment.appendChild(addChannelBtn);
+
+    uncategorized.forEach(appendChannel);
+
     categories.forEach(category => {
         const catEl = document.createElement('div');
         catEl.className = 'channel-category';
         catEl.innerHTML = `<span class="channel-category-name">${escapeHtml(category.name)}</span>`;
-        list.appendChild(catEl);
-        
-        (byCategory.get(category.id) || emptyChannelBucket()).forEach(channel => {
-            list.appendChild(createChannelItem(channel));
-        });
+        fragment.appendChild(catEl);
+
+        (byCategory.get(category.id) || emptyChannelBucket()).forEach(appendChannel);
     });
+    list.appendChild(fragment);
     // A re-render rebuilds every channel row. Derive the sole tab stop
     // from the active channel so the list keeps exactly one Tab stop and
     // the row Tab reaches is the one marked active.
-    const channelRows = Array.from(list.querySelectorAll('.channel-item'));
-    const activeIndex = channelRows.findIndex(
-        (row) => String(row.dataset.channelId) === String(AppState.currentChannel?.id));
     applyChannelRovingTabindex(channelRows, activeIndex);
 
 }
