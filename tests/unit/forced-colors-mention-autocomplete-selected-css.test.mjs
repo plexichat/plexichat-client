@@ -82,8 +82,8 @@ test('normal-theme selected row is colour-only with a shadow bar', () => {
 
     assert.equal(/background:\s*var\(--accent\)\s*;/.test(body), true,
         'selected state relies on an author background token');
-    assert.equal(/color:\s*white\s*;/.test(body), true,
-        'selected state relies on an author ink colour');
+    assert.equal(/color:\s*var\(--color-primary-contrast\)\s*;/.test(body), true,
+        'selected state relies on an author ink colour (AA on-accent token)');
     assert.equal(/box-shadow:\s*inset\s+3px\s+0\s+0/.test(body), true,
         'the only shape cue is an inset box-shadow');
     assert.equal(/(^|[^-])(border|outline)\s*:/.test(body), false,
@@ -117,6 +117,6 @@ test('normal theme is unchanged by the forced-colors rule', () => {
     const body = selectedRule(css);
     assert.equal(/background:\s*var\(--accent\)\s*;/.test(body), true,
         'the base rule still uses its original theme token for background');
-    assert.equal(/color:\s*white\s*;/.test(body), true,
-        'the base rule still uses its original ink colour');
+    assert.equal(/color:\s*var\(--color-primary-contrast\)\s*;/.test(body), true,
+        'the base rule uses the AA on-accent ink (was literal white, 1.69:1-2.92:1)');
 });

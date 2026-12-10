@@ -53,7 +53,14 @@
 
 .mention-item.selected {
     background: var(--accent);
-    color: white;
+    /* Literal white ink sat at 1.69:1 (nord) to 2.92:1 (sunset) on the
+       --accent fill here -- below WCAG AA in every theme for the 14px
+       suggestion label (.mention-username inherits this colour). The
+       canonical on-accent ink --color-primary-contrast (black) clears
+       AA on every themed accent fill (worst case sunset, 7.18:1), the
+       same token the avatar initials and unread badges already use on
+       this fill. Fill and the inset shape cue below are unchanged. */
+    color: var(--color-primary-contrast);
 
     /* WCAG 1.4.1 (Use of Color): the highlighted suggestion was marked by
        accent fill + white ink alone, which collapses for greyscale /
