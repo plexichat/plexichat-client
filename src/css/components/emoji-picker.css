@@ -142,16 +142,24 @@
 /* Keyboard focus for the segmented category tabs. In ui/pickers.js each
    `.emoji-tab` is a focusable custom control (role="tab", roving tabindex)
    whose pointer affordance is the `:hover` background/colour tint and
-   `cursor: pointer`. There was no component-level `:focus-visible` rule of
-   its own, so the token-backed layered ring used by the other button-like
-   controls was absent here. `box-shadow: var(--focus-ring)` is
-   layout-neutral (the 32px tab and the tab strip keep their geometry);
-   `outline: none` overrides the normal-theme global outline at this
-   specificity, while the global forced-colors `:focus-visible` rule
-   (!important, CanvasText) still wins once box-shadows are stripped. */
+   `cursor: pointer`. The shared `--focus-ring` token is an OUTWARD layered
+   ring (2px of --bg-primary, then 2px of --ring reaching 4px out), but the
+   tab strip cannot show it: the strip is a scrollport (overflow-x: auto,
+   which also clips the vertical axis) with only 3px of padding, so the
+   outer 1px of the ring is clipped at every edge, and the 2px gap between
+   tabs means a neighbour's background paints over the ring's side arms,
+   leaving only the --bg-primary layer in the gap - the focus indicator was
+   effectively invisible on the sides for every interior tab. Draw the same
+   2px --ring marker as an INSET shadow inside the tab instead (the
+   .pcx-palette-input precedent for a ring inside a clipped panel): it is
+   layout-neutral (the 32px tab and the tab strip keep their geometry), it
+   cannot be clipped or covered, and `outline: none` overrides the
+   normal-theme global outline at this specificity, while the global
+   forced-colors `:focus-visible` rule (!important, CanvasText) still wins
+   once box-shadows are stripped. */
 .emoji-tab:focus-visible {
     outline: none;
-    box-shadow: var(--focus-ring);
+    box-shadow: inset 0 0 0 2px var(--ring, var(--accent));
 }
 
 /* Keep the selected-tab cue while the tab has keyboard focus. `.active` and
@@ -159,10 +167,11 @@
    the focus rule above comes later, so focusing the selected tab - the roving
    tab stop, focused on open and after every arrow-key switch - replaced its
    inset bottom bar with the ring and the non-colour selection cue vanished
-   exactly for keyboard users. Compose both: the outward focus-ring layers and
-   the inside bottom bar do not overlap. */
+   exactly for keyboard users. Compose both shadows, bottom bar first so it
+   stays painted over the ring's bottom arm: the ring still marks the other
+   three sides of the focused selected tab. */
 .emoji-tab.active:focus-visible {
-    box-shadow: var(--focus-ring), inset 0 -2px 0 currentcolor;
+    box-shadow: inset 0 -2px 0 currentcolor, inset 0 0 0 2px var(--ring, var(--accent));
 }
 
 /* ==================== Emoji Grid ==================== */

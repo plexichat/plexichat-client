@@ -2,7 +2,7 @@
  * Keyboard focus must not erase the selected emoji/sticker tab's shape cue.
  *
  * `.emoji-tab.active` marks the selected tab with an inset bottom bar and
- * `.emoji-tab:focus-visible` draws the token-backed focus ring. Both set
+ * `.emoji-tab:focus-visible` draws an inset 2px --ring focus marker. Both set
  * `box-shadow` at equal specificity (0,2,0); the focus rule comes later, so
  * focusing the selected tab - the roving tab stop, focused on open and after
  * every arrow-key switch - replaced the bar with the ring and the non-colour
@@ -45,8 +45,8 @@ test('the two single-state rules still paint their own cue', () => {
     );
     assert.match(
         ruleFor(css, '.emoji-tab:focus-visible'),
-        /box-shadow:\s*var\(--focus-ring\)\s*;/,
-        'the focus tab keeps the token-backed ring on its own',
+        /box-shadow:\s*inset 0 0 0 2px var\(--ring, var\(--accent\)\)\s*;/,
+        'the focused tab keeps its inset ring on its own',
     );
 });
 
@@ -54,8 +54,8 @@ test('the focused selected tab composes the focus ring with the selection bar', 
     const combined = ruleFor(css, '.emoji-tab.active:focus-visible');
     assert.match(
         combined,
-        /box-shadow:\s*var\(--focus-ring\),\s*inset 0 -2px 0 currentcolor\s*;/,
-        'both the ring and the 2px bottom bar survive focus',
+        /box-shadow:\s*inset 0 -2px 0 currentcolor,\s*inset 0 0 0 2px var\(--ring, var\(--accent\)\)\s*;/,
+        'both the bottom bar and the inset ring survive focus',
     );
     assert.equal(
         /(^|[^-])(width|height|padding)\s*:/.test(combined),
