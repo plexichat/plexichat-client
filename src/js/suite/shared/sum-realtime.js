@@ -115,10 +115,14 @@ var SumRealtime = window.SumRealtime || (function () {
             typeof window.WebSocketManager !== "undefined" &&
             typeof window.WebSocketManager.subscribeSumWorkbook === "function"
         ) {
-            window.WebSocketManager.subscribeSumWorkbook(
-                workbookId,
-                subscriptions[key].baseRevision,
-            );
+            try {
+                window.WebSocketManager.subscribeSumWorkbook(
+                    workbookId,
+                    subscriptions[key].baseRevision,
+                );
+            } catch (error) {
+                console.warn("[SumRealtime] subscribeSumWorkbook failed:", error);
+            }
         }
     }
 
@@ -149,10 +153,17 @@ var SumRealtime = window.SumRealtime || (function () {
                 typeof window.WebSocketManager !== "undefined" &&
                 typeof window.WebSocketManager.subscribeSumWorkbook === "function"
             ) {
-                window.WebSocketManager.subscribeSumWorkbook(
-                    workbookId,
-                    Number(sub.baseRevision) || 0,
-                );
+                // Isolate per-workbook failures: one throwing send must not
+                // abort the loop and leave later workbooks unsubscribed on
+                // the fresh gateway session.
+                try {
+                    window.WebSocketManager.subscribeSumWorkbook(
+                        workbookId,
+                        Number(sub.baseRevision) || 0,
+                    );
+                } catch (error) {
+                    console.warn("[SumRealtime] subscribeSumWorkbook failed:", error);
+                }
             }
         }
     }
