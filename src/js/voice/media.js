@@ -595,7 +595,25 @@ _cleanup() {
     },
 
 async updateInputDevice(deviceId) {
+        // Serialize switches (the _sfuOfferChain shape). Overlapping
+        // switches -- the settings picker can fire again while an earlier
+        // switch's getUserMedia or replaceTrack is still pending -- both
+        // captured the same previous stream, so neither observed the
+        // other as stale below: the slower switch could finish last,
+        // stop its own just-published track and leave a sender pointing
+        // at that stopped track while localStream held the other
+        // switch's stream. A queued switch captures its previous stream
+        // only when it runs, after the earlier switch has replaced every
+        // sender and installed its stream, so replaceTrack calls never
+        // overlap. Generation/channel are still captured at call time,
+        // so a switch queued before a leave cannot publish into a
+        // rejoined session.
+        const generationAtCall = this._sessionGeneration || 0;
+        const channelIdAtCall = this.currentChannelId;
+        const runSwitch = async () => {
         if (!this.localStream) return;
+        if ((this._sessionGeneration || 0) !== generationAtCall ||
+            this.currentChannelId !== channelIdAtCall) return;
         // Leaving while getUserMedia (or a replaceTrack below) is pending
         // runs _cleanup(): it stops/nulls localStream and bumps the session
         // generation. Without this guard the switch then dereferenced the
@@ -632,6 +650,20 @@ async updateInputDevice(deviceId) {
         }
         previousStream.getAudioTracks().forEach(t => t.stop());
         this.localStream = newStream;
+        };
+        // The head of the chain starts immediately, exactly as a lone
+        // switch did before; only a switch requested while another is
+        // in flight waits for it to settle.
+        const previousSwitch = this._inputDeviceSwitchChain || null;
+        const switching = previousSwitch
+            ? previousSwitch.then(runSwitch, runSwitch)
+            : runSwitch();
+        const chain = switching.then(
+            () => { if (this._inputDeviceSwitchChain === chain) this._inputDeviceSwitchChain = null; },
+            () => { if (this._inputDeviceSwitchChain === chain) this._inputDeviceSwitchChain = null; },
+        );
+        this._inputDeviceSwitchChain = chain;
+        return switching;
     },
 
 async setOutputDevice(deviceId) {
