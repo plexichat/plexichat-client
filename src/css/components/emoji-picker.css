@@ -286,15 +286,25 @@
 /* Keyboard focus for the emoji grid tiles. In ui/pickers.js each `.emoji-item`
    is a focusable custom control (role="button", roving tabindex) whose pointer
    affordance is the `:hover` background plus inset ring and `cursor: pointer`.
-   There was no component-level `:focus-visible` rule, so the token-backed
-   layered ring used by the other button-like controls was absent.
-   `box-shadow: var(--focus-ring)` is layout-neutral (the 36px tile keeps its
-   geometry); `outline: none` overrides the normal-theme global outline at this
-   specificity, while the global forced-colors `:focus-visible` rule
-   (!important, CanvasText) still wins once box-shadows are stripped. */
+   The shared `--focus-ring` token is an OUTWARD layered ring reaching 4px
+   beyond the tile, but `.emoji-category-grid` packs the 36px tiles at a 2px
+   gap with only 2px of side padding - the same geometry that kept the
+   outward ring off `.emoji-tab` above: neighbouring tiles paint over the
+   ring's side arms past the 2px gap, leaving only the --bg-primary layer
+   between tiles, so the --ring marker was effectively invisible on
+   interior tiles. Draw the same 2px --ring marker as an INSET shadow
+   inside the tile instead (the `.emoji-tab:focus-visible` treatment, and
+   this tile's own `:hover` inset ring for the same clipped picker):
+   layout-neutral (the 36px tile keeps its geometry), it cannot be clipped
+   or covered, and `outline: none` overrides the normal-theme global
+   outline at this specificity, while the global forced-colors
+   `:focus-visible` rule (!important, CanvasText) still wins once
+   box-shadows are stripped. The sticker tiles keep the outward token:
+   `.sticker-grid-layout` gives them an 8px gap and 8px padding, which the
+   4px ring fits. */
 .emoji-item:focus-visible {
     outline: none;
-    box-shadow: var(--focus-ring);
+    box-shadow: inset 0 0 0 2px var(--ring, var(--accent));
 }
 
 
