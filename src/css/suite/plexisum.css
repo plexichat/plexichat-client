@@ -189,6 +189,26 @@
     font-weight: 600;
 }
 
+/* Windows High Contrast / `forced-colors: active`: the active sheet tab is
+   marked only by an author background (`--bg-elevated`), an ink change, a
+   `border-bottom-color` matching that background, and a subtle
+   font-weight bump (600) - every tab keeps the same real 1px border.
+   forced-colors collapses author backgrounds to the system Canvas colour,
+   forces text and border colours to CanvasText, and strips shadows, so
+   the active tab then looks identical to its siblings apart from the
+   weight and the open-sheet selection disappears. Redraw it with the
+   Highlight / HighlightText system colours plus a real 2px CanvasText
+   bottom border (the same bottom edge the active rule repaints, as a
+   border that survives forced-colors), leaving the normal theme
+   untouched. */
+@media (forced-colors: active) {
+    .plexisum-sheet-tab.is-active {
+        background: Highlight;
+        color: HighlightText;
+        border-bottom: 2px solid CanvasText;
+    }
+}
+
 .plexisum-sheet-add {
     border-radius: var(--radius-sm);
     min-width: 32px;
