@@ -945,6 +945,16 @@
     flex-wrap: wrap;
     gap: var(--space-sm);
     flex-shrink: 0;
+    /* Cap the group at the row width: `flex-shrink: 0` sizes it to its
+       max-content (Approve + Deny on one line), so without a cap its own
+       `flex-wrap` never engages and at pane widths narrower than that
+       pair the buttons paint past the row instead of stacking. The cap
+       leaves wider rows untouched (max-content is below it).
+       `justify-content: flex-end` is a no-op at max-content (no free
+       space inside) and keeps each internally-wrapped button
+       right-aligned, matching the dropped-line alignment below. */
+    max-width: 100%;
+    justify-content: flex-end;
     /* No effect on the single-line layout (the growing info column takes
        the free space); when the row wraps, keeps the dropped action
        group right-aligned on its own line. */
