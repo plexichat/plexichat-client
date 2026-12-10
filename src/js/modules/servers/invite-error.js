@@ -70,6 +70,19 @@ export function classifyInviteError(error) {
     return 'invalid';
 }
 
+/**
+ * True when a refusal means the invite itself is dead (expired, revoked or
+ * at its use cap), so retrying the same code can never succeed. Unknown
+ * refusals (invalid fallback, 403/409/429/5xx) and connectivity failures
+ * are not definitive: the same button may legitimately be retried.
+ * @param {{code?: string|number, reason?: string, message?: string}|null} error
+ * @returns {boolean}
+ */
+export function isDefinitiveInviteRefusal(error) {
+    const kind = classifyInviteError(error);
+    return kind === 'expired' || kind === 'max_uses' || kind === 'revoked';
+}
+
 /** @returns {string} a distinct, actionable message for the classified error */
 export function describeInviteError(error) {
     return INVITE_ERROR_MESSAGES[classifyInviteError(error)];

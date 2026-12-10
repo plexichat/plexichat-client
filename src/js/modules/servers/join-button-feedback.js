@@ -10,12 +10,17 @@
  * is testable with plain stubs instead of a happy-dom DOM deep-diff.
  */
 
-import { INVITE_ERROR_MESSAGES } from './invite-error.js';
+import {
+  INVITE_ERROR_MESSAGES,
+  isDefinitiveInviteRefusal,
+  takeJoinError,
+} from './invite-error.js';
 
 export const JOIN_BUTTON_LABELS = Object.freeze({
   idle: 'Join Server',
   busy: 'Joining...',
   joined: 'Joined!',
+  unavailable: 'Invite unavailable',
 });
 
 // One source of truth for the connectivity copy: the invite classifier
@@ -45,6 +50,17 @@ export async function runJoinRequest(button, join, reportError) {
     if (result) {
       button.textContent = JOIN_BUTTON_LABELS.joined;
       return 'joined';
+    }
+    // A definitive refusal (expired / revoked / exhausted invite) can
+    // never succeed on retry: leave the button disabled with a terminal
+    // label instead of restoring an inviting "Join Server" that only
+    // re-spends a redeem attempt (and its guess-budget charge) per click.
+    // joinServer() already toasted the specific reason; takeJoinError()
+    // is the one-shot record of it. Unknown refusals restore the idle
+    // button so a transient failure stays retryable.
+    if (isDefinitiveInviteRefusal(takeJoinError())) {
+      button.textContent = JOIN_BUTTON_LABELS.unavailable;
+      return 'failed';
     }
     button.textContent = JOIN_BUTTON_LABELS.idle;
     button.disabled = false;
