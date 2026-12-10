@@ -310,6 +310,8 @@ async toggleVideo() {
         // never stopped (camera left running with no tile owning it).
         if (this._videoToggleInProgress) return;
         this._videoToggleInProgress = true;
+        const sessionGeneration = this._sessionGeneration || 0;
+        const channelIdAtToggleStart = this.currentChannelId;
         const videoBtn = document.getElementById('voice-video-btn');
         if (videoBtn) {
             videoBtn.disabled = true;
@@ -342,6 +344,21 @@ async toggleVideo() {
                         frameRate: { ideal: 30 }
                     }
                 });
+
+                // Leaving (or switching channels) while the camera prompt
+                // was open ran _cleanup(): it stopped the then-current
+                // streams and bumped the session generation, but this
+                // stream did not exist yet. Release the just-acquired
+                // tracks instead of publishing/previewing a camera in a
+                // session the user already left.
+                if ((this._sessionGeneration || 0) !== sessionGeneration ||
+                    this.currentChannelId !== channelIdAtToggleStart) {
+                    videoStream.getTracks().forEach(track => {
+                        try { track.stop(); } catch { }
+                    });
+                    this.isVideoEnabled = false;
+                    return;
+                }
 
                 this.localVideoStream = videoStream;
                 videoStream.getVideoTracks().forEach(track => {
@@ -402,6 +419,8 @@ async toggleScreenShare() {
         // no preview tile, and published twice to peers).
         if (this._screenToggleInProgress) return;
         this._screenToggleInProgress = true;
+        const sessionGeneration = this._sessionGeneration || 0;
+        const channelIdAtToggleStart = this.currentChannelId;
         const screenBtn = document.getElementById('voice-screen-btn');
         if (screenBtn) {
             screenBtn.disabled = true;
@@ -427,13 +446,27 @@ async toggleScreenShare() {
                 this._hideScreenShare();
             } else {
                 // Start screen share
-                this.screenStream = await navigator.mediaDevices.getDisplayMedia({
+                const acquiredScreenStream = await navigator.mediaDevices.getDisplayMedia({
                     video: {
                         cursor: 'always',
                         displaySurface: 'monitor'
                     },
                     audio: true
                 });
+
+                // Same leave-during-the-picker race as toggleVideo: the
+                // session was torn down while getDisplayMedia was pending,
+                // so release the just-acquired capture instead of
+                // resurrecting a share in a channel the user already left.
+                if ((this._sessionGeneration || 0) !== sessionGeneration ||
+                    this.currentChannelId !== channelIdAtToggleStart) {
+                    acquiredScreenStream.getTracks().forEach(track => {
+                        try { track.stop(); } catch { }
+                    });
+                    this.isScreenSharing = false;
+                    return;
+                }
+                this.screenStream = acquiredScreenStream;
 
                 // Handle user stopping share via browser UI. Guard both
                 // absence of a video track (audio-only captures dereferenced

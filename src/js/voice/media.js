@@ -564,6 +564,11 @@ _cleanup() {
         document.getElementById('voice-video-container')?.classList.add('hidden');
 
         // Reset state
+        // Invalidate any media toggle still awaiting its permission prompt:
+        // it captured the pre-cleanup generation and must release its
+        // just-acquired tracks rather than publish them into this dead
+        // session (see _sessionGeneration in state.js).
+        this._sessionGeneration = (this._sessionGeneration || 0) + 1;
         this.currentChannelId = null;
         this.isMuted = false;
         this.isDeafened = false;

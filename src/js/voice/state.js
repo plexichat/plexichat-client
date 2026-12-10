@@ -38,6 +38,14 @@ _videoToggleInProgress: false,
 // second capture and leak the first screenStream (overwritten, never stopped).
 _screenToggleInProgress: false,
 
+// Bumped by _cleanup() whenever a voice session is torn down (leave,
+// watchdog timeout, failed join). Media toggles capture this before their
+// permission-prompt await and compare after it resolves: a leave during
+// the prompt bumps the generation, so the just-acquired stream is stopped
+// instead of resurrecting camera/screen capture in a session the user
+// already left (leaving and rejoining the same channel must not revive it).
+_sessionGeneration: 0,
+
 isMuted: false,
 
 isDeafened: false,
