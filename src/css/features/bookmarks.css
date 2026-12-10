@@ -236,6 +236,23 @@
     }
 }
 
+/* Create-scheduled actions row: showCreateScheduledMessageForm() puts the
+   Cancel/Schedule buttons in `.form-actions` inside #create-scheduled-form,
+   but the only committed rule for that class (features/servers.css) sets a
+   top margin -- no display or gap. The two inline-flex .btn buttons were
+   therefore separated solely by the collapsible whitespace between them in
+   the JS template string (~4px), unlike the Date/Time row directly above
+   them (flex, var(--space-md) gap) and the sibling snippet/plexiscribe
+   form-actions rows (flex with a token gap). Give this form's actions row
+   the same flex layout and gap token, and let the pair wrap instead of
+   overflowing the dialog at very narrow widths. The inline margin-top in
+   the markup still wins over the global .form-actions margin. */
+#create-scheduled-form .form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-md);
+}
+
 /* Removing a bookmark is an async DELETE. The delegated handler disables the
    remove button and sets aria-busy="true" while the request is in flight, yet
    no rule styled that state in normal themes: only reset.css's forced-colors
