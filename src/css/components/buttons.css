@@ -128,13 +128,20 @@
     background: color-mix(in srgb, var(--color-success) 85%, var(--bg-primary));
 }
 
-/* Danger intent rendered on a secondary/ghost button (e.g. artifact Delete). */
+/* Danger intent rendered on a secondary/ghost button (e.g. artifact Delete).
+   The label ink is --color-danger-hover, not --color-danger. --danger clears
+   AA for this 14px label on the flat theme surfaces, but on this button's own
+   hover tint (14% danger over an elevated modal surface) it fell to ~4.28:1
+   in the nord theme -- below AA, the same failure the context-menu danger
+   rows had. --danger-hover is the stronger danger tone every theme already
+   declares and clears AA on both the flat surfaces and the hover tint; the
+   border and the tint itself stay on --color-danger. */
 .btn.plexisuite-danger,
 .btn-danger.btn-secondary,
 .btn-danger.btn-ghost {
     background: transparent;
     border: 1px solid var(--color-danger);
-    color: var(--color-danger);
+    color: var(--color-danger-hover);
 }
 
 .btn.plexisuite-danger:hover:not(:disabled),
