@@ -70,6 +70,35 @@
     }
 }
 
+/* Edit Profile form rows: showEditProfileModal() (js/features/profile.js)
+   pairs Custom Status/Status Emoji and Pronouns/Location in
+   `.form-row > .form-group.col` inside #edit-profile-modal, but no rule
+   styled that pair for this modal (only the create-invite and
+   export-transcript modals scope their own .form-row), so the fields
+   stacked full-width at every width instead of sharing the row the markup
+   asks for. Lay them out as those modals do, with min-width: 0 so each
+   field can shrink below its longest placeholder at narrow widths, and
+   stack below 480px so neither field is squeezed. Audit: the regex-builder
+   and AutoMod checkbox .form-rows hold bare .checkbox-labels, which already
+   render on their own lines (.checkbox-label is display:flex), and the
+   server-settings .form-rows carry no .col intent, so the Edit Profile
+   pairs were the one modal form-row with a real defect. */
+#edit-profile-modal .form-row {
+    display: flex;
+    gap: var(--space-md);
+}
+
+#edit-profile-modal .form-row .col {
+    flex: 1;
+    min-width: 0;
+}
+
+@media (width <= 480px) {
+    #edit-profile-modal .form-row {
+        flex-direction: column;
+    }
+}
+
 /* ==================== Profile Content ==================== */
 .profile-content {
     display: flex;
