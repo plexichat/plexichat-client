@@ -15,7 +15,7 @@ function menuButton(src) {
 }
 
 function methodBody(src, name) {
-    const m = src.match(new RegExp(`${name}\\([^)]*\\)\\s*\\{[\\s\\S]*?\\n    \\},`));
+    const m = src.match(new RegExp(`${name}\\(\\)\\s*\\{[\\s\\S]*?\\n    \\},`));
     return m ? m[0] : '';
 }
 

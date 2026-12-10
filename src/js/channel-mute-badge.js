@@ -9,19 +9,6 @@
  */
 
 import { escapeHtml } from './ui/sanitize.js';
-import { getDateTimeFormatter } from './ui/format.js';
-
-// The row badge used to call Date#toLocaleTimeString([], {hour, minute}) for
-// every muted channel, and each such call constructs a fresh
-// Intl.DateTimeFormat. The channel sidebar re-renders on every gateway update,
-// so a server with many timed mutes repeated that constructor work on each
-// pass. The label is a pure function of the instant plus the runtime locale,
-// so reuse the shared bounded formatter cache in ui/format.js: only the
-// immutable formatter is shared, each row still passes its own timestamp to
-// .format(), and no formatted string is cached. The option bag is the exact
-// fill-in toLocaleTimeString applied, keeping the title byte-identical.
-const MUTE_TIME_FORMAT_KIND = 'channel-mute-until';
-const MUTE_TIME_FORMAT_OPTIONS = Object.freeze({ hour: 'numeric', minute: '2-digit' });
 
 /** Short remaining-time label for a timed mute, e.g. "15m", "1h 5m", "24h". */
 export function formatChannelMuteRemaining(mutedUntil, now = Date.now()) {
@@ -54,7 +41,7 @@ export function getChannelMuteBadgeHtml(channel, now = Date.now()) {
     const remaining = mutedUntil ? formatChannelMuteRemaining(mutedUntil, now) : '';
     const label = remaining || 'muted';
     const untilText = mutedUntil
-        ? getDateTimeFormatter(MUTE_TIME_FORMAT_KIND, MUTE_TIME_FORMAT_OPTIONS).format(new Date(mutedUntil))
+        ? new Date(mutedUntil).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
         : '';
     const title = untilText ? `Muted until ${untilText}` : 'Muted until unmuted';
     // aria-hidden: the row's own aria-label carries the muted state, so

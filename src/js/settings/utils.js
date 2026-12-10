@@ -71,12 +71,6 @@ function dismissEntry(entry) {
 }
 
 function scheduleDismiss(entry) {
-    // A toast the user is interacting with must not vanish out from under
-    // them: auto-dismissing while its close button has focus strands keyboard
-    // focus on a removed node and hides the message mid-read (WCAG 2.2.1).
-    // A dedupe repeat also re-enters here, so this guard keeps a paused toast
-    // from being re-armed by a second identical message.
-    if (entry.paused) return;
     // A token (not a timer id) invalidates a superseded callback. Fake timers
     // reuse ids after reset(), so clearing a stale id can cancel a live timer.
     const token = (entry.token || 0) + 1;
@@ -152,39 +146,8 @@ export function showToast(message, type = 'info') {
     messageEl.className = 'pcx-toast-message';
     messageEl.textContent = message;
     toast.appendChild(messageEl);
-    const entry = { element: toast, messageEl, message, type: safeType, token: 0, timer: null, fadeTimer: null, paused: false };
+    const entry = { element: toast, messageEl, message, type: safeType, token: 0, timer: null, fadeTimer: null };
     attachDismissControl(toast, () => dismissEntry(entry));
-
-    // Pause the auto-dismiss clock while the toast is hovered or contains
-    // focus, matching ui/toast.js, toast-manager.js and toast-center.js.
-    // Without this the settings surface removed a toast (and its focused
-    // close button) on a fixed timer mid-interaction. Track the two sources
-    // separately so mouseleave cannot resume the clock while focus is still
-    // inside (or vice versa); resume with a fresh full delay.
-    let focusInside = false;
-    let pointerInside = false;
-    const refreshPause = () => {
-        const shouldPause = focusInside || pointerInside;
-        if (entry.paused === shouldPause) return;
-        entry.paused = shouldPause;
-        if (shouldPause) {
-            // Invalidate the pending callback by token instead of clearTimeout
-            // (see scheduleDismiss for why timer ids are not trusted here).
-            entry.token = (entry.token || 0) + 1;
-            entry.timer = null;
-        } else {
-            scheduleDismiss(entry);
-        }
-    };
-    toast.addEventListener('focusin', () => { focusInside = true; refreshPause(); });
-    toast.addEventListener('focusout', (event) => {
-        if (event.relatedTarget && toast.contains(event.relatedTarget)) return;
-        focusInside = false;
-        refreshPause();
-    });
-    toast.addEventListener('mouseenter', () => { pointerInside = true; refreshPause(); });
-    toast.addEventListener('mouseleave', () => { pointerInside = false; refreshPause(); });
-
     liveToasts.push(entry);
     container.appendChild(toast);
     scheduleDismiss(entry);
@@ -316,43 +279,6 @@ export function sanitizeUrl(url) {
  * @name syncSettingToCloud
  */
 export { syncSettingToCloud } from '../ui/theme.js';
-
-/**
- * Maps the server's `allow_dms_from` enum onto the binary "Allow DMs from
- * server members" checkbox.
- *
- * The checkbox's change handler maps `checked=true` to `everyone` and
- * `checked=false` to `friends` (settings/privacy/toggles.js), so only
- * `everyone` may hydrate as checked. Treating `friends` as checked as well
- * displayed a more open setting than the account actually stores, and the
- * next off/on round-trip silently widened DMs from friends-only to everyone.
- * `none` also renders unchecked: the binary control cannot express it, but it
- * must never claim to be more open than it is.
- *
- * @param {string} value - Server value: 'everyone' | 'friends' | 'none'
- * @returns {boolean} Whether the checkbox is on
- * @function
- * @export
- * @name allowDmsFromToChecked
- */
-export function allowDmsFromToChecked(value) {
-    return value === 'everyone';
-}
-
-/**
- * Maps the "Allow DMs from server members" checkbox back onto the server's
- * `allow_dms_from` enum. Off means friends-only, matching the UI description
- * ("When disabled, only friends can send you DMs").
- *
- * @param {boolean} checked - Checkbox state
- * @returns {'everyone'|'friends'} Server value to write
- * @function
- * @export
- * @name checkedToAllowDmsFrom
- */
-export function checkedToAllowDmsFrom(checked) {
-    return checked ? 'everyone' : 'friends';
-}
 
 /**
  * Applies a theme locally.

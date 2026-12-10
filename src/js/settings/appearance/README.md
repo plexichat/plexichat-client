@@ -30,17 +30,13 @@ The `src/js/settings/appearance/` module controls theme and layout. It persists 
 | Notification sounds | Checkbox `#notification-sounds` | `localStorage` key `plexichat-sound-enabled` (browser-wide preference) |
 | Direct message notifications | Checkbox `#dm-notifications` | Cloud setting `dm_notifications` + per-user `localStorage` mirror `plexichat-dm-notif:<userId>` |
 | Mention notifications | Checkbox `#mention-notifications` | Cloud setting `mention_notifications` + per-user `localStorage` mirror `plexichat-mention-notif:<userId>` |
-| Daily digest | Checkbox `#daily-digest` | Cloud setting `daily_digest` + per-user `localStorage` mirror `plexichat-daily-digest:<userId>` (off by default) |
 | Always show timestamps | Checkbox `#always-show-timestamps` | `localStorage` key `plexichat-hide-timestamps` and `PUT /api/v1/users/@me/settings/always_show_timestamps` |
 | Collapsible sidebar | Checkbox `#collapsible-sidebar` | `localStorage` key `plexichat-collapsible-sidebar` and `PUT /api/v1/users/@me/settings/collapsible_sidebar` |
 | Layout mode | Radio `input[name="layout-mode"]` | `localStorage` key `plexichat-layout-mode` and `PUT /api/v1/users/@me/settings/layout_mode` |
 
 The DM and mention preferences are account settings: a toggle writes the local
 mirror for an instant UI update, then syncs `dm_notifications` /
-`mention_notifications` through the canonical cloud writer. The daily digest
-uses the same flow for `daily_digest`, but is opt-in: its default (both in the
-switch and on the server) is off, and a failed write reverts it to the prior
-value. On load the cloud
+`mention_notifications` through the canonical cloud writer. On load the cloud
 settings loader reflects the server values back into the checkboxes and the
 mirror, so the controls never disagree with the account. A refused write (or a
 blocked localStorage) reverts the switch and reports the failure instead of

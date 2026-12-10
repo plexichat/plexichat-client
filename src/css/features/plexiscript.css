@@ -497,23 +497,6 @@
   box-shadow: inset 0 2px 0 var(--accent);
 }
 
-/* Windows High Contrast / `forced-colors: active`: the open-file tab is
-   marked only by its author fill (#0f172a) and the inset box-shadow top
-   edge above - every tab keeps the same neutral 1px border. forced-colors
-   collapses author backgrounds to the system Canvas colour and strips
-   box-shadows, so the active tab then looks identical to its siblings and
-   the WCAG 1.4.1 top-edge cue disappears. Redraw the tab with the
-   Highlight / HighlightText system colours plus a real 2px CanvasText top
-   border (the same 2px edge, as a border that survives forced-colors), so
-   the open file stays distinguishable, leaving the normal theme untouched. */
-@media (forced-colors: active) {
-  .plexiscript-file-tab.active {
-    background: Highlight;
-    color: HighlightText;
-    border-top: 2px solid CanvasText;
-  }
-}
-
 .plexiscript-file-tab-label {
   cursor: pointer;
 }

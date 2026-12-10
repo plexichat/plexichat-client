@@ -3,56 +3,38 @@
  * Voice input/output selection and noise suppression toggles.
  * Extracted from settings.js (voice-related settings stubs).
  */
-import { readStorage, removeStorage, writeStorage } from '../../storage.js';
+import { readStorage, writeStorage } from '../../storage.js';
 import { escapeAttribute, escapeHtml } from '../../ui/sanitize.js';
 
-const DEFAULT_DEVICE_LABEL = 'Default device';
-
-/**
- * Rebuild one device picker from the enumerated devices.
- *
- * The page ships each select with an explicit "Default device" entry, but the
- * old code replaced the whole innerHTML: after the first enumeration there was
- * no way back to the system default. A saved device id also stayed in storage
- * when its device was unplugged, while the select silently displayed the first
- * device. Voice requests the saved id with `{ exact }`, so the next join failed
- * with OverconstrainedError instead of falling back. Clear the stale id so the
- * picker and the constraints agree on what will be used.
- */
-function populateDeviceSelect(select, devices, kind, storageKey) {
-    if (!select) return;
-    const matching = devices.filter(d => d.kind === kind);
-    const fallbackLabel = kind === 'audioinput' ? 'Microphone' : 'Speaker';
-    select.innerHTML =
-        `<option value="">${DEFAULT_DEVICE_LABEL}</option>` +
-        matching.map((d, index) =>
-            `<option value="${escapeAttribute(d.deviceId)}">${escapeHtml(d.label || `${fallbackLabel} ${index + 1}`)}</option>`
-        ).join('');
-
-    const saved = readStorage(storageKey, '');
-    if (saved && matching.some(d => d.deviceId === saved)) {
-        select.value = saved;
-    } else {
-        if (saved) removeStorage(storageKey);
-        select.value = '';
-    }
-}
-
 function setupVoiceSettings() {
+    // Input device selection
     const micSelect = document.getElementById('voice-input-device');
-    const speakerSelect = document.getElementById('voice-output-device');
-
-    // One enumeration feeds both pickers: two parallel calls could disagree
-    // about the device list when a headset is plugged in between them.
-    if ((micSelect || speakerSelect) && navigator.mediaDevices?.enumerateDevices) {
+    if (micSelect && navigator.mediaDevices?.enumerateDevices) {
         navigator.mediaDevices.enumerateDevices().then(devices => {
-            populateDeviceSelect(micSelect, devices, 'audioinput', 'plexichat-voice-mic');
-            populateDeviceSelect(speakerSelect, devices, 'audiooutput', 'plexichat-voice-speaker');
-        }).catch(() => {
-            // Enumeration can be refused (insecure context, blocked media
-            // access). Both selects keep the "Default device" entry from the
-            // page markup, so voice still uses the system default.
-        });
+            const audioInputs = devices.filter(d => d.kind === 'audioinput');
+            micSelect.innerHTML = audioInputs.map(d =>
+                `<option value="${escapeAttribute(d.deviceId)}">${escapeHtml(d.label || 'Microphone ' + (audioInputs.indexOf(d) + 1))}</option>`
+            ).join('');
+            const savedMic = readStorage('plexichat-voice-mic');
+            if (savedMic && audioInputs.some(d => d.deviceId === savedMic)) {
+                micSelect.value = savedMic;
+            }
+        }).catch(() => {});
+    }
+
+    // Output device selection
+    const speakerSelect = document.getElementById('voice-output-device');
+    if (speakerSelect && navigator.mediaDevices?.enumerateDevices) {
+        navigator.mediaDevices.enumerateDevices().then(devices => {
+            const audioOutputs = devices.filter(d => d.kind === 'audiooutput');
+            speakerSelect.innerHTML = audioOutputs.map(d =>
+                `<option value="${escapeAttribute(d.deviceId)}">${escapeHtml(d.label || 'Speaker ' + (audioOutputs.indexOf(d) + 1))}</option>`
+            ).join('');
+            const savedSpeaker = readStorage('plexichat-voice-speaker');
+            if (savedSpeaker && audioOutputs.some(d => d.deviceId === savedSpeaker)) {
+                speakerSelect.value = savedSpeaker;
+            }
+        }).catch(() => {});
     }
 
     // Save input selection

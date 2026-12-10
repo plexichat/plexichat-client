@@ -104,27 +104,6 @@ textarea:read-only {
     cursor: default;
 }
 
-/* ==================== Disabled fields ====================
-   A disabled .form-group control (e.g. the channel-type <select> in Edit
-   Channel, disabled in channels.js, or the server-address field while a
-   reachability check runs) rendered pixel-identical to its enabled state in
-   normal themes: the author background/ink above override any UA dimming and
-   only forced-colors mode mapped it to GrayText. Mute the surface and ink
-   with the same tokens as the read-only fields above, drop the pointer
-   affordance, and add a dashed outline inside the box as a non-colour cue
-   (the .btn:disabled / range pattern), so no geometry changes. Declared
-   after the read-only rule so a control that is both keeps the disabled
-   treatment. */
-.form-group input:disabled,
-.form-group textarea:disabled,
-.form-group select:disabled {
-    background: var(--bg-tertiary);
-    color: var(--text-secondary);
-    cursor: not-allowed;
-    outline: 1px dashed var(--border-strong);
-    outline-offset: -1px;
-}
-
 /* ==================== Hint Text ==================== */
 .form-group .hint {
     display: block;
@@ -300,25 +279,6 @@ textarea:read-only {
     }
 }
 
-/* Windows High Contrast / `forced-colors: active`: the reachability dot marks
-   its state only with an author `background` token (muted / success / error),
-   which forced-colors collapses to the system Canvas colour. The ok/err
-   cut-outs above are painted with `--bg-primary`, itself forced to Canvas, so
-   every state rendered as the same plain disc and the indicator vanished.
-   Map each state to the distinct system colours used by the sibling presence
-   indicators and give the dot a CanvasText edge; normal theming and the
-   shape cues stay exactly as authored. */
-@media (forced-colors: active) {
-    .server-status-dot {
-        border: 1px solid CanvasText;
-        background: Canvas;
-    }
-
-    .server-status-dot.checking { background: CanvasText; }
-    .server-status-dot.ok { background: Highlight; }
-    .server-status-dot.err { background: ButtonText; }
-}
-
 
 .server-input-wrapper input {
     flex: 1;
@@ -373,15 +333,7 @@ textarea:read-only {
     border-radius: 50%;
     top: 2px;
     left: 3px;
-
-    /* WCAG 1.4.11: the thumb is the switch's only on/off cue, but white sits
-       at ~1.23:1 on the light unchecked track (--bg-tertiary) and 1.8-2.5:1
-       on the checked --accent fill in eight of nine themes, so the knob and
-       its position vanished. Ring it with the accent-contrast ink: 5.9-11.6:1
-       against --accent and 17:1 against the light track, so at least one of
-       the two edges always clears 3:1. forced-colors strips the shadow but
-       redraws the thumb as CanvasText further down. */
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.25), 0 0 0 1px var(--color-primary-contrast);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
 
     /* Slide with a compositor-only transform. Animating `left` forced a
        layout pass on every frame for every visible settings toggle. */
@@ -801,34 +753,6 @@ input[type="range"]:disabled::-moz-range-thumb {
     gap: 1px;
 }
 
-/* WCAG 1.4.10 reflow: the toolbar packs ~10 fixed 32px buttons plus the
-   divider on the left and the 34px send button on the right. In a narrow
-   desktop content column (both sidebars open, or a small window) the left
-   group's min-content width is wider than the squircle, and because the
-   composer is `overflow: visible` the extra buttons painted outside the
-   field and pushed the send button out of reach. Let the group shrink and
-   scroll horizontally (the pattern body.mobile-layout already used), pin
-   the send group, and keep a 4px gutter around the buttons so their focus
-   outlines are not clipped by the scrollport. */
-.composer-tools-left {
-    flex: 1 1 auto;
-    min-width: 0;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
-    padding: 4px;
-    margin: -4px;
-}
-
-.composer-tools-left::-webkit-scrollbar {
-    display: none;
-}
-
-.composer-tools-right {
-    flex: 0 0 auto;
-}
-
 .composer-divider {
     width: 1px;
     height: 18px;
@@ -883,35 +807,6 @@ input[type="range"]:disabled::-moz-range-thumb {
 
 .composer .send-btn:active {
     transform: scale(0.94);
-}
-
-/* Composer character-limit counter (composer-limit.js). Hidden until the
-   account's message limit is within COMPOSER_WARN_REMAINING, so the ordinary
-   composer stays uncluttered. The over-limit state must not rely on colour
-   alone: the text itself says "N over" and gains a wavy underline + weight. */
-.composer-char-count {
-    align-self: center;
-    margin-right: var(--space-sm);
-    font-size: var(--text-2xs);
-    font-variant-numeric: tabular-nums;
-    line-height: 1.2;
-    color: var(--text-muted);
-    white-space: nowrap;
-}
-
-.composer-char-count.near {
-    color: var(--text-secondary);
-}
-
-.composer-char-count.over {
-    color: var(--danger);
-    font-weight: 600;
-    text-decoration: underline wavy;
-    text-underline-offset: 2px;
-}
-
-.composer-char-count[hidden] {
-    display: none;
 }
 
 /* ==================== Password-confirmation match state ====================

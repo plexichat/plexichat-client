@@ -43,9 +43,7 @@ export function loadServerConfig() {
     const cfg = window.PLEXICHAT_CONFIG || {};
     const configuredUrl = (cfg.serverUrl || '').trim();
     const hideField = cfg.hideServerField === true;
-    const savedAddress =
-        readLocalSetting('plexichat_server_url') ||
-        readLocalSetting('plexichat-server-address');
+    const savedAddress = readLocalSetting('plexichat-server-address');
     const currentApiUrl = window.PLEXICHAT_API_URL || 'http://localhost:8000';
 
     serverAddressInput.placeholder = currentApiUrl.replace('/api/v1', '');
@@ -107,23 +105,15 @@ export function setupServerConfigForm() {
                 }
             }
 
-            writeLocalSetting('plexichat_server_url', address);
-            removeLocalSetting('plexichat-server-address');
+            writeLocalSetting('plexichat-server-address', address);
             window.showToast('Server address saved. Reconnecting...', 'success');
             setTimeout(() => window.location.reload(), 1000);
         } else {
-            removeLocalSetting('plexichat_server_url');
             removeLocalSetting('plexichat-server-address');
             window.showToast('Server address cleared.', 'success');
         }
     });
 }
-
-// Monotonic token for the newest connection check. Checks overlap whenever the
-// user clicks the button (or reopens the section) while a slow probe is still
-// in flight, and the older probe used to paint its result last. Only the
-// newest check may write the indicator or the live region.
-let checkGeneration = 0;
 
 /**
  * Checks the connection to the server
@@ -138,9 +128,6 @@ export async function checkConnection() {
     const serverInput = document.getElementById('server-address');
 
     if (!indicator || !statusText) return;
-
-    const generation = ++checkGeneration;
-    const isCurrent = () => generation === checkGeneration;
 
     // Observe the owner at point of use; a same-tab account switch clears the
     // mirrored status even when the shared reconciliation hook is unavailable.
@@ -174,11 +161,6 @@ export async function checkConnection() {
             result = await PlexiAPI.getHealth();
         }
 
-        // A newer check started while this one was waiting: its "Checking..."
-        // state (and later result) is authoritative, so drop this stale probe
-        // before it can repaint the indicator.
-        if (!isCurrent()) return;
-
         if (result.error) {
             const text = 'Disconnected - ' + (result.error.message || 'Connection failed');
             setConnectionStatus(indicator, statusText, 'status-indicator offline', text);
@@ -198,14 +180,10 @@ export async function checkConnection() {
                 const versionResult = await PlexiAPI.getVersion();
                 versionStr = versionResult.version?.string || versionResult.version || 'unknown';
             }
-            // The version lookup is another await window: never let it land a
-            // stale success over a newer check's failure.
-            if (!isCurrent()) return;
             setConnectionStatus(indicator, statusText, 'status-indicator online',
                 `Connected - Server version: ${versionStr}`);
         }
     } catch (e) {
-        if (!isCurrent()) return;
         const text = 'Disconnected - ' + (e.message || 'Connection failed');
         setConnectionStatus(indicator, statusText, 'status-indicator offline', text);
     }

@@ -10,9 +10,8 @@
  * active. (aria-pressed/label would only help assistive tech anyway.)
  *
  * The fix adds a small Phosphor check glyph via ::before using existing
- * tokens, and the selected label now uses the shared label-on-accent ink
- * token (literal white measured ~1.85:1 on the light accent fill). This test
- * reads the stylesheet as text only (scalar/boolean, no DOM or deep diffs).
+ * tokens. All original colours are left untouched; this test reads the
+ * stylesheet as text only (scalar/boolean, no DOM or deep diffs).
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -49,12 +48,12 @@ function ruleFor(selector) {
     throw new Error(`${selector} not found in voice.css`);
 }
 
-test('selected scope chip keeps its accent fill and uses label-on-accent ink', () => {
+test('selected scope chip keeps its original colour tokens (no restyle)', () => {
     const active = ruleFor('.search-modal-content .scope-btn.active');
     assert.equal(active.includes('background: var(--accent)'), true,
         'the accent fill must stay untouched');
-    assert.equal(active.includes('color: var(--color-primary-contrast)'), true,
-        'the label must use the dark label-on-accent token; literal white measured ~1.85:1');
+    assert.equal(active.includes('color: #fff'), true,
+        'the white ink must stay untouched');
     assert.equal(active.includes('border-color: var(--accent)'), true,
         'the accent border must stay untouched');
 });

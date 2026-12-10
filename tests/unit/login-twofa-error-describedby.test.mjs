@@ -23,8 +23,7 @@ test('2FA code input is present in src/index.html', () => {
 test('2FA code input keeps its existing field contract', () => {
   assert.match(input, /type="text"/, 'field must remain a text input');
   assert.match(input, /\brequired(?=\s|>)/i, 'field must remain natively required');
-  assert.doesNotMatch(input, /\bmaxlength\s*=/i,
-    'no maxlength cap: a displayed XXXX-XXXX backup code is 9 characters');
+  assert.match(input, /maxlength="8"/, 'maxlength must be preserved');
   assert.match(input, /autocomplete="one-time-code"/, 'autocomplete token must be preserved');
   assert.match(input, /name="code"/, 'name must be preserved');
   assert.match(SRC, /<label\b[^>]*\bfor="twofa-code"/, 'label association must be preserved');

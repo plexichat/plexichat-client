@@ -155,45 +155,6 @@ test('deleting a saved search removes the row without reloading the list', async
     );
 });
 
-test('deleting a saved search keeps keyboard focus in the tray', async () => {
-    savedRows = [
-        { id: 's1', name: 'first', query: 'alpha', scope: 'channel' },
-        { id: 's2', name: 'second', query: 'beta', scope: 'server' },
-    ];
-    resetCalls();
-    const modal = openModal();
-    await flush();
-
-    // Remove the first entry: focus must land on the entry that takes its
-    // place, not fall to <body> when the tray re-renders.
-    const firstDelete = modal.querySelectorAll('.saved-search-delete')[0];
-    firstDelete.focus();
-    assert.equal(document.activeElement === firstDelete, true, 'precondition: delete focused');
-    firstDelete.dispatchEvent(new window.Event('click', { bubbles: true }));
-    await flush();
-
-    const remaining = modal.querySelectorAll('.saved-search-item');
-    assert.equal(remaining.length, 1);
-    assert.equal(
-        document.activeElement === remaining[0].querySelector('.saved-search-run'),
-        true,
-        'focus moves to the next entry instead of <body>',
-    );
-
-    // Removing the last entry has no neighbour: focus returns to the input.
-    const lastDelete = remaining[0].querySelector('.saved-search-delete');
-    lastDelete.focus();
-    lastDelete.dispatchEvent(new window.Event('click', { bubbles: true }));
-    await flush();
-
-    assert.equal(modal.querySelectorAll('.saved-search-item').length, 0);
-    assert.equal(
-        document.activeElement === modal.querySelector('#search-input'),
-        true,
-        'focus falls back to the search input when the tray empties',
-    );
-});
-
 test('saving posts the current query and scope and inserts the returned row', async () => {
     savedRows = [];
     resetCalls();

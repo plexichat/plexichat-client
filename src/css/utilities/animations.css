@@ -73,18 +73,6 @@
     --pcx-loader-core: #e9d5ff;
 }
 
-/* The neon loader palette above is tuned for dark surfaces. On the light
-   theme the teal ring (#00ffc6) and the pale core dot (#e9d5ff) sit at
-   ~1.1-1.4:1 against the white / near-white surfaces -- far below the WCAG
-   1.4.11 3:1 floor for non-text indicators -- so the spinner was effectively
-   invisible. Keep the same hues, deepened for light surfaces. The dark
-   themes keep the :root values untouched. */
-[data-theme="light"] {
-    --pcx-loader-teal: #007a5e;
-    --pcx-loader-purple: #6d28d9;
-    --pcx-loader-core: #7c3aed;
-}
-
 .pcx-spinner,
 .pcx-orbital,
 .pcx-morph,

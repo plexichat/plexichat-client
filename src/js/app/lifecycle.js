@@ -37,19 +37,11 @@ export async function handleInitialRoute() {
   const initialRoute = window.PLEXICHAT_INITIAL_ROUTE || {};
   const path = initialRoute.path || window.location.pathname;
   const route = { ...initialRoute };
-  // The channel segment is optional: selectServer() pushes a server-only URL
-  // (/app/servers/<id>) whenever a server is opened without a channel, so a
-  // reload or shared link to that URL must still land on the server instead of
-  // falling through to the last-chat restore.
-  const serverChannelMatch = path.match(/^\/app\/servers\/([^/]+)(?:\/channels\/([^/]+))?/);
+  const serverChannelMatch = path.match(/^\/app\/servers\/([^/]+)\/channels\/([^/]+)/);
   const dmMatch = path.match(/^\/app\/dms\/([^/]+)/);
   if (serverChannelMatch) {
     route.server_id ||= decodeRoutePart(serverChannelMatch[1]);
-    // decodeURIComponent(undefined) would yield the literal "undefined", so
-    // only decode a channel segment that is actually present.
-    if (serverChannelMatch[2]) {
-      route.channel_id ||= decodeRoutePart(serverChannelMatch[2]);
-    }
+    route.channel_id ||= decodeRoutePart(serverChannelMatch[2]);
   } else if (dmMatch) {
     route.channel_id ||= decodeRoutePart(dmMatch[1]);
   }
@@ -196,17 +188,6 @@ function clearInMemoryUserState() {
   // A pending server switch is guarded per account, but a same-tab switch must
   // still release any in-flight guard so the new account can navigate freely.
   try { globalThis.window?.clearServerSwitchState?.(); } catch { /* switch guard unavailable */ }
-  // Body-level popups opened under the previous account must not survive a
-  // same-tab switch: their callbacks / handlers still write into the shared
-  // composer or act on the previous account's channel and messages, and a
-  // picker show() still pending its lazy chunk load would open over the new
-  // account's UI. hide() on the pickers also cancels that pending show
-  // (generation guard in lazy-pickers.js, frame cancel in pickers.js).
-  try { globalThis.window?.EmojiPicker?.hide?.(); } catch { /* emoji picker unavailable */ }
-  try { globalThis.window?.StickerPicker?.hide?.(); } catch { /* sticker picker unavailable */ }
-  try { globalThis.window?.ContextMenu?.hide?.(); } catch { /* context menu unavailable */ }
-  try { globalThis.window?.MentionAutocomplete?.hide?.(); } catch { /* mention popup unavailable */ }
-  try { globalThis.window?.SlashCommands?.hide?.(); } catch { /* slash popup unavailable */ }
   try {
     const state = globalThis.AppState || (globalThis.window && globalThis.window.AppState);
     if (!state) return;

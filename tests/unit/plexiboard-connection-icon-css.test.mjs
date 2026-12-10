@@ -65,12 +65,8 @@ test('referenced token is defined and the badge keeps its own ink/metrics', () =
 });
 
 test('base Phosphor glyph rules remain intact', () => {
-  // Keyed on the `.ph` base class every icon emitter carries, not the old
-  // document-wide `[class^="ph-"]` attribute match (perf: class-indexed).
-  assert.match(css, /\.ph\s*\{[^}]*display:\s*inline-flex/,
+  assert.match(css, /\[class\^="ph-"\][^{]*\{[^}]*display:\s*inline-flex/,
     'the base display rule stays intact');
-  assert.match(css, /\.ph::before\s*\{[^}]*color:\s*inherit/,
+  assert.match(css, /\[class\^="ph-"\]::before[^{]*\{[^}]*color:\s*inherit/,
     'glyphs keep inheriting themed ink');
-  assert.doesNotMatch(css, /\[class[*^]=" ph-"\]|\[class\^="ph-"\]/,
-    'no document-wide class-attribute match remains in the base rules');
 });

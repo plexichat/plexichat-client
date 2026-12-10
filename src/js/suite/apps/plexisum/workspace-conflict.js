@@ -250,13 +250,6 @@ export function renderConflictResolver({ conflicts = [], onResolve, onCancel, au
     const decisions = new Map(conflicts.map((conflict) => [conflict.key, 'server']));
     const trail = audit || createAuditTrail();
     let localSeq = trail.size;
-    // The control that opened the resolver. Dismissing a modal must not drop
-    // keyboard focus on <body>; the sibling export dialog restores its opener
-    // the same way. Captured before the deferred autofocus moves focus inside.
-    const opener = typeof document?.activeElement?.focus === 'function'
-        ? document.activeElement
-        : null;
-    let closed = false;
 
     const overlay = document.createElement('div');
     overlay.className = 'plexisum-conflict-resolver';
@@ -395,17 +388,8 @@ export function renderConflictResolver({ conflicts = [], onResolve, onCancel, au
     allServer.addEventListener('click', () => {
         for (const conflict of conflicts) choose(conflict, 'server');
     });
-    // Every dismissal path (Cancel, Escape, Apply) goes through close() so the
-    // overlay is torn down exactly once and focus returns to the opener.
-    function close() {
-        if (closed) return;
-        closed = true;
-        overlay.remove();
-        if (opener && opener.isConnected !== false) opener.focus();
-    }
-
     cancel.addEventListener('click', () => {
-        close();
+        overlay.remove();
         onCancel?.();
     });
     apply.addEventListener('click', () => {
@@ -415,18 +399,8 @@ export function renderConflictResolver({ conflicts = [], onResolve, onCancel, au
             column: conflict.column,
             choice: decisions.get(conflict.key) || 'server',
         }));
-        close();
+        overlay.remove();
         onResolve?.(resolved, trail.entries());
-    });
-    // A modal dialog must be dismissible with Escape (APG dialog pattern),
-    // exactly like the export dialog and the shared panel primitives. Keep the
-    // event from reaching the workbook's own Escape handling behind it.
-    overlay.addEventListener('keydown', (event) => {
-        if (event.key !== 'Escape') return;
-        event.preventDefault();
-        event.stopPropagation();
-        close();
-        onCancel?.();
     });
 
     // The resolver is body-appended by its caller, so focus has to wait until

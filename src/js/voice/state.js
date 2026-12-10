@@ -22,29 +22,10 @@ _joinInProgress: false,
 
 _joiningChannelId: null,
 
-// Set by leaveChannel() while a join is still in flight (the panel and its
-// Disconnect button are already visible then, but currentChannelId is not
-// set until the mic prompt resolves). The join checks this after every
-// await and aborts instead of entering the channel the user just left.
-_joinCancelRequested: false,
-
 // Same transient-busy role for the camera toggle: toggleVideo() awaits the
 // camera permission prompt, so without this a second click stacked a second
 // getUserMedia and the first stream leaked (overwritten, never stopped).
 _videoToggleInProgress: false,
-
-// Same transient-busy role for the screen-share toggle: toggleScreenShare()
-// awaits the getDisplayMedia picker, so a second click used to stack a
-// second capture and leak the first screenStream (overwritten, never stopped).
-_screenToggleInProgress: false,
-
-// Bumped by _cleanup() whenever a voice session is torn down (leave,
-// watchdog timeout, failed join). Media toggles capture this before their
-// permission-prompt await and compare after it resolves: a leave during
-// the prompt bumps the generation, so the just-acquired stream is stopped
-// instead of resurrecting camera/screen capture in a session the user
-// already left (leaving and rejoining the same channel must not revive it).
-_sessionGeneration: 0,
 
 isMuted: false,
 

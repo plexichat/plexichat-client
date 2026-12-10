@@ -166,21 +166,21 @@ function render() {
     if (!list) return;
     list.replaceChildren();
     list.setAttribute('aria-busy', 'false');
-    const fragment = document.createDocumentFragment();
     if (loadError) {
         const error = document.createElement('div');
         error.className = 'feature-empty';
         error.textContent = loadError;
-        fragment.appendChild(error);
-    } else if (entries.length === 0) {
+        list.appendChild(error);
+        return;
+    }
+    if (entries.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'feature-empty';
         empty.textContent = 'No topic changes recorded yet.';
-        fragment.appendChild(empty);
-    } else {
-        for (const entry of entries) fragment.appendChild(renderEntry(entry));
+        list.appendChild(empty);
+        return;
     }
-    list.appendChild(fragment);
+    for (const entry of entries) list.appendChild(renderEntry(entry));
 }
 
 function renderLoading() {
@@ -191,9 +191,7 @@ function renderLoading() {
     const loading = document.createElement('div');
     loading.className = 'feature-empty';
     loading.textContent = 'Loading topic history…';
-    const fragment = document.createDocumentFragment();
-    fragment.appendChild(loading);
-    list.appendChild(fragment);
+    list.appendChild(loading);
 }
 
 function findEntry(entryId) {
@@ -230,23 +228,10 @@ async function refresh() {
     if (!activeChannel) return;
     loadError = null;
     renderLoading();
-    let result;
-    try {
-        result = await globalThis.PlexiAPI?.getChannelTopicHistory?.(
-            activeChannel.id,
-            READ_LIMIT,
-        );
-    } catch (err) {
-        // request() rejects on a transport failure (it only resolves {error}
-        // for an HTTP response). Without this catch the rejection escaped
-        // refresh() and the dialog stayed on the loading state with
-        // aria-busy="true" forever -- no error, no retry, and assistive tech
-        // never heard that the load had failed.
-        entries = [];
-        loadError = `Failed to load topic history: ${err?.message || 'Unknown error'}`;
-        render();
-        return;
-    }
+    const result = await globalThis.PlexiAPI?.getChannelTopicHistory?.(
+        activeChannel.id,
+        READ_LIMIT,
+    );
     if (result?.error) {
         entries = [];
         loadError =

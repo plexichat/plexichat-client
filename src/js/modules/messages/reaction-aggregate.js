@@ -24,9 +24,6 @@ export const REACTION_AGGREGATE_MAX = 256;
 /** @type {Map<string, {array: any[], signature: string}>} */
 const _reactionAggregateMemo = new Map();
 
-/** Diagnostics: how many times a reaction array was actually aggregated. */
-export const reactionAggregateComputes = { count: 0 };
-
 /**
  * Pure aggregation of one message's reactions into the render signature.
  * Kept separate from the memo so the computation can be tested in isolation.
@@ -48,22 +45,15 @@ export function aggregateReactionSignature(reactions) {
  */
 export function getReactionSignature(message) {
     const reactions = message?.reactions;
-    // Fast path: most rows in a channel carry no reactions, and their signature
-    // is always ''. Caching those used to cost a Map read, a recency
-    // delete/set and a write per row on every repaint, and let reaction-less
-    // rows evict the entries that actually save aggregation work.
-    if (!Array.isArray(reactions) || reactions.length === 0) return '';
-
     const key = String(message?.id ?? '');
     const cached = _reactionAggregateMemo.get(key);
-    if (cached && cached.array === reactions && cached.length === reactions.length) {
+    if (cached && cached.array === reactions && cached.length === (reactions?.length || 0)) {
         // Refresh recency on hit without changing the immutable cached value.
         _reactionAggregateMemo.delete(key);
         _reactionAggregateMemo.set(key, cached);
         return cached.signature;
     }
 
-    reactionAggregateComputes.count += 1;
     const signature = aggregateReactionSignature(reactions);
     const max = Number(REACTION_AGGREGATE_MAX) > 0 ? REACTION_AGGREGATE_MAX : 256;
     if (_reactionAggregateMemo.size >= max) {
@@ -72,7 +62,7 @@ export function getReactionSignature(message) {
     }
     _reactionAggregateMemo.set(key, {
         array: reactions,
-        length: reactions.length,
+        length: reactions?.length || 0,
         signature,
     });
     return signature;
@@ -99,5 +89,4 @@ export function reactionAggregateCacheSize() {
 /** Test/maintenance helper: drop every memoized reaction signature. */
 export function clearReactionAggregateCache() {
     _reactionAggregateMemo.clear();
-    reactionAggregateComputes.count = 0;
 }

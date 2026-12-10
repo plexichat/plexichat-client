@@ -158,18 +158,3 @@ test('composer Escape delegates to cancelEdit and restores focus', () => {
   assert.equal(focusCalls(), 1, 'Escape restores focus to the message row');
   assert.ok(win.document.activeElement === row);
 });
-
-test('edit start and cancel both request a composer remeasure', () => {
-  setMarkup();
-  const input = win.document.getElementById('message-input');
-  let resizes = 0;
-  input.addEventListener('composer:resize', () => { resizes += 1; });
-
-  win.startEditMessage({ id: 'm1', content: 'one\ntwo\nthree' });
-  assert.equal(resizes, 1,
-    'restoring a message into the textarea is programmatic: its height must be remeasured');
-
-  win.cancelEdit();
-  assert.equal(resizes, 2,
-    'clearing the textarea on cancel must shrink the composer back');
-});

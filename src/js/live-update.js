@@ -22,40 +22,31 @@ var LiveUpdate = window.LiveUpdate || (function () {
     // registered through `on()` can ever be emitted to.
     var listeners = Object.create(null);
 
-    // Listener lists are copy-on-write: on()/off() install a NEW array and
-    // never mutate the one an in-progress emit may be iterating. emit() can
-    // therefore walk the current array directly instead of cloning it on
-    // every dispatch (one array allocation + copy per gateway event that has
-    // listeners), while keeping exactly the snapshot semantics the clone
-    // provided: a handler added or removed mid-emit only affects the next
-    // emit, never the one already running. Registration is not a hot path
-    // (two call sites), dispatch is.
     function on(event, handler) {
         if (typeof handler !== 'function') return;
-        var hs = listeners[event];
-        listeners[event] = hs ? hs.concat(handler) : [handler];
+        (listeners[event] = listeners[event] || []).push(handler);
     }
 
     function off(event, handler) {
         var hs = listeners[event];
         if (!hs || typeof handler !== 'function') return;
-        var kept = [];
-        for (var i = 0; i < hs.length; i++) {
-            if (hs[i] !== handler) kept.push(hs[i]);
+        for (var i = hs.length - 1; i >= 0; i--) {
+            if (hs[i] === handler) hs.splice(i, 1);
         }
-        if (kept.length) listeners[event] = kept;
-        else delete listeners[event];
+        if (!hs.length) delete listeners[event];
     }
 
     function emit(event, data) {
         var hs = listeners[event];
         if (!hs || !hs.length) return;
-        // hs is a stable snapshot: on()/off() replace the bucket instead of
-        // mutating it, so iteration can neither skip neighbours nor drag in
-        // handlers registered during this emit.
-        for (var i = 0; i < hs.length; i++) {
+        // Snapshot the handler list: a handler may call on()/off() while an
+        // emit is in progress, and iterating the live array would then skip
+        // handlers (splice shifts indices) or drag newly added handlers into
+        // the current emit. A copy keeps the in-progress emit stable.
+        var snapshot = hs.slice();
+        for (var i = 0; i < snapshot.length; i++) {
             try {
-                hs[i](data);
+                snapshot[i](data);
             } catch (err) {
                 console.error('[LiveUpdate] handler for "' + event + '" threw:', err);
             }

@@ -26,25 +26,17 @@ const ID_KEYS = new Set(['id']);
 const UNSAFE_COPY_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 export function isIdKey(key) {
-  if (typeof key !== 'string' || key.length === 0) return false;
-  // Every id key ends in "id"/"ids" (snake) or "Id"/"Ids" (camel), so the
-  // last character alone rejects the bulk of gateway keys (content, author,
-  // timestamp, ...) before any endsWith scan runs.
-  const last = key.charCodeAt(key.length - 1);
-  if (last === 100 /* d */) {
-    return (
-      ID_KEYS.has(key) ||
+  return (
+    typeof key === 'string' &&
+    (ID_KEYS.has(key) ||
       key.endsWith('_id') ||
+      key.endsWith('_ids') ||
       // camelCase id keys, matching the server's is_id_field. Only the
       // capital-I forms, so plain words ending in "id"/"ids" (valid, grid)
       // still fall through.
-      key.endsWith('Id')
-    );
-  }
-  if (last === 115 /* s */) {
-    return key.endsWith('_ids') || key.endsWith('Ids');
-  }
-  return false;
+      key.endsWith('Id') ||
+      key.endsWith('Ids'))
+  );
 }
 
 /**
@@ -59,32 +51,24 @@ export function isIdKey(key) {
  * @returns {*} A normalized copy.
  */
 export function stringifySnowflakeIds(value) {
-  // Scalars are the leaves of every frame: return before the object branches
-  // so a leaf costs one comparison instead of a recursive call that
-  // immediately falls through.
-  if (value === null || typeof value !== 'object') return value;
   if (Array.isArray(value)) {
     return value.map((item) => stringifySnowflakeIds(item));
   }
-  const out = {};
-  // Object.keys allocates one flat key array; Object.entries additionally
-  // allocates a [key, value] pair per property and the value is re-read below
-  // anyway. Same own-enumerable order, fewer allocations per frame object.
-  for (const key of Object.keys(value)) {
-    if (UNSAFE_COPY_KEYS.has(key)) continue;
-    const item = value[key];
-    if (isIdKey(key)) {
-      if (Array.isArray(item)) {
-        out[key] = item.map((v) => (v == null ? v : String(v)));
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const [key, item] of Object.entries(value)) {
+      if (UNSAFE_COPY_KEYS.has(key)) continue;
+      if (isIdKey(key)) {
+        if (Array.isArray(item)) {
+          out[key] = item.map((v) => (v == null ? v : String(v)));
+        } else {
+          out[key] = item == null ? item : String(item);
+        }
       } else {
-        out[key] = item == null ? item : String(item);
+        out[key] = stringifySnowflakeIds(item);
       }
-      continue;
     }
-    // Only objects need the recursive copy; primitives are assigned as-is.
-    out[key] = item !== null && typeof item === 'object'
-      ? stringifySnowflakeIds(item)
-      : item;
+    return out;
   }
-  return out;
+  return value;
 }

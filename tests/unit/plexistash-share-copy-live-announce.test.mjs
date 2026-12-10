@@ -56,10 +56,7 @@ const { renderShareLink } = await import('../../src/js/suite/apps/plexistash/sha
 
 function reset() { toasts.length = 0; failCopy = false; }
 function copyButton(node) { return node.children.find((child) => child.tagName === 'BUTTON'); }
-// Flush the clipboard promise chain (microtasks) without advancing timers.
-const flush = async () => {
-    for (let i = 0; i < 10; i += 1) await Promise.resolve();
-};
+const tick = () => new Promise((resolve) => setTimeout(resolve, 30));
 
 test('the copy button is a persistent polite atomic announcement region', () => {
     reset();
@@ -70,12 +67,11 @@ test('the copy button is a persistent polite atomic announcement region', () => 
     assert.equal(button.type, 'button', 'the native button role is preserved');
 });
 
-test('the transient Copied label is announced on the persistent region', async (t) => {
-    t.mock.timers.enable({ apis: ['setTimeout'] });
+test('the transient Copied label is announced on the persistent region', async () => {
     reset();
     const button = copyButton(renderShareLink('https://x.test/s?token=t'));
     button.dispatch('click');
-    await flush();
+    await tick();
 
     assert.equal(button.textContent, 'Copied!', 'the status message is the confirmation');
     assert.equal(button.getAttribute('aria-live'), 'polite', 'still polite while the message is shown');
@@ -83,19 +79,18 @@ test('the transient Copied label is announced on the persistent region', async (
     assert.equal(toasts.length, 1, 'the outcome is also reported through the toast');
     assert.equal(toasts[0].type, 'success');
 
-    t.mock.timers.tick(1200);
+    await new Promise((resolve) => setTimeout(resolve, 1300));
     assert.equal(button.textContent, 'Copy link', 'the visual message is removed on the short timer');
     assert.equal(button.getAttribute('aria-live'), 'polite', 'the region persists after the message clears');
     assert.equal(button.getAttribute('aria-atomic'), 'true', 'the region keeps atomic semantics');
 });
 
-test('a failed copy leaves no stale success announcement', async (t) => {
-    t.mock.timers.enable({ apis: ['setTimeout'] });
+test('a failed copy leaves no stale success announcement', async () => {
     reset();
     failCopy = true;
     const button = copyButton(renderShareLink('https://x.test/s?token=t'));
     button.dispatch('click');
-    await flush();
+    await tick();
 
     assert.equal(button.textContent, 'Copy link', 'failure keeps the idle label');
     assert.equal(button.getAttribute('aria-live'), 'polite', 'the region is unchanged by failure');

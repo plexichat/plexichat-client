@@ -4,7 +4,7 @@
 // `.icon-btn.danger` rule existed anywhere in the cascade, so both icons
 // inherited the same --text-secondary ink and the destructive action looked
 // like a normal one. buttons.css now mirrors the context-menu / settings-nav
-// danger treatment: themed danger-hover ink at rest and an error tint on hover.
+// danger treatment: themed error ink at rest and an error tint on hover.
 //
 // Scalar CSS/markup assertions only -- no happy-dom DOM construction or diff.
 
@@ -37,14 +37,14 @@ function blockFor(source, selector) {
     throw new Error(`unbalanced block for ${selector}`);
 }
 
-test('the danger icon modifier paints the themed danger-hover ink', () => {
+test('the danger icon modifier paints the themed error ink', () => {
     const block = blockFor(buttons, '.icon-btn.danger');
-    assert.match(block, /color:\s*var\(--danger-hover\)\s*;/, '.icon-btn.danger must use --danger-hover ink');
+    assert.match(block, /color:\s*var\(--error\)\s*;/, '.icon-btn.danger must use --error ink');
 });
 
-test('danger icon hover keeps danger-hover ink instead of falling back to neutral', () => {
+test('danger icon hover keeps error ink instead of falling back to neutral', () => {
     const block = blockFor(buttons, '.icon-btn.danger:hover');
-    assert.match(block, /color:\s*var\(--danger-hover\)\s*;/, 'hover must not reset to --text-primary');
+    assert.match(block, /color:\s*var\(--error\)\s*;/, 'hover must not reset to --text-primary');
     assert.match(
         block,
         /background:\s*color-mix\(in srgb,\s*var\(--error\)[^;]*\)\s*;/,

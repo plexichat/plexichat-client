@@ -142,23 +142,9 @@ export function createCollab(ctx) {
     );
     if (typeof window.PlexiAPI !== "undefined" &&
         typeof window.PlexiAPI.updateArtifact === "function") {
-      let res;
-      try {
-        res = await window.PlexiAPI.updateArtifact(state.artifactId, {
-          payload: payload,
-        });
-      } catch (err) {
-        // A transport failure (offline, DNS, abort) rejects rather than
-        // returning {error}. Keep `dirty` set so the next autosave retries the
-        // board, and surface the failure instead of an unhandled rejection.
-        if (typeof window.showToast === "function") {
-          window.showToast(
-            "Whiteboard save failed: " + ((err && err.message) || "network error"),
-            "error",
-          );
-        }
-        return;
-      }
+      const res = await window.PlexiAPI.updateArtifact(state.artifactId, {
+        payload: payload,
+      });
       if (res && res.error) {
         if (typeof window.showToast === "function") {
           window.showToast(

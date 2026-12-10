@@ -16,7 +16,7 @@ const css = readFileSync(
     'utf8',
 );
 
-const AVATAR = '.member-item.is-offline .member-avatar';
+const AVATAR = '.member-item:has(.presence-dot.offline) .member-avatar';
 
 /** Declaration bodies of every `@media (forced-colors: active)` block. */
 function forcedColorsBlocks(source) {
@@ -83,14 +83,6 @@ test('forced-colors drops the parent filter and adds a non-colour offline cue', 
         'a dashed system-colour edge preserves the inactive cue by shape');
     assert.equal(/saturate\(|grayscale\(/.test(body), false,
         'no colour-based cue may remain in forced-colors');
-});
-
-test('the offline row state is a class, not a :has() descendant scan', () => {
-    const uncommented = css.replace(/\/\*[\s\S]*?\*\//g, '');
-    assert.equal(uncommented.includes(':has(.presence-dot.offline)'), false,
-        'members.css must key the offline recede on the .is-offline row class');
-    assert.match(css, /\.member-item\.is-offline \.member-name\s*\{[^}]*color:\s*var\(--text-muted\)\s*;/,
-        'the muted offline name follows the same row class');
 });
 
 test('sibling presence indicators keep their forced-colors system-colour mapping', () => {

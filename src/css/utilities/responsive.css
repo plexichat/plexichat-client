@@ -200,8 +200,8 @@ body.mobile-layout .content-header {
 /* Make the header actions touch-friendly on mobile */
 body.mobile-layout .content-header-actions .header-action-btn,
 body.mobile-layout .content-header-actions .icon-btn {
-    min-width: 44px;
-    min-height: 44px;
+    min-width: 40px;
+    min-height: 40px;
 }
 
 /* Ensure the message input is tall enough for touch on mobile */
@@ -212,8 +212,8 @@ body.mobile-layout #message-input {
 
 /* Make composer buttons touch-friendly */
 body.mobile-layout .composer .icon-btn {
-    min-width: 44px;
-    min-height: 44px;
+    min-width: 40px;
+    min-height: 40px;
     flex-shrink: 0;
 }
 

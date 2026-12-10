@@ -2,12 +2,6 @@
  * Relationship and presence event handlers
  */
 
-import {
-    clearPresenceExpiry,
-    schedulePresenceExpiry,
-} from '../../presence-expiry.js';
-import { setUserPanelStatus } from '../../ui/user-panel-status.js';
-
 // The local block list is a privacy boundary owned by the user, not by the
 // gateway. A RELATIONSHIP_ADD frame is server-controlled (it can be forged by
 // a compromised gateway or a buggy relay), so a `pending_incoming` event for
@@ -84,37 +78,11 @@ export function handleRelationshipRemove(data) {
 export function handlePresenceUpdate(data) {
     // Handle both string and number user_id comparisons
     const userId = String(data.user_id);
-    const expiresAt = Number(data.custom_status_expires_at) || 0;
     const presenceData = {
         status: data.status,
         custom_status: data.custom_status,
-        custom_emoji: data.custom_emoji,
-        custom_status_expires_at: expiresAt > 0 ? expiresAt : null
+        custom_emoji: data.custom_emoji
     };
-
-    // A custom status may expire while it is on screen. Schedule exactly one
-    // timer per user (a newer event replaces it) and clear the displayed
-    // status in place when it fires; an event without an expiry (including a
-    // cleared status) cancels any pending timer.
-    if (expiresAt > 0) {
-        schedulePresenceExpiry(userId, expiresAt, () => {
-            const rel = AppState.relationships.find(r => String(r.user_id) === userId);
-            handlePresenceUpdate({
-                user_id: data.user_id,
-                status: rel?.presence?.status || data.status,
-                custom_status: null,
-                custom_emoji: null
-            });
-            if (typeof window.renderFriendsList === 'function') {
-                window.renderFriendsList();
-            }
-            if (typeof renderMembersList === 'function' && AppState.currentServer?.id) {
-                renderMembersList(AppState.currentServer.id);
-            }
-        });
-    } else {
-        clearPresenceExpiry(userId);
-    }
 
     // Update in relationships array
     const rel = AppState.relationships.find(r => String(r.user_id) === userId);
@@ -124,7 +92,10 @@ export function handlePresenceUpdate(data) {
 
     // Update current user status display if it's our own presence
     if (userId === String(AppState.currentUser?.id)) {
-        setUserPanelStatus(formatStatusText(data.status, data.custom_status, data.custom_emoji));
+        const statusDisplay = document.getElementById('status-display');
+        if (statusDisplay) {
+            statusDisplay.textContent = formatStatusText(data.status, data.custom_status);
+        }
         // Update user panel presence dot. Presence is peer-controlled, so
         // whitelist it before it becomes a CSS class name.
         const userPanelDot = document.querySelector('#user-panel .presence-dot');
@@ -143,7 +114,7 @@ export function handlePresenceUpdate(data) {
     if (friendItem) {
         const statusEl = friendItem.querySelector('.friend-status');
         if (statusEl && !statusEl.textContent.includes('request')) {
-            statusEl.textContent = formatStatusText(data.status, data.custom_status, data.custom_emoji);
+            statusEl.textContent = formatStatusText(data.status, data.custom_status);
         }
         const presenceDot = friendItem.querySelector('.presence-dot');
         if (presenceDot) {
@@ -186,41 +157,6 @@ export function handlePresenceUpdate(data) {
 }
 
 /**
- * Refresh a member-row presence dot in place.
- *
- * The dot is painted as `role="img"` with an accessible name derived from the
- * allowlisted presence class, but the in-place presence paths used to rewrite
- * only `className`. The retained node then kept announcing its old name (e.g.
- * "Online" after the member went Away or Busy) until the whole row was
- * rebuilt. Keep the visual class and the announced name in one place so they
- * cannot drift again; both values derive from the same whitelisted token.
- * @param {Element|null} presenceDot
- * @param {unknown} status - Presence status (peer-controlled)
- */
-function syncMemberPresenceDot(presenceDot, status) {
-    if (!presenceDot) return;
-    const presence = normalizePresenceStatus(status);
-    presenceDot.className = `presence-dot ${presence}`;
-    // Keep the row-level offline class (members.css keys the avatar/name
-    // recede on it instead of `:has(.presence-dot.offline)`) in step with
-    // the dot, derived from the same whitelisted token. Guarded: some
-    // callers/tests hand us dot-like objects without closest().
-    const memberItem = typeof presenceDot.closest === 'function'
-        ? presenceDot.closest('.member-item')
-        : null;
-    if (memberItem && memberItem.classList) {
-        memberItem.classList.toggle('is-offline', presence === 'offline');
-    }
-    if (presenceDot.getAttribute('role') !== 'img') {
-        presenceDot.setAttribute('role', 'img');
-    }
-    const label = presenceDotLabel(presence);
-    if (presenceDot.getAttribute('aria-label') !== label) {
-        presenceDot.setAttribute('aria-label', label);
-    }
-}
-
-/**
  * Update member presence dot in place without re-rendering the entire list
  * @param {string|number} userId - User ID
  * @param {string} status - Presence status
@@ -228,38 +164,28 @@ function syncMemberPresenceDot(presenceDot, status) {
 export function updateMemberPresenceInPlace(userId, status) {
     const memberItem = document.querySelector(`.member-item[data-user-id="${escapeCssSelector(userId)}"]`);
     if (memberItem) {
-        syncMemberPresenceDot(memberItem.querySelector('.presence-dot'), status);
+        const presenceDot = memberItem.querySelector('.presence-dot');
+        if (presenceDot) {
+            presenceDot.className = `presence-dot ${safePresence(status)}`;
+        }
     }
 }
 
 /**
  * Format status text for display
- *
- * A custom status is a text + at most one emoji pair. The emoji is rendered
- * beside the text (and beside the presence label for an emoji-only status),
- * so every caller that shows a status line shows the same thing. Emoji come
- * from the server/peers: they are only ever interpolated as text, and a
- * non-string or blank value is ignored rather than stringified.
  * @param {string} status - Presence status
  * @param {string|null} customStatus - Custom status text
- * @param {string|null} customEmoji - Custom status emoji
  * @returns {string} Formatted status text
  */
-export function formatStatusText(status, customStatus = null, customEmoji = null) {
-    let label;
-    if (customStatus) {
-        label = customStatus;
-    } else {
-        switch (status) {
-            case 'online': label = 'Online'; break;
-            case 'idle': label = 'Away'; break;
-            case 'dnd': label = 'Busy'; break;
-            case 'invisible': label = 'Invisible'; break;
-            default: label = 'Offline';
-        }
+export function formatStatusText(status, customStatus = null) {
+    if (customStatus) return customStatus;
+    switch (status) {
+        case 'online': return 'Online';
+        case 'idle': return 'Away';
+        case 'dnd': return 'Busy';
+        case 'invisible': return 'Invisible';
+        default: return 'Offline';
     }
-    const emoji = typeof customEmoji === 'string' ? customEmoji.trim() : '';
-    return emoji ? `${emoji} ${label}` : label;
 }
 
 /**
@@ -292,11 +218,13 @@ export function updateFriendPresence(userId, status) {
     // Update member item presence dot
     const memberItem = document.querySelector(`.member-item[data-user-id="${escapeCssSelector(userId)}"]`);
     if (memberItem) {
-        syncMemberPresenceDot(memberItem.querySelector('.presence-dot'), status);
+        const presenceDot = memberItem.querySelector('.presence-dot');
+        if (presenceDot) {
+            presenceDot.className = `presence-dot ${safePresence(status)}`;
+        }
     }
 }
 
 // Import dependencies (external modules are exposed as window globals)
 import { safePresence } from '../lists/render-safety.js';
 import { setFriendPresenceDotAccessibleName } from '../lists/presence-dot-accessible-name.js';
-import { normalizePresenceStatus, presenceDotLabel } from '../../ui/member-render-safety.js';

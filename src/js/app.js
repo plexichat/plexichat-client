@@ -45,7 +45,6 @@ import './app/user-panel.js';
 import './app/composer-poll.js';
 import './app/attachments.js';
 import { setupComposerListeners } from './app/listeners-composer.js';
-import { installComposerLimit } from './app/composer-limit.js';
 import { setupShellListeners } from './app/listeners-shell.js';
 
 export function setupEventListeners() {
@@ -57,6 +56,5 @@ export function setupEventListeners() {
   console.log("Setting up event listeners...");
 
   setupComposerListeners();
-  installComposerLimit();
   setupShellListeners();
 }

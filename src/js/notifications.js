@@ -154,15 +154,6 @@ export function syncNotificationFeedOwner() {
         }
         active.clear();
     }
-    // The DOM still mirrors the dropped state: the bell chip keeps the
-    // previous account's unread total (and its aria-label) and the dropdown
-    // keeps the previous account's private rows until some later notification
-    // event happens to re-render them. Repaint both from the now-empty state.
-    // updateBadge()/renderNotifications() call this seam first, but the owner
-    // is already current here, so they return immediately instead of recursing.
-    NotificationManager._loadFailed = false;
-    try { NotificationManager.updateBadge(); } catch { /* badge unavailable */ }
-    try { NotificationManager.renderNotifications(); } catch { /* list unavailable */ }
     return owner;
 }
 window.syncNotificationFeedOwner = syncNotificationFeedOwner;
@@ -197,10 +188,6 @@ var NotificationManager = window.NotificationManager || {
     // to one and reset when the context is recreated; never persists across
     // contexts or accounts.
     _resumePromise: null,
-    // Newest cue requested while the context was suspended. A burst keeps only
-    // this one: scheduling every tone on the frozen timeline made the whole
-    // backlog fire together when autoplay policy finally let the context run.
-    _pendingTone: null,
 
     // Sound files (base64 or URLs)
     sounds: {
@@ -264,77 +251,48 @@ var NotificationManager = window.NotificationManager || {
         }
     },
 
-    _ensureAudioContext() {
-        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-        if (!AudioContextClass) return null;
-        if (!this._audioCtx || this._audioCtx.state === 'closed') {
-            this._audioCtx = new AudioContextClass();
-            // A new context starts a new resume cycle; never let a promise or
-            // a cue cached for the old (closed) context leak into this one.
-            this._resumePromise = null;
-            this._pendingTone = null;
-        }
-        return this._audioCtx;
-    },
-
-    _scheduleTone(ctx, frequency) {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        const now = ctx.currentTime;
-        osc.type = 'sine';
-        osc.frequency.value = frequency;
-        gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.exponentialRampToValueAtTime(0.5, now + 0.01);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
-        osc.connect(gain).connect(ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.2);
-    },
-
     _playTone(frequency) {
         try {
-            const ctx = this._ensureAudioContext();
-            if (!ctx) return;
-            if (ctx.state !== 'suspended') {
-                this._scheduleTone(ctx, frequency);
-                return;
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContextClass) return;
+            if (!this._audioCtx || this._audioCtx.state === 'closed') {
+                this._audioCtx = new AudioContextClass();
+                // A new context starts a new resume cycle; never let a promise
+                // cached for the old (closed) context leak into this one.
+                this._resumePromise = null;
             }
-            // Autoplay policy keeps the context suspended until a user
-            // gesture, and currentTime is frozen meanwhile. Scheduling here
-            // would stack every tone of a burst at the same instant, so keep
-            // only the newest cue and play it once the context actually runs.
-            this._pendingTone = frequency;
-            if (this._resumePromise) return;
-            let resume;
-            try {
-                resume = ctx.resume();
-            } catch {
-                resume = null;
-            }
-            if (!resume || typeof resume.then !== 'function') {
-                // Legacy implementations return nothing: schedule best-effort
-                // rather than dropping the cue.
-                this._pendingTone = null;
-                this._scheduleTone(ctx, frequency);
-                return;
-            }
-            // resume() is async: state stays 'suspended' until it settles, so
-            // a burst of notifications would otherwise queue one resume per
-            // tone. Coalesce the whole burst behind a single in-flight promise
-            // and release it on settle (or on context recreation above), so it
-            // stays bounded at one promise and cannot leak across contexts.
-            const settled = resume
-                .then(() => {
-                    const pending = this._pendingTone;
-                    this._pendingTone = null;
-                    if (this.soundEnabled && pending !== null
-                        && this._audioCtx === ctx && ctx.state === 'running') {
-                        this._scheduleTone(ctx, pending);
+            const ctx = this._audioCtx;
+            if (ctx.state === 'suspended') {
+                // resume() is async: state stays 'suspended' until it settles,
+                // so a burst of notifications would otherwise queue one resume
+                // per tone. Coalesce the whole burst behind a single in-flight
+                // promise. The cache is released on settle (and on context
+                // recreation above), so it stays bounded at one promise and
+                // cannot leak across contexts/accounts.
+                if (!this._resumePromise) {
+                    let resume;
+                    try {
+                        resume = ctx.resume();
+                    } catch {
+                        resume = null;
                     }
-                })
-                .catch(() => {})
-                .finally(() => { this._resumePromise = null; });
-            this._resumePromise = settled;
+                    const settled = (resume && typeof resume.then === 'function' ? resume : Promise.resolve())
+                        .catch(() => {})
+                        .finally(() => { this._resumePromise = null; });
+                    this._resumePromise = settled;
+                }
+            }
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            const now = ctx.currentTime;
+            osc.type = 'sine';
+            osc.frequency.value = frequency;
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.exponentialRampToValueAtTime(0.5, now + 0.01);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+            osc.connect(gain).connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.2);
         } catch (e) {
             console.warn('Failed to play notification tone:', e);
         }
@@ -705,28 +663,6 @@ var NotificationManager = window.NotificationManager || {
                 };
                 item.addEventListener('click', open);
                 item.addEventListener('keydown', (e) => {
-                    // The bell advertises a menu-like popup (aria-haspopup),
-                    // so rows answer the standard menu keys too: arrows step
-                    // between rows and Home/End jump to the edges. Without
-                    // this, reaching a later notification meant tabbing
-                    // through every row in between. Clamp at the edges
-                    // instead of wrapping: the feed can hold 30 rows in a
-                    // scroll viewport, so wrapping would jump focus across
-                    // the whole list.
-                    if (e.key === 'ArrowDown' || e.key === 'ArrowUp'
-                        || e.key === 'Home' || e.key === 'End') {
-                        e.preventDefault();
-                        const items = Array.from(list.querySelectorAll('.notification-item'));
-                        const index = items.indexOf(item);
-                        if (index < 0) return;
-                        let next;
-                        if (e.key === 'ArrowDown') next = Math.min(items.length - 1, index + 1);
-                        else if (e.key === 'ArrowUp') next = Math.max(0, index - 1);
-                        else if (e.key === 'Home') next = 0;
-                        else next = items.length - 1;
-                        if (next !== index) items[next].focus();
-                        return;
-                    }
                     if (e.key !== 'Enter' && e.key !== ' ') return;
                     e.preventDefault();
                     open();

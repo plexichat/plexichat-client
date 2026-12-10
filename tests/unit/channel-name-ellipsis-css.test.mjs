@@ -34,7 +34,7 @@ function ruleFor(css, selector) {
 }
 
 test('channel name span truncates with an ellipsis instead of overflowing', () => {
-    const block = ruleFor(source, '.channel-item > span:not(.unread-count-badge):not(.channel-muted-badge)');
+    const block = ruleFor(source, '.channel-item > span:not(.unread-count-badge)');
     assert.match(block, /flex:\s*1\s*;/);
     assert.match(block, /min-width:\s*0\s*;/);
     assert.match(block, /white-space:\s*nowrap\s*;/);

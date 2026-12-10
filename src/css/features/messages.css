@@ -408,11 +408,8 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
   padding-bottom: 1px;
 }
 
-/* Give the last row of a group room before the next author. The
-   `message-compact-group-last` class is stamped by the message renderers
-   (message-grouping.js) instead of a :not(:has(+ ...)) lookup, which
-   re-scanned siblings on every style recalculation in the hot list. */
-.message-compact-group-last {
+/* Give the last row of a group room before the next author */
+.message-compact:not(:has(+ .message-compact)) {
   padding-bottom: 10px;
   margin-bottom: 2px;
 }
@@ -467,16 +464,9 @@ body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-t
   opacity: 1 !important;
 }
 
-/* Compact mode trims the padding around the smaller 32px avatar column.
-   Grouped continuation rows already collapse to 1-10px through the
-   .message-compact rules above, and system notes keep their 1px rhythm; a
-   bare `body.compact-mode .message` rule outranks both at (0,2,1) and
-   re-inflated them back to the 6px base, so the density toggle only ever
-   shrank the avatar. Scope it to full author rows and make it actually
-   tighter than the base padding. */
-body.compact-mode .message:not(.message-compact, .message-system) {
-  padding-top: var(--space-3xs);
-  padding-bottom: var(--space-3xs);
+body.compact-mode .message {
+  padding-top: 6px;
+  padding-bottom: 6px;
 }
 
 body.compact-mode .message-avatar,
@@ -491,22 +481,11 @@ body.compact-mode .message-avatar {
   min-height: 32px;
 }
 
-/* ==================== Scroll to Bottom Button ====================
-   Anchored to the message pane, not the viewport. The control is appended
-   inside .messages-container (the scrollport), which already ends where the
-   composer begins and sits between the sidebars. `position: fixed` with a
-   magic 100px/40px offset ignored all of that: it floated over the composer
-   as soon as the input grew (multi-line draft, reply/edit indicator) and on
-   mobile it landed on top of the composer above the bottom nav, and it
-   painted over the members sidebar when that was open. Sticky keeps it
-   pinned above the composer while scrolling, inside the pane, at every
-   width, without measuring anything. */
+/* ==================== Scroll to Bottom Button ==================== */
 .scroll-to-bottom-btn {
-  position: sticky;
-  bottom: var(--space-md);
-  width: max-content;
-  margin-left: auto;
-  margin-right: var(--space-md);
+  position: fixed;
+  bottom: 100px;
+  right: 40px;
   background: var(--bg-secondary);
   color: var(--text-primary);
   border: 1px solid var(--border);
@@ -663,12 +642,6 @@ body.compact-mode .message-avatar {
 
 
 .reply-preview {
-  /* Flex child of .message-reply-ref beside the fixed-size .reply-icon.
-     `white-space: nowrap` makes its automatic minimum size the whole
-     unbroken excerpt, so without `min-width: 0` the ellipsis below was a
-     dead declaration and a long quoted body overflowed the message column
-     (same treatment as .reply-author). */
-  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -698,14 +671,6 @@ body.compact-mode .message-avatar {
 .message-text p { margin: 0 0 6px; }
 .message-text p:last-child { margin-bottom: 0; }
 .message-text ul, .message-text ol { margin: 4px 0; padding-left: 22px; }
-
-/* base/reset.css clears the UA markers for every list (the app's nav lists
-   draw their own affordances), but markdown lists are content: without these
-   rules a rendered `- item` / `1. item` loses its bullet or number in every
-   theme and an ordered list reads as a run of paragraphs. Restore the native
-   marker per list type, scoped to message text. */
-.message-text ul { list-style: disc; }
-.message-text ol { list-style: decimal; }
 .message-text li { margin: 2px 0; }
 
 .message-text blockquote {
@@ -1309,14 +1274,14 @@ body.compact-mode .message-avatar {
   background: var(--bg-hover);
 }
 
-/* The shared `.poll-option-results, .poll-option-choice, .poll-option-button`
-   block below re-declares display/padding/border/background/border-radius
-   for this row at the same specificity, so those five declarations were
-   dead in this first block; only the layout/ink this block uniquely owns
-   remains. */
 .poll-option-choice {
+  display: flex;
   align-items: center;
   gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  border-radius: var(--radius-sm);
   color: var(--text-primary);
 }
 
@@ -1325,8 +1290,13 @@ body.compact-mode .message-avatar {
 }
 
 .poll-option-results {
+  display: flex;
   flex-direction: column;
   gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  border-radius: var(--radius-sm);
 }
 
 .message-poll {
@@ -1339,17 +1309,11 @@ body.compact-mode .message-avatar {
   box-shadow: 0 4px 15px rgb(0, 0, 0, 0.15);
 }
 
-/* Poll question and option labels are user-controlled text. A single
-   unbroken token (URL, hash, base64) kept its min-content width: in the flex
-   `.poll-option-header` it widened `.message-poll` past the message column
-   and was unreachable at ~320px (WCAG 1.4.10). Let the text shrink and break
-   long tokens; word-spaced text is laid out exactly as before. */
 .poll-question {
   font-weight: 600;
   font-size: var(--text-base);
   margin-bottom: 6px;
   color: var(--text-primary);
-  overflow-wrap: anywhere;
 }
 
 .poll-meta {
@@ -1408,7 +1372,6 @@ body.compact-mode .message-avatar {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
   margin-bottom: 8px;
   position: relative;
   z-index: 2;
@@ -1417,15 +1380,12 @@ body.compact-mode .message-avatar {
 .poll-option-text {
   font-size: var(--text-sm);
   font-weight: 500;
-  min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 .poll-option-count {
   font-size: var(--text-xs);
   color: var(--text-muted);
   font-weight: 600;
-  flex: 0 0 auto;
 }
 
 .poll-bar {
@@ -1444,9 +1404,14 @@ body.compact-mode .message-avatar {
   transition: width 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.poll-option-results.poll-option-selected {
+.poll-option-results.poll-option-selected,
+.poll-option-choice.selected,
+.poll-option-button.selected {
   border-color: var(--accent);
   background: var(--surface-selected) !important;
+}
+
+.poll-option-results.poll-option-selected {
   border-left-width: 4px;
 }
 
@@ -1726,23 +1691,6 @@ body.compact-mode .message-avatar {
   display: flex;
   align-items: center;
   gap: 8px;
-
-  /* The row sits in the chat column, so it must be allowed to shrink to the
-     column width instead of growing to its longest unbroken typist name. */
-  min-width: 0;
-}
-
-/* The typist label is server-supplied and can be one long unbroken token
-   (32-char handle, federated id, wide-script name). As a flex item it would
-   otherwise default to `min-width: auto` and refuse to shrink below that
-   token, pushing the row past the chat column on narrow/mobile panes. Keep it
-   on one line and ellipsize it; the full names remain in the polite live
-   region, which is what assistive tech announces. */
-.typing-indicator > span:last-child {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* The typing renderer emits the `.typing-dots` wrapper with three bare spans
@@ -1764,20 +1712,6 @@ body.compact-mode .message-avatar {
   border-radius: 50%;
   display: inline-block;
   animation: typingBounce 1.4s infinite ease-in-out both;
-}
-
-/* Without an offset every dot runs the same loop on the same clock, so the
-   trio pulses in unison and reads as one blinking blob rather than a typing
-   wave. The canonical `.pcx-dots` group (utilities/animations.css) already
-   staggers its second and third dots; mirror those offsets here. The delay
-   only shifts each dot's timeline -- geometry, keyframes and the
-   reduced-motion cancel are untouched. */
-.typing-dots span:nth-child(2) {
-  animation-delay: 0.18s;
-}
-
-.typing-dots span:nth-child(3) {
-  animation-delay: 0.36s;
 }
 
 @keyframes typingBounce {
@@ -1917,20 +1851,15 @@ body.compact-mode .message-avatar {
   border-color: var(--border);
 }
 
-/* White on the dark-theme --success/--danger fills sits at ~2.15:1 /
-   ~3.43:1 (sunset included) -- below AA for the bot-button labels. Use the
-   theme-aware page ink instead, as .btn-success / .btn-accept do: near-black
-   on the dark semantic fills and near-white on the light theme's darkened
-   fills, clearing AA in both directions. */
 .interaction-button.style-3 {
   background: var(--success);
-  color: var(--bg-primary);
+  color: white;
   border-color: var(--success);
 }
 
 .interaction-button.style-4 {
   background: var(--danger);
-  color: var(--bg-primary);
+  color: white;
   border-color: var(--danger);
 }
 
@@ -2310,26 +2239,20 @@ body.compact-mode .message-avatar {
   position: relative;
 }
 
-/* The two rules flanking the label are the divider's only visual cue. They
-   painted the raw --accent *fill* at half opacity: on the light theme's white
-   pane that composites to ~1.4:1, i.e. the divider is invisible. --accent-ink
-   is the declared accent-as-ink counterpart (dark themes alias it to --accent,
-   light deepens it), and 0.7 keeps the hairline subtle while clearing the 3:1
-   non-text contrast floor on --bg-secondary in every theme. */
 .last-read-divider::before {
   content: '';
   flex: 1;
   height: 1px;
-  background: var(--accent-ink);
-  opacity: 0.7;
+  background: var(--accent);
+  opacity: 0.5;
 }
 
 .last-read-divider::after {
   content: '';
   flex: 1;
   height: 1px;
-  background: var(--accent-ink);
-  opacity: 0.7;
+  background: var(--accent);
+  opacity: 0.5;
 }
 
 .last-read-label {
@@ -2583,14 +2506,7 @@ body.compact-mode .message-avatar {
   justify-content: center;
   border-radius: var(--radius-sm);
   background: var(--bg-secondary);
-
-  /* Accent as *ink*, not as a fill: the 32px music-note glyph is a small icon
-     on the --bg-secondary tile, and raw --accent sits at ~1.9:1 on that near-
-     white surface in the light theme (below the 3:1 WCAG 1.4.11 floor for
-     graphics) - the file-type icon was effectively invisible. --accent-ink is
-     deepened in the light theme to clear it, and aliases --accent in every
-     dark theme, so only the unreadable light-theme case changes. */
-  color: var(--accent-ink);
+  color: var(--accent);
 }
 
 /* Discord-style embed descriptions are escaped verbatim into a plain

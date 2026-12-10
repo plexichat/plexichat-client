@@ -368,17 +368,6 @@ export default defineConfig({
             return 'suite-utils';
           }
 
-          // ui/tooltip.js is imported synchronously by both the chat shell and
-          // the settings page, but the artifact editors also use it. Left
-          // unassigned it is absorbed into the lazy `artifact-adapters` chunk,
-          // so settings.html ends up preloading the entire artifact editor,
-          // PlexiSuite launcher and CodeMirror graph for a page that never
-          // opens any of them. Pin it to its own tiny chunk so that graph
-          // stays lazy.
-          if (normalizedId.endsWith('/src/js/ui/tooltip.js')) {
-            return 'ui-shared';
-          }
-
           // The Suite launcher is statically imported by both the app and
           // suite entries (and its refresh hook is reached from the Stash
           // uploader). As one chunk its local graph outgrew the 500 kB

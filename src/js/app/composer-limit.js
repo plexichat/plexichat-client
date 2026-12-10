@@ -200,12 +200,7 @@ export function installComposerLimit(options = {}) {
   input.addEventListener('composer:resize', sync);
   for (const type of ['paste', 'cut', 'drop']) {
     input.addEventListener(type, () => {
-      // Resolve the timer through the window bridge: a bare `setTimeout`
-      // guard is invisible to the global-guard ratchet and silently skips
-      // the refresh when no bridge assigns it.
-      if (typeof window !== 'undefined' && typeof window.setTimeout === 'function') {
-        window.setTimeout(sync, 0);
-      }
+      if (typeof setTimeout === 'function') setTimeout(sync, 0);
     });
   }
 

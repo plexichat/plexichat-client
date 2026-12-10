@@ -13,6 +13,7 @@ _hideRecordingIndicator() {
 
     _setParticipantSpeaking(el, speaking) {
         if (!el) return;
+        el.classList.toggle('speaking', speaking);
         // The speaking cue is painted on the avatar with CSS and the level
         // meter is aria-hidden, so assistive tech had no discrete way to tell
         // who was talking. Mirror the flag onto the row's accessible name.
@@ -20,19 +21,7 @@ _hideRecordingIndicator() {
         // times a second, so an announcement per frame would flood the reader.
         const label = el.getAttribute('aria-label') || '';
         const base = label.replace(/, speaking$/, '') || 'Participant';
-        const nextLabel = speaking ? `${base}, speaking` : base;
-        // Speaking frames are relayed at frame rate and the local mic tick
-        // calls this every 200 ms, but the painted cue only changes on an
-        // edge. Skip the class/attribute writes when the row already shows
-        // this state; the memo lives on the element, so a rebuilt row starts
-        // fresh, and the live class/label are checked too so an external
-        // clear cannot be masked by a stale memo.
-        if (el._voiceSpeakingApplied === speaking &&
-            el.classList.contains('speaking') === speaking &&
-            label === nextLabel) return;
-        el._voiceSpeakingApplied = speaking;
-        el.classList.toggle('speaking', speaking);
-        el.setAttribute('aria-label', nextLabel);
+        el.setAttribute('aria-label', speaking ? `${base}, speaking` : base);
     },
 
 _showRecordingConsentModal() {

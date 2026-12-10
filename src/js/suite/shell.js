@@ -128,11 +128,6 @@ function syncRailActiveState() {
         lastAnnouncedAppId = activeAppId;
         suiteStatus(activeAppId ? `${label} is open` : 'Suite home is open');
     }
-
-    // The stage scrim is a transient navigation affordance with no other
-    // completion signal. Leaving it mounted after the route sync covered the
-    // suite (and its header controls) for the rest of the session.
-    setStageLoading(document.getElementById('suite-stage'), false);
 }
 
 // history.pushState does not fire hashchange/popstate, but the launcher uses
@@ -719,10 +714,8 @@ function wireContextRestoreEditor() {
             if (next.serverId) params.set('server', next.serverId);
             if (next.channelId) params.set('channel', next.channelId);
             history.replaceState(null, '', `#${params.toString()}`);
-            // Show the scrim before the navigation it covers: the route sync
-            // below is what clears it again.
-            setStageLoading(document.getElementById('suite-stage'), true, { label: 'Restoring chat context' });
             window.dispatchEvent(new Event('suitenavigate'));
+            setStageLoading(document.getElementById('suite-stage'), true, { label: 'Restoring chat context' });
             suiteStatus(`Chat context set to ${formatContextEdit(next) || 'your last chat'}`);
             form.remove();
             chip.classList.remove('hidden');

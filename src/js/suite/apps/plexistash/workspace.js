@@ -612,23 +612,6 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
     }
 
     async function renderShareBody(body, ids) {
-        // Rebuilding the panel body detaches whatever held focus inside it
-        // (a Revoke button after a revoke, Grant access after a grant, or
-        // the search field when another row was operated) and dumps focus
-        // on <body>. Snapshot its kind/slot before the rebuild and restore
-        // it onto the rebuilt successor below; focus outside the body
-        // (e.g. the close button on first open) is left untouched.
-        const focusBefore = (() => {
-            const active = document.activeElement;
-            if (!active || !body.contains(active)) return null;
-            if (active.id === ids.search) return { kind: 'search' };
-            if (active.classList?.contains('plexistash-share-perms')) return { kind: 'perms' };
-            const revokes = body.querySelectorAll('.plexistash-share-list .plexistash-share button');
-            const slot = Array.prototype.indexOf.call(revokes, active);
-            if (slot >= 0) return { kind: 'revoke', slot };
-            if (active.closest?.('.plexistash-share-searchrow')) return { kind: 'search' };
-            return null;
-        })();
         body.innerHTML = '';
 
         // ---- "Shared with" section ----------------------------------------
@@ -964,27 +947,6 @@ if (event.key === 'Enter' || event.key === ' ') {
 
         body.appendChild(addSection);
 
-        function restoreShareFocus() {
-            if (!focusBefore) return;
-            // If the user deliberately moved focus somewhere still alive in
-            // the dialog while grants loaded, do not steal it back.
-            const activeNow = document.activeElement;
-            if (activeNow && activeNow !== document.body && body.contains(activeNow)) return;
-            if (focusBefore.kind === 'revoke') {
-                const btns = body.querySelectorAll('.plexistash-share-list .plexistash-share button');
-                const btn = btns[btns.length
-                    ? Math.min(Math.max(focusBefore.slot, 0), btns.length - 1)
-                    : -1];
-                (btn || searchInput).focus?.();
-            } else if (focusBefore.kind === 'perms') {
-                perms.focus?.();
-            } else {
-                // Search field itself, or Grant access (whose picker is
-                // cleared by the rebuild): land on the new search field.
-                searchInput.focus?.();
-            }
-        }
-
         // ---- Load current grants ------------------------------------------
         const result = await getStashItem(state.itemId);
         sharedStatus.remove();
@@ -996,7 +958,6 @@ if (event.key === 'Enter' || event.key === ' ') {
             none.className = 'plexistash-panel-note';
             none.textContent = 'Not shared with anyone yet.';
             sharedSection.appendChild(none);
-            restoreShareFocus();
             return;
         }
         const list = document.createElement('ul');
@@ -1049,7 +1010,6 @@ if (event.key === 'Enter' || event.key === ' ') {
             list.appendChild(entry);
         });
         sharedSection.appendChild(list);
-        restoreShareFocus();
     }
 
     // ---- Bootstrap --------------------------------------------------------

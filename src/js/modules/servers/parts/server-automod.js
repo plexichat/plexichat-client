@@ -38,31 +38,9 @@ function prefersReducedMotion() {
 
 let currentEditingRuleId = null;
 
-/**
- * Monotonic claim counter for the shared AutoMod tab. The server-settings
- * modal and its #automod-rules-list are reused across server and account
- * switches, so a slow response for a server the user already left could
- * otherwise paint that abandoned server's rules over the newly selected
- * server's tab (or cache them in AppState). Capture the request's server /
- * account context and only paint when this is still the newest request for
- * the server the modal shows.
- */
-let automodSettingsLoadGeneration = 0;
-
 async function loadServerAutomod(serverId) {
     const rulesList = document.getElementById('automod-rules-list');
     if (!rulesList) return;
-
-    const accountId = String(globalThis.AppState?.currentUser?.id ?? '');
-    const contextServerId = String(serverId ?? '');
-    const generation = (automodSettingsLoadGeneration += 1);
-    const modalServerId = () =>
-        String(document.getElementById('server-settings-modal')?.dataset?.serverId ?? '');
-    const isCurrent = () =>
-        generation === automodSettingsLoadGeneration
-        && accountId === String(globalThis.AppState?.currentUser?.id ?? '')
-        // Direct callers outside the modal have no view context to compare.
-        && (modalServerId() === '' || contextServerId === modalServerId());
 
     showElementLoading(rulesList, 'Loading rules...');
     resetAutomodEditor();
@@ -70,18 +48,15 @@ async function loadServerAutomod(serverId) {
     // Ensure roles are loaded for the selector
     if (!AppState.roles || !AppState.roles[serverId]) {
         const rolesResult = await PlexiAPI.getRoles(serverId);
-        if (!isCurrent()) return;
         if (!rolesResult.error) {
             AppState.roles = AppState.roles || {};
             AppState.roles[serverId] = rolesResult;
         }
     }
 
-    if (!isCurrent()) return;
     populateAutomodRoleSelector(serverId);
 
     const result = await PlexiAPI.getServerAutomodRules(serverId);
-    if (!isCurrent()) return;
     if (result.error) {
         rulesList.innerHTML = '<div class="error automod-rules-error" role="alert"><p>Failed to load automod rules</p><button type="button" class="btn btn-secondary automod-rules-retry" aria-label="Retry loading automod rules">Retry</button></div>';
         rulesList.querySelector('.automod-rules-retry')?.addEventListener('click', () => { void loadServerAutomod(serverId); });
@@ -342,13 +317,7 @@ async function editAutomodRule(serverId, ruleId) {
     
     const rule = result.find(r => String(r.id) === String(ruleId));
     if (!rule) return;
-
-    // Populate from the editor's defaults. Editing used to paint the rule on
-    // top of the previous one's state: hidden type-specific fields survived
-    // and resurfaced when the rule type changed, and an inline error flagged
-    // by a failed save stayed on a control that now held a valid value
-    // (programmatic value assignment fires no input/change event to clear it).
-    resetAutomodEditor();
+    
     currentEditingRuleId = ruleId;
     document.getElementById('automod-editor-title').textContent = 'Edit Rule: ' + rule.name;
     document.getElementById('automod-rule-name').value = rule.name;
@@ -449,11 +418,6 @@ async function editAutomodRule(serverId, ruleId) {
 }
 
 async function saveAutomodRule(serverId) {
-    const saveBtn = document.getElementById('save-automod-rule-btn');
-    // Mirror the Overview / Channels / Role guards: a double click (or a
-    // programmatic dispatch while disabled) must not start a second write
-    // that could create a duplicate rule, or settle last over newer values.
-    if (saveBtn?.disabled) return;
     // Keep the inline errors local to this save cycle so a stale message or
     // invalid flag cannot survive an editor reset or an account switch (cloud
     // settings are reloaded per account and the editor is rebuilt per modal
@@ -682,35 +646,18 @@ async function saveAutomodRule(serverId) {
         check_all: document.getElementById('automod-rule-check-all').checked
     };
     
-    // Disable synchronously before the first await so a re-entrant call
-    // sees the guard; release in finally on success, refusal and failure.
-    if (saveBtn?.disabled) return;
-    if (saveBtn) {
-        saveBtn.disabled = true;
-        saveBtn.setAttribute('aria-busy', 'true');
+    let result;
+    if (currentEditingRuleId) {
+        result = await PlexiAPI.updateAutomodRule(serverId, currentEditingRuleId, data);
+    } else {
+        result = await PlexiAPI.createAutomodRule(serverId, data);
     }
-    try {
-        let result;
-        if (currentEditingRuleId) {
-            result = await PlexiAPI.updateAutomodRule(serverId, currentEditingRuleId, data);
-        } else {
-            result = await PlexiAPI.createAutomodRule(serverId, data);
-        }
-
-        if (result.error) {
-            window.showToast('Failed to save rule: ' + result.error.message, 'error');
-        } else {
-            window.showToast('Automod rule saved!', 'success');
-            loadServerAutomod(serverId);
-        }
-    } catch (err) {
-        const reason = typeof err?.message === 'string' ? err.message.trim() : '';
-        window.showToast('Failed to save rule: ' + (reason || 'request failed'), 'error');
-    } finally {
-        if (saveBtn) {
-            saveBtn.disabled = false;
-            saveBtn.removeAttribute('aria-busy');
-        }
+    
+    if (result.error) {
+        window.showToast('Failed to save rule: ' + result.error.message, 'error');
+    } else {
+        window.showToast('Automod rule saved!', 'success');
+        loadServerAutomod(serverId);
     }
 }
 

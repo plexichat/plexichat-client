@@ -145,20 +145,6 @@
     box-shadow: inset 2px 0 0 var(--accent);
 }
 
-/* Windows High Contrast / `forced-colors: active`: the keyboard-active row is
-   marked by an author background plus the inset box-shadow above. forced-colors
-   collapses author backgrounds to Canvas and strips box-shadows, so the active
-   row became visually identical to every other row. Draw a system-colour
-   outline as the shape cue instead: it is layout-neutral, survives
-   forced-colors and leaves the normal-theme rules untouched. */
-@media (forced-colors: active) {
-    .pcx-palette-item.is-active,
-    .pcx-palette-item[aria-selected='true'] {
-        outline: 2px solid Highlight;
-        outline-offset: -2px;
-    }
-}
-
 .pcx-palette-item-label {
     flex: 1;
     min-width: 0;
@@ -293,17 +279,6 @@
 .pcx-command-option.is-active,
 .pcx-command-option[aria-selected='true'] {
     box-shadow: inset 2px 0 0 currentcolor;
-}
-
-/* Same forced-colors gap as the shared palette row: the active-option bar is a
-   box-shadow, which high-contrast mode removes, and the shared --bg-hover fill
-   collapses to Canvas. Redraw the active option with a system-colour outline. */
-@media (forced-colors: active) {
-    .pcx-command-option.is-active,
-    .pcx-command-option[aria-selected='true'] {
-        outline: 2px solid Highlight;
-        outline-offset: -2px;
-    }
 }
 
 .pcx-command-option[aria-disabled='true'] {

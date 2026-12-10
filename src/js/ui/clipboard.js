@@ -20,35 +20,19 @@ function copyViaExecCommand(value) {
     ) {
         return false;
     }
-    // `select()` moves focus into the temporary textarea, and removing it then
-    // drops focus to <body>: the keyboard user loses their place in the menu or
-    // button that invoked the copy. Remember the focused element so it can be
-    // restored however the copy ends.
-    const previousFocus = document.activeElement;
-    let textarea = null;
     try {
-        textarea = document.createElement('textarea');
+        const textarea = document.createElement('textarea');
         textarea.value = value;
         textarea.setAttribute('readonly', '');
         textarea.style.position = 'fixed';
         textarea.style.opacity = '0';
         document.body.appendChild(textarea);
         textarea.select();
-        return document.execCommand('copy') === true;
+        const copied = document.execCommand('copy');
+        textarea.remove();
+        return copied === true;
     } catch {
         return false;
-    } finally {
-        // A throwing execCommand used to skip the removal, leaving an
-        // invisible, focused textarea at the end of <body> that swallowed the
-        // user's next keystrokes. Always tear it down.
-        if (textarea) textarea.remove();
-        if (
-            previousFocus
-            && typeof previousFocus.focus === 'function'
-            && document.contains(previousFocus)
-        ) {
-            previousFocus.focus();
-        }
     }
 }
 

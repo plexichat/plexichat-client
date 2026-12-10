@@ -257,15 +257,8 @@ body.theme-next .messages-list {
     gap: 0;
 }
 
-/* Row padding belongs to features/messages.css: the base `.message` rule
-   already supplies the same 6px/20px geometry (--space-2xs is 6px and
-   --message-padding-* are 20px in base/variables.css). Re-declaring it here
-   at (0,2,1) outranked every `.message-compact` grouping rule (0,2,0) because
-   this theme layer is imported later, so continuation rows were spaced
-   exactly like full rows. Keep only the theme's row transition and
-   containment; `margin: 0` stays so the virtual list measures exact
-   offsetHeights. */
 body.theme-next .message {
+    padding: var(--space-2xs) var(--message-padding-right) var(--space-2xs) var(--message-padding-left);
     margin: 0;
     transition: background var(--dur-fast) var(--ease-out);
 
@@ -294,15 +287,9 @@ body.theme-next .message .message-author {
     color: var(--text-primary);
 }
 
-/* Size is owned by the shared message column in features/messages.css
-   (38px, also used by .message-gutter-compact and the loading skeleton).
-   The old width/height: 36px here could not actually shrink the width - the
-   base min-width: 38px still won - so the avatar rendered 38x36 (32x36 in
-   compact mode): a non-square squircle that also shifted 2px when the 38px
-   skeleton was replaced by real rows. Keep only the Next surface treatment;
-   the base column supplies width/min/max/height and compact mode overrides
-   all four together. */
 body.theme-next .message-avatar {
+    width: 36px;
+    height: 36px;
     border-radius: var(--sq-sm);
     corner-shape: var(--corner-smoothing);
     box-shadow: inset 0 0 0 1px rgb(255, 255, 255, 0.06);
@@ -538,20 +525,13 @@ body.theme-next ::-webkit-scrollbar-track {
     background: transparent;
 }
 
-/* The track is transparent, so the thumb is read against whatever surface
-   scrolls underneath it. --bg-hover is a state tint, not an ink: it sits at
-   1.08:1 on --bg-primary in midnight/abyss, 1.24:1 in dark and 1.40:1 in the
-   light theme (oklch 86% on a 97% page), far below WCAG 2.2 SC 1.4.11's 3:1
-   for a UI component -- the bar was effectively invisible. --text-muted
-   clears 5.3:1 on every theme's primary and secondary surface; hover steps
-   up to --text-secondary instead of reusing the resting colour. */
 body.theme-next ::-webkit-scrollbar-thumb {
-    background: var(--text-muted);
+    background: var(--bg-hover);
     border-radius: 3px;
 }
 
 body.theme-next ::-webkit-scrollbar-thumb:hover {
-    background: var(--text-secondary);
+    background: var(--text-muted);
 }
 
 /* ==================== Welcome Screen ==================== */

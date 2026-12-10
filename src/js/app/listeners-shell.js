@@ -10,7 +10,6 @@ import { renderAttachmentPreviews, queueAttachmentError } from './attachments.js
 // clobbering gadget or a load-order race can replace it with an identity
 // function and turn a server-provided sticker URL into a stored XSS vector.
 import { sanitizeUrl } from '../ui/sanitize.js';
-import { handleHistoryPop } from '../ui/history-dismiss.js';
 import { isEditableTarget } from './shortcut-guard.js';
 import { setStartupPressed } from './startup-dm-aria.js';
 import { inviteRegenerationTarget } from './invite-scope.js';
@@ -380,11 +379,6 @@ export function setupShellListeners() {
   // Handle browser back/forward navigation. History state is untrusted
   // input, so only bounded, primitive server/channel values are restored.
   window.addEventListener("popstate", (e) => {
-    // An open mobile drawer/sheet (or the marker entry it pushed) owns this
-    // Back press: it was already dismissed, do not also navigate the channel
-    // behind it. The marker state copies the current entry, so replaying it
-    // here would look like a legitimate server/channel navigation.
-    if (handleHistoryPop(e)) return;
     const server = boundedHistoryValue(e.state?.server);
     if (server) {
       window.selectServer(server);

@@ -73,10 +73,8 @@ test('normal-theme checked card is colour-only with no surviving edge', () => {
         'the checked rule has no box-shadow to survive forced-colors');
 
     const input = ruleFor(css, '.template-option input');
-    assert.equal(/display:\s*none\s*;/.test(input), false,
-        'the native radio stays keyboard-focusable (clipped, not display:none)');
-    assert.equal(/clip-path:\s*inset\(50%\)\s*;/.test(input), true,
-        'the native radio is clipped to 1px, so no checked glyph survives forced-colors');
+    assert.equal(/display:\s*none\s*;/.test(input), true,
+        'the native radio is hidden, so no checked glyph survives forced-colors');
 });
 
 test('forced-colors redraws the checked card with system colours and an edge', () => {

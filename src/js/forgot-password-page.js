@@ -69,53 +69,6 @@ function resolveServerAddress() {
     // stripped form into a hard crash. Do nothing instead.
     if (!form || !errorMessage || !successMessage || !submitBtn) return;
 
-    var emailField = document.getElementById("email");
-
-    // A failed request only wrote to the banner: focus stayed on the
-    // re-enabled submit button and the one field the user can correct --
-    // the email address -- carried no invalid flag or link to that banner,
-    // so assistive tech never identified it as the control to fix
-    // (WCAG 3.3.1; reset-password and register.js already flag their failing
-    // fields). Flag + link + focus it on failure, and drop both as soon as
-    // the address is edited or a new attempt starts so the link cannot go
-    // stale and point at an empty banner.
-    function setEmailErrorLink() {
-        if (!emailField || typeof emailField.setAttribute !== "function") return;
-        emailField.setAttribute("aria-invalid", "true");
-        var describedBy = (typeof emailField.getAttribute === "function"
-            ? emailField.getAttribute("aria-describedby") || ""
-            : "")
-            .split(/\s+/)
-            .filter(Boolean);
-        if (describedBy.indexOf("error-message") === -1) {
-            describedBy.push("error-message");
-        }
-        emailField.setAttribute("aria-describedby", describedBy.join(" "));
-        if (typeof emailField.focus === "function") emailField.focus();
-    }
-
-    function clearEmailErrorLink() {
-        if (!emailField || typeof emailField.removeAttribute !== "function") return false;
-        var hadError = typeof emailField.getAttribute === "function"
-            && emailField.getAttribute("aria-invalid") === "true";
-        emailField.removeAttribute("aria-invalid");
-        if (typeof emailField.getAttribute === "function"
-            && typeof emailField.setAttribute === "function") {
-            var kept = (emailField.getAttribute("aria-describedby") || "")
-                .split(/\s+/)
-                .filter(function (id) { return id && id !== "error-message"; });
-            if (kept.length) emailField.setAttribute("aria-describedby", kept.join(" "));
-            else emailField.removeAttribute("aria-describedby");
-        }
-        return hadError;
-    }
-
-    if (emailField && typeof emailField.addEventListener === "function") {
-        emailField.addEventListener("input", function () {
-            if (clearEmailErrorLink()) errorMessage.textContent = "";
-        });
-    }
-
     form.addEventListener("submit", async function (e) {
         e.preventDefault();
         // Enter in a field fires submit even while the button is disabled, so
@@ -123,9 +76,8 @@ function resolveServerAddress() {
         if (submitBtn.disabled) return;
         errorMessage.textContent = "";
         successMessage.textContent = "";
-        clearEmailErrorLink();
 
-        var email = emailField ? emailField.value : "";
+        var email = document.getElementById("email").value;
         var serverAddress = resolveServerAddress();
 
         // Keep the same button node and expose the in-flight state to assistive
@@ -160,7 +112,6 @@ function resolveServerAddress() {
             if (!response.ok) {
                 errorMessage.textContent =
                     "Could not send a reset token. Please try again later.";
-                setEmailErrorLink();
                 return;
             }
 
@@ -171,7 +122,6 @@ function resolveServerAddress() {
         } catch {
             errorMessage.textContent =
                 "An error occurred. Please try again later.";
-            setEmailErrorLink();
         } finally {
             submitBtn.disabled = false;
             submitBtn.removeAttribute("aria-busy");

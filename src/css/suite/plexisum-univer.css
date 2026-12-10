@@ -204,15 +204,6 @@
     margin-right: 6px;
     border-radius: 50%;
     background: var(--plexisum-sheet-color, var(--text-muted, #8b93a7));
-
-    /* The dot is its own role=button control; keep the pointer cue even
-       though the surrounding drag-enabled tab shows a grab cursor. */
-    cursor: pointer;
-}
-
-.plexisum-sheet-tab.is-dragging {
-    opacity: 0.55;
-    cursor: grabbing;
 }
 
 .plexisum-sheet-tab.is-drop-target {

@@ -37,38 +37,20 @@ function ruleFor(source, selector) {
     throw new Error(`unbalanced block for ${selector}`);
 }
 
-/**
- * The `@media (forced-colors: active)` block that redraws the channel rail.
- * sidebar.css carries one such block per control group (server rail, channel
- * rail, settings nav), so locate the channel one rather than the first.
- *
- * @returns {{ index: number, body: string }}
- */
-function findForcedColorsChannelBlock(source) {
-    const marker = '@media (forced-colors: active)';
-    let start = source.indexOf(marker);
-    while (start !== -1) {
-        const open = source.indexOf('{', start);
-        let depth = 0;
-        for (let i = open; i < source.length; i += 1) {
-            if (source[i] === '{') depth += 1;
-            else if (source[i] === '}') {
-                depth -= 1;
-                if (depth === 0) {
-                    const body = source.slice(open + 1, i);
-                    if (body.includes('.channel-item')) return { index: start, body };
-                    break;
-                }
-            }
-        }
-        start = source.indexOf(marker, start + marker.length);
-    }
-    throw new Error('no forced-colors block for .channel-item in sidebar.css');
-}
-
-/** Declaration body of that block. */
+/** Declaration body of the `@media (forced-colors: active)` block. */
 function forcedColorsBlock(source) {
-    return findForcedColorsChannelBlock(source).body;
+    const start = source.indexOf('@media (forced-colors: active)');
+    assert.notEqual(start, -1, 'expected a forced-colors media block in sidebar.css');
+    const open = source.indexOf('{', start);
+    let depth = 0;
+    for (let i = open; i < source.length; i += 1) {
+        if (source[i] === '{') depth += 1;
+        else if (source[i] === '}') {
+            depth -= 1;
+            if (depth === 0) return source.slice(open + 1, i);
+        }
+    }
+    throw new Error('unbalanced forced-colors media block');
 }
 
 test('normal-theme active channel is background-only with no real border', () => {
@@ -99,7 +81,7 @@ test('forced-colors redraws the selected channel with system colours', () => {
 
 test('normal theme is unchanged by the forced-colors rule', () => {
     const activeIndex = css.indexOf('.channel-item.active {');
-    const mediaIndex = findForcedColorsChannelBlock(css).index;
+    const mediaIndex = css.indexOf('@media (forced-colors: active)');
     assert.equal(mediaIndex > activeIndex, true,
         'the forced-colors block must come after the base active rule');
     assert.equal(

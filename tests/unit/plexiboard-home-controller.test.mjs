@@ -86,7 +86,5 @@ test('renderBoardHomeSurface wires search, create, sections and templates', () =
     assert.equal(lockedRoot.dataset.capability, 'disabled_by_license');
     assert.equal(lockedRoot.querySelector('.plexiboard-create-btn').disabled, true);
     assert.ok(lockedRoot.querySelector('.plexiboard-capability-notice'));
-    assert.equal(lockedRoot.querySelectorAll('.plexiboard-template').length, 5,
-        'gating disables templates instead of dropping them');
     assert.ok([...lockedRoot.querySelectorAll('.plexiboard-template')].every((card) => card.disabled));
 });

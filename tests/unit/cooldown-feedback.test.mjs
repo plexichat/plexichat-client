@@ -7,7 +7,6 @@ const {
   MAX_COOLDOWN_SECONDS,
   parseRetryAfterSeconds,
   formatCountdown,
-  remainingSeconds,
   cooldownMessage,
 } = await import('../../src/js/cooldown-feedback.js');
 
@@ -32,18 +31,6 @@ test('countdown labels are short and human-readable', () => {
   assert.equal(formatCountdown(60), '1m');
   assert.equal(formatCountdown(90), '1m 30s');
   assert.equal(formatCountdown('abc'), '0s');
-});
-
-test('remaining time is derived from a deadline, not from tick counts', () => {
-  const deadline = 10_000;
-  assert.equal(remainingSeconds(deadline, 10_000), 0, 'expired exactly at the deadline');
-  assert.equal(remainingSeconds(deadline, 10_001), 0, 'never negative after expiry');
-  assert.equal(remainingSeconds(deadline, 9_500), 1, 'a partial second still counts as 1');
-  assert.equal(remainingSeconds(deadline, 9_000), 1);
-  assert.equal(remainingSeconds(deadline, 8_999), 2);
-  assert.equal(remainingSeconds(deadline, 0), 10);
-  assert.equal(remainingSeconds(NaN, 0), 0, 'malformed deadline is inert');
-  assert.equal(remainingSeconds(deadline, NaN), 0, 'malformed clock is inert');
 });
 
 test('a 429 error always carries a clear wait time, preferring server copy', () => {

@@ -44,20 +44,9 @@ function ruleAt(source, sel, occurrence = 0) {
     throw new Error(`unbalanced block for ${sel}`);
 }
 
-/** Declaration body of the standalone normal-theme `.mention-item.selected`
- *  rule: the occurrence carrying the accent fill (the forced-colors
- *  occurrence further down carries system colours instead). */
+/** Declaration body of the standalone (last) `.mention-item.selected` rule. */
 function selectedRule(source) {
-    for (let occurrence = 0; ; occurrence += 1) {
-        let body;
-        try {
-            body = ruleAt(source, selected, occurrence);
-        } catch {
-            break;
-        }
-        if (body.includes('var(--accent)')) return body;
-    }
-    throw new Error('accent .mention-item.selected rule not found');
+    return ruleAt(source, selected, 1);
 }
 
 /** Declaration body of the `@media (forced-colors: active)` block. */
@@ -82,8 +71,8 @@ test('normal-theme selected row is colour-only with a shadow bar', () => {
 
     assert.equal(/background:\s*var\(--accent\)\s*;/.test(body), true,
         'selected state relies on an author background token');
-    assert.equal(/color:\s*var\(--color-primary-contrast\)\s*;/.test(body), true,
-        'selected state relies on an author ink colour (AA on-accent token)');
+    assert.equal(/color:\s*white\s*;/.test(body), true,
+        'selected state relies on an author ink colour');
     assert.equal(/box-shadow:\s*inset\s+3px\s+0\s+0/.test(body), true,
         'the only shape cue is an inset box-shadow');
     assert.equal(/(^|[^-])(border|outline)\s*:/.test(body), false,
@@ -117,6 +106,6 @@ test('normal theme is unchanged by the forced-colors rule', () => {
     const body = selectedRule(css);
     assert.equal(/background:\s*var\(--accent\)\s*;/.test(body), true,
         'the base rule still uses its original theme token for background');
-    assert.equal(/color:\s*var\(--color-primary-contrast\)\s*;/.test(body), true,
-        'the base rule uses the AA on-accent ink (was literal white, 1.69:1-2.92:1)');
+    assert.equal(/color:\s*white\s*;/.test(body), true,
+        'the base rule still uses its original ink colour');
 });

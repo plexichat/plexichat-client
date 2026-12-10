@@ -25,8 +25,7 @@ test('2FA Code field keeps its native required and contract attributes', () => {
   assert.match(input, /\btype\s*=\s*"text"/i, 'field must remain a text input');
   assert.match(input, /\bname\s*=\s*"code"/i, 'name must be preserved');
   assert.match(input, /\brequired(?=\s|>)/i, 'the field must remain natively required');
-  assert.doesNotMatch(input, /\bmaxlength\s*=/i,
-    'no maxlength cap: a displayed XXXX-XXXX backup code is 9 characters');
+  assert.match(input, /\bmaxlength\s*=\s*"8"/i, 'maxlength must be preserved');
   assert.match(input, /\bautocomplete\s*=\s*"one-time-code"/i, 'autocomplete token must be preserved');
 });
 

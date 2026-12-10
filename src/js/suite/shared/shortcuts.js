@@ -23,25 +23,6 @@ const FOCUS_RETURN_SELECTOR = [
     '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
 
-/**
- * True only when the node is actually rendered. The attribute checks below
- * cannot see an ancestor hidden by CSS: the settings menu, for example, is
- * closed with the `hidden` class immediately after its "Keyboard shortcuts"
- * item opens this overlay, so the remembered opener still looks focusable.
- * Calling focus() on a display:none node is a silent no-op and focus falls
- * to <body>. Ask the platform about the node's rendered visibility, and keep
- * the previous attribute-only behaviour for plain stubs that model neither.
- */
-function isRendered(node) {
-    if (typeof node.checkVisibility === 'function') {
-        return node.checkVisibility({ checkVisibilityCSS: true });
-    }
-    if (typeof node.getClientRects === 'function') {
-        return node.getClientRects().length > 0;
-    }
-    return true;
-}
-
 /** True only for a still-connected, visible programmatic focus target. */
 function isFocusReturnTarget(node, doc) {
     if (!node || typeof node.focus !== 'function') return false;
@@ -57,7 +38,6 @@ function isFocusReturnTarget(node, doc) {
     if (typeof node.hasAttribute === 'function' && node.hasAttribute('hidden')) return false;
     if (typeof node.closest === 'function' && node.closest('[hidden]')) return false;
     if (node.style && node.style.display === 'none') return false;
-    if (!isRendered(node)) return false;
     return true;
 }
 

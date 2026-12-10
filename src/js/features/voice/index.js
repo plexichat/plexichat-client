@@ -10,27 +10,6 @@ let _voiceStartTime = null;
 let _voiceChunks = [];
 let _voiceTimerInterval = null;
 
-// Hide the recorder panel without stranding focus. The panel is hidden (not
-// removed) after Send, Cancel and a denied microphone request, but if one of
-// its controls owned focus, hiding it drops keyboard and screen-reader users
-// on <body> with no way back. Hand focus to the composer trigger that opened
-// the recorder first.
-function _hideRecorderPanel() {
-    const panel = document.getElementById('voice-recorder-panel');
-    if (!panel) return;
-    const active = document.activeElement;
-    const focusInside = !!(
-        active &&
-        typeof panel.contains === 'function' &&
-        panel.contains(active)
-    );
-    panel.classList.add('hidden');
-    document.getElementById('message-input-container')?.classList.remove('voice-recorder-open');
-    if (!focusInside) return;
-    const trigger = document.getElementById('voice-msg-btn');
-    if (trigger && typeof trigger.focus === 'function') trigger.focus();
-}
-
 export async function showVoiceRecorder() {
     if (_voiceMediaRecorder?.state === 'recording') {
         await _stopVoiceRecording(false);
@@ -67,7 +46,6 @@ export async function showVoiceRecorder() {
     }
 
     recorder.classList.remove('hidden');
-    document.getElementById('message-input-container')?.classList.add('voice-recorder-open');
     // The voice-message button that opens this panel lives in the
     // composer, far from the recorder in DOM order. Land focus on
     // Cancel so keyboard users can act on (or dismiss) the panel
@@ -119,7 +97,7 @@ export async function showVoiceRecorder() {
 
     } catch {
         if (typeof showToast === 'function') window.showToast('Microphone access denied', 'error');
-        _hideRecorderPanel();
+        recorder.classList.add('hidden');
         _voiceStartTime = null;
     }
 }
@@ -128,7 +106,8 @@ export function _stopVoiceRecording(cancel = false) {
     if (_voiceTimerInterval) clearInterval(_voiceTimerInterval);
     _voiceTimerInterval = null;
 
-    _hideRecorderPanel();
+    const panel = document.getElementById('voice-recorder-panel');
+    if (panel) panel.classList.add('hidden');
 
     if (cancel) {
         _voiceChunks = [];

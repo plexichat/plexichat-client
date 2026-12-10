@@ -1140,13 +1140,6 @@ class EntityIndex {
     if (loc && loc.containerKey === containerKey &&
         list[loc.index] === this.byId.get(key)) {
       list[loc.index] = entity; // in-place replace, same position
-    } else if (!loc) {
-      // A brand-new id: byId/location are written together for every indexed
-      // entity, so nothing with this key can already be in the bucket. The
-      // findIndex() below would scan the whole list and always miss, making a
-      // burst of N appends O(N^2); append directly instead.
-      list.push(entity);
-      this.location.set(key, { containerKey, index: list.length - 1 });
     } else {
       const idx = list.findIndex(
         (e) => EntityIndex.key(this.idFrom(e)) === key,

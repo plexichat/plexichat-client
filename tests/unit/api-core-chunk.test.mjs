@@ -54,14 +54,6 @@ test('shared API modules are pinned to api-core, not absorbed by launcher-core',
     }
 });
 
-test('shared UI leaves are pinned so lazy artifact chunks cannot pull them in', () => {
-    // ui/tooltip.js is imported synchronously by both the settings page and
-    // the chat shell, but also by the lazy artifact editors. Without a pin it
-    // is absorbed into `artifact-adapters`, so settings.html preloads the
-    // whole editor + Suite launcher graph for a page that opens neither.
-    assert.equal(manualChunks(id('ui/tooltip.js')), 'ui-shared');
-});
-
 test('the Suite launcher split is preserved', () => {
     assert.equal(manualChunks(id('suite/launcher.js')), 'launcher-core');
     assert.equal(manualChunks(id('suite/launcher/router.js')), 'launcher-core');

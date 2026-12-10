@@ -74,7 +74,7 @@ test('focus inside pauses auto-dismiss, including mouseleave while focused', () 
     assert.ok(action, 'action button exists');
 
     action.focus();
-    assert.equal(document.activeElement?.className, 'pcx-toast-action');
+    assert.equal(document.activeElement, action);
     tick(10000);
     assert.equal(manager.size, 1, 'focused toast is not auto-dismissed mid-tab');
 

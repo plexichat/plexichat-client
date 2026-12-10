@@ -45,11 +45,6 @@ window.MessageScroller = window.MessageScroller || (function() {
             // above the bottom must not be dragged back down.
             if (typeof force === 'number' && Number.isFinite(force)) {
                 cancelBottomFollow();
-                // The restored offset is the new reference point. Without
-                // this, a resize still in flight from the outgoing channel
-                // would be treated as content growth under the old anchor and
-                // drag the reader away from the restored position.
-                if (container._scrollAnchor) container._scrollAnchor.reset();
                 const target = Math.max(0, force);
                 requestAnimationFrame(() => { container.scrollTop = target; });
                 return;
@@ -57,9 +52,6 @@ window.MessageScroller = window.MessageScroller || (function() {
 
             const doScroll = () => {
                 container.scrollTop = container.scrollHeight;
-                // Pinning to the bottom establishes a new baseline: a resize
-                // callback must not mistake content growth for a user scroll.
-                if (container._scrollAnchor) container._scrollAnchor.capture();
             };
 
             requestAnimationFrame(doScroll);
@@ -273,109 +265,11 @@ window.MessageScroller = window.MessageScroller || (function() {
             return false;
         },
 
-        // Keep the reader's place when message content changes height under
-        // them: a late attachment image, a loaded embed, a font swap. Native
-        // scroll anchoring covers some engines, but it is lost whenever the
-        // anchored row is replaced by a repaint, and some engines have none at
-        // all. Track one visible row instead: remember its top offset relative
-        // to the viewport on every scroll frame, and after the list resizes
-        // move scrollTop by the same amount the row moved. A reader who was at
-        // the bottom stays pinned there -- a resize must not silently unpin
-        // them and surface the "scroll to bottom" button.
-        setupScrollAnchor(list, container) {
-            if (!list || !container || typeof ResizeObserver === 'undefined') return null;
-            if (container._scrollAnchorObserver) return container._scrollAnchor;
-
-            let anchorElement = null;
-            let anchorMessageId = null;
-            let anchorOffset = 0;
-            let pinnedToBottom = true;
-
-            const capture = () => {
-                pinnedToBottom = this.isNearBottom(container, 150);
-                anchorElement = null;
-                anchorMessageId = null;
-                anchorOffset = 0;
-                const rows = typeof list.querySelectorAll === 'function'
-                    ? list.querySelectorAll('.message')
-                    : [];
-                const top = Math.max(0, Number(container.scrollTop) || 0);
-                // Rows are in document order, so their offsets are monotonic:
-                // binary search for the first row whose bottom edge is still
-                // below the viewport top. One anchor read per frame, not one
-                // per mounted row.
-                let lo = 0;
-                let hi = rows.length - 1;
-                while (lo <= hi) {
-                    const mid = (lo + hi) >> 1;
-                    const row = rows[mid];
-                    const bottom = (Number(row.offsetTop) || 0) + (Number(row.offsetHeight) || 0);
-                    if (bottom > top) {
-                        anchorElement = row;
-                        hi = mid - 1;
-                    } else {
-                        lo = mid + 1;
-                    }
-                }
-                if (anchorElement) {
-                    anchorMessageId = anchorElement.dataset ? anchorElement.dataset.messageId : null;
-                    anchorOffset = top - (Number(anchorElement.offsetTop) || 0);
-                }
-            };
-
-            const apply = () => {
-                // The virtual list owns scroll restoration across window
-                // swaps; adjusting here would fight its estimate-based spacers.
-                if (list._virtual) { capture(); return; }
-                if (pinnedToBottom) {
-                    container.scrollTop = container.scrollHeight;
-                    capture();
-                    return;
-                }
-                // A repaint may have replaced the anchor row; find its
-                // successor by message id before giving up.
-                let target = anchorElement && anchorElement.isConnected !== false ? anchorElement : null;
-                if (!target && anchorMessageId != null) {
-                    const rows = typeof list.querySelectorAll === 'function'
-                        ? list.querySelectorAll('.message')
-                        : [];
-                    for (const row of rows) {
-                        if (row.dataset && String(row.dataset.messageId) === String(anchorMessageId)) {
-                            target = row;
-                            break;
-                        }
-                    }
-                }
-                if (!target) { capture(); return; }
-                const desired = (Number(target.offsetTop) || 0) + anchorOffset;
-                if (Math.abs((Number(container.scrollTop) || 0) - desired) >= 1) {
-                    container.scrollTop = Math.max(0, desired);
-                }
-                capture();
-            };
-
-            container._scrollAnchor = {
-                capture,
-                apply,
-                reset() {
-                    anchorElement = null;
-                    anchorMessageId = null;
-                    anchorOffset = 0;
-                    pinnedToBottom = false;
-                },
-            };
-            container._scrollAnchorObserver = new ResizeObserver(apply);
-            container._scrollAnchorObserver.observe(list);
-            capture();
-            return container._scrollAnchor;
-        },
-
         setupScrollListener(list, loadOlderCallback) {
             const container = list?.closest(".messages-container") || list?.parentElement;
             if (!container || container._scrollListenerSetup) return;
             container._scrollListenerSetup = true;
             this.ensureScrollAffordances(list, container);
-            this.setupScrollAnchor(list, container);
 
             let lastAckTime = 0;
             let isLoadingOlder = false;
@@ -388,10 +282,6 @@ window.MessageScroller = window.MessageScroller || (function() {
                 if (window.MessageVirtualList) {
                     window.MessageVirtualList.updateFromList(list);
                 }
-
-                // Refresh the resize anchor from the position the reader is
-                // actually looking at, after any window swap settled.
-                if (container._scrollAnchor) container._scrollAnchor.capture();
 
                 const nearBottom = this.isNearBottom(container, 150);
                 

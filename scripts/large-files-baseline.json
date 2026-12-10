@@ -8,11 +8,11 @@
       "status": "pre-existing, tracked for splitting"
     },
     "src/js/modules/messages/message-state.js": {
-      "lines": 1459,
+      "lines": 1411,
       "status": "pre-existing, tracked for splitting"
     },
     "src/js/modules/messages/message-ui.js": {
-      "lines": 1634,
+      "lines": 1408,
       "status": "pre-existing, tracked for splitting"
     },
     "src/js/suite/apps/plexisum/formula-engine/evaluator.js": {
@@ -24,19 +24,19 @@
       "status": "pre-existing, tracked for splitting"
     },
     "src/js/websocket.js": {
-      "lines": 1338,
+      "lines": 1320,
       "status": "pre-existing, tracked for splitting"
     },
     "src/js/state.js": {
-      "lines": 1278,
+      "lines": 1277,
       "status": "pre-existing, tracked for splitting"
     },
     "src/js/members.js": {
-      "lines": 1357,
+      "lines": 1264,
       "status": "pre-existing, tracked for splitting"
     },
     "src/js/notifications.js": {
-      "lines": 1270,
+      "lines": 1166,
       "status": "pre-existing, tracked for splitting"
     },
     "src/js/artifacts.js": {
@@ -52,7 +52,7 @@
       "status": "pre-existing, tracked for splitting"
     },
     "src/js/modules/servers/parts/server-settings-ui.js": {
-      "lines": 1168,
+      "lines": 1109,
       "status": "pre-existing, tracked for splitting"
     },
     "src/js/suite/apps/plexisum/workspace/panels-data.js": {
@@ -60,7 +60,7 @@
       "status": "pre-existing, tracked for splitting"
     },
     "src/js/app/listeners-composer.js": {
-      "lines": 1302,
+      "lines": 1104,
       "status": "pre-existing, tracked for splitting"
     },
     "src/js/suite/apps/plexisum/workspace/editing.js": {
@@ -73,10 +73,6 @@
     },
     "src/js/plexiscript.js": {
       "lines": 1013,
-      "status": "pre-existing, tracked for splitting"
-    },
-    "src/js/mobile.js": {
-      "lines": 1023,
       "status": "pre-existing, tracked for splitting"
     }
   }

@@ -13,19 +13,6 @@ import { flagFieldError, clearFieldError } from '../../../../app/form-field-erro
 // share an aria-labelledby target.
 let sharingPanelTitleSeq = 0;
 
-/**
- * Remove a hand-built sharing panel and hand keyboard focus back to the
- * control that opened it. These panels focus their Close button on open; with
- * no restore, dismissing one detaches the focused node and leaves
- * document.activeElement on <body>, so keyboard / screen-reader users restart
- * from the top of the workspace. The opener can be detached by a re-render
- * while the panel is open, so only focus it while it is still connected.
- */
-function closeSharingPanel(panel, opener) {
-    if (panel && panel.parentNode) panel.parentNode.removeChild(panel);
-    if (opener && typeof opener.focus === 'function' && document.contains(opener)) opener.focus();
-}
-
 // The versions panel renders one row per snapshot. Each row used to call
 // `Date.prototype.toLocaleString()`, which constructs a fresh Intl.DateTimeFormat
 // on every call, so reopening a panel with many snapshots paid that constructor
@@ -93,7 +80,6 @@ export function installSharingPanels(ctx) {
     const { state, root, api } = ctx;
 
     async function openVersionsPanel() {
-            const opener = document.activeElement;
             const panel = document.createElement('div');
             panel.className = 'plexisum-panel';
             panel.setAttribute('role', 'dialog');
@@ -107,7 +93,7 @@ export function installSharingPanels(ctx) {
                 <div class="plexisum-panel-body"></div>
             `;
             const close = panel.querySelector('.plexisum-panel-close');
-            close.addEventListener('click', () => closeSharingPanel(panel, opener));
+            close.addEventListener('click', () => panel.remove());
             const body = panel.querySelector('.plexisum-panel-body');
             body.innerHTML = window.renderSpinner('md', 'sweep');
             root.appendChild(panel);
@@ -151,7 +137,7 @@ export function installSharingPanels(ctx) {
                     }
                     state.revision = Number(resultRestore.current_revision) || state.revision;
                     window.showToast(`Restored revision ${snap.revision || 0}`, 'success');
-                    closeSharingPanel(panel, opener);
+                    panel.remove();
                     await api.loadViewport();
                 });
                 item.appendChild(restore);
@@ -161,7 +147,6 @@ export function installSharingPanels(ctx) {
         }
 
     async function openSharePanel() {
-            const opener = document.activeElement;
             await api.loadGrants();
             const panel = document.createElement('div');
             panel.className = 'plexisum-panel';
@@ -176,7 +161,7 @@ export function installSharingPanels(ctx) {
                 <div class="plexisum-panel-body"></div>
             `;
             const close = panel.querySelector('.plexisum-panel-close');
-            close.addEventListener('click', () => closeSharingPanel(panel, opener));
+            close.addEventListener('click', () => panel.remove());
             const body = panel.querySelector('.plexisum-panel-body');
             api.renderGrantList(body);
             const matrixBtn = document.createElement('button');
@@ -272,7 +257,6 @@ export function installSharingPanels(ctx) {
         }
 
     async function openRangePanel() {
-            const opener = document.activeElement;
             await api.loadRanges();
             const panel = document.createElement('div');
             panel.className = 'plexisum-panel';
@@ -287,7 +271,7 @@ export function installSharingPanels(ctx) {
                 <div class="plexisum-panel-body"></div>
             `;
             const close = panel.querySelector('.plexisum-panel-close');
-            close.addEventListener('click', () => closeSharingPanel(panel, opener));
+            close.addEventListener('click', () => panel.remove());
             const body = panel.querySelector('.plexisum-panel-body');
             api.renderRangeList(body);
             root.appendChild(panel);

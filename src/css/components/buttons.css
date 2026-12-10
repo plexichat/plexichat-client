@@ -128,20 +128,13 @@
     background: color-mix(in srgb, var(--color-success) 85%, var(--bg-primary));
 }
 
-/* Danger intent rendered on a secondary/ghost button (e.g. artifact Delete).
-   The label ink is --color-danger-hover, not --color-danger. --danger clears
-   AA for this 14px label on the flat theme surfaces, but on this button's own
-   hover tint (14% danger over an elevated modal surface) it fell to ~4.28:1
-   in the nord theme -- below AA, the same failure the context-menu danger
-   rows had. --danger-hover is the stronger danger tone every theme already
-   declares and clears AA on both the flat surfaces and the hover tint; the
-   border and the tint itself stay on --color-danger. */
+/* Danger intent rendered on a secondary/ghost button (e.g. artifact Delete). */
 .btn.plexisuite-danger,
 .btn-danger.btn-secondary,
 .btn-danger.btn-ghost {
     background: transparent;
     border: 1px solid var(--color-danger);
-    color: var(--color-danger-hover);
+    color: var(--color-danger);
 }
 
 .btn.plexisuite-danger:hover:not(:disabled),
@@ -191,22 +184,15 @@
    no `.icon-btn.danger` rule existed anywhere in the cascade: the destructive
    icon kept the same --text-secondary ink (and --bg-hover wash on hover) as
    the adjacent Edit pencil, so it read as an ordinary action. Mirror the
-   context-menu / settings-nav danger treatment -- themed danger ink plus an
-   error tint on hover -- without touching the neutral base. The ink is
-   --danger-hover, not --error: --error clears AA on the flat surfaces, but
-   on this button's own hover tint (12% error over the host surface) it fell
-   to ~4.45:1 over --bg-elevated and ~4.08:1 over --bg-hover in the nord
-   theme -- the same failure the context-menu danger rows and the ghost
-   danger button had on their hover tints. --danger-hover, the stronger
-   danger tone every theme already declares, clears AA on both the flat
-   surfaces and the hover tint; the 12% tint itself stays on --error. */
+   context-menu / settings-nav danger treatment -- themed error ink plus an
+   error tint on hover -- without touching the neutral base. */
 .icon-btn.danger {
-    color: var(--danger-hover);
+    color: var(--error);
 }
 
 .icon-btn.danger:hover {
     background: color-mix(in srgb, var(--error) 12%, transparent);
-    color: var(--danger-hover);
+    color: var(--error);
 }
 
 /* ==================== Header Action Button ==================== */
@@ -370,20 +356,6 @@
     color: var(--text-primary);
 }
 
-/* The Join dialogs (src/js/join.js) emit their header dismiss control as a
-   bare `.modal-close` button and no component rule sized it: after the global
-   button reset it was just the '×' glyph at the 14px body font, an ~8x21
-   pointer target. WCAG 2.5.8 asks for at least 24x24. Grow the invisible hit
-   box with the existing --space-6 token and centre the glyph; ink, fill and
-   borderless chrome stay untouched. */
-.modal-close {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: var(--space-6);
-    min-height: var(--space-6);
-}
-
 /* Close glyphs are buttons, not links. Several are rendered as a bare "×"
    and inherited a hairline underline from surrounding link styles; keep every
    close/remove control visually flat. */
@@ -535,24 +507,6 @@ body.theme-next .modal-header:has(.close-btn, .icon-btn, .modal-close) {
 
 .voice-btn.danger:hover {
     filter: brightness(1.1);
-}
-
-/* The video toggle is disabled while getUserMedia is pending
-   (voice/connection.js sets `disabled` + aria-busy around the permission
-   prompt), but no rule styled that state: the button kept the enabled
-   pointer cursor and its hover wash, so it still read as clickable while a
-   click did nothing. Mute it with surface/text tokens and add a dashed
-   outline as a non-colour cue (the same contract as .btn:disabled). The
-   :disabled:hover companion is declared after the .active/.danger hovers so
-   it also wins on hover. */
-.voice-btn:disabled,
-.voice-btn:disabled:hover {
-    background: var(--bg-tertiary);
-    color: var(--text-muted);
-    cursor: not-allowed;
-    filter: none;
-    outline: 1px dashed var(--border-strong);
-    outline-offset: -1px;
 }
 
 .voice-btn svg {

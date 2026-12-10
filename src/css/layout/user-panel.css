@@ -47,17 +47,6 @@
     color: var(--text-muted);
     line-height: 1.3;
     margin-top: 2px;
-
-    /* A custom status is arbitrary text plus an optional emoji, but the
-       column beside the actions is only ~85px wide. With no clamp a spaced
-       status wrapped the 64px panel to ~120px, and an unbroken one painted
-       277px of text across the sidebar and the controls. Ellipsize like the
-       username above; the full label stays recoverable through the title
-       mirrored by setUserPanelStatus(). */
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 100%;
 }
 
 .user-actions {
@@ -322,24 +311,8 @@
 /* ==================== Voice Controls ==================== */
 .voice-controls {
     display: flex;
-
-    /* WCAG 1.4.10: the bar holds five fixed 36px buttons plus four
-       --space-sm gaps, i.e. 212px. The collapsible sidebar can narrow to
-       --channel-sidebar-compact-width (60px), leaving a 36px content box
-       after this panel's 12px padding; a nowrap row then shrank every
-       button below its 18px glyph, so the icons overlapped and the tail
-       was clipped by the sidebar's overflow: hidden. Let the row wrap so
-       each control keeps a line of its own at narrow widths; the 240px
-       sidebar still fits all five on one row. */
-    flex-wrap: wrap;
     gap: var(--space-sm);
     justify-content: center;
-}
-
-/* Wrapping alone lets a lone button on a line shrink below its 36px box.
-   Keep every control at its size so a wrapped row never squeezes the glyph. */
-.voice-controls .voice-btn {
-    flex: 0 0 auto;
 }
 
 /* ==================== Recording Indicator ==================== */
@@ -608,17 +581,5 @@
     .recording-dot {
         background: Highlight;
         border: 1px solid CanvasText;
-    }
-}
-
-/* Windows High Contrast / `forced-colors: active`: the voice speaking ring is
-   drawn with `box-shadow`, which forced-colors forces to `none`, so a talking
-   participant lost the ring entirely and only the small corner badge remained.
-   Redraw the ring as an outline (outlines survive forced-colors) in the system
-   CanvasText ink; the author ring and normal theming are untouched. */
-@media (forced-colors: active) {
-    .voice-participant.speaking .voice-participant-avatar {
-        outline: 2px solid CanvasText;
-        outline-offset: 0;
     }
 }

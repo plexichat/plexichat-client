@@ -49,19 +49,12 @@ export function createRunPanel(ctx) {
       out.appendChild(empty);
       return;
     }
-    // Build the rows off-document and mount them with one insertion. Appending
-    // each row straight to the attached terminal invalidated style/layout once
-    // per row, so a full buffer (MAX_OUTPUT_ENTRIES = 300) cost 300 live DOM
-    // mutations on every single new log line. The scroll write below still runs
-    // after the batch is attached, so it keeps seeing the final height.
-    var fragment = document.createDocumentFragment();
     entries.forEach(function (entry) {
       var line = document.createElement("div");
       line.className = "plexiscript-terminal-line" + (entry.kind ? " " + entry.kind : "");
       line.textContent = entry.text;
-      fragment.appendChild(line);
+      out.appendChild(line);
     });
-    out.appendChild(fragment);
     out.scrollTop = out.scrollHeight;
   }
 

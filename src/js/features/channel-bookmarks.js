@@ -178,19 +178,12 @@ export function renderChannelShortcuts() {
     if (!container) return;
     container.replaceChildren();
 
-    // Build the header and every row off-document and mount once.
-    // Appending each row to the live sidebar container invalidated
-    // style/layout per row on every shortcuts re-render (loads, toggles,
-    // removes), the same O(rows) live-insertion cost the channel-list
-    // fragment fix removed from renderChannelList.
-    const fragment = document.createDocumentFragment();
-
     const header = document.createElement('div');
     header.className = 'channel-category channel-shortcuts-header';
     const headerText = document.createElement('span');
     headerText.textContent = 'Shortcuts';
     header.appendChild(headerText);
-    fragment.appendChild(header);
+    container.appendChild(header);
 
     if (!loaded || shortcuts.length === 0) {
         const empty = document.createElement('div');
@@ -199,15 +192,13 @@ export function renderChannelShortcuts() {
         empty.textContent = loaded
             ? 'No shortcuts yet. Right-click a channel to bookmark it.'
             : 'Loading shortcuts…';
-        fragment.appendChild(empty);
-        container.appendChild(fragment);
+        container.appendChild(empty);
         return;
     }
 
     shortcuts.forEach((bookmark, index) => {
-        fragment.appendChild(createShortcutRow(bookmark, index));
+        container.appendChild(createShortcutRow(bookmark, index));
     });
-    container.appendChild(fragment);
 }
 
 /**

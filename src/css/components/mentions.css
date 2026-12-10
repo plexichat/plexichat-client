@@ -44,46 +44,20 @@
     contain-intrinsic-size: auto 46px;
 }
 
-/* `.selected` is deliberately not in this group: its accent fill below
-   fully overrides the hover fill, so listing it here only added a selector
-   the cascade had to match and discard on every mention row. */
-.mention-item:hover {
+.mention-item:hover,
+.mention-item.selected {
     background: var(--bg-hover);
 }
 
 .mention-item.selected {
     background: var(--accent);
-    /* Literal white ink sat at 1.69:1 (nord) to 2.92:1 (sunset) on the
-       --accent fill here -- below WCAG AA in every theme for the 14px
-       suggestion label (.mention-username inherits this colour). The
-       canonical on-accent ink --color-primary-contrast (black) clears
-       AA on every themed accent fill (worst case sunset, 7.18:1), the
-       same token the avatar initials and unread badges already use on
-       this fill. Fill and the inset shape cue below are unchanged. */
-    color: var(--color-primary-contrast);
+    color: white;
 
     /* WCAG 1.4.1 (Use of Color): the highlighted suggestion was marked by
        accent fill + white ink alone, which collapses for greyscale /
        colour-blind sighted readers. An inset bar is a shape cue that
        survives hue loss; the original colour tokens above are untouched. */
     box-shadow: inset 3px 0 0 var(--color-primary-contrast, #fff);
-}
-
-/* Windows High Contrast / `forced-colors: active`: the keyboard-selected
-   suggestion is marked only by an author `--accent` fill, a white ink and the
-   inset box-shadow bar above. forced-colors collapses the fill to the system
-   Canvas colour, forces the ink to CanvasText and drops the shadow, so the
-   arrow-key cursor becomes visually identical to every other row and Enter
-   picks an option the user cannot see. Redraw the selected row with the
-   Highlight / HighlightText system pair plus a CanvasText edge; the normal
-   theme keeps its tokens untouched. */
-@media (forced-colors: active) {
-    .mention-item.selected {
-        background: Highlight;
-        color: HighlightText;
-        outline: 2px solid CanvasText;
-        outline-offset: -2px;
-    }
 }
 
 .mention-avatar {

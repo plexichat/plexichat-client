@@ -145,19 +145,6 @@ export async function revokeSession(sessionId) {
 export async function revokeAllSessions() {
     if (!confirm('Revoke all other sessions? All other devices will be logged out.')) return;
 
-    const btn = document.getElementById('revoke-all-sessions-btn');
-    // A second activation while the revoke-all is in flight must not issue
-    // another write. The per-session and per-device revoke controls use the
-    // same disabled guard.
-    if (btn?.disabled) return;
-
-    if (btn) {
-        btn.disabled = true;
-        // The button keeps its label, so mirror the pending state into
-        // aria-busy for assistive tech and clear it on every hand-back path.
-        btn.setAttribute('aria-busy', 'true');
-    }
-
     try {
         const result = await PlexiAPI.request('POST', '/auth/sessions/revoke-all', { except_current: true });
         if (result.error) {
@@ -171,11 +158,6 @@ export async function revokeAllSessions() {
         // Fetch failures throw rather than resolving to {error}; surface them
         // instead of leaving the revoke-all action silently unsuccessful.
         window.showToast('Failed to revoke sessions: ' + (err?.message || 'network error'), 'error');
-    } finally {
-        if (btn) {
-            btn.disabled = false;
-            btn.removeAttribute('aria-busy');
-        }
     }
 }
 

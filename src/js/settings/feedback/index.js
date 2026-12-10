@@ -24,21 +24,6 @@ export function feedbackCounterLabel(raw) {
     return length + ' of 2000 characters used';
 }
 
-/**
- * The category picker's "Improvement Suggestion" option carries
- * value="improvement", but the feedback API validates the category against a
- * closed set that accepts "suggestion" (not "improvement"): choosing it made
- * the server reject an otherwise valid submission with 400 "Invalid feedback
- * category". Map the picker value to the accepted one; every other option
- * passes through unchanged.
- */
-const FEEDBACK_CATEGORY_ALIASES = Object.freeze({ improvement: 'suggestion' });
-
-export function normalizeFeedbackCategory(raw) {
-    const category = String(raw == null ? '' : raw).trim();
-    return FEEDBACK_CATEGORY_ALIASES[category] || category;
-}
-
 function clearFeedbackFieldError(field, error) {
     if (field?.[FEEDBACK_FIELD_ERROR_HANDLER]) {
         field.removeEventListener('input', field[FEEDBACK_FIELD_ERROR_HANDLER]);
@@ -174,9 +159,7 @@ export function setupFeedbackForm() {
         const submitBtn = document.getElementById('submit-feedback-btn');
 
         const feedbackContent = content.value.trim();
-        const category = normalizeFeedbackCategory(
-            document.getElementById('feedback-category').value
-        );
+        const category = document.getElementById('feedback-category').value;
         const rating = ratingInput.value ? parseInt(ratingInput.value) : null;
 
         if (feedbackContent.length < 10) {

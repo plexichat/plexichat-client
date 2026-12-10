@@ -96,28 +96,17 @@ export async function sendFriendRequest(identifier, message = null) {
  * @returns {Promise<boolean|null>} true when accepted, null when refused
  */
 export async function acceptFriendRequest(userId) {
-    // Same account-scoped re-entry guard as Decline/Cancel/Block/Unblock: the
-    // sidebar row disables its own button, but the profile modal (and any
-    // other caller) can still dispatch the action twice before the row is
-    // replaced, which would POST the accept twice.
-    const key = _requestKey('accept', userId);
-    if (_requestsInFlight.has(key)) return null;
-    _requestsInFlight.add(key);
-    try {
-        const result = await PlexiAPI.acceptFriendRequest(userId);
-        if (result.error) {
-            window.showToast('Failed to accept friend request: ' + result.error.message, 'error');
-            announceFriendActionResult('Failed to accept friend request: ' + result.error.message);
-            return null;
-        }
-
-        window.showToast('Friend request accepted!', 'success');
-        announceFriendActionResult('Friend request accepted!');
-        await loadFriendsList();
-        return true;
-    } finally {
-        _requestsInFlight.delete(key);
+    const result = await PlexiAPI.acceptFriendRequest(userId);
+    if (result.error) {
+        window.showToast('Failed to accept friend request: ' + result.error.message, 'error');
+        announceFriendActionResult('Failed to accept friend request: ' + result.error.message);
+        return null;
     }
+
+    window.showToast('Friend request accepted!', 'success');
+    announceFriendActionResult('Friend request accepted!');
+    await loadFriendsList();
+    return true;
 }
 
 /**

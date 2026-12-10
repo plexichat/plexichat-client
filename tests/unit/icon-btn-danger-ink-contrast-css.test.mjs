@@ -30,6 +30,7 @@ import { readFileSync } from 'node:fs';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const buttonsCss = read('../../src/css/components/buttons.css');
+const serversCss = read('../../src/css/features/servers.css');
 const variablesCss = read('../../src/css/base/variables.css');
 const rolesJs = read('../../src/js/modules/servers/parts/server-roles.js');
 
@@ -175,6 +176,32 @@ test('--danger-hover ink clears AA on every flat surface in every theme', () => 
                 `${theme ?? 'root'} --danger-hover on ${surface}: ${ratio.toFixed(2)}:1 < 4.5:1`);
         }
     }
+});
+
+test('the emoji/sticker delete-emoji sibling uses the same AA token pair', () => {
+    // `.delete-emoji-btn` (servers.css) is the other trash-only icon button
+    // on the identical 12% error hover tint; it was left on --error ink
+    // after .icon-btn.danger moved to --danger-hover. Pin it to the same
+    // pair so the computed AA coverage above (which is token-level: same
+    // ink, same tint, same flat surfaces) actually applies to it. The
+    // combined selector lists mean blockFor() on a single selector cannot
+    // match, so collect every delete-emoji-btn rule body instead.
+    const plain = serversCss.replace(/\/\*[\s\S]*?\*\//g, '');
+    const deleteBodies = [];
+    for (const match of plain.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        if (/\.delete-emoji-btn(?::hover|:focus-visible)?\s*(?:,|$)/.test(match[1])
+            || /.delete-emoji-btn/.test(match[1])) {
+            deleteBodies.push(match[2]);
+        }
+    }
+    const joined = deleteBodies.join('\n');
+    assert.ok(deleteBodies.length >= 3, 'expected rest/hover/focus delete-emoji rules');
+    assert.match(joined, /background:\s*color-mix\(in srgb,\s*var\(--error\)\s+12%,\s*transparent\)\s*;/,
+        'delete-emoji hover keeps the 12% error tint');
+    assert.doesNotMatch(joined, /color:\s*var\(--error\)\s*;/,
+        'no delete-emoji rule may ink with --error (fails AA on that tint in nord)');
+    assert.ok((joined.match(/color:\s*var\(--danger-hover\)\s*;/g) ?? []).length >= 2,
+        'delete-emoji rest and hover ink are both --danger-hover');
 });
 
 test('--danger-hover ink clears AA on the 12% hover tint over every surface in every theme', () => {

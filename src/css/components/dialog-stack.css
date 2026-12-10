@@ -33,13 +33,7 @@
     width: 100%;
     padding: 10px 12px;
     background: var(--bg-tertiary, var(--bg-secondary));
-
-    /* WCAG 1.4.11: the --bg-tertiary fill is ~1.02-1.23:1 against the dialog
-       panel, so this 1px edge is the only thing that identifies the field.
-       --border measured 1.06-1.29:1 across the nine themes; --text-muted is
-       the token every other form control already uses (inputs.css) and
-       clears 3:1 everywhere (5.14-6.41:1). */
-    border: 1px solid var(--text-muted);
+    border: 1px solid var(--border);
     border-radius: var(--radius);
     color: var(--text-primary);
     font-size: var(--text-sm);

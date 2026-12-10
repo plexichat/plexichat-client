@@ -108,16 +108,8 @@ test('the channel and join forms wire their failures to the offending fields', (
   const src = readFileSync(resolve(REPO, 'src/js/app/listeners-composer.js'), 'utf8');
   assert.ok(src.includes('flagFieldError("channel-name", "create-channel-error", "Channel name is required")'),
     'the channel-name failure must flag the name field');
-  // Slowmode is a preset <select> plus a custom number input, so the failure
-  // must flag whichever control actually held the rejected value.
-  assert.ok(
-    /const slowmodeFieldId\s*=\s*slowmodePreset === SLOWMODE_CUSTOM\s*\?\s*"channel-slowmode-custom"\s*:\s*"channel-slowmode"/.test(src),
-    'the slowmode failure must resolve the field that held the rejected value',
-  );
-  assert.ok(
-    /flagFieldError\(\s*slowmodeFieldId\s*,\s*"create-channel-error"\s*,\s*slowmodeValidation\.error\s*\)/.test(src),
-    'the slowmode failure must flag the slowmode field',
-  );
+  assert.ok(src.includes('flagFieldError("channel-slowmode", "create-channel-error", slowmodeValidation.error)'),
+    'the slowmode failure must flag the slowmode field');
   assert.ok(src.includes('flagFieldError("invite-code", "join-server-error", "Invite code is required")'),
     'the empty invite failure must flag the invite field');
   assert.ok(src.includes('flagFieldError("invite-code", "join-server-error", describeInviteError(takeJoinError()))'),

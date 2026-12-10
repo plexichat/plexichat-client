@@ -9,10 +9,8 @@ import { normalizeFontSize, findInputByValue } from './safe-style.js';
 import {
     DM_NOTIFICATION_KEY,
     MENTION_NOTIFICATION_KEY,
-    DAILY_DIGEST_KEY,
     DM_NOTIFICATION_SETTING,
     MENTION_NOTIFICATION_SETTING,
-    DAILY_DIGEST_SETTING,
     readNotificationPreference,
     writeNotificationPreference,
 } from '../notification-preferences.js';
@@ -45,58 +43,15 @@ function persistBrowserPreference(key, enabled, input, label) {
 
 
 /**
- * Read the browser's live desktop-notification capability.
- *
- * `Notification` is missing in some webviews and older iOS Safari (and in any
- * page served over plain http off-localhost), where showBrowserNotification()
- * can never create an overlay. 'denied' is the other state where the overlay
- * is impossible until the user changes browser settings.
- * @returns {'granted'|'denied'|'default'|'unsupported'}
- */
-function desktopNotificationState() {
-    const NotificationCtor = globalThis.window?.Notification;
-    if (typeof NotificationCtor === 'undefined') return 'unsupported';
-    const permission = NotificationCtor.permission;
-    return permission === 'granted' || permission === 'denied' ? permission : 'default';
-}
-
-/**
- * Mirror the browser's permission state onto the desktop-notification switch
- * and its hint. A switch that reads "on" while the browser blocks (or cannot
- * show) notifications is the same lie the change handler already avoids with
- * its success toast. The stored preference is deliberately left untouched:
- * once the browser allows notifications again, the user's choice still
- * applies.
- * @param {HTMLInputElement|null} input
- * @param {HTMLElement|null} hint
- */
-function applyDesktopNotificationState(input, hint) {
-    if (!input) return;
-    const state = desktopNotificationState();
-    if (state !== 'denied' && state !== 'unsupported') {
-        input.disabled = false;
-        return;
-    }
-    input.checked = false;
-    input.disabled = true;
-    if (hint) {
-        hint.textContent = state === 'denied'
-            ? 'Desktop notifications are blocked by your browser. Allow them in your browser settings, then reload this page.'
-            : 'Desktop notifications are not supported by this browser.';
-    }
-}
-
-
-/**
  * Mirror an account notification preference locally, then write it through to
  * the server. When no API is available (offline / node tests) the local mirror
  * is the whole write and is confirmed immediately, like the browser-wide
  * switches. With an API the confirmation waits for the real write outcome so a
  * refused value is never reported as saved.
  */
-async function persistNotificationPreference(input, baseKey, settingKey, label, fallback = true) {
+async function persistNotificationPreference(input, baseKey, settingKey, label) {
     const requested = input.checked;
-    const previous = readNotificationPreference(baseKey, fallback);
+    const previous = readNotificationPreference(baseKey);
     if (!writeNotificationPreference(baseKey, requested)) {
         input.checked = previous;
         window.showToast(`${label} could not be saved in this browser`, 'error');
@@ -224,15 +179,6 @@ export function setupTheme() {
 
     document.getElementById('compact-mode')?.addEventListener('change', async (e) => {
         const requested = e.target.checked;
-        // Apply locally first, exactly like theme, accent, font size and
-        // layout: the switch flips instantly, so the density and the local
-        // mirror must follow instantly too. Awaiting the debounced cloud
-        // write here kept the old layout (and the old stored value) for a
-        // second or more while the switch already claimed the new one, and a
-        // slow or hanging request left the two out of step indefinitely. The
-        // revert below restores both when the server refuses the value.
-        document.body.classList.toggle('compact-mode', requested);
-        writeLocalSetting('plexichat-compact', requested.toString());
         const outcome = await syncSettingToCloud('compact_mode', requested.toString());
         if (outcome && outcome.ok === false) {
             e.target.checked = !requested;
@@ -241,6 +187,8 @@ export function setupTheme() {
             window.showToast('Failed to update compact mode', 'error');
             return;
         }
+        document.body.classList.toggle('compact-mode', requested);
+        writeLocalSetting('plexichat-compact', requested.toString());
         if (outcome && outcome.unsynced) {
             window.showToast('Compact mode applied on this device but not synced', 'info');
             return;
@@ -261,40 +209,29 @@ export function setupTheme() {
         // lie: showBrowserNotification() refuses to create an overlay unless
         // permission is 'granted'. Ask (once) when it is still undecided, and
         // keep the switch off when the user or the browser says no.
-        const hint = document.getElementById('desktop-notifications-hint');
-        const state = desktopNotificationState();
-        if (state === 'unsupported') {
-            // Without the API the switch can never turn anything on, so do not
-            // store the preference as enabled either.
-            input.checked = false;
-            persistBrowserPreference('plexichat-browser-notif', false, input, 'Desktop notifications');
-            window.showToast('Desktop notifications are not supported in this browser.', 'error');
-            applyDesktopNotificationState(input, hint);
-            return;
-        }
-        if (state === 'denied') {
-            input.checked = false;
-            persistBrowserPreference('plexichat-browser-notif', false, input, 'Desktop notifications');
-            window.showToast(
-                'Desktop notifications are blocked in this browser. Allow them in your browser settings first.',
-                'error',
-            );
-            applyDesktopNotificationState(input, hint);
-            return;
-        }
-        if (state === 'default') {
-            let permission;
-            try {
-                permission = await window.Notification.requestPermission();
-            } catch {
-                permission = 'denied';
-            }
-            if (permission !== 'granted') {
+        if (typeof window.Notification !== 'undefined') {
+            if (window.Notification.permission === 'denied') {
                 input.checked = false;
                 persistBrowserPreference('plexichat-browser-notif', false, input, 'Desktop notifications');
-                window.showToast('Notification permission was not granted. Desktop notifications stay off.', 'error');
-                applyDesktopNotificationState(input, hint);
+                window.showToast(
+                    'Desktop notifications are blocked in this browser. Allow them in your browser settings first.',
+                    'error',
+                );
                 return;
+            }
+            if (window.Notification.permission === 'default') {
+                let permission;
+                try {
+                    permission = await window.Notification.requestPermission();
+                } catch {
+                    permission = 'denied';
+                }
+                if (permission !== 'granted') {
+                    input.checked = false;
+                    persistBrowserPreference('plexichat-browser-notif', false, input, 'Desktop notifications');
+                    window.showToast('Notification permission was not granted. Desktop notifications stay off.', 'error');
+                    return;
+                }
             }
         }
         if (persistBrowserPreference('plexichat-browser-notif', true, input, 'Desktop notifications')) {
@@ -324,29 +261,14 @@ export function setupTheme() {
         );
     });
 
-    // The daily digest is opt-in: unlike DM/mention it defaults to off, so the
-    // revert-on-failure path must capture "off" as the previous value.
-    document.getElementById('daily-digest')?.addEventListener('change', (e) => {
-        void persistNotificationPreference(
-            e.target, DAILY_DIGEST_KEY, DAILY_DIGEST_SETTING, 'Daily digest', false,
-        );
-    });
-
     const desktopNotif = document.getElementById('desktop-notifications');
     const soundNotif = document.getElementById('notification-sounds');
     const dmNotif = document.getElementById('dm-notifications');
     const mentionNotif = document.getElementById('mention-notifications');
-    const digestNotif = document.getElementById('daily-digest');
-    if (desktopNotif) {
-        desktopNotif.checked = readLocalSetting('plexichat-browser-notif') !== 'false';
-        // A blocked or unsupported browser can never show an overlay, so the
-        // switch must not claim desktop notifications are on for it.
-        applyDesktopNotificationState(desktopNotif, document.getElementById('desktop-notifications-hint'));
-    }
+    if (desktopNotif) desktopNotif.checked = readLocalSetting('plexichat-browser-notif') !== 'false';
     if (soundNotif) soundNotif.checked = readLocalSetting('plexichat-sound-enabled') !== 'false';
     if (dmNotif) dmNotif.checked = readNotificationPreference(DM_NOTIFICATION_KEY);
     if (mentionNotif) mentionNotif.checked = readNotificationPreference(MENTION_NOTIFICATION_KEY);
-    if (digestNotif) digestNotif.checked = readNotificationPreference(DAILY_DIGEST_KEY, false);
 
     document.getElementById('always-show-timestamps')?.addEventListener('change', async (e) => {
         const requested = e.target.checked;

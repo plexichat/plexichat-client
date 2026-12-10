@@ -263,19 +263,11 @@
     border-top: 1px solid var(--border);
 }
 
-/* The member-list boot skeleton is swapped for real `.member-item` rows.
-   Those rows are 50px tall (32px avatar + 8px vertical padding + 2px bottom
-   margin) with a 10px gap and 10px side padding, while the placeholder used
-   6px/12px padding, an 8px gap and no bottom margin. Eight placeholders
-   therefore reserved 48px less than the roster that replaced them and the
-   sidebar jumped on every server switch. Mirror the final row box so the
-   loading -> content swap is layout-neutral. */
 .skeleton-member-row {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 8px 10px;
-    margin-bottom: 2px;
+    gap: 8px;
+    padding: 6px 12px;
 }
 
 .skeleton-member-row .skeleton-text {
@@ -396,31 +388,6 @@
     border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border));
     border-radius: var(--radius-sm);
     background: color-mix(in srgb, var(--warning) 10%, var(--bg-secondary));
-    color: var(--text-primary);
-    font-size: var(--text-sm);
-    line-height: 1.4;
-}
-
-/* updateMessageInputStatus() also blocks the composer when the account has no
-   `messages.send` grant in the selected server channel. That is a hard denial,
-   not a temporary cooldown, so it gets its own danger-toned rail and notice
-   instead of reusing the timeout (warning) treatment -- the two states must not
-   look interchangeable. Layout mirrors the timeout banner above. */
-.message-input-container.cannot-send {
-    border-top: none;
-    box-shadow: inset 0 2px 0 color-mix(in srgb, var(--danger) 70%, transparent);
-}
-
-.message-input-container.cannot-send .permission-notice {
-    flex: 1 1 100%;
-    order: -1;
-    display: block;
-    width: 100%;
-    margin: 0 0 var(--space-2);
-    padding: var(--space-2) var(--space-3);
-    border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--border));
-    border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--danger) 10%, var(--bg-secondary));
     color: var(--text-primary);
     font-size: var(--text-sm);
     line-height: 1.4;

@@ -4,7 +4,6 @@ import {
 } from '../suite/shared/navigation.js';
 import { reconcileUserScopedCache } from './lifecycle.js';
 import { readStorage, writeStorage } from '../storage.js';
-import { setUserPanelStatus } from '../ui/user-panel-status.js';
 import { } from './init.js';
 
 // The connected status is echoed from web storage ("plexichat-connected-status")
@@ -135,20 +134,9 @@ export async function updateUserPanel() {
   const displayStatus =
     preferredStatus === "invisible" ? "offline" : preferredStatus;
 
-  // Set status immediately from preference (don't wait for API). A custom
-  // status is text + at most one emoji; when the cached user carries one it
-  // replaces the presence label exactly like a live PRESENCE_UPDATE does.
+  // Set status immediately from preference (don't wait for API)
   if (status) {
-    const customStatus =
-      typeof AppState.currentUser.custom_status === "string"
-        ? AppState.currentUser.custom_status
-        : "";
-    const customEmoji =
-      typeof AppState.currentUser.custom_emoji === "string"
-        ? AppState.currentUser.custom_emoji.trim()
-        : "";
-    const label = customStatus || formatUserStatus(displayStatus);
-    setUserPanelStatus(customEmoji ? `${customEmoji} ${label}` : label);
+    status.textContent = formatUserStatus(displayStatus);
   }
   if (presenceDot) {
     presenceDot.className = `presence-dot ${safePresenceClass(displayStatus)}`;
@@ -224,7 +212,7 @@ export async function setUserStatus(status) {
   const presenceDot = document.getElementById("user-presence-dot");
   const displayStatus = status === "invisible" ? "offline" : status;
 
-  if (statusDisplay) setUserPanelStatus(formatUserStatus(displayStatus));
+  if (statusDisplay) statusDisplay.textContent = formatUserStatus(displayStatus);
   if (presenceDot) presenceDot.className = `presence-dot ${safePresenceClass(displayStatus)}`;
 
   window.showToast("Status updated", "success");

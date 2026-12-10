@@ -452,19 +452,9 @@ const ContextMenu = {
         this._activeIndex = -1;
         // Return focus to whatever opened the menu. Leaving focus on a now
         // hidden menu item dropped it on <body> and lost the user's place.
-        // Restore only while the menu still owns focus: clicking another
-        // control focuses it on mousedown, before the click bubbles to the
-        // document listener that dismisses the menu. Unconditionally
-        // refocusing the opener then yanked focus back from the control the
-        // user had just clicked (e.g. the composer), making it unusable.
         const previous = this._previouslyFocused;
         this._previouslyFocused = null;
-        const active = document.activeElement;
-        const menuOwnsFocus = !active || active === document.body
-            || active === document.documentElement
-            || (this.element && this.element.contains(active));
-        if (menuOwnsFocus && previous && typeof previous.focus === 'function'
-            && document.contains(previous)) {
+        if (previous && typeof previous.focus === 'function' && document.contains(previous)) {
             previous.focus();
         }
     }

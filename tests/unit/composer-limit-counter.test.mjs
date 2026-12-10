@@ -123,8 +123,8 @@ test('installComposerLimit paints, disables Send over the limit and blocks submi
     assert.ok(api, 'composer mounted');
     assert.equal(api.getLimit(), 1000);
     assert.ok(counter(), 'counter created');
-    assert.equal(counter().parentElement?.className, 'composer-tools-right');
-    assert.equal(counter().nextElementSibling?.textContent, 'Send', 'counter sits before Send');
+    assert.equal(counter().parentNode, form.querySelector('.composer-tools-right'));
+    assert.equal(counter().nextSibling, sendBtn, 'counter sits before Send');
     assert.equal(counter().hidden, true, 'quiet at zero');
 
     input.value = 'x'.repeat(950);

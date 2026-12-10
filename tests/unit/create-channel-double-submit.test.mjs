@@ -30,8 +30,7 @@ function fixture(win) {
       <input id="channel-name" type="text" value="general">
       <select id="channel-type"><option value="text" selected>Text</option><option value="voice">Voice</option></select>
       <input id="channel-topic" type="text" value="">
-      <select id="channel-slowmode"></select>
-      <input id="channel-slowmode-custom" type="number" value="">
+      <input id="channel-slowmode" type="number" value="0">
       <input id="channel-receipts" type="checkbox" checked>
       <div id="channel-receipts-group"></div>
       <div id="create-channel-error" class="error-message"></div>

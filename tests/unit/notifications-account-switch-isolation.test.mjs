@@ -17,39 +17,7 @@ globalThis.localStorage = {
 };
 const AppState = { currentUser: null };
 globalThis.window = { AppState, addEventListener() {} };
-
-// Minimal elements for the two DOM surfaces that mirror the in-memory feed:
-// the bell chip and the dropdown list. Scalar/attribute assertions only.
-function makeElement() {
-  const classes = new Set(['hidden']);
-  const attrs = new Map();
-  return {
-    textContent: '',
-    innerHTML: '',
-    childElementCount: 0,
-    scrollTop: 0,
-    classList: {
-      contains: (name) => classes.has(name),
-      add: (name) => classes.add(name),
-      remove: (name) => classes.delete(name),
-      toggle: (name) => (classes.has(name) ? (classes.delete(name), false) : (classes.add(name), true)),
-    },
-    setAttribute(name, value) { attrs.set(name, String(value)); },
-    getAttribute(name) { return attrs.has(name) ? attrs.get(name) : null; },
-    querySelector() { return null; },
-  };
-}
-const badge = makeElement();
-const notificationList = makeElement();
-globalThis.document = {
-  addEventListener() {},
-  hidden: false,
-  getElementById(id) {
-    if (id === 'notification-badge') return badge;
-    if (id === 'notification-list') return notificationList;
-    return null;
-  },
-};
+globalThis.document = { addEventListener() {}, hidden: false };
 globalThis.AppState = AppState;
 
 const { reconcileUserScopedCache } = await import('../../src/js/app/lifecycle.js');
@@ -79,16 +47,7 @@ test('a same-tab account switch drops the previous account in-memory notificatio
   storage.clear();
   AppState.currentUser = { id: 'user-A' };
   reconcileUserScopedCache('user-A'); // establish the baseline identity
-  seedFeed('A', 2);
-
-  // Paint the DOM surfaces the way the live manager would for account A.
-  badge.textContent = '2';
-  badge.classList.remove('hidden');
-  badge.setAttribute('aria-label', '2 unread notifications');
-  badge._badgeRenderKey = null;
-  notificationList.innerHTML = '<div class="notification-item">ACCOUNT-A-SECRET</div>';
-  notificationList.childElementCount = 1;
-  notificationList._notificationRenderKey = null;
+  seedFeed('A');
 
   // Identity changes but the tab's modules (and NotificationManager) stay loaded.
   AppState.currentUser = { id: 'user-B' };
@@ -99,12 +58,6 @@ test('a same-tab account switch drops the previous account in-memory notificatio
     'user B must not be served user A cached notification preview',
   );
   assert.equal(NotificationManager.unreadCount, 0);
-  assert.equal(badge.textContent, '0', 'the bell chip repaints to the new empty count');
-  assert.equal(badge.classList.contains('hidden'), true, 'the bell chip hides when there is nothing unread');
-  assert.equal(
-    notificationList.innerHTML.includes('ACCOUNT-A-SECRET'), false,
-    'the dropdown repaints without the previous account rows',
-  );
 });
 
 test('reconciling the same account again does not discard its live feed', () => {

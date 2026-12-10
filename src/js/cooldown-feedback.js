@@ -44,26 +44,6 @@ export function formatCountdown(seconds) {
   return rest === 0 ? `${minutes}m` : `${minutes}m ${rest}s`;
 }
 
-/**
- * Whole seconds left until an absolute deadline.
- *
- * A countdown that subtracts 1 per interval tick drifts: browsers throttle
- * timers in background tabs and a busy main thread drops ticks, so the label
- * keeps showing time that has already elapsed (and can still say "try again
- * in Ns" after the cooldown ended). Deriving the value from the deadline on
- * every tick lets a late tick catch up instead of lying.
- *
- * @param {number} deadlineMs - epoch milliseconds when the cooldown ends
- * @param {number} [nowMs=Date.now()] - current epoch milliseconds
- * @returns {number} whole seconds, rounded up, clamped at 0
- */
-export function remainingSeconds(deadlineMs, nowMs = Date.now()) {
-  const deadline = Number(deadlineMs);
-  const now = Number(nowMs);
-  if (!Number.isFinite(deadline) || !Number.isFinite(now)) return 0;
-  return Math.max(0, Math.ceil((deadline - now) / 1000));
-}
-
 // Cap echoed server text: it is attacker-influenced (the response body) and
 // is concatenated into a toast label. The toast itself escapes its text, but
 // an unbounded string is still a memory/visual nuisance.

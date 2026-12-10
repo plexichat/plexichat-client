@@ -552,38 +552,16 @@ var WhiteboardManager = (function () {
     const pane = $("artifacts-pane");
     const notice = $("artifacts-capability-notice");
     if (pane && pane.classList.contains("hidden")) {
-      if (typeof window.ArtifactsPane !== "undefined" &&
-          typeof window.ArtifactsPane.openPane === "function") {
-        // Reveal through the pane owner so its syncToggleLabel() runs and
-        // the history-dismiss Back guard is armed (openPane registers on
-        // reveal; a direct remove("hidden") here used to leave Back
-        // navigating underneath the revealed pane).
-        window.ArtifactsPane.openPane();
-      } else {
-        pane.classList.remove("hidden");
-        const toggle = $("artifacts-toggle-btn");
-        if (toggle) {
-          toggle.classList.add("active");
-          // This fallback path reveals the pane without going through
-          // togglePane() / syncToggleLabel(), so keep the header
-          // disclosure's announced state (and its name) in sync with the
-          // now-visible artifacts pane.
-          toggle.setAttribute("aria-expanded", "true");
-          toggle.setAttribute("aria-label", "Hide artifacts");
-          toggle.title = "Hide artifacts";
-        }
-        // Even on the fallback path, arm the Back guard via the shared
-        // bridge when it is present so Back still dismisses this reveal.
-        window.__pcxHistoryDismiss?.register?.("artifacts-pane", () => {
-          pane.classList.add("hidden");
-          const btn = $("artifacts-toggle-btn");
-          if (btn) {
-            btn.classList.remove("active");
-            btn.setAttribute("aria-expanded", "false");
-            btn.setAttribute("aria-label", "Show artifacts");
-            btn.title = "Show artifacts";
-          }
-        });
+      pane.classList.remove("hidden");
+      const toggle = $("artifacts-toggle-btn");
+      if (toggle) {
+        toggle.classList.add("active");
+        // This path reveals the pane without going through togglePane() /
+        // syncToggleLabel(), so keep the header disclosure's announced state
+        // (and its name) in sync with the now-visible artifacts pane.
+        toggle.setAttribute("aria-expanded", "true");
+        toggle.setAttribute("aria-label", "Hide artifacts");
+        toggle.title = "Hide artifacts";
       }
     }
     if (notice && typeof window.ArtifactsPane !== "undefined") {

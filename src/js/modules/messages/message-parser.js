@@ -51,17 +51,6 @@ const MessageParser = {
      */
     _mediaRetryTimers: new Map(),
 
-    /**
-     * One-shot IntersectionObservers waiting to start a secure-media load,
-     * keyed by element id. `<img loading="lazy">` only defers the browser's
-     * own fetch of `src`; loadSecureMedia fetches the media blob in JS and
-     * assigns an object URL afterwards, so without this every image in the
-     * virtual list's off-screen buffer was downloaded eagerly.
-     */
-    _mediaVisibilityObservers: new Map(),
-    /** How far outside the viewport an attachment starts loading. */
-    MEDIA_LAZY_ROOT_MARGIN: '300px',
-
     _getEmojiLookupMap() {
         const currentServerId = AppState.currentServer?.id;
         const emojiCount = window.EmojiPicker?.serverEmojis?.length || 0;
@@ -380,51 +369,6 @@ const MessageParser = {
         this._cancelMediaRetryTimer(id);
         if (!window.PlexiAPI) return;
 
-        // Defer the authenticated fetch until the attachment is near the
-        // viewport. Resolving nothing here means the observer owns the load.
-        const load = () => { void this._startSecureMediaLoad(el, url, type); };
-        if (this._observeMediaVisibility(id, el, load)) return;
-        await this._startSecureMediaLoad(el, url, type);
-    },
-
-    /**
-     * Watch `el` until it is near the viewport, then run `load` once.
-     *
-     * @returns {boolean} true when the load was deferred (an observer is now
-     *   pending), false when the caller must load immediately (no
-     *   IntersectionObserver, or an observer for this id is already pending).
-     */
-    _observeMediaVisibility(id, el, load) {
-        if (this._mediaVisibilityObservers.has(id)) return true;
-        const Observer = typeof IntersectionObserver !== 'undefined' ? IntersectionObserver : null;
-        if (!Observer || !el || typeof el.nodeType !== 'number') return false;
-        const observer = new Observer((entries) => {
-            // A teardown disconnects and forgets this observer; a callback that
-            // was already queued must not start the load afterwards.
-            if (this._mediaVisibilityObservers.get(id) !== observer) return;
-            if (!entries.some((entry) => entry.isIntersecting)) return;
-            this._cancelMediaVisibilityObserver(id);
-            load();
-        }, { rootMargin: this.MEDIA_LAZY_ROOT_MARGIN });
-        this._mediaVisibilityObservers.set(id, observer);
-        observer.observe(el);
-        return true;
-    },
-
-    _cancelMediaVisibilityObserver(id) {
-        if (!this._mediaVisibilityObservers) return;
-        const observer = this._mediaVisibilityObservers.get(id);
-        if (!observer) return;
-        this._mediaVisibilityObservers.delete(id);
-        try { observer.disconnect(); } catch { /* already disconnected */ }
-    },
-
-    /**
-     * Fetch and apply one attachment's media. Split from loadSecureMedia so
-     * the visibility observer can start exactly the same work later.
-     */
-    async _startSecureMediaLoad(el, url, type) {
-        if (!el || !window.PlexiAPI) return;
         try {
             const result = await window.PlexiAPI.fetchMediaSecure(url);
             if (result.error) {
@@ -442,7 +386,7 @@ const MessageParser = {
                 setSafeInnerHtml(el, "<code>" + escapeHtml(preview) + "</code>");
             }
         } catch (err) {
-            console.error(`Error loading secure media for ${el.id}:`, err);
+            console.error(`Error loading secure media for ${id}:`, err);
             this._showMediaLoadError(el, type);
         }
     },
@@ -495,20 +439,12 @@ const MessageParser = {
     },
 
     /**
-     * Drop every outstanding loadSecureMedia poll timer and visibility
-     * observer. A repaint invalidates the markup both belong to.
+     * Drop every outstanding loadSecureMedia poll timer.
      */
     _cancelMediaRetryTimers() {
-        if (this._mediaRetryTimers) {
-            for (const timer of this._mediaRetryTimers.values()) clearTimeout(timer);
-            this._mediaRetryTimers.clear();
-        }
-        if (this._mediaVisibilityObservers) {
-            for (const observer of this._mediaVisibilityObservers.values()) {
-                try { observer.disconnect(); } catch { /* already disconnected */ }
-            }
-            this._mediaVisibilityObservers.clear();
-        }
+        if (!this._mediaRetryTimers) return;
+        for (const timer of this._mediaRetryTimers.values()) clearTimeout(timer);
+        this._mediaRetryTimers.clear();
     },
 
     renderPoll(message) {

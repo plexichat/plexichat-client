@@ -7,15 +7,11 @@
  * component-level `:focus-visible` rule of its own, so the token-backed
  * layered ring used by the other button-like controls was absent here.
  *
- * The fix draws the ring as a layout-neutral INSET box-shadow with
- * `outline: none` at component specificity: the shared `--focus-ring`
- * token is an outward ring reaching 4px out, which the 3px-padded,
- * overflow-x: auto tab strip clips and whose side arms the neighbouring
- * tabs (2px gap) paint over. The same 2px `--ring` marker inset keeps the
- * indicator inside the tab. The global forced-colors `:focus-visible`
- * rule (!important, CanvasText) still wins once box-shadows are stripped.
- * Stylesheet is read as text only - scalar / boolean assertions, no
- * happy-dom, no DOM deep-diff.
+ * The fix draws the shared `--focus-ring` token as a layout-neutral
+ * box-shadow with `outline: none` at component specificity; the global
+ * forced-colors `:focus-visible` rule (!important, CanvasText) still wins
+ * once box-shadows are stripped. Stylesheet is read as text only - scalar /
+ * boolean assertions, no happy-dom, no DOM deep-diff.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -52,13 +48,11 @@ test('category tabs are role=tab controls with a pointer affordance', () => {
     assert.equal(js.includes('tabindex='), true, 'markup declares a roving tabindex');
 });
 
-test('the tab restores a layout-neutral inset focus ring', () => {
+test('the tab restores the token-backed, layout-neutral focus ring', () => {
     const focus = ruleFor(css, '.emoji-tab:focus-visible');
     assert.equal(/outline:\s*none\s*;/.test(focus), true);
-    assert.equal(/box-shadow:\s*inset 0 0 0 2px var\(--ring, var\(--accent\)\)\s*;/.test(focus), true,
-        'keyboard focus draws the 2px --ring marker inset, inside the tab');
-    assert.equal(focus.includes('var(--focus-ring)'), false,
-        'the outward --focus-ring token is clipped by the strip and covered by neighbours');
+    assert.equal(/box-shadow:\s*var\(--focus-ring\)\s*;/.test(focus), true,
+        'keyboard focus uses the documented --focus-ring token');
     assert.equal(/outline(?!-offset):(?!\s*none)/.test(focus), false,
         'no new outline colour declaration in the focus rule');
     assert.equal(/width\s*:|height\s*:|padding\s*:/.test(focus), false,

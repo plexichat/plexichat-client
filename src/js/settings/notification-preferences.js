@@ -21,11 +21,9 @@ import { readStorage, writeStorage } from '../storage.js';
 
 export const DM_NOTIFICATION_KEY = 'plexichat-dm-notif';
 export const MENTION_NOTIFICATION_KEY = 'plexichat-mention-notif';
-export const DAILY_DIGEST_KEY = 'plexichat-daily-digest';
 
 export const DM_NOTIFICATION_SETTING = 'dm_notifications';
 export const MENTION_NOTIFICATION_SETTING = 'mention_notifications';
-export const DAILY_DIGEST_SETTING = 'daily_digest';
 
 /**
  * Build the localStorage key for a local-only notification preference.
@@ -51,16 +49,12 @@ export function notificationPreferenceKey(baseKey, userId) {
 
 /**
  * Read a notification preference from the current account's local mirror.
- * Missing values fall back to `fallback` (enabled for the pre-existing DM and
- * mention mirrors, disabled for the opt-in daily digest).
+ * Missing values default to enabled, matching the server default.
  * @param {string} baseKey
- * @param {boolean} [fallback=true]
  * @returns {boolean}
  */
-export function readNotificationPreference(baseKey, fallback = true) {
-    const stored = readStorage(notificationPreferenceKey(baseKey));
-    if (stored === null || stored === undefined) return fallback;
-    return stored !== 'false';
+export function readNotificationPreference(baseKey) {
+    return readStorage(notificationPreferenceKey(baseKey)) !== 'false';
 }
 
 /**

@@ -84,20 +84,5 @@ export function setupForms() {
         });
     });
 
-    // The Settings page never calls setupModalCloseHandlers(), so the shared
-    // Escape handler that dismisses dialogs elsewhere in the app does not
-    // exist here: #edit-modal (and the Tab trap openModal installs) could only
-    // be dismissed with the mouse. Route Escape through the same guarded
-    // close path as X / Cancel / overlay so a typed value is never discarded
-    // without the unsaved-changes warning.
-    document.addEventListener('keydown', (e) => {
-        if (document.documentElement.dataset.modalCloseHandlersBound === 'true') return;
-        if (e.key !== 'Escape') return;
-        const modal = document.getElementById('edit-modal');
-        if (!modal || modal.classList.contains('hidden')) return;
-        e.preventDefault();
-        requestCloseModal(modal);
-    });
-
     setup2FAListeners();
 }

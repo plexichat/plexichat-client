@@ -95,7 +95,7 @@
    required and optional fields rendered identically until a failed submit.
    Mark the label with themed accent ink so the requirement is visible up
    front, without disturbing the control's focus or invalid-state treatment. */
-.pcx-vfield-required .pcx-vfield-label::after {
+.pcx-vfield:has(.pcx-vfield-control[aria-required='true']) .pcx-vfield-label::after {
     content: ' *';
     color: var(--accent);
 }

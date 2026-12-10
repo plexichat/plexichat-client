@@ -3,7 +3,7 @@
  * @module settings/privacy/toggles
  */
 
-import { syncSettingToCloud, checkedToAllowDmsFrom } from '../utils.js';
+import { syncSettingToCloud } from '../utils.js';
 import { readLocalSetting, writeLocalSetting } from '../storage.js';
 import { PlexiAPI } from '../../api.js';
 
@@ -82,7 +82,7 @@ export function setupPrivacyToggles() {
         // friends only, matching the UI description.
         const input = e.target;
         const requested = input.checked;
-        const allowedFrom = checkedToAllowDmsFrom(requested);
+        const allowedFrom = requested ? 'everyone' : 'friends';
         try {
             const result = await PlexiAPI.updateMessagingSettings({ allow_dms_from: allowedFrom });
             if (result && result.error) {

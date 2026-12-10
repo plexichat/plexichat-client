@@ -17,10 +17,7 @@ function clampCount(value, fallback, max = 50) {
 
 function makeBar(className, width) {
     const bar = document.createElement('div');
-    // The shimmer fill lives on `.skeleton` (utilities/animations.css). Bars
-    // used to omit it, so they stayed transparent while the container painted
-    // one solid gradient slab across both the bars and their gaps.
-    bar.className = `skeleton pcx-skeleton-bar ${className}`;
+    bar.className = `pcx-skeleton-bar ${className}`;
     if (width != null) bar.style.width = `${width}%`;
     return bar;
 }
@@ -53,10 +50,7 @@ export function createSkeleton(options = {}) {
     root.className = 'pcx-skeleton-root';
 
     const visual = document.createElement('div');
-    // Layout container only: each bar (and the list avatar) owns the shimmer
-    // fill, so the gaps between shapes stay transparent instead of being
-    // painted by a single container-wide gradient.
-    visual.className = `pcx-skeleton pcx-skeleton--${shape}`;
+    visual.className = `skeleton pcx-skeleton pcx-skeleton--${shape}`;
     visual.setAttribute('aria-hidden', 'true');
 
     if (shape === 'block') {

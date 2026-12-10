@@ -51,11 +51,9 @@ test('the new rule uses declared design tokens only', () => {
     assert.match(variables, /--text-muted:/, 'muted ink token must exist in the design system');
 });
 
-test('existing context-menu rules are untouched (danger ink uses the AA-safe danger tone)', () => {
+test('existing context-menu rules are untouched', () => {
     assert.match(blockFor('.context-menu-item:focus-visible'), /box-shadow:\s*var\(--focus-ring\)\s*;/);
-    // --danger-hover, not --error: --error dropped below AA on this row's
-    // own hover tint in nord (see context-menu-danger-ink-contrast-css).
-    assert.match(blockFor('.context-menu-item.danger'), /color:\s*var\(--danger-hover\)\s*;/);
+    assert.match(blockFor('.context-menu-item.danger'), /color:\s*var\(--error\)\s*;/);
     assert.match(blockFor('.context-menu-separator'), /background:\s*var\(--border\)\s*;/);
     assert.match(blockFor('.context-menu'), /z-index:\s*var\(--z-context-menu\)\s*;/);
 });

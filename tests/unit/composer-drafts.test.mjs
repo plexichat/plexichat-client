@@ -151,17 +151,12 @@ const channels = fs.readFileSync(
 test('the composer persists on input and clears only after a successful send', () => {
   assert.match(composer, /persistCurrentDraft\(\);/);
   assert.match(composer, /saveDraft\(currentDraftChannelId\(\), messageInput\?\.value/);
-  // Every success path settles the submitted draft through one helper...
+  assert.match(composer, /clearDraft\(sendDraftChannelId\)/);
+  // Every success path clears; the === null guards still return before it.
   assert.equal(
-    (composer.match(/settleSentDraft\(submittedValue, sendDraftChannelId\)/g) || []).length,
+    (composer.match(/clearDraft\(sendDraftChannelId\)/g) || []).length,
     4,
-    'notes, edit, attachment and plain sends each settle the draft',
-  );
-  // ...which clears the sent channel's draft, and only the submitted text.
-  assert.match(
-    composer,
-    /function settleSentDraft\(submittedValue, sentChannelId\) \{[\s\S]*?clearDraft\(sentChannelId\)/,
-    'the helper clears the draft of the channel that actually sent',
+    'notes, edit, attachment and plain sends each clear the draft',
   );
 });
 

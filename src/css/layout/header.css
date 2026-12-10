@@ -117,22 +117,6 @@
     }
 }
 
-/* ==================== Reduced motion ==================== */
-
-/* `.notification-dropdown` is a transient, non-essential popover whose only
-   motion is the one-shot `dropdown-in` slide/fade. The comparable popover
-   entrances (`.context-menu` in components/context-menu.css, the
-   `.pcx-dialog-panel` / `.pcx-palette-panel` panels) already carry local
-   prefers-reduced-motion guards, but this dropdown did not. Cancel just
-   that entrance: the keyframe `to` frame is the authored resting style
-   (opacity 1, no transform), so every paint and geometry declaration on
-   the dropdown stays exactly as authored. */
-@media (prefers-reduced-motion: reduce) {
-    .notification-dropdown {
-        animation: none;
-    }
-}
-
 .notification-dropdown.hidden {
     display: none;
 }

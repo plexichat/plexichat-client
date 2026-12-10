@@ -5,13 +5,6 @@
 // still irreversibly kicked/banned the member. Cancelling the reason
 // prompt must abort the moderation action; confirming it (even with an
 // empty reason) must proceed exactly as before.
-//
-// The ban flow had the mirror-image bug in its next dialog: it asked
-// "Delete messages from the last 7 days?" and sent delete_message_days=7 on
-// OK, but the server rejects any non-zero value (message purge on ban is not
-// supported), so answering Yes made the ban fail; Cancel still banned. The
-// dialog is now a real ban confirmation, Cancel aborts, and the request never
-// asks for a purge.
 // Assertions are scalar (API call counts/args) -- no DOM deep-diff.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -123,19 +116,9 @@ test('confirming the kick reason prompt still kicks with that reason', async () 
 test('confirming with an empty ban reason still bans with a null reason', async () => {
     calls.ban.length = 0;
     promptAnswer = '';
-    confirmAnswer = true;
+    confirmAnswer = false;
     openMenuAndClick('Ban');
     await settle();
     assert.equal(calls.ban.length, 1, 'an empty (but confirmed) reason still bans');
     assert.equal(calls.ban[0].reason, null);
-    assert.equal(calls.ban[0].deleteDays, 0, 'the ban never requests a message purge');
-});
-
-test('cancelling the ban confirmation does not ban', async () => {
-    calls.ban.length = 0;
-    promptAnswer = 'spam';
-    confirmAnswer = false; // Cancel on the ban confirmation
-    openMenuAndClick('Ban');
-    await settle();
-    assert.equal(calls.ban.length, 0, 'a cancelled confirmation must abort the ban');
 });

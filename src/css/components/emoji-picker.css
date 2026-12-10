@@ -8,15 +8,6 @@
     width: 320px;
     max-width: calc(100vw - 20px);
     max-height: 350px;
-    /* Stable popover height (see the grid flex rule below): the JS
-       positioning in pickers.js places the panel assuming a 350px
-       height, but a content-driven height shrank it for the sticker
-       grid (255px), the loading bars and the empty states, leaving
-       the panel floating detached from its trigger and jumping as
-       content arrived. */
-    display: flex;
-    flex-direction: column;
-    height: min(350px, calc(100vh - 20px));
     background: var(--bg-elevated);
     border: 1px solid var(--border);
     border-radius: var(--sq-lg);
@@ -47,11 +38,6 @@
 /* ==================== Emoji Picker Tabs ====================
    Segmented pill control for category switching. */
 .emoji-picker-header {
-    /* Pinned at the top of the flex column: the tab strip keeps its
-       full height while the grid below takes the remaining space and
-       scrolls, instead of the header being squeezed or clipped when
-       the viewport-height cap bites. */
-    flex: none;
     border-bottom: 1px solid var(--border);
     padding: 8px;
 }
@@ -71,18 +57,9 @@
     display: none;
 }
 
-/* Category rail fit: the strip holds up to ten tabs (Server plus the
-   nine unicode categories; the sticker picker reuses this class).
-   A 30px tab floor needed 10*30 + 9*2 + 2*3 = 324px against the
-   302px strip of the 320px popover, leaving the last tab a sliver
-   past the edge of a scrollbar-hidden scroll strip, and overflowed
-   even nine tabs under the 100vw-20px cap at a 320px CSS viewport.
-   Floor tabs at 24px, the WCAG 2.5.8 target-size minimum (they are
-   32px tall), so flex distributes the strip evenly and every tab
-   fits; narrower viewports still scroll with targets >= 24px. */
 .emoji-tab {
     flex: 1 1 0;
-    min-width: 24px;
+    min-width: 30px;
     height: 32px;
     display: flex;
     align-items: center;
@@ -142,36 +119,16 @@
 /* Keyboard focus for the segmented category tabs. In ui/pickers.js each
    `.emoji-tab` is a focusable custom control (role="tab", roving tabindex)
    whose pointer affordance is the `:hover` background/colour tint and
-   `cursor: pointer`. The shared `--focus-ring` token is an OUTWARD layered
-   ring (2px of --bg-primary, then 2px of --ring reaching 4px out), but the
-   tab strip cannot show it: the strip is a scrollport (overflow-x: auto,
-   which also clips the vertical axis) with only 3px of padding, so the
-   outer 1px of the ring is clipped at every edge, and the 2px gap between
-   tabs means a neighbour's background paints over the ring's side arms,
-   leaving only the --bg-primary layer in the gap - the focus indicator was
-   effectively invisible on the sides for every interior tab. Draw the same
-   2px --ring marker as an INSET shadow inside the tab instead (the
-   .pcx-palette-input precedent for a ring inside a clipped panel): it is
-   layout-neutral (the 32px tab and the tab strip keep their geometry), it
-   cannot be clipped or covered, and `outline: none` overrides the
-   normal-theme global outline at this specificity, while the global
-   forced-colors `:focus-visible` rule (!important, CanvasText) still wins
-   once box-shadows are stripped. */
+   `cursor: pointer`. There was no component-level `:focus-visible` rule of
+   its own, so the token-backed layered ring used by the other button-like
+   controls was absent here. `box-shadow: var(--focus-ring)` is
+   layout-neutral (the 32px tab and the tab strip keep their geometry);
+   `outline: none` overrides the normal-theme global outline at this
+   specificity, while the global forced-colors `:focus-visible` rule
+   (!important, CanvasText) still wins once box-shadows are stripped. */
 .emoji-tab:focus-visible {
     outline: none;
-    box-shadow: inset 0 0 0 2px var(--ring, var(--accent));
-}
-
-/* Keep the selected-tab cue while the tab has keyboard focus. `.active` and
-   `:focus-visible` both set `box-shadow` at the same specificity (0,2,0), and
-   the focus rule above comes later, so focusing the selected tab - the roving
-   tab stop, focused on open and after every arrow-key switch - replaced its
-   inset bottom bar with the ring and the non-colour selection cue vanished
-   exactly for keyboard users. Compose both shadows, bottom bar first so it
-   stays painted over the ring's bottom arm: the ring still marks the other
-   three sides of the focused selected tab. */
-.emoji-tab.active:focus-visible {
-    box-shadow: inset 0 -2px 0 currentcolor, inset 0 0 0 2px var(--ring, var(--accent));
+    box-shadow: var(--focus-ring);
 }
 
 /* ==================== Emoji Grid ==================== */
@@ -191,42 +148,9 @@
     contain: layout paint;
 }
 
-/* The panel bodies fill the fixed-height flex column and scroll
-   internally. Without this the two panels kept their own content
-   caps (300px emoji / 200px sticker) on top of the 55px header: the
-   emoji total (355px) exceeded the 350px popover and its bottom was
-   clipped unreachable, while the sticker panel stopped 95px short
-   of the height the positioning code assumes. `min-height: 0` lets
-   a flex item shrink below its content size so the grid's own
-   `overflow-y: auto` scrollport is what scrolls, and dropping the
-   per-panel max-heights here (ID specificity, after both rules
-   above) lets flex, not content, size the panel in every state -
-   loading, empty and loaded alike. */
-#emoji-grid,
-#sticker-grid {
-    flex: 1 1 auto;
-    min-height: 0;
-    max-height: none;
-}
-
 /* ==================== Emoji Category ==================== */
 .emoji-category {
     margin-bottom: var(--space-md);
-}
-
-/* Both pickers render exactly one `.emoji-category` as a direct child of the
-   `#emoji-grid` / `#sticker-grid` panel, which is itself an 8-column
-   `.emoji-grid`. Without a span rule the category auto-placed into the first
-   track only and took its width from its inner grid's min-content: the
-   sticker layout (3 x 80px tiles + gaps/padding = 272px) left a dead strip
-   inside the 302px panel content box, while the emoji layout's min-content
-   (~306px) inflated the first `1fr` track past the panel and relied on paint
-   containment clipping to look full-width. Span every track and let the
-   category shrink to the panel (`min-width: 0` drops its automatic minimum
-   size so the spanned min-content cannot re-inflate the tracks). */
-.emoji-grid > .emoji-category {
-    grid-column: 1 / -1;
-    min-width: 0;
 }
 
 .emoji-category:last-child {
@@ -286,25 +210,15 @@
 /* Keyboard focus for the emoji grid tiles. In ui/pickers.js each `.emoji-item`
    is a focusable custom control (role="button", roving tabindex) whose pointer
    affordance is the `:hover` background plus inset ring and `cursor: pointer`.
-   The shared `--focus-ring` token is an OUTWARD layered ring reaching 4px
-   beyond the tile, but `.emoji-category-grid` packs the 36px tiles at a 2px
-   gap with only 2px of side padding - the same geometry that kept the
-   outward ring off `.emoji-tab` above: neighbouring tiles paint over the
-   ring's side arms past the 2px gap, leaving only the --bg-primary layer
-   between tiles, so the --ring marker was effectively invisible on
-   interior tiles. Draw the same 2px --ring marker as an INSET shadow
-   inside the tile instead (the `.emoji-tab:focus-visible` treatment, and
-   this tile's own `:hover` inset ring for the same clipped picker):
-   layout-neutral (the 36px tile keeps its geometry), it cannot be clipped
-   or covered, and `outline: none` overrides the normal-theme global
-   outline at this specificity, while the global forced-colors
-   `:focus-visible` rule (!important, CanvasText) still wins once
-   box-shadows are stripped. The sticker tiles keep the outward token:
-   `.sticker-grid-layout` gives them an 8px gap and 8px padding, which the
-   4px ring fits. */
+   There was no component-level `:focus-visible` rule, so the token-backed
+   layered ring used by the other button-like controls was absent.
+   `box-shadow: var(--focus-ring)` is layout-neutral (the 36px tile keeps its
+   geometry); `outline: none` overrides the normal-theme global outline at this
+   specificity, while the global forced-colors `:focus-visible` rule
+   (!important, CanvasText) still wins once box-shadows are stripped. */
 .emoji-item:focus-visible {
     outline: none;
-    box-shadow: inset 0 0 0 2px var(--ring, var(--accent));
+    box-shadow: var(--focus-ring);
 }
 
 
@@ -321,20 +235,6 @@
     color: var(--text-muted);
     font-size: var(--text-sm);
     text-align: center;
-}
-
-/* The transient loading placeholder is a direct grid child too:
-   EmojiPicker._renderPicker() mounts renderMenuLoading() inside the Server
-   category's 8-column .emoji-category-grid, and StickerPicker._renderPicker()
-   mounts it straight into #sticker-grid.emoji-grid (also 8 columns). Like the
-   .emoji-empty state above it had no span rule, so `.pcx-menu-loading`
-   (width: 100%; min-width: 0) was confined to a single ~36px track: the 28px
-   spinner plus a message wrapped into a tall one-character-wide strip while
-   the picker loaded. Span the full row so the loading state keeps the panel's
-   normal width; the bar's own padding/flex layout is untouched. */
-.emoji-grid > .pcx-menu-loading,
-.emoji-category-grid > .pcx-menu-loading {
-    grid-column: 1 / -1;
 }
 
 /* ==================== Custom Emoji ==================== */

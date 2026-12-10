@@ -84,20 +84,6 @@ code {
        ink the dedicated settings code rules use. Pin it to the primary token
        so code stays legible and distinct in every context and theme. */
     color: var(--text-primary);
-
-    /* Inline code carries arbitrary unbroken tokens (invite codes, base64
-       secrets, hashes, URLs, minified snippets). Under the default
-       `overflow-wrap: normal` such a token keeps its full min-content width:
-       in a block it spills past the container, and as a flex/grid item it
-       pins the track wide enough that `min-width: 0` cannot shrink it. The
-       code surfaces that hit this were patched one by one (settings.css
-       `.manual-entry code`, the attachment text preview, bookmark labels);
-       `anywhere` on the shared chip fixes the class. It is the only value
-       that also shrinks min-content. Code blocks are unaffected: `pre` keeps
-       the UA `white-space: pre` and `.md-code-block code` re-declares it, so
-       no wrapping occurs there and horizontal scrolling remains the overflow
-       path. */
-    overflow-wrap: anywhere;
 }
 
 pre {

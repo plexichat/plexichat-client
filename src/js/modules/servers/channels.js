@@ -117,23 +117,6 @@ function renderChannelList(serverId) {
 
     list.innerHTML = '';
 
-    // Build into a detached fragment and mount once: appending each row (and
-    // category header) to the live list forced incremental DOM churn per row,
-    // and the roving-tabindex pass then re-scanned the whole subtree with
-    // querySelectorAll('.channel-item') + a spread copy. Collecting rows as
-    // they are created removes both passes; order is unchanged.
-    const fragment = document.createDocumentFragment();
-    const channelRows = [];
-    let activeIndex = -1;
-    const appendChannel = (channel) => {
-        const item = createChannelItem(channel);
-        if (activeIndex < 0 && item.getAttribute?.('aria-current') === 'page') {
-            activeIndex = channelRows.length;
-        }
-        channelRows.push(item);
-        fragment.appendChild(item);
-    };
-
     // Only show the + button to users who can actually create channels
     // (server-side requires the `channels.manage` grant).
     const canManageChannels =
@@ -148,7 +131,7 @@ function renderChannelList(serverId) {
         addChannelBtn.innerHTML = `
             <span>Channels</span>
             <button class="add-channel-btn" title="Create Channel" aria-label="Create Channel">
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
             </button>
         `;
         addChannelBtn.querySelector('.add-channel-btn').addEventListener('click', () => {
@@ -158,33 +141,39 @@ function renderChannelList(serverId) {
                 window.openModal('create-channel-modal');
             }
         });
-        fragment.appendChild(addChannelBtn);
+        list.appendChild(addChannelBtn);
     }
 
-    uncategorized.forEach(appendChannel);
+    uncategorized.forEach(channel => {
+        list.appendChild(createChannelItem(channel));
+    });
 
     categories.forEach(category => {
         const catEl = document.createElement('div');
         catEl.className = 'channel-category';
         catEl.innerHTML = `<span class="channel-category-name">${escapeHtml(category.name)}</span>`;
-        fragment.appendChild(catEl);
+        list.appendChild(catEl);
 
-        (byCategory.get(category.id) || emptyChannelBucket()).forEach(appendChannel);
+        (byCategory.get(category.id) || emptyChannelBucket()).forEach(channel => {
+            list.appendChild(createChannelItem(channel));
+        });
     });
 
     // A server with no channels used to render a blank sidebar (the + button
     // only appears for users who can manage channels), leaving no explanation
     // and no way to tell whether the list was still loading.
     if (channels.length === 0) {
-        fragment.appendChild(createEmptyState({
+        list.appendChild(createEmptyState({
             icon: '#',
             title: 'No channels yet',
             message: "This server doesn't have any channels. Ask a server admin to create one.",
             className: 'channel-list-empty',
         }));
     }
-    list.appendChild(fragment);
     // Render path: keep exactly one tab stop, on the active channel row.
+    const channelRows = [...list.querySelectorAll('.channel-item')];
+    const activeIndex = channelRows.findIndex(
+        (row) => row.getAttribute?.('aria-current') === 'page');
     applyChannelItemTabindex(channelRows, activeIndex);
 }
 
@@ -207,8 +196,8 @@ function createChannelItem(channel) {
 
     const isVoice = channel.channel_type === 'voice' || channel.channel_type === 'stage';
     const icon = isVoice
-        ? '<svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.91-3c-.49 0-.9.36-.98.85C16.52 14.2 14.47 16 12 16s-4.52-1.8-4.93-4.15c-.08-.49-.49-.85-.98-.85-.61 0-1.09.54-1 1.14.49 3 2.89 5.35 5.91 5.78V20c0 .55.45 1 1 1s1-.45 1-1v-2.08c3.02-.43 5.42-2.78 5.91-5.78.1-.6-.39-1.14-1-1.14z"/></svg>'
-        : '<svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M5.41 21L6.12 17H2.12L2.47 15H6.47L7.53 9H3.53L3.88 7H7.88L8.59 3H10.59L9.88 7H15.88L16.59 3H18.59L17.88 7H21.88L21.53 9H17.53L16.47 15H20.47L20.12 17H16.12L15.41 21H13.41L14.12 17H8.12L7.41 21H5.41ZM9.47 9L8.47 15H14.47L15.47 9H9.47Z"/></svg>';
+        ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.91-3c-.49 0-.9.36-.98.85C16.52 14.2 14.47 16 12 16s-4.52-1.8-4.93-4.15c-.08-.49-.49-.85-.98-.85-.61 0-1.09.54-1 1.14.49 3 2.89 5.35 5.91 5.78V20c0 .55.45 1 1 1s1-.45 1-1v-2.08c3.02-.43 5.42-2.78 5.91-5.78.1-.6-.39-1.14-1-1.14z"/></svg>'
+        : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M5.41 21L6.12 17H2.12L2.47 15H6.47L7.53 9H3.53L3.88 7H7.88L8.59 3H10.59L9.88 7H15.88L16.59 3H18.59L17.88 7H21.88L21.53 9H17.53L16.47 15H20.47L20.12 17H16.12L15.41 21H13.41L14.12 17H8.12L7.41 21H5.41ZM9.47 9L8.47 15H14.47L15.47 9H9.47Z"/></svg>';
 
     // unread_counts comes from the server; the badge helper coerces before
     // interpolating into innerHTML so a non-numeric payload cannot become live

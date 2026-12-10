@@ -697,11 +697,7 @@ function clientSideExport(format) {
       if (state.headerText) marginBoxes += "@top-center{content:" + cssContentFor(state.headerText) + ";font-size:10pt;color:#333}";
       if (state.footerText) marginBoxes += "@bottom-center{content:" + cssContentFor(state.footerText) + ";font-size:10pt;color:#333}";
       win.document.write("<!DOCTYPE html><html><head><meta charset='utf-8'><title>" + escapeHtmlText(title) + "</title>");
-      // Page-break markers are class-based (preparePageBreaks strips their
-      // inline style), and this popup document does not load the app CSS, so
-      // the break has to be restated here or every inserted break collapses
-      // into an empty div and the printed/PDF document runs on.
-      win.document.write("<style>@page{margin:2cm" + (marginBoxes ? ";" + marginBoxes : "") + "}body{font-family:serif;line-height:1.6;color:#000}h1,h2,h3{page-break-after:avoid}pre,blockquote{page-break-inside:avoid}.plexiscribe-page-break{break-before:page;page-break-before:always;height:0;margin:0;border:0}</style>");
+      win.document.write("<style>@page{margin:2cm" + (marginBoxes ? ";" + marginBoxes : "") + "}body{font-family:serif;line-height:1.6;color:#000}h1,h2,h3{page-break-after:avoid}pre,blockquote{page-break-inside:avoid}</style>");
       win.document.write("</head><body><main>" + content + "</main></body></html>");
       win.document.close();
       win.focus();
