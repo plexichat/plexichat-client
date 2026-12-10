@@ -191,15 +191,22 @@
    no `.icon-btn.danger` rule existed anywhere in the cascade: the destructive
    icon kept the same --text-secondary ink (and --bg-hover wash on hover) as
    the adjacent Edit pencil, so it read as an ordinary action. Mirror the
-   context-menu / settings-nav danger treatment -- themed error ink plus an
-   error tint on hover -- without touching the neutral base. */
+   context-menu / settings-nav danger treatment -- themed danger ink plus an
+   error tint on hover -- without touching the neutral base. The ink is
+   --danger-hover, not --error: --error clears AA on the flat surfaces, but
+   on this button's own hover tint (12% error over the host surface) it fell
+   to ~4.45:1 over --bg-elevated and ~4.08:1 over --bg-hover in the nord
+   theme -- the same failure the context-menu danger rows and the ghost
+   danger button had on their hover tints. --danger-hover, the stronger
+   danger tone every theme already declares, clears AA on both the flat
+   surfaces and the hover tint; the 12% tint itself stays on --error. */
 .icon-btn.danger {
-    color: var(--error);
+    color: var(--danger-hover);
 }
 
 .icon-btn.danger:hover {
     background: color-mix(in srgb, var(--error) 12%, transparent);
-    color: var(--error);
+    color: var(--danger-hover);
 }
 
 /* ==================== Header Action Button ==================== */
