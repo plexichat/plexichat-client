@@ -165,6 +165,22 @@ function closeThreadDrawer(drawer) {
     restoreOpener(opener);
 }
 
+// The threads LIST pane is the same kind of overlay as the detail drawer
+// above, but it never registered with the history-dismiss guard: on mobile
+// (where the pane is a fixed overlay, see thread-panel-mobile-chrome-css)
+// browser/Android Back navigated the channel underneath instead of closing
+// the pane, while Back on an open detail drawer closed it. Route the pane's
+// only close path through here so Back, the close button and a reopen all
+// share one unregister + focus-restore sequence, mirroring closeThreadDrawer.
+function closeThreadsPane(pane) {
+    if (!pane) return;
+    pane.classList.remove('open');
+    unregisterHistoryDismiss('threads-pane');
+    const opener = _threadPaneOpener;
+    _threadPaneOpener = null;
+    restoreOpener(opener);
+}
+
 // Join/Leave were two always-enabled buttons with no state cue: the panel
 // never said whether the user followed the thread and Join produced no visible
 // change. Mirror membership in the controls (only one is actionable) so the
@@ -370,10 +386,7 @@ export async function showThreadsPane() {
         `;
         document.querySelector('.app-container')?.appendChild(pane);
         pane.querySelector('#threads-close-btn').addEventListener('click', () => {
-            pane.classList.remove('open');
-            const opener = _threadPaneOpener;
-            _threadPaneOpener = null;
-            restoreOpener(opener);
+            closeThreadsPane(pane);
         });
         pane.querySelector('#threads-create-btn').addEventListener('click', () => showCreateThreadModal());
         pane.querySelector('#threads-archived-toggle').addEventListener('click', async (e) => {
@@ -410,6 +423,10 @@ export async function showThreadsPane() {
     _threadPaneOpener = rememberOpener(document.activeElement);
     if (_threadPaneOpener && pane.contains(_threadPaneOpener)) _threadPaneOpener = null;
     pane.classList.add('open');
+    // Arm the Back guard like the detail drawer does: one marker entry backs
+    // the pane, so Back closes it instead of replaying the channel entry
+    // underneath (listeners-shell.js consults the same guard first).
+    registerHistoryDismiss('threads-pane', () => closeThreadsPane(pane));
     // The header "Threads" toggle sits outside this right-side pane in DOM
     // order. Leaving focus on it stranded keyboard users with no way into the
     // thread list and no quick way to dismiss the pane. Land focus on the
