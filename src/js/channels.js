@@ -413,6 +413,17 @@ function handleChannelDelete(data) {
         // results Enter could still confirm.
         window.MentionAutocomplete?.hide();
         window.SlashCommands?.hide();
+        // The body-level pickers and context menu are not inside the
+        // composer container hidden below, so hiding that container does
+        // not dismiss them: left open, the emoji/sticker pickers float
+        // over Welcome with a callback that still writes into the shared
+        // composer (or sends to a channel that no longer exists), and an
+        // open context menu keeps handlers for the deleted channel's
+        // messages. Their hide() also cancels a pending show (lazy chunk
+        // load / requestAnimationFrame), so nothing resurrects them here.
+        window.EmojiPicker?.hide();
+        window.StickerPicker?.hide();
+        window.ContextMenu?.hide();
         document.getElementById('welcome-screen')?.classList.remove('hidden');
         document.getElementById('messages-list')?.classList.add('hidden');
         document.getElementById('message-input-container')?.classList.add('hidden');

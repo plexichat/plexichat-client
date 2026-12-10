@@ -156,6 +156,9 @@ export const EmojiPicker = {
     loadingServerEmojis: false,
     /** Monotonic id of the latest loadServerEmojis() call; older responses are dropped. */
     _serverEmojisRequest: 0,
+    /** Pending show() frame; hide() cancels it so a dismissal between
+        show() and the frame cannot be undone when the frame fires. */
+    _showFrame: null,
     unicodeEmojis: {
         'Smileys': ['😀', '😃', '😄', '😁', '😆', '😅', '🤣', '😂', '🙂', '🙃', '😉', '😊', '😇', '🥰', '😍', '🤩', '😘', '😗', '😚', '😙', '😋', '😛', '😜', '🤪', '😝', '🤑', '🤗', '🤭', '🤫', '🤔', '🤐', '🤨', '😐', '😑', '😶', '😏', '😒', '🙄', '😬', '🤥', '😌', '😔', '😪', '🤤', '😴', '😷', '🤒', '🤕', '🤢', '🤮', '🤧', '🥵', '🥶', '🥴', '😵', '🤯', '🤠', '🥳', '😎', '🤓', '🧐', '😕', '😟', '🙁', '😮', '😯', '😲', '😳', '🥺', '😦', '😧', '😨', '😰', '😥', '😢', '😭', '😱', '😖', '😣', '😞', '😓', '😩', '😫', '🥱', '😤', '😡', '😠', '🤬', '😈', '👿', '💀', '☠️', '💩', '🤡', '👹', '👺', '👻', '👽', '👾', '🤖'],
         'Gestures': ['👋', '🤚', '🖐️', '✋', '🖖', '👌', '🤏', '✌️', '🤞', '🤟', '🤘', '🤙', '👈', '👉', '👆', '🖕', '👇', '☝️', '👍', '👎', '✊', '👊', '🤛', '🤜', '👏', '🙌', '👐', '🤲', '🤝', '🙏', '✍️', '💅', '🤳', '💪', '🦾', '🦵', '🦶', '👂', '🦻', '👃', '🧠', '🦷', '🦴', '👀', '👁️', '👅', '👄'],
@@ -457,7 +460,11 @@ export const EmojiPicker = {
         }
 
         // Use requestAnimationFrame to ensure rendering is complete before measuring
-        requestAnimationFrame(() => {
+        if (this._showFrame !== null && typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(this._showFrame);
+        }
+        this._showFrame = requestAnimationFrame(() => {
+            this._showFrame = null;
             const pickerWidth = 320;
             const pickerHeight = 350;
 
@@ -514,6 +521,13 @@ export const EmojiPicker = {
     },
 
     hide() {
+        // Cancel a show() frame that has not fired yet: without this the
+        // frame removes 'hidden' (and steals focus) after hide(), e.g.
+        // when the open channel is deleted right after the picker opens.
+        if (this._showFrame !== null && typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(this._showFrame);
+        }
+        this._showFrame = null;
         if (this.element) this.element.classList.add('hidden');
         this.callback = null;
         this._restoreFocus();
@@ -569,6 +583,8 @@ export const StickerPicker = {
     loadingServerStickers: false,
     /** Monotonic id of the latest loadServerStickers() call; older responses are dropped. */
     _serverStickersRequest: 0,
+    /** Pending show() frame; hide() cancels it (see EmojiPicker._showFrame). */
+    _showFrame: null,
     /** Per-data-set id index; rebuilt on every render, never shared across swaps. */
     _stickerIndex: null,
     _stickerIndexSource: null,
@@ -827,7 +843,11 @@ export const StickerPicker = {
             this._render();
         }
 
-        requestAnimationFrame(() => {
+        if (this._showFrame !== null && typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(this._showFrame);
+        }
+        this._showFrame = requestAnimationFrame(() => {
+            this._showFrame = null;
             const pickerWidth = 320;
             const pickerHeight = 350;
             let left = x;
@@ -863,6 +883,13 @@ export const StickerPicker = {
     },
 
     hide() {
+        // Cancel a show() frame that has not fired yet: without this the
+        // frame removes 'hidden' (and steals focus) after hide(), e.g.
+        // when the open channel is deleted right after the picker opens.
+        if (this._showFrame !== null && typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(this._showFrame);
+        }
+        this._showFrame = null;
         if (this.element) this.element.classList.add('hidden');
         this.callback = null;
         this._restoreFocus();
