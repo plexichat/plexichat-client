@@ -28,6 +28,29 @@ export const JOIN_BUTTON_LABELS = Object.freeze({
 export const JOIN_NETWORK_ERROR_MESSAGE = INVITE_ERROR_MESSAGES.network;
 
 /**
+ * Revive a submit button parked as "Invite unavailable" (see the
+ * join-server modal in listeners-composer.js) once the user edits the
+ * code away from the definitively refused one. The in-message buttons
+ * from runJoinRequest carry an immutable code, so they stay terminal;
+ * the modal's code field is editable, so a *different* code must make
+ * the button retryable again while the same (trimmed) code must not.
+ *
+ * @param {{textContent: string, disabled: boolean}|null} button
+ * @param {string|null} unavailableCode - the code that was refused
+ * @param {string} currentCode - the field's current value
+ * @returns {boolean} true when the button was restored to idle
+ */
+export function reviveJoinSubmitButton(button, unavailableCode, currentCode) {
+  if (!button || !unavailableCode) return false;
+  if (String(currentCode ?? '').trim() === String(unavailableCode).trim()) {
+    return false;
+  }
+  button.disabled = false;
+  button.textContent = JOIN_BUTTON_LABELS.idle;
+  return true;
+}
+
+/**
  * Run one redeem attempt against an injected button and join function.
  *
  * @param {{textContent: string, disabled: boolean}} button

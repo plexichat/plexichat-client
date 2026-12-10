@@ -20,7 +20,8 @@ import {
 } from './slash-commands.js';
 import { wireInviteCopy } from './invite-copy.js';
 import { saveDraft, clearDraft } from './composer-drafts.js';
-import { describeInviteError, takeJoinError } from '../modules/servers/invite-error.js';
+import { describeInviteError, isDefinitiveInviteRefusal, takeJoinError } from '../modules/servers/invite-error.js';
+import { JOIN_BUTTON_LABELS, reviveJoinSubmitButton } from '../modules/servers/join-button-feedback.js';
 import { flagFieldError, clearFieldError } from './form-field-errors.js';
 import {
   initCreateChannelAnnouncer,
@@ -231,6 +232,23 @@ export function setupComposerListeners() {
       }
     });
 
+  // A code whose redeem was definitively refused (expired / revoked /
+  // use-capped) is parked here as {code, error}: the submit button then
+  // stays disabled as "Invite unavailable" instead of being restored to
+  // an inviting "Join Server" for the same dead code still in the field,
+  // where every extra click (or Enter) re-spent a redeem attempt against
+  // the guess budget. Editing the field to a different code revives the
+  // button (reviveJoinSubmitButton); unknown/network refusals never park.
+  let deadJoin = null;
+  const joinFormEl = document.getElementById("join-server-form");
+  joinFormEl?.addEventListener("input", (e) => {
+    if (!deadJoin || e.target?.id !== "invite-code") return;
+    const btn = joinFormEl.querySelector('button[type="submit"]');
+    if (reviveJoinSubmitButton(btn, deadJoin.code, e.target.value)) {
+      deadJoin = null;
+    }
+  });
+
   document
     .getElementById("join-server-form")
     ?.addEventListener("submit", async (e) => {
@@ -243,6 +261,16 @@ export function setupComposerListeners() {
         flagFieldError("invite-code", "join-server-error", "Invite code is required");
         return;
       }
+
+      // Enter-key implicit submission can bypass a disabled submit
+      // button, so refuse the parked dead code here too rather than
+      // spending another redeem attempt on it.
+      if (deadJoin && code === deadJoin.code) {
+        error.textContent = "Invite is invalid, expired, revoked, or has already been used";
+        flagFieldError("invite-code", "join-server-error", describeInviteError(deadJoin.error));
+        return;
+      }
+      let refusedDead = false;
 
       clearFieldError("invite-code", "join-server-error");
       error.textContent = "";
@@ -263,13 +291,25 @@ export function setupComposerListeners() {
           // A falsy result means the invite was refused: explain the common
           // causes in the inline assertive error, then flag the field with the
           // specific reason the join implementation recorded.
+          const joinError = takeJoinError();
           error.textContent = "Invite is invalid, expired, revoked, or has already been used";
-          flagFieldError("invite-code", "join-server-error", describeInviteError(takeJoinError()));
+          flagFieldError("invite-code", "join-server-error", describeInviteError(joinError));
+          if (isDefinitiveInviteRefusal(joinError)) {
+            deadJoin = { code, error: joinError };
+            refusedDead = true;
+          }
         }
       } finally {
         if (submitBtn) {
-          submitBtn.disabled = false;
-          submitBtn.innerHTML = submitBtn.dataset.originalText || "Join Server";
+          if (refusedDead) {
+            // Terminal for this code: keep the button disabled under the
+            // unavailable label until the field is edited to a new code.
+            submitBtn.disabled = true;
+            submitBtn.textContent = JOIN_BUTTON_LABELS.unavailable;
+          } else {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = submitBtn.dataset.originalText || "Join Server";
+          }
         }
       }
     });
