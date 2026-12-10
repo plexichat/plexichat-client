@@ -404,7 +404,7 @@ function clearFieldErrors() {
   });
 }
 
-function showFieldError(inputId, message) {
+function showFieldError(inputId, message, { focus = true } = {}) {
   const input = document.getElementById(inputId);
   if (!input) return;
   // Drop any flag/listener left by an earlier attempt before re-flagging.
@@ -431,7 +431,7 @@ function showFieldError(inputId, message) {
     .filter(Boolean);
   if (!describedBy.includes(id)) describedBy.push(id);
   input.setAttribute("aria-describedby", describedBy.join(" "));
-  input.focus();
+  if (focus) input.focus();
 
   // A corrected value must stop reading as invalid immediately; waiting for
   // the next submit leaves a stale inline error and aria-invalid on screen.
@@ -527,7 +527,33 @@ async function handleRegisterSubmit() {
     if (result.error) {
       // Restore the prior value rather than wiping the slot unconditionally.
       if (accessToken) window.PlexiAPI._setAccessToken(priorAccessToken);
-      showStatus(result.error.message || "Registration failed");
+      const message = result.error.message || "Registration failed";
+      showStatus(message);
+      // A server rejection only wrote to the banner: focus stayed on the
+      // re-enabled submit button and no field was identified as the one to
+      // fix, unlike every client-side path above (WCAG 3.3.1; the
+      // reset-password and forgot-password pages now flag their failing
+      // fields the same way). The route attributes its errors -- its only
+      // 409 is "Username or email already exists" (deliberately ambiguous,
+      // so flag both and focus the first) and its 400s name the offending
+      // field (username issues, "Invalid email", weak password) -- so flag
+      // that field inline, tied to the same message, and focus it. A 403
+      // (registration disabled), a 401 (auto-login after a successful
+      // signup), a 500 or anything unattributed stays banner-only rather
+      // than marking a field that may be correct.
+      if (result.error.code === 409 || /already exists/i.test(message)) {
+        showFieldError("username", message, { focus: false });
+        showFieldError("email", message, { focus: false });
+        document.getElementById("username")?.focus();
+      } else if (result.error.code === 400) {
+        if (/username/i.test(message)) {
+          showFieldError("username", message);
+        } else if (/email/i.test(message)) {
+          showFieldError("email", message);
+        } else if (/weak|password/i.test(message)) {
+          showFieldError("password", message);
+        }
+      }
       return;
     }
 
