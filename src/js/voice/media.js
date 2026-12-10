@@ -596,16 +596,41 @@ _cleanup() {
 
 async updateInputDevice(deviceId) {
         if (!this.localStream) return;
+        // Leaving while getUserMedia (or a replaceTrack below) is pending
+        // runs _cleanup(): it stops/nulls localStream and bumps the session
+        // generation. Without this guard the switch then dereferenced the
+        // null stream, leaked the just-acquired mic, or -- after a same-
+        // channel rejoin -- stopped/overwrote the new session's stream.
+        const sessionGeneration = this._sessionGeneration || 0;
+        const channelIdAtSwitchStart = this.currentChannelId;
+        const previousStream = this.localStream;
+        const isStale = () => (this._sessionGeneration || 0) !== sessionGeneration ||
+            this.currentChannelId !== channelIdAtSwitchStart ||
+            this.localStream !== previousStream;
+        const releaseNewStream = (stream) =>
+            stream.getTracks().forEach(t => { try { t.stop(); } catch { } });
         const newStream = await navigator.mediaDevices.getUserMedia({
             audio: { deviceId: { exact: deviceId }, ...this._getAudioConstraints() },
             video: false
         });
+        if (isStale()) {
+            releaseNewStream(newStream);
+            return;
+        }
         const newTrack = newStream.getAudioTracks()[0];
         for (const [, pc] of this.peerConnections) {
+            if (isStale()) {
+                releaseNewStream(newStream);
+                return;
+            }
             const sender = pc.getSenders().find(s => s.track?.kind === 'audio');
             if (sender) await sender.replaceTrack(newTrack);
         }
-        this.localStream.getAudioTracks().forEach(t => t.stop());
+        if (isStale()) {
+            releaseNewStream(newStream);
+            return;
+        }
+        previousStream.getAudioTracks().forEach(t => t.stop());
         this.localStream = newStream;
     },
 
