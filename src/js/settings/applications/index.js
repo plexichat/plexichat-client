@@ -492,7 +492,11 @@ export function setupApplicationHandlers() {
 
     document.getElementById('reveal-token-btn')?.addEventListener('click', function() {
         var tokenDisplay = document.getElementById('bot-token-value');
-        if (!currentBotToken) return;
+        // Bail out before flipping any state when the display is missing:
+        // flipping tokenRevealed first and then dereferencing a null
+        // display threw mid-handler and desynced the internal state from
+        // the button, so the next click masked instead of revealing.
+        if (!currentBotToken || !tokenDisplay) return;
         tokenRevealed = !tokenRevealed;
         tokenDisplay.textContent = tokenRevealed ? currentBotToken : MASKED_TOKEN_DISPLAY;
         // The toggle label/pressed state must follow the secret's visibility:
@@ -500,6 +504,13 @@ export function setupApplicationHandlers() {
         // no aria-pressed) gives sighted and assistive-tech users no cue that
         // a second click will hide it again.
         syncRevealTokenButton();
+        // Keep focus on the toggle, as the auth password toggles do
+        // (login.js/register.js/reset-password-page.js): explicitly
+        // restoring it keeps the toggle the keyboard target across the
+        // flip instead of leaving focus to chance after the sync rewrites
+        // the button's contents.
+        var revealBtn = document.getElementById('reveal-token-btn');
+        if (revealBtn && typeof revealBtn.focus === 'function') revealBtn.focus();
     });
 
     document.getElementById('regenerate-token-btn')?.addEventListener('click', async function(e) {
