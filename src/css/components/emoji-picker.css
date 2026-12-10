@@ -8,6 +8,15 @@
     width: 320px;
     max-width: calc(100vw - 20px);
     max-height: 350px;
+    /* Stable popover height (see the grid flex rule below): the JS
+       positioning in pickers.js places the panel assuming a 350px
+       height, but a content-driven height shrank it for the sticker
+       grid (255px), the loading bars and the empty states, leaving
+       the panel floating detached from its trigger and jumping as
+       content arrived. */
+    display: flex;
+    flex-direction: column;
+    height: min(350px, calc(100vh - 20px));
     background: var(--bg-elevated);
     border: 1px solid var(--border);
     border-radius: var(--sq-lg);
@@ -38,6 +47,11 @@
 /* ==================== Emoji Picker Tabs ====================
    Segmented pill control for category switching. */
 .emoji-picker-header {
+    /* Pinned at the top of the flex column: the tab strip keeps its
+       full height while the grid below takes the remaining space and
+       scrolls, instead of the header being squeezed or clipped when
+       the viewport-height cap bites. */
+    flex: none;
     border-bottom: 1px solid var(--border);
     padding: 8px;
 }
@@ -166,6 +180,24 @@
     max-height: 200px;
     overflow-y: auto;
     contain: layout paint;
+}
+
+/* The panel bodies fill the fixed-height flex column and scroll
+   internally. Without this the two panels kept their own content
+   caps (300px emoji / 200px sticker) on top of the 55px header: the
+   emoji total (355px) exceeded the 350px popover and its bottom was
+   clipped unreachable, while the sticker panel stopped 95px short
+   of the height the positioning code assumes. `min-height: 0` lets
+   a flex item shrink below its content size so the grid's own
+   `overflow-y: auto` scrollport is what scrolls, and dropping the
+   per-panel max-heights here (ID specificity, after both rules
+   above) lets flex, not content, size the panel in every state -
+   loading, empty and loaded alike. */
+#emoji-grid,
+#sticker-grid {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
 }
 
 /* ==================== Emoji Category ==================== */
